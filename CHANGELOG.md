@@ -11,6 +11,13 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- The memory extraction prompt is `extraction.v5`. Under `extraction.v3` the default text profile, Rocinante X 12B,
+  found 3 of the 43 items of the extraction evaluation (T-QLT-06): it returned nothing for most windows and copied the
+  `E1` of the only worked example for the others. The rules now name the relation `new` and tell each kind by its cue
+  words and provenance, and the prompt holds three worked examples. One full run of T-QLT-06 on Rocinante X 12B then
+  met all four targets: 39 of 43 items found, no inference stored as stated, no card change under another kind, every
+  output valid. `rocinante-12b-v1.1` has not run. See
+  [docs/verification/2026-12-09-extraction-rocinante.md](docs/verification/2026-12-09-extraction-rocinante.md).
 - Automated exit of the worlds and lore phase (P12.EXIT). T-LOR-01 to T-LOR-08 pass with the `unit`, `integration`,
   `e2e` and `lint` levels, so the "not yet run" and "have not run" notes of the P12 entries below no longer apply to
   them. The run found one defect: an empty world name was refused by the server but shown on no field, and the book

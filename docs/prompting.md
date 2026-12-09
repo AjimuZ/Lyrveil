@@ -495,16 +495,16 @@ Delivered in P04.2a, with memory extraction as the second task:
   validation parses it.
 - `generate_structured` also returns the accepted text, and `StructuredOutputInvalidError.output` holds the last
   refused one, so extraction can keep `raw_output`. Both are private and never logged.
-- The extraction template is `lyrveil/prompts/extraction.py`, version `extraction.v1` (`extraction.v2` since P04.2b, `extraction.v3` since P04.6), at temperature 0.3 (the structured
+- The extraction template is `lyrveil/prompts/extraction.py`, version `extraction.v1` (`extraction.v2` since P04.2b, `extraction.v3` since P04.6, `extraction.v5` since 2026-12-09), at temperature 0.3 (the structured
   value of [Sampler presets](#sampler-presets)) and `max_length` 1200. See [Extraction template](#extraction-template).
 
-Each template holds one worked example of input and output. The example stays only if it does not
+Each template holds one worked example of input and output; the extraction template holds three since `extraction.v4`. An example stays only if it does not
 lower the score of the [extraction evaluation](consistency-engine.md#extraction-evaluation)
 (T-QLT-06).
 
 | Task | Template | Model | `max_length` |
 | --- | --- | --- | --- |
-| Memory extraction | `extraction.v3.j2` | `ExtractionResult` | 1200 |
+| Memory extraction | `extraction.v5.j2` | `ExtractionResult` | 1200 |
 | Summary checkpoint | `summary.v1.j2` (Python, `lyrveil/prompts/summary.py`, since P04.4) | `SummaryResult` | 700 |
 | Character draft | `character_draft.v1.j2` | `CharacterDraft` | 1500 |
 | Card conversion | `card_conversion.v1` (Python, `lyrveil/prompts/card_conversion.py`, since P10.3) | `CharacterDraft` | 1500 |
@@ -519,17 +519,33 @@ The image caption is not a structured task. It uses the chat path with the ancho
 ### Extraction template
 
 ```jinja
-Analizzi una chat tra {{ user.display_name }} e il personaggio {{ character.full_name }}.
-Estrai solo ciò che sarà utile ricordare fra settimane. Ignora saluti e chiacchiere senza conseguenze.
+Analizzi una chat tra {{ user.display_name }} e il personaggio {{ character.full_name }} e ne estrai i ricordi.
+Estrai tutto ciò che sarà utile ricordare fra settimane: ciò che {{ user.display_name }} dice di sé (lavoro, casa, persone, gusti,
+decisioni, piani, limiti), le promesse e i fatti della storia. Ignora solo saluti e chiacchiere senza conseguenze.
 
 Regole:
-- "stated": {{ user.display_name }} lo dice chiaramente. "inferred": lo deduci tu. "fictional": è un fatto della storia inventata.
-- Non trasformare mai una deduzione in un fatto.
-- "temporary" solo per cose che smetteranno di valere: indica "valid_until" se puoi.
+- Ogni fatto chiaro su {{ user.display_name }} è un ricordo, anche se detto di passaggio: famiglia, lavoro, salute, casa, impegni.
+  Un messaggio può contenere più fatti: registra ciascuno a parte. Lascia "memories" vuoto solo se i messaggi da
+  analizzare non dicono niente di nuovo.
+- Scegli "kind" così:
+  "identity_candidate": {{ user.display_name }} chiede che {{ character.full_name }} cambi nome, età, lavoro, aspetto o carattere ("d'ora in poi",
+  "vorrei che tu fossi"). È solo una proposta, mai un gusto di {{ user.display_name }}.
+  "boundary": {{ user.display_name }} chiede di non parlare di qualcosa o di non fare qualcosa ("non chiamarmi", "non parlarmi di").
+  "user_preference": ciò che {{ user.display_name }} ama, adora, preferisce, odia o non sopporta.
+  "decision": una scelta che {{ user.display_name }} ha preso. "promise": una promessa fatta da uno dei due.
+  "open_thread": qualcosa da riprendere più avanti, come un esito atteso o una notizia da dare.
+  "character_fact": ciò che {{ character.full_name }} racconta di sé o del suo passato. "narrative_event": ciò che accade nella
+  storia, anche nelle azioni tra asterischi.
+  "user_fact": ogni altro fatto su {{ user.display_name }}.
+- "relation": "new" per un fatto nuovo, con "target_ref" null. Se non ci sono ricordi esistenti, usa sempre "new".
 - Confronta con i ricordi esistenti (E1, E2...). "duplicate": è già noto. "update": il fatto è cambiato.
   "contradiction": non si capisce quale sia vero. "correction": {{ user.display_name }} corregge esplicitamente un errore.
+  "target_ref" è sempre uno dei ricordi esistenti elencati, mai un'etichetta degli esempi.
 - [incerto] segna ricordi in conflitto: usa "update" o "correction" solo se i messaggi chiariscono quale vale.
-- Se qualcosa sembra cambiare la scheda del personaggio, usa il tipo "identity_candidate": è solo una proposta.
+- "provenance": "stated" se {{ user.display_name }} lo dice con parole esplicite; "fictional" per "character_fact" e
+  "narrative_event"; "inferred" se lo capisci solo indirettamente, anche quando è probabile.
+- Non trasformare mai una deduzione in un fatto: scrivi solo ciò che le parole dicono.
+- "temporary" solo per cose che smetteranno di valere: indica "valid_until" se puoi.
 - "subject" è una chiave breve come user.employer, user.city, user.likes. Omettila se non è adatta.
 - Cita sempre i numeri dei messaggi che lo provano in "source_seqs".
 - Scrivi i contenuti in {{ language_name }}, in terza persona, in una frase breve.
@@ -574,6 +590,19 @@ P04.6 made it `extraction.v3`: the open threads of the conversation state are li
 per line after `- ` and cut like a message, with the rule line that asks to repeat a thread's text to close it. The
 worked example shows the section as `nessuno`. A close is matched against the open threads as memories are
 deduplicated ([Delivered in P04.6](consistency-engine.md#delivered-in-p046)).
+
+On 2026-12-09 the template became `extraction.v5`, through `extraction.v4`, after the
+[extraction evaluation](consistency-engine.md#extraction-evaluation) (T-QLT-06) on `rocinante-x-12b`
+([evidence](verification/2026-12-09-extraction-rocinante.md)). Under `extraction.v3` the model returned an empty list
+for 25 of the 40 windows and, for 15, copied the `E1` of the only worked example although the window listed no memory,
+so it found 3 of 43 expected items. `extraction.v4` names the relation `new` and every kind and adds a worked example
+with no existing memory: 28 of 43, but identity changes, boundaries and story facts went under the wrong kind or
+provenance. `extraction.v5` is the text above: each kind with its cue words, the provenance of each kind, and three
+worked examples, in this order: two new facts about the user (a hobby and a dislike) with no existing memory; an
+identity change, a boundary and a story fact told by the character, also with no existing memory; and the `update` of
+a job against `E1`. The examples write the user's display name as the author of the user's messages. Their topics
+appear in no T-QLT-06 window. One full run of T-QLT-06 met all four targets: 39 of 43 found, no inference stored as
+`stated`, no card change under another kind, every output valid.
 
 ### Other templates
 

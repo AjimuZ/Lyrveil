@@ -397,7 +397,7 @@ async def test_valid_output_stores_its_items_with_their_sources(migrated: Engine
         10,
         None,
     )
-    assert (run["prompt_version"], run["schema_version"], run["raw_output"]) == ("extraction.v3", "1", VALID)
+    assert (run["prompt_version"], run["schema_version"], run["raw_output"]) == ("extraction.v5", "1", VALID)
     assert cursor(migrated, conversation_id) == 10
     assert count(migrated, "generation_jobs") == 1, "nothing is left after the window, so no other job is queued"
 

@@ -125,7 +125,7 @@ memories and episodes, so the state rows are written with the run or not at all.
   table above words the bands from the user's side ("si fida di te"); block 4 speaks to the character, so it uses the
   same phrases turned to the second person with the user's name ("ti fidi di Sara"). A chat whose state was never
   written has no block 4, so the starting values never contradict a scenario that sets none. The extraction prompt
-  (`extraction.v3`) lists the open threads, so the model can close one by repeating it.
+  (`extraction.v3`, now `extraction.v5`) lists the open threads, so the model can close one by repeating it.
 - **Not delivered.** `current_topic`: no event kind exists for it, so a proposed topic is counted in `deferred_items`
   and the column stays empty; adding one needs a migration of the `event_kind` list, which is open. A scenario's
   starting narrative and values (scenarios have no such fields), the user's corrections and the relationship routes
@@ -379,6 +379,13 @@ runs it on every catalog text profile.
 | Valid output after the repair attempt | At least 98 % |
 
 A profile that misses one of these targets after the tuning round leaves the catalog in the same way.
+
+Results so far. On 2026-12-09 one full run on `rocinante-x-12b` with `extraction.v5` met all four targets: 39 of 43
+items found (90.7 %), 0 of 14 inferences stored as `stated`, no canonical change under another kind, and 40 of 40
+outputs valid, two of them after the repair. The same day `extraction.v3` found 3 of 43 and `extraction.v4` 28 of 43
+([evidence](verification/2026-12-09-extraction-rocinante.md), [Extraction template](prompting.md#extraction-template)).
+One run per version is no stable score, because the model samples at temperature 0.3, and `rocinante-12b-v1.1` has
+not run.
 
 ## Tests
 

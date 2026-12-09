@@ -350,7 +350,8 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
   `expired`, each with a revision by `consistency` with reason `expired`. Lasting memories are never touched.
 - **Prompt.** The extraction prompt is `extraction.v2` ([Extraction template](prompting.md#extraction-template)): it
   never shows an identity candidate, and shows an uncertain memory as `E2: [incerto] ...`. Since P04.6 it is
-  `extraction.v3`, which also lists the open threads of the conversation state.
+  `extraction.v3`, which also lists the open threads of the conversation state, and since 2026-12-09 `extraction.v5`
+  ([Extraction template](prompting.md#extraction-template)).
 - **Event and result.** After a committed run, `memory.conflict` with `memory_id` and `conversation_id` is published for
   each new memory stored `uncertain` when the highest importance among it and the memories it conflicts with is at
   least 3. The job's result adds `memories_superseded`, `memories_uncertain` and `conflict_ids`, and `deferred_items`
