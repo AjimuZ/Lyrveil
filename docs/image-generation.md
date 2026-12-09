@@ -254,7 +254,7 @@ Delivered in P05.4a (`ImagePromptStage.write_caption`):
 Code assembles the prompt in a fixed order:
 
 ```text
-positive = quality tags, rating tag, subject tag, "adult", age band,
+positive = quality tags, rating tag, subject tag, "solo", "adult", age band,
            identity: hair color, hair length, hairstyle, eye color, skin, face, body, marks,
            outfit tags, accessories,
            scene: expression, pose, framing, angle, location, time of day, lighting, objects,
@@ -265,10 +265,13 @@ negative = base negative, safety negative, persistent negative, extra negative a
 Example for Nerea, with the usual outfit and the `illustrious` preset:
 
 ```text
-masterpiece, best quality, amazing quality, absurdres, general, 1girl, adult, woman, red hair, short hair, messy hair,
-green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body, harbor,
-sunset, warm lighting, old map, table, soft colors, brass compass pendant
+masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, red hair, short hair,
+messy hair, green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body,
+harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant
 ```
+
+Every image shows one character, so `solo` follows the subject tag. Without it, `noobai-xl-1.1` drew a character
+twice in some full-body scenes ([ADR 0050](decisions/0050-solo-after-the-subject-tag.md)).
 
 Quality tags, rating tag and base negative come from the image profile's preset:
 
@@ -276,10 +279,12 @@ Quality tags, rating tag and base negative come from the image profile's preset:
 | --- | --- | --- |
 | Quality tags | `masterpiece, best quality, amazing quality, absurdres` | `masterpiece, best quality, newest, absurdres, highres` |
 | Rating tag | `general` | `safe` |
-| Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
+| Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
 
 The NoobAI values come from its model card. `nsfw` is removed from the card's negative because the safety negative
-always holds it. The card orders caption tags as subject count, character, series, artists, special tags, general tags,
+always holds it. `extra digits, fewer digits`, the Danbooru tags for hands with too many or too few fingers, follow the
+card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)). The `illustrious` negative
+already holds `missing fingers, extra digits`. The card orders caption tags as subject count, character, series, artists, special tags, general tags,
 then other tags. Lyrveil's order keeps the subject first and puts the character's identity where named characters would go.
 
 | Part | Value for every profile |
@@ -317,8 +322,8 @@ and whether identity ends inside the first chunk. The Creator warns when it woul
 Delivered in P05.3b: `VisualConsistencyService.build` applies this order, these caps and the safety negative, and
 returns the identity segment (quality tags to the last identity slot), the outfit used and the token counts. Each cap
 keeps the first tags of its part in order, and a tag that repeats keeps only its first place in either prompt. Tags
-outside the vocabulary, the preset's tags and the age band included, count as free tags. The persistent negative is
-split at commas and each part sanitized. The Creator warning is not delivered.
+outside the vocabulary, the preset's tags, `solo` and the age band included, count as free tags. The persistent negative
+is split at commas and each part sanitized. The Creator warning is not delivered.
 
 ### Tag vocabulary
 
@@ -543,6 +548,26 @@ setting is replaced only by a value with at least 10 points fewer defective imag
 this is that module's reading), and the default profile changes only to a profile with strictly fewer defective images.
 No full run has been made, so the defaults stand
 ([evidence](verification/2026-11-26-image-quality.md)).
+
+On 2026-12-09 the agent compared six changes to **Alta** side by side on the default profile. The characters were
+Nerea, Ilario and Tessa, each in two scenes. The changes were:
+
+- the quality tags at the end of the prompt;
+- `very aesthetic, newest` added to the quality tags;
+- a latent upscale;
+- PAG at 1.5;
+- one pass at 1024x1536;
+- an Euler second pass.
+
+The two prompt changes also ran on two more seeds. None of the changes was better in a consistent way, so the defaults
+stand. This was not the owner's blind review ([evidence](verification/2026-12-09-image-quality-tags.md)).
+
+The same day the agent compared `noobai-xl-1.1` with the default profile on the same 18 prompts and seeds. NoobAI
+looked better in 9 pairs, mostly for the adult look and the light. It looked worse in 4, where it lost an accessory or
+drew an odd pose. In 2 more it drew Tessa twice, where the default made her look too young. With `solo` after the
+subject tag, which the prompt has held since then ([ADR 0050](decisions/0050-solo-after-the-subject-tag.md)), both
+images showed one Tessa ([evidence](verification/2026-12-09-image-quality-tags.md#noobai-xl-11-against-the-default)).
+The owner then made `noobai-xl-1.1` the default without the full grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)).
 
 ## Workflow
 

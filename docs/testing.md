@@ -70,7 +70,7 @@ profile it runs on every catalog text profile (`Consistency`, `Extraction`) and 
 .\scripts\lyrveil.cmd test quality Extraction rocinante-12b-v1.1     # T-QLT-06 alone on one profile
 .\scripts\lyrveil.cmd test quality Consistency short rocinante-x-12b # the smoke mode of T-QLT-05
 .\scripts\lyrveil.cmd test quality ImageGrid                         # T-QLT-02 and T-QLT-07 on every image profile
-.\scripts\lyrveil.cmd test quality ImageGrid short illustrious-xl-v2.0 # the smoke mode of both on the default image profile
+.\scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1 # the smoke mode of both on the default image profile
 ```
 
 `quality-rating` takes the path of the owner's filled blind sheet of T-QLT-01, or of T-QLT-02 and T-QLT-07, and,

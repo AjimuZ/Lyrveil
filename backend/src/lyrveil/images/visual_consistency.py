@@ -78,13 +78,14 @@ PROMPT_PRESETS: Mapping[ImagePreset, PromptPreset] = MappingProxyType(
                 "extra digits, jpeg artifacts, signature, watermark, text, username"
             ),
         ),
-        # From the NoobAI-XL card, without `nsfw`, which the safety negative always holds.
+        # From the NoobAI-XL card, without `nsfw`, which the safety negative always holds, and with the Danbooru tags
+        # for too many or too few fingers after the card's hand tags (ADR 0052).
         "noobai": PromptPreset(
             quality=_tag_list("masterpiece, best quality, newest, absurdres, highres"),
             rating="safe",
             base_negative=_tag_list(
                 "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, "
-                "mammal, anthro, furry, ambiguous form, feral, semi-anthro"
+                "extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
             ),
         ),
     }
@@ -240,7 +241,8 @@ class VisualConsistencyService:
 
     def identity_segment(self, visual: VisualProfile, age: int, preset: ImagePreset) -> tuple[str, ...]:
         """Returns the tags that open every positive prompt of the character: quality tags, rating, subject tag,
-        `adult`, the age band and the identity slots, each once."""
+        `solo`, `adult`, the age band and the identity slots, each once. Every image shows one character, and `solo`
+        keeps the model from drawing it twice (ADR 0050)."""
         tags = PROMPT_PRESETS[preset]
         return tuple(
             _unique(
@@ -248,6 +250,7 @@ class VisualConsistencyService:
                     *tags.quality,
                     tags.rating,
                     visual.subject_tag,
+                    "solo",
                     "adult",
                     *age_band(age, visual.subject_tag),
                     *self.identity_tags(visual),
@@ -390,7 +393,7 @@ class VisualConsistencyService:
     def build(self, visual: VisualProfile, age: int, scene: ImageScene, preset: ImagePreset) -> FinalPrompt:
         """Returns the prompts of one image, in the fixed order of docs/image-generation.md (Final prompt):
 
-        positive: quality tags, rating, subject tag, `adult`, age band, identity slots (at most 16), outfit and
+        positive: quality tags, rating, subject tag, `solo`, `adult`, age band, identity slots (at most 16), outfit and
         accessories (at most 12), scene (expression, pose, framing, angle, location, time of day, lighting, objects;
         at most 18), style (at most 4), extra (at most 6). A tag appears once, at its first place.
         negative: base negative, the safety negative (always, every term), the persistent negative, then the scene's

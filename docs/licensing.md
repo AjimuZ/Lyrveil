@@ -38,7 +38,7 @@ it does not use the catalog, which is in the image since P02.1a.
 | `rocinante-12b-v1.1` | TheDrummer with BeaverAI, GGUF by bartowski | Field `other`, **no terms given** | Mistral Nemo Base 2407, Apache 2.0 |
 | `illustrious-xl-v2.0` | OnomaAI Research | Card field `creativeml-openrail-m` | SDXL lineage |
 | `illustrious-xl-v1.0` | OnomaAI Research | CreativeML Open RAIL++-M, dated July 26, 2023 | SDXL Base 1.0 |
-| `noobai-xl-1.1` | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
+| `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
 
 The Apache 2.0 Gemma 4 profiles (`gemma-4-26b-a4b`, `gemma-4-12b`) and `orion-26b-a4b` left the catalog on
 2026-11-25 ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)).

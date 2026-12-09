@@ -11,6 +11,30 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- `noobai-xl-1.1` is the default image profile on both tiers, by the owner's decision of 2026-12-09 ([ADR
+  0051](docs/decisions/0051-noobai-default-image-profile.md)). New images use it with the `noobai` preset: quality tags
+  `masterpiece, best quality, newest, absurdres, highres`, rating `safe` and the NoobAI negative. Setup downloads it
+  instead of `illustrious-xl-v2.0`, 7.11 GB under the Fair AI Public License 1.0-SD, so the default profiles total 14.58
+  GB. The two Illustrious profiles stay in the catalog. The worker's built-in image settings now name the same profile,
+  checkpoint and preset as the catalog's default, and a unit test keeps them equal. The owner chose without the full
+  image grid that rule 4 of the model catalog asks for. The image, catalog and model profile tests pass (248, unit and
+  integration) and Ruff passes on the 9 changed Python files; the full `unit`, `integration` and `lint` levels have not
+  run.
+- The `noobai` negative holds `extra digits, fewer digits`, the Danbooru tags for too many or too few fingers, after
+  `mutated hands` ([ADR 0052](docs/decisions/0052-hand-error-tags-in-the-noobai-negative.md)). Extra fingers were the
+  defect the owner saw most. On the 18 NoobAI images of the 2026-12-09 comparison, rendered again with the tags and
+  reviewed blind by two agents, the hands counted the same with and without them: 23 correct, 1 with an extra finger on
+  the same seed, 1 unclear. Too few defects to show a gain. See
+  [docs/verification/2026-12-09-image-quality-tags.md](docs/verification/2026-12-09-image-quality-tags.md#hand-error-tags-in-the-noobai-negative).
+- Image prompts hold `solo` right after the subject tag (`1girl`, `1boy` or `1other`), on every image profile ([ADR
+  0050](docs/decisions/0050-solo-after-the-subject-tag.md)). Every image shows one character, and without the tag
+  `noobai-xl-1.1` drew Tessa twice in 2 of the 3 Tessa street images of the 2026-12-09 comparison. With it, both showed
+  one Tessa, 3 more NoobAI images got better, and none of the 18 got worse. On the default profile, 14 of 18 images were
+  about the same, 1 better, 2 worse and 1 mixed, the drift any prompt change brings to a seed. Background people are
+  rarer. The agent judged the images; this is not the owner's blind review. The image prompt tests pass (139, unit and
+  integration) and Ruff passes on the two changed Python files; the full `unit`, `integration` and `lint` levels have
+  not run. See
+  [docs/verification/2026-12-09-image-quality-tags.md](docs/verification/2026-12-09-image-quality-tags.md#solo-after-the-subject-tag).
 - The memory extraction prompt is `extraction.v5`. Under `extraction.v3` the default text profile, Rocinante X 12B,
   found 3 of the 43 items of the extraction evaluation (T-QLT-06): it returned nothing for most windows and copied the
   `E1` of the only worked example for the others. The rules now name the relation `new` and tell each kind by its cue

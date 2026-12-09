@@ -27,7 +27,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0021](0021-character-format-and-card-v2.md) | Own versioned JSON format, Character Card V2 after 1.0 | Accepted; its Character Card part superseded by [0047](0047-character-card-import-and-export.md) |
 | [0022](0022-root-scripts-and-repository-layout.md) | Thin root scripts, implementations in `scripts/` | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
 | [0023](0023-obsidian-bloom-accessibility-extensions.md) | Control border and semantic tokens added to the palette | Accepted |
-| [0024](0024-selectable-model-profiles.md) | Selectable model profiles with tier defaults | Accepted; its Gemma 4 profiles and defaults superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md) |
+| [0024](0024-selectable-model-profiles.md) | Selectable model profiles with tier defaults | Accepted; its Gemma 4 profiles and defaults superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md), its default image profile by [0051](0051-noobai-default-image-profile.md) |
 | [0025](0025-prompt-templates-per-model-family.md) | Prompt templates per model family over the native generate API | Accepted |
 | [0026](0026-two-pass-image-rendering.md) | Two-pass image rendering with core ComfyUI nodes | Accepted |
 | [0027](0027-hardware-tiers-after-ram-upgrade.md) | Hardware tiers after the reference machine's RAM upgrade | Accepted; its default text profiles superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md) |
@@ -38,7 +38,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0032](0032-model-independent-reply-normalization.md) | Reply normalization, length bands and identity checks independent of the model | Accepted |
 | [0033](0033-card-fields-for-a-model-independent-voice.md) | Card fields for a model-independent voice | Accepted |
 | [0034](0034-character-consistency-protocol-and-verified-profiles.md) | Consistency protocol and verified profiles | Accepted |
-| [0035](0035-structured-visual-identity-and-wardrobe.md) | Structured visual identity, wardrobe and tag vocabulary | Accepted |
+| [0035](0035-structured-visual-identity-and-wardrobe.md) | Structured visual identity, wardrobe and tag vocabulary | Accepted; its prompt order superseded in part by [0050](0050-solo-after-the-subject-tag.md) |
 | [0036](0036-structured-image-scenes-and-measured-levers.md) | Structured image scenes, sizes, captions and measured image levers | Accepted |
 | [0037](0037-content-guard-rules-for-character-text.md) | Content guard rules for character text, with the character's own past allowed | Accepted |
 | [0038](0038-vram-hold-in-the-orchestrator-wait-in-the-backend.md) | The orchestrator holds a load back for VRAM, the backend ends the job | Accepted |
@@ -53,3 +53,6 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0047](0047-character-card-import-and-export.md) | Character Card V1, V2 and V3 import and export, with the Lyrveil card embedded | Accepted, planned for 1.1 (P10) |
 | [0048](0048-user-personas.md) | User personas, one per conversation | Accepted, planned for 1.1 (P11) |
 | [0049](0049-worlds-and-lore-entries.md) | Worlds and lore entries activated by keywords | Accepted, planned for 1.1 (P12) |
+| [0050](0050-solo-after-the-subject-tag.md) | `solo` after the subject tag of every image prompt | Accepted |
+| [0051](0051-noobai-default-image-profile.md) | NoobAI-XL 1.1 as the default image profile | Accepted |
+| [0052](0052-hand-error-tags-in-the-noobai-negative.md) | `extra digits, fewer digits` in the NoobAI negative | Accepted |

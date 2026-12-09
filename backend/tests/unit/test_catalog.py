@@ -8,7 +8,8 @@ from typing import Any
 
 import pytest
 
-from lyrveil.catalog import CatalogError, custom_sampler_preset, load_catalog, parse_catalog
+from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog
+from lyrveil.services.image_generation import ImageSettings
 
 CATALOG_NAME = "model-catalog.json"
 MODELS_PAGE = "models.md"
@@ -42,12 +43,24 @@ def test_the_shipped_catalog_validates() -> None:
     assert [profile.id for profile in catalog.image] == ["illustrious-xl-v2.0", "illustrious-xl-v1.0", "noobai-xl-1.1"]
 
 
-def test_tier_defaults_follow_adr_0045() -> None:
+def test_tier_defaults_follow_adr_0045_and_adr_0051() -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
     assert catalog.default_text("target").id == "rocinante-x-12b"
     assert catalog.default_text("reduced").id == "rocinante-x-12b"
-    assert catalog.default_image("target").id == "illustrious-xl-v2.0"
-    assert catalog.default_image("reduced").id == "illustrious-xl-v2.0"
+    assert catalog.default_image("target").id == "noobai-xl-1.1"
+    assert catalog.default_image("reduced").id == "noobai-xl-1.1"
+
+
+@pytest.mark.parametrize("tier", ["target", "reduced"])
+def test_the_worker_image_settings_are_those_of_the_default_image_profile(tier: Tier) -> None:
+    # The worker renders with ImageSettings() while no settings store exists, so it must match the catalog's default.
+    default = ImageSettings.for_profile(load_catalog(find("config", CATALOG_NAME)).default_image(tier))
+    settings = ImageSettings()
+    assert (settings.profile_id, settings.checkpoint_file, settings.preset) == (
+        default.profile_id,
+        default.checkpoint_file,
+        default.preset,
+    )
 
 
 def test_the_default_profile_runs_the_gpu3_launch_values() -> None:
@@ -278,7 +291,7 @@ def test_two_defaults_for_one_tier_are_refused(document: dict[str, Any]) -> None
 
 
 def test_two_default_images_for_one_tier_are_refused(document: dict[str, Any]) -> None:
-    document["image"][2]["default_tiers"] = ["reduced"]
+    document["image"][0]["default_tiers"] = ["reduced"]
     refused(document, "the reduced tier needs exactly one default image profile, found 2")
 
 

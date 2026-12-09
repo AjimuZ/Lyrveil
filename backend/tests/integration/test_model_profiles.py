@@ -185,7 +185,7 @@ async def test_a_text_profile_change_writes_the_launch_file_and_the_reload_stops
 
     listed = client.get(f"{API}/settings/models").json()
     assert listed["tier"] == "target"
-    assert listed["active"] == {"text": "rocinante-x-12b", "image": "illustrious-xl-v2.0"}
+    assert listed["active"] == {"text": "rocinante-x-12b", "image": "noobai-xl-1.1"}
     states = {item["id"]: (item["state"], item["selectable"]) for item in listed["text"]}
     assert states["rocinante-12b-v1.1"] == ("verified", True)
     noobai = next(item for item in listed["image"] if item["id"] == "noobai-xl-1.1")

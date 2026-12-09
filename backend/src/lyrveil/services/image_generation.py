@@ -114,14 +114,15 @@ class ImageSettings:
     """What an image takes besides its request: the image profile's checkpoint, its prompt preset, the default quality
     and the sampler values of docs/image-generation.md (Default parameters).
 
-    P05 has no settings store yet, so the defaults are the documented ones of `illustrious-xl-v2.0`.
-    `checkpoint_file` always comes from the catalog or a registered custom profile, never from user text.
+    P05 has no settings store yet, so the defaults are the documented ones of `noobai-xl-1.1`, the catalog's default
+    image profile on every tier (ADR 0051); a unit test keeps the two the same. `checkpoint_file` always comes from the
+    catalog or a registered custom profile, never from user text.
     """
 
-    profile_id: str = "illustrious-xl-v2.0"
-    checkpoint_file: str = "Illustrious-XL-v2.0.safetensors"
+    profile_id: str = "noobai-xl-1.1"
+    checkpoint_file: str = "NoobAI-XL-v1.1.safetensors"
     checkpoint_sha256: str | None = None
-    preset: ImagePreset = "illustrious"
+    preset: ImagePreset = "noobai"
     quality: QualityPreset = "alta"
     steps: int = 28
     cfg: float = 5.5

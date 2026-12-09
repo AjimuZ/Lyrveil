@@ -77,9 +77,9 @@ def reasons(service: VisualConsistencyService, image_scene: ImageScene, visual: 
 def test_the_documented_example_is_built_exactly_and_the_same_way_every_time() -> None:
     first = SERVICE.build(nerea(), 27, scene(), "illustrious")
     assert first.positive == (
-        "masterpiece, best quality, amazing quality, absurdres, general, 1girl, adult, woman, red hair, short hair, "
-        "messy hair, green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, "
-        "upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant"
+        "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, red hair, "
+        "short hair, messy hair, green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, "
+        "smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant"
     )
     assert first.outfit_key == "usual"
     assert VisualConsistencyService().build(nerea(), 27, scene(), "illustrious") == first
@@ -93,6 +93,12 @@ def test_the_safety_negative_is_always_present_in_order_after_the_base_negative(
     assert prompt.negative.split(", ") == [*base, *SAFETY_NEGATIVE, "blurry1.4", "extra arms", "rain"]
     bare = SERVICE.build(nerea(), 27, scene(), preset)
     assert bare.negative == ", ".join([*base, *SAFETY_NEGATIVE])
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+def test_every_preset_negates_hands_with_extra_fingers(preset: ImagePreset) -> None:
+    # Extra fingers were the defect the owner saw most (ADR 0052).
+    assert {"bad hands", "extra digits"} <= set(PROMPT_PRESETS[preset].base_negative)
 
 
 def test_the_scene_filter_runs_its_steps_in_the_documented_order() -> None:
@@ -182,7 +188,7 @@ def test_the_age_band_follows_adult(age: int, subject: SubjectTag, band: tuple[s
     visual = nerea(subject_tag=subject)
     identity = SERVICE.build(visual, age, scene(), "noobai").identity.split(", ")
     start = identity.index("adult")
-    assert identity[start - 1 : start + 1 + len(band)] == [subject, "adult", *band]
+    assert identity[start - 2 : start + 1 + len(band)] == [subject, "solo", "adult", *band]
     assert identity[:6] == ["masterpiece", "best quality", "newest", "absurdres", "highres", "safe"]
 
 
@@ -223,7 +229,7 @@ def test_the_identity_segment_is_byte_identical_for_every_template_family(preset
     assert all(prompt.positive.startswith(identity + ", ") for prompt in prompts)
     assert identity == ", ".join(SERVICE.identity_segment(visual, 52, preset))
     assert identity.endswith(
-        "1girl, adult, mature female, middle-aged, "
+        "1girl, solo, adult, mature female, middle-aged, "
         "red hair, short hair, messy hair, green eyes, freckles, slim, ink stains"
     )
     assert len({prompt.identity_tokens for prompt in prompts}) == 1

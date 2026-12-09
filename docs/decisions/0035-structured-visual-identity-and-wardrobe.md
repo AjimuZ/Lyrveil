@@ -1,6 +1,8 @@
 # ADR 0035: Structured visual identity, wardrobe and tag vocabulary
 
-Status: accepted (2026-11-06). Supersedes: none.
+Status: accepted (2026-11-06). Supersedes: none. Superseded in part by
+[ADR 0050](0050-solo-after-the-subject-tag.md) (2026-12-09): the positive prompt holds `solo` right after the subject
+tag.
 
 ## Context
 - `persistent_prompt_en` is free English text written by `visual_profile_translate`. Its quality, tag choice and order depend on the active text model. Two profiles translating the same card give different identity tags, so a character's images drift when the text model changes.

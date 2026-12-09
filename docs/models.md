@@ -34,9 +34,9 @@ All are SDXL checkpoints with epsilon prediction and an embedded VAE.
 
 | Profile | What it is for |
 | --- | --- |
-| `illustrious-xl-v2.0` | **Default.** Newest open Illustrious checkpoint. The card calls this upload "v2.0-STABLE", the more stable checkpoint of the last training phase |
+| `illustrious-xl-v2.0` | Newest open Illustrious checkpoint, the default until 2026-12-09. The card calls this upload "v2.0-STABLE", the more stable checkpoint of the last training phase |
 | `illustrious-xl-v1.0` | The model named in the brief. Its card states native 1536 x 1536 |
-| `noobai-xl-1.1` | Illustrious derivative trained further on Danbooru and e621 data, with stronger recognition of characters and styles. Its card gives recommended settings |
+| `noobai-xl-1.1` | **Default** ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). Illustrious derivative trained further on Danbooru and e621 data, with stronger recognition of characters and styles. Its card gives recommended settings |
 
 Only the single-file checkpoint of NoobAI-XL is downloaded. The repository's diffusers folders are not needed.
 
@@ -46,8 +46,8 @@ Generation defaults per profile are in [Image generation](image-generation.md#de
 
 | Tier | Text | Image | Download at setup |
 | --- | --- | --- | --- |
-| Target, Docker sees at least 20 GiB | `rocinante-x-12b` | `illustrious-xl-v2.0` | 14.42 GB |
-| Reduced | `rocinante-x-12b` | `illustrious-xl-v2.0` | 14.42 GB |
+| Target, Docker sees at least 20 GiB | `rocinante-x-12b` | `noobai-xl-1.1` | 14.58 GB |
+| Reduced | `rocinante-x-12b` | `noobai-xl-1.1` | 14.58 GB |
 
 Owner decision 2026-11-25: drop Gemma 4, `rocinante-x-12b` default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Its launch values are the GPU.3 decisions: level A, context 12288, batch 512, `MOE_CPU_LAYERS=0`, `USE_MMAP=0`, `KV_QUANT=f16`, with about 2.2 GiB of margin at 12288 on the RTX 4070 ([evidence](verification/2026-11-25-gpu-tuning.md)). `rocinante-12b-v1.1` has the same architecture and takes the same values; T-GPU-02 measured both at them on 2026-11-25, with about 2210 MiB of margin ([evidence](verification/2026-11-25-rocinante-default-gpu.md)).
 
@@ -56,7 +56,7 @@ Fixed rules:
 1. P02 measures the default with the [speed rule](gpu-orchestration.md#measuring-and-tuning). Applied in P02.7 on the reference machine on 2026-11-25 for `rocinante-x-12b` at its catalog values, context 12288 (T-GPU-14): a median of 53.1 tokens per second over 20 replies and a first token in 2.22 s for a 6087-token prompt, so it stays the default on both tiers ([evidence](verification/2026-11-25-p02-7-vram-tuning.md); the DROP.1 run of the same day measured 53.0 and 2.22 s, [evidence](verification/2026-11-25-rocinante-default-gpu.md)). It is a dense model that fits in VRAM, so the rule's fallback for a mixture-of-experts default does not apply.
 2. P04 runs the [Italian quality protocol](prompting.md#italian-quality-protocol) on both text profiles. If the default misses a target and the other profile meets all of them, that profile becomes the default through a new ADR.
 3. P04 runs the [consistency protocol](consistency-engine.md#consistency-protocol) and the [extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile. After one tuning round, a profile that misses a hard target leaves the catalog through a new ADR, and its file can still be registered as a custom profile. The default must pass the Italian protocol, the consistency protocol and the extraction evaluation ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
-4. P05 runs the [image grid](image-generation.md#default-parameters) on all three image profiles. The default changes only if another profile has fewer visible defects in the owner's blind review.
+4. P05 runs the [image grid](image-generation.md#default-parameters) on all three image profiles. The default changes only if another profile has fewer visible defects in the owner's blind review. Owner decision 2026-12-09: `noobai-xl-1.1` became the default without the grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). The rule stays for later changes.
 
 Lyrveil never changes the active profile by itself, not even after a failure. A failure shows its reason and the profiles that would fit.
 
@@ -109,7 +109,7 @@ loads the catalog through the validator (`main.py`) and refuses to start on an e
       "architecture": "sdxl",
       "prediction": "epsilon",
       "defaults": "illustrious",
-      "default_tiers": ["reduced", "target"]
+      "default_tiers": []
     }
   ]
 }

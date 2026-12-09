@@ -96,7 +96,7 @@ with their screens.
 | Key | Default | Range |
 | --- | --- | --- |
 | `llm.profile_id` | `rocinante-x-12b` on both tiers ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Set by `setup.cmd` | A text profile allowed on the machine's tier |
-| `images.profile_id` | `illustrious-xl-v2.0` | An image profile |
+| `images.profile_id` | `noobai-xl-1.1` | An image profile |
 | `images.quality` | `alta` | `alta`, `rapida` |
 | `models.custom` | Empty list | Registered [custom profiles](models.md#custom-profiles): identifier, kind, file, size, SHA-256, template family |
 

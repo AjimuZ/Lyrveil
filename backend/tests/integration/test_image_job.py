@@ -201,7 +201,7 @@ async def test_the_image_appears_as_a_message_with_its_metadata(harness: Harness
     assert metadata["prompt_positive"].startswith("masterpiece, best quality")
     assert metadata["scene"]["framing"] == "upper body"
     assert (metadata["profile_id"], metadata["workflow_id"], metadata["comfyui_version"]) == (
-        "illustrious-xl-v2.0",
+        "noobai-xl-1.1",
         "sdxl_hires.v1.json",
         "0.3.77",
     )

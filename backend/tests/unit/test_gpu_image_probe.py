@@ -87,10 +87,10 @@ def test_the_percentile_of_nothing_is_refused() -> None:
 @pytest.mark.parametrize(("slowest", "preset"), [(45.0, "alta"), (45.01, "rapida")])
 def test_alta_stays_the_default_up_to_45_seconds_at_the_95th_percentile(slowest: float, preset: str) -> None:
     document = probe.rule_document(
-        {"tier": "target", "profiles": [{"profile": "illustrious-xl-v2.0", "alta_seconds": [30.0, slowest, 31.0]}]}
+        {"tier": "target", "profiles": [{"profile": "noobai-xl-1.1", "alta_seconds": [30.0, slowest, 31.0]}]}
     )
 
-    assert document["default_profile"] == "illustrious-xl-v2.0"
+    assert document["default_profile"] == "noobai-xl-1.1"
     assert document["default_preset"] == preset
     assert document["profiles"][0]["alta_p95_s"] == slowest
 
@@ -100,8 +100,8 @@ def test_the_default_is_undecided_without_alta_times_of_the_default_profile() ->
         {
             "tier": "target",
             "profiles": [
-                {"profile": "noobai-xl-1.1", "alta_seconds": [20.0], "rapida_seconds": [8.0]},
-                {"profile": "illustrious-xl-v2.0", "alta_seconds": [], "rapida_seconds": [8.0]},
+                {"profile": "illustrious-xl-v2.0", "alta_seconds": [20.0], "rapida_seconds": [8.0]},
+                {"profile": "noobai-xl-1.1", "alta_seconds": [], "rapida_seconds": [8.0]},
             ],
         }
     )
@@ -112,7 +112,7 @@ def test_the_default_is_undecided_without_alta_times_of_the_default_profile() ->
 
 
 def test_main_prints_one_ascii_json_line(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    request = {"tier": "target", "profiles": [{"profile": "illustrious-xl-v2.0", "alta_seconds": [25.0]}]}
+    request = {"tier": "target", "profiles": [{"profile": "noobai-xl-1.1", "alta_seconds": [25.0]}]}
     monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(request)))
 
     assert probe.main(["rule"]) == 0

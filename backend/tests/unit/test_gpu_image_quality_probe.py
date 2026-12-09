@@ -38,7 +38,7 @@ def _cells(document: dict[str, Any], section: str) -> list[dict[str, Any]]:
 
 
 def test_the_full_grid_of_a_profile_is_three_characters_two_scenes_three_seeds_and_six_settings() -> None:
-    document = _plan("noobai-xl-1.1", "full")
+    document = _plan("illustrious-xl-v2.0", "full")
 
     grid = _cells(document, "grid")
     assert document["is_default"] is False
@@ -56,7 +56,7 @@ def test_the_full_grid_of_a_profile_is_three_characters_two_scenes_three_seeds_a
 
 
 def test_the_default_profile_adds_the_sizes_the_identity_protocol_and_the_levers() -> None:
-    document = _plan("illustrious-xl-v2.0", "full")
+    document = _plan("noobai-xl-1.1", "full")
 
     assert document["is_default"] is True
     assert len(_cells(document, "grid")) == 3 * 2 * 3 * 9
@@ -72,7 +72,7 @@ def test_the_default_profile_adds_the_sizes_the_identity_protocol_and_the_levers
 
 
 def test_the_sizes_use_the_documented_final_sizes() -> None:
-    grid = _cells(_plan("illustrious-xl-v2.0", "short"), "grid")
+    grid = _cells(_plan("noobai-xl-1.1", "short"), "grid")
 
     sizes = {cell["variant"]: (cell["width"], cell["height"]) for cell in grid}
     assert sizes["default"] == (1248, 1824)
@@ -82,7 +82,7 @@ def test_the_sizes_use_the_documented_final_sizes() -> None:
 
 
 def test_pag_goes_between_the_checkpoint_and_the_first_pass_only() -> None:
-    document = _plan("illustrious-xl-v2.0", "short")
+    document = _plan("noobai-xl-1.1", "short")
 
     baseline = json.loads(_cells(document, "identity")[0]["workflow"])
     lever = json.loads(_cells(document, "pag")[0]["workflow"])
@@ -96,7 +96,7 @@ def test_pag_goes_between_the_checkpoint_and_the_first_pass_only() -> None:
 
 
 def test_the_identity_weight_wraps_only_the_hair_and_eye_colour_tags() -> None:
-    document = _plan("illustrious-xl-v2.0", "short")
+    document = _plan("noobai-xl-1.1", "short")
 
     identity = {cell["variant"]: cell for cell in _cells(document, "identity")}
     plain = json.loads(identity["baseline"]["workflow"])["3"]["inputs"]["text"]
@@ -107,7 +107,7 @@ def test_the_identity_weight_wraps_only_the_hair_and_eye_colour_tags() -> None:
 
 
 def test_an_identity_cell_names_the_attributes_the_owner_checks() -> None:
-    document = _plan("illustrious-xl-v2.0", "short")
+    document = _plan("noobai-xl-1.1", "short")
 
     expected = _cells(document, "identity")[0]["expected"]
     assert expected == {
@@ -121,7 +121,7 @@ def test_an_identity_cell_names_the_attributes_the_owner_checks() -> None:
 
 
 def test_the_short_mode_has_one_cell_of_each_kind() -> None:
-    document = _plan("illustrious-xl-v2.0", "short")
+    document = _plan("noobai-xl-1.1", "short")
 
     assert len(_cells(document, "grid")) == 9
     assert len(_cells(document, "identity")) == 2
@@ -136,17 +136,15 @@ def test_the_ages_of_the_synthetic_characters_give_the_older_bands() -> None:
 
 
 def test_a_request_can_ask_for_one_section() -> None:
-    document = probe.plan_document(
-        {"profile": "illustrious-xl-v2.0", "mode": "short", "tier": "target", "section": "pag"}
-    )
+    document = probe.plan_document({"profile": "noobai-xl-1.1", "mode": "short", "tier": "target", "section": "pag"})
 
     assert {cell["section"] for cell in document["cells"]} == {"pag"}
     with pytest.raises(ValueError, match="unknown section"):
-        probe.plan_document({"profile": "illustrious-xl-v2.0", "mode": "short", "tier": "target", "section": "x"})
+        probe.plan_document({"profile": "noobai-xl-1.1", "mode": "short", "tier": "target", "section": "x"})
 
 
 def test_a_wrong_mode_or_profile_is_refused() -> None:
     with pytest.raises(ValueError, match="unknown mode"):
-        probe.plan_document({"profile": "illustrious-xl-v2.0", "mode": "huge", "tier": "target"})
+        probe.plan_document({"profile": "noobai-xl-1.1", "mode": "huge", "tier": "target"})
     with pytest.raises(KeyError):
         probe.plan_document({"profile": "missing", "mode": "short", "tier": "target"})

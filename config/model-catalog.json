@@ -63,7 +63,7 @@
       "architecture": "sdxl",
       "prediction": "epsilon",
       "defaults": "illustrious",
-      "default_tiers": ["reduced", "target"]
+      "default_tiers": []
     },
     {
       "id": "illustrious-xl-v1.0",
@@ -91,7 +91,7 @@
       "architecture": "sdxl",
       "prediction": "epsilon",
       "defaults": "noobai",
-      "default_tiers": []
+      "default_tiers": ["reduced", "target"]
     }
   ]
 }

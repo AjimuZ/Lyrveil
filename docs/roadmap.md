@@ -159,6 +159,7 @@ Exit: T-CHR-12, T-CON-07, T-IMG-01 to T-IMG-03, T-IMG-05 to T-IMG-09, T-IMG-13 t
 Evidence:
 
 - [P05 automated exit: the `unit`, `integration`, `e2e`, `docker` and `lint` levels, with T-CHR-12, T-CON-07, T-IMG-01 to T-IMG-03, T-IMG-05 to T-IMG-09 and T-IMG-13 to T-IMG-18 (the unit part of T-IMG-14)](verification/2026-11-07-p05-exit.md). The hardware part (T-GPU-01, T-GPU-06, AC-07, AC-13, AC-14) is pending with P05.EXIT-HW, and the measurement and quality part (the real-GPU part of T-IMG-14, T-QLT-02, T-QLT-07) is pending with P05.8, so the phase is not done.
+- [Image settings, NoobAI and `solo`, 2026-12-09](verification/2026-12-09-image-quality-tags.md): side-by-side checks by the agent, not the grid. The owner then made `noobai-xl-1.1` the default image profile without the grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)), so P05.8 no longer decides the default. Its grid, T-QLT-02 and T-QLT-07 have not run.
 
 ## P06: Orchestration
 

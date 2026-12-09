@@ -117,7 +117,7 @@ estimates, is in the [model catalog](docs/models.md).
 | Use | Default | Size | Other profiles | Runtime |
 | --- | --- | --- | --- | --- |
 | Text, 32 GB and 16 GB | [Rocinante-X 12B](https://huggingface.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF), Q4_K_M | 7.48 GB | Rocinante 12B v1.1 | [KoboldCpp](https://github.com/LostRuins/koboldcpp) |
-| Images | [Illustrious XL v2.0](https://huggingface.co/OnomaAIResearch/Illustrious-XL-v2.0) | 6.94 GB | Illustrious XL v1.0, NoobAI-XL 1.1 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
+| Images | [NoobAI-XL 1.1](https://huggingface.co/Laxhar/noobai-XL-1.1) | 7.11 GB | Illustrious XL v2.0, Illustrious XL v1.0 | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
 
 Images render in two passes by default (**Alta**): a first pass near one megapixel, then a refinement pass at 1.5 times
 the size, up to 1248 x 1824. **Rapida** renders one pass in about a third of the time.
@@ -161,8 +161,8 @@ Lyrveil's original code and documentation are under the [Apache License 2.0](LIC
 | KoboldCpp | GNU AGPL v3.0 |
 | ComfyUI | GNU GPL v3.0 |
 | Rocinante-X, the default text model, and Rocinante, optional | No terms stated on their cards. Base models under Apache 2.0 |
-| Illustrious XL v2.0 and v1.0 | CreativeML Open RAIL licenses, including use restrictions |
-| NoobAI-XL 1.1, optional | Fair AI Public License 1.0-SD, including use restrictions |
+| NoobAI-XL 1.1, the default image model | Fair AI Public License 1.0-SD, including use restrictions |
+| Illustrious XL v2.0 and v1.0, optional | CreativeML Open RAIL licenses, including use restrictions |
 
 Details and obligations are in [Licensing](docs/licensing.md).
 
