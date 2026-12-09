@@ -166,6 +166,10 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 - The owner of step 3 is set after step 4, because the one-off containers use the local backend image and never pull.
   A first container with no capability reads the owner of each volume root. Only when it is not `10001:10001`, a
   second container with no network, a read-only root and only `CAP_CHOWN` changes it. Files inside are never changed.
+  Since 2026-12-09 the same step also handles the folders `llm`, `image` and `image/checkpoints` of the models volume,
+  which `compose.yaml` mounts as volume subpaths: a missing one is created by a container that runs as `10001:10001`
+  with no capability, and one with another owner gets `10001:10001` from the `CAP_CHOWN` container. Docker creates a
+  missing subpath as root when step 8 creates a runtime container, and the models command could then not write into it.
 - Step 8 creates the containers of `lyrveil-llm` and `lyrveil-image` with `docker compose create`, which are in
   `compose.yaml` since P02.1 and P05.1, and does not start them. Its message that they are "not in the Compose file
   yet" is out of date and only prints if a service is missing.

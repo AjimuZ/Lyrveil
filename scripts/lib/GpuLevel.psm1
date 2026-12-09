@@ -93,13 +93,45 @@ function Format-GpuCommandLine {
     return $line
 }
 
+function Enter-GpuPipeEncoding {
+    <#
+    Makes the console input encoding UTF-8 without a byte order mark and returns the encoding it replaced, or $null
+    when the console encoding cannot be read or changed. Windows PowerShell 5.1 writes text piped to a native command
+    through the console input encoding: under code page 65001 that encoding has a byte order mark, so the command
+    first reads the bytes EF BB BF and json.loads in the probes rejects the request. Give the result to
+    Exit-GpuPipeEncoding. Never throws. Not exported.
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Text.Encoding])]
+    param()
+
+    try {
+        $previous = [Console]::InputEncoding
+        [Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
+        return $previous
+    }
+    catch { return $null }
+}
+
+function Exit-GpuPipeEncoding {
+    # Puts back the console input encoding that Enter-GpuPipeEncoding returned; does nothing for $null. Never throws.
+    # Not exported.
+    [CmdletBinding()]
+    param([System.Text.Encoding]$Previous)
+
+    if ($null -eq $Previous) { return }
+    try { [Console]::InputEncoding = $Previous }
+    catch { Write-Verbose 'The console input encoding could not be restored.' }
+}
+
 function Invoke-GpuNative {
     <#
     Runs Command with Argument, in Directory when one is given, and returns @{ Status; Output }. With Capture, Output
     holds the standard output lines and standard error goes to the console; otherwise everything goes to the console
-    and Output is empty. InputText, when given, is written to the command's standard input; it must be ASCII, because
-    Windows PowerShell 5.1 encodes piped text with $OutputEncoding. Never throws for a non-zero status; a command that
-    is not on PATH returns status 127. Not exported.
+    and Output is empty. InputText, when given, is written to the command's standard input without a byte order mark,
+    whatever the console code page; it must be ASCII, because Windows PowerShell 5.1 encodes piped text with
+    $OutputEncoding. Never throws for a non-zero status; a command that is not on PATH returns status 127. Not
+    exported.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -120,8 +152,10 @@ function Invoke-GpuNative {
     # Windows PowerShell 5.1 may turn native standard error lines into error records, which 'Stop' would throw.
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $inputEncoding = $null
     if ($Directory) { Push-Location -LiteralPath $Directory }
     try {
+        if ($hasInput) { $inputEncoding = Enter-GpuPipeEncoding }
         $lines = @()
         if ($Capture -and $hasInput) { $lines = @($InputText | & $Command @Argument | ForEach-Object { [string]$_ }) }
         elseif ($Capture) { $lines = @(& $Command @Argument | ForEach-Object { [string]$_ }) }
@@ -130,6 +164,7 @@ function Invoke-GpuNative {
         $status = [int]$LASTEXITCODE
     }
     finally {
+        Exit-GpuPipeEncoding -Previous $inputEncoding
         if ($Directory) { Pop-Location }
         $ErrorActionPreference = $previous
     }
@@ -992,8 +1027,10 @@ function Invoke-GpuTextStream {
     catch { $previousEncoding = $null }
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    $inputEncoding = $null
     Push-Location -LiteralPath $Root
     try {
+        $inputEncoding = Enter-GpuPipeEncoding
         # ForEach-Object runs each line as it arrives, not after the command ends, so the times are arrival times.
         $json | & docker @arguments | ForEach-Object {
             $arrival = $clock.Elapsed.TotalSeconds
@@ -1017,6 +1054,7 @@ function Invoke-GpuTextStream {
         $status = [int]$LASTEXITCODE
     }
     finally {
+        Exit-GpuPipeEncoding -Previous $inputEncoding
         Pop-Location
         $ErrorActionPreference = $previous
         if ($null -ne $previousEncoding) {

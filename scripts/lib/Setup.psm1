@@ -19,6 +19,10 @@ $script:TargetTierWindowsGiB = 30
 $script:VolumeLabel = 'io.lyrveil.volume'
 $script:Volumes = [ordered]@{ 'lyrveil-data' = 'data'; 'lyrveil-models' = 'models' }
 $script:ServiceUser = '10001:10001'
+# The folders of each volume, by label, that compose.yaml mounts as a volume subpath, parents first. Docker creates a
+# missing subpath as root when it creates a runtime container, and the models command, which runs as ServiceUser, then
+# cannot write into it, so setup creates them as ServiceUser before the runtime containers and repairs their owner.
+$script:VolumeFolders = @{ 'models' = @('llm', 'image', 'image/checkpoints') }
 # The runtime services, created and never started by setup. lyrveil-llm is in compose.yaml since P02.1 and
 # lyrveil-image since P05.1.
 $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
@@ -540,17 +544,17 @@ function Invoke-ProjectBuild {
 }
 
 function Get-OwnerContainerArgument {
-    # Returns the arguments of a one-off "docker run" that mounts VolumeName at /volume as root, with no network, no
-    # pull, a read-only root and no capability except Capability. Not exported.
+    # Returns the arguments of a one-off "docker run" that mounts VolumeName at /volume as User (root by default), with
+    # no network, no pull, a read-only root and no capability except Capability. Not exported.
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([string]$VolumeName, [string]$Image, [string]$Entrypoint, [string[]]$Capability = @(), [switch]$ReadOnlyVolume)
+    param([string]$VolumeName, [string]$Image, [string]$Entrypoint, [string[]]$Capability = @(), [switch]$ReadOnlyVolume, [string]$User = '0:0')
 
     $mount = "${VolumeName}:/volume"
     if ($ReadOnlyVolume) { $mount += ':ro' }
     $arguments = @('run', '--rm', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL')
     foreach ($item in $Capability) { $arguments += @('--cap-add', $item) }
-    $arguments += @('--security-opt', 'no-new-privileges:true', '--user', '0:0', '--entrypoint', $Entrypoint, '--volume', $mount, $Image)
+    $arguments += @('--security-opt', 'no-new-privileges:true', '--user', $User, '--entrypoint', $Entrypoint, '--volume', $mount, $Image)
     return [string[]]$arguments
 }
 
@@ -584,6 +588,52 @@ function Set-VolumeOwner {
         }
         Write-Host "  Volume $($item.Name): owner set to $script:ServiceUser (was $owner)"
     }
+    foreach ($item in $Volume) {
+        if (-not $script:VolumeFolders.ContainsKey($item.Label)) { continue }
+        foreach ($folder in $script:VolumeFolders[$item.Label]) {
+            if (-not (Set-VolumeFolderOwner -VolumeName $item.Name -Folder $folder -Image $Image)) { return $false }
+        }
+    }
+    return $true
+}
+
+function Set-VolumeFolderOwner {
+    <#
+    Makes the folder Folder of the volume VolumeName exist and be owned by UID and GID 10001, and returns $true when
+    it is. A missing folder is created by a container that runs as 10001:10001 with no capability, so it gets that
+    owner. A folder with another owner, such as one Docker created as root for a volume subpath, gets its owner
+    changed by a container with only CAP_CHOWN. Only the folder is changed, never the files inside, and a second run
+    changes nothing. Returns $false when a container fails. Not exported.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)] [string]$VolumeName, [Parameter(Mandatory = $true)] [string]$Folder, [Parameter(Mandatory = $true)] [string]$Image)
+
+    $path = "/volume/$Folder"
+    $read = Invoke-NativeCapture -Command 'docker' -Argument ((Get-OwnerContainerArgument -VolumeName $VolumeName -Image $Image -Entrypoint 'stat' -ReadOnlyVolume) + @('-c', '%u:%g', $path)) -IncludeErrorStream
+    $owner = ($read.Output -join '').Trim()
+    if ($read.Status -ne 0) {
+        if ($owner -notmatch 'No such file') {
+            Write-Host "FAILURE  Volume ${VolumeName}: the owner of $Folder could not be read: $owner"
+            return $false
+        }
+        if (-not $PSCmdlet.ShouldProcess("$VolumeName/$Folder", 'Create the folder')) { return $true }
+        $create = Invoke-NativeCapture -Command 'docker' -Argument ((Get-OwnerContainerArgument -VolumeName $VolumeName -Image $Image -Entrypoint 'mkdir' -User $script:ServiceUser) + @($path)) -IncludeErrorStream
+        if ($create.Status -ne 0) {
+            Write-Host "FAILURE  Volume ${VolumeName}: $Folder could not be created: $($create.Output -join ' ')"
+            return $false
+        }
+        Write-Host "  Volume ${VolumeName}: $Folder created, owned by $script:ServiceUser"
+        return $true
+    }
+    if ($owner -eq $script:ServiceUser) { return $true }
+    if (-not $PSCmdlet.ShouldProcess("$VolumeName/$Folder", "Change the owner from $owner to $script:ServiceUser")) { return $true }
+    $change = Invoke-NativeCapture -Command 'docker' -Argument ((Get-OwnerContainerArgument -VolumeName $VolumeName -Image $Image -Entrypoint 'chown' -Capability @('CHOWN')) + @($script:ServiceUser, $path)) -IncludeErrorStream
+    if ($change.Status -ne 0) {
+        Write-Host "FAILURE  Volume ${VolumeName}: the owner of $Folder could not be set: $($change.Output -join ' ')"
+        return $false
+    }
+    Write-Host "  Volume ${VolumeName}: owner of $Folder set to $script:ServiceUser (was $owner)"
     return $true
 }
 

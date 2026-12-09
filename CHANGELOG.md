@@ -125,6 +125,20 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- The `gpu` and `quality` test levels now work in a console that uses code page 65001 (UTF-8). There, Windows
+  PowerShell 5.1 started the JSON it pipes to a probe or to KoboldCpp with a UTF-8 byte order mark, and `json.loads`
+  rejected it: `scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1` stopped with "Unexpected UTF-8 BOM"
+  before it rendered anything. `Invoke-GpuNative` and `Invoke-GpuTextStream` now set the console input encoding to
+  UTF-8 without a byte order mark while they pipe, and restore it afterwards. Found on the reference machine on
+  2026-12-09. From the same console, the same run then passed with 6 of 6 cells rendered, and PSScriptAnalyzer
+  reports nothing on the module. `Invoke-GpuTextStream`, which only the streaming tests of `TextProfiles` use, has not
+  run since the change, and neither have the `unit` and `lint` levels.
+- `setup.cmd` now creates the folders `llm`, `image` and `image/checkpoints` of the models volume as UID 10001 before it
+  creates the runtime containers, and gives an existing one owned by someone else, such as root, back to UID 10001.
+  `compose.yaml` mounts `image/checkpoints` as a volume subpath, and Docker created that folder as root when it was
+  missing, so on a new or emptied models volume `scripts\lyrveil.cmd models` stopped with "Permission denied" on the
+  image checkpoint. Found and checked on the reference machine on 2026-12-09, on the real volume and on a scratch one;
+  the `lint` and `docker` levels have not run on the change.
 - The Models step of `setup.cmd` no longer says the model catalog is not in the image yet (P02.1a). It now points to
   `scripts\lyrveil.cmd models` to accept the licenses and download the models, and to `scripts\lyrveil.cmd models -List`
   to see the catalog. `tests/docker/Setup.Tests.ps1` checks the new message (written, not run by me).
