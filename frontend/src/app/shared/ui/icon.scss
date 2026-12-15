@@ -1,10 +1,6 @@
+// Paint comes from the sprite's symbols (no fill, stroke currentColor), so the icon takes the color of its text.
 :host {
   display: inline-flex;
   flex: none;
   line-height: 0;
-}
-
-svg {
-  fill: currentColor;
-  shape-rendering: crispEdges;
 }

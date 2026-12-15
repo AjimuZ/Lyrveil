@@ -36,7 +36,7 @@
       <button type="button" class="button" (click)="store.load()">{{ 'gallery.retry' | t }}</button>
     </div>
   } @else if (store.items().length === 0) {
-    <ob-empty-state icon="empty-image" [message]="'gallery.empty' | t" />
+    <ob-empty-state icon="image" [message]="'gallery.empty' | t" />
   } @else {
     <ul class="grid" [attr.aria-label]="'gallery.grid' | t">
       @for (image of store.items(); track image.id) {

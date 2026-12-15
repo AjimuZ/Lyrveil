@@ -169,7 +169,7 @@
     </div>
 
     @if (store.entries().length === 0) {
-      <ob-empty-state icon="empty-chat" [message]="(store.query().trim() !== '' ? 'lore.empty.search' : 'lore.empty') | t" />
+      <ob-empty-state icon="message-square-more" [message]="(store.query().trim() !== '' ? 'lore.empty.search' : 'lore.empty') | t" />
     } @else {
       <ul class="list">
         @for (entry of store.entries(); track entry.id) {

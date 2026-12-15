@@ -1,6 +1,6 @@
 # Design system: Obsidian Bloom
 
-Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the bundled font families (three until P13.2, two since) and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered. Since P13.2 (2026-12-15) the color tokens, contrast, non-color tokens, typography and motion below follow Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)); the principles, icons, primitives and layout sections still describe the first look until P13.12 rewrites them.
+Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the bundled font families (three until P13.2, two since) and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered. Since P13.2 (2026-12-15) the color tokens, contrast, non-color tokens, typography and motion below follow Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), and since P13.3 the icons do too; the principles, primitives and layout sections still describe the first look until P13.12 rewrites them.
 
 Obsidian Bloom is 80 % modern messaging app and 20 % quiet JRPG identity. The result must feel like a real product used every day. Readability always beats retro
 fidelity. It never looks like a dashboard, a terminal or a game menu.
@@ -144,15 +144,31 @@ every weight, so 600 and 700 are real faces and `font-synthesis-weight: none` fo
 
 ## Icons
 
-- Original pixel icons on a 16 x 16 grid. 24 x 24 for empty states only.
-- Source: ASCII grids in `frontend/src/assets/icons/*.txt`, converted to one SVG sprite by `frontend/tools/build-icons.mjs`.
-- Monochrome with `fill: currentColor` and `shape-rendering: crispEdges`.
-- Decorative icons have `aria-hidden="true"`. Icon-only buttons have an accessible name.
-- Required set: `chat`, `plus`, `search`, `pin`, `archive`, `trash`, `pencil`, `refresh`, `image`, `send`, `check`, `check-double`, `arrow-left`, `arrow-right`, `chevron`, `close`, `gear`, `user`, `brain`, `lock`,
-  `unlock`, `bell`, `star`, `upload`, `download`, `warning`, `error`, `gpu`, `scene`, `clock`.
-- A grid is 16 lines of 16 characters, `#` for a filled pixel and `.` for an empty one. A name that starts with `empty-` is a 24 x 24 grid for an empty state (`empty-chat` and `empty-image` exist). The builder rejects any other size, a character other than `#` and `.`, an empty grid and a missing required icon.
-- `node tools/build-icons.mjs build` (in `frontend/`) writes `src/assets/icons/sprite.svg` and `src/app/shared/ui/icon-names.ts`; `check` writes nothing. The output depends on the grids only, so a second build is identical. `npm run lint` runs the check and fails when a built file differs from the grids. `angular.json` copies the sprite to `/assets/icons/sprite.svg`.
-- `ob-icon` (`name`, optional `label`, whole-number `scale`) draws one symbol of the sprite and is decorative unless it has a `label`.
+- Lucide 1.92.0 (ISC, with a part derived from Feather under MIT), outlined, from the `lucide-static` package that
+  `frontend/package.json` pins exactly in `dependencies`, because the sprite built from it ships. Since P13.3; the
+  original pixel icons and their ASCII grids are gone ([ADR 0057](decisions/0057-obsidian-bloom-2.md)).
+- One static SVG sprite, `frontend/src/assets/icons/sprite.svg`: one `<symbol id="name">` per icon with
+  `viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="2"` and round caps and joins, so
+  an icon takes the color of its text and scales to any size. The sprite opens with the package's license text in a
+  comment, so the license travels with it. No icon JavaScript reaches the bundle.
+- `frontend/tools/build-icons.mjs` lists in `REQUIRED_ICONS` the Lucide names the app draws now or in the later P13
+  steps, as the approved prototype uses them; only those reach the sprite, 57 today. An icon for a control Lyrveil
+  does not have stays out (for example `bookmark` for "Ricorda questo", `bell-ring` for spontaneous messages and
+  `camera` for photo detection).
+- `node tools/build-icons.mjs build` (in `frontend/`) writes the sprite and `src/app/shared/ui/icon-names.ts`, the
+  `IconName` union, so a template cannot name an icon the sprite lacks; `check` writes nothing. The output depends
+  on the list and the package only, so a second build is identical. `npm run lint` runs the check, which fails when a
+  built file differs, when a listed icon is missing from the package or is not plain shapes on the Lucide stroke
+  attributes, when the sprite holds any paint other than `currentColor` (or `none`), and when the installed
+  `lucide-static` is not the pinned version.
+- `angular.json` copies the sprite to `/assets/icons/sprite.svg`. Its name has no content hash, so nginx serves it
+  through the revalidated default location and a new build shows new icons at the next load.
+- `ob-icon` (`name`, optional `label`, `size` in CSS pixels, default 20) draws one symbol of the sprite and is
+  decorative (`aria-hidden="true"`) unless it has a `label`. Icon-only buttons carry the accessible name on the
+  button. Empty states use 48 px.
+- Icons in use: `image-plus` ("Chiedi una foto") and `send-horizontal` ("Invia") in the composer;
+  `message-square-more` for empty lists and `image` for the empty gallery; `circle-alert`, `circle-check` and
+  `bell` for error, success and information toasts.
 
 ## Primitives
 
@@ -172,7 +188,7 @@ All are standalone components in `frontend/src/app/shared/ui/`, with the prefix 
 | `ob-bubble` | Character: `--ob-surface`. User: `--ob-bubble-user`. Plain text with line breaks, `*emphasis*` as italics, and no HTML. |
 | `ob-dialog` | Native `<dialog>`, focus trap from CDK, overlay shadow. |
 | `ob-toast` | Bottom corner, 4 seconds, `aria-live="polite"`, never the only source of an error. |
-| `ob-empty-state` | 24 px pixel icon, one sentence, one action. |
+| `ob-empty-state` | 48 px Lucide icon in lavender, one sentence, one action. |
 | `ob-skeleton` | Static stepped blocks for loading. No shimmer. |
 
 Implementation notes (P08.1a):

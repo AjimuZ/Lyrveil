@@ -71,6 +71,7 @@ Starlette and provides `to_thread`.
 | `@hey-api/openapi-ts` | 0.99.0 | MIT | Generates API types from the backend OpenAPI document. `openapi-typescript` 7.13.0 is not used because its peer range stops at TypeScript 5. |
 | `@fontsource-variable/inter` | 5.3.0 | OFL-1.1 | All text, titles and the brand included, bundled for offline use ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
 | `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Code, keyboard keys, identifiers and diagnostics. |
+| `lucide-static` | 1.92.0 | ISC (Feather part MIT) | Lucide icons, copied at build time into the static sprite; no icon JavaScript ships ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
 | nginx | image `nginxinc/nginx-unprivileged:1.30.6-alpine` | BSD-2-Clause | Static files and reverse proxy, runs as non-root. |
 
 Rendering is client-side only. SSR adds a server without any benefit for a local

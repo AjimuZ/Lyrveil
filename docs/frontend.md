@@ -12,13 +12,13 @@ File names follow the Angular v20+ style without role suffixes. Interfaces keep 
 ```text
 frontend/
   angular.json  package.json  package-lock.json  tsconfig*.json  eslint.config.mjs  Dockerfile  nginx.conf
-  tools/build-icons.mjs       Builds src/assets/icons/sprite.svg and shared/ui/icon-names.ts from the grids; `check` fails when they differ
+  tools/build-icons.mjs       Builds src/assets/icons/sprite.svg and shared/ui/icon-names.ts from lucide-static; `check` fails on drift
   tools/build-strict.mjs      Production build that fails on a warning or a network reference
   tools/check-styles.mjs      Fails on a color literal outside styles/tokens.scss, an undeclared --ob- token, or a color literal in an SVG fill, stroke or stop-color attribute
   tools/api-types.mjs         Generates the API types and fails when the committed ones are out of date
   tools/eslint/               T-SEC-09 restrictions, their fixtures and test
   src/
-    assets/icons/             ASCII icon grids (*.txt) and the built sprite.svg
+    assets/icons/             The built Lucide sprite.svg (design-system.md, Icons)
     i18n/it.json              Interface text
     styles/                   tokens.scss, reset.scss, typography.scss, global.scss
     app/

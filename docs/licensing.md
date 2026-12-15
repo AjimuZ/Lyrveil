@@ -118,7 +118,7 @@ The OFL license text ships with the fonts in the image. P08 records package vers
 
 ## Graphic assets
 
-Icons and the logo are original, drawn for Lyrveil and licensed under Apache 2.0. No third-party icon set is used. README screenshots use only the original demo characters and synthetic data. Generated demo images use the default image profile and follow its license above. P08 records their prompts and the profile.
+The icons are Lucide 1.92.0 from the `lucide-static` package, under the ISC License; the icons Lucide derived from Feather are under the MIT License (Copyright (c) 2013-present Cole Bemis). Since P13.3 they replace the original pixel icons ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). Only the icons in use are copied, unmodified, into the shipped sprite `assets/icons/sprite.svg`, which opens with the package's full license text, ISC and MIT parts included; the notices list the package. The logo is original, drawn for Lyrveil and licensed under Apache 2.0. README screenshots use only the original demo characters and synthetic data. Generated demo images use the default image profile and follow its license above. P08 records their prompts and the profile.
 
 ## Data files
 
@@ -137,4 +137,4 @@ KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Il
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Inter and JetBrains Mono.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Inter, JetBrains Mono, and Lucide with its Feather part.

@@ -64,7 +64,7 @@
       </button>
     }
     @if (rows().length === 0 && store.pending().length === 0) {
-      <ob-empty-state icon="empty-chat" [message]="'conv.empty' | t" />
+      <ob-empty-state icon="message-square-more" [message]="'conv.empty' | t" />
     }
     <div class="log" role="log" aria-live="off" [attr.aria-label]="'conv.log' | t">
     <ol class="messages" #list [attr.aria-label]="'conv.messages' | t">
@@ -250,10 +250,10 @@
         }
       </p>
       <button type="button" class="button action" (click)="askForPhoto()">
-        <ob-icon name="image" /><span class="action-label">{{ 'conv.image.button' | t }}</span>
+        <ob-icon name="image-plus" /><span class="action-label">{{ 'conv.image.button' | t }}</span>
       </button>
       <button type="submit" class="button action primary" [disabled]="!canSend()">
-        <ob-icon name="send" /><span class="action-label">{{ 'conv.composer.send' | t }}</span>
+        <ob-icon name="send-horizontal" /><span class="action-label">{{ 'conv.composer.send' | t }}</span>
       </button>
     </div>
   </form>

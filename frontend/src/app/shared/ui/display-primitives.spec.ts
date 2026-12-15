@@ -8,7 +8,7 @@ import { ObBubble, parseBubble } from './bubble';
 import { ObButton } from './button';
 import { ObEmptyState } from './empty-state';
 import { GAUGE_SEGMENTS, ObGauge, filledSegments } from './gauge';
-import { ObIcon, SPRITE_URL } from './icon';
+import { DEFAULT_ICON_SIZE, ObIcon, SPRITE_URL } from './icon';
 import { ObPill } from './pill';
 import { ObSkeleton } from './skeleton';
 import { find, findAll, textOf } from './test-dom';
@@ -30,27 +30,28 @@ const iconWidth = (inputs: Record<string, unknown>): string | null =>
   find(root(render(ObIcon, inputs)), 'svg').getAttribute('width');
 
 describe('ob-icon', () => {
-  it('points at its symbol of the sprite and is decorative without a label', () => {
-    const svg = find(root(render(ObIcon, { name: 'chat' })), 'svg');
-    expect(find(svg, 'use').getAttribute('href')).toBe(`${SPRITE_URL}#chat`);
-    expect(svg.getAttribute('width')).toBe('16');
-    expect(svg.getAttribute('height')).toBe('16');
+  it('points at its symbol of the sprite, is 20 px by default and is decorative without a label', () => {
+    const svg = find(root(render(ObIcon, { name: 'message-square-more' })), 'svg');
+    expect(find(svg, 'use').getAttribute('href')).toBe(`${SPRITE_URL}#message-square-more`);
+    expect(svg.getAttribute('width')).toBe(String(DEFAULT_ICON_SIZE));
+    expect(svg.getAttribute('height')).toBe('20');
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(svg.getAttribute('role')).toBeNull();
+    expect(svg.getAttribute('focusable')).toBe('false');
   });
 
   it('is an image with an accessible name when it has a label', () => {
-    const svg = find(root(render(ObIcon, { name: 'trash', label: 'Elimina' })), 'svg');
+    const svg = find(root(render(ObIcon, { name: 'trash-2', label: 'Elimina' })), 'svg');
     expect(svg.getAttribute('role')).toBe('img');
     expect(svg.getAttribute('aria-label')).toBe('Elimina');
     expect(svg.getAttribute('aria-hidden')).toBeNull();
   });
 
-  it('draws empty-state icons at 24 px and scales in whole steps only', () => {
-    expect(iconWidth({ name: 'empty-chat' })).toBe('24');
-    expect(iconWidth({ name: 'empty-chat', scale: 2 })).toBe('48');
-    expect(iconWidth({ name: 'chat', scale: 0.2 })).toBe('16');
-    expect(iconWidth({ name: 'chat', scale: 2.4 })).toBe('32');
+  it('takes its size in CSS pixels and falls back to the default for a size that is not positive', () => {
+    expect(iconWidth({ name: 'image', size: 48 })).toBe('48');
+    expect(iconWidth({ name: 'image', size: 18 })).toBe('18');
+    expect(iconWidth({ name: 'image', size: 0 })).toBe('20');
+    expect(iconWidth({ name: 'image', size: Number.NaN })).toBe('20');
   });
 });
 
@@ -210,7 +211,7 @@ describe('ob-activity', () => {
   selector: 'lyr-empty-host',
   imports: [ObEmptyState, ObButton],
   template: `
-    <ob-empty-state icon="empty-chat" message="Nessuna conversazione.">
+    <ob-empty-state icon="message-square-more" message="Nessuna conversazione.">
       <ob-button variant="primary">Crea un personaggio</ob-button>
     </ob-empty-state>
   `,
@@ -218,7 +219,7 @@ describe('ob-activity', () => {
 class EmptyHost {}
 
 describe('ob-empty-state', () => {
-  it('shows its icon at twice the grid size, one sentence and the projected action', () => {
+  it('shows its icon at 48 px, one sentence and the projected action', () => {
     const fixture = TestBed.createComponent(EmptyHost);
     fixture.detectChanges();
     const element = root(fixture);

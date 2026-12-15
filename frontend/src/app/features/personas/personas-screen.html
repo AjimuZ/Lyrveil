@@ -113,7 +113,7 @@
     </div>
   } @else if (store.items().length === 0) {
     <ob-empty-state
-      icon="empty-chat"
+      icon="message-square-more"
       [message]="(store.tab() === 'archived' ? 'personas.empty.archived' : 'personas.empty.active') | t"
     />
   } @else {

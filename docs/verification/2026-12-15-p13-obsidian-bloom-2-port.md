@@ -2,9 +2,9 @@
 
 Status: recorded 2026-12-15, for phase P13 and [ADR 0057](../decisions/0057-obsidian-bloom-2.md). Each step of the
 port adds its section here. Recorded so far: P13.1, the decision, the roadmap phase, the changelog entry and two new
-rules of the frontend style check; and P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
-removed, the standard easing and the regenerated notices. Since P13.2 the screens show the new palette, radii, type and
-motion with their old layout and pixel icons.
+rules of the frontend style check; P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
+removed, the standard easing and the regenerated notices; and P13.3, the Lucide icon pipeline and `ob-icon` sized in
+pixels. Since P13.3 the screens show the new palette, radii, type, motion and icons with their old layout.
 
 ## P13.1: style check rules
 
@@ -132,3 +132,83 @@ scripts\lyrveil.cmd test lint
 The other e2e specs, including `responsive.spec.mjs` with the wider screen margin, and the `unit` and `integration`
 levels of the backend did not run for this step: it changes stylesheets, fonts and one build tool, and the owner's
 test-focus note of 2026-12-09 asks for targeted runs. The screenshots are taken again in P13.12.
+
+## P13.3: Lucide icons
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `7fd8254`, with the change
+in the working tree.
+
+### What changed
+
+- `lucide-static` 1.92.0 is in the frontend's `dependencies`, pinned with `npm install --save-exact`, because the
+  sprite built from it ships. npm and the lock file give its license as ISC; its `LICENSE` file adds the MIT License
+  of Feather for the icons Lucide derived from it.
+- `frontend/tools/build-icons.mjs` is rewritten. `REQUIRED_ICONS` lists 57 Lucide names: the ones in use now and the
+  ones the prototype draws for controls that later steps port (navigation, status block, chat list and row menu,
+  conversation header, find bar and message tools, details, toasts, settings, models, resources and personas),
+  including `check-check` for the existing "Letto" read receipt and `upload` for "Ripristina dall'archivio" in the row
+  menu. Icons
+  of the prototype's sprite that have no Lyrveil control stay out: `bookmark` ("Ricorda questo", no route),
+  `bell-ring` (spontaneous messages, no per-chat route), `camera` (photo detection, no setting), and the ones the
+  prototype only kept for the older spec, such as `mic`, `paperclip`, `sparkles` and `heart`. The prototype's `send`
+  is `send-horizontal`, as PORT-MAP asks. `build` writes `src/assets/icons/sprite.svg` (one symbol per icon with
+  `viewBox="0 0 24 24"`, no fill, stroke `currentColor`, stroke width 2, round caps and joins, after a comment with
+  the package version and its full license text) and `src/app/shared/ui/icon-names.ts` (the `IconName` union only).
+  `check` fails on a built file that differs, a listed icon missing from the package, an icon that is not plain shapes
+  on those stroke attributes, any paint other than `currentColor` or `none` in an icon or in the committed sprite, and
+  an installed `lucide-static` that is not the version `package.json` pins.
+- The 32 ASCII grids in `src/assets/icons/*.txt` are deleted. The sprite is 20,072 bytes, copied unchanged to
+  `/assets/icons/sprite.svg` by `angular.json` as before; its name has no hash, so nginx serves it through the
+  revalidated default location (`Cache-Control: no-cache` on the test stack).
+- `ob-icon`: `scale` became `size` in CSS pixels, 20 by default, with the default for a size that is not positive;
+  `icon.scss` lost `fill` and `crispEdges`, since the symbols carry their paint.
+- Call sites: the composer's "Chiedi una foto" shows `image-plus` and "Invia" `send-horizontal`; `ob-empty-state`
+  draws its icon at 48 px, with `message-square-more` from the chat list, the conversation, scenarios, worlds, lore and
+  personas, and `image` from the gallery; `ob-toast` shows `circle-alert`, `circle-check` or `bell`. The
+  notification bell is still the inline path of `notification-center` until the shell step.
+- Tests: `tools/build-icons.test.mjs` has 7 tests instead of 6 (icon parsing, the color rule, the license comment,
+  the pinned version and the required set, determinism and the committed files, drift and colors in the sprite and
+  the names, and a missing, invalid or wrongly versioned icon, on a temporary copy). `shared/ui/display-primitives.spec.ts`
+  checks the 20 px default, the label, `size` and its fallback, and the 48 px empty state.
+- `THIRD_PARTY_NOTICES.md`, regenerated with `node scripts/notices/generate.mjs`, lists `lucide-static` 1.92.0 ISC;
+  `--check` then passed. `docs/licensing.md`, `docs/technology.md` and the README's acknowledgements name Lucide and
+  its Feather part; `docs/design-system.md` (Icons and the `ob-empty-state` row) and `docs/frontend.md` describe the
+  new pipeline.
+
+### What ran
+
+```text
+cd frontend
+node --test tools/build-icons.test.mjs
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+node scripts/notices/generate.mjs --check
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/accessibility.spec.mjs specs/smoke.spec.mjs specs/empty-loading.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| `node --test tools/build-icons.test.mjs` | 7 tests, 7 passed |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 387.07 kB, unchanged; the built `assets/icons/sprite.svg` is byte-identical to the source |
+| `npx ng test --watch=false` | 47 files, 279 tests, 279 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `node scripts/notices/generate.mjs --check` | Passed |
+| `accessibility.spec.mjs`, `smoke.spec.mjs` and `empty-loading.spec.mjs` on the `lyrveil-test` stack | 10 tests, 10 passed: `axe` found no violation on the ten screens or the empty app |
+| Visual check on the `lyrveil-test` stack, before the stack went down | A Playwright script outside the repository loaded `/chats` with a search that matches nothing, `/gallery` and a conversation at 1280 x 800 and 390 x 844. Each `ob-icon` had a non-empty box: `message-square-more` and `image` at 48 px, `image-plus` and `send-horizontal` at 20 px. No request failed and the console had no error; the screenshots showed the outlined icons in the text color. The sprite answered 200 as `image/svg+xml` on the first load and 304 on revalidation, both with `Cache-Control: no-cache`, and the served file has 57 symbols, `check-check` and `upload` among them |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1682 links and anchors with 0 broken, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, PSScriptAnalyzer (55 scripts, 0 findings), ruff and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+icon pipeline, three shared components (`ob-icon`, `ob-empty-state`, `ob-toast`) and seven screen templates, and the owner's test-focus note of 2026-12-09 asks for
+targeted runs. The chat list rows have no icon yet, so its visual check covered the empty state only. The screenshots
+are taken again in P13.12.

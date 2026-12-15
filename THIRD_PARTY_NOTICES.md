@@ -141,6 +141,7 @@ Source: `frontend/package-lock.json`.
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
 | @fontsource/jetbrains-mono | 5.3.0 | OFL-1.1 |
 | @standard-schema/spec | 1.1.0 | MIT |
+| lucide-static | 1.92.0 | ISC |
 | rxjs | 7.8.2 | Apache-2.0 |
 | tslib | 2.9.1 | 0BSD |
 | zod | 4.6.6 | MIT |

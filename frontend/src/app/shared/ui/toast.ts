@@ -47,7 +47,7 @@ export class ToastService {
     <div class="region" aria-live="polite" role="status">
       @for (toast of service.toasts(); track toast.id) {
         <div class="toast" [class]="toast.kind">
-          <ob-icon [name]="toast.kind === 'error' ? 'error' : toast.kind === 'success' ? 'check' : 'bell'" />
+          <ob-icon [name]="toast.kind === 'error' ? 'circle-alert' : toast.kind === 'success' ? 'circle-check' : 'bell'" />
           <span>{{ toast.text }}</span>
         </div>
       }

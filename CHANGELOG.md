@@ -14,8 +14,8 @@ an entry says "not yet run", the test was written and has not run.
 - The interface is being redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
-  The port is in progress: the screens already show the new palette, radii, type and motion, with their old layout and
-  pixel icons. Delivered so far, P13.1 and P13.2. The frontend style check has two new rules: every `var(--ob-*)` in a
+  The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
+  layout. Delivered so far, P13.1 to P13.3. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -25,6 +25,13 @@ an entry says "not yet run", the test was written and has not run.
   JetBrains Mono stays for code and keys. Hover, dialog and new-message motion eases with `cubic-bezier(0.2, 0, 0, 1)`
   instead of `steps()`. The margin around a screen is 32 px, 16 px on phones, instead of 24 and 12. The strict frontend
   build now also catches a warning that the builder prints in terminal colors; before, such a warning passed unseen.
+  The icons are Lucide 1.92.0 (ISC, with its Feather part under MIT) from the exactly pinned `lucide-static` package
+  instead of the original pixel icons, whose 32 ASCII grids are gone: `tools/build-icons.mjs` copies only the 57
+  icons the app and the later port steps use into the static sprite, with the package's license text, and its lint
+  check also fails on a missing icon, a color other than `currentColor` or another installed version; no icon
+  JavaScript ships. `ob-icon` takes a `size` in pixels (20 by default) instead of a whole-number `scale`. The
+  composer shows `image-plus` and `send-horizontal`, empty states a 48 px `message-square-more` or `image`, and
+  toasts `circle-alert`, `circle-check` or `bell`. The third-party notices list `lucide-static`.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.
