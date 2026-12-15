@@ -15,7 +15,7 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.4. The frontend style check has two new rules: every `var(--ob-*)` in a
+  layout. Delivered so far, P13.1 to P13.5. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -44,7 +44,18 @@ an entry says "not yet run", the test was written and has not run.
   (500 ms, a right click or the context-menu key) that opens a row's menu. While a menu is open, the keyboard shortcuts
   and the conversation's Esc stand aside. Hover on a filled button or card is now visible: the hover tint lies over
   the fill instead of replacing it, so a violet button stays violet and lightens, and a card row lightens instead of
-  turning almost the color of the page.
+  turning almost the color of the page. **Impostazioni** (`/settings`) is no longer a "not available" placeholder but
+  the settings hub: a card with the default persona (initial, name, **Predefinita** and how the characters address
+  you) and the link to **Le tue persone**; **Lingua dell'interfaccia** "Italiano", read-only; the **Modalità
+  diagnostica** switch, which turns the Memory Studio's Diagnostica tab on and off through `PATCH /settings` and goes
+  back with the reason if the server refuses; links to **Modelli AI**, with the active text and image models, and to
+  **Risorse AI**, with the card's memory in use ("Tutto in locale · scheda video 1,5 di 12 GB"); and **Dati e backup**,
+  which still opens its placeholder and says it is not available yet. The settings that have no API yet (time zone,
+  the characters' default language, the first-start notice, spontaneous messages, photo detection, contextual images)
+  and an Info section are not drawn. **Modelli**, **Risorse AI** and **Le tue persone** stay in the navigation until
+  the shell step. The resources data is now shared: closing the Risorse AI screen no longer stops the updates that
+  another view still shows, and a new helper says what the GPU state means for the text and image models in words
+  (**Pronto**, **Si avvia…**, **In pausa**, **Non risponde**), for the status block of the next step.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

@@ -1,6 +1,6 @@
 # Frontend
 
-Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
+Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
 
 Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom](design-system.md). See
 [ADR 0015](decisions/0015-angular-22-zoneless-signal-forms.md).
@@ -28,7 +28,7 @@ frontend/
         realtime/             events-socket.ts: WebSocket, reconnect, replay
         i18n/                 translator.ts, translate-pipe.ts
         session/              first-start notice, display name
-        shell/                Layout, navigation, breakpoints; unavailable-screen.ts until each screen exists
+        shell/                Layout, navigation, breakpoints, runtime-status.ts; unavailable-screen.ts until each screen exists
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
@@ -39,7 +39,7 @@ frontend/
         memory-studio/        Memories, events, relationship, summaries, diagnostics
         gallery/
         scenarios/
-        settings/             General, models, resources, data
+        settings/             The settings hub (settings-screen.ts) and AppSettingsStore; models/, resources/ and personas/ hold the other settings screens
 ```
 
 ## Routes
@@ -58,21 +58,23 @@ All feature routes load lazily.
 | `/characters/:id/memory` | 5. Character Memory Studio. Query `conversation` filters by chat |
 | `/gallery` | 6. Image gallery |
 | `/scenarios` | 7. Scenario management |
-| `/settings` | 8. General settings |
+| `/settings` | 8. General settings: the settings hub (P13.5) |
 | `/settings/models` | 9. Model settings |
 | `/settings/resources` | 10. AI resource monitoring |
-| `/settings/data` | Backup, export, deleted conversations |
+| `/settings/data` | Backup, export, deleted conversations (placeholder) |
 | `/characters/import/:importId` | The Creator with the import preview of a Character Card (P10.6) |
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
 | `/settings/personas` | 12. Personas (P11.4) |
 
-Technical screens are reached only from `/settings`. Any other path redirects to `/chats`.
+Technical screens are reached from `/settings`: since P13.5 the hub links to `/settings/models`, `/settings/resources`,
+`/settings/personas` and `/settings/data`, which keep their paths. Until P13.6 the main navigation also links to
+**Modelli**, **Risorse AI** and **Le tue persone**. Any other path redirects to `/chats`.
 
 Until a phase delivers a screen, its route loads `core/shell/unavailable-screen.ts`, which shows the screen's title from
 the route's `data.screen` key and says that the screen is not available yet. Delivering a screen replaces only the
-route's `loadComponent`. On 2026-11-09 three routes still load it: `/characters`, `/settings` and `/settings/data`. Every
-other route in the table loads its screen.
+route's `loadComponent`. Since P13.5 two routes still load it: `/characters` and `/settings/data`. Every other route in
+the table loads its screen.
 
 ## State
 
@@ -409,9 +411,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   label, score and the nine parts of the score in a `details`; the summaries used; and **Testo completo del prompt**
   in a `details`, which says so when the text was not kept. The store is `memory-store.ts` (`diagnosticMode`,
   `replies`, `diagnostics`), the data comes from `GET /conversations/{id}/diagnostics` and
-  `GET /messages/{id}/diagnostics` ([API](api.md#messages)). Not drawn: the switch for the mode (see
-  [General settings](#8-general-settings); until it exists the mode is changed with `PATCH /settings`) and the link per
-  reply in the conversation's context panel.
+  `GET /messages/{id}/diagnostics` ([API](api.md#messages)). The switch for the mode is **Modalità diagnostica** on the
+  [settings hub](#8-general-settings) (P13.5). Not drawn: the link per reply in the conversation's context panel.
 - **Tests:** `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit), and `tests/e2e/specs/memory-studio.spec.mjs`
   (memories written by hand: list, filter, search, edit with a new revision, lock, delete, and the empty states; and the
   diagnostic mode: off by default, then the assembly of one reply). The end-to-end spec was written but not run in this
@@ -462,9 +463,33 @@ delivered: scenario text in the conversation's context panel (that panel is plan
 Display name, **Come rivolgersi a te** (**Al femminile**, **Al maschile** or **Non indicato**), time zone view, interface language (`it` in 1.0), default language for new characters, first-start notice, global proactive switch, image auto-detect, contextual images, diagnostic mode, and links to the other sections.
 
 From P11 the display name and **Come rivolgersi a te** move to the default persona, and this screen links to
-**Le tue persone**. This screen is still the "not available" placeholder, so since P11.4 the link is the **Le tue
-persone** entry of the main navigation, next to **Modelli** and **Risorse AI**; it moves onto this screen when the screen
-is built.
+**Le tue persone**.
+
+Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-bloom-2.md)): the route `/settings` loads
+`settings-screen.ts`, the settings hub, laid out as a settings list with the global `ob-*` rows, icon tiles and switch.
+
+- A card shows the default persona, read from `GET /personas` (there is always exactly one): its initial in a 64 px
+  `ob-avatar`, its name, **Predefinita**, and how the characters address the user ("Si rivolgono a te al maschile",
+  "al femminile", or "Come rivolgersi a te: non indicato"). Below it, **Le tue persone** links to `/settings/personas`.
+  A failed read says so with **Riprova**.
+- **Generali**: **Lingua dell'interfaccia**, "Italiano", as text only, because 1.0 ships one language; and the
+  **Modalità diagnostica** switch, `app.diagnostic_mode`, the one key `PATCH /settings` accepts. `AppSettingsStore`
+  (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
+  another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
+  refusal puts the switch back with the reason in an alert. While the settings cannot be read the switch is disabled
+  and **Riprova** reads them again.
+- **Intelligenza artificiale**: **Modelli AI** (`/settings/models`) with the display names of the active text and image
+  profiles from `GET /settings/models`, and **Risorse AI** (`/settings/resources`) with "Tutto in locale · scheda video
+  5,2 di 12 GB", the card's memory in GB from `ResourcesStore`, which the hub holds while it is open.
+- **Dati**: **Dati e backup** links to `/settings/data`, still the placeholder, and says "Non ancora disponibile".
+- From 960 px of content the groups sit in two columns; the DOM keeps the reading order.
+
+Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
+characters, the first-start notice, the global proactive switch, image auto-detect, contextual images and an Info
+section. **Modelli**, **Risorse AI** and **Le tue persone** stay in the main navigation until the shell step (P13.6).
+**Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
+`/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs` and
+`responsive.spec.mjs`.
 
 ### 9. Model settings
 
@@ -512,7 +537,14 @@ numbers of the whole card and its name, the **Coda** (queued and running jobs, i
 without the GPU), and the **Modello attivo** with its **Livello di avvio** (A, B, C or CUSTOM, in words) and context.
 It is live: the `gpu.state` event shows the new state at once and triggers a read after 250 ms, a `resync.required`
 triggers a read, and a poll every 3 s keeps the card's memory current, because no event carries it. A part the backend
-could not read shows **Non disponibile**. Not delivered: the memory and disk gauges, the job list with cancel and
+could not read shows **Non disponibile**. Since P13.5 `ResourcesStore` is reference-counted: each view that shows
+resources calls `acquire` when it opens and `release` when it closes (this screen and the settings hub now, the shell's
+status block from P13.6), the first holder starts the reads, the event subscription and the poll, and the last release
+stops them, so closing one view never stops another's updates. `core/shell/runtime-status.ts` says what a GPU state
+means for each runtime in words: **Pronto** (its model is loaded, also while it works), **Si avvia…** (loading, or
+taking the card back), **In pausa** (the card holds the other model or none), **Non risponde** (`ERROR`) and **Non
+disponibile** (no state or one the build does not know), each with a status dot that repeats the word. Not delivered:
+the memory and disk gauges, the job list with cancel and
 retry (the list and retry routes are planned), tokens per second, recent transitions, preflight results and the
 **Riprova** action during `ERROR` (the recover route is planned).
 
@@ -601,9 +633,9 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   **Archiviate** tabs work as on the scenario screen. Each row shows the name, **Predefinita** on the default, and how
   many conversations use it; its actions are **Modifica**, **Rendi predefinita** (an active persona that is not the
   default), **Archivia** or **Ripristina**, and **Elimina** with an inline confirmation. The default persona offers
-  neither archive nor delete, and a persona with a conversation offers no delete. Not delivered: the link from the
-  **Impostazioni** screen, which is still the placeholder (the navigation links to **Le tue persone** instead), and a
-  **Persona** choice on the scenario form (the API takes `persona_id` for scenarios; the screen does not send it).
+  neither archive nor delete, and a persona with a conversation offers no delete. Since P13.5 the **Impostazioni** hub
+  shows the default persona and links here; the navigation still does until P13.6. Not delivered: a **Persona** choice
+  on the scenario form (the API takes `persona_id` for scenarios; the screen does not send it).
 - The new-chat picker has **Persona** (the active personas only, so an archived one never shows) and **Cosa sa di te
   all'inizio** (up to 600 characters, optional). The persona is the chosen scenario's when that scenario names an
   offered one, otherwise the default; choosing another scenario moves it until the user picks a persona by hand. The

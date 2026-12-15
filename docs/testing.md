@@ -809,7 +809,7 @@ Delivered in P01.8c ([evidence](verification/2026-11-06-e2e-level.md)). [`script
    the registration and puts the first profile back, and checks that a profile above the tier cannot be chosen;
    `resources.spec.mjs` checks the GPU state code, the 12282 MiB gauge of the fake NVML, the queue and the active model.
    Their unit tests are `model-settings-store.spec.ts`, `model-settings-screen.spec.ts` and `resources-store.spec.ts`
-   (including the live `gpu.state` update), and `backend/tests/integration/test_ai_resources.py` for the route.
+   (including the live `gpu.state` update and, since P13.5, the reference count of `acquire` and `release`), and `backend/tests/integration/test_ai_resources.py` for the route.
 3. It runs `npx playwright test` against `http://127.0.0.1:14200`, or the port in `LYRVEIL_TEST_HTTP_PORT`. It refuses 4200.
 4. In a `finally` block, whatever happened before, it runs `docker compose -p lyrveil-test ... down --volumes --remove-orphans`, then lists the containers and volumes that still carry the project's label. The level fails if any is left or if the removal cannot be checked.
 

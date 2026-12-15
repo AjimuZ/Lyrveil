@@ -1,0 +1,139 @@
+<div class="ob-page">
+  <header class="ob-page__header">
+    <h1 class="ob-page__title">{{ 'screen.settings' | t }}</h1>
+  </header>
+
+  <div class="ob-page__body body">
+    <section class="profile" [attr.aria-label]="'settings.persona.label' | t">
+      <div class="persona">
+        @if (persona(); as current) {
+          <ob-avatar class="persona-avatar" [name]="current.name" [size]="64" ring />
+          <div class="persona-text">
+            <p class="persona-name">
+              <span class="ob-truncate">{{ current.name }}</span>
+              <ob-pill tone="violet" small>{{ 'personas.default' | t }}</ob-pill>
+            </p>
+            <p class="persona-sub">{{ genderText(current) | t }}</p>
+          </div>
+        } @else if (personaLoading()) {
+          <p class="note" role="status">{{ 'settings.persona.loading' | t }}</p>
+        } @else if (personaError(); as failure) {
+          <div class="failure">
+            <p class="error" role="alert">{{ failure.textKey | t }}</p>
+            <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="loadPersona()">
+              {{ 'settings.retry' | t }}
+            </button>
+          </div>
+        }
+      </div>
+      <a class="ob-list-row personas-link" routerLink="/settings/personas">
+        <span class="ob-icon-tile"><ob-icon name="users-round" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ 'nav.personas' | t }}</span>
+          <span class="ob-list-row__sublabel">{{ 'settings.personas.hint' | t }}</span>
+        </span>
+        <span class="ob-list-row__trail"><ob-icon name="chevron-right" /></span>
+      </a>
+    </section>
+
+    @if (settings.error(); as failure) {
+      <div class="failure">
+        <p class="error" role="alert">{{ failure.textKey | t }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="settings.load()">
+          {{ 'settings.retry' | t }}
+        </button>
+      </div>
+    }
+
+    <div class="groups">
+      <section class="group" aria-labelledby="settings-general">
+        <h2 class="ob-list-group__title" id="settings-general">{{ 'settings.group.general' | t }}</h2>
+        <ul class="ob-list-group">
+          <li>
+            <div class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--blue"><ob-icon name="languages" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label">{{ 'settings.language.label' | t }}</span>
+                <span class="ob-list-row__sublabel">{{ 'settings.language.value' | t }}</span>
+              </span>
+            </div>
+          </li>
+          <li>
+            <label class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon name="bug" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-diagnostic">{{ 'settings.diagnostic.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-diagnostic-hint">
+                  {{ 'settings.diagnostic.hint' | t }}
+                </span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-diagnostic"
+                aria-describedby="settings-diagnostic-hint"
+                [checked]="settings.diagnosticMode()"
+                [disabled]="settings.settings() === null"
+                [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                (change)="toggleDiagnosticMode($event)"
+              />
+            </label>
+          </li>
+        </ul>
+        @if (settings.actionError(); as failure) {
+          <p class="error action-error" role="alert">{{ failure.textKey | t }}</p>
+        }
+      </section>
+
+      <section class="group" aria-labelledby="settings-ai">
+        <h2 class="ob-list-group__title" id="settings-ai">{{ 'settings.group.ai' | t }}</h2>
+        <ul class="ob-list-group">
+          <li>
+            <a class="ob-list-row" routerLink="/settings/models">
+              <span class="ob-icon-tile"><ob-icon name="cpu" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label">{{ 'settings.models.label' | t }}</span>
+                <span class="ob-list-row__sublabel">{{ modelNames() ?? ('settings.models.hint' | t) }}</span>
+              </span>
+              <span class="ob-list-row__trail"><ob-icon name="chevron-right" /></span>
+            </a>
+          </li>
+          <li>
+            <a class="ob-list-row" routerLink="/settings/resources">
+              <span class="ob-icon-tile ob-icon-tile--green"><ob-icon name="activity" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label">{{ 'nav.resources' | t }}</span>
+                <span class="ob-list-row__sublabel">
+                  @if (vram(); as memory) {
+                    {{ 'settings.resources.vram' | t }}
+                    <span class="nowrap">{{ 'settings.resources.vramAmount' | t: { used: memory.used, total: memory.total } }}</span>
+                  } @else {
+                    {{ 'settings.resources.local' | t }}
+                  }
+                </span>
+              </span>
+              <span class="ob-list-row__trail"><ob-icon name="chevron-right" /></span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section class="group" aria-labelledby="settings-data">
+        <h2 class="ob-list-group__title" id="settings-data">{{ 'settings.group.data' | t }}</h2>
+        <ul class="ob-list-group">
+          <li>
+            <a class="ob-list-row" routerLink="/settings/data">
+              <span class="ob-icon-tile ob-icon-tile--teal"><ob-icon name="hard-drive" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label">{{ 'settings.data.label' | t }}</span>
+                <span class="ob-list-row__sublabel">{{ 'settings.data.hint' | t }}</span>
+              </span>
+              <span class="ob-list-row__trail"><ob-icon name="chevron-right" /></span>
+            </a>
+          </li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>

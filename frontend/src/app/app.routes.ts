@@ -86,7 +86,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/lore/world-screen').then((module) => module.WorldScreen),
     data: { screen: 'screen.world' satisfies TextKey },
   },
-  unavailable('settings', 'screen.settings'),
+  {
+    path: 'settings',
+    loadComponent: () => import('./features/settings/settings-screen').then((module) => module.SettingsScreen),
+    data: { screen: 'screen.settings' satisfies TextKey },
+  },
   {
     path: 'settings/models',
     loadComponent: () =>

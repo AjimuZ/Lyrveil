@@ -59,7 +59,7 @@ export class ResourcesScreen implements OnInit, OnDestroy {
   protected readonly queueRows = QUEUE_ROWS.map((mode) => ({ mode, label: QUEUE_TEXT[mode] }));
 
   /** The GPU state to show: the newest `gpu.state` event until a read replaces it, then the read's. */
-  protected readonly stateName = computed(() => this.store.live()?.state ?? this.store.snapshot()?.gpu?.state ?? null);
+  protected readonly stateName = this.store.gpuState;
 
   protected readonly stateText = computed<TextKey | null>(() => {
     const name = this.stateName();
@@ -81,11 +81,11 @@ export class ResourcesScreen implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.store.start();
+    this.store.acquire();
   }
 
   ngOnDestroy(): void {
-    this.store.stop();
+    this.store.release();
   }
 
   protected levelText(level: string | null): TextKey | null {

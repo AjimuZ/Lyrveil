@@ -4,8 +4,9 @@ Status: accepted (2026-12-15), decided by the owner, who approved the look of th
 Supersedes, in part: [ADR 0023](0023-obsidian-bloom-accessibility-extensions.md) (its palette and its rule that pixel
 fonts stay in titles and labels). Its 3:1 boundary for controls, its rule that status always has words or icons, and
 its rule that a check refuses color literals outside the token file stay. Implementation: in progress, in the twelve
-steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign). Only step P13.1, this record and the two
-new style rules, is delivered; the look itself is not in the app yet.
+steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign). Steps P13.1 to P13.5 are delivered: this
+record and the style rules, the palette, type, motion and icons, the shared primitives, and the settings hub with the
+shared resources store. The shell, the chat layout and the other screens are not ported yet.
 
 ## Context
 - The owner gave a mockup of a night-mood messaging app and asked that Lyrveil be "simile sì, non uguale": similar to
@@ -58,10 +59,11 @@ new style rules, is delivered; the look itself is not in the app yet.
   Storie stays current on both routes. Chat carries the unread total. The notification bell stays one instance, beside
   the brand or in the phone app bar.
 - **Settings hub.** `/settings` becomes a hub with the default persona, the interface language (read-only, Italiano),
-  the diagnostic mode switch, and links to Modelli AI, Risorse AI and Dati e backup. Modelli, Risorse AI and Le tue
-  persone leave the main navigation only once the hub has landed. A status block "Stato delle risorse" (everything
-  local, the text and image runtimes in words: Pronto, Si avvia…, In pausa, and the VRAM bar) links to Risorse AI; it
-  shows in full from 1280 px and as a cluster in the rail.
+  the diagnostic mode switch, and links to Le tue persone, Modelli AI, Risorse AI and Dati e backup. Modelli, Risorse
+  AI and Le tue persone leave the main navigation only once the hub has landed. The resources store is shared by
+  reference count, so the hub, the Risorse AI screen and the status block can each hold it. A status block "Stato
+  delle risorse" (everything local, the text and image runtimes in words: Pronto, Si avvia…, In pausa, and the VRAM
+  bar) links to Risorse AI; it shows in full from 1280 px and as a cluster in the rail.
 - **Chat list and conversation.** The list sits beside the conversation from 900 px, through a parent route `chats`
   with the list, a placeholder pane and the conversation as children. The conversation gets the mockup's header,
   wallpaper (a local render, WebP of at most 250 KB), bubbles with the time inline, day separators and composer.
@@ -81,11 +83,14 @@ Where the port departs from the prototype, on purpose:
   "Torna alle conversazioni" instead of "Indietro", and the accessible name "Usa questo modello" on the "Usa" button.
   The tool buttons of a message become icons but keep the names Copia, Modifica, Rigenera and Elimina.
 - Left out, because no backend exists for them: "Ricorda questo" on a message (no route), search on the server (the
-  header's search button opens the existing find bar), cancelling an image, the per-chat proactive messages switch, the per-model
-  VRAM on Modelli AI, and on the settings hub the time zone, the characters' default language, the first-start notice,
-  the global proactive, photo detection and contextual image switches, and Info. Dati e backup stays the placeholder
-  it is today. The mockup's microphone, attachments, reply suggestions, Energia, presence dot, hearts and mute bell
-  were never drawn.
+  header's search button opens the existing find bar), cancelling an image, the per-chat proactive messages switch,
+  the per-model VRAM on Modelli AI, and on the settings hub the time zone, the characters' default language, the
+  first-start notice, the global proactive, photo detection and contextual image switches, and Info. Dati e backup
+  stays the placeholder it is today. The mockup's microphone, attachments, reply suggestions, Energia, presence dot,
+  hearts and mute bell were never drawn.
+- The settings hub draws no information buttons beside the interface language and the time zone: the time zone is
+  left out, and the language's note spoke of the characters' default language. Its persona card has a violet wash
+  instead of the prototype's wallpaper strip until the wallpaper arrives with the conversation (P13.8).
 - The phone selection bar selects one message only, because no action works on several.
 - The gallery's lightbox folds the generation metadata into a collapsed "Dettagli tecnici" section, and the gallery's
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of

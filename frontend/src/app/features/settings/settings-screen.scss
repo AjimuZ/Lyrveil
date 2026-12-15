@@ -1,0 +1,124 @@
+// The settings hub: the page, rows, icon tiles and switch are the global ob-* primitives (styles/components); this
+// file adds the persona card, the two-column groups on wide content and the states.
+:host {
+  display: block;
+}
+
+.body {
+  gap: 0;
+  container-type: inline-size;
+}
+
+// The default persona over a soft violet wash, then the link to Le tue persone.
+.profile {
+  overflow: hidden;
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-xl);
+  background: var(--ob-surface);
+}
+
+.persona {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-4);
+  min-height: 112px;
+  padding: var(--ob-sp-5);
+  background: linear-gradient(
+    90deg,
+    var(--ob-surface) 0%,
+    color-mix(in srgb, var(--ob-primary) 18%, var(--ob-surface)) 100%
+  );
+}
+
+.persona-avatar {
+  flex: none;
+}
+
+.persona-text {
+  display: grid;
+  gap: var(--ob-sp-1-5);
+  min-width: 0;
+}
+
+.persona-name,
+.persona-sub {
+  margin: 0;
+}
+
+.persona-name {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-width: 0;
+  font-size: var(--ob-fs-title);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+}
+
+.persona-sub {
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+}
+
+.personas-link {
+  border-top: 1px solid var(--ob-divider);
+}
+
+// Settings labels wrap instead of being cut: "Lingua dell'interfaccia" and the sublabels must fit a 320 px phone.
+.ob-list-row__label,
+.ob-list-row__sublabel {
+  white-space: normal;
+}
+
+// The memory figure stays on one line ("1,5 di 12 GB") when the sublabel wraps on a phone.
+.nowrap {
+  white-space: nowrap;
+}
+
+.note,
+.error {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+}
+
+.note {
+  color: var(--ob-text-muted);
+}
+
+.error {
+  color: var(--ob-danger);
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+}
+
+.body > .failure {
+  margin-top: var(--ob-sp-4);
+}
+
+.action-error {
+  margin-top: var(--ob-sp-2);
+  padding-inline: var(--ob-sp-1);
+}
+
+// Two columns of groups when the content is wide enough; the DOM keeps the reading order.
+@container (min-width: 960px) {
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: var(--ob-sp-6);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .persona {
+    min-height: 96px;
+    padding: var(--ob-sp-4);
+  }
+}

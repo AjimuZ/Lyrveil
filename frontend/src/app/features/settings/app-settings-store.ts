@@ -1,0 +1,87 @@
+// Application settings state: `GET /settings` and the changes sent with `PATCH /settings`.
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+import { ApiClient } from '../../core/api/api-client';
+import { ApiError, toApiError } from '../../core/api/api-error';
+import { AppSettings, AppSettingsPatch } from './app-settings.model';
+
+/**
+ * Holds the application settings the backend has so far (only `app.diagnostic_mode` today). Reads are `Readonly`
+ * signals. The server is the source of truth (docs/frontend.md, State): a change shows at once as pending, the
+ * server's answer replaces it, and a refusal or a failure drops it, so the control goes back to the stored value and
+ * `actionError` says why. A load that a newer one overtook is dropped; a failed load keeps the previous values and sets
+ * `error`.
+ */
+@Injectable({ providedIn: 'root' })
+export class AppSettingsStore {
+  private readonly api = inject(ApiClient);
+  private latestLoad = 0;
+
+  private readonly settingsState = signal<AppSettings | null>(null);
+  private readonly pendingState = signal<AppSettingsPatch | null>(null);
+  private readonly loadingState = signal(true);
+  private readonly errorState = signal<ApiError | null>(null);
+  private readonly actionErrorState = signal<ApiError | null>(null);
+
+  /** The stored settings, or null until the first read arrives. */
+  readonly settings = this.settingsState.asReadonly();
+  /** True until the first answer of the current load arrives. */
+  readonly loading = this.loadingState.asReadonly();
+  readonly error = this.errorState.asReadonly();
+  /** The failure of the last change, or null. */
+  readonly actionError = this.actionErrorState.asReadonly();
+  /** True while a change waits for the server; a change asked meanwhile is refused, so changes never overlap. */
+  readonly saving = computed(() => this.pendingState() !== null);
+  /** The diagnostic mode to show: the pending change, else the stored value, else off (its documented default). */
+  readonly diagnosticMode = computed(
+    () => this.pendingState()?.['app.diagnostic_mode'] ?? this.settingsState()?.['app.diagnostic_mode'] ?? false,
+  );
+
+  /** Reads the settings. */
+  async load(): Promise<void> {
+    const ticket = ++this.latestLoad;
+    try {
+      const settings = await firstValueFrom(this.api.get<AppSettings>('/settings'));
+      if (ticket === this.latestLoad) {
+        this.settingsState.set(settings);
+        this.errorState.set(null);
+      }
+    } catch (failure) {
+      if (ticket === this.latestLoad) {
+        this.errorState.set(toApiError(failure));
+      }
+    } finally {
+      if (ticket === this.latestLoad) {
+        this.loadingState.set(false);
+      }
+    }
+  }
+
+  /** Turns the Memory Studio's diagnostic mode on or off. Returns whether the server stored it. */
+  setDiagnosticMode(on: boolean): Promise<boolean> {
+    return this.change({ 'app.diagnostic_mode': on });
+  }
+
+  private async change(patch: AppSettingsPatch): Promise<boolean> {
+    if (this.pendingState() !== null) {
+      return false;
+    }
+    this.actionErrorState.set(null);
+    this.pendingState.set(patch);
+    try {
+      const settings = await firstValueFrom(this.api.patch<AppSettings>('/settings', patch));
+      // A load still in flight was read before this change; its answer must not undo it.
+      this.latestLoad++;
+      this.settingsState.set(settings);
+      this.errorState.set(null);
+      this.loadingState.set(false);
+      return true;
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return false;
+    } finally {
+      this.pendingState.set(null);
+    }
+  }
+}

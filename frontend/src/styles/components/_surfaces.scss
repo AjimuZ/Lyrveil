@@ -370,8 +370,9 @@
   --tile-fg: var(--ob-danger);
 }
 
+// --ob-row-2, not --ob-row: the lists sit on --ob-surface, too close to --ob-row for the tile to be seen.
 .ob-icon-tile--neutral {
-  background: var(--ob-row);
+  background: var(--ob-row-2);
   color: var(--ob-text);
 }
 

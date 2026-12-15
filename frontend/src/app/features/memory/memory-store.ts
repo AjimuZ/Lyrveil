@@ -6,8 +6,8 @@ import { firstValueFrom } from 'rxjs';
 import { ApiClient, ApiQuery } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { Conversation, ConversationList } from '../chats/chats.model';
+import { AppSettings } from '../settings/app-settings.model';
 import {
-  AppSettings,
   DiagnosticReply,
   Diagnostics,
   Episode,

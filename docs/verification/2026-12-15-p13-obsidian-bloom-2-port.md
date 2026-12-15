@@ -4,8 +4,9 @@ Status: recorded 2026-12-15, for phase P13 and [ADR 0057](../decisions/0057-obsi
 port adds its section here. Recorded so far: P13.1, the decision, the roadmap phase, the changelog entry and two new
 rules of the frontend style check; P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
 removed, the standard easing and the regenerated notices; P13.3, the Lucide icon pipeline and `ob-icon` sized in
-pixels; and P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers. Since
-P13.3 the screens show the new palette, radii, type, motion and icons with their old layout.
+pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
+P13.5, the settings hub, the reference-counted resources store and the runtime status in words. Since P13.3 the screens
+show the new palette, radii, type, motion and icons with their old layout.
 
 ## P13.1: style check rules
 
@@ -301,3 +302,110 @@ shared frontend components, global styles and screen hover rules, and the owner'
 for targeted runs. The drawer variant, the popover placement and the long press have unit tests only: no screen uses
 them yet, so they get their browser checks with the details (P13.9), chat list (P13.7) and conversation (P13.8) steps.
 The screenshots are taken again in P13.12.
+
+## P13.5: settings hub and shared resources
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `a6ef495`, with the change in the
+working tree.
+
+### What changed
+
+- `/settings` loads the new `features/settings/settings-screen.ts` instead of the placeholder. The hub uses the global
+  `ob-page`, `ob-list-group`, `ob-list-row`, `ob-icon-tile` and `ob-switch` classes, `ob-avatar`, `ob-pill` and
+  `ob-icon`: a card with the default persona (read with `PersonasStore.listActive`), its initial, name, **Predefinita**
+  and how the characters address the user, then **Le tue persone**; **Generali** with **Lingua dell'interfaccia**
+  "Italiano" as text and the **Modalità diagnostica** switch; **Intelligenza artificiale** with **Modelli AI** (the
+  active text and image profiles' names from `GET /settings/models`) and **Risorse AI** ("Tutto in locale · scheda
+  video" and the card's memory in GB); **Dati** with **Dati e backup**, which links to the `/settings/data`
+  placeholder and says "Non ancora disponibile". The persona and settings reads each show a failure with **Riprova**.
+- `features/settings/app-settings-store.ts`: `AppSettingsStore` over `GET /settings` and `PATCH /settings`. A change
+  shows at once as pending, the switch is disabled until the server answers, a refusal puts the stored value back and
+  sets `actionError`, and a read that was sent before a change cannot undo it. `AppSettings` moved from
+  `memory.model.ts` to `features/settings/app-settings.model.ts`; the Memory Studio imports it from there.
+- `ResourcesStore` is reference-counted: `acquire` and `release` replace the public `start` and `stop`. The first
+  holder starts the read, the `gpu.state` subscription and the 3 s poll; the last release stops them; a release
+  without a holder does nothing. A new `gpuState` signal gives the newest event's state, else the read's.
+  `resources-screen.ts` uses both.
+- `core/shell/runtime-status.ts`: `runtimeStatus` maps the eleven GPU states to a state per runtime (`ready`,
+  `starting`, `paused`, `error`, and `unknown` for no state or a name the build does not know), `RUNTIME_WORDS` gives
+  **Pronto**, **Si avvia…**, **In pausa**, **Non risponde** and **Non disponibile**, `RUNTIME_DOTS` the
+  `.ob-status-dot` modifier, and `vramInGigabytes` the card's memory in GB in Italian. The hub uses the last one; the
+  status block of P13.6 will use the rest.
+- `src/i18n/it.json` gains the hub's text and the four runtime words.
+- Specs: `runtime-status.spec.ts` (5 tests), `app-settings-store.spec.ts` (6) and `settings-screen.spec.ts` (9) are new;
+  `resources-store.spec.ts` uses `acquire` and `release` and has 3 more tests (`gpuState`, two holders and the last
+  release, a release without a holder and a new start); `app.routes.spec.ts` checks the placeholder at `/settings/data`
+  and the hub at `/settings`.
+- Docs: `frontend.md` (status, Structure, Routes, screens 5, 8, 10 and 12), `configuration.md` (General),
+  `testing.md`, ADR 0057 (status, Settings hub), the roadmap and the changelog.
+
+### Left out
+
+As ADR 0057 lists, because no API exists for them: the time zone, the characters' default language, the first-start
+notice, the global proactive, photo detection and contextual image switches, and an Info section. As its Deviations
+record, the prototype's information buttons beside the interface language and the time zone are not drawn either: the
+time zone is out, and the language's note spoke of the characters' default language. The persona card has a violet
+wash instead of the prototype's wallpaper strip, which arrives with the conversation in P13.8. **Modelli**, **Risorse AI** and **Le tue
+persone** stay in the main navigation until P13.6.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/features/settings/**/*.spec.ts" --include "src/app/features/resources/**/*.spec.ts" --include "src/app/core/shell/runtime-status.spec.ts" --include "src/app/app.routes.spec.ts" --include "src/app/features/memory/**/*.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/accessibility.spec.mjs specs/models.spec.mjs specs/resources.spec.mjs specs/personas.spec.mjs specs/responsive.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Targeted specs (settings, resources, runtime status, routes, Memory Studio) | First run: 7 files, 46 tests, 45 passed and 1 failed (a `settings-screen.spec.ts` test expected a space between the language row's label and value, which Angular strips). The test now reads the row's sublabel; the two settings spec files then passed, 14 tests, and so did the full suite below |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 408.64 kB (407.36 kB before); the lazy `settings-screen` chunk is 13.92 kB |
+| `npx ng test --watch=false` | 53 files, 322 tests, 322 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `accessibility`, `models`, `resources`, `personas` and `responsive` specs on the `lyrveil-test` stack | 69 tests, 69 passed, on the stack rebuilt with the final code: `axe` found no violation on the ten screens, `/settings` among them, and `/settings` has one `h1` and no sideways scroll at every size of the responsive spec |
+| Visual and behavior check on the `lyrveil-test` stack, before the stack went down | A Playwright script outside the repository loaded `/settings` at 1280 x 800 and 390 x 844 and took full-page screenshots. The switch "Modalità diagnostica" (found by role and name) turned on, `GET /settings` then answered `true`, and turning it off stored `false` again. The link rows are 60 px tall (75 px for **Risorse AI** on the phone, where its sublabel wraps), the page has no sideways scroll, **Modelli AI** opened `/settings/models` and **Dati e backup** the "Dati" placeholder. No console error and no failed request. The first run showed "GB" alone on a line at 390 px; the figure now stays on one line |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1686 links and anchors with 0 broken, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, PSScriptAnalyzer (55 scripts, 0 findings), ruff and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems. It ran before this cell held its own result; only the cell's text changed after it |
+
+### Review round 1
+
+An independent review found one medium problem and three low ones; all four are fixed.
+- Medium, keyboard focus: the **Modalità diagnostica** switch was natively `disabled` while its `PATCH` was pending,
+  so Chrome moved the focus to the page once the server answered and a second Space did nothing (the reviewer saw
+  `document.activeElement` go from the switch to `body`). The switch now stays enabled and focusable while saving, with
+  `aria-disabled="true"` and the dimmed look (`.ob-switch[aria-disabled="true"]` in `_controls.scss`); the store
+  already refuses an overlapping change, and `toggleDiagnosticMode` puts the switch back to the value shown. It is
+  natively disabled only while the settings cannot be read. `settings-screen.spec.ts` asserts `aria-disabled` while
+  saving and has a new test: the focus stays on the switch after the answer, a second click while saving sends no
+  request, and the next change is sent.
+- Low: the neutral icon tile is fixed in the global primitive (`.ob-icon-tile--neutral` now uses `--ob-row-2`, as the
+  prototype's settings screen does) instead of a local `.tile-neutral` class; no other screen used the primitive.
+- Low: a paragraph of `configuration.md` and two lines of ADR 0057 are rewrapped.
+- Low: ADR 0057's Deviations now list the left-out information buttons and the wallpaper strip.
+
+| Check after the fixes | Result |
+| --- | --- |
+| `npx ng test --watch=false --include "src/app/features/settings/**/*.spec.ts"` | 2 files, 15 tests, 15 passed |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 408.67 kB; the lazy `settings-screen` chunk is 13.87 kB |
+| `npx ng test --watch=false` | 53 files, 323 tests, 323 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `accessibility`, `models`, `resources`, `personas` and `responsive` specs on the `lyrveil-test` stack, rebuilt with the fixes | 69 tests, 69 passed |
+| Keyboard and visual check on the same stack, before it went down | A Playwright script outside the repository loaded `/settings` at 1280 x 800 and 390 x 844, took full-page screenshots (the neutral tile of **Modalità diagnostica** is visible on its group), reached the switch with Tab and pressed Space twice. At both sizes the focus was still on the switch after each answer, `GET /settings` read `true` after the first Space and `false` after the second, the page had no sideways scroll and the console showed no error |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1686 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems. It ran before this cell held its own result; only the cell's text changed after it |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The status block that will use
+`runtimeStatus` and hold the resources store arrives in P13.6. The screenshots of the demo are taken again in P13.12.

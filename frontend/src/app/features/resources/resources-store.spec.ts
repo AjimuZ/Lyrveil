@@ -57,10 +57,21 @@ describe('ResourcesStore', () => {
   let store: ResourcesStore;
   let backend: HttpTestingController;
   let sockets: FakeSocket[];
+  // How many holders a test left; afterEach releases them so no poll outlives the test.
+  let held: number;
+  const acquire = () => {
+    store.acquire();
+    held += 1;
+  };
+  const release = () => {
+    store.release();
+    held -= 1;
+  };
 
   beforeEach(() => {
     vi.useFakeTimers();
     sockets = [];
+    held = 0;
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
@@ -81,13 +92,16 @@ describe('ResourcesStore', () => {
   });
 
   afterEach(() => {
-    store.stop();
+    while (held > 0) {
+      store.release();
+      held -= 1;
+    }
     vi.useRealTimers();
     backend.verify();
   });
 
   it('reads the snapshot on start and again every poll interval', async () => {
-    store.start();
+    acquire();
     backend.expectOne(isResources).flush(snapshot('LLM_READY'));
     await vi.advanceTimersByTimeAsync(0);
     expect(store.loading()).toBe(false);
@@ -100,7 +114,7 @@ describe('ResourcesStore', () => {
   });
 
   it('shows a gpu.state event at once, reads after the events rest, and then drops the event', async () => {
-    store.start();
+    acquire();
     backend.expectOne(isResources).flush(snapshot('LLM_READY'));
     await vi.advanceTimersByTimeAsync(0);
     sockets[0]?.receive(gpuState('LOADING_IMAGE', 'gpu.state.waiting', 3));
@@ -117,7 +131,7 @@ describe('ResourcesStore', () => {
   });
 
   it('keeps the previous values and reports the failure when a read fails', async () => {
-    store.start();
+    acquire();
     backend.expectOne(isResources).flush(snapshot('LLM_READY'));
     await vi.advanceTimersByTimeAsync(0);
 
@@ -127,5 +141,65 @@ describe('ResourcesStore', () => {
 
     expect(store.error()?.code).toBe('INTERNAL');
     expect(store.snapshot()?.gpu?.state).toBe('LLM_READY');
+  });
+
+  it('shows the newest event state first and the read state after it', async () => {
+    expect(store.gpuState()).toBeNull();
+    acquire();
+    backend.expectOne(isResources).flush(snapshot('LLM_READY'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.gpuState()).toBe('LLM_READY');
+
+    sockets[0]?.receive(gpuState('LOADING_IMAGE', null, 1));
+    expect(store.gpuState()).toBe('LOADING_IMAGE');
+    await vi.advanceTimersByTimeAsync(RESOURCES_EVENT_DELAY_MS);
+    backend.expectOne(isResources).flush(snapshot('IMAGE_READY'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.gpuState()).toBe('IMAGE_READY');
+  });
+
+  it('keeps following while any holder remains, and stops with the last release', async () => {
+    acquire();
+    acquire();
+    // The second holder shares the following: one read, not two.
+    backend.expectOne(isResources).flush(snapshot('LLM_READY'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    release();
+    await vi.advanceTimersByTimeAsync(RESOURCES_POLL_MS);
+    backend.expectOne(isResources).flush(snapshot('LLM_READY', 1));
+    await vi.advanceTimersByTimeAsync(0);
+    sockets[0]?.receive(gpuState('LOADING_IMAGE', null, 1));
+    expect(store.live()?.state).toBe('LOADING_IMAGE');
+    await vi.advanceTimersByTimeAsync(RESOURCES_EVENT_DELAY_MS);
+    backend.expectOne(isResources).flush(snapshot('LOADING_IMAGE', 1));
+    await vi.advanceTimersByTimeAsync(0);
+
+    release();
+    await vi.advanceTimersByTimeAsync(RESOURCES_POLL_MS * 3);
+    backend.expectNone(isResources);
+    sockets[0]?.receive(gpuState('IMAGE_READY', null, 0));
+    expect(store.live()).toBeNull();
+    // The last values stay for the next first paint.
+    expect(store.snapshot()?.gpu?.state).toBe('LOADING_IMAGE');
+  });
+
+  it('ignores a release without a holder, and starts again on the next acquire', async () => {
+    store.release();
+    acquire();
+    backend.expectOne(isResources).flush(snapshot('LLM_READY'));
+    await vi.advanceTimersByTimeAsync(0);
+    release();
+    store.release();
+
+    acquire();
+    expect(store.loading()).toBe(true);
+    backend.expectOne(isResources).flush(snapshot('IMAGE_READY'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.loading()).toBe(false);
+    expect(store.snapshot()?.gpu?.state).toBe('IMAGE_READY');
+    await vi.advanceTimersByTimeAsync(RESOURCES_POLL_MS);
+    backend.expectOne(isResources).flush(snapshot('IMAGE_READY'));
+    await vi.advanceTimersByTimeAsync(0);
   });
 });

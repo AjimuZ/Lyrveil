@@ -1,0 +1,264 @@
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+
+import { provideApi } from '../../core/api/providers';
+import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
+import { ModelProfile, ModelSettings } from '../models/model-settings.model';
+import { Persona } from '../personas/persona.model';
+import { Resources } from '../resources/resources.model';
+import { ResourcesStore } from '../resources/resources-store';
+import { SettingsScreen } from './settings-screen';
+
+function persona(id: string, overrides: Partial<Persona> = {}): Persona {
+  return {
+    id,
+    name: `Persona ${id}`,
+    grammatical_gender: 'non_indicato',
+    age: null,
+    appearance: '',
+    about: '',
+    is_default: false,
+    status: 'active',
+    conversation_count: 0,
+    created_at: '2026-11-27T10:00:00.000Z',
+    updated_at: '2026-11-27T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function profile(id: string, displayName: string): ModelProfile {
+  return {
+    id,
+    display_name: displayName,
+    file: `${id}.gguf`,
+    bytes: 1,
+    license: null,
+    license_url: null,
+    min_tier: 'reduced',
+    custom: false,
+    state: 'verified',
+    download_command: null,
+  };
+}
+
+const MODELS: ModelSettings = {
+  tier: 'reduced',
+  active: { text: 'testo-b', image: 'img-a' },
+  text: [profile('testo-a', 'Testo A'), profile('testo-b', 'Testo B')],
+  image: [profile('img-a', 'Immagini A')],
+  local_files: [],
+  launch: null,
+};
+
+const RESOURCES: Resources = {
+  gpu: { state: 'LLM_READY', label_key: null, desired_mode: 'llm', draining: false, blocked_reason: null, blocked_vram: null },
+  vram: { device_name: 'Fake GPU', total_mib: 12282, used_mib: 5325, free_mib: 6957 },
+  queue: {
+    queued: 0,
+    running: 0,
+    by_mode: { llm: { queued: 0, running: 0 }, image: { queued: 0, running: 0 }, none: { queued: 0, running: 0 } },
+  },
+  model: null,
+};
+
+const idleSocket: SocketLike = {
+  onopen: null,
+  onmessage: null,
+  onclose: null,
+  onerror: null,
+  send: () => undefined,
+  close: () => undefined,
+};
+
+const at = (url: string) => (request: { url: string; method: string }) => request.url === `/api/v1${url}`;
+
+describe('SettingsScreen', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<SettingsScreen>;
+  let root: HTMLElement;
+
+  async function settle(): Promise<void> {
+    for (let round = 0; round < 3; round++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  }
+
+  const text = (): string => (root.textContent ?? '').replace(/\s+/g, ' ');
+  const link = (href: string): HTMLAnchorElement | null => root.querySelector(`a[href="${href}"]`);
+  const diagnosticSwitch = (): HTMLInputElement => {
+    const found = root.querySelector<HTMLInputElement>('input[role="switch"]');
+    if (found === null) {
+      throw new Error('no switch');
+    }
+    return found;
+  };
+
+  /** Starts the screen and answers its four reads; `answers` replaces the default answer of a read. */
+  async function open(answers: { settings?: (request: TestRequest) => void; personas?: (request: TestRequest) => void } = {}) {
+    fixture = TestBed.createComponent(SettingsScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const settings = backend.expectOne(at('/settings'));
+    (answers.settings ?? ((request) => request.flush({ 'app.diagnostic_mode': false })))(settings);
+    backend.expectOne(at('/settings/models')).flush(MODELS);
+    const personas = backend.expectOne(at('/personas'));
+    expect(personas.request.params.get('status')).toBe('active');
+    (
+      answers.personas ??
+      ((request) =>
+        request.flush({ items: [persona('a', { name: 'Ben', is_default: true, grammatical_gender: 'maschile' }), persona('b')] }))
+    )(personas);
+    backend.expectOne(at('/system/resources')).flush(RESOURCES);
+    await settle();
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    backend.verify();
+  });
+
+  it('shows the default persona and links to Le tue persone', async () => {
+    await open();
+    const card = root.querySelector('section[aria-label="Persona predefinita"]');
+    expect(card?.textContent).toContain('Ben');
+    expect(card?.textContent).toContain('Predefinita');
+    expect(card?.textContent).toContain('Si rivolgono a te al maschile');
+    expect(card?.textContent).not.toContain('Persona b');
+    expect(card?.querySelector('ob-avatar')?.textContent?.trim()).toBe('B');
+    expect(link('/settings/personas')?.textContent).toContain('Le tue persone');
+  });
+
+  it('links to Modelli AI with the active models, to Risorse AI with the card memory, and to Dati e backup', async () => {
+    await open();
+    expect(link('/settings/models')?.textContent).toContain('Modelli AI');
+    expect(link('/settings/models')?.textContent).toContain('Testo B · Immagini A');
+    expect(link('/settings/resources')?.textContent).toContain('Risorse AI');
+    expect(link('/settings/resources')?.textContent).toContain('Tutto in locale · scheda video');
+    expect(link('/settings/resources')?.querySelector('.nowrap')?.textContent).toBe('5,2 di 12 GB');
+    expect(link('/settings/data')?.textContent).toContain('Dati e backup');
+    expect(link('/settings/data')?.textContent).toContain('Non ancora disponibile');
+  });
+
+  it('shows the interface language as read-only text and draws no setting the API lacks', async () => {
+    await open();
+    const language = [...root.querySelectorAll('.ob-list-row')].find((row) => row.textContent?.includes("Lingua dell'interfaccia"));
+    expect(language?.tagName).toBe('DIV');
+    expect(language?.querySelector('.ob-list-row__sublabel')?.textContent?.trim()).toBe('Italiano');
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(1);
+    for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Messaggi spontanei', 'Info']) {
+      expect(text()).not.toContain(missing);
+    }
+  });
+
+  it('turns the diagnostic mode on with PATCH /settings', async () => {
+    await open();
+    const toggle = diagnosticSwitch();
+    expect(toggle.getAttribute('aria-labelledby')).toBe('settings-diagnostic');
+    expect(root.querySelector('#settings-diagnostic')?.textContent).toBe('Modalità diagnostica');
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.hasAttribute('aria-disabled')).toBe(false);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    const patch = backend.expectOne(at('/settings'));
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'app.diagnostic_mode': true });
+    patch.flush({ 'app.diagnostic_mode': true });
+    await settle();
+    expect(toggle.checked).toBe(true);
+    expect(toggle.hasAttribute('aria-disabled')).toBe(false);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('keeps the keyboard focus on the switch while it saves and refuses a second change meanwhile', async () => {
+    await open();
+    const toggle = diagnosticSwitch();
+    toggle.focus();
+    expect(document.activeElement).toBe(toggle);
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.disabled).toBe(false);
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    const patch = backend.expectOne(at('/settings'));
+
+    toggle.click();
+    await settle();
+    expect(toggle.checked).toBe(true);
+    backend.expectNone(at('/settings'));
+
+    patch.flush({ 'app.diagnostic_mode': true });
+    await settle();
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.hasAttribute('aria-disabled')).toBe(false);
+
+    toggle.click();
+    const next = backend.expectOne(at('/settings'));
+    expect(next.request.body).toEqual({ 'app.diagnostic_mode': false });
+    next.flush({ 'app.diagnostic_mode': false });
+    await settle();
+    expect(toggle.checked).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('puts the switch back and says why when the change fails', async () => {
+    await open();
+    const toggle = diagnosticSwitch();
+    toggle.click();
+    backend.expectOne(at('/settings')).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(toggle.checked).toBe(false);
+    expect(root.querySelector('[role="alert"]')?.textContent?.trim()).not.toBe('');
+  });
+
+  it('keeps the switch disabled when the settings cannot be read, and reads them again on Riprova', async () => {
+    await open({ settings: (request) => request.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' }) });
+    expect(diagnosticSwitch().disabled).toBe(true);
+    const retry = [...root.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.trim() === 'Riprova');
+    retry?.click();
+    backend.expectOne(at('/settings')).flush({ 'app.diagnostic_mode': true });
+    await settle();
+    expect(diagnosticSwitch().disabled).toBe(false);
+    expect(diagnosticSwitch().checked).toBe(true);
+  });
+
+  it('reports a failed persona read and reads it again on Riprova', async () => {
+    await open({ personas: (request) => request.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' }) });
+    const card = root.querySelector('section[aria-label="Persona predefinita"]');
+    expect(card?.querySelector('[role="alert"]')).not.toBeNull();
+    card?.querySelector<HTMLButtonElement>('button')?.click();
+    backend.expectOne(at('/personas')).flush({ items: [persona('a', { name: 'Giulia', is_default: true })] });
+    await settle();
+    expect(card?.textContent).toContain('Giulia');
+    expect(card?.textContent).toContain('Come rivolgersi a te: non indicato');
+    expect(card?.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('holds the resources store while it is open', async () => {
+    const resources = TestBed.inject(ResourcesStore);
+    const acquire = vi.spyOn(resources, 'acquire');
+    const release = vi.spyOn(resources, 'release');
+    await open();
+    expect(acquire).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    fixture.destroy();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});

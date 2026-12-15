@@ -166,11 +166,6 @@ export interface StateChange {
   readonly sources: readonly MemorySource[];
 }
 
-/** `GET /settings`: the application settings the backend has so far. */
-export interface AppSettings {
-  readonly 'app.diagnostic_mode': boolean;
-}
-
 /** One row of `GET /conversations/{id}/diagnostics`: a reply that has a stored prompt assembly. */
 export interface DiagnosticReply {
   readonly message_id: string;

@@ -1,0 +1,108 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+
+import { provideApi } from '../../core/api/providers';
+import { AppSettingsStore } from './app-settings-store';
+
+const isSettings = (request: { url: string }): boolean => request.url === '/api/v1/settings';
+
+describe('AppSettingsStore', () => {
+  let store: AppSettingsStore;
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    store = TestBed.inject(AppSettingsStore);
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    backend.verify();
+  });
+
+  it('reads the settings, with the diagnostic mode off until they arrive', async () => {
+    expect(store.loading()).toBe(true);
+    expect(store.diagnosticMode()).toBe(false);
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });
+    await loaded;
+    expect(store.loading()).toBe(false);
+    expect(store.settings()).toEqual({ 'app.diagnostic_mode': true });
+    expect(store.diagnosticMode()).toBe(true);
+  });
+
+  it('keeps the previous values and reports a failed read, which the next good read clears', async () => {
+    let loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });
+    await loaded;
+
+    loaded = store.load();
+    backend.expectOne(isSettings).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await loaded;
+    expect(store.error()?.code).toBe('INTERNAL');
+    expect(store.diagnosticMode()).toBe(true);
+
+    loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    await loaded;
+    expect(store.error()).toBeNull();
+    expect(store.diagnosticMode()).toBe(false);
+  });
+
+  it('drops a read that a newer one overtook', async () => {
+    const first = store.load();
+    const second = store.load();
+    const [older, newer] = backend.match(isSettings);
+    newer?.flush({ 'app.diagnostic_mode': true });
+    older?.flush({ 'app.diagnostic_mode': false });
+    await Promise.all([first, second]);
+    expect(store.diagnosticMode()).toBe(true);
+  });
+
+  it('sends only the changed key with PATCH, shows it while pending, and keeps the server answer', async () => {
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    await loaded;
+
+    const changed = store.setDiagnosticMode(true);
+    expect(store.saving()).toBe(true);
+    expect(store.diagnosticMode()).toBe(true);
+    // A second change waits for the first: it is refused without a request.
+    expect(await store.setDiagnosticMode(false)).toBe(false);
+
+    const patch = backend.expectOne(isSettings);
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'app.diagnostic_mode': true });
+    patch.flush({ 'app.diagnostic_mode': true });
+    expect(await changed).toBe(true);
+    expect(store.saving()).toBe(false);
+    expect(store.settings()).toEqual({ 'app.diagnostic_mode': true });
+    expect(store.actionError()).toBeNull();
+  });
+
+  it('goes back to the stored value and reports why when the server refuses a change', async () => {
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    await loaded;
+
+    const changed = store.setDiagnosticMode(true);
+    backend.expectOne(isSettings).flush({ code: 'VALIDATION_ERROR' }, { status: 422, statusText: 'Unprocessable' });
+    expect(await changed).toBe(false);
+    expect(store.diagnosticMode()).toBe(false);
+    expect(store.saving()).toBe(false);
+    expect(store.actionError()?.status).toBe(422);
+  });
+
+  it('does not let a read sent before a change undo it', async () => {
+    const loaded = store.load();
+    const changed = store.setDiagnosticMode(true);
+    const [read, patch] = backend.match(isSettings);
+    expect(patch?.request.method).toBe('PATCH');
+    patch?.flush({ 'app.diagnostic_mode': true });
+    await changed;
+    read?.flush({ 'app.diagnostic_mode': false });
+    await loaded;
+    expect(store.diagnosticMode()).toBe(true);
+    expect(store.loading()).toBe(false);
+  });
+});

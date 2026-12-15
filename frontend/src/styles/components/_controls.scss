@@ -276,7 +276,9 @@
     background-position: calc(100% - 3px) 50%;
   }
 
-  &:disabled {
+  // aria-disabled: a switch busy saving stays focusable, so the keyboard focus does not drop to the page.
+  &:disabled,
+  &[aria-disabled="true"] {
     opacity: 0.45;
     cursor: default;
   }
