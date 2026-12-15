@@ -2,17 +2,20 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--ob-space-3);
-  padding: var(--ob-space-6) var(--ob-space-4);
+  gap: var(--ob-sp-2);
+  max-width: 360px;
+  margin: var(--ob-sp-6) auto;
+  padding: var(--ob-sp-6) var(--ob-sp-4);
   text-align: center;
 }
 
-.icon {
-  color: var(--ob-lavender);
+.tile {
+  margin-bottom: var(--ob-sp-2);
 }
 
 .message {
-  margin: 0;
-  max-width: 40ch;
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
 }

@@ -1,0 +1,182 @@
+// Layout primitives of Obsidian Bloom 2 (ADR 0057): the phone app bar, the screen page and a few utilities.
+//
+// Contract: `.ob-page` is the content of a routed screen: a title row of `--ob-header-h` (one `h1.ob-page__title`),
+// actions, then the body, up to `--ob-content-max` wide. Under 640 px the title row becomes a sticky 56 px app bar
+// below the safe area. `.ob-hide-phone` and `.ob-only-phone` pick the one control of a pair that fits the width, such
+// as a labelled button on wide screens and a FAB on phones with the same accessible name, so only one is ever shown.
+
+// ---- Phone app bar -------------------------------------------------------------------------------------------------
+.ob-appbar {
+  position: relative;
+  z-index: var(--ob-z-sticky);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-1);
+  min-height: calc(var(--ob-appbar-h) + var(--ob-safe-top));
+  padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-sp-4);
+  background: var(--ob-bg);
+}
+
+.ob-appbar--back {
+  padding-inline-start: var(--ob-sp-1);
+}
+
+.ob-appbar--chat {
+  min-height: calc(var(--ob-appbar-chat-h) + var(--ob-safe-top));
+}
+
+.ob-appbar__brand {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ob-appbar__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ob-fs-phone-appbar);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-appbar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
+
+  > .ob-icon-btn {
+    --btn-size: var(--ob-target);
+  }
+}
+
+// ---- Screen page ---------------------------------------------------------------------------------------------------
+.ob-page {
+  width: 100%;
+  max-width: calc(var(--ob-content-max) + 2 * var(--ob-gutter));
+  margin-inline: auto;
+  padding: 0 var(--ob-gutter) var(--ob-sp-10);
+}
+
+.ob-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+  min-height: var(--ob-header-h);
+  padding-block: var(--ob-sp-3);
+}
+
+.ob-page__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ob-fs-display);
+  font-weight: var(--ob-fw-bold);
+  line-height: var(--ob-lh-tight);
+  letter-spacing: -0.01em;
+}
+
+.ob-page__subtitle {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+// The back arrow before the title of a sub-page lines its icon up with the content edge.
+.ob-page__back {
+  --btn-size: 40px;
+
+  margin-inline-start: -9px;
+}
+
+.ob-page__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+}
+
+.ob-page__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-4);
+}
+
+@media (max-width: 639.98px) {
+  .ob-page {
+    padding-bottom: var(--ob-sp-6);
+  }
+
+  .ob-page__header {
+    position: sticky;
+    top: 0;
+    z-index: var(--ob-z-sticky);
+    min-height: calc(var(--ob-appbar-h) + var(--ob-safe-top));
+    margin-inline: calc(var(--ob-gutter) * -1);
+    padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-gutter);
+    background: var(--ob-bg);
+  }
+
+  .ob-page__title {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    min-height: var(--ob-appbar-h);
+    overflow: hidden;
+    font-size: var(--ob-fs-phone-appbar);
+    font-weight: var(--ob-fw-semibold);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ob-page__subtitle {
+    display: none;
+  }
+
+  .ob-page__back {
+    --btn-size: var(--ob-target);
+
+    margin-inline-start: -11px;
+  }
+
+  .ob-hide-phone {
+    display: none !important;
+  }
+}
+
+@media (min-width: 640px) {
+  .ob-only-phone {
+    display: none !important;
+  }
+}
+
+// ---- Utilities -----------------------------------------------------------------------------------------------------
+.ob-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+// The long-press helper (shared/ui/long-press.ts) marks its host: no callout or text selection on touch screens, where
+// a long press opens the element's menu instead.
+@media (pointer: coarse) {
+  .ob-long-press {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}

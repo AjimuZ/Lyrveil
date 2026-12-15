@@ -17,7 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
-| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.3 done; P13.4 to P13.12 pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.4 done; P13.5 to P13.12 pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -309,8 +309,9 @@ are left out and listed in ADR 0057. Until P13.12, the old token names stay as a
   ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p132-tokens-type-and-motion)).
 - [x] P13.3 Lucide icons from `lucide-static` 1.92.0 through `tools/build-icons.mjs` into the sprite, and `ob-icon`
   sized in pixels ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p133-lucide-icons)).
-- [ ] P13.4 Global primitives (`.ob-btn`, `.ob-chip`, `.ob-card` and the rest), the reworked `ob-*` components, the
-  unused ones deleted, and the popover and long-press helpers.
+- [x] P13.4 Global primitives (`.ob-btn`, `.ob-chip`, `.ob-card` and the rest), the reworked `ob-*` components, the
+  unused ones deleted, and the popover and long-press helpers
+  ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p134-primitives-popover-and-long-press)).
 - [ ] P13.5 The settings hub with its store, the reference-counted resources store, and the runtime status in words.
 - [ ] P13.6 The shell: main navigation, rail, sidebar, bottom navigation, brand mark, status block and the unread
   total.
@@ -335,7 +336,9 @@ Evidence:
 - [Obsidian Bloom 2 port](verification/2026-12-15-p13-obsidian-bloom-2-port.md), one section per step. P13.1: the
   `lint` level and the style check tests passed on 2026-12-15. P13.2: the `lint` level, the strict build, the frontend
   unit suite, the tool tests and `accessibility.spec.mjs` (`axe` on the ten screens) passed on 2026-12-15. P13.3: the
-  same checks plus `smoke.spec.mjs` and `empty-loading.spec.mjs` passed on 2026-12-15.
+  same checks plus `smoke.spec.mjs` and `empty-loading.spec.mjs` passed on 2026-12-15. P13.4: the `lint` level, the
+  strict build within the budgets, the frontend unit suite, the tool tests, and `accessibility`, `smoke`, `responsive`
+  and `chat-list` on the test stack passed on 2026-12-15.
 
 ## After 1.0
 

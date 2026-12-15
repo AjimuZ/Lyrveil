@@ -89,7 +89,7 @@
   text-decoration: none;
 
   &:hover {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 }
 
@@ -125,7 +125,7 @@
   cursor: pointer;
 
   &:hover {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 
   &[aria-expanded="true"] {
@@ -431,7 +431,7 @@
     border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 
   &:disabled {
@@ -468,7 +468,7 @@
     border-color: var(--ob-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ob-primary-strong);
+      background: var(--ob-layer-hover) var(--ob-primary);
     }
 
     &:disabled {

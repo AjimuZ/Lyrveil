@@ -6,8 +6,8 @@
 //
 // Contract for stylesheets: colors only through these custom properties, `transparent`, `currentColor` or
 // `color-mix(in srgb, var(--ob-token) N%, transparent)`. Text on a `--ob-primary`, `--ob-primary-strong` or
-// `--ob-badge` fill uses `--ob-on-primary`; the hover of such a fill is `--ob-primary-strong`, never a light tint,
-// because white text on `--ob-lavender` falls below 2:1.
+// `--ob-badge` fill uses `--ob-on-primary`; the hover and press of such a fill are `--ob-layer-hover` and
+// `--ob-layer-press` laid over it, never a swap to `--ob-lavender`, because white text on lavender falls below 2:1.
 :root {
   color-scheme: dark;
 
@@ -38,7 +38,7 @@
 
   /* ---- Brand and accents ---- */
   --ob-primary: #7C4DC0; /* active chip, active tab, primary button */
-  --ob-primary-strong: #8650C8; /* send button, FAB; hover of primary fills */
+  --ob-primary-strong: #8650C8; /* send button, FAB */
   --ob-primary-bright: #9259D2; /* highlight end of the send-button gradient */
   --ob-badge: #9656DA; /* unread badge (white text 4.53:1) */
   --ob-lavender: #C4ADF3; /* links, live hints ("Sta scrivendo…"), focus ring */
@@ -235,6 +235,11 @@
   /* The visible viewport height. followVisualViewport (core/shell/viewport.ts) overrides it on <html> while a
      visualViewport exists, so the on-screen keyboard never covers the composer; this is the value without one. */
   --ob-viewport-height: 100dvh;
+  /* The state layers as images: `background-image: var(--ob-layer-hover)` lays the hover tint over any fill, so a
+     filled control keeps its color and still shows the hover, as the prototype's primitives do. A fill and a layer
+     together: `background: var(--ob-layer-hover) var(--ob-primary)`. */
+  --ob-layer-hover: linear-gradient(var(--ob-state-hover), var(--ob-state-hover));
+  --ob-layer-press: linear-gradient(var(--ob-state-press), var(--ob-state-press));
 
   /* ---- Legacy names, removed in P13.12 once no stylesheet uses them ---- */
   --ob-elevated: var(--ob-surface-2);
@@ -259,7 +264,7 @@
   --ob-shadow-overlay: var(--ob-shadow-lg);
   --ob-font-ui: var(--ob-font-sans);
   --ob-font-pixel: var(--ob-font-sans);
-  --ob-px: 2px; /* pixel unit of the old ornaments (gauge, tabs, menu-item, window) */
+  --ob-px: 2px; /* unused since P13.4, when the pixel ornaments went; removed in P13.12 */
 }
 
 @media (max-width: 1279.98px) {

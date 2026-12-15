@@ -1,43 +1,60 @@
-// ob-gauge: a segmented gauge of a real measured value, or a neutral track when the value is unknown.
+// ob-gauge: a segmented meter of a real measured value, or a neutral striped track when the value is unknown.
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
-/** Number of segments of the track. */
+/** Number of segments of the track, unless the `segments` input says otherwise. */
 export const GAUGE_SEGMENTS = 10;
 
+export type GaugeTone = 'violet' | 'pink' | 'green' | 'amber';
+
 /**
- * How many of `segments` are filled for `value` out of `max`: the nearest whole number of the real proportion, clamped
- * to the track. Returns null when the value is unknown (null, not finite, negative) or `max` is not positive, so a
- * gauge never draws a measurement that does not exist.
+ * The share of the track that `value` out of `max` fills, from 0 to 1, clamped. Returns null when the value is unknown
+ * (null, not finite, negative) or `max` is not positive, so a gauge never draws a measurement that does not exist.
  */
-export function filledSegments(value: number | null, max: number, segments = GAUGE_SEGMENTS): number | null {
+export function gaugeFraction(value: number | null, max: number): number | null {
   if (value === null || !Number.isFinite(value) || value < 0 || !Number.isFinite(max) || max <= 0) {
     return null;
   }
-  return Math.round(Math.min(value / max, 1) * segments);
+  return Math.min(value / max, 1);
 }
 
 /**
- * The gauge is an image whose accessible name is `label`, which states the real values ("VRAM: 6,2 di 12 GB"): the
- * segments only approximate them. A null `value` shows a striped track and the label should say it is unknown.
+ * A known value is a `role="meter"` named by `label` ("Fiducia"), with the value and `max` as its range and
+ * `valueText` as the words a screen reader says ("Alta", "6,2 di 12 GB"); the fill stops at the exact proportion and
+ * the segment gaps only pattern it. An unknown value (null) is an image whose `label` must say so ("VRAM: non
+ * disponibile"), drawn as a striped track with nothing lit.
  */
 @Component({
   selector: 'ob-gauge',
   template: `
-    <div class="track" role="img" [attr.aria-label]="label()" [class.unknown]="filled() === null">
-      @for (segment of segments; track segment) {
-        <span class="segment" [class.on]="segment < lit()"></span>
-      }
-    </div>
+    @if (fraction() !== null) {
+      <div
+        class="track"
+        role="meter"
+        [attr.aria-label]="label()"
+        aria-valuemin="0"
+        [attr.aria-valuemax]="max()"
+        [attr.aria-valuenow]="clampedValue()"
+        [attr.aria-valuetext]="valueText() || null"
+      ></div>
+    } @else {
+      <div class="track unknown" role="img" [attr.aria-label]="label()"></div>
+    }
   `,
   styleUrl: './gauge.scss',
+  // The fill and the tiles come from custom properties on the host, which the track inherits.
+  host: { '[attr.data-tone]': 'tone()', '[style.--value]': 'percent()', '[style.--segments]': 'segments()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ObGauge {
   readonly value = input.required<number | null>();
   readonly max = input(100);
   readonly label = input.required<string>();
+  /** The value in words, when the number alone would not say it (a band, a unit). */
+  readonly valueText = input('');
+  readonly segments = input(GAUGE_SEGMENTS);
+  readonly tone = input<GaugeTone>('violet');
 
-  protected readonly segments = Array.from({ length: GAUGE_SEGMENTS }, (_, index) => index);
-  protected readonly filled = computed(() => filledSegments(this.value(), this.max()));
-  protected readonly lit = computed(() => this.filled() ?? 0);
+  protected readonly fraction = computed(() => gaugeFraction(this.value(), this.max()));
+  protected readonly percent = computed(() => `${(this.fraction() ?? 0) * 100}%`);
+  protected readonly clampedValue = computed(() => Math.min(this.value() ?? 0, this.max()));
 }

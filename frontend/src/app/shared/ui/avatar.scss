@@ -1,35 +1,41 @@
+// --size comes from the size input (avatar.ts), in pixels.
 :host {
-  --size: 40px;
+  --size: 48px;
 
-  display: inline-flex;
+  display: inline-grid;
   flex: none;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   width: var(--size);
   height: var(--size);
   overflow: hidden;
-  background: var(--ob-elevated);
-  color: var(--ob-text);
-  border-radius: 4px;
-  font-weight: 500;
-  font-size: calc(var(--size) * 0.4);
+  border-radius: 50%;
+  background: var(--ob-grad-profile);
+  color: var(--ob-on-primary);
+  font-size: calc(var(--size) * 0.42);
+  font-weight: var(--ob-fw-semibold);
   line-height: 1;
 }
 
-:host([data-size="32"]) {
-  --size: 32px;
+:host(.ring) {
+  padding: 3px;
+  background: var(--ob-bg);
+  box-sizing: content-box;
 }
 
-:host([data-size="64"]) {
-  --size: 64px;
-}
-
-:host([data-size="128"]) {
-  --size: 128px;
+.image,
+.initial {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
 }
 
 .image {
-  width: 100%;
-  height: 100%;
   object-fit: cover;
+  background: var(--ob-surface-2);
+}
+
+.initial {
+  display: grid;
+  place-items: center;
+  background: var(--ob-grad-profile);
 }

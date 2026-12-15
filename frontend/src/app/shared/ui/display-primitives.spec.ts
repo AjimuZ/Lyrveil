@@ -1,18 +1,14 @@
-// Behavior of the display primitives: icon, window, pill, gauge, avatar, bubble, skeleton, activity, empty state.
-import { Component, Type } from '@angular/core';
+// Behavior of the display primitives: icon, pill, gauge, avatar, skeleton and empty state.
+import { Component, Type, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { ObActivity } from './activity';
-import { ObAvatar, initialsOf } from './avatar';
-import { ObBubble, parseBubble } from './bubble';
-import { ObButton } from './button';
+import { ObAvatar, initialOf } from './avatar';
 import { ObEmptyState } from './empty-state';
-import { GAUGE_SEGMENTS, ObGauge, filledSegments } from './gauge';
+import { ObGauge, gaugeFraction } from './gauge';
 import { DEFAULT_ICON_SIZE, ObIcon, SPRITE_URL } from './icon';
-import { ObPill } from './pill';
+import { ObPill, PillTone } from './pill';
 import { ObSkeleton } from './skeleton';
 import { find, findAll, textOf } from './test-dom';
-import { ObWindow } from './window';
 
 function render<T>(type: Type<T>, inputs: Record<string, unknown>): ComponentFixture<T> {
   const fixture = TestBed.createComponent(type);
@@ -55,97 +51,113 @@ describe('ob-icon', () => {
   });
 });
 
-describe('ob-window', () => {
-  it('has corner marks only when it is primary', () => {
-    const card = render(ObWindow, {});
-    expect(findAll(root(card), '.mark').length).toBe(0);
-    expect(root(card).classList.contains('primary')).toBe(false);
-
-    const primary = render(ObWindow, { primary: true });
-    const marks = findAll(root(primary), '.mark');
-    expect(marks.length).toBe(4);
-    expect(marks.every((mark) => mark.getAttribute('aria-hidden') === 'true')).toBe(true);
-    expect(root(primary).classList.contains('primary')).toBe(true);
-  });
-});
-
 @Component({
   selector: 'lyr-pill-host',
   imports: [ObPill],
-  template: `<ob-pill tone="success">Pronto</ob-pill>`,
+  template: `<ob-pill [tone]="tone()" [small]="small()">Pronto</ob-pill>`,
 })
-class PillHost {}
+class PillHost {
+  readonly tone = signal<PillTone>('green');
+  readonly small = signal(false);
+}
 
 describe('ob-pill', () => {
-  it('shows its word with a square that is hidden from assistive technology, and takes the tone as a class', () => {
+  it('shows its word and takes the global pill classes for its tone and size', () => {
     const fixture = TestBed.createComponent(PillHost);
     fixture.detectChanges();
     const pill = find(root(fixture), 'ob-pill');
     expect(textOf(pill).trim()).toBe('Pronto');
-    expect(find(pill, '.square').getAttribute('aria-hidden')).toBe('true');
-    expect(pill.classList.contains('success')).toBe(true);
+    expect([...pill.classList].sort()).toEqual(['ob-pill', 'ob-pill--green']);
+
+    fixture.componentInstance.tone.set('danger');
+    fixture.componentInstance.small.set(true);
+    fixture.detectChanges();
+    expect([...pill.classList].sort()).toEqual(['ob-pill', 'ob-pill--danger', 'ob-pill--sm']);
   });
 });
 
 describe('ob-gauge', () => {
-  it('fills the nearest whole number of segments of the real proportion, clamped to the track', () => {
-    expect(filledSegments(0, 100)).toBe(0);
-    expect(filledSegments(50, 100)).toBe(5);
-    expect(filledSegments(12, 12)).toBe(GAUGE_SEGMENTS);
-    expect(filledSegments(30, 12)).toBe(GAUGE_SEGMENTS);
-    expect(filledSegments(6.2, 12)).toBe(5);
+  it('fills the real proportion, clamped to the track', () => {
+    expect(gaugeFraction(0, 100)).toBe(0);
+    expect(gaugeFraction(50, 100)).toBe(0.5);
+    expect(gaugeFraction(12, 12)).toBe(1);
+    expect(gaugeFraction(30, 12)).toBe(1);
+    expect(gaugeFraction(6.2, 12)).toBeCloseTo(0.5167, 4);
   });
 
   it('is unknown, never zero, for a missing or impossible value', () => {
-    expect(filledSegments(null, 100)).toBeNull();
-    expect(filledSegments(Number.NaN, 100)).toBeNull();
-    expect(filledSegments(-1, 100)).toBeNull();
-    expect(filledSegments(5, 0)).toBeNull();
+    expect(gaugeFraction(null, 100)).toBeNull();
+    expect(gaugeFraction(Number.NaN, 100)).toBeNull();
+    expect(gaugeFraction(-1, 100)).toBeNull();
+    expect(gaugeFraction(5, 0)).toBeNull();
   });
 
-  it('is an image named by its label, with lit segments for a value and a striped track for none', () => {
-    const known = render(ObGauge, { value: 5, max: 10, label: 'VRAM: 5 di 10 GB' });
-    const track = find(root(known), '.track');
-    expect(track.getAttribute('role')).toBe('img');
-    expect(track.getAttribute('aria-label')).toBe('VRAM: 5 di 10 GB');
-    expect(findAll(track, '.segment.on').length).toBe(5);
-    expect(track.classList.contains('unknown')).toBe(false);
+  it('is a meter with its range and value in words, filled up to the value', () => {
+    const fixture = render(ObGauge, { value: 72, label: 'Fiducia', valueText: 'Alta', tone: 'pink' });
+    const meter = find(root(fixture), '.track');
+    expect(meter.getAttribute('role')).toBe('meter');
+    expect(meter.getAttribute('aria-label')).toBe('Fiducia');
+    expect(meter.getAttribute('aria-valuemin')).toBe('0');
+    expect(meter.getAttribute('aria-valuemax')).toBe('100');
+    expect(meter.getAttribute('aria-valuenow')).toBe('72');
+    expect(meter.getAttribute('aria-valuetext')).toBe('Alta');
+    expect(root(fixture).style.getPropertyValue('--value')).toBe('72%');
+    expect(root(fixture).style.getPropertyValue('--segments')).toBe('10');
+    expect(root(fixture).getAttribute('data-tone')).toBe('pink');
+  });
 
-    const unknown = render(ObGauge, { value: null, label: 'VRAM: non disponibile' });
-    const striped = find(root(unknown), '.track');
-    expect(striped.classList.contains('unknown')).toBe(true);
-    expect(findAll(striped, '.segment.on').length).toBe(0);
+  it('clamps the announced value to the range and leaves out an empty value text', () => {
+    const fixture = render(ObGauge, { value: 30, max: 12, label: 'VRAM' });
+    const meter = find(root(fixture), '.track');
+    expect(meter.getAttribute('aria-valuenow')).toBe('12');
+    expect(meter.hasAttribute('aria-valuetext')).toBe(false);
+    expect(root(fixture).style.getPropertyValue('--value')).toBe('100%');
+  });
+
+  it('is a named image with a striped track when the value is unknown', () => {
+    const track = find(root(render(ObGauge, { value: null, label: 'VRAM: non disponibile' })), '.track');
+    expect(track.getAttribute('role')).toBe('img');
+    expect(track.getAttribute('aria-label')).toBe('VRAM: non disponibile');
+    expect(track.classList.contains('unknown')).toBe(true);
+    expect(track.hasAttribute('aria-valuenow')).toBe(false);
   });
 });
 
 describe('ob-avatar', () => {
-  it('takes up to two initials from the name', () => {
-    expect(initialsOf('Nerea Falchi')).toBe('NF');
-    expect(initialsOf('  nerea  maria falchi ')).toBe('NM');
-    expect(initialsOf('èlia')).toBe('È');
-    expect(initialsOf('   ')).toBe('');
+  it('takes one initial from the name', () => {
+    expect(initialOf('Nerea Falchi')).toBe('N');
+    expect(initialOf('  èlia ')).toBe('È');
+    expect(initialOf('   ')).toBe('');
   });
 
-  it('shows initials without a picture and the picture when there is one', () => {
-    const initials = render(ObAvatar, { name: 'Nerea Falchi' });
-    expect(textOf(find(root(initials), '.initials'))).toBe('NF');
-    expect(findAll(root(initials), 'img').length).toBe(0);
-    expect(root(initials).getAttribute('aria-hidden')).toBe('true');
-    expect(root(initials).getAttribute('data-size')).toBe('40');
-
-    const picture = render(ObAvatar, { name: 'Nerea Falchi', src: '/media/nerea.png', size: 64, alt: 'Nerea' });
-    expect(find(root(picture), 'img').getAttribute('src')).toBe('/media/nerea.png');
-    expect(root(picture).getAttribute('role')).toBe('img');
-    expect(root(picture).getAttribute('aria-label')).toBe('Nerea');
-    expect(root(picture).getAttribute('data-size')).toBe('64');
+  it('is a decorative circle with the initial without a picture, sized in pixels', () => {
+    const fixture = render(ObAvatar, { name: 'Nerea Falchi' });
+    const host = root(fixture);
+    expect(textOf(find(host, '.initial'))).toBe('N');
+    expect(findAll(host, 'img').length).toBe(0);
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(host.getAttribute('data-size')).toBe('48');
+    expect(host.style.getPropertyValue('--size')).toBe('48px');
+    expect(host.classList.contains('ring')).toBe(false);
   });
 
-  it('falls back to initials when the picture fails, and tries again for a new picture', () => {
+  it('shows the picture as a named image, with a ring when asked', () => {
+    const host = root(render(ObAvatar, { name: 'Nerea Falchi', src: '/media/nerea.png', size: 96, alt: 'Nerea', ring: true }));
+    expect(find(host, 'img').getAttribute('src')).toBe('/media/nerea.png');
+    expect(find(host, 'img').getAttribute('alt')).toBe('');
+    expect(host.getAttribute('role')).toBe('img');
+    expect(host.getAttribute('aria-label')).toBe('Nerea');
+    expect(host.hasAttribute('aria-hidden')).toBe(false);
+    expect(host.style.getPropertyValue('--size')).toBe('96px');
+    expect(host.classList.contains('ring')).toBe(true);
+  });
+
+  it('falls back to the initial when the picture fails, and tries again for a new picture', () => {
     const fixture = render(ObAvatar, { name: 'Ilario Bassi', src: '/media/broken.png' });
     find(root(fixture), 'img').dispatchEvent(new Event('error'));
     fixture.detectChanges();
     expect(findAll(root(fixture), 'img').length).toBe(0);
-    expect(textOf(find(root(fixture), '.initials'))).toBe('IB');
+    expect(textOf(find(root(fixture), '.initial'))).toBe('I');
 
     fixture.componentRef.setInput('src', '/media/other.png');
     fixture.detectChanges();
@@ -153,39 +165,8 @@ describe('ob-avatar', () => {
   });
 });
 
-describe('ob-bubble', () => {
-  it('splits lines and turns *emphasis* into italic runs', () => {
-    expect(parseBubble('ok, *ammetto* tutto\n\nfine')).toEqual([
-      [
-        { text: 'ok, ', italic: false },
-        { text: 'ammetto', italic: true },
-        { text: ' tutto', italic: false },
-      ],
-      [],
-      [{ text: 'fine', italic: false }],
-    ]);
-    expect(parseBubble('a\r\nb').length).toBe(2);
-  });
-
-  it('leaves asterisks that do not wrap a word as written', () => {
-    for (const text of ['2 * 3 * 4', 'a*b*c', '**forte**', '*aperto', '* *']) {
-      expect(parseBubble(text), text).toEqual([[{ text, italic: false }]]);
-    }
-  });
-
-  it('renders text, never markup, and colors the user bubble apart', () => {
-    const element = root(render(ObBubble, { author: 'user', text: '<b>ciao</b> *piano*\nsecondo' }));
-    expect(findAll(element, 'b').length).toBe(0);
-    expect(findAll(element, 'p.line').length).toBe(2);
-    expect(textOf(find(element, 'em'))).toBe('piano');
-    expect(textOf(element)).toContain('<b>ciao</b>');
-    expect(element.classList.contains('user')).toBe(true);
-    expect(root(render(ObBubble, { author: 'character', text: 'x' })).classList.contains('user')).toBe(false);
-  });
-});
-
 describe('ob-skeleton', () => {
-  it('shows static blocks and says what is loading', () => {
+  it('shows still bars and says what is loading', () => {
     const fixture = render(ObSkeleton, { label: 'Carico le conversazioni' });
     expect(findAll(root(fixture), '.block').length).toBe(3);
     expect(find(root(fixture), '.blocks').getAttribute('aria-hidden')).toBe('true');
@@ -197,35 +178,26 @@ describe('ob-skeleton', () => {
   });
 });
 
-describe('ob-activity', () => {
-  it('is a progress bar with no value, so it never implies a percentage', () => {
-    const fixture = render(ObActivity, { label: 'Sto preparando il modello' });
-    const bar = find(root(fixture), '[role="progressbar"]');
-    expect(bar.getAttribute('aria-label')).toBe('Sto preparando il modello');
-    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
-    expect(textOf(find(root(fixture), '.label'))).toBe('Sto preparando il modello');
-  });
-});
-
 @Component({
   selector: 'lyr-empty-host',
-  imports: [ObEmptyState, ObButton],
+  imports: [ObEmptyState],
   template: `
     <ob-empty-state icon="message-square-more" message="Nessuna conversazione.">
-      <ob-button variant="primary">Crea un personaggio</ob-button>
+      <button type="button" class="ob-btn ob-btn--primary">Crea un personaggio</button>
     </ob-empty-state>
   `,
 })
 class EmptyHost {}
 
 describe('ob-empty-state', () => {
-  it('shows its icon at 48 px, one sentence and the projected action', () => {
+  it('shows its icon at 24 px on a large tile, one sentence and the projected action', () => {
     const fixture = TestBed.createComponent(EmptyHost);
     fixture.detectChanges();
     const element = root(fixture);
-    expect(find(element, 'svg').getAttribute('width')).toBe('48');
-    expect(find(element, 'svg').getAttribute('aria-hidden')).toBe('true');
+    const tile = find(element, '.ob-icon-tile.ob-icon-tile--lg');
+    expect(find(tile, 'svg').getAttribute('width')).toBe('24');
+    expect(find(tile, 'svg').getAttribute('aria-hidden')).toBe('true');
     expect(textOf(find(element, '.message'))).toBe('Nessuna conversazione.');
-    expect(textOf(find(element, 'ob-button button')).trim()).toBe('Crea un personaggio');
+    expect(textOf(find(element, 'button.ob-btn')).trim()).toBe('Crea un personaggio');
   });
 });

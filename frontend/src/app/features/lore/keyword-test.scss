@@ -83,7 +83,7 @@
     border-color: var(--ob-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ob-primary-strong);
+      background: var(--ob-layer-hover) var(--ob-primary);
     }
   }
 

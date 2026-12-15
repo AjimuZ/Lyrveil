@@ -64,7 +64,7 @@
     border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 
   &.active {

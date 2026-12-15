@@ -3,8 +3,9 @@
 Status: recorded 2026-12-15, for phase P13 and [ADR 0057](../decisions/0057-obsidian-bloom-2.md). Each step of the
 port adds its section here. Recorded so far: P13.1, the decision, the roadmap phase, the changelog entry and two new
 rules of the frontend style check; P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
-removed, the standard easing and the regenerated notices; and P13.3, the Lucide icon pipeline and `ob-icon` sized in
-pixels. Since P13.3 the screens show the new palette, radii, type, motion and icons with their old layout.
+removed, the standard easing and the regenerated notices; P13.3, the Lucide icon pipeline and `ob-icon` sized in
+pixels; and P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers. Since
+P13.3 the screens show the new palette, radii, type, motion and icons with their old layout.
 
 ## P13.1: style check rules
 
@@ -140,40 +141,39 @@ in the working tree.
 
 ### What changed
 
-- `lucide-static` 1.92.0 is in the frontend's `dependencies`, pinned with `npm install --save-exact`, because the
-  sprite built from it ships. npm and the lock file give its license as ISC; its `LICENSE` file adds the MIT License
-  of Feather for the icons Lucide derived from it.
+- `lucide-static` 1.92.0 is in the frontend's `dependencies`, pinned with `npm install --save-exact`, because the sprite
+  built from it ships. npm and the lock file give its license as ISC; its `LICENSE` file adds the MIT License of Feather
+  for the icons Lucide derived from it.
 - `frontend/tools/build-icons.mjs` is rewritten. `REQUIRED_ICONS` lists 57 Lucide names: the ones in use now and the
   ones the prototype draws for controls that later steps port (navigation, status block, chat list and row menu,
-  conversation header, find bar and message tools, details, toasts, settings, models, resources and personas),
-  including `check-check` for the existing "Letto" read receipt and `upload` for "Ripristina dall'archivio" in the row
-  menu. Icons
-  of the prototype's sprite that have no Lyrveil control stay out: `bookmark` ("Ricorda questo", no route),
-  `bell-ring` (spontaneous messages, no per-chat route), `camera` (photo detection, no setting), and the ones the
-  prototype only kept for the older spec, such as `mic`, `paperclip`, `sparkles` and `heart`. The prototype's `send`
-  is `send-horizontal`, as PORT-MAP asks. `build` writes `src/assets/icons/sprite.svg` (one symbol per icon with
-  `viewBox="0 0 24 24"`, no fill, stroke `currentColor`, stroke width 2, round caps and joins, after a comment with
-  the package version and its full license text) and `src/app/shared/ui/icon-names.ts` (the `IconName` union only).
-  `check` fails on a built file that differs, a listed icon missing from the package, an icon that is not plain shapes
-  on those stroke attributes, any paint other than `currentColor` or `none` in an icon or in the committed sprite, and
-  an installed `lucide-static` that is not the version `package.json` pins.
+  conversation header, find bar and message tools, details, toasts, settings, models, resources and personas), including
+  `check-check` for the existing "Letto" read receipt and `upload` for "Ripristina dall'archivio" in the row menu. Icons
+  of the prototype's sprite that have no Lyrveil control stay out: `bookmark` ("Ricorda questo", no route), `bell-ring`
+  (spontaneous messages, no per-chat route), `camera` (photo detection, no setting), and the ones the prototype only
+  kept for the older spec, such as `mic`, `paperclip`, `sparkles` and `heart`. The prototype's `send` is
+  `send-horizontal`, as PORT-MAP asks. `build` writes `src/assets/icons/sprite.svg` (one symbol per icon with
+  `viewBox="0 0 24 24"`, no fill, stroke `currentColor`, stroke width 2, round caps and joins, after a comment with the
+  package version and its full license text) and `src/app/shared/ui/icon-names.ts` (the `IconName` union only). `check`
+  fails on a built file that differs, a listed icon missing from the package, an icon that is not plain shapes on those
+  stroke attributes, any paint other than `currentColor` or `none` in an icon or in the committed sprite, and an
+  installed `lucide-static` that is not the version `package.json` pins.
 - The 32 ASCII grids in `src/assets/icons/*.txt` are deleted. The sprite is 20,072 bytes, copied unchanged to
   `/assets/icons/sprite.svg` by `angular.json` as before; its name has no hash, so nginx serves it through the
   revalidated default location (`Cache-Control: no-cache` on the test stack).
 - `ob-icon`: `scale` became `size` in CSS pixels, 20 by default, with the default for a size that is not positive;
   `icon.scss` lost `fill` and `crispEdges`, since the symbols carry their paint.
-- Call sites: the composer's "Chiedi una foto" shows `image-plus` and "Invia" `send-horizontal`; `ob-empty-state`
-  draws its icon at 48 px, with `message-square-more` from the chat list, the conversation, scenarios, worlds, lore and
-  personas, and `image` from the gallery; `ob-toast` shows `circle-alert`, `circle-check` or `bell`. The
-  notification bell is still the inline path of `notification-center` until the shell step.
-- Tests: `tools/build-icons.test.mjs` has 7 tests instead of 6 (icon parsing, the color rule, the license comment,
-  the pinned version and the required set, determinism and the committed files, drift and colors in the sprite and
-  the names, and a missing, invalid or wrongly versioned icon, on a temporary copy). `shared/ui/display-primitives.spec.ts`
+- Call sites: the composer's "Chiedi una foto" shows `image-plus` and "Invia" `send-horizontal`; `ob-empty-state` draws
+  its icon at 48 px, with `message-square-more` from the chat list, the conversation, scenarios, worlds, lore and
+  personas, and `image` from the gallery; `ob-toast` shows `circle-alert`, `circle-check` or `bell`. The notification
+  bell is still the inline path of `notification-center` until the shell step.
+- Tests: `tools/build-icons.test.mjs` has 7 tests instead of 6 (icon parsing, the color rule, the license comment, the
+  pinned version and the required set, determinism and the committed files, drift and colors in the sprite and the
+  names, and a missing, invalid or wrongly versioned icon, on a temporary copy). `shared/ui/display-primitives.spec.ts`
   checks the 20 px default, the label, `size` and its fallback, and the 48 px empty state.
 - `THIRD_PARTY_NOTICES.md`, regenerated with `node scripts/notices/generate.mjs`, lists `lucide-static` 1.92.0 ISC;
-  `--check` then passed. `docs/licensing.md`, `docs/technology.md` and the README's acknowledgements name Lucide and
-  its Feather part; `docs/design-system.md` (Icons and the `ob-empty-state` row) and `docs/frontend.md` describe the
-  new pipeline.
+  `--check` then passed. `docs/licensing.md`, `docs/technology.md` and the README's acknowledgements name Lucide and its
+  Feather part; `docs/design-system.md` (Icons and the `ob-empty-state` row) and `docs/frontend.md` describe the new
+  pipeline.
 
 ### What ran
 
@@ -209,6 +209,95 @@ scripts\lyrveil.cmd test lint
 ### What has not run
 
 The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
-icon pipeline, three shared components (`ob-icon`, `ob-empty-state`, `ob-toast`) and seven screen templates, and the owner's test-focus note of 2026-12-09 asks for
-targeted runs. The chat list rows have no icon yet, so its visual check covered the empty state only. The screenshots
-are taken again in P13.12.
+icon pipeline, three shared components (`ob-icon`, `ob-empty-state`, `ob-toast`) and seven screen templates, and the
+owner's test-focus note of 2026-12-09 asks for targeted runs. The chat list rows have no icon yet, so its visual check
+covered the empty state only. The screenshots are taken again in P13.12.
+
+## P13.4: primitives, popover and long press
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `cec29b4`, with the change
+in the working tree.
+
+### What changed
+
+- Global primitives: the prototype's `styles/components.css` is ported to five partials in
+  `frontend/src/styles/components/` (`_buttons`, `_controls`, `_surfaces`, `_menus`, `_layout`), loaded by
+  `styles/global.scss`, with the `ob-` prefix: `.ob-btn`, `.ob-icon-btn`, `.ob-link`, `.ob-fab`, `.ob-chip` and
+  `.ob-chip-row`, `.ob-searchbox`, `.ob-field` with `.ob-input`, `.ob-textarea` and `.ob-select`, `.ob-switch`,
+  `.ob-card`, `.ob-pill`, `.ob-badge`, `.ob-status-dot`, `.ob-list-group` and `.ob-list-row`, `.ob-icon-tile`,
+  `.ob-bar`, `.ob-divider`, `.ob-menu` and `.ob-popover`, `.ob-appbar`, `.ob-page`, and the utilities
+  `.ob-hide-phone`, `.ob-only-phone`, `.ob-truncate`, `.ob-tnum` and `.ob-long-press`. The prototype's tooltip,
+  segmented control, scrim and bottom navigation stay out until the steps that draw them. No screen uses the classes yet;
+  the screens switch to them in P13.6 to P13.11. The old `ob-field :is(input, textarea, select)` rule left
+  `global.scss`.
+- Hover: `tokens.scss` gains `--ob-layer-hover` and `--ob-layer-press`, the state layers as images. The primitives draw
+  hover and press as `background-image` over their fill, hover only under `(hover: hover)`. In the screens, the 15
+  hover rules of primary buttons that swapped the fill for `--ob-primary-strong` (the low note of P13.2: #7C4DC0 to
+  #8650C8 is hard to see) now read `background: var(--ob-layer-hover) var(--ob-primary)`, and the 27 hover rules in 24
+  stylesheets that replaced a fill with `--ob-hover` now set `background-image: var(--ob-layer-hover)`, so a card or a
+  surface button no longer turns almost the color of the page on hover. `--ob-px` is no longer used; its comment says
+  so. White on primary is 5.71:1, 5.03:1 under the hover layer and
+  4.55:1 under the press layer, computed with the WCAG formula from the token values.
+- Reworked components in `frontend/src/app/shared/ui/`: `ob-avatar` (a circle from 32 to 96 px, 48 by default, the
+  picture or the first letter in white on the profile gradient, `ring`); `ob-tabs` (a segmented track, an optional
+  icon above each label, a single row of text otherwise, a focusable panel; same keys as before); `ob-gauge`
+  (`role="meter"` with its range and `valueText`, the fill cut at the exact proportion and patterned in tiles, tones,
+  and a named striped image for an unknown value; `filledSegments` became `gaugeFraction`); `ob-pill` (renders the
+  global `.ob-pill` with a tone and `small`; its stylesheet is gone); `ob-dialog` (`variant="drawer"`: anchored right,
+  full height, `min(--ob-drawer-w, 100vw)`, sliding in; both variants put focus back on the opener when the browser
+  leaves it on the body or inside the closed dialog); `ob-toast` (bottom center, the new surface and icon colors);
+  `ob-empty-state` (a 24 px icon on a 48 px tile); `ob-skeleton` (still rounded bars).
+- Deleted, after a search of `frontend/src` found no use outside `shared/ui` and its specs: `ob-window`,
+  `ob-menu-item`, `ob-bubble`, `ob-button`, `ob-field` and `ob-activity`, with their stylesheets. Their tests left
+  `display-primitives.spec.ts` and `control-primitives.spec.ts`; the empty-state test projects a `.ob-btn` instead.
+- New helpers: `shared/ui/popover.ts` (`popoverPosition`, `placePopover`, `pointAnchor`, `hasOpenPopover`,
+  `menuItemAfterKey`) and `shared/ui/long-press.ts` (the `obLongPress` directive with its `longPress` output). Neither
+  has a call site yet: the row menu of the chat list (P13.7) and the message menu (P13.8) use them.
+- `ShortcutService.handle` and the conversation's Esc handler return early while `hasOpenPopover()` is true.
+- Specs: `popover.spec.ts` (12 tests), `long-press.spec.ts` (9 tests) and `features/shortcuts/shortcut-service.spec.ts`
+  (2 tests) are new; `display-primitives.spec.ts`, `control-primitives.spec.ts` and `overlay-primitives.spec.ts` cover
+  the reworked components (pill classes, gauge meter and unknown value, avatar initial, size, ring and picture, tabs
+  with icons and the focusable panel, the drawer variant and the focus return).
+- Docs: `design-system.md` (Primitives rewritten, state layers, Motion, Icons, the dialog note), `frontend.md`
+  (Structure), `licensing.md` (the icons keep their drawing; the build re-serializes them) and the P13.3 section above,
+  reflowed to 120 columns without other changes.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/shared/ui/**/*.spec.ts" --include "src/app/features/shortcuts/**/*.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/accessibility.spec.mjs specs/smoke.spec.mjs specs/responsive.spec.mjs specs/chat-list.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+The size of each component stylesheet was read by building once with the component style warning lowered to 6 kB
+(`angular.json` restored right after).
+
+| Check | Result |
+| --- | --- |
+| Targeted specs (`shared/ui`, `features/shortcuts`) | 6 files, 55 tests, 55 passed |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 407.36 kB (387.07 kB before), of which the global styles are 33.99 kB; the largest component stylesheet is `conversation-screen.scss` at 7.96 kB (7.91 kB before), every other one under 6 kB |
+| `npx ng test --watch=false` | 50 files, 299 tests, 299 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `accessibility`, `smoke`, `responsive` and `chat-list` specs on the `lyrveil-test` stack | 66 tests, 66 passed |
+| Visual check on the `lyrveil-test` stack, before the stack went down | A Playwright script outside the repository loaded `/chats` and a conversation at 1280 x 800 and 390 x 844. The screenshots showed both screens readable and laid out as before. Hovering "Nuova conversazione" kept its fill `rgb(124, 77, 192)` with the hover layer over it, and hovering a chat row kept `rgb(28, 28, 39)` with the layer. At 390 px the "Dettagli" dialog opened, and Esc closed it with focus back on "Dettagli". No console error and no failed request |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1683 links and anchors with 0 broken, ruff, mypy, ESLint, the style check and the strict build clean. A first run, before this section existed, failed on the one anchor the roadmap points to here |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes
+shared frontend components, global styles and screen hover rules, and the owner's test-focus note of 2026-12-09 asks
+for targeted runs. The drawer variant, the popover placement and the long press have unit tests only: no screen uses
+them yet, so they get their browser checks with the details (P13.9), chat list (P13.7) and conversation (P13.8) steps.
+The screenshots are taken again in P13.12.

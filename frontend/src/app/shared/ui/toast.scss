@@ -1,47 +1,58 @@
+// Bottom center, above the safe area; the toasts stack upward. The host lets clicks through to the page.
 :host {
   position: fixed;
-  right: var(--ob-space-4);
-  bottom: var(--ob-space-4);
-  z-index: 10;
-  max-width: calc(100vw - var(--ob-space-5));
+  bottom: calc(var(--ob-sp-6) + var(--ob-safe-bottom));
+  left: 50%;
+  z-index: var(--ob-z-toast);
+  width: max-content;
+  max-width: min(480px, calc(100vw - 32px));
+  transform: translateX(-50%);
   pointer-events: none;
 }
 
 .region {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ob-space-2);
+  display: grid;
+  justify-items: center;
+  gap: var(--ob-sp-2);
 }
 
 .toast {
   display: flex;
   align-items: center;
-  gap: var(--ob-space-2);
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-elevated);
+  gap: var(--ob-sp-3);
+  min-height: 44px;
+  max-width: 100%;
+  padding: var(--ob-sp-2) var(--ob-sp-4);
+  border: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface-3-strong);
+  box-shadow: var(--ob-shadow-lg);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
-  animation: rise var(--ob-panel) var(--ob-ease-standard);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  animation: toast-in var(--ob-dur-slow) var(--ob-ease-out);
+
+  ob-icon {
+    color: var(--ob-lavender);
+  }
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
 }
 
 .success ob-icon {
-  color: var(--ob-success);
+  color: var(--ob-green);
 }
 
 .error ob-icon {
   color: var(--ob-danger);
 }
 
-@keyframes rise {
+@keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(2px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateY(8px) scale(0.98);
   }
 }

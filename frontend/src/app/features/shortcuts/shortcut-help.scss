@@ -62,6 +62,6 @@ dd {
   cursor: pointer;
 
   &:hover {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 }

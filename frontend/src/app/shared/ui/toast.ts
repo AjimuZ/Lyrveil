@@ -1,4 +1,4 @@
-// ob-toast: short messages in the bottom corner, fed by the ToastService.
+// ob-toast: short messages at the bottom center of the screen, fed by the ToastService.
 import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
 
 import { ObIcon } from './icon';
@@ -38,7 +38,8 @@ export class ToastService {
 
 /**
  * The outlet: place it once in the shell. Its live region (`polite`) exists before the first toast, so each new toast
- * is announced when it appears. The icon repeats the kind that the color suggests.
+ * is announced when it appears. The icon names the kind in shape as well as color: `circle-alert` in `--ob-danger`,
+ * `circle-check` in `--ob-green`, `bell` in lavender.
  */
 @Component({
   selector: 'ob-toast',
@@ -47,8 +48,8 @@ export class ToastService {
     <div class="region" aria-live="polite" role="status">
       @for (toast of service.toasts(); track toast.id) {
         <div class="toast" [class]="toast.kind">
-          <ob-icon [name]="toast.kind === 'error' ? 'circle-alert' : toast.kind === 'success' ? 'circle-check' : 'bell'" />
-          <span>{{ toast.text }}</span>
+          <ob-icon [name]="toast.kind === 'error' ? 'circle-alert' : toast.kind === 'success' ? 'circle-check' : 'bell'" [size]="18" />
+          <span class="text">{{ toast.text }}</span>
         </div>
       }
     </div>

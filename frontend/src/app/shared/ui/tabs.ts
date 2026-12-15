@@ -1,10 +1,15 @@
-// ob-tabs: a row of tabs with the keyboard behavior of the WAI-ARIA tabs pattern.
+// ob-tabs: a segmented row of tabs, icon above label, with the keyboard behavior of the WAI-ARIA tabs pattern.
 import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, viewChildren } from '@angular/core';
+
+import { ObIcon } from './icon';
+import { IconName } from './icon-names';
 
 export interface TabItem {
   /** Stable identifier, the value of `selected`. */
   readonly id: string;
   readonly label: string;
+  /** Drawn above the label. When no tab has one, the tabs are a single row of text. */
+  readonly icon?: IconName;
 }
 
 let nextTabsId = 0;
@@ -27,13 +32,15 @@ export function tabAfterKey(key: string, index: number, count: number): number |
 
 /**
  * The tab list and its panel. `selected` is the id of the active tab (two-way). Only the active tab is in the Tab
- * order; the arrow keys, Home and End move to a tab and select it. The projected content is the panel of the active
- * tab, so the parent shows the content that matches `selected`. The active tab has the pixel cursor.
+ * order; the arrow keys, Home and End move to a tab and select it (automatic activation). The projected content is
+ * the panel of the active tab, so the parent shows the content that matches `selected`. The panel is focusable, so a
+ * keyboard user reaches it even when it holds no control. The active tab is filled with `--ob-primary` and white text.
  */
 @Component({
   selector: 'ob-tabs',
+  imports: [ObIcon],
   template: `
-    <div class="list" role="tablist" [attr.aria-label]="label()">
+    <div class="list" role="tablist" [attr.aria-label]="label()" [class.text]="!withIcons()">
       @for (tab of tabs(); track tab.id; let index = $index) {
         <button
           #tabButton
@@ -47,12 +54,14 @@ export function tabAfterKey(key: string, index: number, count: number): number |
           (click)="select(tab.id)"
           (keydown)="onKeydown($event, index)"
         >
-          <span class="cursor" aria-hidden="true"></span>
-          {{ tab.label }}
+          @if (tab.icon) {
+            <ob-icon [name]="tab.icon" />
+          }
+          <span class="label">{{ tab.label }}</span>
         </button>
       }
     </div>
-    <div class="panel" role="tabpanel" [attr.id]="panelId" [attr.aria-labelledby]="tabId(activeId())">
+    <div class="panel" role="tabpanel" tabindex="0" [attr.id]="panelId" [attr.aria-labelledby]="tabId(activeId())">
       <ng-content />
     </div>
   `,
@@ -68,6 +77,8 @@ export class ObTabs {
   private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
   private readonly uid = nextTabsId++;
   protected readonly panelId = `ob-tabs-${this.uid}-panel`;
+  /** True when any tab has an icon, so the list draws the icon-above-label layout. */
+  protected readonly withIcons = computed(() => this.tabs().some((tab) => tab.icon !== undefined));
   /** The selected tab, or the first one while `selected` names none, so the list is always reachable by Tab. */
   protected readonly activeId = computed(() => {
     const tabs = this.tabs();

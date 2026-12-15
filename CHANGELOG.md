@@ -15,7 +15,7 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.3. The frontend style check has two new rules: every `var(--ob-*)` in a
+  layout. Delivered so far, P13.1 to P13.4. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -30,8 +30,21 @@ an entry says "not yet run", the test was written and has not run.
   icons the app and the later port steps use into the static sprite, with the package's license text, and its lint
   check also fails on a missing icon, a color other than `currentColor` or another installed version; no icon
   JavaScript ships. `ob-icon` takes a `size` in pixels (20 by default) instead of a whole-number `scale`. The
-  composer shows `image-plus` and `send-horizontal`, empty states a 48 px `message-square-more` or `image`, and
-  toasts `circle-alert`, `circle-check` or `bell`. The third-party notices list `lucide-static`.
+  composer shows `image-plus` and `send-horizontal`, empty states `message-square-more` or `image` (on a 48 px tile since P13.4), and
+  toasts `circle-alert`, `circle-check` or `bell`. The third-party notices list `lucide-static`. The shared
+  primitives follow the prototype: global `ob-` classes in `frontend/src/styles/components/` for buttons, icon buttons,
+  chips, the search box, fields, the switch, cards, pills, the unread badge, status dots, settings rows, icon tiles,
+  bars, menus and popovers, the phone app bar, the FAB and the screen page, which screens adopt as they are ported.
+  `ob-avatar` is a circle from 32 to 96 px with the picture or the first letter and an optional ring; `ob-tabs` is a
+  segmented track with an icon above each label; `ob-gauge` is a meter with its value in words, filled to the exact
+  proportion; `ob-dialog` gains a drawer anchored to the right, at most 430 px wide, and returns focus to the control
+  that opened it; `ob-toast`, `ob-empty-state` and `ob-skeleton` have the new look. The unused `ob-window`,
+  `ob-menu-item`, `ob-bubble`, `ob-button`, `ob-field` and `ob-activity` are gone. Two helpers arrive for the chat list
+  and conversation steps: popover menus placed next to their control and flipped at the screen edges, and a long press
+  (500 ms, a right click or the context-menu key) that opens a row's menu. While a menu is open, the keyboard shortcuts
+  and the conversation's Esc stand aside. Hover on a filled button or card is now visible: the hover tint lies over
+  the fill instead of replacing it, so a violet button stays violet and lightens, and a card row lightens instead of
+  turning almost the color of the page.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

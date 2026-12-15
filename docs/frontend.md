@@ -20,7 +20,7 @@ frontend/
   src/
     assets/icons/             The built Lucide sprite.svg (design-system.md, Icons)
     i18n/it.json              Interface text
-    styles/                   tokens.scss, reset.scss, typography.scss, global.scss
+    styles/                   tokens.scss, reset.scss, typography.scss, global.scss; components/ holds the global ob-* classes (P13.4)
     app/
       app.ts  app.routes.ts  app.config.ts
       core/
@@ -30,7 +30,7 @@ frontend/
         session/              first-start notice, display name
         shell/                Layout, navigation, breakpoints; unavailable-screen.ts until each screen exists
       shared/
-        ui/                   ob-* primitives and ob-icon (P08.1a; see design-system.md, Primitives)
+        ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
       features/
         chats/                List, search, conversation store

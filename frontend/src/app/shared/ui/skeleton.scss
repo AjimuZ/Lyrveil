@@ -5,13 +5,14 @@
 .blocks {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-3);
 }
 
+// Rounded bars on the card surface, stepping down in width. They stay still: no shimmer.
 .block {
-  height: 14px;
-  background: var(--ob-elevated);
-  border-radius: var(--ob-radius-sm);
+  height: 12px;
+  border-radius: var(--ob-r-full);
+  background: var(--ob-surface-2);
 
   &:nth-child(3n + 2) {
     width: 75%;

@@ -1,0 +1,128 @@
+// Menus and popovers of Obsidian Bloom 2 (ADR 0057): native `popover` elements in the top layer.
+//
+// Contract: a menu is `<div class="ob-menu" popover id="…">` with `.ob-menu__item` buttons, opened by its trigger
+// (`popovertarget` or `showPopover()`) and placed next to it by `placePopover` (shared/ui/popover.ts), which also flips
+// it at the viewport edges. `popover="auto"` closes on Esc and on a press outside; while one is open the global
+// shortcuts and the conversation's Esc handler stand aside (`hasOpenPopover`). The items keep the names the screens
+// already use, and a destructive item adds `.ob-menu__item--danger` next to its word, never instead of it.
+
+.ob-menu,
+.ob-popover {
+  position: fixed;
+  inset: auto;
+  z-index: var(--ob-z-popover);
+  display: none;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-popover);
+  color: var(--ob-text);
+}
+
+.ob-menu {
+  flex-direction: column;
+  gap: 1px;
+  min-width: 208px;
+  padding: var(--ob-sp-1-5);
+
+  &:popover-open {
+    display: flex;
+    animation: ob-pop-in var(--ob-dur-base) var(--ob-ease-out);
+  }
+}
+
+.ob-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--ob-sp-3);
+  border: 0;
+  border-radius: var(--ob-r-sm);
+  background: none;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-regular);
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+
+  > ob-icon {
+    color: var(--ob-text-muted);
+  }
+
+  &:focus-visible,
+  &:active {
+    background-color: var(--ob-surface-3);
+  }
+
+  // Inside the clipped menu the ring is drawn as an inset line.
+  &:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 2px var(--ob-focus);
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+@media (hover: hover) {
+  .ob-menu__item:hover {
+    background-color: var(--ob-surface-3);
+  }
+}
+
+.ob-menu__item--danger,
+.ob-menu__item--danger > ob-icon {
+  color: var(--ob-danger);
+}
+
+.ob-menu__sep {
+  height: 1px;
+  margin: var(--ob-sp-1) var(--ob-sp-1-5);
+  background: var(--ob-divider);
+}
+
+@media (pointer: coarse) {
+  .ob-menu__item {
+    min-height: var(--ob-target);
+  }
+}
+
+// A non-modal panel: an info text or a short list.
+.ob-popover {
+  width: max-content;
+  padding: var(--ob-sp-3-5) var(--ob-sp-4);
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+
+  &:popover-open {
+    display: block;
+    animation: ob-pop-in var(--ob-dur-base) var(--ob-ease-out);
+  }
+}
+
+.ob-popover__title {
+  margin: 0 0 var(--ob-sp-1);
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
+}
+
+@keyframes ob-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}

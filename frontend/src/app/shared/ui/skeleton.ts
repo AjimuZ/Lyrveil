@@ -1,8 +1,8 @@
-// ob-skeleton: static stepped blocks that stand in for content while it loads.
+// ob-skeleton: still bars that stand in for content while it loads.
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 /**
- * `lines` blocks whose widths step down (100 %, 75 %, 50 %) and repeat. They never animate. `label` says what is
+ * `lines` rounded bars whose widths step down (100 %, 75 %, 50 %) and repeat. They never animate. `label` says what is
  * loading and is read by assistive technology (`role="status"`), because the blocks alone say nothing.
  */
 @Component({

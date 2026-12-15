@@ -47,6 +47,6 @@
     border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 }

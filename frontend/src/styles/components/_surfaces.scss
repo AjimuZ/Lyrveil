@@ -1,0 +1,420 @@
+// Surfaces and labels of Obsidian Bloom 2 (ADR 0057): cards, pills, the unread badge, status dots, settings-style list
+// rows, icon tiles, the continuous bar and dividers.
+//
+// Contract: color never carries meaning alone. A pill holds its word, a status dot sits next to a status word, and the
+// badge's digits are aria-hidden next to a text that says the count ("2 messaggi non letti"). Status dots describe AI
+// resources only, never a person's presence. A bar with a value is a `role="meter"` with `aria-valuetext`; its fill
+// width comes from `--value` (a percentage), so it never draws a value the data does not have.
+
+// ---- Card ----------------------------------------------------------------------------------------------------------
+.ob-card {
+  padding: var(--ob-sp-3-5) var(--ob-sp-4);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+}
+
+.ob-card--flush {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ob-card--interactive {
+  cursor: pointer;
+  transition: border-color var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+}
+
+@media (hover: hover) {
+  .ob-card--interactive:hover {
+    border-color: var(--ob-line-strong);
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+.ob-card__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ob-sp-3);
+  margin-bottom: var(--ob-sp-2-5);
+}
+
+.ob-card__title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+// At least a 24 px target (WCAG 2.5.8); on touch screens an invisible box makes it 44 px tall.
+.ob-card__link {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 24px;
+  border-radius: var(--ob-r-xs);
+  color: var(--ob-lavender);
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-medium);
+}
+
+@media (hover: hover) {
+  .ob-card__link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (pointer: coarse) {
+  .ob-card__link::after {
+    content: "";
+    position: absolute;
+    inset: -10px -8px;
+  }
+}
+
+.ob-card__body {
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+// ---- Pill (status and kind labels). The ob-pill component renders this class. ----------------------------------
+.ob-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-1);
+  max-width: 100%;
+  min-height: 24px;
+  padding: 3px var(--ob-sp-2-5);
+  border-radius: var(--ob-r-lg);
+  background: var(--pill-bg, var(--ob-row-2));
+  color: var(--pill-fg, var(--ob-text));
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-medium);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.ob-pill--green {
+  --pill-bg: var(--ob-green-bg);
+  --pill-fg: var(--ob-green-text);
+}
+
+.ob-pill--violet {
+  --pill-bg: var(--ob-violet-pill);
+  --pill-fg: var(--ob-violet-pill-text);
+}
+
+.ob-pill--lavender {
+  --pill-bg: color-mix(in srgb, var(--ob-lavender) 16%, transparent);
+  --pill-fg: var(--ob-lavender);
+}
+
+.ob-pill--danger {
+  --pill-bg: color-mix(in srgb, var(--ob-danger) 16%, transparent);
+  --pill-fg: var(--ob-danger);
+}
+
+.ob-pill--sm {
+  min-height: 20px;
+  padding: 2px var(--ob-sp-2);
+  border-radius: var(--ob-r-sm);
+  font-size: var(--ob-fs-meta);
+}
+
+.ob-pill--outline {
+  --pill-bg: transparent;
+
+  box-shadow: inset 0 0 0 1px var(--ob-line-strong);
+}
+
+// ---- Badge (unread count) ------------------------------------------------------------------------------------------
+// White on --ob-badge is 4.53:1.
+.ob-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--ob-r-full);
+  background: var(--ob-badge);
+  color: var(--ob-on-primary);
+  font-size: 12px;
+  font-weight: var(--ob-fw-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-badge--sm {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: var(--ob-fs-micro);
+}
+
+// ---- Status dot (AI resources only) --------------------------------------------------------------------------------
+.ob-status-dot {
+  display: inline-block;
+  flex: none;
+  width: var(--dot-size, 8px);
+  height: var(--dot-size, 8px);
+  border-radius: 50%;
+  background: var(--dot-color, var(--ob-green));
+}
+
+.ob-status-dot--10 {
+  --dot-size: 10px;
+}
+
+.ob-status-dot--12 {
+  --dot-size: 12px;
+}
+
+.ob-status-dot--paused {
+  --dot-color: var(--ob-grey-dot);
+}
+
+.ob-status-dot--error {
+  --dot-color: var(--ob-danger);
+}
+
+.ob-status-dot--unread {
+  --dot-color: var(--ob-lavender);
+}
+
+// Real work in progress only; the reduced-motion reset stops the pulse.
+.ob-status-dot--starting {
+  --dot-color: var(--ob-lavender);
+
+  animation: ob-status-pulse 1.4s var(--ob-ease-standard) infinite;
+}
+
+@keyframes ob-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+// ---- Settings-style list: <ul class="ob-list-group"><li><a class="ob-list-row" href="…">…</a></li></ul> --------
+.ob-list-group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+}
+
+.ob-list-group__title {
+  margin: var(--ob-sp-6) var(--ob-sp-1) var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  font-weight: var(--ob-fw-semibold);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ob-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3-5);
+  width: 100%;
+  min-height: 60px;
+  padding: var(--ob-sp-2-5) var(--ob-sp-4);
+  border: 0;
+  background: none;
+  color: var(--ob-text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+
+:is(a, button, label).ob-list-row {
+  cursor: pointer;
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+
+  // The row is clipped by its group, so the ring is drawn inside it.
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) {
+  :is(a, button, label).ob-list-row:hover {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+// A separator from the label's start, like WhatsApp.
+.ob-list-group > li + li > .ob-list-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--row-divider-inset, 66px);
+  height: 1px;
+  background: var(--ob-divider);
+}
+
+.ob-list-row__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ob-list-row__label,
+.ob-list-row__sublabel {
+  overflow: hidden;
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-list-row__label {
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-medium);
+}
+
+.ob-list-row__sublabel {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.ob-list-row__trail {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.ob-list-row--danger,
+.ob-list-row--danger .ob-list-row__label {
+  color: var(--ob-danger);
+}
+
+// ---- Icon tile (tinted rounded square) -----------------------------------------------------------------------------
+.ob-icon-tile {
+  --tile: var(--ob-primary);
+
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile-size, 36px);
+  height: var(--tile-size, 36px);
+  border-radius: var(--ob-r-md);
+  background: color-mix(in srgb, var(--tile) 22%, transparent);
+  color: var(--tile-fg, var(--ob-lavender));
+}
+
+.ob-icon-tile--round {
+  border-radius: 50%;
+}
+
+.ob-icon-tile--sm {
+  --tile-size: 30px;
+
+  border-radius: var(--ob-r-sm);
+}
+
+.ob-icon-tile--lg {
+  --tile-size: 48px;
+
+  border-radius: var(--ob-r-lg);
+}
+
+.ob-icon-tile--pink {
+  --tile: var(--ob-pink);
+  --tile-fg: var(--ob-pink);
+}
+
+.ob-icon-tile--green {
+  --tile: var(--ob-green);
+  --tile-fg: var(--ob-green);
+}
+
+.ob-icon-tile--blue {
+  --tile: var(--ob-blue);
+  --tile-fg: var(--ob-blue);
+}
+
+.ob-icon-tile--amber {
+  --tile: var(--ob-amber);
+  --tile-fg: var(--ob-amber);
+}
+
+.ob-icon-tile--teal {
+  --tile: var(--ob-teal);
+  --tile-fg: var(--ob-teal);
+}
+
+.ob-icon-tile--danger {
+  --tile: var(--ob-danger);
+  --tile-fg: var(--ob-danger);
+}
+
+.ob-icon-tile--neutral {
+  background: var(--ob-row);
+  color: var(--ob-text);
+}
+
+// ---- Bar (continuous meter): <div class="ob-bar ob-bar--vram" role="meter" … style="--value: 43%">
+// <span class="ob-bar__fill"></span></div> ----------------------------------------------------------------------------
+.ob-bar {
+  position: relative;
+  display: block;
+  height: var(--bar-h, 6px);
+  overflow: hidden;
+  border-radius: var(--ob-r-full);
+  background: var(--bar-track, var(--ob-track));
+}
+
+.ob-bar__fill {
+  display: block;
+  width: var(--value, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar-fill, var(--ob-grad-gauge));
+}
+
+.ob-bar--relation {
+  --bar-h: 7px;
+  --bar-fill: var(--ob-grad-relation);
+}
+
+.ob-bar--vram {
+  --bar-track: var(--ob-track-vram);
+  --bar-fill: var(--ob-grad-vram);
+
+  .ob-bar__fill {
+    box-shadow:
+      inset 0 1px 0 color-mix(in srgb, var(--ob-green-edge) 70%, transparent),
+      inset 0 -1px 0 color-mix(in srgb, var(--ob-green-edge) 70%, transparent);
+  }
+}
+
+// ---- Divider -------------------------------------------------------------------------------------------------------
+.ob-divider {
+  display: block;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--ob-divider);
+}

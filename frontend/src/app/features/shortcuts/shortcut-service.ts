@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 
 import { pathOf } from '../../core/shell/focus';
 import { conversationIdOf, isTypingTarget, neighbourId, shortcutFor } from '../../core/shell/shortcuts';
+import { hasOpenPopover } from '../../shared/ui/popover';
 import { ChatsStore } from '../chats/chats-store';
 
 /** What the chat list screen has to do once it is on screen. */
@@ -15,7 +16,8 @@ export type ListRequest = 'search' | 'newChat';
  * Ctrl+K and Ctrl+N have to act on the chat list, which may not be on screen: the service records a `pending` request,
  * opens `/chats` when needed, and the list screen performs the request and calls `consume`. Ctrl+F is taken only inside
  * a chat (`findRequests` counts the presses for the conversation screen); anywhere else the browser keeps its own find.
- * While a modal dialog is open no shortcut acts, so the page under it is never navigated by accident.
+ * While a modal dialog or a popover (a menu) is open no shortcut acts, so the page under it is never navigated by
+ * accident, and Esc and the arrows stay with the menu.
  */
 @Injectable({ providedIn: 'root' })
 export class ShortcutService {
@@ -35,7 +37,7 @@ export class ShortcutService {
       return;
     }
     const action = shortcutFor(event, isTypingTarget(event.target));
-    if (action === null || document.querySelector('dialog[open]') !== null) {
+    if (action === null || document.querySelector('dialog[open]') !== null || hasOpenPopover()) {
       return;
     }
     if (action === 'findInChat') {

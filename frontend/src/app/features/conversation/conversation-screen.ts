@@ -22,6 +22,7 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { ObDialog } from '../../shared/ui/dialog';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
+import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
@@ -509,9 +510,13 @@ export class ConversationScreen {
     }
   }
 
-  /** Esc leaves the find bar, then the editor, then a delete confirmation. A dialog handles its own Esc. */
+  /**
+   * Esc leaves the find bar, then the editor, then a delete confirmation. A dialog handles its own Esc, and so does an
+   * open popover menu, which closes itself.
+   */
   protected escape(event: Event): void {
-    if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('dialog') !== null)) {
+    const inDialog = event.target instanceof Element && event.target.closest('dialog') !== null;
+    if (event.defaultPrevented || inDialog || hasOpenPopover()) {
       return;
     }
     if (this.findOpen()) {

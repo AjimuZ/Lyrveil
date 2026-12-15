@@ -1,50 +1,78 @@
 :host {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-4);
+  min-width: 0;
 }
 
+// A segmented track: equal columns, the active one filled.
 .list {
-  display: flex;
-  gap: var(--ob-space-1);
-  border-bottom: 1px solid var(--ob-border);
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
 }
 
 .tab {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--ob-space-1);
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: transparent;
-  color: var(--ob-text-muted);
+  justify-content: center;
+  gap: var(--ob-sp-1);
+  min-width: 0;
+  min-height: 50px;
+  padding: 6px 4px 5px;
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--ob-r-md);
+  background: transparent;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-label);
+  line-height: 1.15;
+  text-align: center;
   cursor: pointer;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
+  transition: background-color var(--ob-dur-fast) var(--ob-ease-standard);
 
-  &:hover {
-    background: var(--ob-hover);
+  // The track clips nothing, but the ring would touch the neighbor tab: it is drawn inside.
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &:active:not([aria-selected="true"]) {
+    background-image: var(--ob-layer-press);
   }
 
   &[aria-selected="true"] {
-    color: var(--ob-text);
-    border-bottom-color: var(--ob-primary);
+    background-color: var(--ob-primary);
+    color: var(--ob-on-primary);
+    font-weight: var(--ob-fw-medium);
   }
 }
 
-.cursor {
-  width: calc(var(--ob-px) * 3);
-  height: calc(var(--ob-px) * 5);
-  background: var(--ob-primary);
-  clip-path: polygon(0 0, 33.34% 0, 33.34% 20%, 66.67% 20%, 66.67% 40%, 100% 40%, 100% 60%, 66.67% 60%, 66.67% 80%, 33.34% 80%, 33.34% 100%, 0 100%);
-  display: none;
+@media (hover: hover) {
+  .tab:hover:not([aria-selected="true"]) {
+    background-image: var(--ob-layer-hover);
+  }
 }
 
-.tab[aria-selected="true"] .cursor {
-  display: block;
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.panel {
-  padding-top: var(--ob-space-4);
+// Text only: one row of labels.
+.text .tab {
+  min-height: 38px;
+  font-size: var(--ob-fs-ui);
+}
+
+@media (pointer: coarse) {
+  .text .tab {
+    min-height: var(--ob-target);
+  }
 }

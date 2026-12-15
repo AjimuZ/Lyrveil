@@ -1,33 +1,42 @@
-// ob-dialog: a modal dialog on the native <dialog> element.
+// ob-dialog: a modal dialog or a right-hand drawer on the native <dialog> element.
 import { ChangeDetectionStrategy, Component, ElementRef, effect, input, model, viewChild } from '@angular/core';
 
 /** The elements Tab can reach: links, enabled form controls and anything with a tabindex of 0 or more. */
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+export type DialogVariant = 'modal' | 'drawer';
+
 /**
  * `open` is two-way: set it to true to show the dialog and read it to know when the dialog closed by Escape, the close
- * button or a click on the backdrop. `showModal()` makes the rest of the page inert, so Tab stays inside the dialog,
- * and the browser returns focus to the control that opened it when the dialog closes. `label` is the accessible name.
- * Set `dismissable` to false for a dialog that only its own buttons close (it then never closes on a backdrop click).
+ * button or a click on the backdrop. Both variants open with `showModal()`, which makes the rest of the page inert, so
+ * Tab stays inside, and a closed dialog leaves the accessibility tree. `label` is the accessible name. Set
+ * `dismissable` to false for a dialog that only its own buttons close (it then never closes on a backdrop click).
+ *
+ * `variant="modal"` is a centered box; `variant="drawer"` is anchored to the right edge, full height and at most
+ * `--ob-drawer-w` (430 px) wide, over the scrim. On close, focus goes back to the control that had it when the dialog
+ * opened, unless the user already moved it elsewhere.
  */
 @Component({
   selector: 'ob-dialog',
   template: `
-    <dialog #dialog class="dialog" [attr.aria-label]="label()" (close)="open.set(false)">
+    <dialog #dialog class="dialog" [attr.aria-label]="label()" (close)="onClose()">
       <div class="body"><ng-content /></div>
     </dialog>
   `,
   styleUrl: './dialog.scss',
-  host: { '(click)': 'onClick($event)', '(keydown)': 'onKeydown($event)' },
+  host: { '[attr.data-variant]': 'variant()', '(click)': 'onClick($event)', '(keydown)': 'onKeydown($event)' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ObDialog {
   readonly open = model(false);
   readonly label = input.required<string>();
   readonly dismissable = input(true);
+  readonly variant = input<DialogVariant>('modal');
 
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
+  /** The element that had focus when the dialog opened, to return focus to on close. */
+  private opener: HTMLElement | null = null;
 
   constructor() {
     effect(() => {
@@ -36,11 +45,27 @@ export class ObDialog {
         return;
       }
       if (this.open() && !element.open) {
+        this.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         element.showModal();
       } else if (!this.open() && element.open) {
         element.close();
       }
     });
+  }
+
+  /**
+   * The dialog closed, by any route. Browsers that restore focus themselves leave it on the opener already; otherwise
+   * focus is on the body or still inside the closed dialog, and goes back to the opener if it is still on the page.
+   */
+  protected onClose(): void {
+    this.open.set(false);
+    const opener = this.opener;
+    this.opener = null;
+    const active = document.activeElement;
+    const lost = active === null || active === document.body || (this.dialog()?.nativeElement.contains(active) ?? false);
+    if (opener?.isConnected && lost) {
+      opener.focus();
+    }
   }
 
   /**

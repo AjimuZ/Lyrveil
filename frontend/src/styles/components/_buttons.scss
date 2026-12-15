@@ -1,0 +1,282 @@
+// Buttons of Obsidian Bloom 2 (ADR 0057): `.ob-btn` (labelled), `.ob-icon-btn` (icon only), `.ob-link` and `.ob-fab`.
+//
+// Contract: a variant sets only its fill (`--btn-bg`), text (`--btn-fg`) and hairline (`--btn-line`). Hover and press
+// lay `--ob-layer-hover` / `--ob-layer-press` over that fill as a background image, so a filled button keeps its color
+// and still shows the state. Hover layers apply only where a pointer can hover: a tapped control on a touch screen
+// would otherwise keep :hover until the next tap elsewhere. An icon-only button carries its accessible name
+// (`aria-label`) on the button, never on the icon. Small buttons keep a 44 px hit area on touch screens through an
+// invisible ::after box, without changing their look.
+
+.ob-btn,
+.ob-icon-btn {
+  --btn-bg: var(--ob-surface-2);
+  --btn-fg: var(--ob-text);
+  --btn-line: var(--ob-line);
+
+  position: relative;
+  flex: none;
+  border: 1px solid var(--btn-line);
+  background-color: var(--btn-bg);
+  color: var(--btn-fg);
+  cursor: pointer;
+  transition:
+    background-color var(--ob-dur-fast) var(--ob-ease-standard),
+    border-color var(--ob-dur-fast) var(--ob-ease-standard),
+    color var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+@media (hover: hover) {
+  .ob-btn:hover,
+  .ob-icon-btn:hover {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+// ---- Labelled button -----------------------------------------------------------------------------------------------
+.ob-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ob-sp-2);
+  min-height: 40px;
+  padding: 0 var(--ob-sp-4);
+  border-radius: var(--ob-r-md);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
+  line-height: 1.1;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+// White on --ob-primary is 5.71:1; with the hover layer over it, still above 5:1.
+.ob-btn--primary {
+  --btn-bg: var(--ob-primary);
+  --btn-fg: var(--ob-on-primary);
+  --btn-line: transparent;
+}
+
+.ob-btn--secondary {
+  --btn-line: var(--ob-line-strong);
+}
+
+.ob-btn--tonal {
+  --btn-bg: var(--ob-surface-3);
+  --btn-line: var(--ob-line-soft);
+}
+
+.ob-btn--ghost {
+  --btn-bg: transparent;
+  --btn-fg: var(--ob-lavender);
+  --btn-line: transparent;
+}
+
+.ob-btn--danger {
+  --btn-bg: color-mix(in srgb, var(--ob-danger) 14%, transparent);
+  --btn-fg: var(--ob-danger);
+  --btn-line: color-mix(in srgb, var(--ob-danger) 30%, transparent);
+}
+
+.ob-btn--sm {
+  min-height: 32px;
+  padding: 0 var(--ob-sp-3);
+  border-radius: var(--ob-r-sm);
+  font-size: var(--ob-fs-small);
+}
+
+.ob-btn--lg {
+  min-height: 48px;
+  padding: 0 var(--ob-sp-5);
+  border-radius: var(--ob-r-lg);
+  font-size: var(--ob-fs-body);
+}
+
+.ob-btn--block {
+  width: 100%;
+}
+
+@media (pointer: coarse) {
+  .ob-btn {
+    min-height: var(--ob-target);
+  }
+
+  .ob-btn--sm {
+    min-height: 36px;
+
+    // 36 px border box, 34 px padding box: 5 px above and below make the 44 px target.
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -5px 0;
+    }
+  }
+}
+
+// ---- Icon button ---------------------------------------------------------------------------------------------------
+// 44 x 44 by default, radius 10. `--btn-size` sets both sides.
+.ob-icon-btn {
+  --btn-size: 44px;
+
+  display: inline-grid;
+  place-items: center;
+  width: var(--btn-size);
+  height: var(--btn-size);
+  padding: 0;
+  border-radius: var(--btn-radius, var(--ob-r-md));
+
+  // An open menu or panel keeps the hover layer on its trigger.
+  &[aria-expanded="true"] {
+    background-image: var(--ob-layer-hover);
+  }
+
+  &[aria-pressed="true"] {
+    --btn-fg: var(--ob-lavender);
+  }
+}
+
+.ob-icon-btn--xs {
+  --btn-size: 32px;
+  --btn-radius: var(--ob-r-sm);
+}
+
+.ob-icon-btn--sm {
+  --btn-size: 36px;
+}
+
+.ob-icon-btn--md {
+  --btn-size: 40px;
+}
+
+.ob-icon-btn--lg {
+  --btn-size: 48px;
+}
+
+.ob-icon-btn--ghost {
+  --btn-bg: transparent;
+  --btn-line: transparent;
+}
+
+.ob-icon-btn--round {
+  --btn-radius: var(--ob-r-full);
+}
+
+.ob-icon-btn--tonal {
+  --btn-bg: var(--ob-surface-3-strong);
+}
+
+.ob-icon-btn--soft {
+  --btn-bg: var(--ob-surface-3);
+}
+
+// Over photos: dark translucent with blur.
+.ob-icon-btn--glass {
+  --btn-bg: var(--ob-glass);
+
+  backdrop-filter: blur(10px);
+}
+
+.ob-icon-btn--danger {
+  --btn-fg: var(--ob-danger);
+}
+
+// The send button: the violet gradient, with the state layers above it.
+.ob-icon-btn--primary {
+  --btn-bg: var(--ob-primary-strong);
+  --btn-fg: var(--ob-on-primary);
+  --btn-line: transparent;
+
+  background-image: var(--ob-grad-primary);
+
+  &:active {
+    background-image: var(--ob-layer-press), var(--ob-grad-primary);
+  }
+}
+
+@media (hover: hover) {
+  .ob-icon-btn--primary:hover {
+    background-image: var(--ob-layer-hover), var(--ob-grad-primary);
+  }
+}
+
+// A count on an icon button (the bell). The digits are aria-hidden; the button's name says the count in words.
+.ob-icon-btn__badge {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  box-shadow: 0 0 0 2px var(--ob-bg);
+  pointer-events: none;
+}
+
+// The ::after box is laid out from the padding box, inside the 1 px border, hence the extra -1px.
+@media (pointer: coarse) {
+  .ob-icon-btn--xs::after,
+  .ob-icon-btn--sm::after,
+  .ob-icon-btn--md::after {
+    content: "";
+    position: absolute;
+    inset: calc((var(--btn-size) - var(--ob-target)) / 2 - 1px);
+  }
+}
+
+// ---- Text link or text-only button in lavender ---------------------------------------------------------------------
+.ob-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ob-r-xs);
+  background: none;
+  color: var(--ob-lavender);
+  font: inherit;
+  font-weight: var(--ob-fw-medium);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ob-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.ob-link--muted {
+  color: var(--ob-text-muted);
+}
+
+// ---- Floating action button (phones) -------------------------------------------------------------------------------
+.ob-fab {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ob-r-2xl);
+  background-color: var(--ob-primary-strong);
+  background-image: var(--ob-grad-primary);
+  box-shadow: var(--ob-shadow-fab);
+  color: var(--ob-on-primary);
+  cursor: pointer;
+  transition: transform var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+@media (hover: hover) {
+  .ob-fab:hover {
+    background-image: var(--ob-layer-hover), var(--ob-grad-primary);
+  }
+}

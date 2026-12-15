@@ -1,36 +1,35 @@
-// ob-avatar: a square picture of a person or character, or their initials when there is no picture.
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+// ob-avatar: a round picture of a character or person, or their initial when there is no picture.
+import { ChangeDetectionStrategy, Component, booleanAttribute, computed, input, linkedSignal } from '@angular/core';
 
-export type AvatarSize = 32 | 40 | 64 | 128;
+/** The sizes of the prototype, in CSS pixels: 32 for small lists up to 96 for a profile hero. */
+export const AVATAR_SIZES = [32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88, 96] as const;
+export type AvatarSize = (typeof AVATAR_SIZES)[number];
 
-/** Up to two uppercase initials from the first letters of the first two words of `name`; empty for a blank name. */
-export function initialsOf(name: string): string {
-  return name
-    .trim()
-    .split(/\s+/)
-    .filter((word) => word.length > 0)
-    .slice(0, 2)
-    .map((word) => [...word][0]?.toLocaleUpperCase('it') ?? '')
-    .join('');
+/** The first character of the trimmed `name`, uppercased in Italian; empty for a blank name. */
+export function initialOf(name: string): string {
+  return [...name.trim()][0]?.toLocaleUpperCase('it') ?? '';
 }
 
 /**
- * Shows `src` when there is one and it loads; otherwise the initials of `name` on `--ob-elevated`. It never draws a
- * made-up picture. Without `alt` the avatar is decorative (the name is written next to it); with `alt` it is an
- * image with that name.
+ * Shows `src` when there is one and it loads; otherwise the initial of `name` in white on the profile gradient
+ * (4.53:1 at its lightest end). It never draws a made-up picture. Without `alt` the avatar is decorative, because the
+ * name is written next to it; with `alt` it is an image with that name. `ring` adds 3 px of `--ob-bg` around the circle,
+ * to separate it from a picture it overlaps.
  */
 @Component({
   selector: 'ob-avatar',
   template: `
     @if (showImage()) {
-      <img class="image" [src]="src()" alt="" (error)="broken.set(true)" />
+      <img class="image" [src]="src()" alt="" decoding="async" (error)="broken.set(true)" />
     } @else {
-      <span class="initials" aria-hidden="true">{{ initials() }}</span>
+      <span class="initial" aria-hidden="true">{{ initial() }}</span>
     }
   `,
   styleUrl: './avatar.scss',
   host: {
     '[attr.data-size]': 'size()',
+    '[style.--size]': "size() + 'px'",
+    '[class.ring]': 'ring()',
     '[attr.role]': "alt() ? 'img' : null",
     '[attr.aria-label]': 'alt() || null',
     '[attr.aria-hidden]': "alt() ? null : 'true'",
@@ -40,11 +39,12 @@ export function initialsOf(name: string): string {
 export class ObAvatar {
   readonly name = input.required<string>();
   readonly src = input<string | null>(null);
-  readonly size = input<AvatarSize>(40);
+  readonly size = input<AvatarSize>(48);
   readonly alt = input('');
+  readonly ring = input(false, { transform: booleanAttribute });
 
   /** True after the current `src` failed to load; a new `src` gets a new try. */
   protected readonly broken = linkedSignal<string | null, boolean>({ source: this.src, computation: () => false });
   protected readonly showImage = computed(() => !!this.src() && !this.broken());
-  protected readonly initials = computed(() => initialsOf(this.name()));
+  protected readonly initial = computed(() => initialOf(this.name()));
 }

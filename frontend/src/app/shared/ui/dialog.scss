@@ -1,33 +1,63 @@
+// The body fills the box in both variants: a click whose target is the <dialog> itself is then always on the backdrop.
 .dialog {
-  max-width: min(560px, calc(100vw - var(--ob-space-5)));
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
   padding: 0;
-  background: var(--ob-elevated);
+  overflow: auto;
+  border: 0;
+  border-radius: var(--ob-r-2xl);
+  background: var(--ob-surface);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
+  box-shadow: var(--ob-shadow-lg), 0 0 0 1px var(--ob-line);
 
   &[open] {
-    animation: rise var(--ob-panel) var(--ob-ease-standard);
+    animation: pop-in var(--ob-dur-base) var(--ob-ease-out);
   }
 
   &::backdrop {
-    background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
+    background: var(--ob-scrim);
   }
 }
 
 .body {
-  padding: var(--ob-gutter);
+  padding: var(--ob-sp-6);
 }
 
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
+// Drawer: anchored to the right edge, full height, at most --ob-drawer-w wide and the whole width on narrow screens.
+:host([data-variant="drawer"]) {
+  .dialog {
+    inset: 0 0 0 auto;
+    width: min(var(--ob-drawer-w), 100vw);
+    height: auto;
+    max-height: none;
+    margin: 0;
+    border-inline-start: 1px solid var(--ob-divider);
+    border-radius: 0;
+    background: var(--ob-bg);
+    box-shadow: var(--ob-shadow-drawer);
+
+    &[open] {
+      animation-name: slide-in;
+    }
   }
 
-  to {
-    opacity: 1;
-    transform: translateY(0);
+  .body {
+    min-height: 100%;
+    padding: var(--ob-sp-4) var(--ob-sp-4) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(100%);
   }
 }

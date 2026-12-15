@@ -1,7 +1,14 @@
-// Global stylesheet: tokens, reset and typography, then page colors and the visible focus ring.
+// Global stylesheet: tokens, reset and typography, the shared ob-* primitives, then page colors and the focus ring.
+// The primitives are global classes rather than components, so screens share one copy of them: global CSS counts
+// against the initial bundle budget only, never against the 8 kB budget of a component stylesheet.
 @use "tokens";
 @use "reset";
 @use "typography";
+@use "components/buttons";
+@use "components/controls";
+@use "components/surfaces";
+@use "components/menus";
+@use "components/layout";
 
 html {
   background: var(--ob-bg);
@@ -36,30 +43,4 @@ a {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-// Native controls inside an ob-field: the control border is --ob-control-border, never the decorative brand border.
-ob-field :is(input, textarea, select) {
-  width: 100%;
-  min-height: 36px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-bg);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  transition:
-    border-color var(--ob-quick) var(--ob-ease-standard),
-    background-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover {
-    border-color: var(--ob-primary);
-  }
-
-  &[aria-invalid="true"] {
-    border-color: var(--ob-danger);
-  }
-
-  &:disabled {
-    opacity: 0.55;
-  }
 }

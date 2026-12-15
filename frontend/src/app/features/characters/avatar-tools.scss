@@ -154,7 +154,7 @@ input[type='range'] {
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: var(--ob-hover);
+    background-image: var(--ob-layer-hover);
   }
 
   &:disabled {

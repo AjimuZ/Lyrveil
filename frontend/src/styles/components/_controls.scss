@@ -1,0 +1,283 @@
+// Controls of Obsidian Bloom 2 (ADR 0057): filter chips, the search box, form fields and the switch.
+//
+// Contract: these style native elements, so keyboard, forms and `disabled` behave as in HTML. A field's boundary is
+// `--ob-line-control` (3:1 against every surface) and `aria-invalid="true"` turns it `--ob-danger`; the message that
+// says why goes in `.ob-field__error`, referenced by the control's `aria-describedby`. A search box whose label is not
+// visible still needs one: `aria-label` on the input or an `.ob-sr-only` label.
+
+// ---- Chip (filter, 32 px, full radius). Active: aria-pressed, aria-selected or aria-checked "true". ---------------
+.ob-chip {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ob-sp-2);
+  height: 32px;
+  padding: 0 var(--ob-sp-4);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-full);
+  background-color: var(--ob-surface);
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-regular);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--ob-dur-fast) var(--ob-ease-standard),
+    border-color var(--ob-dur-fast) var(--ob-ease-standard),
+    color var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+
+  &[aria-pressed="true"],
+  &[aria-selected="true"],
+  &[aria-checked="true"] {
+    border-color: transparent;
+    background-color: var(--ob-primary);
+    color: var(--ob-on-primary);
+    font-weight: var(--ob-fw-medium);
+  }
+}
+
+@media (hover: hover) {
+  .ob-chip:hover {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+.ob-chip__count {
+  font-size: var(--ob-fs-meta);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+// A row of chips that scrolls sideways on narrow screens instead of wrapping.
+.ob-chip-row {
+  display: flex;
+  gap: var(--ob-sp-2-5);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+// 44 px hit area on touch screens (32 px border box, 30 px padding box + 2 x 7 px). The row makes room above and below
+// for it and gives that room back with a negative margin, so the layout does not move.
+@media (pointer: coarse) {
+  .ob-chip::after {
+    content: "";
+    position: absolute;
+    inset: -7px -2px;
+  }
+
+  .ob-chip-row {
+    margin-block: calc(var(--ob-sp-1-5) * -1);
+    padding-block: var(--ob-sp-1-5);
+  }
+}
+
+// ---- Search box: <label class="ob-searchbox"><ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
+// <input class="ob-searchbox__input" type="search" aria-label="…" /></label> ------------------------------------------
+.ob-searchbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid var(--ob-line-strong);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  color: var(--ob-text-muted);
+
+  // The ring goes around the whole box; the input inside draws none.
+  &:focus-within {
+    outline: 2px solid var(--ob-focus);
+    outline-offset: 2px;
+  }
+}
+
+.ob-searchbox__icon {
+  position: absolute;
+  left: 12px;
+  color: var(--ob-text-2);
+  pointer-events: none;
+}
+
+.ob-searchbox__input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--ob-sp-3) 0 40px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  appearance: none;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--ob-text-muted);
+    opacity: 1;
+  }
+
+  &::-webkit-search-decoration {
+    appearance: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ob-searchbox {
+    height: var(--ob-target);
+  }
+
+  // 16 px keeps mobile browsers from zooming in on focus.
+  .ob-searchbox__input {
+    font-size: 16px;
+  }
+}
+
+// ---- Form fields: <div class="ob-field"><label class="ob-field__label" for="x">Nome</label>
+// <input class="ob-input" id="x" /><p class="ob-field__hint">…</p></div> ----------------------------------------------
+.ob-field {
+  display: grid;
+  gap: var(--ob-sp-1-5);
+  min-width: 0;
+}
+
+.ob-field__label {
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-medium);
+}
+
+.ob-field__hint,
+.ob-field__error {
+  margin: 0;
+  font-size: var(--ob-fs-meta);
+}
+
+.ob-field__hint {
+  color: var(--ob-text-muted);
+}
+
+.ob-field__error {
+  color: var(--ob-danger);
+}
+
+.ob-input,
+.ob-textarea,
+.ob-select > select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--ob-sp-3);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-md);
+  background: var(--ob-surface);
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  appearance: none;
+  transition: border-color var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &::placeholder {
+    color: var(--ob-text-muted);
+    opacity: 1;
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--ob-danger);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+@media (hover: hover) {
+  :is(.ob-input, .ob-textarea, .ob-select > select):hover:not(:disabled, [aria-invalid="true"]) {
+    border-color: var(--ob-lavender);
+  }
+}
+
+.ob-textarea {
+  min-height: 96px;
+  padding-block: var(--ob-sp-2-5);
+  line-height: var(--ob-lh-normal);
+  resize: vertical;
+}
+
+// <span class="ob-select"><select …></select><ob-icon name="chevron-down" [size]="18" /></span>
+.ob-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+
+  > select {
+    padding-inline-end: 36px;
+    cursor: pointer;
+  }
+
+  > select option {
+    background: var(--ob-surface);
+    color: var(--ob-text);
+  }
+
+  > ob-icon {
+    position: absolute;
+    right: 10px;
+    color: var(--ob-text-muted);
+    pointer-events: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ob-input,
+  .ob-select > select {
+    min-height: var(--ob-target);
+    font-size: 16px;
+  }
+}
+
+// ---- Switch: <input class="ob-switch" type="checkbox" role="switch" aria-label="…" /> -------------------------------
+// The track has a 3:1 boundary while off; the knob's side and the violet fill carry the state.
+.ob-switch {
+  --knob: var(--ob-text-muted);
+
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-full);
+  background-color: var(--ob-track);
+  background-image: radial-gradient(circle closest-side, var(--knob) 90%, transparent 100%);
+  background-position: 3px 50%;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    background-color var(--ob-dur-fast) var(--ob-ease-standard),
+    background-position var(--ob-dur-base) var(--ob-ease-out);
+
+  &:checked {
+    --knob: var(--ob-on-primary);
+
+    border-color: transparent;
+    background-color: var(--ob-primary);
+    background-position: calc(100% - 3px) 50%;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}

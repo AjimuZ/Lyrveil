@@ -1,6 +1,6 @@
 # Design system: Obsidian Bloom
 
-Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the bundled font families (three until P13.2, two since) and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered. Since P13.2 (2026-12-15) the color tokens, contrast, non-color tokens, typography and motion below follow Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), and since P13.3 the icons do too; the principles, primitives and layout sections still describe the first look until P13.12 rewrites them.
+Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the bundled font families (three until P13.2, two since) and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered. Since P13.2 (2026-12-15) the color tokens, contrast, non-color tokens, typography and motion below follow Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), since P13.3 the icons do too, and since P13.4 the primitives and their motion; the principles and layout sections still describe the first look until P13.12 rewrites them. The specs of the reworked primitives (`shared/ui/*-primitives.spec.ts`, `popover.spec.ts`, `long-press.spec.ts`) ran and passed on 2026-12-15 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p134-primitives-popover-and-long-press)).
 
 Obsidian Bloom is 80 % modern messaging app and 20 % quiet JRPG identity. The result must feel like a real product used every day. Readability always beats retro
 fidelity. It never looks like a dashboard, a terminal or a game menu.
@@ -48,8 +48,11 @@ mockup. It replaces the nine brand colors of the first look and the semantic ext
 | Amber | `--ob-amber` | `#F0B868` | Warnings, degraded states |
 | Green | `--ob-green` | `#50D47A` | Confirmations, healthy status |
 
-State layers are translucent white over any fill: `--ob-state-hover` 6 % and `--ob-state-press` 11 %. Scrims,
-shadows and gradients are built from the tokens with `color-mix()`.
+State layers are translucent white over any fill: `--ob-state-hover` 6 % and `--ob-state-press` 11 %. Since P13.4
+they are also tokens as images, `--ob-layer-hover` and `--ob-layer-press`, and every hover and press is drawn as
+`background-image` over the control's own fill instead of replacing it, so a filled control keeps its color and the
+state stays visible (a primary button: `background: var(--ob-layer-hover) var(--ob-primary)`). Scrims, shadows and
+gradients are built from the tokens with `color-mix()`.
 
 ### Legacy names
 
@@ -60,7 +63,7 @@ ported. A new stylesheet uses the new names.
 | --- | --- |
 | `--ob-elevated` | `--ob-surface-2` |
 | `--ob-border` | `--ob-divider` |
-| `--ob-primary-hover` | `--ob-lavender` (a text color now: a primary fill's hover is `--ob-primary-strong`) |
+| `--ob-primary-hover` | `--ob-lavender` (a text color now: a primary fill's hover is the hover layer over it) |
 | `--ob-accent` | `--ob-primary` |
 | `--ob-warning`, `--ob-success` | `--ob-amber`, `--ob-green` |
 | `--ob-control-border` | `--ob-line-control` |
@@ -71,8 +74,8 @@ ported. A new stylesheet uses the new names.
 | `--ob-shadow-overlay` | `--ob-shadow-lg` |
 | `--ob-font-ui`, `--ob-font-pixel` | `--ob-font-sans` |
 
-`--ob-px` (2 px) also stays until P13.12, for the pixel ornaments of `ob-gauge`, `ob-tabs`, `ob-menu-item` and
-`ob-window`.
+`--ob-px` (2 px) also stays declared until P13.12. Since P13.4 no stylesheet uses it: the pixel ornaments of
+`ob-gauge`, `ob-tabs`, `ob-menu-item` and `ob-window` are gone.
 
 `scripts\lyrveil.cmd test lint` fails when a color literal appears outside the token file, `frontend/src/styles/tokens.scss`. The check, `frontend/tools/check-styles.mjs`, finds hex colors, color functions such as `rgb(` and `oklch(`, and CSS named colors in declaration values, in every `.scss` and `.css` file under `frontend/src/`. `color-mix(` of tokens, `transparent` and `currentColor` are allowed. ESLint forbids inline component `styles` and template style attributes, so every component style is in a file the check reads. Since [ADR 0057](decisions/0057-obsidian-bloom-2.md) the same check has two more rules: every `var(--ob-*)` in those stylesheets must name a custom property that `tokens.scss` declares, so a token is removed only with its last use; and a template under `frontend/src/app/`, either a `.html` file or the inline `template` string of a component, must not hold a color literal in a `fill`, `stroke` or `stop-color` attribute, so inline SVG takes `currentColor` or a token set from its stylesheet. `url(...)` references to a gradient, `none`, `currentColor` and Angular bindings pass. `--ob-gutter` and `--ob-viewport-height` are declared in `tokens.scss` for that reason, and the old token names stay declared there as aliases until P13.12.
 
@@ -165,46 +168,83 @@ every weight, so 600 and 700 are real faces and `font-synthesis-weight: none` fo
   through the revalidated default location and a new build shows new icons at the next load.
 - `ob-icon` (`name`, optional `label`, `size` in CSS pixels, default 20) draws one symbol of the sprite and is
   decorative (`aria-hidden="true"`) unless it has a `label`. Icon-only buttons carry the accessible name on the
-  button. Empty states use 48 px.
+  button. Since P13.4 an empty state draws its icon at 24 px on a 48 px tile.
 - Icons in use: `image-plus` ("Chiedi una foto") and `send-horizontal` ("Invia") in the composer;
   `message-square-more` for empty lists and `image` for the empty gallery; `circle-alert`, `circle-check` and
-  `bell` for error, success and information toasts.
+  `bell` for error, success and information toasts; a tab's optional icon in `ob-tabs`.
 
 ## Primitives
 
-All are standalone components in `frontend/src/app/shared/ui/`, with the prefix `ob-`.
+Since P13.4 the primitives follow the prototype's `styles/components.css` ([ADR 0057](decisions/0057-obsidian-bloom-2.md)).
+They come in two kinds. Controls and surfaces that are plain HTML with a look are **global classes** with the `ob-`
+prefix, in `frontend/src/styles/components/_*.scss`, loaded once by `styles/global.scss`: they count against the initial
+bundle budget only, never against the 8 kB budget of a component stylesheet, so a screen that uses them drops its own
+`.button`, `.control` or `.card` and frees component budget. Parts with behavior or markup of their own are
+**standalone components** in `frontend/src/app/shared/ui/`, with the same prefix, plus two helpers.
 
-| Component | Rules |
+Every hover and press is the state layer over the fill (`--ob-layer-hover`, `--ob-layer-press`), and hover layers apply
+only under `(hover: hover)`, so a tapped control on a touch screen does not keep its hover. Small controls keep a 44 px
+hit area on touch screens (`pointer: coarse`) through an invisible `::after` box.
+
+| Global class | Rules |
 | --- | --- |
-| `ob-window` | Surface, 1 px frame, `--ob-radius-md`. Primary windows have small stepped corner marks made from `--ob-px` squares in `--ob-accent`. Plain cards have no marks. |
-| `ob-menu-item` | Used in menus and the chat list. Selected: `--ob-selected`, frame, stepped pixel cursor drawn with `clip-path`. Hover and focus use the same language. |
-| `ob-button` | Variants `primary`, `secondary`, `ghost`, `danger`. Primary has `--ob-primary` with `--ob-on-primary` text, and `--ob-primary-strong` on hover. Disabled at 55 % opacity. |
-| `ob-field` | Label above, background `--ob-bg`, border `--ob-control-border`. `aria-invalid` uses `--ob-danger` plus a message. |
-| `ob-tabs` | `@angular/aria` behavior, pixel cursor on the active tab. |
-| `ob-gauge` | Segmented, real values only. Unknown shows a neutral striped track. `role="img"` with a text label. |
-| `ob-pill` | Status with a 6 px square and a word. |
-| `ob-activity` | Indeterminate line in steps. Only during real work. Never implies a percentage. |
-| `ob-avatar` | Square with 4 px radius, sizes 32, 40, 64, 128. Initials on `--ob-elevated` when there is no image. Never a fake image. |
-| `ob-bubble` | Character: `--ob-surface`. User: `--ob-bubble-user`. Plain text with line breaks, `*emphasis*` as italics, and no HTML. |
-| `ob-dialog` | Native `<dialog>`, focus trap from CDK, overlay shadow. |
-| `ob-toast` | Bottom corner, 4 seconds, `aria-live="polite"`, never the only source of an error. |
-| `ob-empty-state` | 48 px Lucide icon in lavender, one sentence, one action. |
-| `ob-skeleton` | Static stepped blocks for loading. No shimmer. |
+| `.ob-btn` | Labelled button, 40 px (44 on touch), radius 10, `--ob-fs-ui` semibold. Variants `--primary` (`--ob-primary`, white text, 5.71:1, 5.03:1 under the hover layer), `--secondary`, `--tonal`, `--ghost` (lavender text), `--danger` (danger text on a 14 % danger tint, 4.81:1); sizes `--sm`, `--lg`, `--block`. Disabled at 45 % opacity. |
+| `.ob-icon-btn` | Icon-only button, 44 px, radius 10, its name in `aria-label`. Sizes `--xs` 32, `--sm` 36, `--md` 40, `--lg` 48; fills `--ghost`, `--round`, `--tonal`, `--soft`, `--glass`, `--danger`, and `--primary` (the violet gradient, for send). `aria-expanded="true"` keeps the hover layer; `aria-pressed="true"` turns the icon lavender. `.ob-icon-btn__badge` places a count. |
+| `.ob-link` | Text link or text-only button in lavender, underlined on hover. |
+| `.ob-fab` | Floating action button for phones: 56 px, radius 16, the violet gradient and `--ob-shadow-fab`. |
+| `.ob-chip`, `.ob-chip-row` | Filter chip, 32 px, full radius; filled `--ob-primary` with white text when `aria-pressed`, `aria-selected` or `aria-checked` is true. The row scrolls sideways instead of wrapping. |
+| `.ob-searchbox` | Search field, 38 px (44 on touch), radius 12, with a leading icon (`__icon`, `__input`); the focus ring goes around the box. Its label may be hidden but must exist. |
+| `.ob-field`, `.ob-input`, `.ob-textarea`, `.ob-select` | Label above (`__label`), hint and error below (`__hint`, `__error`). The control boundary is `--ob-line-control` (3:1) and turns `--ob-danger` with `aria-invalid="true"`; the error text is referenced by `aria-describedby`. 16 px text on touch screens, so mobile browsers do not zoom. |
+| `.ob-switch` | A native checkbox with `role="switch"`: 44 x 26 track with a 3:1 boundary while off, violet and the knob on the right while on. |
+| `.ob-card` | Surface, radius 12, faint hairline; `__header`, `__title`, `__link` (at least 24 px, 44 on touch), `__body`; `--flush`, `--interactive`. |
+| `.ob-pill` | Label, radius 12, tones `--green`, `--violet`, `--neutral`, `--lavender`, `--danger`; `--sm`, `--outline`. The text is the label; every tone is at least 4.89:1 over `--ob-bg` or `--ob-surface`. |
+| `.ob-badge` | Unread count: white on `--ob-badge` (4.53:1), full radius; the digits are `aria-hidden` next to a text that says the count. |
+| `.ob-status-dot` | 8 px dot next to a status word, for AI resources only, never for presence: ready (green), `--paused`, `--error`, `--starting` (pulses during real work only), `--unread`. |
+| `.ob-list-group`, `.ob-list-row` | Settings-style list: rows of at least 60 px with a label, a sublabel and a trailing part, a separator from the label's start, the focus ring drawn inside. |
+| `.ob-icon-tile` | A tinted rounded square behind an icon, 36 px (`--sm` 30, `--lg` 48), in lavender or `--pink`, `--green`, `--blue`, `--amber`, `--teal`, `--danger`, `--neutral`. |
+| `.ob-bar` | Continuous meter (`role="meter"` with `aria-valuetext`), its fill width from `--value`; `--relation` (pink) and `--vram` (green). |
+| `.ob-menu`, `.ob-popover` | Native `popover` in the top layer: surface, radius 12, `--ob-shadow-popover`, opening with a 160 ms rise. Menu items (`.ob-menu__item`, 40 px, 44 on touch) show the focus ring as an inset line; `--danger` keeps its word; `.ob-menu__sep` separates groups. |
+| `.ob-appbar` | Phone app bar, 56 px (60 in a chat) below the safe area, with brand, title and actions of 44 px. |
+| `.ob-page` | A routed screen: a title row of 72 px with one `h1.ob-page__title`, actions and body, up to `--ob-content-max`; under 640 px the title row is a sticky app bar. `.ob-hide-phone` and `.ob-only-phone` pick one control of a pair, such as a labelled button and a FAB with the same name. |
 
-Implementation notes (P08.1a):
+| Component or helper | Rules |
+| --- | --- |
+| `ob-icon` | See Icons. |
+| `ob-avatar` | Circle, sizes 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88 and 96 px (48 by default). The picture when it loads, otherwise the first letter of the name in white on the profile gradient (4.53:1 at its lightest end). Never a made-up picture. Decorative unless it has `alt`. `ring` adds 3 px of `--ob-bg` around it. |
+| `ob-tabs` | WAI-ARIA tabs: a segmented track whose active tab is filled `--ob-primary` with white text, an optional icon above each label (a single row of text when no tab has one). Roving tab index, arrows, Home and End with automatic activation; the panel is focusable. |
+| `ob-gauge` | Segmented meter of a real value: `role="meter"` with its range and `valueText`, the fill cut at the exact proportion and patterned in tiles. Tones violet, pink, green, amber. An unknown value is a named image with a striped track, never zero. |
+| `ob-pill` | Renders `.ob-pill` with a `tone` and `small`. |
+| `ob-dialog` | Native `<dialog>` opened with `showModal()`. `variant="modal"`: centered, radius 16, on `--ob-scrim`. `variant="drawer"`: anchored to the right edge, full height, at most `--ob-drawer-w` (430 px) and the full width on narrow screens, sliding in from the right. Both return focus to the control that opened them on close or Esc. |
+| `ob-toast` | Bottom center above the safe area, `--ob-surface-3-strong`, 4 seconds, `aria-live="polite"`, never the only source of an error; the icon names the kind in shape and color. |
+| `ob-empty-state` | A 24 px Lucide icon on a 48 px lavender tile, one sentence in muted text, one action. |
+| `ob-skeleton` | Still rounded bars for loading, with a status text for assistive technology. No shimmer. |
+| `popover.ts` | `placePopover` puts an open `popover` element below its anchor (an element or a point), aligned toward the middle of the screen, flips it above at the bottom edge and keeps it 8 px inside the viewport; `hasOpenPopover` tells the Esc and shortcut handlers to stand aside; `menuItemAfterKey` gives the arrow, Home and End moves of a menu. |
+| `long-press.ts` | `obLongPress` emits `longPress` after a 500 ms press that moves less than 10 px, on a right click and on the context-menu key, and swallows the click that ends a press. A move, a scroll, a cancelled pointer or leaving the element cancels it. It is a shortcut only: the element keeps a visible button for the same menu. |
 
-- `@angular/aria` and `@angular/cdk` are not dependencies of the frontend. `ob-tabs` implements the WAI-ARIA tabs pattern itself (roving tab index, arrow keys, Home and End, automatic activation). `ob-dialog` uses `showModal()`, which makes the rest of the page inert, so Tab stays in the dialog and the browser returns focus when it closes; it has no CDK focus trap. Adding either package is a change of `package.json` and the lock file.
-- `ob-menu-item` takes `kind` (`menuitem` or `option`) instead of `role`, so the host element does not also carry the attribute. A selected option has `aria-selected`; a selected menu item has `aria-current`.
-- `ob-field` styles the native `input`, `textarea` or `select` projected in it through `styles/global.scss`; the control sets `aria-describedby` to `{fid}-hint` and `{fid}-error`.
-- `ob-toast` is the outlet; the `ToastService` queues messages and removes each after 4 seconds. No screen places the outlet: the notification center (P07.5) draws its own toast markup for new notices instead.
-- P08.1b: the chat list, conversation, gallery and scenarios screens show `ob-skeleton` while loading and `ob-empty-state` when empty. The conversation's new messages fade in and rise 4 px in 120 ms, and under `prefers-reduced-motion` the typing squares give way to the typing text. The memory, profile, creator, models and resources screens still use plain status and empty notes; no screen places the `ob-toast` outlet. Covered by `tests/e2e/specs/empty-loading.spec.mjs` (passed in the P08 exit, [evidence](verification/2026-11-10-p08-exit.md)).
+Implementation notes (P13.4):
+
+- `ob-window`, `ob-menu-item`, `ob-bubble`, `ob-button`, `ob-field` and `ob-activity` were deleted: no screen used them.
+  Their roles go to `.ob-card`, `.ob-menu__item`, the conversation's own bubbles, `.ob-btn`, `.ob-field` and
+  `.ob-status-dot--starting`.
+- `@angular/aria` and `@angular/cdk` are not dependencies. `ob-tabs` implements the WAI-ARIA tabs pattern itself, and
+  `ob-dialog` relies on `showModal()` for the inert page, plus its own Tab wrap, because the browser alone hands focus
+  to its own interface after the last control.
+- While a `:popover-open` element exists, `ShortcutService` and the conversation's Esc handler do nothing, so Esc
+  closes the menu and nothing behind it.
+- `ob-toast` is the outlet and `ToastService` the queue; no screen places the outlet yet, and the notification center
+  draws its own toast. The chat list, conversation, gallery, scenarios, worlds, lore and personas screens
+  show `ob-skeleton` while loading and `ob-empty-state` when empty.
+- Until the screens are ported (P13.6 to P13.11) they keep their own controls; P13.4 only changed their hover rules to
+  the state layer.
 
 ## Motion
 
 | Case | Motion |
 | --- | --- |
-| Hover, focus | Background and border, 120 ms, `--ob-ease-standard` |
-| Panels, dialogs | Fade and 2 px rise, 160 ms, `--ob-ease-standard` |
+| Hover, press | The state layer over the fill, background and border, 120 ms, `--ob-ease-standard` |
+| Dialogs, menus, popovers | Fade, 4 px rise and 98 % scale, 160 ms, `--ob-ease-out` |
+| Drawer | Slides in from the right edge, 160 ms, `--ob-ease-out` |
+| Toast | Fade, 8 px rise and 98 % scale, 240 ms, `--ob-ease-out` |
 | New message | Fade and 4 px rise, 120 ms, `--ob-ease-standard` |
 | Typing indicator | Three squares that fade in turn, only during real generation |
 
@@ -300,7 +340,7 @@ Sidebar and conversation. The context panel opens as a dialog.
 Implementation notes (P08.3):
 
 - **Focus ring:** `:focus-visible` in `styles/global.scss` draws it for every control; no stylesheet removes it. A skip link (**Vai al contenuto**) is the first Tab stop, and a change of path moves focus to the screen's `h1` ([Frontend](frontend.md#keyboard) gives the exceptions).
-- **Dialogs:** every dialog is a native `<dialog>` opened with `showModal()` (`ob-dialog`, the new-conversation dialog and the gallery lightbox). The browser makes the page behind it inert, Esc closes it, and focus returns to the control that opened it. `ob-dialog` also wraps Tab from the last control to the first and Shift+Tab the other way, because the browser alone hands focus to its own interface after the last control. The shortcut help (`?`) is one of them.
+- **Dialogs:** every dialog is a native `<dialog>` opened with `showModal()` (`ob-dialog` in both variants, the new-conversation dialog and the gallery lightbox). The browser makes the page behind it inert, Esc closes it, and focus returns to the control that opened it; since P13.4 `ob-dialog` also puts it back itself when the browser leaves it on the page body. `ob-dialog` also wraps Tab from the last control to the first and Shift+Tab the other way, because the browser alone hands focus to its own interface after the last control. The shortcut help (`?`) is one of them.
 - **Scrolling screen area:** `main` has `tabindex="0"`, so a keyboard user can scroll a screen whose content has no focusable control (`axe` rule `scrollable-region-focusable`).
 - **Live regions:** the shell has one `aria-live="polite"` region (`Announcer`) for a finished reply; toasts are `aria-live="polite"`; the conversation's typing, drawing and queue status, image progress, loading placeholders and the other status lines are `role="status"`, and errors are `role="alert"`. The message list is a `role="log"` with `aria-live="off"`, which is what keeps streaming text from being read token by token.
 - **Departure from the table:** the chat list is a list of links with a row menu, not a `listbox`. A `listbox` holds options, not links and buttons, and each row has both, so the list keeps the semantics that match its content.

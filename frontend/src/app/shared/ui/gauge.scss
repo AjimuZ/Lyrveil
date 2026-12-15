@@ -1,36 +1,34 @@
 :host {
+  --fill: var(--ob-grad-gauge);
+
   display: block;
 }
 
+:host([data-tone="pink"]) {
+  --fill: var(--ob-grad-relation);
+}
+
+:host([data-tone="green"]) {
+  --fill: var(--ob-grad-vram);
+}
+
+:host([data-tone="amber"]) {
+  --fill: linear-gradient(90deg, var(--ob-amber), var(--ob-amber));
+}
+
+// No inner markup: the fill is a gradient cut at --value over the track, and a mask of --segments tiles cuts the gaps.
 .track {
-  display: flex;
-  gap: var(--ob-px);
-  padding: var(--ob-px);
-  background: var(--ob-bg);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
+  --gap: 3px;
+
+  height: 8px;
+  background:
+    linear-gradient(90deg, transparent var(--value, 0%), var(--ob-track) var(--value, 0%)),
+    var(--fill);
+  mask: linear-gradient(90deg, var(--ob-text) calc(100% - var(--gap)), transparent 0) 0 0 /
+    calc((100% + var(--gap)) / var(--segments, 10)) 100% repeat-x;
 }
 
-.segment {
-  flex: 1;
-  height: 10px;
-  background: var(--ob-border);
-}
-
-.segment.on {
-  background: var(--ob-primary);
-}
-
-// Unknown value: one neutral striped track, with no segment lit.
+// Unknown value: the same tiles, striped and with nothing lit.
 .unknown {
-  gap: 0;
-  background: repeating-linear-gradient(
-    45deg,
-    var(--ob-bg) 0 var(--ob-px),
-    var(--ob-border) var(--ob-px) calc(var(--ob-px) * 2)
-  );
-}
-
-.unknown .segment {
-  background: transparent;
+  background: repeating-linear-gradient(45deg, var(--ob-track) 0 3px, transparent 3px 6px);
 }

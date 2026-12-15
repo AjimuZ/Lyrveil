@@ -2,7 +2,7 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { ObDialog } from './dialog';
+import { DialogVariant, ObDialog } from './dialog';
 import { find, findAll, nth, textOf } from './test-dom';
 import { ObToast, TOAST_MS, ToastService } from './toast';
 
@@ -12,7 +12,8 @@ const root = (fixture: ComponentFixture<unknown>): HTMLElement => fixture.native
   selector: 'lyr-dialog-host',
   imports: [ObDialog],
   template: `
-    <ob-dialog label="Nuova conversazione" [(open)]="open" [dismissable]="dismissable()">
+    <button type="button" class="opener" (click)="open.set(true)">Apri</button>
+    <ob-dialog label="Nuova conversazione" [(open)]="open" [dismissable]="dismissable()" [variant]="variant()">
       <button type="button" class="inside">Dentro</button>
     </ob-dialog>
   `,
@@ -20,6 +21,7 @@ const root = (fixture: ComponentFixture<unknown>): HTMLElement => fixture.native
 class DialogHost {
   readonly open = signal(false);
   readonly dismissable = signal(true);
+  readonly variant = signal<DialogVariant>('modal');
 }
 
 describe('ob-dialog', () => {
@@ -88,6 +90,49 @@ describe('ob-dialog', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.open()).toBe(false);
     expect(dialog.open).toBe(false);
+  });
+
+  it('is a centered modal by default and a drawer on request', () => {
+    const { fixture } = setup();
+    const host = find(root(fixture), 'ob-dialog');
+    expect(host.getAttribute('data-variant')).toBe('modal');
+    fixture.componentInstance.variant.set('drawer');
+    fixture.detectChanges();
+    expect(host.getAttribute('data-variant')).toBe('drawer');
+  });
+
+  it('returns focus to the control that opened it when it closes', () => {
+    const { fixture, dialog } = setup();
+    const opener = find<HTMLButtonElement>(root(fixture), '.opener');
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+    expect(dialog.open).toBe(true);
+    find<HTMLButtonElement>(root(fixture), '.inside').focus();
+
+    // Escape: the browser closes the dialog and fires close; focus is still on the control inside.
+    dialog.removeAttribute('open');
+    dialog.dispatchEvent(new Event('close'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('leaves focus where the user put it after the dialog closed', () => {
+    const { fixture } = setup();
+    const opener = find<HTMLButtonElement>(root(fixture), '.opener');
+    opener.focus();
+    fixture.componentInstance.variant.set('drawer');
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
   });
 
   it('ignores the backdrop when it is not dismissable', () => {
