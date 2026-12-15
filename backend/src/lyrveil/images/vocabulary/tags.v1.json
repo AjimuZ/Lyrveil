@@ -182,6 +182,7 @@
     {"tag": "reading", "category": "pose", "aliases_it": ["legge", "sta leggendo"], "clip_tokens": 1},
     {"tag": "writing", "category": "pose", "aliases_it": ["scrive", "sta scrivendo"], "clip_tokens": 1},
     {"tag": "stretching", "category": "pose", "aliases_it": ["si stiracchia", "stiracchiandosi"], "clip_tokens": 1},
+    {"tag": "selfie", "category": "pose", "aliases_it": ["selfie", "autoscatto"], "clip_tokens": 1},
 
     {"tag": "soft lighting", "category": "lighting", "aliases_it": ["luce morbida", "luce soffusa"], "clip_tokens": 2},
     {"tag": "warm lighting", "category": "lighting", "aliases_it": ["luce calda", "luci calde"], "clip_tokens": 2},

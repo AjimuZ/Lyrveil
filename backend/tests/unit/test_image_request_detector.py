@@ -65,6 +65,12 @@ POSITIVE = [
     "Scatta una fotografia del tramonto dalla finestra",
     "Su, creami un disegno",
     "Perché non dormi? Mandami una foto",
+    "Mi mandi una foto?",
+    "Nerea, per favore mandami un tuo selfie",
+    "Puoi mandarmi una foto della bottega?",
+    "Mi mandresti un selfie?",
+    "Potresti inviarmi un'immagine del porto?",
+    "Scattati un selfie e mandamelo",
 ]
 
 NEGATIVE = [
@@ -125,6 +131,8 @@ NEGATIVE = [
     "Perché crea immagini?",
     "Dove genera le immagini?",
     "Ho creato un'illustrazione ieri",
+    "Ieri non volevi mandarmi la foto",
+    "Mi mandi un messaggio quando arrivi?",
     "",
     "   ",
 ]

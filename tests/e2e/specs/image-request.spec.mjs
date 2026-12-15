@@ -111,21 +111,24 @@ async function imageMessage(page, conversationId) {
   return page1.items.find((item) => item.kind === 'image');
 }
 
-test('a manual request shows the progress of both passes and then the image (T-IMG-07)', async ({ page }) => {
+/** Asks for a photo in words (ADR 0054): the button writes the question, which the user completes and sends. */
+async function askForPhoto(page, text) {
+  await page.getByRole('button', { name: 'Chiedi una foto' }).click();
+  const composer = page.getByLabel('Scrivi un messaggio');
+  await expect(composer).toHaveValue('Mi mandi una foto?');
+  await expect(composer).toBeFocused();
+  await composer.fill(text);
+  await page.getByRole('button', { name: 'Invia' }).click();
+}
+
+test('a photo asked for in words shows the progress of both passes and then the image (T-IMG-07)', async ({ page }) => {
   const deliver = await routeSocket(page);
   const { id } = await openNewChat(page, 'Irene');
 
-  await page.getByRole('button', { name: "Chiedi un'immagine" }).click();
-  const dialog = page.getByRole('dialog', { name: "Chiedi un'immagine" });
-  await dialog.getByLabel('Cosa vuoi vedere').fill('una foto di te seduta al porto');
-  await dialog.getByLabel('Formato').selectOption('portrait');
-  await dialog.getByLabel('Qualità').selectOption('alta');
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog).toBeHidden();
+  await askForPhoto(page, 'Mi mandi una foto di te seduta al porto?');
 
-  // The request is the user's message, and the character's placeholder waits for the job.
-  // Exact, because the closed dialog's hint also quotes this example in its longer text.
-  await expect(page.getByText('una foto di te seduta al porto', { exact: true })).toBeVisible();
+  // The question is an ordinary message of the user, and the character's placeholder waits for the job.
+  await expect(page.getByText('Mi mandi una foto di te seduta al porto?', { exact: true })).toBeVisible();
   await expect(page.getByText("In coda: l'immagine arriverà a breve.")).toBeVisible();
   const placeholder = await imageMessage(page, id);
   expect(placeholder.status).toBe('queued');
@@ -166,64 +169,6 @@ test('a manual request shows the progress of both passes and then the image (T-I
   );
 });
 
-test("the advanced dialog refuses values outside its limits and sends the ones inside", async ({ page }) => {
-  const { id } = await openNewChat(page, 'Giada');
-  const requests = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith(`/conversations/${id}/images`)) {
-      requests.push(request.postDataJSON());
-    }
-  });
-
-  await page.getByRole('button', { name: "Chiedi un'immagine" }).click();
-  const dialog = page.getByRole('dialog', { name: "Chiedi un'immagine" });
-
-  // A blank request is refused before anything is sent.
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog.getByText('Scrivi cosa vuoi vedere.')).toBeVisible();
-
-  await dialog.getByLabel('Cosa vuoi vedere').fill('un ritratto in biblioteca');
-  await dialog.getByText('Impostazioni avanzate').click();
-  await dialog.getByLabel('Seme (facoltativo)').fill('abc');
-  await dialog.getByLabel('Passi (facoltativo, da 10 a 50)').fill('9');
-  await dialog.getByLabel('CFG (facoltativo, da 1 a 12)').fill('13');
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog.getByText('Il seme è un numero intero da 0 a 4294967295.')).toBeVisible();
-  await expect(dialog.getByText('I passi sono un numero intero da 10 a 50.')).toBeVisible();
-  await expect(dialog.getByText('Il CFG è un numero da 1 a 12.')).toBeVisible();
-  await expect(dialog).toBeVisible();
-  expect(requests).toEqual([]);
-
-  // Steps 51 and CFG 0.5 are still out of range; the bounds themselves are accepted.
-  await dialog.getByLabel('Passi (facoltativo, da 10 a 50)').fill('51');
-  await dialog.getByLabel('CFG (facoltativo, da 1 a 12)').fill('0.5');
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog.getByText('I passi sono un numero intero da 10 a 50.')).toBeVisible();
-  await expect(dialog.getByText('Il CFG è un numero da 1 a 12.')).toBeVisible();
-  expect(requests).toEqual([]);
-
-  await dialog.getByLabel('Seme (facoltativo)').fill('4294967295');
-  await dialog.getByLabel('Passi (facoltativo, da 10 a 50)').fill('50');
-  await dialog.getByLabel('CFG (facoltativo, da 1 a 12)').fill('12');
-  await dialog.getByLabel('Formato').selectOption('wide');
-  await dialog.getByLabel('Qualità').selectOption('rapida');
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog).toBeHidden();
-  expect(requests).toEqual([
-    {
-      request: 'un ritratto in biblioteca',
-      aspect: 'wide',
-      outfit: null,
-      quality: 'rapida',
-      seed: 4294967295,
-      steps: 50,
-      cfg: 12,
-    },
-  ]);
-  // The real backend accepted the values and queued the request.
-  await expect(page.getByText("In coda: l'immagine arriverà a breve.")).toBeVisible();
-});
-
 test('a text message sent while an image is made is saved, queued, shown and answered (T-ORC-13)', async ({ page }) => {
   // The real backend does everything here: the image job with the fake ComfyUI, the mode switch and the reply of the
   // fake KoboldCpp. The page receives the backend's events only once the queued reply has been checked, so the
@@ -231,11 +176,7 @@ test('a text message sent while an image is made is saved, queued, shown and ans
   const release = await holdSocket(page);
   const { id } = await openNewChat(page, 'Bianca');
 
-  await page.getByRole('button', { name: "Chiedi un'immagine" }).click();
-  const dialog = page.getByRole('dialog', { name: "Chiedi un'immagine" });
-  await dialog.getByLabel('Cosa vuoi vedere').fill('una foto di te in giardino');
-  await dialog.getByRole('button', { name: 'Disegna' }).click();
-  await expect(dialog).toBeHidden();
+  await askForPhoto(page, 'Mandami una foto di te in giardino');
   await expect(page.getByText("In coda: l'immagine arriverà a breve.")).toBeVisible();
 
   // Saved and queued: the send's answer holds the stored message and the queued reply with its job.

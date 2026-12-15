@@ -35,7 +35,6 @@ import { MAX_MESSAGE_CHARS, Message, imageOriginalUrl, imageThumbnailUrl } from 
 import { loadPanelCollapsed, savePanelCollapsed } from './context-panel-storage';
 import { dayKey, formatClock, formatDayLabel } from './day-label';
 import { loadDraft, saveDraft } from './draft-storage';
-import { ImageDialog } from './image-dialog';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
@@ -131,7 +130,6 @@ export interface DayRow {
     NgTemplateOutlet,
     TranslatePipe,
     ChatFind,
-    ImageDialog,
     ObDialog,
     ObEmptyState,
     ObIcon,
@@ -155,7 +153,6 @@ export class ConversationScreen {
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
-  private readonly imageDialog = viewChild.required(ImageDialog);
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly finder = viewChild(ChatFind);
   private readonly shortcuts = inject(ShortcutService);
@@ -624,9 +621,23 @@ export class ConversationScreen {
     return this.translator.t('conv.composer.counter', { count: this.length(), max: MAX_MESSAGE_CHARS });
   }
 
-  /** Opens the image form; the text already typed in the composer becomes its request. */
-  protected openImageForm(): void {
-    void this.imageDialog().open(this.draft().trim());
+  /**
+   * Asks for a photo the way one asks a person (ADR 0054): an empty composer gets "Mi mandi una foto?", ready to be
+   * completed and sent; text already typed is kept. The request detector of the backend reads the sent message, so
+   * the chat only ever holds ordinary messages.
+   */
+  protected askForPhoto(): void {
+    if (this.draft().trim() === '') {
+      const text = this.translator.t('conv.image.ask');
+      this.draft.set(text);
+      saveDraft(this.conversationId(), text);
+    }
+    const field = this.composer()?.nativeElement;
+    if (field !== undefined) {
+      field.value = this.draft();
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    }
   }
 
   protected phaseText(progress: ImageProgress): string {

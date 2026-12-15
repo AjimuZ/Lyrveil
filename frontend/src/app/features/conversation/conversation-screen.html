@@ -249,7 +249,7 @@
           {{ counter() }}
         }
       </p>
-      <button type="button" class="button action" (click)="openImageForm()">
+      <button type="button" class="button action" (click)="askForPhoto()">
         <ob-icon name="image" /><span class="action-label">{{ 'conv.image.button' | t }}</span>
       </button>
       <button type="submit" class="button action primary" [disabled]="!canSend()">
@@ -312,4 +312,3 @@
   }
 }
 
-<lyr-image-dialog />

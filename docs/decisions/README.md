@@ -57,3 +57,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0051](0051-noobai-default-image-profile.md) | NoobAI-XL 1.1 as the default image profile | Accepted |
 | [0052](0052-hand-error-tags-in-the-noobai-negative.md) | `extra digits, fewer digits` in the NoobAI negative | Accepted |
 | [0053](0053-lan-access-with-a-pairing-key.md) | Opt-in access from the home network with a pairing key | Accepted |
+| [0054](0054-photos-asked-for-in-words.md) | Photos are asked for in words, and the chat holds only ordinary messages | Accepted |

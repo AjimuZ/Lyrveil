@@ -11,6 +11,12 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Photos are asked for in words (ADR 0054). The composer's **Chiedi una foto** writes **Mi mandi una foto?** into the
+  composer instead of opening the image form, which is removed, so the chat shows only ordinary messages. The request
+  detector also reads the question forms `mi mandi`, `mi mandresti`, `mi invii`, `mi inviresti`, `mandarmi`, `inviarmi`
+  and `scattati`. The scene prompt becomes `image_scene.v2`: Italian places and objects become English tags, and a
+  selfie gets the new pose tag `selfie`. Checked in the app with Rocinante X 12B and NoobAI-XL 1.1: "Nerea, per favore
+  mandami un tuo selfie" came back as a photo with a caption that followed the chat.
 - `noobai-xl-1.1` is the default image profile on both tiers, by the owner's decision of 2026-12-09 ([ADR
   0051](docs/decisions/0051-noobai-default-image-profile.md)). New images use it with the `noobai` preset: quality tags
   `masterpiece, best quality, newest, absurdres, highres`, rating `safe` and the NoobAI negative. Setup downloads it

@@ -140,7 +140,7 @@ size, hash or default rules. It ignores the other fields, which the backend's va
 | --- | --- |
 | Text profile | The backend writes `MODEL_PROFILE`, `MODEL_FILE`, `CONTEXT_SIZE`, `MOE_CPU_LAYERS`, `USE_MMAP`, `KV_QUANT`, `SWA_PADDING` and `SMART_CACHE` to `runtime/llm-launch.env` in the data volume. **Applica ora** waits for the running reply, sets the desired mode to `none` and then to `llm`, so the runtime stops, the release is verified and the new file loads. Queued work continues with the new model |
 | Image profile | Stored in `images.profile_id`. The next image job uses it. ComfyUI loads checkpoints on demand, so no restart is needed |
-| Quality preset | `images.quality` sets the default. The image form can override it per request |
+| Quality preset | `images.quality` sets the quality of chat images. `POST /conversations/{id}/images` can override it per request |
 
 A text profile change also:
 

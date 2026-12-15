@@ -108,9 +108,10 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
 The screens for manual and character mode ([Conversation](frontend.md#2-conversation) and
 [Character Profile](frontend.md#4-character-profile)). No backend route changed.
 
-- **Image form.** The composer's image button calls `POST /conversations/{id}/images` with the form's values. The limits
-  are checked in the browser and again by the server: request up to 1000 characters, seed 0 to 4294967295, steps 10 to
-  50, CFG 1 to 12. Outfit `null` lets the scene choose.
+- **Image form.** Removed by [ADR 0054](decisions/0054-photos-asked-for-in-words.md): photos are asked for in words,
+  and the composer's **Chiedi una foto** only writes **Mi mandi una foto?**. `POST /conversations/{id}/images` keeps its
+  options and limits for API clients: request up to 1000 characters, seed 0 to 4294967295, steps 10 to 50, CFG 1 to
+  12, and outfit `null` to let the scene choose.
 - **Progress.** The bubble of the placeholder follows `image.progress` by `message_id`: `prompt`, `loading`, `sampling`
   (the first pass), `refining` (the second pass, **Alta** only) and `saving`, with `value` of `max` steps while a pass
   counts. `message.completed` replaces the placeholder with the message that carries `image_id`.
@@ -201,7 +202,7 @@ Rules:
 - A grammar built for each request limits `outfit` to `usual`, the character's outfit keys and `scene`. When `clothing` is locked,
   `scene` is not offered. When the user picks an outfit in the form, the grammar allows only that one.
 - `expression`, `pose` and `lighting` accept vocabulary tags only. The other lists accept free tags of at most 4 words.
-- The template is `image_scene.v1.j2`, with one worked example.
+- The template is `image_scene.v2.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md)), with one worked example.
 
 Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.image_prompt`
 ([Backend](backend.md#image-prompt-stage)):
@@ -210,7 +211,7 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
   picked in the form must be one of them, and is then the only value. `scene_grammar` narrows `ImageScene`'s schema to
   these values, puts the vocabulary's tags in `expression`, `pose` and `lighting`, and allows only an empty
   `scene_clothing` when `scene` is not offered.
-- The prompt is Python, `image_scene.v1` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
+- The prompt is Python, `image_scene.v2` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
   three vocabulary lists with their Italian words, the values of `framing`, `angle` and `time_of_day`, and the worked
   example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, the last
   6 messages of the chat (each cut at 300 characters), the request (cut at 300) and the conversation's language.

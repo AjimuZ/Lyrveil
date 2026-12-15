@@ -6,9 +6,8 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
-import { Outfit, StoredCharacter } from '../characters/card.model';
 import { Conversation } from '../chats/chats.model';
-import { ImageProgress, ImageRequestBody, toImageProgress } from './image-request';
+import { ImageProgress, toImageProgress } from './image-request';
 import {
   Message,
   MessagePage,
@@ -398,44 +397,6 @@ export class ConversationStore {
 
   clearActionError(): void {
     this.actionErrorState.set(null);
-  }
-
-  /**
-   * Asks for an image with `POST /conversations/{id}/images`. The user's request and the image placeholder join the
-   * list from the answer; the progress then arrives as `image.progress` events. Resolves null on success and the
-   * failure otherwise, which the image dialog shows itself, so `actionError` is left alone.
-   */
-  async requestImage(body: ImageRequestBody): Promise<ApiError | null> {
-    const ticket = this.generation;
-    try {
-      const result = await firstValueFrom(this.api.post<SendResult>(`/conversations/${this.conversationId}/images`, body));
-      if (ticket === this.generation) {
-        this.receive(result.message);
-        this.receive(result.reply);
-      }
-      return null;
-    } catch (failure) {
-      return toApiError(failure);
-    }
-  }
-
-  /**
-   * Returns the named outfits of the chat's character, for the image form. A character whose card cannot be read
-   * offers none: the form still has the scene's choice and the usual outfit.
-   */
-  async outfits(): Promise<readonly Outfit[]> {
-    const characterId = this.conversationState()?.character_id;
-    if (characterId === undefined) {
-      return [];
-    }
-    try {
-      const character = await firstValueFrom(
-        this.api.get<StoredCharacter>(`/characters/${encodeURIComponent(characterId)}`),
-      );
-      return character.card.visual.outfits;
-    } catch {
-      return [];
-    }
   }
 
   private async transmit(entry: PendingSend): Promise<void> {

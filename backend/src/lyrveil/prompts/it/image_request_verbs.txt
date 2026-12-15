@@ -13,3 +13,11 @@ crea
 creami
 fammi
 scatta
+# The polite question forms, as one asks a person: "mi mandi una foto?", "puoi mandarmi un selfie?".
+mi mandi
+mi mandresti
+mi invii
+mi inviresti
+mandarmi
+inviarmi
+scattati

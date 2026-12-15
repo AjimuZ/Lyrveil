@@ -147,7 +147,7 @@ conversation screen does).
 - Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), delete, "Ricorda questo", copy.
 - Images: thumbnail in the bubble. A lightbox shows the original full screen, with metadata in a collapsible section and regenerate. Arrow keys move between images.
 - Placeholders: typing indicator, queued state, image progress with phase text and cancel.
-- Composer: multi-line text, Enter sends, Shift+Enter adds a line, image button. The image form has request, aspect (**Automatico** by default, then square, portrait, landscape, tall and wide), outfit (**Lascia decidere alla scena**, **Abituale** or a named outfit), **Alta** or **Rapida**, and optional seed, steps and CFG. Character counter near the 8000 limit.
+- Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. Since [ADR 0054](decisions/0054-photos-asked-for-in-words.md) the button writes **Mi mandi una foto?** into an empty composer, and photos are asked for in words; there is no image form. Character counter near the 8000 limit.
 - Search: a bar with next and previous match, using `GET /conversations/{id}/search`.
 - Editing an older message warns: "I ricordi collegati verranno rivalutati."
 - Context panel: profile summary, relationship in words, recent events, images, scenario, proactive settings and a link to the Memory Studio. Diagnostic mode adds a link per reply, and only when it is on.
@@ -169,15 +169,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
   until the stored text reaches them. The same reload runs while the socket is not open and a reply is still produced,
   and after `resync.required`. `message.completed` replaces the message with its final text. The send, edit, delete,
   regenerate and activate answers are applied from the response, because the REST routes publish no events yet.
-- **Images (P05.5b)** (`image-dialog.*`, `image-request.ts`, `conversation-store.ts`). The composer's **Chiedi
-  un'immagine** opens a modal form with the request (prefilled with the text in the composer), **Formato**
-  (**Automatico** by default, then square, portrait, landscape, tall and wide), **Abito** (**Lascia decidere alla
-  scena**, **Abituale** and the named outfits read from `GET /characters/{id}`), **Qualità** (**Alta** by default, or
-  **Rapida**) and, under **Impostazioni avanzate**, seed, steps and CFG. `validateImageForm` checks the API's limits
-  (request 1 to 1000 characters, seed 0 to 4294967295, steps 10 to 50, CFG 1 to 12; the optional fields may be empty)
-  and a field outside them shows its reason after the first send, which then does not leave the browser. A refusal by the
-  server stays in the dialog. A sent request closes it, and the answer adds the user's message and the image placeholder
-  (`kind: image`, `queued`) to the list. The store keeps the latest `image.progress` of each placeholder: its bubble
+- **Images (P05.5b, changed by [ADR 0054](decisions/0054-photos-asked-for-in-words.md))** (`image-request.ts`,
+  `conversation-store.ts`). The composer's **Chiedi una foto** writes **Mi mandi una foto?** into an empty composer,
+  focused, and keeps text already typed. The message is sent like any other, with `intent: auto`, and the backend's
+  request detector turns a photo request into an image reply; the answer adds the user's message and the image
+  placeholder (`kind: image`, `queued`) to the list. The image form of P05.5b is removed. The store keeps the latest `image.progress` of each placeholder: its bubble
   shows the phase (**Preparo la scena…**, **Carico il modello per le immagini…**, **Disegno l'immagine (prima
   passata)…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
   phase counts steps, and the header says **Sta disegnando…**. `message.completed`, `image.completed`, `message.failed` or

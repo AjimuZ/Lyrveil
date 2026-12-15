@@ -164,7 +164,7 @@ test.describe('the conversation', () => {
         if (size.width < 640) {
           // Mobile: no shell navigation around the conversation, and a tappable composer row.
           await expect(nav).toBeHidden();
-          for (const name of ["Chiedi un'immagine", 'Invia']) {
+          for (const name of ['Chiedi una foto', 'Invia']) {
             const box = await page.getByRole('button', { name }).boundingBox();
             expect(box.width).toBeGreaterThanOrEqual(44);
             expect(box.height).toBeGreaterThanOrEqual(44);
