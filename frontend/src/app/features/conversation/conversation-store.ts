@@ -5,6 +5,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
+import { randomId } from '../../core/random-id';
 import { Outfit, StoredCharacter } from '../characters/card.model';
 import { Conversation } from '../chats/chats.model';
 import { ImageProgress, ImageRequestBody, toImageProgress } from './image-request';
@@ -305,7 +306,7 @@ export class ConversationStore {
    */
   send(content: string): Promise<void> {
     const entry: PendingSend = {
-      clientMessageId: crypto.randomUUID(),
+      clientMessageId: randomId(),
       content,
       state: 'sending',
       error: null,

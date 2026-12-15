@@ -63,7 +63,7 @@ def test_the_health_check_of_the_container_is_accepted(app: FastAPI) -> None:
         "http://evil.example:4200",  # DNS rebinding: the page's own name, resolved to 127.0.0.1
         "http://localhost:4201",
         "http://localhost",
-        "http://192.168.1.10:4200",  # LAN exposure is unsupported
+        "http://192.168.1.10:4200",  # a LAN address, while LAN access (ADR 0053) is off
         "http://localhost:8000",
         "http://testserver",
     ],
@@ -151,3 +151,62 @@ def test_an_unexpected_failure_is_a_generic_500_with_the_headers(app: FastAPI) -
     assert response.json()["code"] == "INTERNAL"
     assert "private text" not in response.text
     assert_documented_headers(response.headers)
+
+
+LAN_KEY = "cd" * 32
+LAN_URL = "http://192.168.1.10:4200"
+
+
+@pytest.fixture
+def lan_app() -> FastAPI:
+    settings = Settings(control_token=SecretStr("ab" * 32), lan_address="192.168.1.10", lan_key=SecretStr(LAN_KEY))
+    return create_app(settings, engine=None, control_probe=lambda: False)
+
+
+def test_an_unpaired_lan_device_is_refused_and_a_wrong_key_does_not_pair(lan_app: FastAPI) -> None:
+    client = TestClient(lan_app, base_url=LAN_URL, follow_redirects=False)
+    refused = client.get(LIVE)
+    assert_forbidden_origin(refused.status_code, refused.headers.get("content-type"), refused.json())
+    wrong = client.get("/api/v1/lan/pair/" + "ef" * 32)
+    assert wrong.status_code == 403
+    assert "set-cookie" not in wrong.headers
+    # The pairing link works only on the LAN host, never from another name.
+    assert TestClient(lan_app, base_url=APP_URL).get("/api/v1/lan/pair/" + LAN_KEY).status_code == 403
+
+
+def test_the_pairing_link_pairs_the_device_for_rest_and_the_websocket(lan_app: FastAPI) -> None:
+    client = TestClient(lan_app, base_url=LAN_URL, follow_redirects=False)
+    paired = client.get("/api/v1/lan/pair/" + LAN_KEY)
+    assert paired.status_code == 303
+    assert paired.headers["location"] == "/"
+    cookie = paired.headers["set-cookie"]
+    assert "HttpOnly" in cookie
+    assert "SameSite=strict" in cookie
+    # The cookie is derived from the key, never the key itself.
+    assert LAN_KEY not in cookie
+    assert client.get(LIVE).status_code == 200
+    write = client.post(LIVE, headers={"Origin": LAN_URL}, json={})
+    assert write.status_code == 405
+    with client.websocket_connect("ws://192.168.1.10:4200/ws", headers={"Origin": LAN_URL}) as socket:
+        assert socket.receive_json()["type"] == "connected"
+
+
+def test_lan_access_leaves_the_local_app_unchanged(lan_app: FastAPI) -> None:
+    assert TestClient(lan_app, base_url=APP_URL).get(LIVE).status_code == 200
+    # Another LAN address is still refused, paired cookie or not.
+    other = TestClient(lan_app, base_url="http://192.168.1.11:4200")
+    assert other.get(LIVE).status_code == 403
+
+
+def test_a_lan_host_name_pairs_and_its_address_is_refused() -> None:
+    # ADR 0053: with a host name, the app answers on that name only, so the URL survives a new DHCP address.
+    settings = Settings(control_token=SecretStr("ab" * 32), lan_address="home-pc.local", lan_key=SecretStr(LAN_KEY))
+    app = create_app(settings, engine=None, control_probe=lambda: False)
+    client = TestClient(app, base_url="http://home-pc.local:4200", follow_redirects=False)
+    assert client.get(LIVE).status_code == 403
+    assert client.get("/api/v1/lan/pair/" + LAN_KEY).status_code == 303
+    assert client.get(LIVE).status_code == 200
+    origin = {"Origin": "http://home-pc.local:4200"}
+    with client.websocket_connect("ws://home-pc.local:4200/ws", headers=origin) as socket:
+        assert socket.receive_json()["type"] == "connected"
+    assert TestClient(app, base_url="http://192.168.1.10:4200").get(LIVE).status_code == 403

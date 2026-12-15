@@ -42,7 +42,7 @@ excessive authority in the service that controls containers.
 
 No authentication exists in 1.0, so reachability is the control. See [ADR 0017](decisions/0017-local-only-security-model.md).
 
-1. **Binding.** Only `lyrveil-frontend` publishes a port, on `127.0.0.1:4200`. The other services publish nothing.
+1. **Binding.** Only `lyrveil-frontend` publishes a port, on `127.0.0.1:4200` by default. The other services publish nothing.
 2. **Host check.** Every request and every WebSocket handshake must carry a `Host` of `localhost:<port>` or `127.0.0.1:<port>`, compared without case, which blocks DNS rebinding. Anything else, a LAN address included, gets `403 FORBIDDEN_ORIGIN`.
 3. **Origin check.** Every request whose method is not `GET` or `HEAD`, and every WebSocket handshake, that has an `Origin` header must carry `http://localhost:<port>` or `http://127.0.0.1:<port>`. A mismatch, `null` included, returns `403 FORBIDDEN_ORIGIN`. A request without `Origin` passes, since browsers always send it on these requests.
 4. **Content type.** JSON endpoints refuse other content types, which blocks simple cross-site form posts.
@@ -50,7 +50,28 @@ No authentication exists in 1.0, so reachability is the control. See [ADR 0017](
 
 `<port>` is `LYRVEIL_HTTP_PORT`, 4200 by default. With port 80 the bare names `localhost` and `127.0.0.1` are allowed too, because browsers leave the default port out. `Settings.allowed_hosts` and `Settings.allowed_origins` in `backend/src/lyrveil/settings.py` build both lists, and `LocalOnlyMiddleware` in `backend/src/lyrveil/api/security.py` applies them before any route runs. The only other accepted `Host` is `127.0.0.1:8000`, the container's own health check, which a browser cannot send: the backend publishes no port, and nginx passes on the browser's `Host`, which names the app's port. A refusal body never repeats the refused value, and the log keeps only the event `host_refused` or `origin_refused` with the code. A refused handshake gets the same `403` answer, or a close with code 1008 when the server cannot send an HTTP answer to a handshake.
 
-`LYRVEIL_BIND_ADDRESS` can be changed by editing `.env`, but LAN exposure is unsupported, and the documentation warns against it. Anyone on the network would reach private data. The Host check refuses LAN names anyway.
+### Access from the home network
+
+Off by default ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)). `.env` turns it on with
+`LYRVEIL_LAN_ADDRESS` (this computer's IPv4 address or host name on the home network) and `LYRVEIL_LAN_KEY` (64
+hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Host and Origin checks then also accept
+`<LAN address>:<port>`, but only from a paired device:
+
+- A host name such as `home-pc.local`, which Windows announces on the home network over mDNS, keeps one URL when
+  the router hands the computer a new IPv4 address. Only that name is accepted then, not the address it resolves to;
+  `localhost` names, loopback and unspecified addresses are refused at startup. Phones that cannot resolve `.local`
+  names, such as Android before version 12, need the IPv4 address instead.
+
+- A device is paired once by opening `http://<LAN address>:<port>/api/v1/lan/pair/<LAN key>`. `LocalOnlyMiddleware`
+  answers that link before any route: the right key, on the LAN host, gets the cookie `lyrveil_lan` (an HMAC of the
+  key, `HttpOnly`, `SameSite=Strict`, one year) and a redirect to `/`; anything else gets `403 FORBIDDEN_ORIGIN`.
+- Every request and WebSocket handshake to the LAN host without that cookie gets `403 FORBIDDEN_ORIGIN`. Static
+  files carry no user data and are served without it.
+- The link is never logged: nginx has no access log for `/api/v1/lan/`, and uvicorn has none at all.
+- A new key unpairs every device. The traffic is plain HTTP, so the home network must be trusted.
+- The Windows firewall must admit TCP 4200 from the local subnet; that rule is the owner's to add.
+
+With the two values empty, any other name, a LAN address included, is refused as before.
 
 ## HTTP headers
 

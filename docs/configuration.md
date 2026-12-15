@@ -16,7 +16,9 @@ Configuration has three levels:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `LYRVEIL_BIND_ADDRESS` | `127.0.0.1` | Address of the published port. LAN exposure is unsupported, because the API has no authentication. |
+| `LYRVEIL_BIND_ADDRESS` | `127.0.0.1` | Address of the published port. `0.0.0.0` only together with the LAN access below. |
+| `LYRVEIL_LAN_ADDRESS` | empty | This computer's IPv4 address or host name on the home network, such as `home-pc.local`, for paired devices ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)). A host name keeps one URL when the router hands out a new address. Set together with `LYRVEIL_LAN_KEY`. |
+| `LYRVEIL_LAN_KEY` | empty | 64 hexadecimal characters; the pairing link is `http://<LAN address>:<port>/api/v1/lan/pair/<key>` ([Security](security.md#access-from-the-home-network)). |
 | `LYRVEIL_HTTP_PORT` | `4200` | Published port. The backend accepts only `localhost` and `127.0.0.1` on this port as `Host` and `Origin` ([Security](security.md#local-only-model)). |
 | `LYRVEIL_BACKUP_DIR` | Empty, meaning `%USERPROFILE%\Documents\Lyrveil\backups` | Windows folder for exported backups. Read by the scripts only. An absolute folder on a drive, without a comma or a double quote; `%VARIABLES%` are expanded. |
 | `LYRVEIL_CONTROL_TOKEN` | Random 32 bytes, hex, set by `setup.cmd` | Bearer token of the control API. |

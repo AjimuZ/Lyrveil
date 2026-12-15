@@ -1,11 +1,11 @@
 """Typed, immutable deployment settings read once from the LYRVEIL_* environment variables at startup."""
 
 import re
-from ipaddress import IPv4Address
+from ipaddress import AddressValueError, IPv4Address
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_PREFIX = "LYRVEIL_"
@@ -14,6 +14,9 @@ _HEX_TOKEN = re.compile(r"[0-9a-fA-F]{64}")
 _LOOPBACK_NAMES = ("localhost", "127.0.0.1")
 # The HTTP port browsers omit from Host and Origin.
 _IMPLICIT_HTTP_PORT = 80
+# A DNS host name of lowercase letters, digits and hyphens in dot-separated labels, such as `home-pc.local`.
+_HOST_NAME = re.compile(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
+_LAN_ADDRESS_ERROR = "must be this computer's IPv4 address or host name on the home network"
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR"]
 
@@ -43,6 +46,10 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
     allow_low_memory: bool = False
     model_licenses_accepted: bool = False
+    # Opt-in access from other devices of the home network (ADR 0053): both set, or neither. The address is an IPv4
+    # address or a host name such as `home-pc.local`, stored lowercase.
+    lan_address: str | None = None
+    lan_key: SecretStr | None = None
 
     @field_validator("control_token")
     @classmethod
@@ -62,6 +69,52 @@ class Settings(BaseSettings):
             raise ValueError("must be an IANA time zone name") from None
         return value
 
+    @field_validator("lan_address", "lan_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        # `.env` writes an unset optional value as an empty assignment.
+        return None if value == "" else value
+
+    @field_validator("lan_address")
+    @classmethod
+    def _check_lan_address(cls, value: str | None) -> str | None:
+        """Accepts a home-network IPv4 address or a host name; refuses loopback, unspecified and `localhost` names.
+
+        A host name keeps the app on one URL when the router hands the computer a new address (ADR 0053).
+        """
+        if value is None:
+            return None
+        name = value.lower()
+        try:
+            address = IPv4Address(name)
+        except AddressValueError:
+            numeric = name.replace(".", "").isdigit()
+            loopback = name == "localhost" or name.endswith(".localhost")
+            if numeric or loopback or not _HOST_NAME.fullmatch(name):
+                raise ValueError(_LAN_ADDRESS_ERROR) from None
+            return name
+        if address.is_loopback or address.is_unspecified:
+            raise ValueError(_LAN_ADDRESS_ERROR)
+        return str(address)
+
+    @field_validator("lan_key")
+    @classmethod
+    def _check_lan_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not _HEX_TOKEN.fullmatch(value.get_secret_value()):
+            raise ValueError("must be 64 hexadecimal characters")
+        return value
+
+    @model_validator(mode="after")
+    def _check_lan_pair(self) -> "Settings":
+        if (self.lan_address is None) != (self.lan_key is None):
+            raise ValueError("LYRVEIL_LAN_ADDRESS and LYRVEIL_LAN_KEY must be set together")
+        return self
+
+    @property
+    def lan_host(self) -> str | None:
+        """The Host of the app on the home network, `<lan_address>:<http_port>`, or None when LAN access is off."""
+        return None if self.lan_address is None else f"{self.lan_address}:{self.http_port}"
+
     @property
     def zone(self) -> ZoneInfo:
         """The time zone of time context and scheduling."""
@@ -71,8 +124,9 @@ class Settings(BaseSettings):
     def allowed_hosts(self) -> tuple[str, ...]:
         """The Host values of the local app: `localhost` and `127.0.0.1` on `http_port` (docs/security.md).
 
-        Port 80 also allows the bare names, because browsers leave the default port out of Host. Any other name,
-        a LAN address included, is refused, since LAN exposure is unsupported (ADR 0017).
+        Port 80 also allows the bare names, because browsers leave the default port out of Host. Any other name is
+        refused; the LAN address of ADR 0053 is not in this list, because it passes only with the pairing cookie
+        (`lan_host`).
         """
         hosts = tuple(f"{name}:{self.http_port}" for name in _LOOPBACK_NAMES)
         return (*hosts, *_LOOPBACK_NAMES) if self.http_port == _IMPLICIT_HTTP_PORT else hosts

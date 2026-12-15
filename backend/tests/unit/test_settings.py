@@ -18,6 +18,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "LYRVEIL_LOG_LEVEL",
         "LYRVEIL_ALLOW_LOW_MEMORY",
         "LYRVEIL_MODEL_LICENSES_ACCEPTED",
+        "LYRVEIL_LAN_ADDRESS",
+        "LYRVEIL_LAN_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LYRVEIL_CONTROL_TOKEN", TOKEN)
@@ -33,6 +35,42 @@ def test_defaults_match_the_configuration_document() -> None:
     assert settings.allow_low_memory is False
     assert settings.model_licenses_accepted is False
     assert settings.control_token.get_secret_value() == TOKEN
+    assert settings.lan_host is None
+
+
+def test_lan_access_needs_an_address_and_a_key_together(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ADR 0053: empty values, as `.env` writes them, leave LAN access off.
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "")
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "")
+    assert load_settings().lan_host is None
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "192.168.1.10")
+    with pytest.raises(SettingsError, match="must be set together"):
+        load_settings()
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "fe" * 32)
+    settings = load_settings()
+    assert settings.lan_host == "192.168.1.10:4200"
+    # The LAN host is never one of the hosts that pass without pairing.
+    assert "192.168.1.10:4200" not in settings.allowed_hosts
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "127.0.0.1")
+    with pytest.raises(SettingsError, match="home network"):
+        load_settings()
+
+
+@pytest.mark.parametrize("name", ["localhost", "app.localhost", "0.0.0.0", "phone_lan", "192.168.1", "-home-pc.local"])
+def test_the_lan_address_refuses_loopback_and_malformed_names(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "fe" * 32)
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", name)
+    with pytest.raises(SettingsError, match=r"LYRVEIL_LAN_ADDRESS: .*home network"):
+        load_settings()
+
+
+def test_the_lan_address_can_be_a_host_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A host name keeps one URL when the router hands the computer a new IPv4 address.
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "fe" * 32)
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "HOME-PC.local")
+    settings = load_settings()
+    assert settings.lan_host == "home-pc.local:4200"
+    assert "home-pc.local:4200" not in settings.allowed_hosts
 
 
 def test_the_allowed_hosts_and_origins_are_the_loopback_names_on_the_http_port(
@@ -69,6 +107,8 @@ def test_reads_the_example_values(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LYRVEIL_BIND_ADDRESS", "localhost"),
         ("LYRVEIL_ALLOW_LOW_MEMORY", "perhaps"),
         ("LYRVEIL_CONTROL_TOKEN", "generated-by-setup"),
+        ("LYRVEIL_LAN_KEY", "short-key"),
+        ("LYRVEIL_LAN_ADDRESS", "phone_lan"),
     ],
 )
 def test_an_invalid_value_is_named_without_its_value(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:

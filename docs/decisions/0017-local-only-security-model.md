@@ -1,6 +1,6 @@
 # ADR 0017: Local-only security model without authentication
 
-Status: accepted (2026-11-01). Supersedes: none.
+Status: accepted (2026-11-01). Supersedes: none. Superseded in part by [ADR 0053](0053-lan-access-with-a-pairing-key.md) (opt-in LAN access with a pairing key).
 
 ## Context
 Lyrveil has one user on one machine. Login would add friction and credential storage with little local protection. However, a service on localhost is still reachable by web pages in the browser: cross-site POSTs, cross-site WebSocket hijacking and DNS rebinding are real threats, and the data is intimate.

@@ -34,6 +34,7 @@ from lyrveil.api import (
     system,
 )
 from lyrveil.api.security import (
+    LanAccess,
     LocalOnlyMiddleware,
     SecurityHeadersMiddleware,
     documented_headers,
@@ -271,6 +272,13 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 group.cancel_scope.cancel()
 
 
+def lan_access(settings: Settings) -> LanAccess | None:
+    """The LAN access of ADR 0053 when `.env` turns it on, else None."""
+    if settings.lan_host is None or settings.lan_key is None:
+        return None
+    return LanAccess(host=settings.lan_host, key=settings.lan_key.get_secret_value())
+
+
 def create_app(
     settings: Settings,
     engine: Engine | None = None,
@@ -350,6 +358,7 @@ def create_app(
         LocalOnlyMiddleware,
         hosts=(*settings.allowed_hosts, INTERNAL_HOST),
         origins=settings.allowed_origins,
+        lan=lan_access(settings),
     )
     app.add_middleware(SecurityHeadersMiddleware, headers=headers)
     return app

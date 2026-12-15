@@ -183,6 +183,14 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Opt-in access from a phone or tablet on the home network (ADR 0053). With `LYRVEIL_LAN_ADDRESS` and `LYRVEIL_LAN_KEY`
+  set in `.env` and the port published on `0.0.0.0`, a device opens the pairing link `http://<LAN
+  address>:4200/api/v1/lan/pair/<key>` once and gets a one-year `HttpOnly` cookie; without it every request to the LAN
+  address gets `403 FORBIDDEN_ORIGIN`. The link is kept out of the logs, and `localhost` works as before. Message ids no
+  longer need `crypto.randomUUID`, which plain HTTP on a LAN address lacks. `LYRVEIL_LAN_ADDRESS` also takes a host
+  name such as `home-pc.local`, so the URL stays the same when the router hands out a new address. Checked from the
+  computer through its LAN address; a phone reached a test page on port 4200 through the address, not yet the app
+  itself.
 - **Le tue persone** (`/settings/personas`, P11.4, [ADR 0048](docs/decisions/0048-user-personas.md)): create, edit,
   archive, restore, delete and set the default persona, with a warning that every character who talks with a persona
   knows what is written in it. A new chat asks **Persona** (archived ones hidden, the scenario's or the default
