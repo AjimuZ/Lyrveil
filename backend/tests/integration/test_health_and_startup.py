@@ -153,3 +153,86 @@ def test_main_refuses_to_serve_when_the_database_cannot_be_opened(
     assert backend.main() == EXIT_DATABASE_UNAVAILABLE
     assert served == []
     assert "database_unavailable" in capsys.readouterr().out
+
+
+def find_catalog() -> Path:
+    """Returns the shipped catalog in the repository or, in the test image, in /app/config."""
+    here = Path(__file__).resolve()
+    for root in (here.parents[3], here.parents[2]):
+        candidate = root / "config" / "model-catalog.json"
+        if candidate.is_file():
+            return candidate
+    raise AssertionError("model-catalog.json is in neither candidate config folder")
+
+
+def launch_files(monkeypatch: pytest.MonkeyPatch, data: Path, catalog: Path | None = None) -> tuple[Path, Path]:
+    """Points main() at the two launch files under `data`/runtime, a folder that does not exist yet as on a first
+    start, and at `catalog`, the shipped one by default. Returns the text and the image runtime's file."""
+    runtime = data / "runtime"
+    monkeypatch.setattr(backend, "LAUNCH_FILE", runtime / "llm-launch.env")
+    monkeypatch.setattr(backend, "IMAGE_LAUNCH_FILE", runtime / "image-launch.env")
+    monkeypatch.setattr(backend, "CATALOG_PATH", catalog or find_catalog())
+    return runtime / "llm-launch.env", runtime / "image-launch.env"
+
+
+def settings_of(path: Path) -> dict[str, str]:
+    """Returns the KEY=VALUE lines of the launch file at `path`, without its comments."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines if line and not line.startswith("#"))
+
+
+def test_main_writes_both_launch_files_on_a_first_start(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The image runtime exits with RUNTIME_CONFIG_INVALID without its file, so a fresh install needs both (ADR 0056).
+    served = start(monkeypatch, database_path)
+    text_file, image_file = launch_files(monkeypatch, database_path.parents[1])
+    assert backend.main() == 0
+    (app,) = served
+    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5"}
+    assert "MODEL_PROFILE" in settings_of(text_file)
+    assert "image_launch_file_written" in capsys.readouterr().out
+    app.state.engine.dispose()
+
+
+def test_main_keeps_an_image_launch_file_that_exists(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served = start(monkeypatch, database_path)
+    _, image_file = launch_files(monkeypatch, database_path.parents[1])
+    image_file.parent.mkdir(parents=True)
+    image_file.write_text("RESERVE_VRAM_GB=2\n", encoding="utf-8")
+    assert backend.main() == 0
+    (app,) = served
+    assert image_file.read_text(encoding="utf-8") == "RESERVE_VRAM_GB=2\n"
+    assert "image_launch_file_written" not in capsys.readouterr().out
+    app.state.engine.dispose()
+
+
+def test_main_writes_the_image_launch_file_without_a_catalog(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path
+) -> None:
+    # The image file holds no profile, so a broken catalog, which stops the text file, does not stop it.
+    served = start(monkeypatch, database_path)
+    text_file, image_file = launch_files(monkeypatch, database_path.parents[1], database_path.parent / "absent.json")
+    assert backend.main() == 0
+    (app,) = served
+    assert not text_file.exists()
+    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5"}
+    app.state.engine.dispose()
+
+
+def test_main_serves_when_the_launch_files_cannot_be_written(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    served = start(monkeypatch, database_path)
+    launch_files(monkeypatch, database_path.parents[1])
+    data = database_path.parents[1]
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "runtime").write_text("a file where the runtime folder should be", encoding="utf-8")
+    assert backend.main() == 0
+    (app,) = served
+    out = capsys.readouterr().out
+    assert '"event": "launch_file_not_written"' in out
+    assert '"event": "image_launch_file_not_written"' in out
+    app.state.engine.dispose()

@@ -22,10 +22,20 @@ services:
     environment:
       LYRVEIL_CONTROL_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       LYRVEIL_TZ: Europe/Rome
+  # start.cmd starts the orchestrator and waits for its health, so it is the test-only "fake-runtime" stage of
+  # orchestrator/Dockerfile, as in compose.test.yaml: the real control API and lifecycle manager over a fake Docker gate
+  # and GPU probe, with the backend's token. It needs no GPU, and it gets no Docker socket: the production gate acts on
+  # the containers lyrveil-llm and lyrveil-image of the project "lyrveil", which are an installation's.
   lyrveil-orchestrator:
-    image: lyrveil/orchestrator:data-test
+    image: lyrveil/orchestrator-fakes:data-test
+    build: {target: fake-runtime}
     container_name: !reset null
     env_file: !reset []
+    gpus: !reset null
+    group_add: !reset []
+    volumes: !reset []
+    environment:
+      LYRVEIL_CONTROL_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   lyrveil-models:
     image: lyrveil/backend:data-test
   # The runtimes are left out of this project: a profile that no command enables keeps them from setup's build and

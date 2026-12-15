@@ -351,7 +351,8 @@ Delivered in P06.2 ([ADR 0038](decisions/0038-vram-hold-in-the-orchestrator-wait
 ## Load failures and launch levels
 
 The launch settings are in `runtime/llm-launch.env` and `runtime/image-launch.env` in the data volume. The backend writes them, and the containers read them at start. See
-[Configuration](configuration.md#launch-files). No container needs to be recreated to change them.
+[Configuration](configuration.md#launch-files). The backend writes the image file since 2026-12-15 ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)), and the
+orchestrator starts only once the backend is healthy, so both files exist before its first load. No container needs to be recreated to change them.
 
 These launch levels are separate from model profiles. Each level derives from the active profile's context size:
 
@@ -566,8 +567,8 @@ Delivered in P06.5 ([ADR 0041](decisions/0041-shutdown-drain-and-stored-lifecycl
   drained the text runtime with its release verified (drop 9217 MiB), left every container `exited` with status 143,
   left no process of them in the Docker VM's process table, and NVML fell back to the desktop's baseline (596 MiB
   against 600 MiB).
-- **Not verified yet.** `stop.cmd` on an installation: `start.cmd` does not start the orchestrator yet, so there
-  step 2 warns that the orchestrator does not answer. A stop during a running reply or render on the real GPU.
+- **Not verified yet.** `stop.cmd` on an installation whose orchestrator `start.cmd` started, as it does since
+  2026-12-15 ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). A stop during a running reply or render on the real GPU.
 - **Tests.** `orchestrator/tests/integration/test_drain.py` and `backend/tests/integration/test_shutdown_drain.py`
   (T-ORC-09), `backend/tests/integration/test_image_restart.py` (T-IMG-12).
 

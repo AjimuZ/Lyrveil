@@ -1,12 +1,16 @@
-"""Writes and reads the whole launch file of the text runtime, runtime/llm-launch.env, for the active text profile.
+"""Writes and reads the whole launch files of the two runtimes in the data volume's runtime/ folder.
 
-docs/configuration.md (Launch files) lists the keys and their allowed values; docs/models.md (Selecting a profile) says
-which ones a profile sets. Every key is written, in the order of the example file config/examples/llm-launch.env, at
-level A, so a profile change is also the user's way back to level A after a lowering (LaunchLevels). The text runtime
-reads the file only when it starts: a new file applies at its next load.
+docs/configuration.md (Launch files) lists the keys and their allowed values.
 
-A whole file replaces the old one in one rename, so the runtime never reads half a file. A lowering by LaunchLevels that
-runs at the same moment can be lost; the new profile then starts at level A, which is what a profile change asks for.
+- runtime/llm-launch.env, for the active text profile: docs/models.md (Selecting a profile) says which keys a profile
+  sets. Every key is written, in the order of the example file config/examples/llm-launch.env, at level A, so a profile
+  change is also the user's way back to level A after a lowering (LaunchLevels).
+- runtime/image-launch.env, with the default of its only key (ADR 0056). It does not depend on the image profile: every
+  workflow names its checkpoint, which ComfyUI loads on demand, so a profile change never rewrites it.
+
+Each runtime reads its file only when it starts: a new file applies at its next load. A whole file replaces the old one
+in one rename, so a runtime never reads half a file. A lowering by LaunchLevels that runs at the same moment as a text
+profile change can be lost; the new profile then starts at level A, which is what a profile change asks for.
 """
 
 import os
@@ -31,7 +35,11 @@ LAUNCH_KEYS = (
     "SMART_CACHE",
     "LEVEL",
 )
-# The permissions of a new file: the backend writes it, and the text runtime, another container, reads it.
+# The key of runtime/image-launch.env and the default the backend writes: ComfyUI's --reserve-vram, in GB. The image
+# runtime's entrypoint accepts 0 to 4 in steps of 0.5; no setting changes the value yet.
+IMAGE_LAUNCH_KEYS = ("RESERVE_VRAM_GB",)
+DEFAULT_RESERVE_VRAM_GB = "1.5"
+# The permissions of a new file: the backend writes it, and a runtime, another container, reads it.
 NEW_FILE_MODE = 0o644
 _LINE = re.compile(r"^(?P<key>[A-Z_]+)=(?P<value>.*)$")
 
@@ -101,19 +109,18 @@ def catalog_values(
     )
 
 
-def write_launch_file(path: Path, values: LaunchValues) -> None:
-    """Replaces the file at `path` with `values`, creating its folder when needed. A file that exists keeps its
-    permissions; a new one gets NEW_FILE_MODE. Raises OSError when it cannot be written, leaving the old file as it
-    was and no temporary file behind."""
+def _replace_file(path: Path, lines: list[str]) -> None:
+    """Replaces the file at `path` with `lines`, one per line, creating its folder when needed. A file that exists
+    keeps its permissions; a new one gets NEW_FILE_MODE. Raises OSError when it cannot be written, leaving the old file
+    as it was and no temporary file behind."""
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         mode = stat.S_IMODE(path.stat().st_mode)
     except FileNotFoundError:
         mode = NEW_FILE_MODE
     temporary = path.with_name(f".{path.name}.tmp")
-    header = f"# Written by the backend for the text profile {values.profile_id} (docs/configuration.md)."
     try:
-        temporary.write_text("\n".join([header, *values.lines()]) + "\n", encoding="utf-8")
+        temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
         os.chmod(temporary, mode)
         os.replace(temporary, path)
     except OSError:
@@ -121,9 +128,16 @@ def write_launch_file(path: Path, values: LaunchValues) -> None:
         raise
 
 
-def read_launch_settings(path: Path) -> dict[str, str] | None:
-    """Returns the KEY=VALUE lines of the file whose key is in LAUNCH_KEYS, or None when the file is missing or
-    unreadable. Comments and other lines are skipped; a repeated key keeps its last value."""
+def write_launch_file(path: Path, values: LaunchValues) -> None:
+    """Replaces the text runtime's file at `path` with `values`, after a comment line naming the profile, as
+    _replace_file does. Raises OSError when it cannot be written, leaving the old file as it was."""
+    header = f"# Written by the backend for the text profile {values.profile_id} (docs/configuration.md)."
+    _replace_file(path, [header, *values.lines()])
+
+
+def read_launch_settings(path: Path, keys: tuple[str, ...] = LAUNCH_KEYS) -> dict[str, str] | None:
+    """Returns the KEY=VALUE lines of the file whose key is in `keys`, the text runtime's by default, or None when the
+    file is missing or unreadable. Comments and other lines are skipped; a repeated key keeps its last value."""
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
@@ -131,6 +145,23 @@ def read_launch_settings(path: Path) -> dict[str, str] | None:
     settings: dict[str, str] = {}
     for line in lines:
         match = _LINE.match(line)
-        if match is not None and match["key"] in LAUNCH_KEYS:
+        if match is not None and match["key"] in keys:
             settings[match["key"]] = match["value"]
     return settings
+
+
+def write_image_launch_file(path: Path) -> None:
+    """Replaces the image runtime's file at `path` with DEFAULT_RESERVE_VRAM_GB, after a comment line, as
+    _replace_file does. Raises OSError when it cannot be written, leaving the old file as it was."""
+    header = "# Written by the backend with the default of docs/configuration.md. Each workflow names its checkpoint."
+    _replace_file(path, [header, f"RESERVE_VRAM_GB={DEFAULT_RESERVE_VRAM_GB}"])
+
+
+def ensure_image_launch_file(path: Path) -> bool:
+    """Writes the image runtime's file at `path` when it is missing or unreadable, and returns whether it wrote one. A
+    readable file is kept as it is, also one the user edited: the image runtime reports an invalid one at its start
+    (RUNTIME_CONFIG_INVALID). Raises OSError when a missing file cannot be written."""
+    if read_launch_settings(path, IMAGE_LAUNCH_KEYS) is not None:
+        return False
+    write_image_launch_file(path)
+    return True

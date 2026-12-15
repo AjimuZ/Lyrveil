@@ -165,6 +165,22 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- `start.cmd` starts the orchestrator with the backend and the frontend, and waits for the three to be healthy ([ADR
+  0056](docs/decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). Before, it left the
+  orchestrator stopped with a warning that blamed P02, so no reply and no image was generated until someone started it
+  by hand. The orchestrator now waits for a healthy backend in `compose.yaml`, so both launch files exist before it
+  loads the text model. `status.cmd` reports Lyrveil ready only with the orchestrator healthy, and marks the runtimes as
+  started by the orchestrator. The warnings of start, status and setup that blamed P02 or the catalog now give their
+  real reason: start has no model file check and does not wait for the text model, status does not read the GPU,
+  queue and model state yet, and setup does not download or verify models.
+- On a new installation the image runtime finds its launch file. The backend writes `runtime/image-launch.env` at
+  startup when it is missing or unreadable, with the default `RESERVE_VRAM_GB=1.5`, also when the model catalog does
+  not load. Before, only the `gpu` test level wrote it, into its own volume, so the image runtime exited at once and
+  every image job failed with `IMAGE_LOAD_FAILED`. A readable file is kept as it is, and an image profile change does
+  not rewrite it, because the file names no checkpoint. A backup now also holds this file. The `lint`, `unit` and
+  `integration` levels and the `docker` level's lifecycle and data tests passed, and the real image runtime's
+  entrypoint accepted the file; `start.cmd` has not run on a real installation yet. The checks are recorded in
+  [docs/verification/2026-12-15-start-orchestrator-and-image-launch.md](docs/verification/2026-12-15-start-orchestrator-and-image-launch.md).
 - The page no longer grows past the window and scrolls away under a long chat. The hidden texts for screen readers
   inside each message are placed absolutely, and without a positioned `main` they were placed against the page, which
   grew to twice the window's height, so a black band showed under the app. `main` is now their containing block.

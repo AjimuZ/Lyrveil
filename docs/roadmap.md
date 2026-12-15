@@ -171,6 +171,7 @@ Evidence:
 - [x] P06.4 Launch levels, out-of-memory handling and recovery table.
 - [x] P06.5 Safe shutdown, drain and event persistence.
 - [x] P06.6 AI resources screen and model settings, with profile selection, **Applica ora** and custom registration.
+- [x] P06.7 `start.cmd` starts the orchestrator and waits for its health, `status.cmd` counts it as a core service, and the backend writes the image runtime's launch file at startup ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md), [evidence](verification/2026-12-15-start-orchestrator-and-image-launch.md)). Its tests passed against the fake orchestrator; `start.cmd` has not run on a real installation yet.
 
 Exit: T-IMG-04, T-IMG-10 to T-IMG-12, T-MOD-03, T-MOD-04, T-DCK-14, T-ORC-02, T-ORC-04 to T-ORC-06, T-ORC-08, T-ORC-09, T-ORC-11 to T-ORC-13 pass. T-GPU-07 to T-GPU-12 pass. AC-15, AC-18 and AC-19 hold, with measured switch times recorded.
 

@@ -665,7 +665,9 @@ pytest joins it when a Docker test needs Python. The files:
   the call to `scripts\lyrveil.ps1` with its own command and `%*`, and the exit.
 - `tests/docker/Lifecycle.Tests.ps1` holds T-DCK-01 to T-DCK-05. Against the project `lyrveil-lifecycle-test`, it runs
   start from nothing (no `.env`, volumes or containers), so start runs setup, then checks the ready line, the health of
-  the backend and the frontend, and that the empty app answers on its port. It runs status and `status -Json`, logs,
+  the backend, the orchestrator and the frontend, and that the empty app answers on its port. Since 2026-12-15 its
+  orchestrator, and the data tests', is the fake one of `compose.test.yaml`: start starts it, and the production image
+  would need a GPU and would act on an installation's runtimes ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). It runs status and `status -Json`, logs,
   stop twice, restart from stopped and from running services, and checks that the containers and volumes survive stop.
   For T-DCK-04 it writes a file into the data volume, removes the containers, starts again, then removes the images so
   start runs setup and builds them, and checks the file and the database each time. For the failure half of T-DCK-05,
@@ -779,7 +781,11 @@ and unless the backup folder resolved from its `.env` is the one in the temporar
 `tests/scripts/DataFiles.Tests.ps1`, at the `unit` level, checks without Docker that the one-off containers have no
 network and mount the Windows folder read-only, how `LYRVEIL_BACKUP_DIR` is resolved, that the backup copy of start
 and stop turns an invalid folder into a warning reason, and that wrong arguments, extensions and names are refused
-before any Docker call. `tests/docker/Lifecycle.Tests.ps1` passes its own backup folder in the temporary drive to
+before any Docker call. `tests/scripts/Lifecycle.Tests.ps1`, at the `unit` level, checks with mocks in place of Docker
+that start starts and waits for the backend, the orchestrator and the frontend, that its warnings name only the model
+file check and the text model wait, that stop stops every service, that status is ready only with the orchestrator
+healthy and marks only the runtimes as not started by start, and that setup's undelivered options name no phase.
+`tests/docker/Lifecycle.Tests.ps1` passes its own backup folder in the temporary drive to
 start and stop, because setup writes its `.env` from the template, whose empty `LYRVEIL_BACKUP_DIR` means the
 Documents folder. `backend/tests/unit/test_daily_backup.py` covers the daily backup: one per day of `LYRVEIL_TZ`, only
 after a check interval without commits and without a running job, pruning to 7, one hour of wait after a failure, and

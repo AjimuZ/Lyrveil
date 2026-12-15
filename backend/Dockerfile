@@ -43,6 +43,10 @@ COPY backend/tests ./tests
 # The catalog and the page it must match, which tests/unit/test_catalog.py compares.
 COPY config/model-catalog.json ./config/model-catalog.json
 COPY docs/models.md ./docs/models.md
+# The image runtime's example launch file and entrypoint, which tests/unit/test_launch_file.py holds the backend's
+# file to.
+COPY config/examples/image-launch.env ./config/examples/image-launch.env
+COPY docker/image/entrypoint.sh ./docker/image/entrypoint.sh
 # The workflow templates that lyrveil.images.workflows fills and tests/unit/test_workflows.py loads.
 COPY workflows/comfyui ./workflows/comfyui
 # The fakes of tests/fakes and the contract page that the runtime adapter's tests read. Only this test stage holds them.

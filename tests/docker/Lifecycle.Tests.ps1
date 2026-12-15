@@ -4,7 +4,8 @@
 # against the project "lyrveil-lifecycle-test" of tests/docker/compose.lifecycle-test.yaml, with its own volumes, image
 # tags, port 14210 and a .env in Pester's temporary drive, so a real installation, its volumes "lyrveil-data" and
 # "lyrveil-models", its .env and its backup folder are never touched. The project and its two volumes are removed
-# afterwards. The GPU rows are skipped, so the tests need no GPU.
+# afterwards. The GPU rows are skipped and the orchestrator is the fake one of compose.lifecycle-test.yaml, so the tests
+# need no GPU and never reach an installation's runtimes.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -16,7 +17,7 @@ BeforeAll {
     $script:UnhealthyFile = 'tests/docker/compose.lifecycle-unhealthy.yaml'
     $script:VolumeNames = @('lyrveil-lifecycle-test-data', 'lyrveil-lifecycle-test-models')
     $script:DataVolume = 'lyrveil-lifecycle-test-data'
-    $script:Images = @('lyrveil/backend:lifecycle-test', 'lyrveil/frontend:lifecycle-test', 'lyrveil/orchestrator:lifecycle-test')
+    $script:Images = @('lyrveil/backend:lifecycle-test', 'lyrveil/frontend:lifecycle-test', 'lyrveil/orchestrator-fakes:lifecycle-test')
     $script:BackendImage = 'lyrveil/backend:lifecycle-test'
     $script:Example = Join-Path $script:RepositoryRoot '.env.example'
     $script:Url = 'http://localhost:14210'
@@ -143,14 +144,16 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         Test-Path -LiteralPath $script:EnvPath | Should -BeTrue
     }
 
-    It 'warns that the model catalog, the runtimes and the orchestrator are not available, without failing' {
+    It 'starts the orchestrator, and warns only about the model file check and the text model wait' {
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:StartParameters
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match 'present'
         $run.Text | Should -Not -Match 'so setup runs'
-        $run.Text | Should -Match 'WARNING  Model files: not checked, because the model catalog is not available yet'
-        $run.Text | Should -Match 'WARNING  Text model: not started, because the model catalog and the runtimes are not available yet'
-        $run.Text | Should -Match 'WARNING  lyrveil-orchestrator: not started'
+        $run.Text | Should -Match 'PASS     Health checks: lyrveil-backend, lyrveil-orchestrator and lyrveil-frontend are healthy'
+        $run.Text | Should -Match 'WARNING  Model files: not checked, because start\.cmd has no model file check yet'
+        $run.Text | Should -Match 'WARNING  Text model: not waited for: the orchestrator loads it in the background'
+        $run.Text | Should -Not -Match 'WARNING  lyrveil-orchestrator'
+        $run.Text | Should -Not -Match 'P02'
         $run.Text | Should -Match ([regex]::Escape("PASS     Backups: every backup of the data volume is in $script:BackupFolder"))
         $run.Text | Should -Not -Match 'WARNING  Backups'
         Test-Path -LiteralPath $script:BackupFolder -PathType Container | Should -BeTrue
@@ -161,6 +164,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $health = Get-ServiceHealth
         $health | Should -Contain 'lyrveil-lifecycle-test-lyrveil-backend-1 running healthy'
         $health | Should -Contain 'lyrveil-lifecycle-test-lyrveil-frontend-1 running healthy'
+        $health | Should -Contain 'lyrveil-lifecycle-test-lyrveil-orchestrator-1 running healthy'
         $response = Invoke-WebRequest -Uri 'http://127.0.0.1:14210/' -UseBasicParsing -TimeoutSec 10
         $response.StatusCode | Should -Be 200
     }
@@ -184,10 +188,12 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match 'lyrveil-backend\s+running, healthy'
         $run.Text | Should -Match 'lyrveil-frontend\s+running, healthy'
-        $run.Text | Should -Match 'lyrveil-orchestrator\s+missing \(not started by start\.cmd until P02\)'
+        $run.Text | Should -Match 'lyrveil-orchestrator\s+running, healthy'
+        $run.Text | Should -Not -Match 'lyrveil-orchestrator\s+\S.*started by the orchestrator'
+        $run.Text | Should -Not -Match 'P02'
         $run.Text | Should -Match ([regex]::Escape("App: $script:Url, answers"))
         $run.Text | Should -Match 'Lyrveil: ready'
-        $run.Text | Should -Match 'WARNING  Model verification: not available yet'
+        $run.Text | Should -Match ([regex]::Escape('WARNING  Model verification: not read by status.cmd yet. scripts\lyrveil.cmd models -Verify checks the files'))
     }
 
     It 'reports the same as JSON with status -Json' {
@@ -201,7 +207,8 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $backend = @($report.services | Where-Object { $_.name -eq 'lyrveil-backend' })[0]
         $backend.state | Should -Be 'running'
         $backend.health | Should -Be 'healthy'
-        @($report.services | Where-Object { $_.name -eq 'lyrveil-orchestrator' })[0].started_by_start | Should -BeFalse
+        $orchestrator = @($report.services | Where-Object { $_.name -eq 'lyrveil-orchestrator' })[0]
+        ($orchestrator.state, $orchestrator.health, $orchestrator.started_by_start) | Should -Be @('running', 'healthy', $true)
         $report.gpu | Should -BeNullOrEmpty
         $report.active_model | Should -BeNullOrEmpty
         @($report.warnings).Count | Should -BeGreaterThan 0
@@ -225,6 +232,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $health = (Get-ServiceHealth) -join "`n"
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-backend-1 exited'
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-frontend-1 exited'
+        $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-orchestrator-1 exited'
 
         $second = Invoke-Captured -Name 'Invoke-LyrveilStop' -Parameters $script:StopParameters
         $second.Status | Should -Be 0 -Because $second.Text
@@ -281,7 +289,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $parameters.WaitSeconds = 60
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $parameters
         $run.Status | Should -Be 3 -Because $run.Text
-        $run.Text | Should -Match 'FAILURE  Health checks: lyrveil-backend and lyrveil-frontend did not become healthy within 60 s'
+        $run.Text | Should -Match 'FAILURE  Health checks: lyrveil-backend, lyrveil-orchestrator and lyrveil-frontend did not become healthy within 60 s'
         $run.Text | Should -Match 'Last 50 log lines'
         $run.Text | Should -Match 'exit status 3'
         $run.Text | Should -Not -Match 'pronto'

@@ -30,10 +30,11 @@ $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
 $script:OwnerImageService = 'lyrveil-backend'
 
 $script:Options = @('-Rebuild', '-SkipModels')
-# Documented options whose work is not delivered yet. They are refused, so no run claims to have done it.
+# Documented options whose work is not delivered in setup (steps 5 to 7 of docs/operations.md). They are refused, so
+# no run claims to have done it, and point at the command that does it.
 $script:PlannedOptions = @{
-    '-AcceptModelLicenses' = 'Setup downloads models once the model catalog is in the image (P02.1a). scripts\lyrveil.cmd models -AcceptModelLicenses downloads them with a catalog.'
-    '-VerifyModels'        = 'Setup verifies models once the model catalog is in the image (P02.1a). scripts\lyrveil.cmd models -Verify verifies them with a catalog.'
+    '-AcceptModelLicenses' = 'Setup does not download models. Run scripts\lyrveil.cmd models -AcceptModelLicenses after setup.'
+    '-VerifyModels'        = 'Setup does not verify models. Run scripts\lyrveil.cmd models -Verify after setup.'
 }
 
 $script:Invariant = [System.Globalization.CultureInfo]::InvariantCulture
@@ -641,7 +642,8 @@ function Install-RuntimeContainer {
     <#
     Creates the runtime containers of the services lyrveil-llm and lyrveil-image that Project defines, with
     "docker compose --profile ai create", which starts nothing and leaves an up-to-date container as it is. Returns
-    $true when that succeeded or Project defines neither service yet, and $false when Compose fails. Not exported.
+    $true when that succeeded or Project defines neither service, as in a test project, and $false when Compose fails.
+    Not exported.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -650,7 +652,7 @@ function Install-RuntimeContainer {
     $services = Get-ObjectProperty -Object $Project -Name 'services'
     $present = @($script:RuntimeServices | Where-Object { $null -ne (Get-ObjectProperty -Object $services -Name $_) })
     if ($present.Length -eq 0) {
-        Write-Host "  Runtime containers: $($script:RuntimeServices -join ' and ') are not in the Compose file yet (P02, P05), so none was created"
+        Write-Host "  Runtime containers: $($script:RuntimeServices -join ' and ') are not in the Compose file, so none was created"
         return $true
     }
     $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', 'create') + $present)

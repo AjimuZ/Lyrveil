@@ -479,6 +479,12 @@ because they end their own jobs. A failure of either recovery stops startup like
 `database_capability_missing` (error code `DB_CAPABILITY_MISSING`) when WAL or FTS5 is missing, and with
 `database_unavailable` when the file cannot be opened or migrated, so the server never starts on a database it cannot trust.
 
+Before the job worker exists, `main` writes each runtime's [launch file](configuration.md#launch-files) that is
+missing: the text runtime's for the active profile (P06.6a), and since 2026-12-15 the image runtime's with its default,
+also when the catalog does not load ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). A failure is logged as `launch_file_not_written` or
+`image_launch_file_not_written` and does not stop startup. `tests/unit/test_launch_file.py` and
+`tests/integration/test_health_and_startup.py` cover the image file.
+
 Since P06.5 step 5 also resumes a queue that the drain of the last stop paused ([Shutdown
 sequence](#shutdown-sequence)), and step 6 is delivered as the follower's first state read with the event copy behind
 it: the GPU state follower reads the state without waiting, and its observer stores every event the orchestrator still

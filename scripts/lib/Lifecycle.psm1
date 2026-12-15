@@ -5,15 +5,13 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'Setup.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ToolContainer.psm1') -Force
 
-# The services start.cmd starts and waits for. The frontend publishes the app; it depends on the backend being healthy.
-$script:CoreServices = @('lyrveil-backend', 'lyrveil-frontend')
+# The services start.cmd starts and waits for, and status.cmd needs healthy to report Lyrveil ready. The frontend
+# publishes the app and the orchestrator starts the runtimes; both depend on the backend being healthy, which has then
+# written the runtimes' launch files. Without the orchestrator no reply and no image is generated.
+$script:CoreServices = @('lyrveil-backend', 'lyrveil-orchestrator', 'lyrveil-frontend')
 $script:FrontendService = 'lyrveil-frontend'
 $script:FrontendPort = '8080'
-# Services of compose.yaml that start.cmd does not start yet, with the reason it prints as a warning.
-$script:DeferredServices = [ordered]@{
-    'lyrveil-orchestrator' = 'not started, because its program comes with P02 and its container exits at once until then'
-}
-# The runtime services, which setup creates and the orchestrator starts. They enter compose.yaml with P02 and P05.
+# The runtime services, which setup creates and the orchestrator, never start.cmd, starts when a job needs them.
 $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
 $script:VolumeLabel = 'io.lyrveil.volume'
 $script:VolumeRows = @{ 'lyrveil-data' = 'Data volume'; 'lyrveil-models' = 'Models volume' }
@@ -21,20 +19,22 @@ $script:HealthWaitSeconds = 120
 $script:StopTimeoutSeconds = 40
 $script:LogTail = 50
 
-# What start.cmd and stop.cmd cannot do yet, printed as warnings so that no run claims it was done.
-$script:ModelFilesPending = 'not checked, because the model catalog is not available yet (P02)'
-$script:TextModelPending = 'not started, because the model catalog and the runtimes are not available yet (P02). The app works for reading and editing'
+# What start.cmd cannot do yet (steps 6 and 9 of docs/operations.md), printed as warnings so that no run claims it
+# was done.
+$script:ModelFilesPending = 'not checked, because start.cmd has no model file check yet. scripts\lyrveil.cmd models -List shows the state of the files'
+$script:TextModelPending = 'not waited for: the orchestrator loads it in the background, and a reply waits until it is ready. The Risorse AI screen shows its state'
 $script:BackendService = 'lyrveil-backend'
 # docs/gpu-orchestration.md (Safe shutdown): the queue drain gives a running reply 60 s, the GPU drain covers the stop
 # grace of a runtime and the verification of its release.
 $script:QueueDrainSeconds = 60
 $script:GpuDrainSeconds = 90
-# What status.cmd cannot report yet. The keys are the JSON fields, which are null until then.
+# What status.cmd cannot report yet: the orchestrator, the job queue and the model settings hold it, but status.cmd
+# does not read them. The keys are the JSON fields, which are null until then.
 $script:StatusPending = [ordered]@{
-    gpu                = 'GPU state and VRAM: not available yet, because the orchestrator that reads them comes with P02'
-    queues             = 'Queue sizes: not available yet, because the job queue comes with P02'
-    active_model       = 'Active model and launch level: not available yet, because the model catalog and the runtimes come with P02'
-    model_verification = 'Model verification: not available yet, because the model catalog comes with P02'
+    gpu                = 'GPU state and VRAM: not read by status.cmd yet. The Risorse AI screen shows them'
+    queues             = 'Queue sizes: not read by status.cmd yet. The Risorse AI screen shows them'
+    active_model       = 'Active model and launch level: not read by status.cmd yet. The Risorse AI screen shows them'
+    model_verification = 'Model verification: not read by status.cmd yet. scripts\lyrveil.cmd models -Verify checks the files'
 }
 
 $script:Invariant = [System.Globalization.CultureInfo]::InvariantCulture
@@ -299,6 +299,16 @@ function Invoke-GpuPreflight {
     return $false
 }
 
+function Join-ServiceName {
+    # Returns Name as an English list, "a", "a and b" or "a, b and c". Pure. Not exported.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory = $true)] [string[]]$Name)
+
+    if ($Name.Length -le 1) { return ($Name -join '') }
+    return "$($Name[0..($Name.Length - 2)] -join ', ') and $($Name[-1])"
+}
+
 function Write-RecentLog {
     # Prints the last lines of the logs of the core services, for a start that failed its health checks.
     [CmdletBinding()]
@@ -318,13 +328,13 @@ function Invoke-LyrveilStart {
       2. setup, when .env, a volume, an image or a runtime container is missing;
       3. the data and models volumes, which must carry the label;
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
-      5. "docker compose up -d --no-build --wait" for the core services, waiting up to WaitSeconds for health, then
-         a GET of the app's URL;
+      5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
+         up to WaitSeconds for health, then a GET of the app's URL;
       6. the copy of the backups that the Windows backup folder lacks (Copy-BackupToWindows), which warns and never
          fails the start;
       7. the ready line, "Lyrveil <e-grave> pronto: <url>", printed last, after a summary of the warnings.
-    Model files and the text model are not available yet: each prints a warning and never fails. The orchestrator is
-    not started until P02, also with a warning.
+    The model file check and the wait for the text model are not delivered: each prints a warning and never fails. The
+    orchestrator loads the text model by itself once it runs, so the app answers when the model is ready.
 
     The parameters after Argument are for tests, as in Invoke-LyrveilSetup: they keep every command away from the
     project "lyrveil", its volumes and its .env. SkipGpuPreflight lets the tests run on a machine without a GPU, and
@@ -416,14 +426,12 @@ function Invoke-LyrveilStart {
     Write-WarningRow -Collector $warnings -Name 'Model files' -Detail $script:ModelFilesPending
 
     Write-Host 'Services'
-    foreach ($service in $script:DeferredServices.Keys) {
-        Write-WarningRow -Collector $warnings -Name $service -Detail $script:DeferredServices[$service]
-    }
     $app = Get-AppUrl -Project $project
+    $core = Join-ServiceName -Name $script:CoreServices
     $up = (Get-ComposeArgument -Context $context) + @('up', '--detach', '--no-build', '--wait', '--wait-timeout', "$WaitSeconds") + $script:CoreServices
     $status = Invoke-NativeShown -Command 'docker' -Argument $up
     if ($status -ne 0) {
-        Write-Host "FAILURE  Health checks: $($script:CoreServices -join ' and ') did not become healthy within $WaitSeconds s (docker compose up exited with $status)"
+        Write-Host "FAILURE  Health checks: $core did not become healthy within $WaitSeconds s (docker compose up exited with $status)"
         Write-RecentLog -Context $context
         Write-Host 'Start failed (exit status 3). See the logs above and Troubleshooting in docs/operations.md.'
         return 3
@@ -434,7 +442,7 @@ function Invoke-LyrveilStart {
         Write-Host 'Start failed (exit status 3). See the logs above and Troubleshooting in docs/operations.md.'
         return 3
     }
-    Write-Host "PASS     Health checks: $($script:CoreServices -join ' and ') are healthy, and $($app.Url) answers"
+    Write-Host "PASS     Health checks: $core are healthy, and $($app.Url) answers"
 
     Write-Host 'Text model'
     Write-WarningRow -Collector $warnings -Name 'Text model' -Detail $script:TextModelPending
@@ -597,10 +605,11 @@ function Get-FreeDisk {
 function Get-LyrveilStatus {
     <#
     Returns the report of status.cmd as an ordered dictionary, the shape of "status.cmd -Json": project, url,
-    app_answers, ready (every core service running and healthy, and the app answering), services (name, state, health,
-    and started_by_start, false for a service that start.cmd does not start yet), disk, warnings, and gpu, queues,
-    active_model and model_verification, which are null until their components exist. A service without a container
-    has the state "missing". Reads only. Throws when Compose fails.
+    app_answers, ready (every core service, the orchestrator included, running and healthy, and the app answering),
+    services (name, state, health, and started_by_start, true for the core services and false for the runtimes, which
+    the orchestrator starts when a job needs them), disk, warnings, and gpu, queues, active_model and
+    model_verification, which are null until status.cmd reads them. A service without a container has the state
+    "missing". Reads only. Throws when Compose fails.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -623,12 +632,11 @@ function Get-LyrveilStatus {
                 name             = $property.Name
                 state            = $state
                 health           = $health
-                started_by_start = -not $script:DeferredServices.Contains($property.Name)
+                started_by_start = $isCore
             })
     }
     $answers = Test-AppAnswer -Url $app.ProbeUrl
     $warnings = New-Object System.Collections.Generic.List[string]
-    foreach ($service in $script:DeferredServices.Keys) { $warnings.Add("${service}: $($script:DeferredServices[$service])") }
     foreach ($key in $script:StatusPending.Keys) { $warnings.Add($script:StatusPending[$key]) }
 
     $report = [ordered]@{
@@ -686,7 +694,7 @@ function Invoke-LyrveilStatus {
     foreach ($service in $report.services) {
         $detail = $service.state
         if ($service.health) { $detail += ", $($service.health)" }
-        if (-not $service.started_by_start) { $detail += ' (not started by start.cmd until P02)' }
+        if (-not $service.started_by_start) { $detail += ' (started by the orchestrator when a job needs it)' }
         Write-Host ('  {0,-22} {1}' -f $service.name, $detail)
     }
     $answer = if ($report.app_answers) { 'answers' } else { 'does not answer' }

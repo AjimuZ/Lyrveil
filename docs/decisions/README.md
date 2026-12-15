@@ -59,3 +59,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0053](0053-lan-access-with-a-pairing-key.md) | Opt-in access from the home network with a pairing key | Accepted |
 | [0054](0054-photos-asked-for-in-words.md) | Photos are asked for in words, and the chat holds only ordinary messages | Accepted |
 | [0055](0055-prompts-follow-the-loaded-text-profile.md) | Prompts follow the format of the loaded text profile | Accepted |
+| [0056](0056-start-the-orchestrator-and-write-the-image-launch-file.md) | `start.cmd` starts the orchestrator, and the backend writes the image launch file | Accepted |

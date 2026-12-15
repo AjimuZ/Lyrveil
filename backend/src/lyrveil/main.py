@@ -58,6 +58,7 @@ from lyrveil.model_files import DEFAULT_MODELS_ROOT, ModelFiles
 from lyrveil.orchestration.client import GpuStatus, OrchestratorClient
 from lyrveil.orchestration.gpu_state import GpuStateFollower, GpuStateSource
 from lyrveil.orchestration.health import probe_control_api
+from lyrveil.orchestration.launch_file import ensure_image_launch_file
 from lyrveil.orchestration.launch_levels import LaunchLevels
 from lyrveil.orchestration.lifecycle_events import EventSource, LifecycleEventRecorder, each
 from lyrveil.persistence.database import (
@@ -106,8 +107,9 @@ DATABASE_PATH = DEFAULT_DATABASE_PATH
 MEDIA_ROOT = DEFAULT_MEDIA_ROOT
 # The data volume, which holds db/, media/, runtime/ and the daily backups in backups/ (docs/operations.md).
 DATA_ROOT = Path("/data")
-# The text runtime's launch file in that volume (docs/configuration.md), and the model catalog the image ships.
+# The runtimes' launch files in that volume (docs/configuration.md), and the model catalog the image ships.
 LAUNCH_FILE = DATA_ROOT / "runtime" / "llm-launch.env"
+IMAGE_LAUNCH_FILE = DATA_ROOT / "runtime" / "image-launch.env"
 CATALOG_PATH = Path("/app/config/model-catalog.json")
 
 
@@ -452,6 +454,13 @@ def main() -> int:
             model_profiles.ensure_launch_file()
         except (OSError, SQLAlchemyError):
             logger.warning("launch_file_not_written", exc_info=True)
+    # Nor can the image runtime, whose file holds no profile, so it is written even without a catalog (ADR 0056). A
+    # failure is logged and does not stop the start: an image job then fails with IMAGE_LOAD_FAILED.
+    try:
+        if ensure_image_launch_file(IMAGE_LAUNCH_FILE):
+            logger.info("image_launch_file_written")
+    except OSError:
+        logger.warning("image_launch_file_not_written", exc_info=True)
     worker = Worker(
         text_runtime=KoboldCppRuntime,
         leases=orchestrator,
