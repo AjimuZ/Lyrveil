@@ -17,32 +17,32 @@
 .context {
   flex: none;
   width: 320px;
-  padding: var(--ob-space-4);
+  padding: var(--ob-sp-4);
   overflow-y: auto;
   background: var(--ob-surface);
   border-left: 1px solid var(--ob-border);
 }
 
 .context-title {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   font-size: 1.125rem;
 }
 
 .context-name {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
 .context-heading {
   display: block;
-  margin: 0 0 var(--ob-space-1);
+  margin: 0 0 var(--ob-sp-1);
   font-size: 1rem;
   font-weight: 600;
 }
 
 .context-persona,
 .context-hint {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
@@ -50,7 +50,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
 
   .control {
     align-self: stretch;
@@ -60,8 +60,8 @@
 .context-links {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
-  margin: 0 0 var(--ob-space-3);
+  gap: var(--ob-sp-2);
+  margin: 0 0 var(--ob-sp-3);
   padding: 0;
   list-style: none;
 }
@@ -70,8 +70,8 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--ob-space-3);
-  padding: var(--ob-space-3) var(--ob-space-4);
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3) var(--ob-sp-4);
   background: var(--ob-surface);
   border-bottom: 1px solid var(--ob-border);
 }
@@ -84,7 +84,7 @@
   min-height: 44px;
   color: var(--ob-text);
   border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border-radius: var(--ob-r-sm);
   font-size: 24px;
   text-decoration: none;
 
@@ -101,10 +101,10 @@
   width: 40px;
   height: 40px;
   background: var(--ob-bubble-user);
-  color: var(--ob-primary-hover);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-md);
-  font-family: var(--ob-font-pixel);
+  color: var(--ob-on-primary);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-lg);
+  font-weight: var(--ob-fw-semibold);
   font-size: 18px;
 }
 
@@ -116,11 +116,11 @@
 .info {
   flex: none;
   min-height: 44px;
-  padding: var(--ob-space-1) var(--ob-space-3);
+  padding: var(--ob-sp-1) var(--ob-sp-3);
   background: var(--ob-surface);
   color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-sm);
   font: inherit;
   cursor: pointer;
 
@@ -152,9 +152,9 @@
   flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
   margin: 0;
-  padding: var(--ob-space-2) var(--ob-space-4);
+  padding: var(--ob-sp-2) var(--ob-sp-4);
   background: var(--ob-elevated);
   border-bottom: 1px solid var(--ob-border);
 
@@ -165,7 +165,7 @@
 
 .note {
   margin: 0;
-  padding: var(--ob-space-4);
+  padding: var(--ob-sp-4);
   color: var(--ob-text-muted);
 
   &.error {
@@ -177,9 +177,9 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
   min-height: 0;
-  padding: var(--ob-space-4);
+  padding: var(--ob-sp-4);
   overflow-y: auto;
 }
 
@@ -187,7 +187,7 @@
 .messages {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
   width: 100%;
   max-width: 760px;
   margin: 0 auto;
@@ -202,11 +202,11 @@
 
 .day {
   align-self: center;
-  margin: var(--ob-space-3) 0 var(--ob-space-1);
-  padding: 0 var(--ob-space-3);
+  margin: var(--ob-sp-3) 0 var(--ob-sp-1);
+  padding: 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
   border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border-radius: var(--ob-r-sm);
   font-size: 13px;
 }
 
@@ -214,7 +214,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
 
   &.mine {
     align-items: flex-end;
@@ -223,14 +223,14 @@
 
 .bubble {
   max-width: min(640px, 85%);
-  padding: var(--ob-space-2) var(--ob-space-3);
+  padding: var(--ob-sp-2) var(--ob-sp-3);
   background: var(--ob-surface);
   border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-bubble);
+  border-radius: var(--ob-r-xl);
 
   .mine & {
     background: var(--ob-bubble-user);
-    border-color: var(--ob-control-border);
+    border-color: var(--ob-line-control);
   }
 
   [data-status="failed"] &,
@@ -258,22 +258,28 @@
 
 .meta {
   display: flex;
-  gap: var(--ob-space-1);
-  margin: var(--ob-space-1) 0 0;
+  gap: var(--ob-sp-1);
+  margin: var(--ob-sp-1) 0 0;
   color: var(--ob-text-muted);
   font-size: 12px;
 }
 
 .read {
-  color: var(--ob-accent);
+  color: var(--ob-tick);
+}
+
+// --ob-text-muted is 4.2:1 on the user bubble; --ob-lavender-2 is 5.0:1.
+.mine .meta,
+.mine .hint:not(.warn) {
+  color: var(--ob-lavender-2);
 }
 
 .hint {
-  margin: var(--ob-space-1) 0 0;
+  margin: var(--ob-sp-1) 0 0;
   color: var(--ob-text-muted);
 
   &.warn {
-    color: var(--ob-warning);
+    color: var(--ob-amber);
   }
 }
 
@@ -290,7 +296,7 @@
 
 .picture {
   display: block;
-  margin-bottom: var(--ob-space-2);
+  margin-bottom: var(--ob-sp-2);
   line-height: 0;
 }
 
@@ -300,33 +306,33 @@
   max-height: 480px;
   height: auto;
   border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border-radius: var(--ob-r-sm);
   object-fit: contain;
 }
 
 .drawing {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
   min-width: min(220px, 100%);
 }
 
 .bar {
   width: 100%;
-  height: var(--ob-space-3);
+  height: var(--ob-sp-3);
   accent-color: var(--ob-primary);
 }
 
 .typing {
   display: inline-flex;
-  gap: var(--ob-space-1);
-  padding: var(--ob-space-1) 0;
+  gap: var(--ob-sp-1);
+  padding: var(--ob-sp-1) 0;
 
   .square {
-    width: var(--ob-space-2);
-    height: var(--ob-space-2);
+    width: var(--ob-sp-2);
+    height: var(--ob-sp-2);
     background: var(--ob-text-muted);
-    animation: blink 1s steps(2) infinite;
+    animation: blink 1s var(--ob-ease-standard) infinite;
 
     &:nth-child(2) {
       animation-delay: 160ms;
@@ -359,7 +365,7 @@
 }
 
 .message {
-  animation: arrive var(--ob-quick) steps(3);
+  animation: arrive var(--ob-quick) var(--ob-ease-standard);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -380,13 +386,13 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-2);
-  margin-top: var(--ob-space-2);
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-2);
 
   &.tools {
     margin-top: 0;
     opacity: 0;
-    transition: opacity var(--ob-quick) steps(2);
+    transition: opacity var(--ob-quick) var(--ob-ease-standard);
   }
 
   // Actions show on hover and on keyboard focus; where there is no hover (touch), they are always shown.
@@ -405,7 +411,7 @@
 .alternatives {
   display: flex;
   align-items: center;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
   color: var(--ob-text-muted);
 }
 
@@ -413,16 +419,16 @@
 .step,
 .button {
   min-height: 44px;
-  padding: var(--ob-space-1) var(--ob-space-3);
+  padding: var(--ob-sp-1) var(--ob-sp-3);
   background: var(--ob-surface);
   color: var(--ob-text);
   border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border-radius: var(--ob-r-sm);
   font: inherit;
   cursor: pointer;
   transition:
-    background-color var(--ob-quick) steps(2),
-    border-color var(--ob-quick) steps(2);
+    background-color var(--ob-quick) var(--ob-ease-standard),
+    border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
     background: var(--ob-hover);
@@ -454,15 +460,15 @@
 }
 
 .button {
-  border-color: var(--ob-control-border);
+  border-color: var(--ob-line-control);
 
   &.primary {
     background: var(--ob-primary);
-    color: var(--ob-bg);
+    color: var(--ob-on-primary);
     border-color: var(--ob-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ob-primary-hover);
+      background: var(--ob-primary-strong);
     }
 
     &:disabled {
@@ -481,11 +487,11 @@
 .control {
   width: 100%;
   min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
+  padding: var(--ob-sp-2) var(--ob-sp-3);
   background: var(--ob-surface);
   color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-sm);
   font: inherit;
   resize: vertical;
 
@@ -503,8 +509,8 @@
   display: flex;
   flex: none;
   align-items: flex-start;
-  gap: var(--ob-space-3);
-  padding: var(--ob-space-3) max(var(--ob-space-4), calc((100% - 760px) / 2));
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3) max(var(--ob-sp-4), calc((100% - 760px) / 2));
   background: var(--ob-surface);
   border-top: 1px solid var(--ob-border);
 
@@ -519,7 +525,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }
 
 .composer-side {
@@ -527,7 +533,7 @@
   flex: none;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
 }
 
 .counter {
@@ -544,8 +550,8 @@
 // button, field and send button, with icons in place of the words (which stay as the buttons' accessible names).
 @media (max-width: 639px) {
   .header {
-    gap: var(--ob-space-2);
-    padding: var(--ob-space-2) var(--ob-space-3);
+    gap: var(--ob-sp-2);
+    padding: var(--ob-sp-2) var(--ob-sp-3);
   }
 
   .avatar {
@@ -553,7 +559,7 @@
   }
 
   .scroller {
-    padding: var(--ob-space-3);
+    padding: var(--ob-sp-3);
   }
 
   .composer {
@@ -563,8 +569,8 @@
       ". counter .";
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: end;
-    gap: var(--ob-space-1) var(--ob-space-2);
-    padding: var(--ob-space-2) var(--ob-space-3);
+    gap: var(--ob-sp-1) var(--ob-sp-2);
+    padding: var(--ob-sp-2) var(--ob-sp-3);
 
     .control {
       grid-area: field;
@@ -582,7 +588,7 @@
 
   .action {
     min-width: 44px;
-    padding: var(--ob-space-1);
+    padding: var(--ob-sp-1);
 
     &:not(.primary) {
       grid-area: image;

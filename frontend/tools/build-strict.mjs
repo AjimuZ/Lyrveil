@@ -13,14 +13,21 @@ export const OUTPUT = 'dist/lyrveil/browser';
 
 // The builder marks each warning with "WARNING", as in "▲ [WARNING] bundle initial exceeded maximum budget".
 const WARNING = /\bWARNING\b/;
+// A terminal color sequence. The builder may color its output even through a pipe, and "\x1b[43;30mWARNING" has no word
+// boundary before the W, so the sequences are removed before a line is matched.
+// eslint-disable-next-line no-control-regex
+const ANSI_SEQUENCE = /\x1b\[[0-9;]*[A-Za-z]/g;
 const CSS_URL = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
 const CSS_IMPORT = /@import\s+(['"])([^'"]+)\1/gi;
 const HTML_REFERENCE = /\s(?:src|href|srcset|poster|data)\s*=\s*(['"])([^'"]*)\1/gi;
 const FONT_FILE = /\.(?:woff2?|ttf|otf)(?:[?#].*)?$/i;
 
-/** Returns the lines of build output that report a warning. */
+/** Returns the lines of build output that report a warning, without their terminal color sequences. */
 export function findWarnings(output) {
-  return output.split(/\r?\n/).filter((line) => WARNING.test(line));
+  return output
+    .replace(ANSI_SEQUENCE, '')
+    .split(/\r?\n/)
+    .filter((line) => WARNING.test(line));
 }
 
 /** True when a reference reaches another origin: a scheme other than data: or blob:, or a protocol-relative URL. */

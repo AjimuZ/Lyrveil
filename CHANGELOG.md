@@ -14,11 +14,17 @@ an entry says "not yet run", the test was written and has not run.
 - The interface is being redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
-  The port is in progress and the app still shows the old look. Delivered so far: the decision, and two new rules of
-  the frontend style check. Every `var(--ob-*)` in a stylesheet must be declared in `tokens.scss`, and no template,
-  in a `.html` file or inline in a component, may hold a color literal in an SVG `fill`, `stroke` or `stop-color`
-  attribute. `--ob-gutter` and `--ob-viewport-height`
-  moved into `tokens.scss` to meet the first rule, with the same values.
+  The port is in progress: the screens already show the new palette, radii, type and motion, with their old layout and
+  pixel icons. Delivered so far, P13.1 and P13.2. The frontend style check has two new rules: every `var(--ob-*)` in a
+  stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
+  color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
+  with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
+  white (`--ob-on-primary`, 5.71:1) and their hover is a deeper violet; links and the brand are lavender; the time,
+  hints and read ticks inside the user's bubbles use lighter lavender, because the muted gray is 4.25:1 there. Titles
+  use Inter 600 and 700 instead of Pixelify Sans, which leaves the dependencies, the bundle and the third-party notices;
+  JetBrains Mono stays for code and keys. Hover, dialog and new-message motion eases with `cubic-bezier(0.2, 0, 0, 1)`
+  instead of `steps()`. The margin around a screen is 32 px, 16 px on phones, instead of 24 and 12. The strict frontend
+  build now also catches a warning that the builder prints in terminal colors; before, such a warning passed unseen.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

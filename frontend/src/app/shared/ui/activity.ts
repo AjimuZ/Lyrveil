@@ -1,4 +1,4 @@
-// ob-activity: an indeterminate line that moves in steps while real work runs.
+// ob-activity: an indeterminate line that moves while real work runs.
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 /**

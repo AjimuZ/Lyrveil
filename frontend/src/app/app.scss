@@ -36,10 +36,9 @@
 
 .brand {
   margin: 0;
-  font-family: var(--ob-font-pixel);
-  font-size: 24px;
-  font-weight: 500;
-  color: var(--ob-primary);
+  font-size: var(--ob-fs-brand);
+  font-weight: var(--ob-fw-bold);
+  color: var(--ob-lavender);
 }
 
 .nav {
@@ -61,8 +60,8 @@
   color: var(--ob-text);
   text-decoration: none;
   transition:
-    background-color var(--ob-quick) steps(2),
-    border-color var(--ob-quick) steps(2);
+    background-color var(--ob-quick) var(--ob-ease-standard),
+    border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover {
     background: var(--ob-hover);

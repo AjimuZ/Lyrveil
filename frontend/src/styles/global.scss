@@ -15,8 +15,9 @@ body {
   overflow-wrap: anywhere;
 }
 
+// Lavender, not the primary fill color: --ob-primary on the background is 3.31:1, too low for body text.
 a {
-  color: var(--ob-primary);
+  color: var(--ob-lavender);
 }
 
 :focus-visible {
@@ -47,8 +48,8 @@ ob-field :is(input, textarea, select) {
   border: 1px solid var(--ob-control-border);
   border-radius: var(--ob-radius-sm);
   transition:
-    border-color var(--ob-quick) steps(2),
-    background-color var(--ob-quick) steps(2);
+    border-color var(--ob-quick) var(--ob-ease-standard),
+    background-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover {
     border-color: var(--ob-primary);

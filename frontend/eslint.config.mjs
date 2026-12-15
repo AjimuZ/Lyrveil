@@ -25,7 +25,8 @@ export default defineConfig(
         'error',
         ...typeScriptRestrictions,
         {
-          // tools/check-styles.mjs checks colors in .scss files only, so component styles must live there.
+          // tools/check-styles.mjs reads colors in stylesheets and in the SVG color attributes of templates, never in an
+          // inline `styles` array, so component styles must live in a .scss file.
           selector: 'Decorator > CallExpression[callee.name="Component"] Property[key.name="styles"]',
           message: 'Put component styles in a .scss file through styleUrl, so the token color check covers them.',
         },

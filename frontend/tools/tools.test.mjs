@@ -154,6 +154,11 @@ test('build warnings are the lines that say WARNING', () => {
   assert.deepEqual(findWarnings(output), ['▲ [WARNING] bundle initial exceeded maximum budget.']);
 });
 
+test('build warnings are found through terminal colors', () => {
+  const output = '\x1b[33m▲ \x1b[43;33m[\x1b[43;30mWARNING\x1b[43;33m]\x1b[0m \x1b[1mstyle exceeded maximum budget.\x1b[0m';
+  assert.deepEqual(findWarnings(output), ['▲ [WARNING] style exceeded maximum budget.']);
+});
+
 test('only references to another origin count as network loads', () => {
   for (const reference of ['https://fonts.example/a.woff2', 'http://x/y.css', '//cdn.example/f.woff2', 'ws://h/']) {
     assert.equal(isNetworkReference(reference), true, reference);

@@ -1,56 +1,283 @@
-// Obsidian Bloom tokens of docs/design-system.md. The only file allowed to hold color literals.
+// Obsidian Bloom 2 tokens (ADR 0057). The only file allowed to hold color literals (tools/check-styles.mjs).
+//
+// The values are the prototype's styles/tokens.css, ported 1:1 with the `--ob-` prefix, plus the app's own tokens at
+// the end of the block (monospace font, viewport height). The prefix also keeps names such as `--ob-green` clear of
+// the style check's named-color rule. The palette is the owner's: change a value only with the owner's agreement.
+//
+// Contract for stylesheets: colors only through these custom properties, `transparent`, `currentColor` or
+// `color-mix(in srgb, var(--ob-token) N%, transparent)`. Text on a `--ob-primary`, `--ob-primary-strong` or
+// `--ob-badge` fill uses `--ob-on-primary`; the hover of such a fill is `--ob-primary-strong`, never a light tint,
+// because white text on `--ob-lavender` falls below 2:1.
 :root {
-  /* Brand colors: required, never changed */
-  --ob-bg: #100d15;
-  --ob-surface: #211827;
-  --ob-elevated: #2a2032;
-  --ob-border: #493047;
-  --ob-primary: #c77dad;
-  --ob-primary-hover: #dea1c5;
-  --ob-accent: #8d70b0;
-  --ob-text: #f4d8e9;
-  --ob-text-muted: #a99aab;
+  color-scheme: dark;
 
-  /* Semantic extension, ADR 0023 */
-  --ob-danger: #e5737f;
-  --ob-warning: #e0b070;
-  --ob-success: #7fbf9a;
+  /* ---- Surfaces ---- */
+  --ob-bg: #10101B; /* app background: sidebar, rail, conversation header, details panel */
+  --ob-bg-list: #141420; /* chat list column, composer bar, sidebar status pill */
+  --ob-surface: #1C1C27; /* search field, inactive chips, tab bar, cards, menus */
+  --ob-surface-2: #20202C; /* header icon buttons, secondary buttons */
+  --ob-surface-3: #2A2640; /* edit button family, tonal buttons */
+  --ob-surface-3-strong: #302C47; /* the list's plus button, tooltips, toasts */
+  --ob-row: #201C2D; /* memory and event rows inside cards */
+  --ob-row-2: #282438; /* neutral pill */
+  --ob-bubble-ai: #282436; /* character bubbles, typing bubble */
+  --ob-bubble-user: #56398E; /* user bubbles */
+  --ob-composer: #242034; /* composer text field */
+  --ob-selected: #302846; /* active chat row */
+  --ob-selected-border: #8E70BC; /* active chat row border */
+  --ob-nav-active: #3C2C56; /* active sidebar item; rail and bottom-navigation pills */
 
-  /* Derived colors */
-  --ob-control-border: var(--ob-accent);
-  --ob-focus: var(--ob-primary-hover);
-  --ob-bubble-user: color-mix(in srgb, var(--ob-primary) 18%, var(--ob-surface)); /* #3F2A3F */
-  --ob-selected: color-mix(in srgb, var(--ob-primary) 12%, var(--ob-surface)); /* #352437 */
-  --ob-hover: color-mix(in srgb, var(--ob-text-muted) 10%, var(--ob-surface)); /* #2F2534 */
+  /* ---- Lines ---- */
+  --ob-divider: #262634; /* row separators, generic dividers */
+  --ob-divider-strong: #2C2C3A; /* first pixel of a column divider */
+  --ob-divider-soft: #1E1E2B; /* second pixel of a column divider */
+  --ob-line-soft: color-mix(in srgb, var(--ob-text) 3%, transparent); /* card, chip and tab-bar hairline */
+  --ob-line: color-mix(in srgb, var(--ob-text) 5.5%, transparent); /* icon-button hairline */
+  --ob-line-strong: color-mix(in srgb, var(--ob-text) 10%, transparent); /* search field and input hairline */
+  --ob-line-control: color-mix(in srgb, var(--ob-text) 34%, transparent); /* 3:1 boundary of fields and switches */
 
-  /* Non-color tokens */
-  --ob-px: 2px; /* Pixel unit for ornaments */
-  --ob-radius-sm: 2px; /* Controls, pills */
-  --ob-radius-md: 4px; /* Windows, cards */
-  --ob-radius-bubble: 6px; /* Message bubbles */
-  --ob-space-1: 4px;
-  --ob-space-2: 8px;
-  --ob-space-3: 12px;
-  --ob-space-4: 16px;
-  --ob-space-5: 24px;
-  --ob-space-6: 32px;
-  --ob-quick: 120ms; /* Hover and focus */
-  --ob-panel: 160ms; /* Panels and dialogs */
-  --ob-shadow-overlay: 0 4px 16px color-mix(in srgb, var(--ob-bg) 70%, transparent);
-  --ob-font-ui: "Inter Variable", system-ui, "Segoe UI", sans-serif;
-  --ob-font-pixel: "Pixelify Sans", var(--ob-font-ui);
+  /* ---- Brand and accents ---- */
+  --ob-primary: #7C4DC0; /* active chip, active tab, primary button */
+  --ob-primary-strong: #8650C8; /* send button, FAB; hover of primary fills */
+  --ob-primary-bright: #9259D2; /* highlight end of the send-button gradient */
+  --ob-badge: #9656DA; /* unread badge (white text 4.53:1) */
+  --ob-lavender: #C4ADF3; /* links, live hints ("Sta scrivendo…"), focus ring */
+  --ob-lavender-2: #CDB9F6; /* text on --ob-bubble-user: 5.0:1 (--ob-lavender is 4.48:1 there) */
+  --ob-tick: #D1CEFF; /* read ticks on user bubbles */
+  --ob-typing: #BC98E9; /* typing dots */
+  --ob-pink: #D97CEC; /* relationship bar */
+  --ob-pink-heart: #E070D8; /* relationship row icon in the details panel */
+  --ob-pink-start: #E082EC; /* relationship bar, left end */
+  --ob-pink-end: #CC79F0; /* relationship bar, right end */
+  --ob-green: #50D47A; /* healthy status dots ("Pronto", "Tutto in locale") */
+  --ob-green-soft: #46C370; /* sidebar "Tutto in locale" dot */
+  --ob-green-text: #9BE0B0; /* text on --ob-green-bg */
+  --ob-green-bg: #18362C; /* green pill */
+  --ob-green-deep: #289854; /* VRAM bar, left end */
+  --ob-green-mid: #49AB6F; /* VRAM bar, right end */
+  --ob-green-edge: #3D7E5D; /* VRAM bar soft top and bottom edge */
+  --ob-violet-pill: #3A2859; /* violet pill */
+  --ob-violet-pill-text: #F3E9FF;
+  --ob-grey-dot: #827EA6; /* paused status dot ("In pausa") */
+  --ob-track: #3C3856; /* relationship bar track, gauge track, switch track */
+  --ob-track-vram: #2E2D42; /* VRAM bar track */
+  --ob-danger: #F07A8A; /* destructive text and icons: 6.3:1 on --ob-surface */
+  --ob-amber: #F0B868; /* warnings, "Si avvia…" */
+  --ob-blue: #86A8F5;
+  --ob-teal: #5CC9BC;
+
+  /* Butterfly mark: lilac wings, pinker toward the top, violet toward the tails */
+  --ob-brand-1: #D191F1;
+  --ob-brand-2: #B474EB;
+  --ob-brand-3: #A262E6;
+  --ob-brand-rim: #D2ACF8;
+
+  /* ---- Text ---- */
+  --ob-text: #FFFFFF;
+  --ob-text-2: #DDDAE6; /* secondary white (list previews) */
+  --ob-text-muted: #B6B0CC; /* times, secondary lines, placeholders: at least 6.6:1 on every surface above */
+  --ob-on-primary: #FFFFFF; /* text and icons on --ob-primary, --ob-primary-strong and --ob-badge fills */
+  --ob-focus: #C4ADF3; /* focus ring */
+  --ob-shadow-color: #05050C;
+
+  /* ---- Overlays, scrims and state layers ---- */
+  --ob-scrim: color-mix(in srgb, var(--ob-bg) 60%, transparent); /* behind drawers */
+  --ob-scrim-strong: color-mix(in srgb, var(--ob-bg) 78%, transparent); /* behind the image lightbox */
+  --ob-glass: color-mix(in srgb, var(--ob-bg) 55%, transparent); /* buttons and chips over photos */
+  --ob-wallpaper-dim: color-mix(in srgb, var(--ob-bg) 60%, transparent); /* darkening over the chat wallpaper */
+  --ob-state-hover: color-mix(in srgb, var(--ob-text) 6%, transparent); /* layered over any fill on hover */
+  --ob-state-press: color-mix(in srgb, var(--ob-text) 11%, transparent); /* layered over any fill while pressed */
+  --ob-sidebar-glow: color-mix(in srgb, var(--ob-surface) 62%, transparent); /* band behind the status block */
+
+  /* ---- Shadows ---- */
+  --ob-shadow-sm: 0 1px 2px color-mix(in srgb, var(--ob-shadow-color) 45%, transparent);
+  --ob-shadow-md: 0 6px 18px color-mix(in srgb, var(--ob-shadow-color) 45%, transparent),
+    0 1px 3px color-mix(in srgb, var(--ob-shadow-color) 40%, transparent);
+  --ob-shadow-lg: 0 20px 48px color-mix(in srgb, var(--ob-shadow-color) 60%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ob-shadow-color) 40%, transparent);
+  --ob-shadow-drawer: -24px 0 56px color-mix(in srgb, var(--ob-shadow-color) 62%, transparent);
+  --ob-shadow-popover: 0 18px 44px color-mix(in srgb, var(--ob-shadow-color) 70%, transparent), 0 0 0 1px var(--ob-line);
+  --ob-shadow-fab: 0 10px 24px color-mix(in srgb, var(--ob-primary) 36%, transparent),
+    0 3px 8px color-mix(in srgb, var(--ob-shadow-color) 55%, transparent);
+
+  /* ---- Gradients ---- */
+  --ob-grad-primary: linear-gradient(
+    135deg,
+    var(--ob-primary-bright) 0%,
+    var(--ob-primary-strong) 55%,
+    var(--ob-primary-strong) 100%
+  );
+  --ob-grad-brand: linear-gradient(160deg, var(--ob-brand-1) 0%, var(--ob-brand-2) 48%, var(--ob-brand-3) 100%);
+  --ob-grad-vram: linear-gradient(90deg, var(--ob-green-deep), var(--ob-green-mid));
+  --ob-grad-relation: linear-gradient(90deg, var(--ob-pink-start), var(--ob-pink) 55%, var(--ob-pink-end));
+  --ob-grad-gauge: linear-gradient(90deg, var(--ob-primary), var(--ob-lavender));
+  --ob-grad-profile: linear-gradient(135deg, var(--ob-badge) 0%, var(--ob-primary) 55%, var(--ob-bubble-user) 100%);
+  --ob-grad-hero-fade: linear-gradient(
+    180deg,
+    transparent 50%,
+    color-mix(in srgb, var(--ob-bg) 70%, transparent) 82%,
+    var(--ob-bg) 100%
+  );
+  --ob-grad-hero-top: linear-gradient(180deg, color-mix(in srgb, var(--ob-bg) 70%, transparent) 0%, transparent 100%);
+
+  /* ---- Radii ---- */
+  --ob-r-xs: 6px;
+  --ob-r-sm: 8px;
+  --ob-r-md: 10px; /* icon buttons, image tiles */
+  --ob-r-lg: 12px; /* cards, search field, nav pill, menus */
+  --ob-r-xl: 14px; /* bubbles, active chat row, image message, composer field */
+  --ob-r-2xl: 16px; /* FAB */
+  --ob-r-full: 999px;
+
+  /* ---- Spacing ---- */
+  --ob-sp-0-5: 2px;
+  --ob-sp-1: 4px;
+  --ob-sp-1-5: 6px;
+  --ob-sp-2: 8px;
+  --ob-sp-2-5: 10px;
+  --ob-sp-3: 12px;
+  --ob-sp-3-5: 14px;
+  --ob-sp-4: 16px;
+  --ob-sp-5: 20px;
+  --ob-sp-6: 24px;
+  --ob-sp-7: 28px;
+  --ob-sp-8: 32px;
+  --ob-sp-10: 40px;
+  --ob-sp-12: 48px;
+  --ob-sp-16: 64px;
+
+  /* ---- Type ---- */
+  /* Inter Variable is bundled by angular.json (@fontsource-variable/inter); the rest of the stack never loads a file. */
+  --ob-font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif, "Segoe UI Symbol", "Noto Sans Symbols 2", "Segoe UI Emoji";
+  --ob-fw-regular: 400;
+  --ob-fw-medium: 500;
+  --ob-fw-semibold: 600;
+  --ob-fw-bold: 700;
+  --ob-lh-tight: 1.2;
+  --ob-lh-snug: 1.3;
+  --ob-lh-normal: 1.4;
+  --ob-lh-bubble: 1.36;
+
+  /* Desktop scale, calibrated on the mockup: each size is the SPEC size x 0.91, because Inter runs about 9 % wider
+     than the mockup's typeface. [SPEC size] in brackets. */
+  --ob-fs-brand: 25px; /* [28] "Lyrveil" */
+  --ob-fs-display: 23.5px; /* [26] list and screen titles, bold */
+  --ob-fs-title: 22px; /* [24] conversation-header and panel names */
+  --ob-fs-lead: 17px; /* dialog titles */
+  --ob-fs-heading: 15.5px; /* [17] sidebar labels, chat-row names, card titles */
+  --ob-fs-body: 14.25px; /* [15.5] bubbles, composer */
+  --ob-fs-ui: 13.75px; /* [15] chips, search, status line, state labels, buttons */
+  --ob-fs-small: 12.75px; /* [14] previews, card body, pills, links, memory rows, sidebar status */
+  --ob-fs-label: 12.5px; /* [13.5] tab labels */
+  --ob-fs-meta: 12px; /* [13] times, dates */
+  --ob-fs-micro: 11px; /* small badges, tooltip captions */
+
+  /* Phone scale: no mockup to calibrate against, sizes kept as specified */
+  --ob-fs-phone-appbar: 22px; /* app-bar title, "Lyrveil" */
+  --ob-fs-phone-title: 17px; /* chat app-bar name */
+  --ob-fs-phone-name: 16.5px; /* chat-row names */
+  --ob-fs-phone-body: 15px; /* bubbles */
+  --ob-fs-phone-small: 14px; /* previews */
+  --ob-fs-phone-caption: 12.5px; /* times, day chip, chat status line */
+  --ob-fs-phone-nav: 12px; /* bottom-navigation labels */
+
+  /* ---- Icons ---- */
+  --ob-icon-14: 14px;
+  --ob-icon-16: 16px;
+  --ob-icon-18: 18px;
+  --ob-icon-20: 20px;
+  --ob-icon-22: 22px;
+  --ob-icon-24: 24px;
+  --ob-icon-28: 28px;
+
+  /* ---- Motion ---- */
+  --ob-dur-fast: 120ms; /* hover, press, tooltips */
+  --ob-dur-base: 160ms; /* drawer slide, scrim, menus */
+  --ob-dur-slow: 240ms; /* toasts, larger surfaces */
+  --ob-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ob-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ob-ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ---- Layout ---- */
+  --ob-sidebar-w: 190px; /* labelled sidebar, from 1280 px */
+  --ob-rail-w: 72px; /* icon rail, 640 to 1279 px */
+  --ob-list-w: 325px; /* chat list from 1280 px (320 px below, see the media query) */
+  --ob-panel-w: clamp(360px, 26vw, 430px); /* docked details, from 1440 px */
+  --ob-drawer-w: 430px; /* details drawer, 640 to 1439 px: min(var(--ob-drawer-w), 100%) */
+  --ob-header-h: 72px; /* conversation header, list title row, sidebar brand row, screen header */
+  --ob-composer-h: 80px; /* composer bar (wide layouts) */
+  --ob-appbar-h: 56px; /* phone app bar, + var(--ob-safe-top) */
+  --ob-appbar-chat-h: 60px; /* phone chat app bar, + var(--ob-safe-top) */
+  --ob-bottomnav-h: 68px; /* phone bottom navigation, + var(--ob-safe-bottom) */
+  --ob-target: 44px; /* minimum touch target */
+  --ob-content-max: 1100px; /* other screens' content width on wide layouts */
+  --ob-gutter: 32px; /* padding around a routed screen on wide layouts (16 px on phones) */
+  --ob-safe-top: env(safe-area-inset-top, 0px);
+  --ob-safe-right: env(safe-area-inset-right, 0px);
+  --ob-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ob-safe-left: env(safe-area-inset-left, 0px);
+
+  /* ---- Stacking ---- */
+  --ob-z-raised: 1;
+  --ob-z-sticky: 10;
+  --ob-z-fab: 20;
+  --ob-z-nav: 30;
+  --ob-z-scrim: 40;
+  --ob-z-drawer: 50;
+  --ob-z-popover: 60; /* menus and popovers also sit in the top layer (popover API) */
+  --ob-z-toast: 70;
+  --ob-z-skip: 100;
+
+  /* ---- App tokens outside the prototype ---- */
+  /* Code, keyboard keys and sample output only (typography.scss). */
   --ob-font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
-
-  /* Layout */
-  --ob-gutter: var(--ob-space-5); /* Padding around a routed screen */
   /* The visible viewport height. followVisualViewport (core/shell/viewport.ts) overrides it on <html> while a
      visualViewport exists, so the on-screen keyboard never covers the composer; this is the value without one. */
   --ob-viewport-height: 100dvh;
+
+  /* ---- Legacy names, removed in P13.12 once no stylesheet uses them ---- */
+  --ob-elevated: var(--ob-surface-2);
+  --ob-border: var(--ob-divider);
+  --ob-primary-hover: var(--ob-lavender);
+  --ob-accent: var(--ob-primary);
+  --ob-warning: var(--ob-amber);
+  --ob-success: var(--ob-green);
+  --ob-control-border: var(--ob-line-control);
+  --ob-hover: var(--ob-state-hover);
+  --ob-radius-sm: var(--ob-r-sm);
+  --ob-radius-md: var(--ob-r-lg);
+  --ob-radius-bubble: var(--ob-r-xl);
+  --ob-space-1: var(--ob-sp-1);
+  --ob-space-2: var(--ob-sp-2);
+  --ob-space-3: var(--ob-sp-3);
+  --ob-space-4: var(--ob-sp-4);
+  --ob-space-5: var(--ob-sp-6);
+  --ob-space-6: var(--ob-sp-8);
+  --ob-quick: var(--ob-dur-fast);
+  --ob-panel: var(--ob-dur-base);
+  --ob-shadow-overlay: var(--ob-shadow-lg);
+  --ob-font-ui: var(--ob-font-sans);
+  --ob-font-pixel: var(--ob-font-sans);
+  --ob-px: 2px; /* pixel unit of the old ornaments (gauge, tabs, menu-item, window) */
 }
 
-// 12 px on a phone, so a screen keeps its content width at 320 px.
-@media (max-width: 639px) {
+@media (max-width: 1279.98px) {
   :root {
-    --ob-gutter: var(--ob-space-3);
+    --ob-list-w: 320px;
+  }
+}
+
+@media (max-width: 639.98px) {
+  :root {
+    --ob-gutter: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ob-dur-fast: 0ms;
+    --ob-dur-base: 0ms;
+    --ob-dur-slow: 0ms;
   }
 }

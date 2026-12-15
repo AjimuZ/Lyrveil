@@ -69,9 +69,8 @@ Starlette and provides `to_thread`.
 | RxJS | 7.8.2 | Apache-2.0 | Required by Angular. Used only at HTTP and WebSocket boundaries. |
 | tslib | 2.9.1 | 0BSD | TypeScript helpers, required by Angular with `importHelpers`. |
 | `@hey-api/openapi-ts` | 0.99.0 | MIT | Generates API types from the backend OpenAPI document. `openapi-typescript` 7.13.0 is not used because its peer range stops at TypeScript 5. |
-| `@fontsource-variable/inter` | 5.3.0 | OFL-1.1 | Message and interface text, bundled for offline use. |
-| `@fontsource/pixelify-sans` | 5.3.0 | OFL-1.1 | Brand, short titles and small labels. |
-| `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Identifiers and diagnostics. |
+| `@fontsource-variable/inter` | 5.3.0 | OFL-1.1 | All text, titles and the brand included, bundled for offline use ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
+| `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Code, keyboard keys, identifiers and diagnostics. |
 | nginx | image `nginxinc/nginx-unprivileged:1.30.6-alpine` | BSD-2-Clause | Static files and reverse proxy, runs as non-root. |
 
 Rendering is client-side only. SSR adds a server without any benefit for a local

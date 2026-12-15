@@ -165,7 +165,7 @@ input[type='range'] {
 
   &.primary:not(:disabled) {
     background: var(--ob-primary);
-    color: var(--ob-bg);
+    color: var(--ob-on-primary);
     border-color: var(--ob-primary);
   }
 }

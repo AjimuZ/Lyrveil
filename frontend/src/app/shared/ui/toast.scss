@@ -23,7 +23,7 @@
   border: 1px solid var(--ob-border);
   border-radius: var(--ob-radius-md);
   box-shadow: var(--ob-shadow-overlay);
-  animation: rise var(--ob-panel) steps(3);
+  animation: rise var(--ob-panel) var(--ob-ease-standard);
 }
 
 .success ob-icon {

@@ -1,6 +1,6 @@
 # Design system: Obsidian Bloom
 
-Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the three bundled font families and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered.
+Status: accepted (2026-11-01). Implementation: partial. The color and non-color tokens, the bundled font families (three until P13.2, two since) and the color literal check exist since P01.5a ([evidence](verification/2026-11-06-frontend-shell.md)). The icons, the icon build and the `ob-*` primitives exist since P08.1a; their Angular specs (`shared/ui/*-primitives.spec.ts`) were not run in that task, so they are written but not yet shown to pass; the icon build tests (`tools/build-icons.test.mjs`) and the lint level did pass. Reconciled on 2026-11-09: the motion rules and the loading and empty states of four screens (P08.1b), the responsive layouts (P08.2) and the keyboard, focus and live-region rules (P08.3) are delivered, as the implementation notes below say. Their end-to-end specs (`empty-loading`, `responsive`, `accessibility`) and the Angular specs of the primitives are written and have not run, so T-QLT-03 is not shown to pass. The motion of the remaining screens and the P08 exit checks are not delivered. Since P13.2 (2026-12-15) the color tokens, contrast, non-color tokens, typography and motion below follow Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)); the principles, icons, primitives and layout sections still describe the first look until P13.12 rewrites them.
 
 Obsidian Bloom is 80 % modern messaging app and 20 % quiet JRPG identity. The result must feel like a real product used every day. Readability always beats retro
 fidelity. It never looks like a dashboard, a terminal or a game menu.
@@ -18,107 +18,129 @@ fidelity. It never looks like a dashboard, a terminal or a game menu.
 
 ## Color tokens
 
-These are the required brand tokens. They never change.
+Since P13.2 the palette is Obsidian Bloom 2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), sampled from the owner's
+mockup. It replaces the nine brand colors of the first look and the semantic extension of
+[ADR 0023](decisions/0023-obsidian-bloom-accessibility-extensions.md), whose 3:1 control boundary it keeps.
+`frontend/src/styles/tokens.scss` holds every token, ported 1:1 from the prototype's `styles/tokens.css` with the
+`--ob-` prefix; the tables below list the ones the roles depend on. Status always uses words as well as color.
 
-| Token | CSS variable | Value | Use |
+| Role | CSS variable | Value | Use |
 | --- | --- | --- | --- |
-| Background | `--ob-bg` | `#100D15` | Page |
-| Surface | `--ob-surface` | `#211827` | Panels, character bubbles |
-| Elevated surface | `--ob-elevated` | `#2A2032` | Menus, dialogs, hover layers |
-| Border | `--ob-border` | `#493047` | Decorative frames and separators |
-| Primary | `--ob-primary` | `#C77DAD` | Primary actions, active items |
-| Primary hover | `--ob-primary-hover` | `#DEA1C5` | Hover on primary, focus rings |
-| Secondary accent | `--ob-accent` | `#8D70B0` | Control borders, secondary highlights |
-| Primary text | `--ob-text` | `#F4D8E9` | Main text |
-| Secondary text | `--ob-text-muted` | `#A99AAB` | Timestamps, secondary text |
+| Background | `--ob-bg` | `#10101B` | Page, sidebar, conversation header |
+| List background | `--ob-bg-list` | `#141420` | Chat list column, composer bar |
+| Surface | `--ob-surface` | `#1C1C27` | Cards, menus, fields, tab bars |
+| Surface 2 and 3 | `--ob-surface-2`, `--ob-surface-3`, `--ob-surface-3-strong` | `#20202C`, `#2A2640`, `#302C47` | Secondary and tonal buttons, tooltips, toasts |
+| Character bubble | `--ob-bubble-ai` | `#282436` | Character messages |
+| User bubble | `--ob-bubble-user` | `#56398E` | The user's messages |
+| Selected | `--ob-selected` | `#302846` | Active row, pressed tab |
+| Divider | `--ob-divider` | `#262634` | Decorative separators only |
+| Control line | `--ob-line-control` | white at 34 % | The 3:1 boundary of fields and switches |
+| Primary | `--ob-primary` | `#7C4DC0` | Primary buttons, active chips and tabs |
+| Primary strong | `--ob-primary-strong` | `#8650C8` | Send button, FAB, hover of primary fills |
+| Badge | `--ob-badge` | `#9656DA` | Unread badge |
+| Lavender | `--ob-lavender` | `#C4ADF3` | Links, the brand, live hints, the focus ring (`--ob-focus`) |
+| Lavender 2 | `--ob-lavender-2` | `#CDB9F6` | Secondary text inside the user bubble |
+| Tick | `--ob-tick` | `#D1CEFF` | Read ticks on the user bubble |
+| Text | `--ob-text` | `#FFFFFF` | Main text |
+| Muted text | `--ob-text-muted` | `#B6B0CC` | Times, secondary lines, placeholders |
+| On primary | `--ob-on-primary` | `#FFFFFF` | Text and icons on primary, primary-strong and badge fills |
+| Danger | `--ob-danger` | `#F07A8A` | Errors, destructive actions |
+| Amber | `--ob-amber` | `#F0B868` | Warnings, degraded states |
+| Green | `--ob-green` | `#50D47A` | Confirmations, healthy status |
 
-### Semantic extension
+State layers are translucent white over any fill: `--ob-state-hover` 6 % and `--ob-state-press` 11 %. Scrims,
+shadows and gradients are built from the tokens with `color-mix()`.
 
-The brand palette has no error, warning or success hue. Destructive actions need a distinct color, so three tokens extend it
-([ADR 0023](decisions/0023-obsidian-bloom-accessibility-extensions.md)). Status always uses words as well as color.
+### Legacy names
 
-| CSS variable | Value | Use |
-| --- | --- | --- |
-| `--ob-danger` | `#E5737F` | Errors, destructive actions |
-| `--ob-warning` | `#E0B070` | Warnings, degraded states |
-| `--ob-success` | `#7FBF9A` | Confirmations |
+Until P13.12 the old names stay in `tokens.scss` as aliases, so every stylesheet keeps working while the screens are
+ported. A new stylesheet uses the new names.
 
-### Derived tokens
+| Old name | Now points to |
+| --- | --- |
+| `--ob-elevated` | `--ob-surface-2` |
+| `--ob-border` | `--ob-divider` |
+| `--ob-primary-hover` | `--ob-lavender` (a text color now: a primary fill's hover is `--ob-primary-strong`) |
+| `--ob-accent` | `--ob-primary` |
+| `--ob-warning`, `--ob-success` | `--ob-amber`, `--ob-green` |
+| `--ob-control-border` | `--ob-line-control` |
+| `--ob-hover` | `--ob-state-hover` |
+| `--ob-radius-sm`, `-md`, `-bubble` | `--ob-r-sm` (8 px), `--ob-r-lg` (12 px), `--ob-r-xl` (14 px) |
+| `--ob-space-1` to `--ob-space-6` | `--ob-sp-1`, `-2`, `-3`, `-4`, `-6`, `-8` (4 to 32 px, unchanged) |
+| `--ob-quick`, `--ob-panel` | `--ob-dur-fast` (120 ms), `--ob-dur-base` (160 ms) |
+| `--ob-shadow-overlay` | `--ob-shadow-lg` |
+| `--ob-font-ui`, `--ob-font-pixel` | `--ob-font-sans` |
 
-Other shades derive from the tokens. No other literal color appears in the code.
+`--ob-px` (2 px) also stays until P13.12, for the pixel ornaments of `ob-gauge`, `ob-tabs`, `ob-menu-item` and
+`ob-window`.
 
-```scss
-:root {
-  --ob-control-border: var(--ob-accent);
-  --ob-focus: var(--ob-primary-hover);
-  --ob-bubble-user: color-mix(in srgb, var(--ob-primary) 18%, var(--ob-surface)); /* #3F2A3F */
-  --ob-selected: color-mix(in srgb, var(--ob-primary) 12%, var(--ob-surface));    /* #352437 */
-  --ob-hover: color-mix(in srgb, var(--ob-text-muted) 10%, var(--ob-surface));    /* #2F2534 */
-}
-```
-
-`scripts\lyrveil.cmd test lint` fails when a color literal appears outside the token file, `frontend/src/styles/tokens.scss`. The check, `frontend/tools/check-styles.mjs`, finds hex colors, color functions such as `rgb(` and `oklch(`, and CSS named colors in declaration values, in every `.scss` and `.css` file under `frontend/src/`. `color-mix(` of tokens, `transparent` and `currentColor` are allowed. ESLint forbids inline component `styles` and template style attributes, so every component style is in a file the check reads. Since [ADR 0057](decisions/0057-obsidian-bloom-2.md) the same check has two more rules: every `var(--ob-*)` in those stylesheets must name a custom property that `tokens.scss` declares, so a token is removed only with its last use; and a template under `frontend/src/app/`, either a `.html` file or the inline `template` string of a component, must not hold a color literal in a `fill`, `stroke` or `stop-color` attribute, so inline SVG takes `currentColor` or a token set from its stylesheet. `url(...)` references to a gradient, `none`, `currentColor` and Angular bindings pass. `--ob-gutter` and `--ob-viewport-height` are declared in `tokens.scss` for that reason.
+`scripts\lyrveil.cmd test lint` fails when a color literal appears outside the token file, `frontend/src/styles/tokens.scss`. The check, `frontend/tools/check-styles.mjs`, finds hex colors, color functions such as `rgb(` and `oklch(`, and CSS named colors in declaration values, in every `.scss` and `.css` file under `frontend/src/`. `color-mix(` of tokens, `transparent` and `currentColor` are allowed. ESLint forbids inline component `styles` and template style attributes, so every component style is in a file the check reads. Since [ADR 0057](decisions/0057-obsidian-bloom-2.md) the same check has two more rules: every `var(--ob-*)` in those stylesheets must name a custom property that `tokens.scss` declares, so a token is removed only with its last use; and a template under `frontend/src/app/`, either a `.html` file or the inline `template` string of a component, must not hold a color literal in a `fill`, `stroke` or `stop-color` attribute, so inline SVG takes `currentColor` or a token set from its stylesheet. `url(...)` references to a gradient, `none`, `currentColor` and Angular bindings pass. `--ob-gutter` and `--ob-viewport-height` are declared in `tokens.scss` for that reason, and the old token names stay declared there as aliases until P13.12.
 
 ### Contrast
 
-Computed with the WCAG 2.2 formula on 2026-11-01. Text needs 4.5:1. Controls and focus rings need 3:1.
+Computed with the WCAG 2.2 formula from the values of `tokens.scss` on 2026-12-15; a translucent token is composited
+over the surface it sits on. Text needs 4.5:1. Controls, icons and focus rings need 3:1.
 
 | Pair | Ratio | Rule |
 | --- | --- | --- |
-| Text on background, surface, elevated | 14.53, 12.94, 11.73 | Any text |
-| Muted on background, surface, elevated | 7.24, 6.45, 5.85 | Any text |
-| Text on user bubble, selected, hover | 9.82, 10.86, 11.04 | Any text |
-| Muted on user bubble, selected, hover | 4.89, 5.41, 5.50 | Any text |
-| Primary on background, surface, elevated | 6.39, 5.69, 5.16 | Text and icons |
-| Background on primary fill | 6.39 | **Text on primary buttons** |
-| Background on primary hover fill | 9.18 | Text on hover |
-| Accent on background | 4.66 | Text allowed |
-| Accent on surface, elevated | 4.15, 3.76 | Controls and large text only |
-| Primary text on accent fill | 3.12 | **Forbidden for small text.** Use the background color |
-| Background on accent fill | 4.66 | Text on accent fills |
-| Border on background, surface, elevated | 1.65, 1.47, 1.33 | **Decorative only.** Never the only boundary of a control |
-| Focus ring on background, surface, elevated | 9.18, 8.17, 7.41 | Focus |
-| Danger on background, surface, elevated | 6.50, 5.79, 5.25 | Text. Use on these three only: 4.39 on the user bubble is too low |
-| Warning on background, surface, elevated | 9.73, 8.67, 7.86 | Text |
-| Success on background, surface, elevated | 9.01, 8.02, 7.27 | Text |
+| Text on background, surface, surface 2, selected | 18.89, 16.87, 16.10, 13.84 | Any text |
+| Text on character bubble, user bubble | 15.04, 8.86 | Any text |
+| Muted on background, list, surface, surface 2 | 9.06, 8.75, 8.09, 7.72 | Any text |
+| Muted on surface 3 strong, selected, character bubble | 6.39, 6.64, 7.22 | Any text |
+| Muted on user bubble | 4.25 | **Forbidden for text.** Use `--ob-lavender-2` there |
+| Lavender 2 on user bubble | 5.00 | Secondary text in the user bubble |
+| Tick on user bubble | 5.90 | Read ticks |
+| On-primary (white) on primary, primary strong, badge | 5.71, 5.26, 4.53 | **Text on primary fills** |
+| Lavender on background, surface, surface 2, selected | 9.55, 8.53, 8.14, 7.00 | Links, hints, focus ring |
+| Primary on background, surface | 3.31, 2.96 | **Never text.** Fills, and graphics on the background only |
+| Control line on background, surface, surface 2 | 3.09, 3.11, 3.08 | Boundary of fields and switches |
+| Divider on background, surface | 1.27, 1.13 | **Decorative only.** Never the only boundary of a control |
+| Focus ring on background, surface, user bubble | 9.55, 8.53, 4.48 | Focus |
+| Danger on background, surface, surface 2 | 7.06, 6.31, 6.02 | Text. 3.31 on the user bubble is too low for text |
+| Amber on background, surface, user bubble | 10.58, 9.45, 4.96 | Text |
+| Green on background, surface | 9.93, 8.87 | Text |
 
-The brand border cannot identify an input by itself, so fields use `--ob-control-border`.
+The divider cannot identify an input by itself, so fields use `--ob-line-control`.
 
 ## Non-color tokens
 
+`tokens.scss` holds them next to the colors (excerpt):
+
 ```scss
 :root {
-  --ob-px: 2px;              /* Pixel unit for ornaments */
-  --ob-radius-sm: 2px;       /* Controls, pills */
-  --ob-radius-md: 4px;       /* Windows, cards */
-  --ob-radius-bubble: 6px;   /* Message bubbles */
-  --ob-space-1: 4px;  --ob-space-2: 8px;  --ob-space-3: 12px;
-  --ob-space-4: 16px; --ob-space-5: 24px; --ob-space-6: 32px;
-  --ob-quick: 120ms;         /* Hover and focus */
-  --ob-panel: 160ms;         /* Panels and dialogs */
-  --ob-shadow-overlay: 0 4px 16px color-mix(in srgb, var(--ob-bg) 70%, transparent);
-  --ob-font-ui: "Inter Variable", system-ui, "Segoe UI", sans-serif;
-  --ob-font-pixel: "Pixelify Sans", var(--ob-font-ui);
+  --ob-r-xs: 6px; --ob-r-sm: 8px; --ob-r-md: 10px; --ob-r-lg: 12px; --ob-r-xl: 14px; --ob-r-2xl: 16px;
+  --ob-sp-1: 4px; --ob-sp-2: 8px; --ob-sp-3: 12px; --ob-sp-4: 16px; --ob-sp-6: 24px; --ob-sp-8: 32px;
+  --ob-dur-fast: 120ms; --ob-dur-base: 160ms; --ob-dur-slow: 240ms; /* 0ms under prefers-reduced-motion */
+  --ob-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ob-font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, "Segoe UI", /* ... */ sans-serif;
   --ob-font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --ob-gutter: 32px; /* 16px under 640 px */
+  --ob-target: 44px;
 }
 ```
 
-Depth comes from frames and layers. The one shadow belongs to floating overlays such as menus and dialogs.
+It also holds the type scale (`--ob-fs-*`, `--ob-fw-*`, `--ob-lh-*`), the icon sizes, the layout widths of the
+coming shell (`--ob-sidebar-w`, `--ob-rail-w`, `--ob-list-w`, `--ob-panel-w`, `--ob-drawer-w`), the safe-area insets,
+the shadows and the stacking order. Depth comes from surfaces and hairlines; shadows belong to floating layers.
 
 ## Typography
 
+Since P13.2 every text is Inter Variable (`--ob-font-sans`); Pixelify Sans left the app. `styles/typography.scss` sets
+the roles below; the screens restyled in later P13 steps use the rest of the `--ob-fs-*` scale.
+
 | Role | Font | Size and weight |
 | --- | --- | --- |
-| Message text | Inter | 15 px, 400, line height 1.5 |
-| Interface text | Inter | 14 px, 400 and 500 |
-| Secondary text | Inter | 12 px, 400, muted color |
-| Page and window titles | Pixelify Sans | 18 to 24 px, 500 |
-| Brand mark | Pixelify Sans | 24 px and up |
-| Short graphic labels, up to 2 words | Pixelify Sans | At least 14 px |
-| Identifiers, seeds, diagnostics | JetBrains Mono | 12 px |
+| Body, messages | Inter | `--ob-fs-body` (14.25 px), 400, line height 1.5 |
+| Page titles (`h1`) | Inter | `--ob-fs-display` (23.5 px), 700 |
+| Section and dialog titles (`h2`) | Inter | `--ob-fs-lead` (17 px), 600 |
+| Brand | Inter | `--ob-fs-brand` (25 px), 700, lavender |
+| Avatar initials | Inter | 600, white on the user-bubble violet |
+| Code, keyboard keys, sample output | JetBrains Mono | `--ob-fs-meta` (12 px), 400 |
 
-Pixel fonts never appear in messages, paragraphs, form labels or small badges. All three families are bundled locally through `@fontsource`, so the app works offline: Inter Variable upright and italic, Pixelify Sans 500 and JetBrains Mono 400, every subset of each, listed in the `styles` of `frontend/angular.json`. P08 checks Pixelify Sans
-with `àèéìòù`, and records file hashes in the license notices.
+JetBrains Mono appears only in `code`, `kbd`, `samp` and the few identifiers, prompts and commands styled as code.
+Both families are bundled locally through `@fontsource`, so the app works offline: Inter Variable upright and italic
+and JetBrains Mono 400, every subset of each, listed in the `styles` of `frontend/angular.json`. Inter Variable covers
+every weight, so 600 and 700 are real faces and `font-synthesis-weight: none` forbids fake bold.
 
 ## Icons
 
@@ -140,7 +162,7 @@ All are standalone components in `frontend/src/app/shared/ui/`, with the prefix 
 | --- | --- |
 | `ob-window` | Surface, 1 px frame, `--ob-radius-md`. Primary windows have small stepped corner marks made from `--ob-px` squares in `--ob-accent`. Plain cards have no marks. |
 | `ob-menu-item` | Used in menus and the chat list. Selected: `--ob-selected`, frame, stepped pixel cursor drawn with `clip-path`. Hover and focus use the same language. |
-| `ob-button` | Variants `primary`, `secondary`, `ghost`, `danger`. Primary has `--ob-primary` with background-color text. Disabled at 55 % opacity. |
+| `ob-button` | Variants `primary`, `secondary`, `ghost`, `danger`. Primary has `--ob-primary` with `--ob-on-primary` text, and `--ob-primary-strong` on hover. Disabled at 55 % opacity. |
 | `ob-field` | Label above, background `--ob-bg`, border `--ob-control-border`. `aria-invalid` uses `--ob-danger` plus a message. |
 | `ob-tabs` | `@angular/aria` behavior, pixel cursor on the active tab. |
 | `ob-gauge` | Segmented, real values only. Unknown shows a neutral striped track. `role="img"` with a text label. |
@@ -165,10 +187,12 @@ Implementation notes (P08.1a):
 
 | Case | Motion |
 | --- | --- |
-| Hover, focus | Background and border, 120 ms, `steps(2)` |
-| Panels, dialogs | Fade and 2 px rise, 160 ms, `steps(3)` |
-| New message | Fade and 4 px rise, 120 ms |
-| Typing indicator | Three squares in steps, only during real generation |
+| Hover, focus | Background and border, 120 ms, `--ob-ease-standard` |
+| Panels, dialogs | Fade and 2 px rise, 160 ms, `--ob-ease-standard` |
+| New message | Fade and 4 px rise, 120 ms, `--ob-ease-standard` |
+| Typing indicator | Three squares that fade in turn, only during real generation |
+
+`--ob-ease-standard` is `cubic-bezier(0.2, 0, 0, 1)`; it replaced the `steps()` timing of the first look in P13.2.
 
 `prefers-reduced-motion: reduce` removes all nonessential motion. The typing indicator then becomes static text: "sta scrivendo…".
 
@@ -235,8 +259,8 @@ Sidebar and conversation. The context panel opens as a dialog.
   320 px column that the **Dettagli** button collapses (remembered in `localStorage`, `lyrveil.context-panel`); below
   that the button opens the same content in an `ob-dialog`. Under 640 px the avatar is dropped from the header and the
   composer is one row, with icons for the image and send buttons (their words remain the accessible names).
-- **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 24 px, and 12 px under 640 px; every screen and dialog pads with
-  it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.
+- **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 32 px, and 16 px under 640 px (24 and 12 px before P13.2);
+  every screen and dialog pads with it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.
 - **Tested by** `core/shell/viewport.spec.ts` and `context-panel-storage.spec.ts` (unit), and
   `tests/e2e/specs/responsive.spec.mjs` (T-QLT-04: seven screens and the conversation at 320, 640, 1024 and 1440 px
   and at 200 % zoom, emulated as a viewport of half the size). Passed in the P08 exit, with the other `e2e` specs
@@ -289,4 +313,4 @@ Technical terms appear only in **Impostazioni > Modelli** and **Risorse AI**.
 ## Verification
 
 P08 checks: no literal colors outside the tokens, automated contrast with `axe` through Playwright, keyboard walkthroughs of all ten screens, reduced motion, widths of 320, 640, 1024 and 1440 px, 200 % zoom, and a visual check of
-Pixelify Sans with Italian accents.
+Pixelify Sans with Italian accents. Since P13.2 the titles are Inter, and `axe` on the ten screens passed again on the new palette ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p132-tokens-type-and-motion)).

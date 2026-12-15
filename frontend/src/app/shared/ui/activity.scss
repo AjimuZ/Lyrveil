@@ -18,7 +18,7 @@
   left: 0;
   width: 30%;
   background: var(--ob-primary);
-  animation: sweep 1.2s steps(8) infinite;
+  animation: sweep 1.2s var(--ob-ease-standard) infinite;
 }
 
 .label {

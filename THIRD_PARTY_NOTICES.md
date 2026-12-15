@@ -140,7 +140,6 @@ Source: `frontend/package-lock.json`.
 | @angular/router | 22.2.4 | MIT |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
 | @fontsource/jetbrains-mono | 5.3.0 | OFL-1.1 |
-| @fontsource/pixelify-sans | 5.3.0 | OFL-1.1 |
 | @standard-schema/spec | 1.1.0 | MIT |
 | rxjs | 7.8.2 | Apache-2.0 |
 | tslib | 2.9.1 | 0BSD |

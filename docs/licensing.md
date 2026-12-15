@@ -109,9 +109,10 @@ All are bundled from `@fontsource` packages, unmodified.
 
 | Font | License | Use |
 | --- | --- | --- |
-| Inter | SIL OFL 1.1 | Interface and messages |
-| Pixelify Sans | SIL OFL 1.1 | Brand and short titles |
-| JetBrains Mono | SIL OFL 1.1 | Identifiers and diagnostics |
+| Inter | SIL OFL 1.1 | All text: interface, messages, titles and the brand |
+| JetBrains Mono | SIL OFL 1.1 | Code, keyboard keys, identifiers and diagnostics |
+
+Pixelify Sans, the title font of the first look, left the app with P13.2 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)); its package is no longer a dependency, and the notices no longer list it.
 
 The OFL license text ships with the fonts in the image. P08 records package versions, file hashes and license texts in the notices.
 
@@ -136,4 +137,4 @@ KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Il
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Inter, Pixelify Sans and JetBrains Mono.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Inter and JetBrains Mono.

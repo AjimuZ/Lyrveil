@@ -79,11 +79,11 @@
 
   &.primary {
     background: var(--ob-primary);
-    color: var(--ob-bg);
+    color: var(--ob-on-primary);
     border-color: var(--ob-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ob-primary-hover);
+      background: var(--ob-primary-strong);
     }
   }
 

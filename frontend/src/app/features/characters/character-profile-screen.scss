@@ -67,10 +67,10 @@
   width: 56px;
   height: 56px;
   background: var(--ob-bubble-user);
-  color: var(--ob-primary-hover);
+  color: var(--ob-on-primary);
   border: 1px solid var(--ob-control-border);
   border-radius: var(--ob-radius-md);
-  font-family: var(--ob-font-pixel);
+  font-weight: var(--ob-fw-semibold);
   font-size: 24px;
 }
 
@@ -108,8 +108,8 @@
   text-decoration: none;
   cursor: pointer;
   transition:
-    background-color var(--ob-quick) steps(2),
-    border-color var(--ob-quick) steps(2);
+    background-color var(--ob-quick) var(--ob-ease-standard),
+    border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
     background: var(--ob-hover);
@@ -123,11 +123,11 @@
 
   &.primary {
     background: var(--ob-primary);
-    color: var(--ob-bg);
+    color: var(--ob-on-primary);
     border-color: var(--ob-primary);
 
     &:hover:not(:disabled) {
-      background: var(--ob-primary-hover);
+      background: var(--ob-primary-strong);
     }
 
     &:disabled {

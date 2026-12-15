@@ -17,7 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
-| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 done; P13.2 to P13.12 pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 and P13.2 done; P13.3 to P13.12 pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -304,8 +304,9 @@ are left out and listed in ADR 0057. Until P13.12, the old token names stay as a
 - [x] P13.1 ADR 0057, this phase, the changelog entry, and two new rules of `frontend/tools/check-styles.mjs`: every
   `var(--ob-*)` is declared in `tokens.scss`, and no template holds a color literal in a `fill`, `stroke` or
   `stop-color` attribute ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p131-style-check-rules)).
-- [ ] P13.2 The new tokens with the old names as aliases, `--ob-on-primary` on primary fills, Inter typography,
-  Pixelify Sans removed, the standard easing instead of `steps()`, and the third-party notices regenerated.
+- [x] P13.2 The new tokens with the old names as aliases, `--ob-on-primary` on primary fills, Inter typography,
+  Pixelify Sans removed, the standard easing instead of `steps()`, and the third-party notices regenerated
+  ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p132-tokens-type-and-motion)).
 - [ ] P13.3 Lucide icons from `lucide-static` 1.92.0 through `tools/build-icons.mjs` into the sprite, and `ob-icon`
   sized in pixels.
 - [ ] P13.4 Global primitives (`.ob-btn`, `.ob-chip`, `.ob-card` and the rest), the reworked `ob-*` components, the
@@ -332,7 +333,8 @@ without behavior.
 Evidence:
 
 - [Obsidian Bloom 2 port](verification/2026-12-15-p13-obsidian-bloom-2-port.md), one section per step. P13.1: the
-  `lint` level and the style check tests passed on 2026-12-15.
+  `lint` level and the style check tests passed on 2026-12-15. P13.2: the `lint` level, the strict build, the frontend
+  unit suite, the tool tests and `accessibility.spec.mjs` (`axe` on the ten screens) passed on 2026-12-15.
 
 ## After 1.0
 

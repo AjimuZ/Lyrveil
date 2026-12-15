@@ -43,8 +43,8 @@
   text-decoration: none;
   cursor: pointer;
   transition:
-    background-color var(--ob-quick) steps(2),
-    border-color var(--ob-quick) steps(2);
+    background-color var(--ob-quick) var(--ob-ease-standard),
+    border-color var(--ob-quick) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
     background: var(--ob-hover);

@@ -5,7 +5,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 /**
  * Wraps a native button, so keyboard, form submission and `disabled` behave as in HTML. `primary` is the main action
- * (`--ob-primary` with background-color text); `danger` is for destructive actions. A button that shows only an icon
+ * (`--ob-primary` with `--ob-on-primary` text); `danger` is for destructive actions. A button that shows only an icon
  * must have a `label`, its accessible name. A disabled button is at 55 % opacity and emits no click.
  */
 @Component({
