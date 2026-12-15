@@ -40,8 +40,9 @@ test('a second persona starts a chat with a note, and the context panel shows an
   const character = uniqueName('Marta');
   await startChatWithNewCharacter(page, character);
 
-  // The persona is created on "Le tue persone", reached from the navigation.
-  await page.getByRole('link', { name: 'Le tue persone' }).click();
+  // The persona is created on "Le tue persone", reached from Impostazioni.
+  await page.getByRole('navigation').getByRole('link', { name: 'Impostazioni', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: /^Le tue persone/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Le tue persone' })).toBeVisible();
   const persona = uniqueName('Giulio');
   await page.getByRole('button', { name: 'Nuova persona' }).click();
@@ -69,7 +70,7 @@ test('a second persona starts a chat with a note, and the context panel shows an
   await expect(defaults.getByRole('button', { name: 'Elimina' })).toHaveCount(0);
 
   // The picker preselects the default persona; the new one is chosen with a note.
-  await page.getByRole('link', { name: 'Chat' }).click();
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
   const dialog = await openPicker(page);
   const personas = await (await page.request.get('/api/v1/personas')).json();
   const defaultId = personas.items.find((item) => item.is_default).id;
@@ -120,7 +121,7 @@ test('an archived persona is hidden from the picker and one with chats cannot be
   await card(page, persona).getByRole('button', { name: 'Archivia' }).click();
   await expect(card(page, persona)).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'Chat' }).click();
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
   const dialog = await openPicker(page);
   await expect(dialog.getByLabel('Persona', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('Persona', { exact: true }).getByRole('option', { name: persona })).toHaveCount(0);

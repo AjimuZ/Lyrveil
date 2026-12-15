@@ -5,8 +5,9 @@ port adds its section here. Recorded so far: P13.1, the decision, the roadmap ph
 rules of the frontend style check; P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
 removed, the standard easing and the regenerated notices; P13.3, the Lucide icon pipeline and `ob-icon` sized in
 pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
-P13.5, the settings hub, the reference-counted resources store and the runtime status in words. Since P13.3 the screens
-show the new palette, radii, type, motion and icons with their old layout.
+P13.5, the settings hub, the reference-counted resources store and the runtime status in words; and P13.6, the shell
+with its navigation, brand mark, status block and unread total. Since P13.3 the screens show the new palette, radii,
+type, motion and icons with their old layout.
 
 ## P13.1: style check rules
 
@@ -319,7 +320,7 @@ working tree.
   video" and the card's memory in GB); **Dati** with **Dati e backup**, which links to the `/settings/data`
   placeholder and says "Non ancora disponibile". The persona and settings reads each show a failure with **Riprova**.
 - `features/settings/app-settings-store.ts`: `AppSettingsStore` over `GET /settings` and `PATCH /settings`. A change
-  shows at once as pending, the switch is disabled until the server answers, a refusal puts the stored value back and
+  shows at once as pending, the switch is `aria-disabled` (still focusable) until the server answers, a refusal puts the stored value back and
   sets `actionError`, and a read that was sent before a change cannot undo it. `AppSettings` moved from
   `memory.model.ts` to `features/settings/app-settings.model.ts`; the Memory Studio imports it from there.
 - `ResourcesStore` is reference-counted: `acquire` and `release` replace the public `start` and `stop`. The first
@@ -409,3 +410,147 @@ An independent review found one medium problem and three low ones; all four are 
 The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
 frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The status block that will use
 `runtimeStatus` and hold the resources store arrives in P13.6. The screenshots of the demo are taken again in P13.12.
+
+## P13.6: shell
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `13845f7`, with the change
+in the working tree.
+
+### What changed
+
+- `core/shell/viewport.ts`: `RAIL_QUERY` (640 px), `LIST_QUERY` (900 px), `SIDEBAR_QUERY` (1280 px) and `DOCK_QUERY`
+  (1440 px), `NARROW_QUERY` now under 640 px, and `isChatListUrl` and `isStoriesUrl`. `WIDE_QUERY` (1024 px) still
+  docks the context panel until P13.9.
+- `app.html`, `app.ts`, `app.scss`: the left column holds the brand row (butterfly, "Lyrveil", bell, and on phones
+  **Altre azioni**), the navigation and the status block. Under 640 px the brand row is the chat list's app bar and the
+  navigation a bottom bar; a conversation hides both. From 640 px the column is a 72 px rail, from 1280 px a 190 px
+  sidebar; it scrolls on short windows. Its divider is an inset shadow, so the navigation is exactly 72 or 190 px wide.
+- New components in `core/shell/`: `main-nav.ts` (one `nav`, links outside list items; **Storie** on phones, **Scenari**
+  and **Mondi** from 640 px; current on a path and below it; the unread badge on **Chat**, hidden from assistive
+  technology, with the count in words as the link's description), `brand-mark.ts` (inline SVG with per-instance
+  gradient ids, colors from `--ob-brand-*` through its stylesheet), `status-block.ts` (the section "Stato delle
+  risorse", holding `ResourcesStore` only while `RAIL_QUERY` matches), `app-menu.ts` (the phone menu, a native popover
+  with the menu keys) and `rail-tip.ts` (positions the rail's fixed tooltips and marks a hovered or focused control
+  with `data-tip-off` on Escape until the pointer and the focus have left it, WCAG 1.4.13; the tooltips take the
+  pointer when shown, and a `::before` bridges the 12 px gap so the pointer can move onto them).
+- `features/chats/unread-total.ts`: a root service that sums `unread_count` over `GET /conversations`, reads again
+  300 ms after a burst of `message.*` or `image.completed` events or a resync, and after `changed()`, which
+  `ConversationStore` calls after a mark read and `ChatsStore` after archiving, deleting or restoring a chat. A failed
+  read keeps the last total; an overtaken read is dropped.
+- `features/characters/card-import.ts`: the import of a card or a `lyrveil.character` file, taken out of
+  `card-actions.ts` so the app menu can load it on first use (planned for P13.10, done here because the menu needs it).
+- `features/notifications/`: one bell; the list is a native popover placed beside the bell; icon buttons for mark read
+  and dismiss (their names are unchanged); toasts stay visible when the phone app bar is hidden.
+- `index.html`: `viewport-fit=cover`, `theme-color` and the SVG favicon (`src/assets/favicon.svg`, copied to the root by
+  `angular.json`). The favicon holds the brand colors as literals, because a favicon cannot read the tokens.
+- `src/i18n/it.json`: "Lyrveil" instead of "LYRVEIL", **Immagini** instead of **Galleria** in the navigation,
+  **Storie**, the status block's and the menu's text; `nav.models` is gone.
+- Specs: `main-nav.spec.ts` (7 tests), `rail-tip.spec.ts` (3), `status-block.spec.ts` (3), `unread-total.spec.ts` (4)
+  and `card-import.spec.ts` (3) are new; `viewport.spec.ts` has 3 more tests. E2E: `responsive.spec.mjs` adds 390 x 844
+  and 1280 x 800 and checks the bar (five links of at least 44 x 44 px, the bell and **Altre azioni**), the 72 px rail
+  and the 190 px sidebar (six links, the bell and the status link), and at 1024 px that a rail tooltip shows on
+  keyboard focus and hides on Escape, and that the tooltips of a navigation link and of the status cluster stay while
+  the pointer moves onto them, hide on Escape and come back after the pointer has left and returned; `resources.spec.mjs` reaches both screens through **Impostazioni** and has
+  a new test of the status block (its words, "di 12 GB", the information popover, the link and `axe`);
+  `personas.spec.mjs` reaches **Le tue persone** through **Impostazioni** and looks **Chat** up by exact name;
+  `accessibility.spec.mjs` opens **Immagini**; `scenarios.spec.mjs` looks **Scenari** up by exact name.
+- Docs: `frontend.md` (status, Structure, Routes, the new Shell section, the bell, settings, Risorse AI, personas),
+  `design-system.md` (implementation notes), `testing.md`, ADR 0057 (status, Deviations), the roadmap and the
+  changelog.
+
+### Left out
+
+- The Scenari / Mondi switch at the top of both screens, which ADR 0057 places with **Storie**: it arrives with those
+  screens in P13.11.
+- The bell on phone screens other than the chat list: they have no app bar until their own steps, and SPEC puts the
+  bell in the chat list's app bar. Toasts still show there.
+- The image model's name in the status block: the resources response does not carry it. The text model and the card
+  are named only as tooltips.
+- Rail tooltips for the bell and the status cluster's parts: the bell keeps its accessible name, and the cluster has
+  one tooltip with all its facts.
+- Nothing is drawn without behavior: the app menu holds only **Nuovo personaggio**, **Importa una card** and
+  **Impostazioni**.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/core/shell/**/*.spec.ts" --include "src/app/features/chats/**/*.spec.ts" --include "src/app/features/characters/card-import.spec.ts" --include "src/app/features/characters/card-actions.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/responsive.spec.mjs specs/accessibility.spec.mjs specs/smoke.spec.mjs specs/notifications.spec.mjs specs/personas.spec.mjs specs/resources.spec.mjs specs/scenarios.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Targeted specs (shell, chats, card import and actions) | 10 files, 54 tests, 54 passed |
+| `npm run lint` | First run: 2 ESLint errors (the menu's `div` had a key handler without being focusable; a `[style.--value]` binding in a template). Both fixed (`tabindex="-1"` on the menu, the value as a host property). Then: ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 436.22 kB (408.67 kB before), and 436.47 kB after the fix below. The card import code stays in a lazy chunk |
+| `npx ng test --watch=false` | 57 files, 343 tests, 343 passed (the new `status-block.spec.ts` had first failed on how it read the rows' text, and was fixed before this run) |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `responsive`, `accessibility`, `smoke`, `notifications`, `personas`, `resources` and `scenarios` specs on the `lyrveil-test` stack | First run: 93 tests, 83 passed and 10 failed. Eight failures were one `axe` violation, `label-content-name-mismatch` on the status block's link, whose `aria-label` summary did not start with its visible words; two were the new tests, whose locators found both status links (the hidden cluster is still in the accessibility tree from 1280 px because its `display: none` rule came before the cluster's own rule). The full link is now named by its own text after a hidden "Risorse AI: tutto in locale." (WCAG 2.5.3), the cluster keeps the summary as its label, and the 1280 px rules come last. After the fix, on the rebuilt frontend: 93 tests, 93 passed |
+| Visual check on the same stack, before it went down | A Playwright script outside the repository took `/chats` and `/settings` at 1440 x 900, 1024 x 900, 768 x 1024 and 390 x 844, plus the rail tooltip at 1024, the phone menu at 390 and the bell popover at 1440, and they were compared with the prototype's `list/final-1280.png`. The sidebar (brand row with the bell, active pill, labelled links, the status block with "Tutto in locale", the words, the dots and the bar) matches the prototype's look; the rail shows the butterfly, the bell, six icons and the status cluster, with the tooltip beside the icon; the phone shows the app bar and the five-item bottom bar with the active pill |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1692 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 436.47 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### Review fixes
+
+An independent review of the change above found that the rail's tooltips (the navigation labels and the status
+cluster's tooltip, from 640 to 1279 px) failed WCAG 1.4.13: Escape did not hide them, and they vanished when the
+pointer moved onto them (`pointer-events: none` across a 12 px gap), while they cover the screen beside the rail. The
+prototype handles both (its `data-tip-off` on Escape and its `::before` hover bridge), and the port had dropped that.
+Fixed:
+
+- `rail-tip.ts`: Escape anywhere marks a hovered or focused control with `data-tip-off`; the mark stays until the
+  control is neither hovered nor focused. `main-nav.scss` and `status-block.scss` show a tooltip only on a control
+  without the mark, give it the pointer while it shows, and bridge the gap with a `::before`.
+- `rail-tip.spec.ts` (3 unit tests) and three e2e tests in `responsive.spec.mjs` (at 1024 x 768: keyboard focus and
+  Escape on **Impostazioni**; pointer onto the tooltip, Escape, leave and return, for **Immagini** and for the status
+  cluster).
+- The cluster's summary had agreement errors ("immagini pronto", "immagini non disponibile"). It is now in a
+  label-value form: "Risorse AI: tutto in locale. Testo: pronto; immagini: in pausa; scheda video: 5,2 di 12 GB."
+- `frontend.md` said that both status links are named by the summary; it now says the full link is named by its own
+  words after the hidden prefix and only the cluster carries the summary. The `rail-tip.ts` comment no longer names a
+  `rail-tip` class that does not exist.
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/core/shell/**/*.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/responsive.spec.mjs -g "rail tooltips"
+npx playwright test specs/responsive.spec.mjs specs/accessibility.spec.mjs specs/smoke.spec.mjs specs/notifications.spec.mjs specs/personas.spec.mjs specs/resources.spec.mjs specs/scenarios.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Shell specs | 7 files, 38 tests, 38 passed |
+| `npm run lint` | First run: 1 ESLint error (a non-null assertion in the new `rail-tip.spec.ts`), fixed. Then: ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 437.40 kB |
+| `npx ng test --watch=false` | 58 files, 346 tests, 346 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| The three rail tooltip tests | 3 passed |
+| `responsive`, `accessibility`, `smoke`, `notifications`, `personas`, `resources` and `scenarios` specs on the `lyrveil-test` stack | 96 tests, 96 passed |
+| Visual check on the same stack, before it went down | `/chats` and `/settings` at 1440 x 900, 1024 x 768, 768 x 1024 and 390 x 844 look as in the first check; at 1024 the **Immagini** tooltip stays with the pointer on it and is gone after Escape. The cluster's name read "Risorse AI: tutto in locale. Testo: pronto; immagini: in pausa; scheda video: 1,5 di 12 GB." |
+| `scripts\lyrveil.cmd test lint` | Passed (exit 0): 142 Markdown files, 1692 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 171 catalog tests named by an exit, 57 ADRs with 0 incomplete, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 437.40 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The chat list beside the
+conversation (P13.7) is not built, so the shell around a conversation from 900 px still shows the old single pane.

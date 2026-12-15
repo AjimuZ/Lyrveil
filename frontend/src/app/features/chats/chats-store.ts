@@ -13,6 +13,7 @@ import {
   ConversationStatus,
   NewCharacter,
 } from './chats.model';
+import { UnreadTotal } from './unread-total';
 
 /** How long typing in the search box rests before the list is requested again. */
 export const SEARCH_DELAY_MS = 250;
@@ -46,6 +47,7 @@ const ROW_EVENTS: readonly DataEventType[] = [
 export class ChatsStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
+  private readonly unreadTotal = inject(UnreadTotal);
   private latestReload = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private liveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -226,6 +228,8 @@ export class ChatsStore {
       this.actionErrorState.set(toApiError(failure));
       return false;
     }
+    // Archiving, deleting or restoring a chat moves its unread replies in or out of the navigation's total.
+    this.unreadTotal.changed();
     await this.reload();
     return true;
   }

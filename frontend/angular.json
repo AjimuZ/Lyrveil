@@ -32,6 +32,11 @@
                 "glob": "sprite.svg",
                 "input": "src/assets/icons",
                 "output": "assets/icons"
+              },
+              {
+                "glob": "favicon.svg",
+                "input": "src/assets",
+                "output": "/"
               }
             ],
             "styles": [

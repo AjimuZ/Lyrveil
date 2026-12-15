@@ -1,6 +1,6 @@
 # Frontend
 
-Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
+Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
 
 Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom](design-system.md). See
 [ADR 0015](decisions/0015-angular-22-zoneless-signal-forms.md).
@@ -28,12 +28,15 @@ frontend/
         realtime/             events-socket.ts: WebSocket, reconnect, replay
         i18n/                 translator.ts, translate-pipe.ts
         session/              first-start notice, display name
-        shell/                Layout, navigation, breakpoints, runtime-status.ts; unavailable-screen.ts until each screen exists
+        shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
+                              main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
+                              risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips);
+                              unavailable-screen.ts until each screen exists
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
       features/
-        chats/                List, search, conversation store
+        chats/                List, search, conversation store, unread-total.ts (the navigation's unread total)
         conversation/         Messages, composer, variants, lightbox, context panel
         characters/           Creator, profile, versions, avatar tools
         memory-studio/        Memories, events, relationship, summaries, diagnostics
@@ -68,8 +71,9 @@ All feature routes load lazily.
 | `/settings/personas` | 12. Personas (P11.4) |
 
 Technical screens are reached from `/settings`: since P13.5 the hub links to `/settings/models`, `/settings/resources`,
-`/settings/personas` and `/settings/data`, which keep their paths. Until P13.6 the main navigation also links to
-**Modelli**, **Risorse AI** and **Le tue persone**. Any other path redirects to `/chats`.
+`/settings/personas` and `/settings/data`, which keep their paths. Since P13.6 the main navigation no longer links to
+**Modelli**, **Risorse AI** and **Le tue persone**; the status block also links to **Risorse AI**. Any other path
+redirects to `/chats`.
 
 Until a phase delivers a screen, its route loads `core/shell/unavailable-screen.ts`, which shows the screen's title from
 the route's `data.screen` key and says that the screen is not available yet. Delivering a screen replaces only the
@@ -119,13 +123,70 @@ The server is the source of truth. A store applies events optimistically and rel
 3. On `202`, replace it with the server's message and show the reply placeholder.
 4. A failure keeps the text with a retry action. Nothing typed is ever lost.
 
+## Shell
+
+Delivered in P13.6 (`app.*`, `core/shell/`), following [ADR 0057](decisions/0057-obsidian-bloom-2.md) (Breakpoints,
+Navigation). The shell is as tall as the visible viewport and every screen scrolls inside it.
+
+- **Breakpoints** (`core/shell/viewport.ts`): `NARROW_QUERY` under 640 px, `RAIL_QUERY` from 640 px, `LIST_QUERY` from
+  900 px (the list beside the conversation, P13.7), `SIDEBAR_QUERY` from 1280 px, `DOCK_QUERY` from 1440 px (the docked
+  details, P13.9); `WIDE_QUERY` (1024 px) still docks the context panel until P13.9. `isChatListUrl` and `isStoriesUrl`
+  tell the chat list and the stories (scenarios and worlds) apart.
+- **Layout.** Under 640 px: the screen with the navigation as a bottom bar of five items, each at least 44 px; the chat
+  list (`/chats`) adds an app bar with the butterfly, "Lyrveil", the bell and **Altre azioni**; the other screens bring
+  their own header; a conversation hides both bars. From 640 to 1279 px: a 72 px icon rail with the butterfly, the
+  bell, six icons and the status cluster. From 1280 px: a 190 px sidebar with the brand row (butterfly, "Lyrveil", bell),
+  the labelled links and the full status block. The left column scrolls on short windows (the rail at 200 % zoom), so
+  every destination stays reachable. Safe-area insets pad the app bar, the bottom bar and the sides
+  (`viewport-fit=cover` in `index.html`, which also has the theme color and the SVG favicon).
+- **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
+  **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
+  **Scenari**, **Mondi**, **Immagini**, **Impostazioni**. **Storie** opens the scenarios and stays current on the
+  scenarios and the worlds; each link is current on its own path and below it (`aria-current="page"` and the active
+  pill), so **Impostazioni** stays current on Modelli AI, Risorse AI and Le tue persone. In the rail the labels become
+  tooltips on hover and keyboard focus and stay the links' names. `RailTip` (`rail-tip.ts`) places the rail's tooltips
+  and follows WCAG 1.4.13: Escape hides the tooltip on screen until the pointer and the focus have left its control,
+  and the pointer can move onto a tooltip without losing it. **Chat** shows the unread total as a badge (digits
+  hidden from assistive technology, "99+" above 99); the count in words ("3 messaggi non letti") is the link's
+  description, so its name stays **Chat**. **Personaggi** opens `/characters`, still the placeholder until P13.10.
+- **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
+  active chats). The navigation starts it; it reads again 300 ms after a burst of message or image events or a resync,
+  and after a view reports a change (the conversation marking a chat read, the list archiving, deleting or restoring
+  one). A failed read keeps the last total.
+- **Brand mark** (`lyr-brand-mark`): the butterfly as inline SVG, its gradient stops and rim from the `--ob-brand-*`
+  tokens through its stylesheet; decorative, beside the word "Lyrveil" or its visually hidden copy in the rail.
+- **Status block** (`lyr-status-block`): the section "Stato delle risorse". From 1280 px: the pill **Tutto in locale**
+  with an information button (a popover that says texts and images are generated on the computer that runs Lyrveil and
+  nothing goes to outside services, with **Apri Risorse AI**), then one link to **Risorse AI** with **Testo** and
+  **Immagini** and the runtime state of each in words (`runtime-status.ts`) beside its dot, and **Scheda video** with
+  the memory bar and "5,2 di 12 GB". From 640 to 1279 px: a cluster of the two dots and the information mark in one
+  link, with the same facts in a tooltip. The full link is named by its own words after a hidden "Risorse AI: tutto in
+  locale." (WCAG 2.5.3); the rail cluster, which shows no words, carries the summary as its `aria-label` ("Risorse AI:
+  tutto in locale. Testo: pronto; immagini: in pausa; scheda video: 5,2 di 12 GB."). The active text model's and the
+  card's names are only `title` tooltips. The block holds `ResourcesStore` only while the viewport is at least 640 px wide. It reuses no
+  region or meter name of the Risorse AI screen.
+- **App menu** (`lyr-app-menu`, phones, chat list): **Altre azioni** opens a menu with **Nuovo personaggio** (the
+  Creator), **Importa una card** (the file picker; the file goes to the Creator's import through
+  `features/characters/card-import.ts`: a card opens the import preview, a `lyrveil.character` file creates the
+  character and opens it, and a refusal shows the server's reason under the app bar) and **Impostazioni**. The menu is
+  a native popover with the WAI-ARIA menu keys; the import code loads on first use.
+- **Bell:** one `lyr-notification-center`, in the sidebar's brand row, the rail, or the phone app bar of the chat list.
+  On the other phone screens the bell is not shown, but its toasts still are.
+- Not delivered in P13.6: the chat list beside the conversation and the phone FAB (P13.7), the conversation's phone
+  app bar (P13.8) and the details drawer and page (P13.9).
+- **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`,
+  `unread-total.spec.ts` and `card-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and
+  link counts at eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way through **Impostazioni**), `notifications.spec.mjs`,
+  `personas.spec.mjs`, `accessibility.spec.mjs` and `smoke.spec.mjs` (e2e).
+
 ## Screens
 
 Every screen has loading, empty and error states. Every control has real behavior.
 
 ### Notification bell (shell)
 
-Delivered in P07.5 (`features/notifications/`). The shell shows a bell beside the brand on every screen. `NotificationsStore` loads `GET /notifications` when the shell opens, follows `notification.created` through `EventsSocket` and reloads after `resync.required`. The bell shows the unread badge (the server's `unread_count`); its accessible name is **Notifiche**, plus the count when there is one. It opens a list of the newest 50 notices, each with its title, text, time and **Segna come letta**, and **Segna tutte come lette**. A notice that belongs to a chat opens it and counts as read. A new notice shows a toast for 6 seconds in a polite live region. The Browser Notification API is not used. The unread count on the rows of the conversation list (screen 1, P07.6) is a separate count of unread replies.
+Delivered in P07.5 (`features/notifications/`). The shell shows one bell (see [Shell](#shell) for where). Since P13.6
+its list opens as a native popover placed beside the bell, which Esc and a press outside close. `NotificationsStore` loads `GET /notifications` when the shell opens, follows `notification.created` through `EventsSocket` and reloads after `resync.required`. The bell shows the unread badge (the server's `unread_count`); its accessible name is **Notifiche**, plus the count when there is one. It opens a list of the newest 50 notices, each with its title, text, time and **Segna come letta**, and **Segna tutte come lette**. A notice that belongs to a chat opens it and counts as read. A new notice shows a toast for 6 seconds in a polite live region. The Browser Notification API is not used. The unread count on the rows of the conversation list (screen 1, P07.6) is a separate count of unread replies.
 
 ### 1. Conversation list
 
@@ -486,7 +547,8 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 
 Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
 characters, the first-start notice, the global proactive switch, image auto-detect, contextual images and an Info
-section. **Modelli**, **Risorse AI** and **Le tue persone** stay in the main navigation until the shell step (P13.6).
+section. Since P13.6 the hub is the way to **Modelli AI**, **Risorse AI** and **Le tue persone**; the main navigation
+no longer links to them.
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs` and
 `responsive.spec.mjs`.
@@ -538,15 +600,15 @@ without the GPU), and the **Modello attivo** with its **Livello di avvio** (A, B
 It is live: the `gpu.state` event shows the new state at once and triggers a read after 250 ms, a `resync.required`
 triggers a read, and a poll every 3 s keeps the card's memory current, because no event carries it. A part the backend
 could not read shows **Non disponibile**. Since P13.5 `ResourcesStore` is reference-counted: each view that shows
-resources calls `acquire` when it opens and `release` when it closes (this screen and the settings hub now, the shell's
-status block from P13.6), the first holder starts the reads, the event subscription and the poll, and the last release
-stops them, so closing one view never stops another's updates. `core/shell/runtime-status.ts` says what a GPU state
-means for each runtime in words: **Pronto** (its model is loaded, also while it works), **Si avvia…** (loading, or
-taking the card back), **In pausa** (the card holds the other model or none), **Non risponde** (`ERROR`) and **Non
-disponibile** (no state or one the build does not know), each with a status dot that repeats the word. Not delivered:
-the memory and disk gauges, the job list with cancel and
-retry (the list and retry routes are planned), tokens per second, recent transitions, preflight results and the
-**Riprova** action during `ERROR` (the recover route is planned).
+resources calls `acquire` when it opens and `release` when it closes (this screen, the settings hub, and since P13.6
+the shell's status block while the viewport is at least 640 px wide), the first holder starts the reads, the event
+subscription and the poll, and the last release stops them, so closing one view never stops another's updates.
+`core/shell/runtime-status.ts` says what a GPU state means for each runtime in words: **Pronto** (its model is loaded,
+also while it works), **Si avvia…** (loading, or taking the card back), **In pausa** (the card holds the other model
+or none), **Non risponde** (`ERROR`) and **Non disponibile** (no state or one the build does not know), each with a
+status dot that repeats the word. Not delivered: the memory and disk gauges, the job list with cancel and retry (the
+list and retry routes are planned), tokens per second, recent transitions, preflight results and the **Riprova**
+action during `ERROR` (the recover route is planned).
 
 ### 11. Worlds and lore (partly built)
 
@@ -634,7 +696,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   many conversations use it; its actions are **Modifica**, **Rendi predefinita** (an active persona that is not the
   default), **Archivia** or **Ripristina**, and **Elimina** with an inline confirmation. The default persona offers
   neither archive nor delete, and a persona with a conversation offers no delete. Since P13.5 the **Impostazioni** hub
-  shows the default persona and links here; the navigation still does until P13.6. Not delivered: a **Persona** choice
+  shows the default persona and links here; since P13.6 the navigation no longer does. Not delivered: a **Persona** choice
   on the scenario form (the API takes `persona_id` for scenarios; the screen does not send it).
 - The new-chat picker has **Persona** (the active personas only, so an archived one never shows) and **Cosa sa di te
   all'inizio** (up to 600 characters, optional). The persona is the chosen scenario's when that scenario names an

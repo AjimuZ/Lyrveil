@@ -7,6 +7,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { Conversation } from '../chats/chats.model';
+import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import {
   Message,
@@ -89,6 +90,7 @@ function toMessage(value: unknown): Message | null {
 export class ConversationStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
+  private readonly unreadTotal = inject(UnreadTotal);
 
   private conversationId = '';
   private generation = 0;
@@ -241,6 +243,7 @@ export class ConversationStore {
       if (ticket === this.generation) {
         this.conversationState.set(updated);
       }
+      this.unreadTotal.changed();
     } catch {
       if (ticket === this.generation && this.reportedRead === upTo) {
         this.reportedRead = before;

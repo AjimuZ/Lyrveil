@@ -15,7 +15,7 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.5. The frontend style check has two new rules: every `var(--ob-*)` in a
+  layout. Delivered so far, P13.1 to P13.6. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -52,10 +52,23 @@ an entry says "not yet run", the test was written and has not run.
   **Risorse AI**, with the card's memory in use ("Tutto in locale · scheda video 1,5 di 12 GB"); and **Dati e backup**,
   which still opens its placeholder and says it is not available yet. The settings that have no API yet (time zone,
   the characters' default language, the first-start notice, spontaneous messages, photo detection, contextual images)
-  and an Info section are not drawn. **Modelli**, **Risorse AI** and **Le tue persone** stay in the navigation until
-  the shell step. The resources data is now shared: closing the Risorse AI screen no longer stops the updates that
-  another view still shows, and a new helper says what the GPU state means for the text and image models in words
-  (**Pronto**, **Si avvia…**, **In pausa**, **Non risponde**), for the status block of the next step.
+  and an Info section are not drawn. The resources data is now shared: closing the Risorse AI screen no longer stops
+  the updates that another view still shows, and a new helper says what the GPU state means for the text and image
+  models in words (**Pronto**, **Si avvia…**, **In pausa**, **Non risponde**). The shell is new: on phones a bottom
+  bar of five items (**Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**, each at least 44 px, with
+  room for the phone's rounded corners), from 640 px a 72 px icon rail whose labels show as tooltips (Escape hides the
+  one on screen, and the pointer can move onto it without losing it), and from 1280 px
+  a 190 px sidebar with labels; the wide layouts list **Scenari** and **Mondi** apart, and **Storie** opens the
+  scenarios and stays current on the worlds. **Galleria** is now **Immagini** in the navigation, and the brand reads
+  "Lyrveil" beside a butterfly mark drawn from the brand tokens. **Modelli**, **Risorse AI** and **Le tue persone**
+  left the navigation: **Impostazioni** reaches them and stays current on them. **Chat** shows how many replies are
+  unread across the active chats (up to "99+"), updated as replies arrive and as chats are read, archived, deleted or
+  restored; its name stays "Chat" and the count is its description. A status block "Stato delle risorse" at the foot
+  of the sidebar says **Tutto in locale** (an information button explains it), the text and image models' state in
+  words and the card's memory, and opens Risorse AI; the rail shows it as two dots with a tooltip. On phones the chat
+  list has an app bar with the brand, the bell and **Altre azioni** (**Nuovo personaggio**, **Importa una card**,
+  **Impostazioni**). The notification list opens as a popover beside the bell, and there is one bell at every size.
+  The page has an SVG favicon, the theme color of the background and `viewport-fit=cover`.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

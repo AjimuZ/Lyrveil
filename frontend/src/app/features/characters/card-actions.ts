@@ -6,7 +6,8 @@ import { Router } from '@angular/router';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey } from '../../core/i18n/translator';
-import { CardFormat, isNativeCharacterFile } from './card-import.model';
+import { importCharacterFile } from './card-import';
+import { CardFormat } from './card-import.model';
 import { CharactersStore, DownloadedFile, ScenarioChoice } from './characters-store';
 import { saveFile } from './save-file';
 
@@ -70,13 +71,7 @@ export class CardActions {
       return;
     }
     await this.run(async () => {
-      if (file.name.toLowerCase().endsWith('.json') && isNativeCharacterFile(await file.text())) {
-        const character = await this.store.importNative(file);
-        await this.router.navigate(['/characters', character.id, 'edit']);
-      } else {
-        const imported = await this.store.importCard(file);
-        await this.router.navigate(['/characters/import', imported.id]);
-      }
+      await this.router.navigate([...(await importCharacterFile(this.store, file))]);
     });
   }
 

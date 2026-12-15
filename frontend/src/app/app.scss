@@ -1,9 +1,11 @@
-// Shell layout (docs/design-system.md, Layout).
-//   - 1024 px and up: a 320 px sidebar beside the screen.
-//   - 640 to 1023 px: the same, with a narrower sidebar (30 % of the width, between 200 and 320 px).
-//   - under 640 px: the brand on top, the screen, and the navigation as a bar at the bottom. A conversation hides both.
+// Shell layout (ADR 0057, Breakpoints; docs/design-system.md, Layout).
+//   - under 640 px: the screen with the navigation as a bar at the bottom. The chat list adds the app bar on top
+//     (brand, bell, menu); other screens bring their own header; a conversation hides both bars.
+//   - 640 to 1279 px: a 72 px icon rail on the left: the butterfly, the bell, the navigation and the status cluster.
+//   - from 1280 px: a 190 px sidebar with the brand and the bell, the labelled navigation and the full status block.
 // The shell is as tall as the visible viewport (`--ob-viewport-height` follows the on-screen keyboard, 100dvh is the
-// fallback) and the screens scroll inside it, so a fixed composer never moves under the keyboard.
+// fallback) and the screens scroll inside it, so a fixed composer never moves under the keyboard. The left column draws
+// its divider as an inset shadow, so the column, and the `nav` inside it, keep exactly the rail or sidebar width.
 :host {
   display: block;
   height: var(--ob-viewport-height, 100dvh);
@@ -12,65 +14,68 @@
 .shell {
   display: grid;
   grid-template-areas:
-    "top content"
-    "nav content";
-  grid-template-columns: clamp(200px, 30vw, 320px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+    "bar"
+    "content"
+    "nav";
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
+  padding-inline: var(--ob-safe-left) var(--ob-safe-right);
+  background: var(--ob-bg);
 }
 
-.topbar,
-.nav {
-  background: var(--ob-surface);
-  border-right: 1px solid var(--ob-border);
+// Under 640 px the column's parts are placed by the shell's grid on their own.
+.side {
+  display: contents;
 }
 
-.topbar {
-  grid-area: top;
+.bar {
+  grid-area: bar;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ob-space-2);
-  padding: var(--ob-space-4) var(--ob-space-4) var(--ob-space-2);
+  gap: var(--ob-sp-1);
+  min-width: 0;
+  min-height: calc(var(--ob-appbar-h) + var(--ob-safe-top));
+  padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-sp-4);
+  background: var(--ob-bg-list);
 }
 
 .brand {
+  --brand-size: 28px;
+
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-width: 0;
   margin: 0;
-  font-size: var(--ob-fs-brand);
-  font-weight: var(--ob-fw-bold);
-  color: var(--ob-lavender);
+}
+
+.brand-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ob-fs-phone-appbar);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: auto;
 }
 
 .nav {
   grid-area: nav;
-  display: flex;
-  flex-direction: column;
-  gap: var(--ob-space-1);
-  min-height: 0;
-  padding: var(--ob-space-2) var(--ob-space-4) var(--ob-space-4);
-  overflow-y: auto;
+  min-width: 0;
 }
 
-.nav-link {
-  display: block;
-  min-height: 44px;
-  padding: var(--ob-space-3);
-  border: 1px solid transparent;
-  border-radius: var(--ob-radius-sm);
-  color: var(--ob-text);
-  text-decoration: none;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &.active {
-    background: var(--ob-selected);
-    border-color: var(--ob-control-border);
-  }
+.status {
+  display: none;
 }
 
 // `position: relative` makes `main` the containing block of the absolutely placed `.ob-sr-only` texts. Without it,
@@ -92,14 +97,14 @@
 // The skip link is out of sight until it takes keyboard focus, then it sits over the top-left corner.
 .skip {
   position: absolute;
-  top: var(--ob-space-2);
-  left: var(--ob-space-2);
-  z-index: 10;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-elevated);
+  top: var(--ob-sp-2);
+  left: var(--ob-sp-2);
+  z-index: var(--ob-z-skip);
+  padding: var(--ob-sp-2) var(--ob-sp-3);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-sm);
+  background: var(--ob-surface-2);
   color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
   transform: translateY(-300%);
 
   &:focus {
@@ -107,57 +112,131 @@
   }
 }
 
-@media (min-width: 1024px) {
-  .shell {
-    grid-template-columns: 320px minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 639px) {
-  .shell {
-    grid-template-areas:
-      "top"
-      "content"
-      "nav";
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
-  .topbar {
-    padding: var(--ob-space-2) var(--ob-space-3);
-    border-right: 0;
-    border-bottom: 1px solid var(--ob-border);
-  }
-
-  // The bar is a grid that wraps to a second row on the narrowest screens, so no link is ever cut off.
-  .nav {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-    gap: 0;
+// ---- Phones ---------------------------------------------------------------------------------------------------------
+@media (max-width: 639.98px) {
+  // Away from the chat list the app bar leaves the layout and the Tab order, but the bell's toasts, which keep their
+  // own `visibility: visible`, still show. Neither overflow nor visibility clips a fixed-position descendant.
+  .shell:not(.chat-list) .bar {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
     padding: 0;
-    overflow-y: visible;
-    border-right: 0;
-    border-top: 1px solid var(--ob-border);
-  }
-
-  .nav-link {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--ob-space-1);
-    font-size: 12px;
-    text-align: center;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    visibility: hidden;
   }
 
   // The conversation brings its own header and composer: no shell bars around it.
-  .shell.immersive {
-    grid-template-areas: "content";
-    grid-template-rows: minmax(0, 1fr);
+  .shell.immersive .nav {
+    display: none;
+  }
+}
 
-    .topbar,
-    .nav {
-      display: none;
-    }
+// ---- Rail and sidebar -----------------------------------------------------------------------------------------------
+@media (min-width: 640px) {
+  .shell {
+    grid-template-areas: "side content";
+    grid-template-columns: var(--ob-rail-w) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  // One column that scrolls on short windows (the rail at 200 % zoom), so every destination stays reachable; its
+  // tooltips are fixed-position, so the scroll box does not clip them.
+  .side {
+    grid-area: side;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    background: var(--ob-bg);
+    box-shadow:
+      inset -1px 0 0 var(--ob-divider-soft),
+      inset -2px 0 0 var(--ob-divider-strong);
+  }
+
+  .bar {
+    flex: none;
+    flex-direction: column;
+    gap: var(--ob-sp-1);
+    min-height: 0;
+    padding: var(--ob-sp-1) 0 0;
+    background: none;
+  }
+
+  .brand {
+    --brand-size: 34px;
+
+    flex: none;
+    justify-content: center;
+    width: 100%;
+    min-height: 64px;
+  }
+
+  .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .bar-actions {
+    margin: 0;
+  }
+
+  .app-menu {
+    display: none;
+  }
+
+  .nav {
+    flex: none;
+  }
+
+  .status {
+    display: block;
+    flex: none;
+    margin-top: auto;
+    padding: var(--ob-sp-4) 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  .shell {
+    grid-template-columns: var(--ob-sidebar-w) minmax(0, 1fr);
+  }
+
+  // The brand row lines up with the screens' 72 px title rows.
+  .bar {
+    flex-direction: row;
+    min-height: var(--ob-header-h);
+    padding: 0 var(--ob-sp-1-5) 0 19px;
+  }
+
+  .brand {
+    --brand-size: 31px;
+
+    flex: 1;
+    justify-content: flex-start;
+    gap: var(--ob-sp-2);
+    width: auto;
+    min-height: 0;
+  }
+
+  .brand-name {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: var(--ob-fs-brand);
+    line-height: 1;
+    letter-spacing: -0.015em;
+  }
+
+  .status {
+    padding: 0;
   }
 }

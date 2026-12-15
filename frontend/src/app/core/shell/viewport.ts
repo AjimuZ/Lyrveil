@@ -1,10 +1,25 @@
 // Viewport helpers of the responsive layout: breakpoint queries and the height that follows the on-screen keyboard.
 
-/** The desktop layout starts here (docs/design-system.md, Layout). Below it the context panel opens as a dialog. */
+// The breakpoints of ADR 0057: phone < 640 <= rail < 1280 <= sidebar, with the chat list beside the conversation from
+// 900 px and the details docked from 1440 px. The media queries of the stylesheets use the same widths.
+
+/** The context panel docks from here until P13.9 moves it to DOCK_QUERY; below it the panel opens as a dialog. */
 export const WIDE_QUERY = '(min-width: 1024px)';
 
-/** Below this width the mobile layout applies: bottom navigation, and the conversation takes the whole screen. */
-export const NARROW_QUERY = '(max-width: 639px)';
+/** Below this width the phone layout applies: bottom navigation, and the conversation takes the whole screen. */
+export const NARROW_QUERY = '(max-width: 639.98px)';
+
+/** From here the navigation is on the left: a 72 px icon rail, then the labelled sidebar from SIDEBAR_QUERY. */
+export const RAIL_QUERY = '(min-width: 640px)';
+
+/** From here the chat list stays beside the open conversation (P13.7). */
+export const LIST_QUERY = '(min-width: 900px)';
+
+/** From here the navigation is the 190 px sidebar with labels and the full status block. */
+export const SIDEBAR_QUERY = '(min-width: 1280px)';
+
+/** From here the conversation's details are docked on the right instead of opening as a drawer (P13.9). */
+export const DOCK_QUERY = '(min-width: 1440px)';
 
 /** The CSS custom property that carries the visible height; `app.scss` sizes the shell with it. */
 export const VIEWPORT_HEIGHT_PROPERTY = '--ob-viewport-height';
@@ -76,4 +91,17 @@ export function followVisualViewport(root: HTMLElement, host: ViewportHost = win
  */
 export function isConversationUrl(url: string): boolean {
   return /^\/chats\/[^/?#]+/.test(url);
+}
+
+/** Whether the router URL is the chat list itself (`/chats`, with or without a query), where phones show the app bar. */
+export function isChatListUrl(url: string): boolean {
+  return /^\/chats\/?(?:[?#]|$)/.test(url);
+}
+
+/**
+ * Whether the router URL belongs to the stories: the scenarios or a world. On phones the navigation's **Storie** item
+ * stands for both and stays current on either.
+ */
+export function isStoriesUrl(url: string): boolean {
+  return /^\/(?:scenarios|worlds)(?:[/?#]|$)/.test(url);
 }

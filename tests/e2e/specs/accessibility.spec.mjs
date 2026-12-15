@@ -145,7 +145,7 @@ test('Ctrl+K, Ctrl+N and ? work from any screen, and the help dialog traps and r
   await expect(newChat).toBeHidden();
 
   // ? lists the shortcuts. Tab stays inside the dialog, Esc closes it, and focus returns to where it was.
-  const trigger = page.getByRole('navigation').getByRole('link', { name: 'Galleria' });
+  const trigger = page.getByRole('navigation').getByRole('link', { name: 'Immagini', exact: true });
   await trigger.focus();
   await page.keyboard.press('?');
   const help = page.getByRole('dialog', { name: 'Scorciatoie da tastiera' });

@@ -1,0 +1,269 @@
+// The main navigation in its three layouts (ADR 0057, Breakpoints): the bottom bar under 640 px, the 72 px icon rail
+// from 640 to 1279 px and the labelled 190 px sidebar from 1280 px. The shell places the host; this sheet lays out the
+// links inside it. The `nav` fills the host, so its box is the bar, the rail or the sidebar column.
+:host {
+  display: block;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  height: calc(var(--ob-bottomnav-h) + var(--ob-safe-bottom));
+  padding: 0 0 var(--ob-safe-bottom);
+  border-top: 1px solid var(--ob-divider);
+  background: var(--ob-bg);
+}
+
+.link {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ob-sp-1);
+  min-width: min-content;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-phone-nav);
+  font-weight: var(--ob-fw-medium);
+  line-height: 1.15;
+  text-decoration: none;
+  white-space: nowrap;
+
+  // The item reaches the bottom of the screen, so the ring is drawn inside it.
+  &:focus-visible {
+    outline-offset: -3px;
+    border-radius: var(--ob-r-lg);
+  }
+
+  &[aria-current="page"] {
+    color: var(--ob-text);
+  }
+}
+
+.wide-only {
+  display: none;
+}
+
+// The air sits on the label, not on the item, so the 56 px pill alone does not widen the short items.
+.label {
+  padding-inline: var(--ob-sp-2);
+}
+
+.pill {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 32px;
+  border-radius: var(--ob-r-full);
+  transition: background-color var(--ob-dur-base) var(--ob-ease-standard);
+
+  .link[aria-current="page"] & {
+    background-color: var(--ob-nav-active);
+  }
+
+  .link:active & {
+    background-image: var(--ob-layer-press);
+  }
+}
+
+@media (hover: hover) {
+  .link:hover .pill {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+.badge {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 3px);
+  box-shadow: 0 0 0 2px var(--ob-bg);
+
+  .link[aria-current="page"] & {
+    box-shadow: 0 0 0 2px var(--ob-nav-active);
+  }
+}
+
+// 320-359 px: five 12 px labels need 320 px on their own, so the labels and pills shrink.
+@media (max-width: 359.98px) {
+  .link {
+    font-size: var(--ob-fs-micro);
+    letter-spacing: -0.01em;
+  }
+
+  .label {
+    padding-inline: var(--ob-sp-1-5);
+  }
+
+  .pill {
+    width: 48px;
+  }
+}
+
+// ---- Rail and sidebar (from 640 px) -----------------------------------------------------------------------------
+@media (min-width: 640px) {
+  .nav {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--ob-sp-2);
+    height: auto;
+    padding: var(--ob-sp-2-5) 0;
+    border-top: 0;
+    background: none;
+  }
+
+  .phone-only {
+    display: none;
+  }
+
+  .wide-only {
+    display: flex;
+  }
+
+  .link {
+    flex: none;
+    flex-direction: row;
+    gap: var(--ob-sp-3);
+    width: 48px;
+    height: 48px;
+    min-width: 0;
+    border-radius: var(--ob-r-lg);
+    color: var(--ob-text);
+    font-size: var(--ob-fs-heading);
+    font-weight: var(--ob-fw-regular);
+    line-height: 1;
+    transition: background-color var(--ob-dur-fast) var(--ob-ease-standard);
+
+    &:focus-visible {
+      outline-offset: 2px;
+    }
+
+    &:active {
+      background-image: var(--ob-layer-press);
+    }
+
+    &[aria-current="page"] {
+      background-color: var(--ob-nav-active);
+    }
+  }
+
+  .pill {
+    width: auto;
+    height: auto;
+    background: none;
+
+    .link[aria-current="page"] &,
+    .link:active & {
+      background: none;
+    }
+  }
+
+  .badge {
+    top: 3px;
+    right: 1px;
+    left: auto;
+  }
+}
+
+@media (min-width: 640px) and (hover: hover) {
+  .link:hover {
+    background-image: var(--ob-layer-hover);
+  }
+
+  .link:hover .pill {
+    background-image: none;
+  }
+}
+
+// ---- Rail only (640 to 1279 px): the label is a tooltip beside the icon ----------------------------------------
+@media (min-width: 640px) and (max-width: 1279.98px) {
+  .link {
+    justify-content: center;
+  }
+
+  // The label stays in the accessibility tree as the link's name; it shows on hover and on keyboard focus. It is
+  // `position: fixed` at the place RailTip writes, so the rail's scroll box does not clip it.
+  .label {
+    position: fixed;
+    top: var(--tip-y, -100px);
+    left: var(--tip-x, -400px);
+    z-index: var(--ob-z-popover);
+    width: max-content;
+    max-width: 240px;
+    padding: var(--ob-sp-1-5) var(--ob-sp-2-5);
+    border: 1px solid var(--ob-line);
+    border-radius: var(--ob-r-sm);
+    background: var(--ob-surface-3-strong);
+    box-shadow: var(--ob-shadow-md);
+    color: var(--ob-text);
+    font-size: var(--ob-fs-meta);
+    font-weight: var(--ob-fw-medium);
+    line-height: var(--ob-lh-snug);
+    opacity: 0;
+    transform: translate(-4px, -50%);
+    pointer-events: none;
+    transition:
+      opacity var(--ob-dur-fast) var(--ob-ease-standard),
+      transform var(--ob-dur-fast) var(--ob-ease-standard);
+  }
+
+  // WCAG 1.4.13: the pointer crosses the gap onto the tooltip without losing it, since the tooltip is part of the link.
+  .label::before {
+    content: "";
+    position: absolute;
+    top: -8px;
+    right: 100%;
+    bottom: -8px;
+    width: calc(var(--ob-sp-3) + 2px);
+  }
+
+  // `data-tip-off` is RailTip's Escape mark (WCAG 1.4.13, dismissible).
+  .link:focus-visible:not([data-tip-off]) .label {
+    opacity: 1;
+    transform: translate(0, -50%);
+    pointer-events: auto;
+  }
+}
+
+// Pointer hover only where it exists: a tap on a touch tablet would otherwise leave the tooltip on screen.
+@media (min-width: 640px) and (max-width: 1279.98px) and (hover: hover) {
+  .link:hover:not([data-tip-off]) .label {
+    opacity: 1;
+    transform: translate(0, -50%);
+    pointer-events: auto;
+  }
+}
+
+// ---- Sidebar (from 1280 px): labels beside the icons ------------------------------------------------------------
+@media (min-width: 1280px) {
+  .nav {
+    align-items: stretch;
+    gap: var(--ob-sp-1-5);
+    padding: var(--ob-sp-5) var(--ob-sp-2-5) 0;
+  }
+
+  .link {
+    justify-content: flex-start;
+    width: auto;
+    padding: 0 var(--ob-sp-3) 0 var(--ob-sp-4);
+  }
+
+  .label {
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // The badge closes the row, as the prototype's sidebar shows it.
+  .badge {
+    position: static;
+    margin-inline-start: auto;
+    box-shadow: none;
+
+    .link[aria-current="page"] & {
+      box-shadow: none;
+    }
+  }
+}

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -4 44 44">
+  <!-- The butterfly of lyr-brand-mark (core/shell/brand-mark.html). A favicon cannot read the CSS tokens, so the colors
+       are the values of --ob-brand-1, --ob-brand-2, --ob-brand-3 and --ob-brand-rim in styles/tokens.scss. -->
+  <defs>
+    <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="3" y1="2" x2="17" y2="19">
+      <stop offset="0" stop-color="#D191F1"/>
+      <stop offset="1" stop-color="#B474EB"/>
+    </linearGradient>
+    <linearGradient id="low" gradientUnits="userSpaceOnUse" x1="12" y1="20" x2="14" y2="32">
+      <stop offset="0" stop-color="#B474EB"/>
+      <stop offset="1" stop-color="#A262E6"/>
+    </linearGradient>
+    <g id="half">
+      <path fill="url(#top)" stroke="#D2ACF8" stroke-width=".9" stroke-linejoin="round" stroke-opacity=".8" d="M19.3 18.8C19 14.5 18.5 10.4 17.1 7.2 13.8 4.1 8.6 1.4 4.3 1.2 2.2 1.1 1.2 2.6 1.5 4.7 2.1 9.6 4.4 14.8 8.6 17.6 11.8 19.6 16.2 19.8 19.3 18.8z"/>
+      <path fill="url(#low)" stroke="#D2ACF8" stroke-width=".9" stroke-linejoin="round" stroke-opacity=".8" d="M19.3 20.3C15.8 19.8 11.6 20 9.5 21.4 7 23 7.2 27.4 9.2 30 10.2 31.3 11.2 32.1 12.1 32.6 14.9 30.6 18.4 26 19.3 20.3z"/>
+      <circle cx="11.4" cy="34.3" r="1.4" fill="#D2ACF8"/>
+    </g>
+  </defs>
+  <use href="#half"/>
+  <use href="#half" transform="matrix(-1 0 0 1 40 0)"/>
+</svg>

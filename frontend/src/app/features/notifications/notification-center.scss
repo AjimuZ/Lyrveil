@@ -1,220 +1,242 @@
+// The bell, its popover panel and the toast host. The shell places the host (sidebar brand row, rail or phone app bar).
 :host {
   display: block;
 }
 
-.center {
-  position: relative;
-}
-
 .bell {
+  --btn-fg: var(--ob-text-2);
+
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: var(--ob-space-2);
-  color: var(--ob-text);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--ob-radius-sm);
-  cursor: pointer;
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--ob-focus);
-    outline-offset: 2px;
-  }
 }
 
-.icon {
-  width: 20px;
-  height: 20px;
-  fill: currentcolor;
+@media (hover: hover) {
+  .bell:hover {
+    --btn-fg: var(--ob-text);
+  }
 }
 
 .badge {
   position: absolute;
   top: 2px;
-  right: 2px;
-  min-width: 18px;
-  padding: 0 var(--ob-space-1);
-  color: var(--ob-on-primary);
-  background: var(--ob-primary);
-  border-radius: var(--ob-radius-sm);
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
+  right: 0;
+  box-shadow: 0 0 0 2px var(--ob-bg);
 }
 
+// The panel is a native popover in the top layer; placePopover sets its left and top when it opens.
 .panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 10;
-  width: min(360px, 90vw);
-  max-height: 70dvh;
+  position: fixed;
+  inset: auto;
+  z-index: var(--ob-z-popover);
+  display: none;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 16px));
+  max-height: min(70dvh, calc(100dvh - 16px));
+  margin: 0;
+  padding: 0 0 var(--ob-sp-1-5);
   overflow-y: auto;
-  margin-top: var(--ob-space-1);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
+  border: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-popover);
+  color: var(--ob-text);
+
+  &:popover-open {
+    display: flex;
+    animation: panel-in var(--ob-dur-base) var(--ob-ease-out);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
 }
 
 .panel-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ob-space-2);
-  margin-bottom: var(--ob-space-2);
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3-5) var(--ob-sp-4) var(--ob-sp-2);
 }
 
 .panel-title {
   margin: 0;
-  font-weight: 600;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
 }
 
-.link {
+.read-all {
   min-height: 32px;
-  padding: 0 var(--ob-space-2);
-  color: var(--ob-primary-hover);
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-  font: inherit;
-  text-decoration: underline;
+  font-size: var(--ob-fs-small);
 
   &:disabled {
     color: var(--ob-text-muted);
-    cursor: default;
     text-decoration: none;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--ob-focus);
+    cursor: default;
   }
 }
 
 .error {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 var(--ob-sp-4) var(--ob-sp-2);
   color: var(--ob-danger);
+  font-size: var(--ob-fs-small);
 }
 
 .empty {
   margin: 0;
+  padding: var(--ob-sp-2) var(--ob-sp-4) var(--ob-sp-3);
   color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-0-5);
   margin: 0;
-  padding: 0;
+  padding: 0 var(--ob-sp-1-5);
   list-style: none;
 }
 
 .item {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  padding: var(--ob-space-2);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border-radius: var(--ob-r-md);
 
   &.unread {
-    background: var(--ob-selected);
-    border-color: var(--ob-control-border);
+    background: color-mix(in srgb, var(--ob-primary) 12%, transparent);
   }
 }
 
 .item-main {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: var(--ob-space-1);
-  width: 100%;
-  padding: 0;
-  color: var(--ob-text);
-  background: transparent;
+  gap: var(--ob-sp-0-5);
+  min-width: 0;
+  padding: var(--ob-sp-2-5);
   border: 0;
-  cursor: pointer;
+  border-radius: var(--ob-r-md);
+  background: none;
+  color: var(--ob-text-2);
   font: inherit;
-  text-align: left;
+  text-align: start;
+  cursor: pointer;
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
 
   &:focus-visible {
-    outline: 2px solid var(--ob-focus);
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) {
+  .item-main:hover {
+    background-image: var(--ob-layer-hover);
   }
 }
 
 .item-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }
 
 .item-title {
-  font-weight: 600;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+
+  .unread &::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-inline-start: 7px;
+    border-radius: 50%;
+    background: var(--ob-lavender);
+    vertical-align: 2px;
+  }
 }
 
 .item-time {
+  flex: none;
   color: var(--ob-text-muted);
-  font-size: 0.875rem;
+  font-size: var(--ob-fs-meta);
 }
 
 .item-body {
-  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
   overflow-wrap: anywhere;
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.mark {
+  --btn-fg: var(--ob-lavender);
+
+  margin: var(--ob-sp-2) var(--ob-sp-1-5) 0 0;
 }
 
+// The toast host keeps its own visibility, so a toast shows even where the shell hides the bell's bar.
 .toasts {
   position: fixed;
-  right: var(--ob-space-4);
-  bottom: var(--ob-space-4);
-  z-index: 20;
-  max-width: min(360px, 90vw);
+  right: var(--ob-sp-4);
+  bottom: calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+  z-index: var(--ob-z-toast);
+  max-width: min(380px, calc(100vw - 32px));
+  visibility: visible;
 }
 
 .toast {
   display: flex;
   align-items: flex-start;
-  gap: var(--ob-space-2);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-primary);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
+  gap: var(--ob-sp-2);
+  padding: var(--ob-sp-3) var(--ob-sp-2) var(--ob-sp-3) var(--ob-sp-4);
+  border: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface-3-strong);
+  box-shadow: var(--ob-shadow-md);
+  animation: toast-in var(--ob-dur-slow) var(--ob-ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .toast-text {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
+  min-width: 0;
+  padding-top: var(--ob-sp-1);
   overflow-wrap: anywhere;
 }
 
-.toast-body {
-  color: var(--ob-text-muted);
+.toast-title {
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
 }
 
-// On a narrow screen the bell sits at the right edge, so the panel opens leftwards.
-@media (max-width: 639px) {
-  .panel {
-    right: 0;
-    left: auto;
+.toast-body {
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+}
+
+// Phones: centered above the bottom navigation, which the conversation hides.
+@media (max-width: 639.98px) {
+  .toasts {
+    right: var(--ob-sp-3);
+    bottom: calc(var(--ob-bottomnav-h) + var(--ob-safe-bottom) + var(--ob-sp-3));
+    left: var(--ob-sp-3);
+    max-width: none;
   }
 }

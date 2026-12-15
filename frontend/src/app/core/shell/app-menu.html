@@ -1,0 +1,52 @@
+<button
+  #trigger
+  type="button"
+  class="ob-icon-btn ob-icon-btn--ghost"
+  popovertarget="app-menu"
+  aria-haspopup="menu"
+  [attr.aria-label]="'shell.menu.label' | t"
+  [attr.aria-expanded]="open()"
+>
+  <ob-icon name="ellipsis-vertical" />
+</button>
+
+<div
+  #menu
+  id="app-menu"
+  class="ob-menu"
+  popover
+  role="menu"
+  tabindex="-1"
+  [attr.aria-label]="'shell.menu.label' | t"
+  (toggle)="toggled($event)"
+  (keydown)="onKeydown($event)"
+>
+  <a class="ob-menu__item" role="menuitem" tabindex="-1" routerLink="/characters/new" (click)="close(false)">
+    <ob-icon name="user-plus" />{{ 'shell.menu.newCharacter' | t }}
+  </a>
+  <button
+    class="ob-menu__item"
+    role="menuitem"
+    type="button"
+    tabindex="-1"
+    [attr.aria-disabled]="busy() ? 'true' : null"
+    (click)="pickCard()"
+  >
+    <ob-icon name="upload" />{{ 'card.import' | t }}
+  </button>
+  <div class="ob-menu__sep" role="separator"></div>
+  <a class="ob-menu__item" role="menuitem" tabindex="-1" routerLink="/settings" (click)="close(false)">
+    <ob-icon name="settings" />{{ 'nav.settings' | t }}
+  </a>
+</div>
+
+<input #file type="file" accept=".json,.png,application/json,image/png" hidden (change)="picked($event)" />
+
+@if (error(); as failure) {
+  <div class="error">
+    <p class="error-text" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="error.set(null)">
+      {{ 'chats.dismiss' | t }}
+    </button>
+  </div>
+}

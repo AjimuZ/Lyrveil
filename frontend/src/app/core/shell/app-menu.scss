@@ -1,0 +1,28 @@
+:host {
+  display: contents;
+}
+
+// A refused import: a banner under the app bar, above the screen, until it is closed.
+.error {
+  position: fixed;
+  top: calc(var(--ob-appbar-h) + var(--ob-safe-top) + var(--ob-sp-2));
+  right: var(--ob-sp-3);
+  left: var(--ob-sp-3);
+  z-index: var(--ob-z-toast);
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3) var(--ob-sp-4);
+  border: 1px solid color-mix(in srgb, var(--ob-danger) 40%, transparent);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface-3-strong);
+  box-shadow: var(--ob-shadow-md);
+}
+
+.error-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-small);
+}

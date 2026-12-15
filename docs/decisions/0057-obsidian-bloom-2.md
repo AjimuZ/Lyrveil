@@ -4,9 +4,10 @@ Status: accepted (2026-12-15), decided by the owner, who approved the look of th
 Supersedes, in part: [ADR 0023](0023-obsidian-bloom-accessibility-extensions.md) (its palette and its rule that pixel
 fonts stay in titles and labels). Its 3:1 boundary for controls, its rule that status always has words or icons, and
 its rule that a check refuses color literals outside the token file stay. Implementation: in progress, in the twelve
-steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign). Steps P13.1 to P13.5 are delivered: this
-record and the style rules, the palette, type, motion and icons, the shared primitives, and the settings hub with the
-shared resources store. The shell, the chat layout and the other screens are not ported yet.
+steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign). Steps P13.1 to P13.6 are delivered: this
+record and the style rules, the palette, type, motion and icons, the shared primitives, the settings hub with the
+shared resources store, and the shell (navigation, rail, sidebar, bottom navigation, brand mark, status block and the
+unread total). The chat layout and the other screens are not ported yet.
 
 ## Context
 - The owner gave a mockup of a night-mood messaging app and asked that Lyrveil be "simile sì, non uguale": similar to
@@ -90,7 +91,17 @@ Where the port departs from the prototype, on purpose:
   hearts and mute bell were never drawn.
 - The settings hub draws no information buttons beside the interface language and the time zone: the time zone is
   left out, and the language's note spoke of the characters' default language. Its persona card has a violet wash
-  instead of the prototype's wallpaper strip until the wallpaper arrives with the conversation (P13.8).
+  instead of the prototype's wallpaper strip until the wallpaper arrives with the conversation (P13.8). The switch
+  **Modalità diagnostica** sits in **Generali**, because the other switches of the prototype's "Chat e immagini" group
+  are left out and a group of one would be empty of purpose.
+- The shell: the Scenari / Mondi switch of the phone Storie item arrives with those screens (P13.11); until then Storie
+  opens the scenarios and stays current on the worlds. The phone app bar shows only on the chat list, so on other
+  phone screens the bell is not reachable, though its toasts still show. The status block names the active text model
+  and the card only as tooltips, and draws no image model name, which the resources response does not carry. Its full
+  link is named by its own words (WCAG 2.5.3, label in name) after a hidden "Risorse AI: tutto in locale.", so the
+  rows read "Testo Pronto, Immagini In pausa, Scheda video …"; the rail's cluster, which shows no words, carries the
+  same facts as its label. The phone **Altre azioni** menu holds only actions that exist: Nuovo personaggio, Importa
+  una card and Impostazioni.
 - The phone selection bar selects one message only, because no action works on several.
 - The gallery's lightbox folds the generation metadata into a collapsed "Dettagli tecnici" section, and the gallery's
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of

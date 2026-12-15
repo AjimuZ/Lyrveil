@@ -1,0 +1,20 @@
+<nav class="nav" [attr.aria-label]="'nav.label' | t">
+  @for (item of items; track item.id) {
+    <a
+      class="link"
+      [class.phone-only]="item.only === 'phone'"
+      [class.wide-only]="item.only === 'wide'"
+      [routerLink]="item.path"
+      lyrRailTip
+      [attr.aria-current]="current(item.id) ? 'page' : null"
+      [attr.aria-describedby]="item.id === 'chats' && unread() > 0 ? 'nav-unread' : null"
+    >
+      <span class="pill"><ob-icon [name]="item.icon" [size]="22" /></span>
+      <span class="label">{{ item.label | t }}</span>
+      @if (item.id === 'chats' && unread() > 0) {
+        <span class="ob-badge ob-badge--sm badge" data-testid="nav-unread-badge" aria-hidden="true">{{ badge() }}</span>
+      }
+    </a>
+  }
+  <span id="nav-unread" hidden>{{ unreadText() }}</span>
+</nav>

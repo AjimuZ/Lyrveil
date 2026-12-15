@@ -807,7 +807,8 @@ Delivered in P01.8c ([evidence](verification/2026-11-06-e2e-level.md)). [`script
    The P06.6b specs, also not run yet: `models.spec.mjs` lists the profiles with licence, tier and state, chooses a
    second text profile, applies it with **Applica ora** until the reload job ends, registers the custom file, removes
    the registration and puts the first profile back, and checks that a profile above the tier cannot be chosen;
-   `resources.spec.mjs` checks the GPU state code, the 12282 MiB gauge of the fake NVML, the queue and the active model.
+   `resources.spec.mjs` checks the GPU state code, the 12282 MiB gauge of the fake NVML, the queue and the active model,
+   and since P13.6 the way to both screens through **Impostazioni** and the shell's status block "Stato delle risorse".
    Their unit tests are `model-settings-store.spec.ts`, `model-settings-screen.spec.ts` and `resources-store.spec.ts`
    (including the live `gpu.state` update and, since P13.5, the reference count of `acquire` and `release`), and `backend/tests/integration/test_ai_resources.py` for the route.
 3. It runs `npx playwright test` against `http://127.0.0.1:14200`, or the port in `LYRVEIL_TEST_HTTP_PORT`. It refuses 4200.
@@ -1356,7 +1357,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-01 | [Italian quality protocol](prompting.md#italian-quality-protocol) | P04, P08 |
 | T-QLT-02 | [Image default grid](image-generation.md#default-parameters) for each image profile, with the owner's blind review | P05 |
 | T-QLT-03 | Accessibility: `axe` on ten screens, keyboard walkthrough | P08 |
-| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom | P08 |
+| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar) | P08 |
 | T-QLT-05 | [Consistency protocol](consistency-engine.md#consistency-protocol) on every catalog text profile, with the SWA padding and SmartCache measurements | P04, P08 |
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |

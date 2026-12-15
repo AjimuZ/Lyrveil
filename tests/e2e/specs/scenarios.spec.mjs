@@ -45,7 +45,7 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await startChatWithNewCharacter(page, name);
   const title = uniqueName('Faro');
 
-  await page.getByRole('link', { name: 'Scenari' }).click();
+  await page.getByRole('link', { name: 'Scenari', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Scenari' })).toBeVisible();
   await expect(page.getByText('Le conversazioni già iniziate tengono la loro copia')).toBeVisible();
 
@@ -85,7 +85,7 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await expect(bubble(page, OPENING)).toBeVisible();
 
   // Archive moves the scenario to its tab; delete asks first and leaves the running chat alone.
-  await page.getByRole('link', { name: 'Scenari' }).click();
+  await page.getByRole('link', { name: 'Scenari', exact: true }).click();
   await card(page, title).getByRole('button', { name: 'Archivia' }).click();
   await expect(card(page, title)).toBeHidden();
   await page.getByRole('button', { name: 'Archiviati' }).click();

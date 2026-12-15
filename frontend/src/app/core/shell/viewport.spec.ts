@@ -1,9 +1,16 @@
 import {
+  DOCK_QUERY,
+  LIST_QUERY,
   MediaListLike,
+  NARROW_QUERY,
+  RAIL_QUERY,
+  SIDEBAR_QUERY,
   VIEWPORT_HEIGHT_PROPERTY,
   ViewportHost,
   followVisualViewport,
+  isChatListUrl,
   isConversationUrl,
+  isStoriesUrl,
   matchesMedia,
   watchMedia,
 } from './viewport';
@@ -81,5 +88,32 @@ describe('viewport helpers', () => {
     expect(isConversationUrl('/chats')).toBe(false);
     expect(isConversationUrl('/chats/')).toBe(false);
     expect(isConversationUrl('/characters/3f2a')).toBe(false);
+  });
+
+  it('recognizes the chat list itself but not a conversation', () => {
+    expect(isChatListUrl('/chats')).toBe(true);
+    expect(isChatListUrl('/chats/')).toBe(true);
+    expect(isChatListUrl('/chats?scenario=s1')).toBe(true);
+    expect(isChatListUrl('/chats/3f2a')).toBe(false);
+    expect(isChatListUrl('/chatsx')).toBe(false);
+    expect(isChatListUrl('/settings')).toBe(false);
+  });
+
+  it('counts the scenarios and the worlds as the stories', () => {
+    expect(isStoriesUrl('/scenarios')).toBe(true);
+    expect(isStoriesUrl('/scenarios?q=faro')).toBe(true);
+    expect(isStoriesUrl('/worlds')).toBe(true);
+    expect(isStoriesUrl('/worlds/w1')).toBe(true);
+    expect(isStoriesUrl('/worldsx')).toBe(false);
+    expect(isStoriesUrl('/characters/c1/lore')).toBe(false);
+    expect(isStoriesUrl('/chats')).toBe(false);
+  });
+
+  it('uses the breakpoints of ADR 0057', () => {
+    expect(NARROW_QUERY).toBe('(max-width: 639.98px)');
+    expect(RAIL_QUERY).toBe('(min-width: 640px)');
+    expect(LIST_QUERY).toBe('(min-width: 900px)');
+    expect(SIDEBAR_QUERY).toBe('(min-width: 1280px)');
+    expect(DOCK_QUERY).toBe('(min-width: 1440px)');
   });
 });

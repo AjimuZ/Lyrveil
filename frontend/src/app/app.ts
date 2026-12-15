@@ -1,22 +1,30 @@
-// Root component: the brand with the notification bell, the main navigation and the outlet of the routed screens.
+// Root component: the brand with the notification bell, the main navigation, the status block and the outlet of the
+// routed screens.
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 
 import { Announcer } from './core/shell/announcer';
+import { AppMenu } from './core/shell/app-menu';
+import { BrandMark } from './core/shell/brand-mark';
 import { focusMainHeading, pathOf } from './core/shell/focus';
-import { isConversationUrl, followVisualViewport } from './core/shell/viewport';
+import { MainNav } from './core/shell/main-nav';
+import { StatusBlock } from './core/shell/status-block';
+import { followVisualViewport, isChatListUrl, isConversationUrl } from './core/shell/viewport';
 import { TranslatePipe } from './core/i18n/translate-pipe';
 import { NotificationCenter } from './features/notifications/notification-center';
 import { ShortcutHelp } from './features/shortcuts/shortcut-help';
 import { ShortcutService } from './features/shortcuts/shortcut-service';
 
 /**
- * The shell of docs/design-system.md (Layout). From 640 px up it is a sidebar (brand, bell and navigation) beside the
- * routed screen; below 640 px the navigation moves to a bar at the bottom, and a conversation takes the whole screen
- * (`immersive`) with neither bar. The shell is as tall as the visible viewport, so the screens scroll inside it and the
- * conversation composer stays above the on-screen keyboard.
+ * The shell of ADR 0057 (Breakpoints, Navigation). From 640 px a left column holds the brand with the bell, the main
+ * navigation (`lyr-main-nav`) and the status block (`lyr-status-block`): a 72 px icon rail up to 1279 px, a 190 px
+ * sidebar with labels from 1280 px. Under 640 px the navigation is a bottom bar; the chat list adds an app bar with the
+ * brand, the bell and the menu `lyr-app-menu`, other screens bring their own header, and a conversation takes the whole
+ * screen (`immersive`) with neither bar. The bell is one `lyr-notification-center`, placed by the stylesheet. The shell
+ * is as tall as the visible viewport, so the screens scroll inside it and the composer stays above the on-screen
+ * keyboard.
  *
  * It also owns what is shared by every screen for keyboard and assistive technology use: a skip link, the global
  * shortcuts (`ShortcutService`) with their help dialog, the polite live region that `Announcer` feeds, and the move of
@@ -24,7 +32,7 @@ import { ShortcutService } from './features/shortcuts/shortcut-service';
  */
 @Component({
   selector: 'lyr-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslatePipe, NotificationCenter, ShortcutHelp],
+  imports: [RouterOutlet, TranslatePipe, AppMenu, BrandMark, MainNav, NotificationCenter, StatusBlock, ShortcutHelp],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '(document:keydown)': 'shortcuts.handle($event)' },
@@ -36,7 +44,7 @@ export class App {
   protected readonly shortcuts = inject(ShortcutService);
   protected readonly announcer = inject(Announcer);
 
-  private readonly url = toSignal(
+  protected readonly url = toSignal(
     this.router.events.pipe(
       filter((event): event is NavigationEnd => event instanceof NavigationEnd),
       map((event) => event.urlAfterRedirects),
@@ -46,6 +54,9 @@ export class App {
 
   /** True on a conversation: below 640 px the shell hides its header and navigation there. */
   protected readonly immersive = computed(() => isConversationUrl(this.url()));
+
+  /** True on the chat list: below 640 px the shell shows its app bar there only. */
+  protected readonly chatList = computed(() => isChatListUrl(this.url()));
 
   constructor() {
     const stop = followVisualViewport(document.documentElement);

@@ -1,5 +1,6 @@
-// T-QLT-04: the layouts of docs/design-system.md (Layout) at 320, 640, 1024 and 1440 px and at 200 % zoom. At every
-// size no screen scrolls sideways and no control sticks out of the viewport; each breakpoint shows its own layout.
+// T-QLT-04: the layouts of docs/design-system.md (Layout) at 320, 390, 640, 1024, 1280 and 1440 px and at 200 % zoom.
+// At every size no screen scrolls sideways and no control sticks out of the viewport; each breakpoint shows its own
+// layout (ADR 0057: bottom navigation under 640 px, a 72 px rail from 640 to 1279 px, a 190 px sidebar from 1280 px).
 // 200 % zoom is checked the way a browser applies it: the CSS viewport is half as wide and half as tall.
 import { expect, test } from '@playwright/test';
 
@@ -8,8 +9,10 @@ import { openChat, sendText, startChatWithNewCharacter, uniqueName } from '../su
 /** The sizes of the plan: width, height and a name. */
 const sizes = [
   { name: '320 px', width: 320, height: 640 },
+  { name: '390 px', width: 390, height: 844 },
   { name: '640 px', width: 640, height: 800 },
   { name: '1024 px', width: 1024, height: 768 },
+  { name: '1280 px', width: 1280, height: 800 },
   { name: '1440 px', width: 1440, height: 900 },
   { name: '200 % zoom of 1440 px', width: 720, height: 450 },
   { name: '200 % zoom of 640 px', width: 320, height: 400 },
@@ -86,28 +89,90 @@ for (const size of sizes) {
       const mainBox = await page.locator('main.content').boundingBox();
       expect(navBox).not.toBeNull();
       expect(mainBox).not.toBeNull();
+      const links = nav.getByRole('link');
       if (size.width < 640) {
-        // Mobile: the navigation is a bar under the screen, across its whole width.
+        // Phones: the navigation is a bar under the screen, across its whole width, with five links of at least 44 px
+        // (Storie stands for Scenari and Mondi), and the chat list's app bar holds the bell.
         expect(navBox.y).toBeGreaterThanOrEqual(mainBox.y + mainBox.height - 1);
         expect(navBox.width).toBeGreaterThanOrEqual(size.width - 1);
-        for (const link of await nav.getByRole('link').all()) {
+        await expect(links).toHaveCount(5);
+        for (const link of await links.all()) {
           const box = await link.boundingBox();
+          expect(box.width).toBeGreaterThanOrEqual(44);
           expect(box.height).toBeGreaterThanOrEqual(44);
         }
+        await expect(page.getByRole('button', { name: /^Notifiche/ })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Altre azioni' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Stato delle risorse' })).toBeHidden();
       } else {
-        // Tablet and desktop: the navigation is a sidebar on the left of the screen, 320 px from 1024 px up.
+        // From 640 px: on the left of the screen, a 72 px icon rail up to 1279 px and a 190 px sidebar from 1280 px,
+        // with six links and the status block.
         expect(navBox.x).toBeLessThan(mainBox.x);
         expect(navBox.y).toBeLessThan(mainBox.y + mainBox.height);
-        if (size.width >= 1024) {
-          expect(Math.round(navBox.width)).toBe(320);
-        } else {
-          expect(navBox.width).toBeGreaterThanOrEqual(200);
-          expect(navBox.width).toBeLessThanOrEqual(320);
-        }
+        expect(Math.round(navBox.width)).toBe(size.width >= 1280 ? 190 : 72);
+        await expect(links).toHaveCount(6);
+        await expect(page.getByRole('button', { name: /^Notifiche/ })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Altre azioni' })).toBeHidden();
+        await expect(page.getByRole('region', { name: 'Stato delle risorse' }).getByRole('link')).toBeVisible();
       }
     });
   });
 }
+
+// WCAG 1.4.13 for the rail's tooltips (640 to 1279 px): each is dismissible with Escape without moving the pointer or
+// the focus, and hoverable, so the pointer can move onto it without losing it.
+test.describe('the rail tooltips', () => {
+  test.use({ viewport: { width: 1024, height: 768 } });
+
+  test('show on keyboard focus and hide on Escape', async ({ page }) => {
+    await page.goto('/chats');
+    const link = page.getByRole('navigation').getByRole('link', { name: 'Impostazioni', exact: true });
+    const tip = link.locator('.label');
+    await expect(tip).toHaveCSS('opacity', '0');
+    await link.focus();
+    await expect(link).toBeFocused();
+    await expect(tip).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCSS('opacity', '0');
+    await expect(link).toBeFocused();
+  });
+
+  const owners = [
+    {
+      name: 'a navigation link',
+      link: (page) => page.getByRole('navigation').getByRole('link', { name: 'Immagini', exact: true }),
+      tip: '.label',
+    },
+    {
+      name: 'the status cluster',
+      link: (page) => page.getByRole('region', { name: 'Stato delle risorse' }).getByRole('link'),
+      tip: '.tip',
+    },
+  ];
+  for (const owner of owners) {
+    test(`of ${owner.name} stay while hovered and hide on Escape until the pointer leaves`, async ({ page }) => {
+      await page.goto('/chats');
+      const link = owner.link(page);
+      const tip = link.locator(owner.tip);
+      await link.hover();
+      await expect(tip).toHaveCSS('opacity', '1');
+
+      // Across the gap and onto the tooltip: it stays.
+      const box = await tip.boundingBox();
+      await page.mouse.move(box.x + 4, box.y + box.height / 2, { steps: 6 });
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
+      await expect(tip).toHaveCSS('opacity', '1');
+
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCSS('opacity', '0');
+
+      // It comes back once the pointer has left and returns.
+      await page.mouse.move(600, 400);
+      await link.hover();
+      await expect(tip).toHaveCSS('opacity', '1');
+    });
+  }
+});
 
 test.describe('the conversation', () => {
   test.describe.configure({ mode: 'serial' });

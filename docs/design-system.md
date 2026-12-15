@@ -300,15 +300,16 @@ Sidebar and conversation. The context panel opens as a dialog.
 
 ### Implementation notes (P08.2)
 
-- **Shell** (`app.html`, `app.scss`): a grid of the brand row, the navigation and the screen. It is as tall as the
-  visible viewport (`--ob-viewport-height`, set by `followVisualViewport` in `core/shell/viewport.ts` from
-  `visualViewport`, with `100dvh` from `styles/tokens.scss` as the fallback), and each screen scrolls inside it. From
-  1024 px the sidebar is 320 px; from 640 to 1023 px it is 30 % of the width, between 200 and 320 px; under 640 px the
-  navigation is a bar at the bottom that wraps to a second row rather than cut a link off, and a conversation
-  (`/chats/:id`) hides the brand row and the bar.
-- **Sidebar content:** the sidebar holds the brand, the bell and the navigation links. The chat list of the desktop
-  mock-up is not embedded in it: the list stays the routed screen **Conversazioni**, so on desktop it fills the area
-  beside the sidebar and a conversation replaces it.
+- **Shell** (`app.html`, `app.scss`; since P13.6, [ADR 0057](decisions/0057-obsidian-bloom-2.md)): the left column
+  and the screen. It is as tall as the visible viewport (`--ob-viewport-height`, set by `followVisualViewport` in
+  `core/shell/viewport.ts` from `visualViewport`, with `100dvh` from `styles/tokens.scss` as the fallback), and each
+  screen scrolls inside it. From 1280 px the column is a 190 px sidebar (`--ob-sidebar-w`) with labelled links; from
+  640 to 1279 px a 72 px icon rail (`--ob-rail-w`) whose labels show as tooltips; under 640 px the navigation is a
+  bottom bar of five items, at least 44 px each, with safe-area padding, and a conversation (`/chats/:id`) hides it.
+  The sections above that draw a 320 px sidebar and a three-item bottom bar show the P08 layout; P13.12 rewrites them.
+- **Sidebar content:** the brand row (butterfly, "Lyrveil", bell), the navigation and the status block "Stato delle
+  risorse". The chat list stays the routed screen **Conversazioni** beside the column until P13.7 places it beside the
+  conversation. Details in [Frontend](frontend.md#shell).
 - **Conversation** (`conversation-screen.*`): messages and the composer line up in a 760 px column. The context panel
   is delivered with its reachable part only, links to the profile and to the Memory Studio; the relationship in words,
   recent events, images, scenario and proactive settings of `docs/frontend.md` are not drawn. From 1024 px it is a
@@ -320,8 +321,9 @@ Sidebar and conversation. The context panel opens as a dialog.
 - **Tested by** `core/shell/viewport.spec.ts` and `context-panel-storage.spec.ts` (unit), and
   `tests/e2e/specs/responsive.spec.mjs` (T-QLT-04: seven screens and the conversation at 320, 640, 1024 and 1440 px
   and at 200 % zoom, emulated as a viewport of half the size). Passed in the P08 exit, with the other `e2e` specs
-  ([evidence](verification/2026-11-10-p08-exit.md)). The general settings and the data settings are the placeholder
-  screen, so the check on them covers the placeholder only.
+  ([evidence](verification/2026-11-10-p08-exit.md)). Since P13.5 only `/settings/data` is still the placeholder
+  screen, so the check on it covers the placeholder only. Since P13.6 the spec also runs at 390 and 1280 px and checks
+  the bottom bar, the 72 px rail and the 190 px sidebar.
 
 ## Accessibility
 

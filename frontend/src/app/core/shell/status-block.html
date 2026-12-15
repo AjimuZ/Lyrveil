@@ -1,0 +1,66 @@
+<section class="status" [attr.aria-label]="'shell.status.label' | t">
+  <!-- From 1280 px: the full block. -->
+  <div class="full">
+    <div class="local">
+      <span class="ob-status-dot ob-status-dot--10 local-dot" aria-hidden="true"></span>
+      <span class="local-label">{{ 'settings.resources.local' | t }}</span>
+      <button
+        #info
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs local-info"
+        popovertarget="status-local-info"
+        [attr.aria-label]="'shell.status.localInfo' | t"
+        [attr.aria-expanded]="infoOpen()"
+      >
+        <ob-icon name="info" [size]="16" />
+      </button>
+      <div #infoPanel id="status-local-info" class="ob-popover info-panel" popover (toggle)="toggled($event)">
+        <p class="ob-popover__title">{{ 'settings.resources.local' | t }}</p>
+        <p class="info-text">{{ 'shell.status.localText' | t }}</p>
+        <a class="ob-link" routerLink="/settings/resources">{{ 'shell.status.open' | t }}</a>
+      </div>
+    </div>
+
+    <!-- The link's name is its own text: the hidden prefix, then each row; the hidden commas pace the reading. -->
+    <a class="resources" routerLink="/settings/resources">
+      <span class="ob-sr-only">{{ 'shell.status.prefix' | t }}&#32;</span>
+      <span class="row" [attr.title]="textModel()">
+        <ob-icon class="row-icon" name="message-square-text" [size]="18" />
+        <span class="row-label">{{ 'shell.status.text' | t }}</span>
+        <span class="row-value">&#32;{{ word(status().text) }}<span class="ob-sr-only">,&#32;</span></span>
+        <span [class]="dot(status().text)" aria-hidden="true"></span>
+      </span>
+      <span class="row">
+        <ob-icon class="row-icon" name="image" [size]="18" />
+        <span class="row-label">{{ 'shell.status.image' | t }}</span>
+        <span class="row-value">&#32;{{ word(status().image) }}<span class="ob-sr-only">,&#32;</span></span>
+        <span [class]="dot(status().image)" aria-hidden="true"></span>
+      </span>
+      <span class="row gpu" [attr.title]="gpuName()">
+        <ob-icon class="row-icon" name="gpu" [size]="18" />
+        <span class="row-label">{{ 'shell.status.gpu' | t }}</span>
+        <span class="ob-bar ob-bar--vram bar"><span class="ob-bar__fill"></span></span>
+        <span class="numbers">&#32;{{ vramText() }}</span>
+      </span>
+    </a>
+  </div>
+
+  <!-- From 640 to 1279 px: the cluster of the rail. -->
+  <a class="cluster" routerLink="/settings/resources" lyrRailTip [attr.aria-label]="summary()">
+    <span class="cluster-item">
+      <ob-icon name="message-square-text" [size]="20" />
+      <span [class]="dot(status().text)" aria-hidden="true"></span>
+    </span>
+    <span class="cluster-item">
+      <ob-icon name="image" [size]="20" />
+      <span [class]="dot(status().image)" aria-hidden="true"></span>
+    </span>
+    <ob-icon class="cluster-info" name="info" [size]="18" />
+    <span class="tip" aria-hidden="true">
+      <strong>{{ 'settings.resources.local' | t }}</strong>
+      <span>{{ 'shell.status.text' | t }}: {{ word(status().text) }}</span>
+      <span>{{ 'shell.status.image' | t }}: {{ word(status().image) }}</span>
+      <span>{{ 'shell.status.gpu' | t }}: {{ vramText() }}</span>
+    </span>
+  </a>
+</section>

@@ -1,0 +1,28 @@
+<svg class="mark" viewBox="0 0 40 36" focusable="false" aria-hidden="true">
+  <defs>
+    <linearGradient [attr.id]="top" gradientUnits="userSpaceOnUse" x1="3" y1="2" x2="17" y2="19">
+      <stop class="stop-1" offset="0" />
+      <stop class="stop-2" offset="1" />
+    </linearGradient>
+    <linearGradient [attr.id]="low" gradientUnits="userSpaceOnUse" x1="12" y1="20" x2="14" y2="32">
+      <stop class="stop-2" offset="0" />
+      <stop class="stop-3" offset="1" />
+    </linearGradient>
+  </defs>
+  <!-- Left half, then the same half mirrored around the body's axis (x = 20). -->
+  @for (mirrored of [false, true]; track mirrored) {
+    <g class="half" [attr.transform]="mirrored ? 'matrix(-1 0 0 1 40 0)' : null">
+      <!-- Upper wing: a sail from the body to a rounded outer tip, down the outer edge to the notch. -->
+      <path
+        [attr.fill]="topFill"
+        d="M19.3 18.8C19 14.5 18.5 10.4 17.1 7.2 13.8 4.1 8.6 1.4 4.3 1.2 2.2 1.1 1.2 2.6 1.5 4.7 2.1 9.6 4.4 14.8 8.6 17.6 11.8 19.6 16.2 19.8 19.3 18.8z"
+      />
+      <!-- Lower wing: from the notch down to a tapered tail. -->
+      <path
+        [attr.fill]="lowFill"
+        d="M19.3 20.3C15.8 19.8 11.6 20 9.5 21.4 7 23 7.2 27.4 9.2 30 10.2 31.3 11.2 32.1 12.1 32.6 14.9 30.6 18.4 26 19.3 20.3z"
+      />
+      <circle class="drop" cx="11.4" cy="34.3" r="1.4" />
+    </g>
+  }
+</svg>
