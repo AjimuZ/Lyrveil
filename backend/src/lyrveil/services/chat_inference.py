@@ -168,6 +168,17 @@ class ReplySettings:
     dry_sequence_breakers: tuple[str, ...] | None = ("\n", ":", '"', "*")
 
 
+ReplySource = ReplySettings | Callable[[], ReplySettings]
+"""Reply settings, fixed or read again for each job: `ActivePrompting.replies` follows the loaded text profile."""
+
+
+def current_settings(source: ReplySource | None) -> ReplySettings:
+    """Returns the settings `source` gives now: the value itself, or what the callable returns; defaults for None."""
+    if source is None:
+        return ReplySettings()
+    return source() if callable(source) else source
+
+
 @dataclass(frozen=True)
 class _Reply:
     """The reply a run fills: the message, its variant, and the chat it belongs to."""
@@ -453,7 +464,7 @@ class ChatInferenceService:
         engine: Engine,
         runtime: TextRuntime,
         events: EventPublisher,
-        settings: ReplySettings | None = None,
+        settings: ReplySource | None = None,
         *,
         extraction: ExtractionSettings | None = None,
         summaries: SummarySettings | None = None,
@@ -468,7 +479,7 @@ class ChatInferenceService:
         self._engine = engine
         self._runtime = runtime
         self._events = events
-        self._settings = settings or ReplySettings()
+        self._settings_source = settings
         self._extraction = extraction or ExtractionSettings()
         self._summaries = summaries or SummarySettings()
         self._retriever = retriever or FtsMemoryRetriever(engine)
@@ -484,6 +495,11 @@ class ChatInferenceService:
         self._closing = False
         # The memory selection of each chat's last finished reply, the `previous_ids` of its next one.
         self._previous_memories: dict[str, frozenset[str]] = {}
+
+    @property
+    def _settings(self) -> ReplySettings:
+        """The reply settings of this job: read again each time, so they follow the loaded text profile."""
+        return current_settings(self._settings_source)
 
     def close(self) -> None:
         """Marks the backend as shutting down. A run cancelled from now on keeps its reply `streaming` with the text

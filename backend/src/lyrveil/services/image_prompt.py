@@ -49,7 +49,7 @@ from lyrveil.prompts.structured import (
     generate_structured,
 )
 from lyrveil.services.card_rules import describe_error
-from lyrveil.services.chat_inference import ReplySettings, reply_request
+from lyrveil.services.chat_inference import ReplySettings, ReplySource, current_settings, reply_request
 
 # docs/image-generation.md (Caption): the caption's `max_length` is the card's band, at most this.
 CAPTION_MAX_LENGTH = 120
@@ -137,13 +137,13 @@ class ImagePromptStage:
         self,
         runtime: TextRuntime,
         retriever: MemoryRetriever,
-        settings: ReplySettings | None = None,
+        settings: ReplySource | None = None,
         *,
         context: ContextSettings | None = None,
         vocabulary: TagVocabulary | None = None,
     ) -> None:
         self._runtime = runtime
-        self._settings = settings or ReplySettings()
+        self._settings_source = settings
         self._builder = ContextBuilder(runtime, retriever, context)
         self._vocabulary = vocabulary or load_vocabulary()
         self._visual = VisualConsistencyService(self._vocabulary)
@@ -224,6 +224,11 @@ class ImagePromptStage:
         found = check_reply(text, rules, previous=previous[-PREVIOUS_REPLIES:], user_message=chat.current_text)
         checks = dict(sorted({**found, **cut}.items(), key=lambda item: int(item[0][1:])))
         return Caption(text=text, failure=None, checks={"normalizer": dict(normalized.fired), "checks": checks})
+
+    @property
+    def _settings(self) -> ReplySettings:
+        """The reply settings of this job: read again each time, so they follow the loaded text profile."""
+        return current_settings(self._settings_source)
 
     @staticmethod
     def _failed(failure: str, checks: Mapping[str, object]) -> Caption:

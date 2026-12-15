@@ -214,6 +214,20 @@ class ModelProfiles:
         """Returns the KEY=VALUE values of the launch file, or None when it is missing or unreadable."""
         return read_launch_settings(self._launch_file)
 
+    def template_of(self, profile_id: str) -> TextTemplate | None:
+        """Returns the template family of a catalog or registered custom text profile, or None for any other id."""
+        profile = self._text.get(profile_id)
+        if profile is not None:
+            return profile.template
+        return next(
+            (
+                item.template
+                for item in read(self._engine, self.customs)
+                if item.id == profile_id and item.kind == "text"
+            ),
+            None,
+        )
+
     def text_name(self, profile_id: str) -> str | None:
         """Returns the display name of a catalog or registered custom text profile, or None for any other id."""
         profile = self._text.get(profile_id)

@@ -11,6 +11,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
+  `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
+  now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.
 - Photos are asked for in words (ADR 0054). The composer's **Chiedi una foto** writes **Mi mandi una foto?** into the
   composer instead of opening the image form, which is removed, so the chat shows only ordinary messages. The request
   detector also reads the question forms `mi mandi`, `mi mandresti`, `mi invii`, `mi inviresti`, `mandarmi`, `inviarmi`

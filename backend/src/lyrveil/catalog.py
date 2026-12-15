@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Self
 
@@ -13,6 +14,16 @@ TIERS: tuple[Literal["reduced"], Literal["target"]] = ("reduced", "target")
 Tier = Literal["reduced", "target"]
 # No catalog profile uses `gemma4` since ADR 0045; it stays for the custom profiles that name it (docs/prompting.md).
 TextTemplate = Literal["gemma4", "mistral_v3_tekken", "chatml"]
+# A template fixed when a service is built, or read again for each job so it follows the loaded text profile
+# (`ActivePrompting.template`, ADR 0055).
+TemplateSource = TextTemplate | Callable[[], TextTemplate]
+
+
+def current_template(source: TemplateSource) -> TextTemplate:
+    """Returns the template `source` gives now: the value itself, or what the callable returns."""
+    return source() if callable(source) else source
+
+
 # Sampler and image presets are defined in code, so a catalog cannot carry arbitrary parameters (docs/models.md).
 # The `gemma4` preset left with the Gemma 4 profiles (ADR 0045): custom profiles always get `generic`.
 SamplerPreset = Literal["nemo", "generic"]

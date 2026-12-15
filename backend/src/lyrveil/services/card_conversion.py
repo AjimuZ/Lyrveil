@@ -18,7 +18,7 @@ from typing import Any
 from anyio import to_thread
 from sqlalchemy import Connection, Engine
 
-from lyrveil.catalog import TextTemplate
+from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.domain.card import CharacterCard, LanguageCode
 from lyrveil.domain.card_draft import card_as_draft, proposed_fields
 from lyrveil.domain.card_imports import SAVED
@@ -80,15 +80,20 @@ class CardConversionService:
         engine: Engine,
         runtime: TextRuntime | None = None,
         *,
-        template: TextTemplate = "mistral_v3_tekken",
+        template: TemplateSource = "mistral_v3_tekken",
         queue: JobQueue | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._engine = engine
         self._runtime = runtime
-        self._template = template
+        self._template_source = template
         self._clock = clock
         self._queue = queue or JobQueue(clock=clock)
+
+    @property
+    def _template(self) -> TextTemplate:
+        """The prompt format of this job: read again each time, so it follows the loaded text profile."""
+        return current_template(self._template_source)
 
     def start(self, import_id: str) -> JobRef:
         """Queues a `card_conversion` job for the import and returns it, and points the import at it. The card is not

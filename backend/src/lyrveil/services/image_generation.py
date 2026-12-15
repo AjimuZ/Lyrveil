@@ -77,7 +77,7 @@ from lyrveil.ports.image_runtime import (
 )
 from lyrveil.ports.memory_retriever import MemoryRetriever
 from lyrveil.ports.text_runtime import TextRuntime, TextRuntimeError
-from lyrveil.services.chat_inference import ReplySettings, load_context_request
+from lyrveil.services.chat_inference import ReplySource, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
@@ -224,7 +224,7 @@ class ImageGenerationService:
         media: MediaStore,
         events: EventPublisher,
         settings: ImageSettings | None = None,
-        replies: ReplySettings | None = None,
+        replies: ReplySource | None = None,
         *,
         context: ContextSettings | None = None,
         retriever: MemoryRetriever | None = None,
@@ -236,10 +236,7 @@ class ImageGenerationService:
         self._media = media
         self._events = events
         self._settings = settings or ImageSettings()
-        self._replies = replies or ReplySettings()
-        self._stage = ImagePromptStage(
-            text_runtime, retriever or FtsMemoryRetriever(engine), self._replies, context=context
-        )
+        self._stage = ImagePromptStage(text_runtime, retriever or FtsMemoryRetriever(engine), replies, context=context)
         self._seed_source = seed_source
         self._clock = clock
 

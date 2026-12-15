@@ -94,7 +94,13 @@ from lyrveil.prompts.structured import (
 from lyrveil.scheduling import store
 from lyrveil.scheduling.repetition import RECENT_PROACTIVE, is_repetition
 from lyrveil.scheduling.rules import EventKind, parse_settings
-from lyrveil.services.chat_inference import ReplySettings, load_context_request, reply_request
+from lyrveil.services.chat_inference import (
+    ReplySettings,
+    ReplySource,
+    current_settings,
+    load_context_request,
+    reply_request,
+)
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.notifications import announce
 
@@ -228,7 +234,7 @@ class ProactiveMessageService:
         engine: Engine,
         runtime: TextRuntime,
         events: EventPublisher,
-        settings: ReplySettings | None = None,
+        settings: ReplySource | None = None,
         *,
         context: ContextSettings | None = None,
         retriever: FtsMemoryRetriever | None = None,
@@ -239,7 +245,7 @@ class ProactiveMessageService:
         self._engine = engine
         self._runtime = runtime
         self._events = events
-        self._settings = settings or ReplySettings()
+        self._settings_source = settings
         self._retriever = retriever or FtsMemoryRetriever(engine)
         self._builder = ContextBuilder(runtime, self._retriever, context)
         self._clock = clock
@@ -320,6 +326,11 @@ class ProactiveMessageService:
         return JobDone({"status": "delivered", "message_id": delivered.id})
 
     # Preparing
+
+    @property
+    def _settings(self) -> ReplySettings:
+        """The reply settings of this job: read again each time, so they follow the loaded text profile."""
+        return current_settings(self._settings_source)
 
     def _prepare(self, event_id: str) -> _Ready | _Ended:
         """Reads the event and what the prompts are built from. Ends the event `cancelled` when its chat is deleted or

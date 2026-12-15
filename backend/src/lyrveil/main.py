@@ -41,7 +41,7 @@ from lyrveil.api.security import (
     domain_error_handler,
     internal_error_handler,
 )
-from lyrveil.catalog import CatalogError, load_catalog
+from lyrveil.catalog import CatalogError, TemplateSource, load_catalog
 from lyrveil.context.builder import ContextSettings
 from lyrveil.domain.errors import DomainError
 from lyrveil.events.hub import EventHub
@@ -72,11 +72,17 @@ from lyrveil.ports.text_runtime import TextRuntime
 from lyrveil.runtimes.comfyui import ComfyUiRuntime
 from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
 from lyrveil.scheduling.service import SchedulerService
+from lyrveil.services.active_prompting import ActivePrompting
 from lyrveil.services.ai_resources import AiResources
 from lyrveil.services.card_conversion import CardConversionService
 from lyrveil.services.card_import import CardImportService
 from lyrveil.services.character_creator import CharacterCreatorService
-from lyrveil.services.chat_inference import ChatInferenceService, ReplySettings, recover_interrupted_replies
+from lyrveil.services.chat_inference import (
+    ChatInferenceService,
+    ReplySettings,
+    ReplySource,
+    recover_interrupted_replies,
+)
 from lyrveil.services.daily_backup import DailyBackup
 from lyrveil.services.image_generation import ImageGenerationService, ImageSettings
 from lyrveil.services.memory_extraction import MemoryExtractionService
@@ -140,6 +146,8 @@ class Worker:
     image_runtime: Callable[[], AbstractAsyncContextManager[ImageRuntime]] | None = None
     images: ImageSettings = field(default_factory=ImageSettings)
     replies: ReplySettings = field(default_factory=ReplySettings)
+    # Set by main(): the prompts follow the loaded text profile (ADR 0055). Without it, `replies` is fixed.
+    prompting: ActivePrompting | None = None
     memory: ExtractionSettings = field(default_factory=ExtractionSettings)
     summaries: SummarySettings = field(default_factory=SummarySettings)
     context: ContextSettings = field(default_factory=ContextSettings)
@@ -189,29 +197,34 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
         image_runtime: ImageRuntime | None = None
         if worker.image_runtime is not None:
             image_runtime = await stack.enter_async_context(worker.image_runtime())
+        reply_source: ReplySource = worker.replies
+        template_source: TemplateSource = worker.replies.template
+        if worker.prompting is not None:
+            reply_source = worker.prompting.replies
+            template_source = worker.prompting.template
         replies = ChatInferenceService(
             engine,
             runtime,
             app.state.events,
-            worker.replies,
+            reply_source,
             extraction=worker.memory,
             summaries=worker.summaries,
             context=worker.context,
             zone=app.state.settings.zone,
         )
-        drafts = CharacterCreatorService(engine, runtime, template=worker.replies.template)
-        conversions = CardConversionService(engine, runtime, template=worker.replies.template)
+        drafts = CharacterCreatorService(engine, runtime, template=template_source)
+        conversions = CardConversionService(engine, runtime, template=template_source)
         memories = MemoryExtractionService(
             engine,
             runtime,
-            template=worker.replies.template,
+            template=template_source,
             settings=worker.memory,
             events=app.state.events,
             zone=app.state.settings.zone,
         )
-        summaries = SummaryService(engine, runtime, template=worker.replies.template, settings=worker.summaries)
+        summaries = SummaryService(engine, runtime, template=template_source, settings=worker.summaries)
         proactive_messages = ProactiveMessageService(
-            engine, runtime, app.state.events, worker.replies, context=worker.context, zone=app.state.settings.zone
+            engine, runtime, app.state.events, reply_source, context=worker.context, zone=app.state.settings.zone
         )
         handlers: dict[JobKind, JobHandler] = {
             JobKind.CHAT_REPLY: replies,
@@ -233,7 +246,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 app.state.media,
                 app.state.events,
                 worker.images,
-                worker.replies,
+                reply_source,
                 context=worker.context,
             )
         queue = JobQueue()
@@ -448,6 +461,9 @@ def main() -> int:
         launch_levels=launch_levels,
         maintenance=None if model_profiles is None else ModelMaintenance(model_profiles, orchestrator),
         image_runtime=ComfyUiRuntime,
+        prompting=None
+        if model_profiles is None
+        else ActivePrompting(ReplySettings(), model_profiles.launch_settings, model_profiles.template_of),
     )
     daily_backup = DailyBackup(DATA_ROOT, settings.zone, housekeeping=card_imports.expire)
     uvicorn.run(

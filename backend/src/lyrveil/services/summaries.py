@@ -22,7 +22,7 @@ from anyio import to_thread
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine
 
-from lyrveil.catalog import TextTemplate
+from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author
@@ -209,14 +209,14 @@ class SummaryService:
         engine: Engine,
         runtime: TextRuntime | None = None,
         *,
-        template: TextTemplate = "mistral_v3_tekken",
+        template: TemplateSource = "mistral_v3_tekken",
         settings: SummarySettings | None = None,
         queue: JobQueue | None = None,
         clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._engine = engine
         self._runtime = runtime
-        self._template = template
+        self._template_source = template
         self._settings = settings or SummarySettings()
         self._queue = queue or JobQueue(clock=clock)
         self._clock = clock
@@ -272,6 +272,11 @@ class SummaryService:
             attempt_count=result.attempts,
         )
         return JobDone(outcome)
+
+    @property
+    def _template(self) -> TextTemplate:
+        """The prompt format of this job: read again each time, so it follows the loaded text profile."""
+        return current_template(self._template_source)
 
     def _prepare(self, conversation_id: str, named: tuple[int, int] | None) -> _Prepared | _Skipped:
         """Decides what the run covers and builds its prompt, in one read-write transaction: the named range, the next
