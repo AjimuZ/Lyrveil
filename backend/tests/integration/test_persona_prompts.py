@@ -266,7 +266,8 @@ async def test_the_extraction_and_summary_prompts_name_the_conversations_persona
     assert isinstance(done, JobDone)
 
     (extraction_request,) = extractor_runtime.generated
-    assert "Analizzi una chat tra Marta e il personaggio Giulia Rossi." in extraction_request.prompt
+    opening = "Analizzi una chat tra Marta e il personaggio Giulia Rossi e ne estrai i ricordi."
+    assert opening in extraction_request.prompt
     assert "] Marta: Messaggio numero 1 della storia." in extraction_request.prompt
     (summary_request,) = summary_runtime.generated
     assert "tra Marta e il personaggio Giulia Rossi." in summary_request.prompt
