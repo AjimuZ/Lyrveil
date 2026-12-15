@@ -2,7 +2,7 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { LONG_PRESS_MS, LONG_PRESS_SLOP, LongPressEvent, ObLongPress } from './long-press';
+import { LONG_PRESS_MS, LONG_PRESS_SLOP, LongPressEvent, ObLongPress, afterRelease } from './long-press';
 import { find } from './test-dom';
 
 @Component({
@@ -52,7 +52,7 @@ describe('obLongPress', () => {
     vi.advanceTimersByTime(LONG_PRESS_MS - 1);
     expect(presses()).toEqual([]);
     vi.advanceTimersByTime(1);
-    expect(presses()).toEqual([{ x: 40, y: 60, source: 'press' }]);
+    expect(presses()).toEqual([{ x: 40, y: 60, source: 'press', held: true }]);
   });
 
   it('swallows the click that ends a long press, and only that one', () => {
@@ -67,6 +67,25 @@ describe('obLongPress', () => {
     const next = new MouseEvent('click', { bubbles: true, cancelable: true });
     link.dispatchEvent(next);
     expect(fixture.componentInstance.clicks).toBe(1);
+  });
+
+  it('swallows the click of a release that comes long after the press fired', () => {
+    link.dispatchEvent(pointer('pointerdown', { clientX: 40, clientY: 60 }));
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 5_000);
+    link.dispatchEvent(pointer('pointerup'));
+    const ending = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(ending);
+    vi.restoreAllMocks();
+    expect(ending.defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.clicks).toBe(0);
+  });
+
+  it('reports a right click as held while its button is still down, as some systems fire the menu on press', () => {
+    link.dispatchEvent(pointer('pointerdown', { button: 2, clientX: 70, clientY: 80 }));
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 70, clientY: 80 }));
+    link.dispatchEvent(pointer('pointerup', { button: 2 }));
+    expect(presses()).toEqual([{ x: 70, y: 80, source: 'contextmenu', held: true }]);
   });
 
   it('lets an ordinary click through', () => {
@@ -115,7 +134,7 @@ describe('obLongPress', () => {
     const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 70, clientY: 80 });
     link.dispatchEvent(menu);
     expect(menu.defaultPrevented).toBe(true);
-    expect(presses()).toEqual([{ x: 70, y: 80, source: 'contextmenu' }]);
+    expect(presses()).toEqual([{ x: 70, y: 80, source: 'contextmenu', held: false }]);
 
     link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     expect(fixture.componentInstance.clicks).toBe(1);
@@ -124,7 +143,7 @@ describe('obLongPress', () => {
   it('opens from the context-menu key at the center of the element', () => {
     row.getBoundingClientRect = () => DOMRect.fromRect({ x: 10, y: 20, width: 300, height: 60 });
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 0, clientX: 0, clientY: 0 }));
-    expect(presses()).toEqual([{ x: 160, y: 50, source: 'keyboard' }]);
+    expect(presses()).toEqual([{ x: 160, y: 50, source: 'keyboard', held: false }]);
   });
 
   it('counts the context menu that some phones fire after a long touch as the same gesture', () => {
@@ -132,5 +151,29 @@ describe('obLongPress', () => {
     vi.advanceTimersByTime(LONG_PRESS_MS);
     link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 60 }));
     expect(presses().length).toBe(1);
+  });
+});
+
+describe('afterRelease', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs once, in a later task, after the pointer comes up or is cancelled', () => {
+    vi.useFakeTimers();
+    for (const release of ['pointerup', 'pointercancel']) {
+      const target = new EventTarget();
+      const run = vi.fn();
+      afterRelease(run, target);
+      vi.advanceTimersByTime(1_000);
+      expect(run).not.toHaveBeenCalled();
+      target.dispatchEvent(new Event(release));
+      expect(run).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(0);
+      expect(run).toHaveBeenCalledTimes(1);
+      target.dispatchEvent(new Event('pointerup'));
+      vi.advanceTimersByTime(0);
+      expect(run).toHaveBeenCalledTimes(1);
+    }
   });
 });

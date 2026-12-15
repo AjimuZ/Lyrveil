@@ -1,6 +1,6 @@
 # Frontend
 
-Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
+Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). P13.7 delivered the chats layout: the list beside the conversation from 900 px, a placeholder pane while no chat is open, and the redrawn list rows (see [Routes](#routes) and screen 1). The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` are written and have not run.
 
 Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom](design-system.md). See
 [ADR 0015](decisions/0015-angular-22-zoneless-signal-forms.md).
@@ -19,6 +19,7 @@ frontend/
   tools/eslint/               T-SEC-09 restrictions, their fixtures and test
   src/
     assets/icons/             The built Lucide sprite.svg (design-system.md, Icons)
+    assets/images/            wallpaper-wide.webp, the chat wallpaper (licensing.md, Graphic assets)
     i18n/it.json              Interface text
     styles/                   tokens.scss, reset.scss, typography.scss, global.scss; components/ holds the global ob-* classes (P13.4)
     app/
@@ -36,7 +37,8 @@ frontend/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
       features/
-        chats/                List, search, conversation store, unread-total.ts (the navigation's unread total)
+        chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
+                              list store, unread-total.ts (the navigation's unread total)
         conversation/         Messages, composer, variants, lightbox, context panel
         characters/           Creator, profile, versions, avatar tools
         memory-studio/        Memories, events, relationship, summaries, diagnostics
@@ -52,8 +54,9 @@ All feature routes load lazily.
 | Path | Screen |
 | --- | --- |
 | `/` | Redirects to `/chats` |
-| `/chats` | 1. Conversation list. On desktop the list is always visible |
-| `/chats/:conversationId` | 2. Conversation |
+| `/chats` | 1. Conversation list, in the chats layout; from 900 px beside an empty pane |
+| `/chats/:conversationId` | 2. Conversation, beside the list from 900 px |
+| `/chats/:conversationId/details` | 2. Conversation with its details; until P13.9 the same view as the conversation |
 | `/characters` | Character list |
 | `/characters/new` | 3. Character Creator |
 | `/characters/:id` | 4. Character Profile |
@@ -69,6 +72,13 @@ All feature routes load lazily.
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
 | `/settings/personas` | 12. Personas (P11.4) |
+
+`/chats` loads `lyr-chats-layout` (P13.7), whose child routes are the placeholder pane (`''`, `lyr-chat-placeholder`:
+the wallpaper and a hint, no button), the conversation (`:conversationId`) and its details (`:conversationId/details`).
+From 900 px (`LIST_QUERY`) the list stays beside the child, and stays alive while chats open and close; under 900 px
+the list and the conversation are separate screens. No chat opens by itself: the placeholder waits for a choice,
+because opening a chat marks its replies read. While a chat is open the list's heading is an `h2`, so the screen keeps
+one `h1`, the conversation's. The paths of P02.6 keep working.
 
 Technical screens are reached from `/settings`: since P13.5 the hub links to `/settings/models`, `/settings/resources`,
 `/settings/personas` and `/settings/data`, which keep their paths. Since P13.6 the main navigation no longer links to
@@ -135,9 +145,9 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
 - **Layout.** Under 640 px: the screen with the navigation as a bottom bar of five items, each at least 44 px; the chat
   list (`/chats`) adds an app bar with the butterfly, "Lyrveil", the bell and **Altre azioni**; the other screens bring
   their own header; a conversation hides both bars. From 640 to 1279 px: a 72 px icon rail with the butterfly, the
-  bell, six icons and the status cluster. From 1280 px: a 190 px sidebar with the brand row (butterfly, "Lyrveil", bell),
-  the labelled links and the full status block. The left column scrolls on short windows (the rail at 200 % zoom), so
-  every destination stays reachable. Safe-area insets pad the app bar, the bottom bar and the sides
+  bell, six icons and the status cluster. From 1280 px: a 190 px sidebar with the brand row (butterfly, "Lyrveil",
+  bell), the labelled links and the full status block. The left column scrolls on short windows (the rail at 200 %
+  zoom), so every destination stays reachable. Safe-area insets pad the app bar, the bottom bar and the sides
   (`viewport-fit=cover` in `index.html`, which also has the theme color and the SVG favicon).
 - **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
   **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
@@ -146,7 +156,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   pill), so **Impostazioni** stays current on Modelli AI, Risorse AI and Le tue persone. In the rail the labels become
   tooltips on hover and keyboard focus and stay the links' names. `RailTip` (`rail-tip.ts`) places the rail's tooltips
   and follows WCAG 1.4.13: Escape hides the tooltip on screen until the pointer and the focus have left its control,
-  and the pointer can move onto a tooltip without losing it. **Chat** shows the unread total as a badge (digits
+  and the pointer can move onto a tooltip without losing it. A shown tooltip is placed again when the column scrolls
+  (P13.7). **Chat** shows the unread total as a badge (digits
   hidden from assistive technology, "99+" above 99); the count in words ("3 messaggi non letti") is the link's
   description, so its name stays **Chat**. **Personaggi** opens `/characters`, still the placeholder until P13.10.
 - **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
@@ -163,21 +174,23 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   link, with the same facts in a tooltip. The full link is named by its own words after a hidden "Risorse AI: tutto in
   locale." (WCAG 2.5.3); the rail cluster, which shows no words, carries the summary as its `aria-label` ("Risorse AI:
   tutto in locale. Testo: pronto; immagini: in pausa; scheda video: 5,2 di 12 GB."). The active text model's and the
-  card's names are only `title` tooltips. The block holds `ResourcesStore` only while the viewport is at least 640 px wide. It reuses no
-  region or meter name of the Risorse AI screen.
+  card's names are only `title` tooltips. The block holds `ResourcesStore` only while the viewport is at least 640 px
+  wide. It reuses no region or meter name of the Risorse AI screen.
 - **App menu** (`lyr-app-menu`, phones, chat list): **Altre azioni** opens a menu with **Nuovo personaggio** (the
   Creator), **Importa una card** (the file picker; the file goes to the Creator's import through
   `features/characters/card-import.ts`: a card opens the import preview, a `lyrveil.character` file creates the
   character and opens it, and a refusal shows the server's reason under the app bar) and **Impostazioni**. The menu is
   a native popover with the WAI-ARIA menu keys; the import code loads on first use.
 - **Bell:** one `lyr-notification-center`, in the sidebar's brand row, the rail, or the phone app bar of the chat list.
-  On the other phone screens the bell is not shown, but its toasts still are.
-- Not delivered in P13.6: the chat list beside the conversation and the phone FAB (P13.7), the conversation's phone
-  app bar (P13.8) and the details drawer and page (P13.9).
+  On the other phone screens the bell is not shown, but its toasts still are. In the rail (640 to 1279 px) its list
+  opens to the right of the rail, level with the bell, so it never covers the rail's icons (P13.7).
+- Delivered in P13.7: the chat list beside the conversation and the phone FAB (see screen 1). Not delivered yet: the
+  conversation's phone app bar (P13.8) and the details drawer and page (P13.9).
 - **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`,
   `unread-total.spec.ts` and `card-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and
-  link counts at eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way through **Impostazioni**), `notifications.spec.mjs`,
-  `personas.spec.mjs`, `accessibility.spec.mjs` and `smoke.spec.mjs` (e2e).
+  link counts at eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status
+  block and the way through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`,
+  `accessibility.spec.mjs` and `smoke.spec.mjs` (e2e).
 
 ## Screens
 
@@ -202,6 +215,38 @@ prefixed with **Tu:**, an image without a caption named **Immagine**) and, while
 destroy) keeps the rows live: `message.*`, `typing.*` and `image.completed` events and a resync reload the list once
 after 300 ms. The queue hint is the server's `activity`, so it does not say whether a reply waits behind an image (the
 conversation screen does).
+
+Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.*`, `chat-list-screen.*`,
+`chat-placeholder.*`):
+
+- **Layout.** From 900 px the list is a column of `--ob-list-w` (325 px, 320 px under 1280 px) beside the conversation
+  or the placeholder pane, with a two-tone divider; under 900 px it is the whole screen. The open chat's row has
+  `aria-current="page"` and the violet selection with its ring.
+- **Header.** The heading **Chat** (`h1`, or `h2` while a chat is open beside it) and a **+** named **Nuova
+  conversazione**. On phones the heading is visually hidden (the app bar shows the brand) and a floating button with
+  the same name replaces the **+**, so exactly one of them is shown; it steps aside while a row menu is open.
+- **Search and tabs.** The field has a visually hidden label **Cerca nelle conversazioni** and the placeholder "Cerca
+  nelle conversazioni…"; the **Attive** and **Archiviate** chips (`aria-pressed`) follow. From 640 px both stay on top
+  while the rows scroll.
+- **Rows** (`ul` "Conversazioni"): the primary avatar (`ob-avatar`, 60 px, 52 px on phones), the title, the
+  character's name when it differs, a pin icon for a pinned chat with the hidden word **Fissata**, the time (lavender
+  while replies are unread), the preview or the lavender activity hint, and the unread badge.
+- **Row menu.** **Azioni per ‹titolo›** sits at the row's end, revealed by opacity on hover and keyboard focus but
+  never removed from the tab order. It opens a native popover inside the row's `li` with **Fissa in alto** or
+  **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina**; Up, Down, Home and End move
+  between them and Esc or a press outside closes it. A long press on the row (`ObLongPress`), a right click or the
+  context-menu key opens the same menu; after a long press it opens once the finger is lifted. **Elimina** asks no
+  confirmation: the notice with **Ripristina** undoes it. Deleting the open chat returns the pane to the placeholder.
+- **Live rows.** The list stays alive beside the conversation, so it follows events while a chat is open, and the
+  conversation reports its read mark (`ChatsStore.changed()`), which clears the row's badge.
+- **Placeholder** (`lyr-chat-placeholder`): the wallpaper (`assets/images/wallpaper-wide.webp`), dimmed with the
+  `--ob-wallpaper-dim` token, and a card that says no chat is open and how to start one. It has no button.
+- **Back link.** From 900 px the conversation's header has no **Torna alle conversazioni** (the list is beside it);
+  the note of a chat that cannot be opened still offers it as a link.
+- Not drawn, because nothing backs them: the prototype's tooltip on **+** and a separate style for **Tu:**.
+- **Tests:** `chats-layout.spec.ts` (the heading level and the open row follow the address; the list survives a chat
+  opening), `chats-store.spec.ts`, `long-press.spec.ts` and `app.routes.spec.ts` (unit); `chat-list.spec.mjs`,
+  `read-state.spec.mjs`, `avatar.spec.mjs`, `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
 
 ### 2. Conversation
 
@@ -727,11 +772,11 @@ A help dialog under `?` lists them. Browser shortcuts stay intact when focus is 
 
 Delivered in P08.3. `ShortcutService` (`features/shortcuts/`) listens once on the document, through the root component, and `core/shell/shortcuts.ts` holds the pure rules (`shortcutFor`, `neighbourId`), so a combination with an extra modifier, such as `Ctrl+Shift+N`, is left to the browser.
 
-- `Ctrl+K` (`⌘` on a Mac) opens `/chats` when needed and focuses the search field. `Ctrl+N` opens `/chats` and the new-conversation dialog. A request waits in `ShortcutService.pending` until the list screen is drawn, and is dropped if a guard keeps the user on the current screen.
+- `Ctrl+K` (`⌘` on a Mac) opens `/chats` when needed and focuses the search field. `Ctrl+N` opens `/chats` and the new-conversation dialog. A request waits in `ShortcutService.pending` until the list screen is drawn, and is dropped if a guard keeps the user on the current screen. From 900 px the list is already drawn beside a chat; the request still closes the chat first, so the list acts once no chat is open (P13.7).
 - `Alt+↑` and `Alt+↓` open the previous or next conversation of the list as `ChatsStore` holds it, so the tab and the search text in use apply. They stop at the ends, and from the list or from a chat that is not in it they open the first (down) or the last (up) row.
 - `Ctrl+F` acts only inside a conversation (focus in the screen, or nowhere while a chat is open) and opens a find bar over the **loaded** messages, ignoring case and accents. `Enter` and `Shift+Enter` go to the next and previous match, which is outlined and scrolled into view; the count ("1 di 3") is a live region. Older pages that were not loaded are not searched. Elsewhere the browser's own find stays.
 - `Enter` sends and `Shift+Enter` adds a line. `↑` in an empty composer opens the editor of the user's latest message, with the caret at its end.
-- `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list, and in the search field of the list clears it and moves focus to the first conversation.
+- `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list (the popover's own light dismiss since P13.7), and in the search field of the list clears it and moves focus to the first conversation.
 - `←` and `→` move between the loaded images in the gallery lightbox, with two buttons for a pointer, and stop at the ends. The conversation has no lightbox yet (a thumbnail there still opens the original), so nothing answers the arrows in a chat.
 - `?` opens the help dialog (`ShortcutHelp`) unless focus is in a text field. No shortcut acts while a modal dialog is open.
 

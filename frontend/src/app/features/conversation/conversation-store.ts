@@ -6,6 +6,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
+import { ChatsStore } from '../chats/chats-store';
 import { Conversation } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
@@ -91,6 +92,7 @@ export class ConversationStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
   private readonly unreadTotal = inject(UnreadTotal);
+  private readonly chats = inject(ChatsStore);
 
   private conversationId = '';
   private generation = 0;
@@ -243,7 +245,9 @@ export class ConversationStore {
       if (ticket === this.generation) {
         this.conversationState.set(updated);
       }
+      // The navigation's total and the list beside the chat (from 900 px) show the count that just cleared.
       this.unreadTotal.changed();
+      this.chats.changed();
     } catch {
       if (ticket === this.generation && this.reportedRead === upTo) {
         this.reportedRead = before;

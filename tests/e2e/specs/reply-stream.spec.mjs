@@ -28,7 +28,7 @@ function orchestratorEvents() {
 test('a sent message gets a lease, a reply streamed over /ws from the fake KoboldCpp, and the stored reply', async ({ page }) => {
   // Any page of the app gives the evaluated code the app's origin.
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 
   const result = await page.evaluate(async (firstName) => {
     async function call(method, path, body) {

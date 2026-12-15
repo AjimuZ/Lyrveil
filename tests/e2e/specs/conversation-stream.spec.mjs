@@ -14,7 +14,7 @@ const REPLY = 'Ciao, sono qui.';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 });
 
 /** The bubbles written by the character. */
@@ -111,19 +111,19 @@ test('two conversations get their own replies, with no mixed text (T-MSG-09)', a
 
   await openChat(page, first);
   await sendText(page, 'Messaggio per la prima');
-  await page.getByRole('link', { name: 'Torna alle conversazioni' }).click();
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
 
   // The second chat is opened and written to while the first reply may still be produced.
   await openChat(page, second);
   await sendText(page, 'Messaggio per la seconda');
   await expect(replies(page).first()).toContainText(REPLY, { timeout: 30_000 });
-  await expect(page.getByText('Messaggio per la prima')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Messaggi' }).getByText('Messaggio per la prima')).toHaveCount(0);
   await expect(replies(page)).toHaveCount(1);
 
-  await page.getByRole('link', { name: 'Torna alle conversazioni' }).click();
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
   await openChat(page, first);
-  await expect(page.getByText('Messaggio per la prima')).toBeVisible();
-  await expect(page.getByText('Messaggio per la seconda')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Messaggi' }).getByText('Messaggio per la prima')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Messaggi' }).getByText('Messaggio per la seconda')).toHaveCount(0);
   await expect(replies(page)).toHaveCount(1);
   await expect(replies(page).first()).toContainText(REPLY, { timeout: 30_000 });
   await expect(replies(page).first().locator('.text')).toHaveText(REPLY);
@@ -154,7 +154,7 @@ test('a reply written while the WebSocket is down appears after it reconnects (T
   // The shell opens the socket when the app starts (the notification center, P07.5), before this route exists, and a
   // route does not reach a connection made earlier. A reload makes the first connection under the route.
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 
   const name = uniqueName('Chiara');
   await startChatWithNewCharacter(page, name);

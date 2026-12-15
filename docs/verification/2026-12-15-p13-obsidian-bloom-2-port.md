@@ -5,8 +5,9 @@ port adds its section here. Recorded so far: P13.1, the decision, the roadmap ph
 rules of the frontend style check; P13.2, the new tokens, white text on primary fills, Inter titles, Pixelify Sans
 removed, the standard easing and the regenerated notices; P13.3, the Lucide icon pipeline and `ob-icon` sized in
 pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
-P13.5, the settings hub, the reference-counted resources store and the runtime status in words; and P13.6, the shell
-with its navigation, brand mark, status block and unread total. Since P13.3 the screens show the new palette, radii,
+P13.5, the settings hub, the reference-counted resources store and the runtime status in words; P13.6, the shell with
+its navigation, brand mark, status block and unread total; and P13.7, the chats layout with the list beside the
+conversation and the redrawn list. Since P13.3 the screens show the new palette, radii,
 type, motion and icons with their old layout.
 
 ## P13.1: style check rules
@@ -306,8 +307,8 @@ The screenshots are taken again in P13.12.
 
 ## P13.5: settings hub and shared resources
 
-Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `a6ef495`, with the change in the
-working tree.
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `a6ef495`, with the change
+in the working tree.
 
 ### What changed
 
@@ -320,9 +321,9 @@ working tree.
   video" and the card's memory in GB); **Dati** with **Dati e backup**, which links to the `/settings/data`
   placeholder and says "Non ancora disponibile". The persona and settings reads each show a failure with **Riprova**.
 - `features/settings/app-settings-store.ts`: `AppSettingsStore` over `GET /settings` and `PATCH /settings`. A change
-  shows at once as pending, the switch is `aria-disabled` (still focusable) until the server answers, a refusal puts the stored value back and
-  sets `actionError`, and a read that was sent before a change cannot undo it. `AppSettings` moved from
-  `memory.model.ts` to `features/settings/app-settings.model.ts`; the Memory Studio imports it from there.
+  shows at once as pending, the switch is `aria-disabled` (still focusable) until the server answers, a refusal puts the
+  stored value back and sets `actionError`, and a read that was sent before a change cannot undo it. `AppSettings` moved
+  from `memory.model.ts` to `features/settings/app-settings.model.ts`; the Memory Studio imports it from there.
 - `ResourcesStore` is reference-counted: `acquire` and `release` replace the public `start` and `stop`. The first
   holder starts the read, the `gpu.state` subscription and the 3 s poll; the last release stops them; a release
   without a holder does nothing. A new `gpuState` signal gives the newest event's state, else the read's.
@@ -345,9 +346,9 @@ working tree.
 As ADR 0057 lists, because no API exists for them: the time zone, the characters' default language, the first-start
 notice, the global proactive, photo detection and contextual image switches, and an Info section. As its Deviations
 record, the prototype's information buttons beside the interface language and the time zone are not drawn either: the
-time zone is out, and the language's note spoke of the characters' default language. The persona card has a violet
-wash instead of the prototype's wallpaper strip, which arrives with the conversation in P13.8. **Modelli**, **Risorse AI** and **Le tue
-persone** stay in the main navigation until P13.6.
+time zone is out, and the language's note spoke of the characters' default language. The persona card has a violet wash
+instead of the prototype's wallpaper strip, which arrives with the conversation in P13.8. **Modelli**, **Risorse AI**
+and **Le tue persone** stay in the main navigation until P13.6.
 
 ### What ran
 
@@ -448,12 +449,13 @@ in the working tree.
 - Specs: `main-nav.spec.ts` (7 tests), `rail-tip.spec.ts` (3), `status-block.spec.ts` (3), `unread-total.spec.ts` (4)
   and `card-import.spec.ts` (3) are new; `viewport.spec.ts` has 3 more tests. E2E: `responsive.spec.mjs` adds 390 x 844
   and 1280 x 800 and checks the bar (five links of at least 44 x 44 px, the bell and **Altre azioni**), the 72 px rail
-  and the 190 px sidebar (six links, the bell and the status link), and at 1024 px that a rail tooltip shows on
-  keyboard focus and hides on Escape, and that the tooltips of a navigation link and of the status cluster stay while
-  the pointer moves onto them, hide on Escape and come back after the pointer has left and returned; `resources.spec.mjs` reaches both screens through **Impostazioni** and has
-  a new test of the status block (its words, "di 12 GB", the information popover, the link and `axe`);
-  `personas.spec.mjs` reaches **Le tue persone** through **Impostazioni** and looks **Chat** up by exact name;
-  `accessibility.spec.mjs` opens **Immagini**; `scenarios.spec.mjs` looks **Scenari** up by exact name.
+  and the 190 px sidebar (six links, the bell and the status link), and at 1024 px that a rail tooltip shows on keyboard
+  focus and hides on Escape, and that the tooltips of a navigation link and of the status cluster stay while the pointer
+  moves onto them, hide on Escape and come back after the pointer has left and returned; `resources.spec.mjs` reaches
+  both screens through **Impostazioni** and has a new test of the status block (its words, "di 12 GB", the information
+  popover, the link and `axe`); `personas.spec.mjs` reaches **Le tue persone** through **Impostazioni** and looks
+  **Chat** up by exact name; `accessibility.spec.mjs` opens **Immagini**; `scenarios.spec.mjs` looks **Scenari** up by
+  exact name.
 - Docs: `frontend.md` (status, Structure, Routes, the new Shell section, the bell, settings, Risorse AI, personas),
   `design-system.md` (implementation notes), `testing.md`, ADR 0057 (status, Deviations), the roadmap and the
   changelog.
@@ -554,3 +556,97 @@ scripts\lyrveil.cmd test lint
 The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
 frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The chat list beside the
 conversation (P13.7) is not built, so the shell around a conversation from 900 px still shows the old single pane.
+
+## P13.7: chats layout and chat list
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `96b668c`, with the change
+in the working tree. Run on 2026-12-16.
+
+### What changed
+
+- `app.routes.ts`: `chats` is a parent route that loads `lyr-chats-layout`, with three children: `''` (the placeholder
+  pane), `:conversationId` (the conversation) and `:conversationId/details` (the conversation too, until P13.9). The
+  old paths keep working.
+- `features/chats/chats-layout.*`: the list and a pane with the child route. From 900 px (`LIST_QUERY`) they stand
+  side by side, the list `--ob-list-w` wide with a two-tone divider; under 900 px only one of them shows. The list
+  gets the open chat's id from the address and its heading level: `h1` while no chat is open, `h2` while the
+  conversation holds the `h1`. Nothing opens a chat by itself.
+- `features/chats/chat-placeholder.*`: the wallpaper, dimmed with tokens, and an opaque card "Nessuna chat aperta"
+  with a hint; no heading and no button.
+- `features/chats/chat-list-screen.*`, redrawn after the prototype's `partials/list.html` and `styles/list.css`: the
+  title row with **Chat** and a **+** (**Nuova conversazione**), visually hidden on phones, where a FAB with the same
+  name replaces the **+**; the search box with a hidden label and the placeholder "Cerca nelle conversazioni…"; the
+  **Attive** and **Archiviate** chips; `ul` "Conversazioni" with rows of an `ob-avatar` (60 px, 52 px on phones), the
+  title, the character's name when it differs, a pin icon with the hidden word **Fissata**, the time (lavender while
+  unread), the preview or the lavender activity hint, the unread badge, and `aria-current="page"` on the open chat.
+  The row menu is a native popover inside the `li`, opened by **Azioni per ‹titolo›** (revealed by opacity on hover
+  and keyboard focus), a long press, a right click or the context-menu key; its items keep their names, the arrow
+  keys move between them, and **Elimina** keeps the undo notice. Deleting the open chat returns to `/chats`. Ctrl+K
+  and Ctrl+N act once no chat is open.
+- `features/chats/chats-store.ts`: `changed()` reloads the rows while the list follows; `conversation-store.ts` calls
+  it after the read mark, so the list beside the chat clears the badge.
+- `features/conversation/conversation-screen.*`: from 900 px the header has no **Torna alle conversazioni**; the note
+  of a chat that cannot be opened offers it as a link instead. No style was added to the conversation's stylesheet.
+- `shared/ui/long-press.ts`: the event says whether the pointer is still `held`; `afterRelease` runs a callback after
+  the release, so a menu opened by a long press is not closed by the light dismiss of that release; the click of a
+  release long after the press fired is swallowed too.
+- Low notes of P13.6: in the rail (640 to 1279 px) the notification list opens to the right of the rail, level with
+  the bell (`besideColumn` in `popover.ts`); a shown rail tooltip is placed again when the column scrolls
+  (`rail-tip.ts`).
+- `src/assets/images/wallpaper-wide.webp` (53,168 bytes, 1216 x 832): the prototype's `wallpaper-wide.png`, a local
+  NoobAI-XL 1.1 render with no people, converted to WebP (quality 85) without metadata; origin in `licensing.md`.
+- `src/i18n/it.json`: `screen.chats` is "Chat"; the search placeholder; the list's name and the placeholder's text.
+- Specs: `chats-layout.spec.ts` (3 tests) is new; `app.routes.spec.ts` flattens child routes, lists the details path
+  and checks the children (1 more test); `chats-store.spec.ts` (1 more), `long-press.spec.ts` (3 more, and `held` in
+  the expected events), `popover.spec.ts` (1 more) and `rail-tip.spec.ts` (1 more). E2E: the `h1` "Conversazioni"
+  becomes "Chat" (exact) in `smoke`, `chat-list`, `conversation`, `conversation-stream`, `reply-stream`,
+  `image-request` and `empty-loading`; `read-state` and `conversation-stream` go back through the navigation's
+  **Chat**; rows are looked up in the list "Conversazioni" and bubbles in the list "Messaggi" (`support/chats.mjs`,
+  `chat-list`, `read-state`, `avatar`, `conversation`, `conversation-stream`, `responsive`); `avatar` reads the
+  picture as `ob-avatar img`.
+- Docs: `frontend.md` (status, Structure, Routes, Shell, screen 1, Keyboard), ADR 0057 (Deviations),
+  `licensing.md` (the wallpaper), `configuration.md` (how **Le tue persone** is reached), the roadmap and the
+  changelog.
+
+### Left out
+
+- The prototype's tooltip on the **+**: the button's name says what it does, and the FAB has the same name.
+- A separately styled "Tu:" in the preview: the catalog's single string "Tu: ‹testo›" stays.
+- Every control drawn has behavior today; no control of the prototype's list lacks a backend.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/features/chats/**/*.spec.ts" --include "src/app/app.routes.spec.ts" --include "src/app/shared/ui/long-press.spec.ts" --include "src/app/shared/ui/popover.spec.ts" --include "src/app/core/shell/rail-tip.spec.ts" --include "src/app/features/conversation/conversation-store.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/chat-list specs/read-state specs/smoke specs/empty-loading specs/avatar specs/accessibility specs/conversation.spec.mjs specs/conversation-stream specs/reply-stream specs/image-request specs/responsive specs/notifications
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Targeted specs (chats, routes, long press, popover, rail tooltip, conversation store) | First run: 9 files, 66 tests, 64 passed and 2 failed, both in the new `chats-layout.spec.ts`: its heading lookup also matched the new-chat dialog's `h2`, and it read the rows before the store's answer had settled. The spec now looks only in the title row and waits one task after the answer. Then: `chats-layout.spec.ts` 3 tests, 3 passed |
+| `npm run lint` | First run: 1 ESLint error (the row menu's `div` had a key handler without being focusable); fixed with `tabindex="-1"`. Then: ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 438.69 kB; the layout and the list are the lazy chunk `chats-layout` (22.57 kB) |
+| `npx ng test --watch=false` | 59 files, 356 tests, 356 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| The twelve e2e specs on the `lyrveil-test` stack | 110 tests, 110 passed, on the first run |
+| Visual and behavior check on the same stack, before it went down | A Playwright script outside the repository took `/chats` and an open chat at 1440 x 900, 1024 x 900, 768 x 1024 and 390 x 844, and compared them with the prototype's `list/final-1672-aiko.png`, `final-1280.png` and `final-390.png`. From 900 px the list stands beside the placeholder or the chat; the title row, search box, chips, 82 px rows with 60 px avatars, hairlines, lavender unread times and badges, and the violet open row match the prototype; on phones the rows are 72 px with 52 px avatars and the FAB shows. Exactly one **Nuova conversazione** is visible at each size; the `h1` is "Chat" on `/chats` and the chat's title on an open chat; no sideways scroll. The menu opened by **Azioni per…** takes focus on **Fissa in alto**, Down moves to **Archivia**, Esc closes it and returns focus to the button; a right click and a 800 ms mouse hold open it without following the link; a touch hold on the phone opens it after the finger lifts, without navigating, and the FAB steps aside. Ctrl+K from an open chat lands on `/chats` with the search field focused; `/chats/<id>/details` shows the conversation with its row current; the not-found note offers **Torna alle conversazioni**. At 1024 x 420 the bell's list opens 6 px right of the rail; a focused or hovered rail link's tooltip follows a scroll of the column (318 to 278 px, 318 to 310 px) |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1696 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 438.69 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. At 1024 to 1439 px the open chat
+keeps the old conversation layout with the context panel docked (`WIDE_QUERY`), so beside the list the messages and
+the composer have about 310 px; nothing overflows (the `responsive` spec passed), but the composer wraps its buttons
+until P13.8 and P13.9 redraw the conversation and the details.

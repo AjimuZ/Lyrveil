@@ -1,119 +1,164 @@
-<section class="screen">
-  <header class="header">
-    <h1 class="title">{{ 'screen.chats' | t }}</h1>
-    <button type="button" class="button primary" (click)="openNewChat()">{{ 'chats.new' | t }}</button>
+<section class="screen" [class.menu-open]="openMenu() !== null">
+  <header class="head">
+    @if (headingLevel() === 1) {
+      <h1 class="title">{{ 'screen.chats' | t }}</h1>
+    } @else {
+      <h2 class="title">{{ 'screen.chats' | t }}</h2>
+    }
+    <button
+      type="button"
+      class="ob-icon-btn ob-icon-btn--tonal ob-icon-btn--md new"
+      [attr.aria-label]="'chats.new' | t"
+      (click)="openNewChat()"
+    >
+      <ob-icon name="plus" [size]="22" />
+    </button>
   </header>
 
-  <div class="search">
-    <label class="search-label" for="chat-search">{{ 'chats.search.label' | t }}</label>
-    <input
-      #searchField
-      id="chat-search"
-      class="control"
-      type="search"
-      autocomplete="off"
-      [placeholder]="'chats.search.placeholder' | t"
-      [value]="store.query()"
-      (input)="search($event)"
-      (keydown.escape)="leaveSearch($event)"
-    />
-  </div>
-
-  <div class="tabs" role="group" [attr.aria-label]="'chats.tabs.label' | t">
-    @for (tab of tabs; track tab.status) {
-      <button type="button" class="tab" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
-        {{ tab.label | t }}
-      </button>
-    }
-  </div>
-
-  @if (store.actionError(); as failure) {
-    <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
-  }
-
-  @if (store.justDeleted(); as deleted) {
-    <div class="notice" role="status">
-      <span>{{ 'chats.deleted' | t: { title: deleted.title } }}</span>
-      <button type="button" class="button" (click)="store.restoreDeleted()">{{ 'chats.restore' | t }}</button>
-      <button type="button" class="button" (click)="store.dismissDeleted()">{{ 'chats.dismiss' | t }}</button>
-    </div>
-  }
-
-  @if (store.loading()) {
-    <ob-skeleton [lines]="4" [label]="'chats.loading' | t" />
-  } @else if (store.error(); as failure) {
-    <div class="error" role="alert">
-      <p>{{ failure.textKey | t }}</p>
-      <button type="button" class="button" (click)="store.reload()">{{ 'chats.retry' | t }}</button>
-    </div>
-  } @else if (store.items().length === 0) {
-    <ob-empty-state
-      icon="message-square-more"
-      [message]="
-        (store.query().trim() !== '' ? 'chats.empty.search' : store.tab() === 'archived' ? 'chats.empty.archived' : 'chats.empty.active')
-          | t
-      "
-    />
-  } @else {
-    <ul class="list">
-      @for (conversation of store.items(); track conversation.id) {
-        <li class="row">
-          <a class="chat" [routerLink]="['/chats', conversation.id]">
-            <span class="avatar" aria-hidden="true">
-              @if (conversation.avatar_url; as avatarUrl) {
-                <img class="avatar-image" [src]="avatarUrl" alt="" />
-              } @else {
-                {{ initial(conversation) }}
-              }
-            </span>
-            <span class="text">
-              <span class="name">{{ conversation.title }}</span>
-              <span class="meta">{{ conversation.character_name }}</span>
-              @if (conversation.activity; as activity) {
-                <span class="preview activity" data-testid="chat-activity">{{ activityText(activity) }}</span>
-              } @else if (preview(conversation); as line) {
-                <span class="preview" data-testid="chat-preview">{{ line }}</span>
-              }
-            </span>
-            <span class="side">
-              @if (conversation.pinned) {
-                <span class="pill">{{ 'chats.pinned' | t }}</span>
-              }
-              <time [attr.datetime]="conversation.last_message_at ?? conversation.created_at">{{ time(conversation) }}</time>
-              @if (conversation.unread_count > 0) {
-                <span class="unread" data-testid="chat-unread" role="img" [attr.aria-label]="unreadLabel(conversation)">
-                  <span aria-hidden="true">{{ conversation.unread_count }}</span>
-                </span>
-              }
-            </span>
-          </a>
-          <button
-            type="button"
-            class="more"
-            [attr.aria-label]="'chats.actions' | t: { title: conversation.title }"
-            [attr.aria-expanded]="openMenu() === conversation.id"
-            [attr.aria-controls]="'chat-menu-' + conversation.id"
-            (click)="toggleMenu(conversation)"
-          >
-            <span aria-hidden="true">⋯</span>
+  <div class="scroller">
+    <div class="tools">
+      <label class="ob-sr-only" for="chat-search">{{ 'chats.search.label' | t }}</label>
+      <div class="ob-searchbox">
+        <ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
+        <input
+          #searchField
+          id="chat-search"
+          class="ob-searchbox__input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          [placeholder]="'chats.search.placeholder' | t"
+          [value]="store.query()"
+          (input)="search($event)"
+          (keydown.escape)="leaveSearch($event)"
+        />
+      </div>
+      <div class="ob-chip-row chips" role="group" [attr.aria-label]="'chats.tabs.label' | t">
+        @for (tab of tabs; track tab.status) {
+          <button type="button" class="ob-chip chip" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
+            {{ tab.label | t }}
           </button>
-          @if (openMenu() === conversation.id) {
-            <div class="menu" [id]="'chat-menu-' + conversation.id">
-              <button type="button" class="menu-item" (click)="run(conversation, 'pin')">
+        }
+      </div>
+    </div>
+
+    @if (store.actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+
+    @if (store.justDeleted(); as deleted) {
+      <div class="notice" role="status">
+        <span class="notice-text">{{ 'chats.deleted' | t: { title: deleted.title } }}</span>
+        <span class="notice-actions">
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="store.restoreDeleted()">
+            {{ 'chats.restore' | t }}
+          </button>
+          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="store.dismissDeleted()">
+            {{ 'chats.dismiss' | t }}
+          </button>
+        </span>
+      </div>
+    }
+
+    @if (store.loading()) {
+      <ob-skeleton class="state" [lines]="4" [label]="'chats.loading' | t" />
+    } @else if (store.error(); as failure) {
+      <div class="state failure" role="alert">
+        <p>{{ failure.textKey | t }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.reload()">{{ 'chats.retry' | t }}</button>
+      </div>
+    } @else if (store.items().length === 0) {
+      <ob-empty-state
+        class="state"
+        [icon]="store.query().trim() !== '' ? 'search' : store.tab() === 'archived' ? 'archive' : 'message-square-more'"
+        [message]="
+          (store.query().trim() !== '' ? 'chats.empty.search' : store.tab() === 'archived' ? 'chats.empty.archived' : 'chats.empty.active')
+            | t
+        "
+      />
+    } @else {
+      <ul class="list" role="list" [attr.aria-label]="'chats.list.label' | t">
+        @for (conversation of store.items(); track conversation.id) {
+          <li class="row" [class.menu-open]="openMenu() === conversation.id" [class.unread]="conversation.unread_count > 0">
+            <a
+              #link
+              class="chat"
+              [routerLink]="['/chats', conversation.id]"
+              [attr.aria-current]="conversation.id === openId() ? 'page' : null"
+              obLongPress
+              (longPress)="pressed(menu, link, $event)"
+            >
+              <ob-avatar class="avatar" [name]="conversation.title" [src]="conversation.avatar_url ?? null" [size]="avatarSize()" />
+              <span class="body">
+                <span class="line">
+                  <span class="name">{{ conversation.title }}</span>
+                  @if (conversation.character_name !== conversation.title) {
+                    <span class="meta">{{ conversation.character_name }}</span>
+                  }
+                  @if (conversation.pinned) {
+                    <ob-icon class="pin" name="pin" [size]="15" />
+                    <span class="ob-sr-only">{{ 'chats.pinned' | t }}</span>
+                  }
+                  <time class="time" [attr.datetime]="conversation.last_message_at ?? conversation.created_at">{{ time(conversation) }}</time>
+                </span>
+                <span class="line">
+                  @if (conversation.activity; as activity) {
+                    <span class="preview live" data-testid="chat-activity">{{ activityText(activity) }}</span>
+                  } @else if (preview(conversation); as line) {
+                    <span class="preview" data-testid="chat-preview">{{ line }}</span>
+                  }
+                  @if (conversation.unread_count > 0) {
+                    <span class="ob-badge badge" data-testid="chat-unread" role="img" [attr.aria-label]="unreadLabel(conversation)">
+                      <span aria-hidden="true">{{ conversation.unread_count }}</span>
+                    </span>
+                  }
+                </span>
+              </span>
+            </a>
+            <button
+              #more
+              type="button"
+              class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs more"
+              [attr.aria-label]="'chats.actions' | t: { title: conversation.title }"
+              [attr.aria-expanded]="openMenu() === conversation.id"
+              [attr.aria-controls]="menuId(conversation)"
+              [attr.popovertarget]="menuId(conversation)"
+            >
+              <ob-icon name="ellipsis-vertical" [size]="18" />
+            </button>
+            <div
+              #menu
+              class="ob-menu"
+              popover
+              tabindex="-1"
+              [id]="menuId(conversation)"
+              (toggle)="menuToggled(conversation, menu, more, $event)"
+              (keydown)="menuKey(menu, $event)"
+            >
+              <button type="button" class="ob-menu__item" (click)="run(conversation, menu, 'pin')">
+                <ob-icon [name]="conversation.pinned ? 'pin-off' : 'pin'" [size]="18" />
                 {{ (conversation.pinned ? 'chats.action.unpin' : 'chats.action.pin') | t }}
               </button>
-              <button type="button" class="menu-item" (click)="run(conversation, 'archive')">
+              <button type="button" class="ob-menu__item" (click)="run(conversation, menu, 'archive')">
+                <ob-icon [name]="conversation.status === 'archived' ? 'upload' : 'archive'" [size]="18" />
                 {{ (conversation.status === 'archived' ? 'chats.action.unarchive' : 'chats.action.archive') | t }}
               </button>
-              <button type="button" class="menu-item danger" (click)="run(conversation, 'delete')">
+              <div class="ob-menu__sep" role="separator"></div>
+              <button type="button" class="ob-menu__item ob-menu__item--danger" (click)="run(conversation, menu, 'delete')">
+                <ob-icon name="trash-2" [size]="18" />
                 {{ 'chats.action.delete' | t }}
               </button>
             </div>
-          }
-        </li>
-      }
-    </ul>
-  }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <button type="button" class="ob-fab fab" [attr.aria-label]="'chats.new' | t" (click)="openNewChat()">
+    <ob-icon name="message-square-plus" [size]="24" />
+  </button>
 
   <lyr-new-chat-dialog />
 </section>

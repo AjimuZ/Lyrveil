@@ -10,7 +10,7 @@ import { bubble, openChat, sendText, startChatWithNewCharacter, uniqueName } fro
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 });
 
 test('markup in messages renders as text (T-SEC-03)', async ({ page }) => {
@@ -89,7 +89,7 @@ test('the composer sends with Enter, keeps a line break with Shift+Enter and cou
   await expect(composer).toHaveValue('riga uno\nriga due');
   await composer.press('Enter');
   await expect(composer).toHaveValue('');
-  await expect(page.getByText('riga due')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Messaggi' }).getByText('riga due')).toBeVisible();
 
   // Over the limit nothing is sent, the text stays and the reason is shown.
   await composer.fill('x'.repeat(8001));

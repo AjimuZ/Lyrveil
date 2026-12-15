@@ -186,7 +186,7 @@ test.describe('the conversation', () => {
     await openChat(page, characterName);
     conversationPath = new URL(page.url()).pathname;
     await sendText(page, 'Una parola lunghissima: ' + 'a'.repeat(120));
-    await expect(page.getByRole('listitem').filter({ hasText: 'Una parola lunghissima' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Messaggi' }).getByRole('listitem').filter({ hasText: 'Una parola lunghissima' })).toBeVisible();
   });
 
   for (const size of sizes) {

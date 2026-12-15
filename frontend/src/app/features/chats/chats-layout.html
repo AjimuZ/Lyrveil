@@ -1,0 +1,6 @@
+<div class="layout" [class.open]="openId() !== null">
+  <lyr-chat-list-screen class="list" [openId]="openId()" [headingLevel]="headingLevel()" />
+  <div class="pane">
+    <router-outlet />
+  </div>
+</div>

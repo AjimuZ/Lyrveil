@@ -35,6 +35,17 @@ export function pointAnchor(x: number, y: number): AnchorBox {
 }
 
 /**
+ * The anchor that opens a popover to the right of a left column (the shell's icon rail) instead of under a control in
+ * it: a point `POPOVER_GAP` past the column's right edge, so that `popoverPosition` puts the popover's top level with
+ * the control's top and its left edge `POPOVER_GAP` past the column.
+ */
+export function besideColumn(control: AnchorBox, columnRight: number): AnchorBox {
+  const x = columnRight + POPOVER_GAP;
+  const y = control.top - POPOVER_GAP;
+  return { left: x, right: x, top: y, bottom: y };
+}
+
+/**
  * Where a popover of `size` goes for `anchor` inside a viewport of `viewport` size. It opens below the anchor; when it
  * does not fit there it flips above, and when it fits on neither side it is pinned inside the bottom margin. Without
  * `align`, an anchor in the right half of the viewport aligns the popover's right edge with its own, so the popover

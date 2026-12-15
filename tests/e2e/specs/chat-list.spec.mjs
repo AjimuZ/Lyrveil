@@ -14,8 +14,13 @@ function uniqueName(base) {
   return `${base}${run}x${counter}`;
 }
 
+/** The conversation list, whose rows are the only list items on the screen that the tests look at. */
+function rows(page) {
+  return page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem');
+}
+
 function row(page, title) {
-  return page.getByRole('listitem').filter({ hasText: title });
+  return rows(page).filter({ hasText: title });
 }
 
 /** Opens the new-chat dialog and leaves it on the character form, whether or not characters exist yet. */
@@ -55,7 +60,7 @@ async function chooseAction(page, title, action) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 });
 
 test('the minimal character form validates, creates a character and starts a chat (T-MSG-01)', async ({ page }) => {
@@ -102,13 +107,13 @@ test('pin, archive, delete, restore and search work on the list (T-MSG-11)', asy
   await startChatWithNewCharacter(page, second);
 
   // The newest chat is first; pinning the older one moves it to the top, and unpinning puts it back.
-  await expect(page.getByRole('listitem').first()).toContainText(second);
+  await expect(rows(page).first()).toContainText(second);
   await chooseAction(page, first, 'Fissa in alto');
-  await expect(page.getByRole('listitem').first()).toContainText(first);
+  await expect(rows(page).first()).toContainText(first);
   await expect(row(page, first)).toContainText('Fissata');
   await chooseAction(page, first, 'Rimuovi dalla cima');
   await expect(row(page, first)).not.toContainText('Fissata');
-  await expect(page.getByRole('listitem').first()).toContainText(second);
+  await expect(rows(page).first()).toContainText(second);
 
   // Archive moves a chat to its own tab, and the tab can bring it back.
   await chooseAction(page, first, 'Archivia');

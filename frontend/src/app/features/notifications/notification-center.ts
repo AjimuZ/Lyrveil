@@ -5,7 +5,8 @@ import { Router } from '@angular/router';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Translator } from '../../core/i18n/translator';
 import { ObIcon } from '../../shared/ui/icon';
-import { placePopover } from '../../shared/ui/popover';
+import { RAIL_QUERY, SIDEBAR_QUERY, matchesMedia } from '../../core/shell/viewport';
+import { besideColumn, placePopover } from '../../shared/ui/popover';
 import { formatActivity } from '../chats/activity-time';
 import { AppNotification } from './notification.model';
 import { NotificationsStore } from './notifications-store';
@@ -17,8 +18,10 @@ import { NotificationsStore } from './notifications-store';
  *
  * The shell has exactly one instance, in the sidebar's brand row, the rail or the phone app bar (ADR 0057), so the
  * panel's id and the toast never repeat. The panel is a native `popover` opened by the bell (`popovertarget`): Esc and
- * a press outside close it, and it is placed beside the bell when it opens, toward the middle of the screen. The toasts
- * keep `visibility: visible`, so they still show where the shell hides the bell (phone screens other than the list).
+ * a press outside close it, and it is placed beside the bell when it opens: under it, toward the middle of the screen,
+ * in the phone app bar and the sidebar, and to the right of the 72 px rail (640 to 1279 px), level with the bell, so
+ * it never covers the rail's icons. The toasts keep `visibility: visible`, so they still show where the shell hides
+ * the bell (phone screens other than the list).
  */
 @Component({
   selector: 'lyr-notification-center',
@@ -45,7 +48,11 @@ export class NotificationCenter implements OnInit {
     const open = (event as ToggleEvent).newState === 'open';
     this.open.set(open);
     if (open) {
-      placePopover(this.panel().nativeElement, this.bell().nativeElement);
+      const bell = this.bell().nativeElement;
+      // The rail is the shell's left column (`.side` in app.html); the panel opens past its edge.
+      const rail = matchesMedia(RAIL_QUERY) && !matchesMedia(SIDEBAR_QUERY) ? bell.closest('.side') : null;
+      const anchor = rail === null ? bell : besideColumn(bell.getBoundingClientRect(), rail.getBoundingClientRect().right);
+      placePopover(this.panel().nativeElement, anchor, rail === null ? undefined : 'start');
     }
   }
 

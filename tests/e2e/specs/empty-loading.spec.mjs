@@ -37,7 +37,7 @@ test('the gallery shows a skeleton while loading, then its empty state', async (
 test('reduced motion removes animation and transition durations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
   const durations = await page.evaluate(() => {
     const style = getComputedStyle(document.body);
     return [style.animationDuration, style.transitionDuration];

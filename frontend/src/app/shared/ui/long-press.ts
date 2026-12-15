@@ -8,6 +8,8 @@ export const LONG_PRESS_MS = 500;
 export const LONG_PRESS_SLOP = 10;
 /** After a long press, the click that ends it is swallowed within this time, so it does not also follow a link. */
 const SUPPRESS_CLICK_MS = 900;
+/** After the release of a pointer held past a long press, the click that the release makes is swallowed within this. */
+const RELEASE_CLICK_MS = 300;
 /** Some phones fire `contextmenu` right after a long touch: within this window it is the same gesture, not a new one. */
 const SAME_GESTURE_MS = 700;
 
@@ -16,13 +18,33 @@ export interface LongPressEvent {
   readonly x: number;
   readonly y: number;
   readonly source: 'press' | 'contextmenu' | 'keyboard';
+  /**
+   * True while the pointer that made the gesture is still pressed (always for `press`; for a right click on systems
+   * that fire `contextmenu` before the button comes up). A `popover="auto"` menu shown now would close again on that
+   * pointer's release, which light-dismisses popovers: open it through `afterRelease`.
+   */
+  readonly held: boolean;
+}
+
+/**
+ * Runs `run` once the pointer pressed now has come up or been cancelled, in a later task, after the browser has handled
+ * that release (and closed what its light dismiss closes).
+ */
+export function afterRelease(run: () => void, target: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> = window): void {
+  const released = (): void => {
+    target.removeEventListener('pointerup', released, true);
+    target.removeEventListener('pointercancel', released, true);
+    setTimeout(run, 0);
+  };
+  target.addEventListener('pointerup', released, true);
+  target.addEventListener('pointercancel', released, true);
 }
 
 /**
  * `<li obLongPress (longPress)="openMenu($event)">`. Emits `longPress` once per gesture:
  * - a press with the primary button (finger, pen or mouse) held for LONG_PRESS_MS without moving more than
  *   LONG_PRESS_SLOP pixels; releasing, moving, leaving the element, a cancelled pointer or any scroll cancels it, and
- *   the click that ends a completed press is swallowed;
+ *   the click that ends a completed press is swallowed, however long the pointer stays down after it fired;
  * - a `contextmenu` event (right click, or the context-menu key with `source: 'keyboard'` at the element's center),
  *   whose browser menu it prevents.
  * The gesture is a shortcut, never the only way: the element must also keep a visible, focusable button that opens the
@@ -48,6 +70,20 @@ export class ObLongPress {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private start: { readonly x: number; readonly y: number } | null = null;
   private firedAt = Number.NEGATIVE_INFINITY;
+  /** A pointer went down on the host and has not come up anywhere yet. */
+  private pressing = false;
+  /** A press fired during the current pointer gesture, so the click its release makes must be swallowed. */
+  private pressFired = false;
+  // The release is watched on the window: the pointer may come up outside the host.
+  private readonly onRelease = (): void => {
+    this.pressing = false;
+    window.removeEventListener('pointerup', this.onRelease, true);
+    window.removeEventListener('pointercancel', this.onRelease, true);
+    if (this.pressFired) {
+      this.pressFired = false;
+      this.suppressClickUntil = performance.now() + RELEASE_CLICK_MS;
+    }
+  };
   /** Until when the click that ends a completed press is swallowed; only a press sets it, a right click never does. */
   private suppressClickUntil = Number.NEGATIVE_INFINITY;
   private readonly onScroll = (): void => this.cancel();
@@ -64,11 +100,18 @@ export class ObLongPress {
     this.host.addEventListener('click', this.onClickCapture, true);
     inject(DestroyRef).onDestroy(() => {
       this.cancel();
+      this.onRelease();
       this.host.removeEventListener('click', this.onClickCapture, true);
     });
   }
 
   protected onPointerDown(event: PointerEvent): void {
+    if (!this.pressing) {
+      this.pressing = true;
+      this.pressFired = false;
+      window.addEventListener('pointerup', this.onRelease, true);
+      window.addEventListener('pointercancel', this.onRelease, true);
+    }
     if (event.button !== 0) {
       return;
     }
@@ -80,7 +123,8 @@ export class ObLongPress {
     this.timer = setTimeout(() => {
       this.cancel();
       this.suppressClickUntil = performance.now() + SUPPRESS_CLICK_MS;
-      this.fire({ x: start.x, y: start.y, source: 'press' });
+      this.pressFired = true;
+      this.fire({ x: start.x, y: start.y, source: 'press', held: this.pressing });
     }, LONG_PRESS_MS);
   }
 
@@ -100,9 +144,9 @@ export class ObLongPress {
     const fromKeyboard = event.button !== 2 && event.clientX === 0 && event.clientY === 0;
     if (fromKeyboard) {
       const box = this.host.getBoundingClientRect();
-      this.fire({ x: box.left + box.width / 2, y: box.top + box.height / 2, source: 'keyboard' });
+      this.fire({ x: box.left + box.width / 2, y: box.top + box.height / 2, source: 'keyboard', held: false });
     } else {
-      this.fire({ x: event.clientX, y: event.clientY, source: 'contextmenu' });
+      this.fire({ x: event.clientX, y: event.clientY, source: 'contextmenu', held: this.pressing });
     }
   }
 

@@ -1,15 +1,18 @@
-// Screen 1 of docs/frontend.md: the conversation list with search, an archived tab, row actions and the new-chat dialog.
+// Screen 1 of docs/frontend.md: the conversation list with search, an archived tab, row menus and the new-chat dialog.
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   OnDestroy,
   OnInit,
   afterNextRender,
+  computed,
   effect,
   inject,
+  input,
   signal,
   untracked,
   viewChild,
@@ -18,7 +21,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
+import { ObIcon } from '../../shared/ui/icon';
+import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
+import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { formatActivity } from './activity-time';
@@ -37,22 +45,33 @@ interface Tab {
   readonly label: TextKey;
 }
 
+type RowAction = 'pin' | 'archive' | 'delete';
+
 /**
- * The list of conversations. Each row links to its chat, shows the primary avatar (the initial while it has none), the title, the character, the time
- * of the last activity and whether it is pinned, and has a menu with pin, archive and delete. Loading, empty and error
- * states are shown. A row also shows the unread count, a one-line preview of the newest finished message and, while
- * the character types, draws or waits in the queue, that hint instead of the preview. The rows follow the event
- * socket while the screen is open (`ChatsStore.follow`). Ctrl+K focuses the search field and Ctrl+N opens the new-chat
- * dialog, on this screen or from any other (`ShortcutService.pending`).
+ * The list of conversations, the left column of `lyr-chats-layout` (ADR 0057). The title row holds the heading
+ * **Chat** (an `h1`, or an `h2` while a chat is open beside it: `headingLevel`; visually hidden on phones, where the
+ * shell's app bar shows the brand) and the **+** button; then the search field, the **Attive** / **Archiviate** chips
+ * and the list "Conversazioni". Each row links to its chat and shows the primary avatar (the initial while it has
+ * none), the title, a pin for a pinned chat (with the word **Fissata** for assistive technology), the time of the last
+ * activity, a one-line preview of the newest finished message (the user's own prefixed with **Tu:**) or, while the
+ * character types, draws or waits in the queue, that hint in lavender, and the unread count. The open chat's row
+ * (`openId`) has `aria-current="page"`. Loading, empty and error states are shown.
+ *
+ * Each row has a menu with pin, archive and delete: a native `popover` inside the row's `li`, opened by **Azioni
+ * per…** (revealed by opacity on hover and keyboard focus, never removed from the tab order), by a long press or a
+ * right click on the row, or by the context-menu key (`ObLongPress`). Its items are plain buttons with the names the
+ * list always had. A delete can be undone from the notice that follows it; deleting the open chat closes it.
+ *
+ * On phones the **+** gives way to a floating **Nuova conversazione** button with the same name, so exactly one of
+ * them is shown. The rows follow the event socket while the list exists (`ChatsStore.follow`). Ctrl+K focuses the
+ * search field and Ctrl+N opens the new-chat dialog (`ShortcutService.pending`), once no chat is open.
  */
 @Component({
   selector: 'lyr-chat-list-screen',
-  imports: [RouterLink, TranslatePipe, NewChatDialog, ObEmptyState, ObSkeleton],
+  imports: [RouterLink, TranslatePipe, NewChatDialog, ObAvatar, ObEmptyState, ObIcon, ObLongPress, ObSkeleton],
   templateUrl: './chat-list-screen.html',
   styleUrl: './chat-list-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // Esc closes an open row menu from anywhere, as docs/frontend.md (Keyboard) promises.
-  host: { '(document:keydown.escape)': 'closeMenu()' },
 })
 export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   protected readonly store = inject(ChatsStore);
@@ -65,19 +84,31 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  /** The id of the conversation open beside the list, or null. */
+  readonly openId = input<string | null>(null);
+  /** 1 while the list is the screen, 2 while a conversation (which has the `h1`) is open beside it. */
+  readonly headingLevel = input<1 | 2>(1);
+
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'chats.tab.active' },
     { status: 'archived', label: 'chats.tab.archived' },
   ];
   /** The id of the row whose menu is open, or null. */
   protected readonly openMenu = signal<string | null>(null);
+  /** Phones show 52 px avatars, wider layouts 60 px (the prototype's rows). */
+  private readonly narrow = signal(matchesMedia(NARROW_QUERY));
+  protected readonly avatarSize = computed(() => (this.narrow() ? 52 : 60));
+  /** Where the next menu that opens is placed: the row after a long press, else its **Azioni per…** button. */
+  private menuAnchor: HTMLElement | null = null;
 
   constructor() {
-    // A request made before this screen existed is performed once its view is drawn; one made while it is on screen,
-    // right away. Either way the request is consumed, so it never fires twice.
+    inject(DestroyRef).onDestroy(watchMedia(NARROW_QUERY, (matches) => this.narrow.set(matches)));
+    // A request is performed once the list is the screen: right away when it already is, after the navigation to
+    // `/chats` when a chat was open. Either way it is consumed, so it never fires twice, and the shell, which leaves
+    // the focus alone while a request is pending, does not move it to the heading afterwards.
     effect(() => {
       const request = this.shortcuts.pending();
-      if (request === null) {
+      if (request === null || this.openId() !== null) {
         return;
       }
       untracked(() =>
@@ -122,26 +153,64 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected openNewChat(): void {
-    this.openMenu.set(null);
     void this.newChat().open();
   }
 
-  protected toggleMenu(conversation: Conversation): void {
-    this.openMenu.update((current) => (current === conversation.id ? null : conversation.id));
+  protected menuId(conversation: Conversation): string {
+    return `chat-menu-${conversation.id}`;
   }
 
-  protected closeMenu(): void {
-    this.openMenu.set(null);
+  /**
+   * A long press, a right click or the context-menu key on a row opens its menu under the row. While the pointer is
+   * still pressed the menu waits for its release, whose light dismiss would otherwise close it at once.
+   */
+  protected pressed(menu: HTMLElement, row: HTMLElement, event: LongPressEvent): void {
+    const open = (): void => {
+      if (!menu.matches(':popover-open')) {
+        this.menuAnchor = row;
+        menu.showPopover();
+      }
+    };
+    if (event.held) {
+      afterRelease(open);
+    } else {
+      open();
+    }
   }
 
-  protected async run(conversation: Conversation, action: 'pin' | 'archive' | 'delete'): Promise<void> {
-    this.openMenu.set(null);
+  /** A row menu opened or closed (its button, a long press, Esc or a press outside). */
+  protected menuToggled(conversation: Conversation, menu: HTMLElement, button: HTMLElement, event: Event): void {
+    if ((event as ToggleEvent).newState === 'open') {
+      this.openMenu.set(conversation.id);
+      placePopover(menu, this.menuAnchor ?? button, 'end');
+      this.menuAnchor = null;
+      menu.querySelector<HTMLElement>('button')?.focus();
+    } else if (this.openMenu() === conversation.id) {
+      this.openMenu.set(null);
+    }
+  }
+
+  /** Up and Down move between the menu's buttons, Home and End jump to the ends. */
+  protected menuKey(menu: HTMLElement, event: KeyboardEvent): void {
+    const items = Array.from(menu.querySelectorAll<HTMLElement>('button'));
+    const next = menuItemAfterKey(event.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  }
+
+  protected async run(conversation: Conversation, menu: HTMLElement, action: RowAction): Promise<void> {
+    if (menu.matches(':popover-open')) {
+      menu.hidePopover();
+    }
     if (action === 'pin') {
       await this.store.togglePin(conversation);
     } else if (action === 'archive') {
       await this.store.toggleArchive(conversation);
-    } else {
-      await this.store.remove(conversation);
+    } else if ((await this.store.remove(conversation)) && conversation.id === this.openId()) {
+      // The chat on screen is gone: the pane returns to the placeholder, and the list shows the notice to undo.
+      await this.router.navigate(['/chats']);
     }
   }
 
@@ -185,9 +254,5 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
 
   protected unreadLabel(conversation: Conversation): string {
     return this.translator.plural('chats.unread', conversation.unread_count);
-  }
-
-  protected initial(conversation: Conversation): string {
-    return Array.from(conversation.title.trim())[0]?.toLocaleUpperCase(this.translator.locale()) ?? '?';
   }
 }

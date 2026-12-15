@@ -23,8 +23,8 @@ test('a reply that arrives while the list is open is unread until the chat is op
   const message = page.locator('li.message.mine').first();
   await expect(message.getByRole('img', { name: 'Letto' })).toBeVisible();
   await marked;
-  await page.getByRole('link', { name: 'Torna alle conversazioni' }).click();
-  const row = page.getByRole('listitem').filter({ hasText: name });
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
+  const row = page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: name });
   await expect(row.getByTestId('chat-preview')).toBeVisible();
   await expect(row.getByTestId('chat-unread')).toHaveCount(0);
 
@@ -38,7 +38,7 @@ test('a reply that arrives while the list is open is unread until the chat is op
   const opened = readMarked(page, id);
   await row.getByRole('link').click();
   await opened;
-  await page.getByRole('link', { name: 'Torna alle conversazioni' }).click();
+  await page.getByRole('link', { name: 'Chat', exact: true }).click();
   await expect(row.getByTestId('chat-preview')).toBeVisible();
   await expect(row.getByTestId('chat-unread')).toHaveCount(0);
   await page.reload();

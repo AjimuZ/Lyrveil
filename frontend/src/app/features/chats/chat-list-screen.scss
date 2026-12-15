@@ -1,253 +1,377 @@
+// The chat list column (ADR 0057; the prototype's partials/list.html and styles/list.css). From 640 px: the 72 px
+// title row with **Chat** and the +, then a scroller whose search and chips stay on top, and rows 82 px tall with a
+// 60 px avatar, hairlines from under the avatar and the open chat in violet with a 1.5 px ring. Under 640 px the shell's
+// app bar replaces the title row (the heading stays for assistive technology), search and chips scroll away with the
+// rows, avatars are 52 px and the FAB replaces the +. The controls are the global `ob-` primitives.
 :host {
-  display: block;
-  padding: var(--ob-gutter);
+  --row-inset: 7px;
+  --row-pad: 11px;
+  --row-gap: 17px;
+  --rule-start: 29px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--ob-bg-list);
 }
 
 .screen {
-  max-width: 760px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.header {
+.head {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-4);
+  gap: var(--ob-sp-3);
+  min-height: var(--ob-header-h);
+  padding: 0 19px 0 22px;
 }
 
 .title {
+  flex: 1;
+  min-width: 0;
   margin: 0;
+  font-size: var(--ob-fs-display);
+  font-weight: var(--ob-fw-bold);
+  line-height: var(--ob-lh-tight);
+  letter-spacing: -0.01em;
 }
 
-.search {
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.tools {
+  position: sticky;
+  top: 0;
+  z-index: var(--ob-z-raised);
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
-  margin-bottom: var(--ob-space-3);
+  gap: 21px;
+  padding: 4px 13px 24px;
+  background: var(--ob-bg-list);
 }
 
-.search-label {
-  color: var(--ob-text-muted);
+// Room for the chips' focus ring inside the sideways scroller, which clips both axes.
+.chips {
+  gap: var(--ob-sp-3);
+  margin: -6px;
+  padding: 6px;
 }
 
-.control {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-
-  &::placeholder {
-    color: var(--ob-text-muted);
-  }
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ob-space-2);
-  margin-bottom: var(--ob-space-4);
-}
-
-.tab,
-.button,
-.more,
-.menu-item {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
-}
-
-.tab[aria-pressed="true"] {
-  background: var(--ob-selected);
-  border-color: var(--ob-control-border);
-}
-
-.button {
-  border-color: var(--ob-control-border);
-
-  &.primary {
-    background: var(--ob-primary);
-    color: var(--ob-on-primary);
-    border-color: var(--ob-primary);
-
-    &:hover {
-      background: var(--ob-layer-hover) var(--ob-primary);
-    }
-  }
-}
-
-.note {
-  margin: 0;
-  color: var(--ob-text-muted);
+.chip {
+  min-width: 78px;
+  padding-inline: 20px;
 }
 
 .error {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 13px var(--ob-sp-3);
   color: var(--ob-danger);
+  font-size: var(--ob-fs-small);
 }
 
 .notice {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-3);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  justify-content: space-between;
+  gap: var(--ob-sp-1) var(--ob-sp-2);
+  margin: 0 13px var(--ob-sp-3);
+  padding: var(--ob-sp-2) var(--ob-sp-2) var(--ob-sp-2) var(--ob-sp-3);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  font-size: var(--ob-fs-small);
 }
 
+.notice-actions {
+  display: flex;
+  gap: var(--ob-sp-1);
+}
+
+.state {
+  display: block;
+  margin: var(--ob-sp-4) 13px;
+}
+
+.failure {
+  color: var(--ob-danger);
+
+  p {
+    margin: 0 0 var(--ob-sp-2);
+  }
+}
+
+// ---- Rows ----------------------------------------------------------------------------------------------------------
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
+  gap: 2px;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--row-inset) var(--ob-sp-4);
   list-style: none;
 }
 
 .row {
   position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: var(--ob-space-2);
+
+  // The hairline in the 2 px gap under the row; the open, hovered or pressed row and its upper neighbour drop theirs.
+  &::after {
+    content: "";
+    position: absolute;
+    right: 10px;
+    bottom: -2px;
+    left: var(--rule-start);
+    height: 1px;
+    background: var(--ob-divider);
+    pointer-events: none;
+  }
+
+  &:has(> .chat[aria-current="page"])::after,
+  &:has(+ .row > .chat[aria-current="page"])::after,
+  &.menu-open::after,
+  &:has(+ .row.menu-open)::after {
+    opacity: 0;
+  }
 }
 
 .chat {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: var(--ob-space-3);
-  min-width: 0;
-  min-height: 56px;
-  padding: var(--ob-space-3);
-  background: var(--ob-surface);
+  gap: var(--row-gap);
+  min-height: calc(60px + 2 * var(--row-pad));
+  padding: var(--row-pad);
+  border-radius: var(--ob-r-xl);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
   text-decoration: none;
+  transition: background-color var(--ob-dur-fast) var(--ob-ease-standard);
 
-  &:hover {
-    background-image: var(--ob-layer-hover);
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+
+  // The open chat: violet fill, a 1.5 px ring and a faint inner glow.
+  &[aria-current="page"] {
+    background-color: var(--ob-selected);
+    box-shadow:
+      inset 0 0 0 1.5px var(--ob-selected-border),
+      inset 0 0 12px color-mix(in srgb, var(--ob-primary) 26%, transparent);
   }
 }
 
-.avatar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: var(--ob-bubble-user);
-  color: var(--ob-on-primary);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-md);
-  font-weight: var(--ob-fw-semibold);
-  font-size: 18px;
-  overflow: hidden;
+.row.menu-open > .chat {
+  background-image: var(--ob-layer-hover);
 }
 
-.avatar-image {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.text {
+.body {
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 6px;
   min-width: 0;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  min-width: 0;
+  min-height: 20px;
 }
 
 .name,
 .meta,
 .preview {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.name {
+  flex: 0 1 auto;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
 .meta {
+  flex: 0 1 auto;
   color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.pin {
+  flex: none;
+  margin-inline-start: -2px;
+  color: var(--ob-text-muted);
+}
+
+.time {
+  flex: none;
+  margin-inline-start: auto;
+  padding-inline-start: var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+// Unread rows: the time takes the badge's accent.
+.row.unread .time {
+  color: var(--ob-lavender);
 }
 
 .preview {
-  color: var(--ob-text);
+  flex: 1;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
 
-  &.activity {
-    color: var(--ob-primary-hover);
+// "Sta scrivendo…", "Sta disegnando…", "In coda": lavender, in place of the preview.
+.live {
+  color: var(--ob-lavender);
+  font-weight: var(--ob-fw-medium);
+}
+
+.badge {
+  margin-inline-start: auto;
+}
+
+// **Azioni per…**: revealed by opacity, so it stays in the tab order and the accessibility tree; the row makes room.
+.more {
+  --btn-fg: var(--ob-text-2);
+
+  position: absolute;
+  right: 6px;
+  bottom: 13px;
+  opacity: 0;
+  transition: opacity var(--ob-dur-fast) var(--ob-ease-standard);
+}
+
+.row:is(:has(:focus-visible), .menu-open) .line:last-child {
+  padding-inline-end: 34px;
+}
+
+.row:is(:has(:focus-visible), .menu-open) > .more,
+.more:focus {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .chat:hover {
+    background-image: var(--ob-layer-hover);
+  }
+
+  .row:hover {
+    > .more {
+      opacity: 1;
+    }
+
+    .line:last-child {
+      padding-inline-end: 34px;
+    }
+  }
+
+  .row:hover::after,
+  .row:has(+ .row:hover)::after {
+    opacity: 0;
   }
 }
 
-.unread {
-  min-width: 24px;
-  padding: 0 var(--ob-space-2);
-  background: var(--ob-primary);
-  color: var(--ob-on-primary);
-  border-radius: var(--ob-radius-sm);
-  font-size: 12px;
-  line-height: 24px;
-  text-align: center;
+// Touch screens open the menu with a long press: until it is focused, the unseen button lets a tap reach the row.
+@media (hover: none) {
+  .row:not(:focus-within, .menu-open) > .more {
+    pointer-events: none;
+  }
 }
 
-.side {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ob-space-1);
-  color: var(--ob-text-muted);
+.fab {
+  display: none;
 }
 
-.pill {
-  padding: 0 var(--ob-space-2);
-  color: var(--ob-primary-hover);
-  border: 1px solid var(--ob-accent);
-  border-radius: var(--ob-radius-sm);
-  font-size: 12px;
-}
+// ---- Phones --------------------------------------------------------------------------------------------------------
+@media (max-width: 639.98px) {
+  :host {
+    --row-inset: 8px;
+    --row-pad: 10px;
+    --row-gap: 14px;
+    --rule-start: 26px;
+  }
 
-.menu {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  margin-top: var(--ob-space-1);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
-}
+  // The heading stays for screen readers and for the focus after a navigation; the + becomes the FAB.
+  .head {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
-.menu-item {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
+  .new {
+    display: none;
+  }
 
-  &.danger {
-    color: var(--ob-danger);
+  .tools {
+    position: static;
+    gap: 14px;
+    padding: 6px var(--ob-gutter) 14px;
+  }
+
+  .list {
+    gap: 0;
+    padding-bottom: 96px;
+  }
+
+  .chat {
+    min-height: calc(52px + 2 * var(--row-pad));
+  }
+
+  .row::after {
+    bottom: 0;
+  }
+
+  .body {
+    gap: 4px;
+  }
+
+  .name {
+    font-size: var(--ob-fs-phone-name);
+  }
+
+  .preview {
+    font-size: var(--ob-fs-phone-small);
+  }
+
+  .time {
+    font-size: var(--ob-fs-phone-caption);
+  }
+
+  .fab {
+    position: absolute;
+    right: var(--ob-sp-4);
+    bottom: var(--ob-sp-4);
+    z-index: var(--ob-z-fab);
+    display: inline-grid;
+  }
+
+  // An open row menu can reach down to the FAB: it steps aside, so a tap beside the menu cannot start a chat.
+  .screen.menu-open .fab {
+    visibility: hidden;
   }
 }

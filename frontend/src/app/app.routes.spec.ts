@@ -2,7 +2,7 @@ import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Route, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import catalog from '../i18n/it.json';
@@ -13,6 +13,7 @@ import { EVENTS_SOCKET_FACTORY, SocketLike } from './core/realtime/events-socket
 const DOCUMENTED_PATHS = [
   'chats',
   'chats/:conversationId',
+  'chats/:conversationId/details',
   'characters',
   'characters/new',
   'characters/import/:importId',
@@ -31,15 +32,31 @@ const DOCUMENTED_PATHS = [
   'settings/data',
 ];
 
+/** The screen routes with their full paths: a parent with children stands for its children ('' is the parent's path). */
+function flatten(table: readonly Route[], prefix = ''): Route[] {
+  return table
+    .filter((route) => route.redirectTo === undefined)
+    .flatMap((route) => {
+      const path = [prefix, route.path ?? ''].filter((part) => part !== '').join('/');
+      return route.children === undefined ? [{ ...route, path }] : flatten(route.children, path);
+    });
+}
+
 describe('routes', () => {
   it('has exactly the documented screens, each loaded lazily with a catalog title', () => {
-    const screens = routes.filter((route) => route.redirectTo === undefined);
+    const screens = flatten(routes);
     expect(screens.map((route) => route.path)).toEqual(DOCUMENTED_PATHS);
     for (const route of screens) {
       expect(route.loadComponent, route.path).toBeTypeOf('function');
       expect(route.component, route.path).toBeUndefined();
       expect(Object.keys(catalog), route.path).toContain(route.data?.['screen']);
     }
+  });
+
+  it('loads the chats layout for /chats, around the placeholder, the conversation and its details', () => {
+    const chats = routes.find((route) => route.path === 'chats');
+    expect(chats?.loadComponent).toBeTypeOf('function');
+    expect(chats?.children?.map((route) => route.path)).toEqual(['', ':conversationId', ':conversationId/details']);
   });
 
   it('redirects the root and unknown paths to the chat list', async () => {

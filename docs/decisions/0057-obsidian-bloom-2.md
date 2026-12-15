@@ -102,6 +102,12 @@ Where the port departs from the prototype, on purpose:
   rows read "Testo Pronto, Immagini In pausa, Scheda video …"; the rail's cluster, which shows no words, carries the
   same facts as its label. The phone **Altre azioni** menu holds only actions that exist: Nuovo personaggio, Importa
   una card and Impostazioni.
+- The chat list (P13.7): the **+** has no tooltip, because its accessible name **Nuova conversazione** already says
+  what it does and the phone FAB carries the same name; the preview keeps the single string "Tu: ‹testo›" instead of
+  a separately styled "Tu:"; the row menu's **Elimina** keeps the undo notice instead of a confirmation. From 900 px
+  the conversation's header drops **Torna alle conversazioni**, which the list beside it makes redundant, and the note
+  of a chat that cannot be opened keeps it as a link. Until P13.9 `/chats/:conversationId/details` shows the
+  conversation itself.
 - The phone selection bar selects one message only, because no action works on several.
 - The gallery's lightbox folds the generation metadata into a collapsed "Dettagli tecnici" section, and the gallery's
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of

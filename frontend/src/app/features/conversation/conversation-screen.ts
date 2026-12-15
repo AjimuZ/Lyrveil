@@ -26,7 +26,7 @@ import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
-import { WIDE_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { LIST_QUERY, WIDE_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { WorldLinks } from '../lore/world-links';
 import { PERSONA_LIMITS } from '../personas/persona.model';
 import { ShortcutService } from '../shortcuts/shortcut-service';
@@ -187,6 +187,11 @@ export class ConversationScreen {
   /** The 0-based place of the current match, or null for the newest one (a chat is read from the bottom). */
   private readonly findPosition = signal<number | null>(null);
 
+  /**
+   * The chat list stands beside the conversation (900 px and up, `lyr-chats-layout`): the header leaves out **Torna
+   * alle conversazioni**, which only the note of a chat that cannot be opened still offers.
+   */
+  protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
   /** The desktop layout applies (1024 px and up): the context panel is a column rather than a dialog. */
   protected readonly wide = signal(matchesMedia(WIDE_QUERY));
   /** The user collapsed the desktop column; remembered per browser. */
@@ -384,6 +389,7 @@ export class ConversationScreen {
       this.panelDialogOpen.set(false);
     });
     inject(DestroyRef).onDestroy(stopWatching);
+    inject(DestroyRef).onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
     effect(() => {
       const id = this.conversationId();
       untracked(() => {

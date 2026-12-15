@@ -98,7 +98,7 @@ async function holdSocket(page) {
 
 async function openNewChat(page, base) {
   await page.goto('/chats');
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
   const name = uniqueName(base);
   await startChatWithNewCharacter(page, name);
   const id = await openChat(page, name);

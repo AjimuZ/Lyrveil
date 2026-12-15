@@ -1,6 +1,8 @@
 <div class="conversation">
 <header class="header">
-  <a class="back" routerLink="/chats" [attr.aria-label]="'conv.back' | t"><span aria-hidden="true">‹</span></a>
+  @if (!listBeside()) {
+    <a class="back" routerLink="/chats" [attr.aria-label]="'conv.back' | t"><span aria-hidden="true">‹</span></a>
+  }
   <span class="avatar" aria-hidden="true">{{ initial() }}</span>
   <div class="who">
     <h1 class="title">{{ name() || ('screen.conversation' | t) }}</h1>
@@ -55,6 +57,9 @@
   <div class="note error" role="alert">
     <p>{{ failure.textKey | t }}</p>
     <button type="button" class="button" (click)="store.retryOpen()">{{ 'chats.retry' | t }}</button>
+    @if (listBeside()) {
+      <a class="ob-btn ob-btn--secondary" routerLink="/chats">{{ 'conv.back' | t }}</a>
+    }
   </div>
 } @else {
   <div class="scroller" #scroller (scroll)="onScroll()">

@@ -117,6 +117,16 @@ export class ChatsStore {
     this.liveTimer = undefined;
   }
 
+  /**
+   * A row changed outside the event stream (the conversation beside the list marked its chat read): reloads after
+   * LIVE_DELAY_MS while following, else does nothing, so a store under test sends no request nobody asked for.
+   */
+  changed(): void {
+    if (this.followers.length > 0) {
+      this.reloadSoon();
+    }
+  }
+
   private reloadSoon(): void {
     if (this.liveTimer !== undefined) {
       return;

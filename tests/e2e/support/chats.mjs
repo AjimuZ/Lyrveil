@@ -33,7 +33,7 @@ export async function startChatWithNewCharacter(page, firstName) {
   await dialog.getByRole('button', { name: 'Salva personaggio' }).click();
   await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('listitem').filter({ hasText: firstName })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: firstName })).toBeVisible();
 }
 
 /**
@@ -41,7 +41,7 @@ export async function startChatWithNewCharacter(page, firstName) {
  * chats the list shows the most recent first, and that one is opened.
  */
 export async function openChat(page, title) {
-  await page.getByRole('listitem').filter({ hasText: title }).first().getByRole('link').click();
+  await page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: title }).first().getByRole('link').click();
   await expect(page).toHaveURL(/\/chats\/[^/]+$/);
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
   return new URL(page.url()).pathname.split('/').pop();
@@ -54,7 +54,7 @@ export async function sendText(page, text) {
   await composer.press('Enter');
 }
 
-/** The bubble of the message that contains `text`. */
+/** The bubble of the message that contains `text`; from 900 px the chat list beside the chat has rows of its own. */
 export function bubble(page, text) {
-  return page.getByRole('listitem').filter({ hasText: text });
+  return page.getByRole('list', { name: 'Messaggi' }).getByRole('listitem').filter({ hasText: text });
 }

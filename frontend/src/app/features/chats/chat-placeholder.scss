@@ -1,0 +1,59 @@
+// The wallpaper fills the pane under a dim of --ob-bg (deeper at the edges), as the conversation's will in P13.8; the
+// hint sits on an opaque card, so its contrast never depends on the picture.
+:host {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--ob-sp-6);
+  overflow: hidden;
+  background-color: var(--ob-bg);
+}
+
+:host::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(130% 100% at 50% 42%, transparent 50%, color-mix(in srgb, var(--ob-bg) 45%, transparent) 100%),
+    linear-gradient(180deg, var(--ob-scrim-strong) 0%, var(--ob-wallpaper-dim) 48%, var(--ob-scrim-strong) 100%),
+    url("../../../assets/images/wallpaper-wide.webp");
+  background-position: center, center, 92% center;
+  background-size: cover;
+  filter: saturate(0.92);
+  pointer-events: none;
+}
+
+.hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  max-width: 380px;
+  padding: var(--ob-sp-6) var(--ob-sp-6) var(--ob-sp-5);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-xl);
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-md);
+  text-align: center;
+}
+
+.tile {
+  margin-bottom: var(--ob-sp-1);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text {
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}

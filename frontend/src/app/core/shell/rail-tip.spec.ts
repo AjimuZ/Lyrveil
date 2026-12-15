@@ -67,4 +67,19 @@ describe('RailTip', () => {
     fire('focusout');
     expect(link.hasAttribute('data-tip-off')).toBe(false);
   });
+
+  it('places a shown tooltip again when a container scrolls, and stops once the control is left', () => {
+    const scroller = document.createElement('div');
+    document.body.append(scroller);
+    fire('pointerenter');
+    link.getBoundingClientRect = () => ({ top: 40, right: 60, bottom: 88, left: 12, width: 48, height: 48 }) as DOMRect;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(link.style.getPropertyValue('--tip-y')).toBe('64px');
+
+    fire('pointerleave');
+    link.getBoundingClientRect = () => ({ top: 0, right: 60, bottom: 48, left: 12, width: 48, height: 48 }) as DOMRect;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(link.style.getPropertyValue('--tip-y')).toBe('64px');
+    scroller.remove();
+  });
 });

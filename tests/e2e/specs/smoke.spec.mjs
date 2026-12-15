@@ -9,7 +9,7 @@ test('the empty app opens on the chat list and has no axe violation', async ({ p
   await expect(page).toHaveURL(/\/chats$/);
   await expect(page).toHaveTitle('Lyrveil');
   await expect(page.getByRole('navigation')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1, name: 'Conversazioni' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Chat', exact: true })).toBeVisible();
 
   const results = await new AxeBuilder({ page }).analyze();
   // The rule ids and targets make a failure readable without opening the report.

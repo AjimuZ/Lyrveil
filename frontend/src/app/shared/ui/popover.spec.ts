@@ -2,6 +2,7 @@
 import {
   POPOVER_GAP,
   VIEWPORT_MARGIN,
+  besideColumn,
   hasOpenPopover,
   menuItemAfterKey,
   placePopover,
@@ -62,6 +63,18 @@ describe('popoverPosition', () => {
     expect(popoverPosition(pointAnchor(200, 300), MENU, VIEWPORT)).toEqual({
       left: 200,
       top: 300 + POPOVER_GAP,
+      side: 'below',
+      align: 'start',
+    });
+  });
+});
+
+describe('besideColumn', () => {
+  it('opens a popover past the column edge, level with the control, instead of over the column', () => {
+    const bell = box(14, 70, 44, 44);
+    expect(popoverPosition(besideColumn(bell, 72), MENU, VIEWPORT, 'start')).toEqual({
+      left: 72 + POPOVER_GAP,
+      top: 70,
       side: 'below',
       align: 'start',
     });

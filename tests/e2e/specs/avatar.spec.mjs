@@ -84,9 +84,9 @@ test('an avatar is uploaded, cropped and made primary, and the conversation list
     .toBe(cropped.id);
 
   await page.goto('/chats');
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row.locator('img.avatar-image')).toHaveAttribute('src', `/media/assets/${cropped.id}/thumbnail`);
+  const row = page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: name });
+  await expect(row.locator('ob-avatar img')).toHaveAttribute('src', `/media/assets/${cropped.id}/thumbnail`);
   await expect
-    .poll(() => row.locator('img.avatar-image').evaluate((image) => image.naturalWidth))
+    .poll(() => row.locator('ob-avatar img').evaluate((image) => image.naturalWidth))
     .toBeGreaterThan(0);
 });

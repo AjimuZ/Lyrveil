@@ -33,16 +33,31 @@ function creator(path: string, screen: TextKey): Route {
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'chats' },
+  // The chats layout keeps the list beside its child from 900 px (ADR 0057). Its children are the placeholder pane, the
+  // conversation, and the conversation's details, which open the conversation with its context panel until P13.9.
   {
     path: 'chats',
-    loadComponent: () => import('./features/chats/chat-list-screen').then((module) => module.ChatListScreen),
+    loadComponent: () => import('./features/chats/chats-layout').then((module) => module.ChatsLayout),
     data: { screen: 'screen.chats' satisfies TextKey },
-  },
-  {
-    path: 'chats/:conversationId',
-    loadComponent: () =>
-      import('./features/conversation/conversation-screen').then((module) => module.ConversationScreen),
-    data: { screen: 'screen.conversation' satisfies TextKey },
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./features/chats/chat-placeholder').then((module) => module.ChatPlaceholder),
+        data: { screen: 'screen.chats' satisfies TextKey },
+      },
+      {
+        path: ':conversationId',
+        loadComponent: () =>
+          import('./features/conversation/conversation-screen').then((module) => module.ConversationScreen),
+        data: { screen: 'screen.conversation' satisfies TextKey },
+      },
+      {
+        path: ':conversationId/details',
+        loadComponent: () =>
+          import('./features/conversation/conversation-screen').then((module) => module.ConversationScreen),
+        data: { screen: 'screen.conversation' satisfies TextKey },
+      },
+    ],
   },
   unavailable('characters', 'screen.characters'),
   creator('characters/new', 'screen.characterNew'),

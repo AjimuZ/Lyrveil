@@ -138,6 +138,23 @@ describe('ChatsStore', () => {
     backend.expectNone(isList);
   });
 
+  it('reloads after a change reported from outside while it follows, and ignores one before', async () => {
+    store.changed();
+    await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS * 2);
+    backend.expectNone(isList);
+
+    store.follow();
+    store.changed();
+    store.changed();
+    await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS - 1);
+    backend.expectNone(isList);
+    await vi.advanceTimersByTimeAsync(1);
+    backend.expectOne(isList).flush({ items: [chat('a', { unread_count: 0 })] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.items()[0]?.unread_count).toBe(0);
+    store.unfollow();
+  });
+
   it('deletes a chat, offers its restore and brings it back', async () => {
     const target = chat('a');
     const deleting = store.remove(target);
