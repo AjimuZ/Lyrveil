@@ -40,4 +40,17 @@
   --ob-font-ui: "Inter Variable", system-ui, "Segoe UI", sans-serif;
   --ob-font-pixel: "Pixelify Sans", var(--ob-font-ui);
   --ob-font-mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+
+  /* Layout */
+  --ob-gutter: var(--ob-space-5); /* Padding around a routed screen */
+  /* The visible viewport height. followVisualViewport (core/shell/viewport.ts) overrides it on <html> while a
+     visualViewport exists, so the on-screen keyboard never covers the composer; this is the value without one. */
+  --ob-viewport-height: 100dvh;
+}
+
+// 12 px on a phone, so a screen keeps its content width at 320 px.
+@media (max-width: 639px) {
+  :root {
+    --ob-gutter: var(--ob-space-3);
+  }
 }

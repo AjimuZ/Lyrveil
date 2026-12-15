@@ -17,6 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 done; P13.2 to P13.12 pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -290,6 +291,48 @@ in a manual run.
 Evidence:
 
 - [P12 automated exit: the `unit`, `integration`, `e2e` and `lint` levels, with T-LOR-01 to T-LOR-08](verification/2026-11-27-p12-exit.md). T-QLT-05 with lore active (P12.6) and AC-24 in a manual run on the real application (P12.EXIT-HW) are pending, so the phase is not done.
+
+## P13: Obsidian Bloom 2 redesign
+
+**Depends on:** P08, P11, P12 (the screens it restyles). **Areas:** design system, shell, chat list, conversation,
+settings, documentation. Design: [ADR 0057](decisions/0057-obsidian-bloom-2.md).
+
+The owner approved the look of the redesign prototype on 2026-12-15. The Angular app reproduces it, similar and not
+identical, in twelve steps of one commit each. Every control drawn has real behavior; the controls without a backend
+are left out and listed in ADR 0057. Until P13.12, the old token names stay as aliases of the new values.
+
+- [x] P13.1 ADR 0057, this phase, the changelog entry, and two new rules of `frontend/tools/check-styles.mjs`: every
+  `var(--ob-*)` is declared in `tokens.scss`, and no template holds a color literal in a `fill`, `stroke` or
+  `stop-color` attribute ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p131-style-check-rules)).
+- [ ] P13.2 The new tokens with the old names as aliases, `--ob-on-primary` on primary fills, Inter typography,
+  Pixelify Sans removed, the standard easing instead of `steps()`, and the third-party notices regenerated.
+- [ ] P13.3 Lucide icons from `lucide-static` 1.92.0 through `tools/build-icons.mjs` into the sprite, and `ob-icon`
+  sized in pixels.
+- [ ] P13.4 Global primitives (`.ob-btn`, `.ob-chip`, `.ob-card` and the rest), the reworked `ob-*` components, the
+  unused ones deleted, and the popover and long-press helpers.
+- [ ] P13.5 The settings hub with its store, the reference-counted resources store, and the runtime status in words.
+- [ ] P13.6 The shell: main navigation, rail, sidebar, bottom navigation, brand mark, status block and the unread
+  total.
+- [ ] P13.7 The chats layout: the list beside the conversation from 900 px, the placeholder pane, the row menu and the
+  phone app bar.
+- [ ] P13.8 The conversation: header, wallpaper, bubbles, day separators, the phone selection bar and the composer,
+  with the conversation's stylesheet under 8 kB.
+- [ ] P13.9 The details: docked from 1440 px, a drawer from 640 to 1439 px and a page on phones.
+- [ ] P13.10 `avatar_url` and `occupation` in the character list response, the regenerated API types, and the
+  **Personaggi** screen.
+- [ ] P13.11 The other screens: gallery, scenarios, worlds, lore, Modelli AI, Risorse AI, personas, Creator and
+  Memory Studio.
+- [ ] P13.12 The aliases and `--ob-px` removed, the design system, frontend, requirements and licensing documents
+  rewritten, the phone e2e spec, and new screenshots.
+
+Exit: T-QLT-03 and T-QLT-04 pass on the new look, with the phone and details specs. The `unit`, `e2e` and `lint` levels
+pass, and the screenshots are taken again. No color literal outside the tokens, no undeclared token, and no control
+without behavior.
+
+Evidence:
+
+- [Obsidian Bloom 2 port](verification/2026-12-15-p13-obsidian-bloom-2-port.md), one section per step. P13.1: the
+  `lint` level and the style check tests passed on 2026-12-15.
 
 ## After 1.0
 

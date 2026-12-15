@@ -7,7 +7,15 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cssReferences, findWarnings, htmlReferences, isNetworkReference } from './build-strict.mjs';
-import { TOKEN_FILE, checkStyles, findColorLiterals } from './check-styles.mjs';
+import {
+  TOKEN_FILE,
+  checkStyles,
+  declaredTokens,
+  findColorLiterals,
+  findSvgColorLiterals,
+  findTokenReferences,
+  inlineTemplates,
+} from './check-styles.mjs';
 
 test('color literals are found with their lines; tokens, color-mix, comments and strings are not', () => {
   const text = [
@@ -23,7 +31,67 @@ test('color literals are found with their lines; tokens, color-mix, comments and
   ]);
 });
 
-test('the stylesheets of the app hold no color literal outside the token file', () => {
+test('declared tokens are the --ob- custom properties of the token file, outside comments', () => {
+  const tokens = [
+    ':root {',
+    '  --ob-bg: #10101b; /* --ob-ghost: #000; */',
+    '  --ob-line: color-mix(in srgb, var(--ob-text) 5%, transparent);',
+    '  --other: 1px;',
+    '}',
+    '@media (max-width: 639px) { :root { --ob-gutter: 12px; } }',
+  ].join('\n');
+  assert.deepEqual([...declaredTokens(tokens)].sort(), ['--ob-bg', '--ob-gutter', '--ob-line']);
+});
+
+test('token references are every var(--ob-*) with its line; comments, strings and other prefixes are not', () => {
+  const text = [
+    '.a { color: var(--ob-text); padding: var( --ob-gutter , 12px); }',
+    '/* var(--ob-ghost) */ // var(--ob-ghost)',
+    '.b { content: "var(--ob-ghost)"; margin: var(--x); height: var(--ob-viewport-height, 100dvh); }',
+    '.c { gap: var(--ob-space-#{$n}); color: var(--ob-Text); }',
+  ].join('\n');
+  assert.deepEqual(findTokenReferences(text), [
+    { line: 1, name: '--ob-text' },
+    { line: 1, name: '--ob-gutter' },
+    { line: 3, name: '--ob-viewport-height' },
+    { line: 4, name: '--ob-Text' },
+  ]);
+});
+
+test('SVG color attributes are checked; currentColor, none, url(), bindings and other attributes pass', () => {
+  const template = [
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">',
+    '  <!-- <path fill="red"/> -->',
+    '  <path fill="#C4ADF3" data-fill="red" [attr.fill]="color()" d="M0 0"/>',
+    "  <stop offset=\"0\" stop-color='rgb(0, 0, 0)' />",
+    '  <rect fill="url(#face)" stroke="transparent" />',
+    '  <circle STROKE="white" />',
+    '  <path fill=#fff d="M1 1"/>',
+    '</svg>',
+  ].join('\n');
+  assert.deepEqual(findSvgColorLiterals(template), [
+    { line: 3, attribute: 'fill', literal: '#C4ADF3' },
+    { line: 4, attribute: 'stop-color', literal: 'rgb(' },
+    { line: 6, attribute: 'stroke', literal: 'white' },
+    { line: 7, attribute: 'fill', literal: '#fff' },
+  ]);
+});
+
+test('inline templates keep only the template string of a component, on its own lines', () => {
+  const source = [
+    "@Component({",
+    "  selector: 'ob-mark',",
+    '  template: `',
+    '    <svg><path fill="red" /></svg>',
+    '  `,',
+    '})',
+    'export class Mark { readonly fill = \'fill="blue"\'; }',
+  ].join('\n');
+  assert.deepEqual(findSvgColorLiterals(inlineTemplates(source)), [{ line: 4, attribute: 'fill', literal: 'red' }]);
+  assert.deepEqual(findSvgColorLiterals(inlineTemplates("const template = { template: '<path fill=\"red\"/>' };")), []);
+});
+
+test('the app sources pass every style check rule', () => {
   assert.deepEqual(checkStyles(fileURLToPath(new URL('..', import.meta.url))), []);
 });
 
@@ -32,12 +100,49 @@ test('the style check fails on a color literal outside the token file and passes
   try {
     mkdirSync(join(root, 'src/styles'), { recursive: true });
     mkdirSync(join(root, 'src/app/shared/ui'), { recursive: true });
-    writeFileSync(join(root, TOKEN_FILE), ':root { --ob-bg: #100d15; }\n');
+    writeFileSync(join(root, TOKEN_FILE), ':root { --ob-bg: #100d15; --ob-text: #fff; }\n');
     writeFileSync(join(root, 'src/app/shared/ui/good.scss'), '.a { color: var(--ob-text); border-color: transparent; }\n');
     assert.deepEqual(checkStyles(root), []);
     writeFileSync(join(root, 'src/app/shared/ui/bad.scss'), '.a {\n  color: #fff;\n}\n');
     assert.deepEqual(checkStyles(root), [
       `src/app/shared/ui/bad.scss:2: color literal #fff; use a token of ${TOKEN_FILE}`,
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the style check fails on a token that the token file does not declare, in any stylesheet', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lyrveil-tokens-'));
+  try {
+    mkdirSync(join(root, 'src/styles'), { recursive: true });
+    mkdirSync(join(root, 'src/app'), { recursive: true });
+    writeFileSync(join(root, TOKEN_FILE), ':root {\n  --ob-text: #fff;\n  --ob-focus: var(--ob-lavender);\n}\n');
+    writeFileSync(join(root, 'src/app/a.scss'), '.a { color: var(--ob-text); }\n.b { color: var(--ob-green); }\n');
+    assert.deepEqual(checkStyles(root), [
+      `src/app/a.scss:2: token --ob-green is not declared in ${TOKEN_FILE}`,
+      `${TOKEN_FILE}:3: token --ob-lavender is not declared in ${TOKEN_FILE}`,
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the style check fails on a color literal in an SVG attribute of an app template, file or inline', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lyrveil-svg-'));
+  try {
+    mkdirSync(join(root, 'src/styles'), { recursive: true });
+    mkdirSync(join(root, 'src/app/shell'), { recursive: true });
+    writeFileSync(join(root, TOKEN_FILE), ':root { --ob-text: #fff; }\n');
+    writeFileSync(join(root, 'src/index.html'), '<svg><path fill="#fff"/></svg>\n');
+    const mark = '<svg>\n  <path fill="currentColor" stroke="#D191F1"/>\n</svg>\n';
+    writeFileSync(join(root, 'src/app/shell/mark.html'), mark);
+    const inline = "@Component({\n  selector: 'ob-dot',\n  template: `\n    <svg><circle fill='white' /></svg>`,\n})\n";
+    writeFileSync(join(root, 'src/app/shell/dot.ts'), inline);
+    writeFileSync(join(root, 'src/app/shell/dot.spec.ts'), inline);
+    assert.deepEqual(checkStyles(root), [
+      'src/app/shell/dot.ts:4: color literal white in fill; use currentColor or a token from the stylesheet',
+      'src/app/shell/mark.html:2: color literal #D191F1 in stroke; use currentColor or a token from the stylesheet',
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });

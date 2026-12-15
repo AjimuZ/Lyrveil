@@ -14,7 +14,7 @@ frontend/
   angular.json  package.json  package-lock.json  tsconfig*.json  eslint.config.mjs  Dockerfile  nginx.conf
   tools/build-icons.mjs       Builds src/assets/icons/sprite.svg and shared/ui/icon-names.ts from the grids; `check` fails when they differ
   tools/build-strict.mjs      Production build that fails on a warning or a network reference
-  tools/check-styles.mjs      Fails on a color literal outside styles/tokens.scss
+  tools/check-styles.mjs      Fails on a color literal outside styles/tokens.scss, an undeclared --ob- token, or a color literal in an SVG fill, stroke or stop-color attribute
   tools/api-types.mjs         Generates the API types and fails when the committed ones are out of date
   tools/eslint/               T-SEC-09 restrictions, their fixtures and test
   src/
@@ -672,4 +672,4 @@ Multi-stage `frontend/Dockerfile`:
 - Unit and component: Vitest through `ng test`, with `TestBed` and component harnesses, in jsdom. `npm run test` also runs the Node tests of `tools/`, T-SEC-09 and the API types check among them. The socket tests replace the browser's `WebSocket` through the `EVENTS_SOCKET_FACTORY` token and drive the timers with Vitest's fake timers. `scripts\lyrveil.cmd test unit` runs both.
 - End-to-end: Playwright against the fake runtimes. See [Testing](testing.md).
 - Accessibility: `@axe-core/playwright` on all ten screens.
-- `ng build` must pass with no warnings before any commit that touches `frontend/`. `scripts\lyrveil.cmd test lint` runs `npm run lint` (ESLint with no warnings allowed, then the color check, then the API types check) and `npm run build` (`tools/build-strict.mjs`). The build fails on any line with `WARNING`, on a `url()`, `@import`, `src` or `href` that names another origin, and when a font the CSS names is missing from the output.
+- `ng build` must pass with no warnings before any commit that touches `frontend/`. `scripts\lyrveil.cmd test lint` runs `npm run lint` (ESLint with no warnings allowed, then the style check of `tools/check-styles.mjs`, then the icons check, then the API types check) and `npm run build` (`tools/build-strict.mjs`). The build fails on any line with `WARNING`, on a `url()`, `@import`, `src` or `href` that names another origin, and when a font the CSS names is missing from the output.

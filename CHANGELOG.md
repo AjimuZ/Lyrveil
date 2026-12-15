@@ -11,6 +11,14 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- The interface is being redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15
+  ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
+  text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
+  The port is in progress and the app still shows the old look. Delivered so far: the decision, and two new rules of
+  the frontend style check. Every `var(--ob-*)` in a stylesheet must be declared in `tokens.scss`, and no template,
+  in a `.html` file or inline in a component, may hold a color literal in an SVG `fill`, `stroke` or `stop-color`
+  attribute. `--ob-gutter` and `--ob-viewport-height`
+  moved into `tokens.scss` to meet the first rule, with the same values.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

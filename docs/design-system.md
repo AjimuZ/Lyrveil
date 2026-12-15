@@ -57,7 +57,7 @@ Other shades derive from the tokens. No other literal color appears in the code.
 }
 ```
 
-`scripts\lyrveil.cmd test lint` fails when a color literal appears outside the token file, `frontend/src/styles/tokens.scss`. The check, `frontend/tools/check-styles.mjs`, finds hex colors, color functions such as `rgb(` and `oklch(`, and CSS named colors in declaration values, in every `.scss` and `.css` file under `frontend/src/`. `color-mix(` of tokens, `transparent` and `currentColor` are allowed. ESLint forbids inline component `styles` and template style attributes, so every component style is in a file the check reads.
+`scripts\lyrveil.cmd test lint` fails when a color literal appears outside the token file, `frontend/src/styles/tokens.scss`. The check, `frontend/tools/check-styles.mjs`, finds hex colors, color functions such as `rgb(` and `oklch(`, and CSS named colors in declaration values, in every `.scss` and `.css` file under `frontend/src/`. `color-mix(` of tokens, `transparent` and `currentColor` are allowed. ESLint forbids inline component `styles` and template style attributes, so every component style is in a file the check reads. Since [ADR 0057](decisions/0057-obsidian-bloom-2.md) the same check has two more rules: every `var(--ob-*)` in those stylesheets must name a custom property that `tokens.scss` declares, so a token is removed only with its last use; and a template under `frontend/src/app/`, either a `.html` file or the inline `template` string of a component, must not hold a color literal in a `fill`, `stroke` or `stop-color` attribute, so inline SVG takes `currentColor` or a token set from its stylesheet. `url(...)` references to a gradient, `none`, `currentColor` and Angular bindings pass. `--ob-gutter` and `--ob-viewport-height` are declared in `tokens.scss` for that reason.
 
 ### Contrast
 
@@ -222,10 +222,10 @@ Sidebar and conversation. The context panel opens as a dialog.
 
 - **Shell** (`app.html`, `app.scss`): a grid of the brand row, the navigation and the screen. It is as tall as the
   visible viewport (`--ob-viewport-height`, set by `followVisualViewport` in `core/shell/viewport.ts` from
-  `visualViewport`, with `100dvh` as the fallback), and each screen scrolls inside it. From 1024 px the sidebar is 320
-  px; from 640 to 1023 px it is 30 % of the width, between 200 and 320 px; under 640 px the navigation is a bar at the
-  bottom that wraps to a second row rather than cut a link off, and a conversation (`/chats/:id`) hides the brand row
-  and the bar.
+  `visualViewport`, with `100dvh` from `styles/tokens.scss` as the fallback), and each screen scrolls inside it. From
+  1024 px the sidebar is 320 px; from 640 to 1023 px it is 30 % of the width, between 200 and 320 px; under 640 px the
+  navigation is a bar at the bottom that wraps to a second row rather than cut a link off, and a conversation
+  (`/chats/:id`) hides the brand row and the bar.
 - **Sidebar content:** the sidebar holds the brand, the bell and the navigation links. The chat list of the desktop
   mock-up is not embedded in it: the list stays the routed screen **Conversazioni**, so on desktop it fills the area
   beside the sidebar and a conversation replaces it.
@@ -235,7 +235,7 @@ Sidebar and conversation. The context panel opens as a dialog.
   320 px column that the **Dettagli** button collapses (remembered in `localStorage`, `lyrveil.context-panel`); below
   that the button opens the same content in an `ob-dialog`. Under 640 px the avatar is dropped from the header and the
   composer is one row, with icons for the image and send buttons (their words remain the accessible names).
-- **Margins:** `--ob-gutter` (`styles/global.scss`) is 24 px, and 12 px under 640 px; every screen and dialog pads with
+- **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 24 px, and 12 px under 640 px; every screen and dialog pads with
   it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.
 - **Tested by** `core/shell/viewport.spec.ts` and `context-panel-storage.spec.ts` (unit), and
   `tests/e2e/specs/responsive.spec.mjs` (T-QLT-04: seven screens and the conversation at 320, 640, 1024 and 1440 px

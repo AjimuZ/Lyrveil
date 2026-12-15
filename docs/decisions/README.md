@@ -26,7 +26,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0020](0020-proactive-messages-default-off.md) | Proactive messages off by default, missed events skipped | Accepted |
 | [0021](0021-character-format-and-card-v2.md) | Own versioned JSON format, Character Card V2 after 1.0 | Accepted; its Character Card part superseded by [0047](0047-character-card-import-and-export.md) |
 | [0022](0022-root-scripts-and-repository-layout.md) | Thin root scripts, implementations in `scripts/` | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
-| [0023](0023-obsidian-bloom-accessibility-extensions.md) | Control border and semantic tokens added to the palette | Accepted |
+| [0023](0023-obsidian-bloom-accessibility-extensions.md) | Control border and semantic tokens added to the palette | Accepted; its palette and pixel-font rule superseded by [0057](0057-obsidian-bloom-2.md) |
 | [0024](0024-selectable-model-profiles.md) | Selectable model profiles with tier defaults | Accepted; its Gemma 4 profiles and defaults superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md), its default image profile by [0051](0051-noobai-default-image-profile.md) |
 | [0025](0025-prompt-templates-per-model-family.md) | Prompt templates per model family over the native generate API | Accepted |
 | [0026](0026-two-pass-image-rendering.md) | Two-pass image rendering with core ComfyUI nodes | Accepted |
@@ -60,3 +60,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0054](0054-photos-asked-for-in-words.md) | Photos are asked for in words, and the chat holds only ordinary messages | Accepted |
 | [0055](0055-prompts-follow-the-loaded-text-profile.md) | Prompts follow the format of the loaded text profile | Accepted |
 | [0056](0056-start-the-orchestrator-and-write-the-image-launch-file.md) | `start.cmd` starts the orchestrator, and the backend writes the image launch file | Accepted |
+| [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, in progress (P13) |

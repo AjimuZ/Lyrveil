@@ -1,6 +1,6 @@
 # ADR 0023: Control border and semantic tokens added to the palette
 
-Status: accepted (2026-11-01). Supersedes: none.
+Status: accepted (2026-11-01). Supersedes: none. Superseded in part by [ADR 0057](0057-obsidian-bloom-2.md) (2026-12-15): the nine brand colors and the three semantic colors give way to the Obsidian Bloom 2 palette, and Inter replaces the pixel font in titles and labels. The 3:1 boundary for controls, status in words or icons, and the check that refuses color literals outside the token file stay.
 
 ## Context
 The brief fixes nine color tokens and requires accessibility. Contrast computed on 2026-11-01 shows two gaps:
