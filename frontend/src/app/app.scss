@@ -74,7 +74,10 @@
   }
 }
 
+// `position: relative` makes `main` the containing block of the absolutely placed `.ob-sr-only` texts. Without it,
+// the texts inside a scrolled list were placed against the page, which then grew past the window and scrolled away.
 .content {
+  position: relative;
   grid-area: content;
   display: block;
   min-width: 0;

@@ -165,6 +165,15 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- The page no longer grows past the window and scrolls away under a long chat. The hidden texts for screen readers
+  inside each message are placed absolutely, and without a positioned `main` they were placed against the page, which
+  grew to twice the window's height, so a black band showed under the app. `main` is now their containing block.
+- Gallery thumbnails are squares again. The `height` attribute, which holds the original's height (1824 px for a
+  portrait), overrode `aspect-ratio: 1`, so each thumbnail was as tall as the original and the grid showed two huge
+  crops.
+- A chat message with an image is now as wide as the image. Before, a long caption widened the bubble to 640 px, and a
+  portrait image, shown at most 360 by 480 px, sat in its left half with empty space beside it. The caption and the time
+  now wrap at the image's width.
 - The `gpu` and `quality` test levels now work in a console that uses code page 65001 (UTF-8). There, Windows
   PowerShell 5.1 started the JSON it pipes to a probe or to KoboldCpp with a UTF-8 byte order mark, and `json.loads`
   rejected it: `scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1` stopped with "Unexpected UTF-8 BOM"

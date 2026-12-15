@@ -178,7 +178,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
   passata)…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
   phase counts steps, and the header says **Sta disegnando…**. `message.completed`, `image.completed`, `message.failed` or
   a deleted message drop the progress; a progress event for an image that is already final is ignored. A finished image
-  message shows its thumbnail (`/media/images/{id}/thumbnail`, a link to the original in a new tab) above the caption;
+  message shows its thumbnail (`/media/images/{id}/thumbnail`, a link to the original in a new tab) above the caption.
+  The bubble is as wide as the thumbnail, at most 360 by 480 px, and the caption wraps at that width (since
+  2026-12-10);
   a failed one says **L'immagine non è riuscita. Puoi chiederla di nuovo.** **Rigenera** and the alternatives are not
   offered on an image message, because regenerating an image belongs to the gallery (P05.6). There is no cancel action
   yet; the route `POST /jobs/{id}/cancel` came in P06.3, and the store drops a placeholder on `message.deleted`. Tests:

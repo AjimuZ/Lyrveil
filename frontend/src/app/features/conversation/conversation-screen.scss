@@ -277,6 +277,17 @@
   }
 }
 
+// A message with an image is as wide as the image, not as its caption: the text and the time take no width of their
+// own and wrap at the image's width. Both are paragraphs, so one selector covers them within the style budget.
+.pictured {
+  width: fit-content;
+
+  > p {
+    width: 0;
+    min-width: 100%;
+  }
+}
+
 .picture {
   display: block;
   margin-bottom: var(--ob-space-2);

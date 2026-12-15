@@ -85,7 +85,7 @@
             [class.current]="currentMatch() === row.key"
             [attr.data-status]="row.message.status"
           >
-            <div class="bubble">
+            <div class="bubble" [class.pictured]="row.image !== null && (edit === null || edit.id !== row.message.id)">
               <span class="ob-sr-only">{{ row.mine ? ('conv.you' | t) : name() }}:</span>
               @if (edit !== null && edit.id === row.message.id) {
                 <textarea

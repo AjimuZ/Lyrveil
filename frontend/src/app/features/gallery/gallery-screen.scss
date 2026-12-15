@@ -71,9 +71,12 @@
   overflow: hidden;
 }
 
+// `height: auto` lets `aspect-ratio` win over the `height` attribute, which holds the original's height (1824 px for
+// a portrait) so the browser can reserve the space; without it every thumbnail was as tall as the original.
 .thumb {
   display: block;
   width: 100%;
+  height: auto;
   aspect-ratio: 1;
   object-fit: cover;
 }
