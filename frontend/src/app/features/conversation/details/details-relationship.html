@@ -1,0 +1,86 @@
+@let chat = conversation.conversation();
+@if (chat !== null) {
+  @if (details.relationship().error; as failure) {
+    <section class="ob-card" aria-labelledby="dtl-rel-title">
+      <h3 class="ob-card__title" id="dtl-rel-title">{{ 'memory.relationship.now' | t }}</h3>
+      <lyr-details-failure [error]="failure" />
+    </section>
+  } @else if (state(); as current) {
+    <section class="ob-card" aria-labelledby="dtl-rel-title">
+      <div class="ob-card__header">
+        <h3 class="ob-card__title" id="dtl-rel-title">{{ 'memory.relationship.now' | t }}</h3>
+      </div>
+      @if (current.written) {
+        @if (current.description) {
+          <p class="ob-card__body narrative">{{ current.description }}</p>
+        }
+        <dl class="dims">
+          @for (item of dimensions(); track item.dimension) {
+            <div class="dim">
+              <dt>{{ item.name | t }}</dt>
+              <dd class="words">{{ item.words }}</dd>
+              <dd class="gauge" aria-hidden="true">
+                <ob-gauge [value]="item.value" [label]="item.name | t" [valueText]="item.words" [tone]="item.tone" [segments]="12" />
+              </dd>
+            </div>
+          }
+        </dl>
+      } @else {
+        <p class="muted">{{ 'memory.relationship.notWritten' | t }}</p>
+      }
+    </section>
+
+    <section class="ob-card" aria-labelledby="dtl-changes-title">
+      <div class="ob-card__header">
+        <h3 class="ob-card__title" id="dtl-changes-title">{{ 'memory.relationship.changes' | t }}</h3>
+        <a
+          class="ob-card__link"
+          [routerLink]="['/characters', chat.character_id, 'memory']"
+          [queryParams]="{ conversation: chat.id, tab: 'relationship' }"
+          aria-describedby="dtl-changes-title"
+          >{{ 'conv.details.seeAll' | t }}</a
+        >
+      </div>
+      @if (changes().length > 0) {
+        <ul class="rows">
+          @for (change of changes(); track change.id) {
+            <li class="change">
+              <span class="tile" [class.relation]="change.relation" aria-hidden="true"><ob-icon [name]="change.icon" [size]="18" /></span>
+              <div class="body">
+                <p class="reason">{{ change.reason }}</p>
+                <p class="meta">
+                  @if (change.kind) {
+                    {{ change.kind }} ·
+                  }
+                  {{ change.when }}
+                </p>
+              </div>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">{{ 'memory.relationship.history.empty' | t }}</p>
+      }
+    </section>
+
+    @if (current.written) {
+      <details class="advanced">
+        <summary>
+          <span>{{ 'memory.relationship.advanced' | t }}</span>
+          <ob-icon class="chevron" name="chevron-down" [size]="18" />
+        </summary>
+        <div class="advanced-body">
+          <p class="muted">{{ 'memory.relationship.advancedNote' | t }}</p>
+          <dl class="values">
+            @for (item of dimensions(); track item.dimension) {
+              <div>
+                <dt>{{ item.name | t }}</dt>
+                <dd class="ob-tnum">{{ item.value }}</dd>
+              </div>
+            }
+          </dl>
+        </div>
+      </details>
+    }
+  }
+}

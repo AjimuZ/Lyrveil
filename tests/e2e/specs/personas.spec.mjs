@@ -1,5 +1,6 @@
 // T-PSN-06 (P11.4): create a second persona on **Le tue persone**, start a chat with it and a note, and see both in the
-// context panel; edit the note there. Through nginx and the real backend with the fake runtimes behind it.
+// conversation's details (their Chat tab since P13.9); edit the note there. Through nginx and the real backend with the
+// fake runtimes behind it.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them.
 import AxeBuilder from '@axe-core/playwright';
@@ -21,7 +22,10 @@ async function openPicker(page) {
   return dialog;
 }
 
-/** Returns the panel that holds the conversation's details, opening it when the layout hides it. */
+/**
+ * Returns the panel that holds the conversation's details on its Chat tab, opening it when the layout hides it. The
+ * persona and the note live in the Chat tab of the details (P13.9).
+ */
 async function contextPanel(page) {
   const panel = page.locator('#context-panel');
   // The button exists only once the conversation has loaded, and its `aria-expanded` says whether the panel is open;
@@ -32,6 +36,7 @@ async function contextPanel(page) {
     await toggle.click();
   }
   await expect(panel).toBeVisible();
+  await panel.getByRole('tab', { name: 'Chat' }).click();
   return panel;
 }
 

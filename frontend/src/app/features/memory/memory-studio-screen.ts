@@ -193,7 +193,7 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
 ];
 
 /**
- * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>`). **Ricordi**
+ * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>` and `?tab=`). **Ricordi**
  * lists the memories with search and filters; each card shows its text, origin, importance, confidence and state, and
  * can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it contradicts and
  * its history. A memory in an unresolved contradiction is labeled "Incerto" with a note. **Eventi**, **Rapporto** and
@@ -218,6 +218,11 @@ export class MemoryStudioScreen {
   readonly id = input.required<string>();
   /** The conversation to start with, from the `conversation` query parameter. */
   readonly conversation = input<string | undefined>();
+  /**
+   * The tab to start on, from the `tab` query parameter (the details' **Vedi tutti** links): `memories`, `events`,
+   * `relationship` or `summaries`. Any other value, Diagnostica included, starts on Ricordi.
+   */
+  readonly tab = input<string | undefined>();
 
   protected readonly tabs = computed(() => (this.store.diagnosticMode() ? [...TABS, DIAGNOSTICS_TAB] : TABS));
   protected readonly blocks = PROMPT_BLOCKS;
@@ -232,7 +237,7 @@ export class MemoryStudioScreen {
   protected readonly maxChars = MAX_MEMORY_CHARS;
   protected readonly importances = [1, 2, 3, 4, 5] as const;
 
-  protected readonly tab = signal<TabId>('memories');
+  protected readonly activeTab = signal<TabId>('memories');
   /** The memory being edited and its draft, or null. */
   protected readonly editing = signal<string | null>(null);
   protected readonly draftContent = signal('');
@@ -246,12 +251,13 @@ export class MemoryStudioScreen {
     effect(() => {
       const character = this.id();
       const conversation = this.conversation() ?? null;
-      untracked(() => void this.start(character, conversation));
+      const tab = TABS.find((candidate) => candidate.id === this.tab())?.id ?? 'memories';
+      untracked(() => void this.start(character, conversation, tab));
     });
   }
 
   protected async showTab(tab: TabId): Promise<void> {
-    this.tab.set(tab);
+    this.activeTab.set(tab);
     await this.loadTab();
   }
 
@@ -449,15 +455,16 @@ export class MemoryStudioScreen {
     return (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   }
 
-  private async start(character: string, conversation: string | null): Promise<void> {
-    this.tab.set('memories');
+  private async start(character: string, conversation: string | null, tab: TabId): Promise<void> {
+    this.activeTab.set(tab);
     this.editing.set(null);
     this.confirmingDelete.set(null);
     await this.store.open(character, conversation);
+    await this.loadTab();
   }
 
   private async loadTab(): Promise<void> {
-    switch (this.tab()) {
+    switch (this.activeTab()) {
       case 'events':
         await this.store.loadEpisodes();
         break;

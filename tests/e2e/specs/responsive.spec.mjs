@@ -4,6 +4,7 @@
 // 200 % zoom is checked the way a browser applies it: the CSS viewport is half as wide and half as tall.
 import { expect, test } from '@playwright/test';
 
+import { settleAnimations } from '../support/axe.mjs';
 import { openChat, sendText, startChatWithNewCharacter, uniqueName } from '../support/chats.mjs';
 
 /** The sizes of the plan: width, height and a name. */
@@ -207,33 +208,43 @@ test.describe('the conversation', () => {
         const nav = page.getByRole('navigation');
         const context = page.locator('aside#context-panel');
         const details = page.getByRole('button', { name: 'Dettagli', exact: true });
-        // The list beside the chat takes the room the docked details had: they dock from 1440 px (P13.8).
+        // The details (P13.9): docked from 1440 px at --ob-panel-w (374 px at 1440), a drawer from 640 px, and on
+        // phones a page at /chats/:id/details that takes the chat's place and returns to it.
         if (size.width >= 1440) {
           await expect(nav).toBeVisible();
           await expect(context).toBeVisible();
-          expect(Math.round((await context.boundingBox()).width)).toBe(320);
+          const panelWidth = Math.round(Math.min(430, Math.max(360, size.width * 0.26)));
+          expect(Math.round((await context.boundingBox()).width)).toBe(panelWidth);
           // The panel collapses and comes back.
           await details.click();
           await expect(context).toBeHidden();
           await details.click();
           await expect(context).toBeVisible();
-        } else {
+        } else if (size.width >= 640) {
           await expect(context).toHaveCount(0);
-          // From 640 px the header's Dettagli opens the drawer; on phones the avatar and the name are the link to
-          // /chats/:id/details, which opens it and returns to the chat when it closes.
-          if (size.width >= 640) {
-            await details.click();
-          } else {
-            await expect(details).toBeHidden();
-            await page.getByRole('link', { name: `Dettagli di ${characterName}` }).click();
-            await expect(page).toHaveURL(new RegExp(`${conversationPath}/details$`));
-          }
+          await details.click();
           const dialog = page.getByRole('dialog', { name: 'Dettagli della conversazione' });
           await expect(dialog).toBeVisible();
-          await expect(dialog.getByRole('link', { name: 'Apri il profilo' })).toBeVisible();
+          // Anchored to the right edge, at most 430 px wide, once it has slid in.
+          await settleAnimations(page);
+          const box = await dialog.boundingBox();
+          expect(Math.round(box.width)).toBeLessThanOrEqual(430);
+          expect(Math.round(box.x + box.width)).toBe(size.width);
+          await expect(dialog.getByRole('link', { name: 'Apri il profilo' }).first()).toBeVisible();
           await dialog.getByRole('button', { name: 'Chiudi i dettagli' }).click();
           await expect(dialog).toBeHidden();
           await expect(page).toHaveURL(new RegExp(`${conversationPath}$`));
+        } else {
+          await expect(context).toHaveCount(0);
+          await expect(details).toBeHidden();
+          await page.getByRole('link', { name: `Dettagli di ${characterName}` }).click();
+          await expect(page).toHaveURL(new RegExp(`${conversationPath}/details$`));
+          await expect(page.getByRole('heading', { level: 1, name: characterName })).toBeVisible();
+          await expect(composer).toBeHidden();
+          await expectNoSidewaysOverflow(page);
+          await page.getByRole('button', { name: 'Torna alla chat' }).click();
+          await expect(page).toHaveURL(new RegExp(`${conversationPath}$`));
+          await expect(composer).toBeVisible();
         }
 
         if (size.width < 640) {

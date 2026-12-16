@@ -1,7 +1,7 @@
 // The prototype's conversation (styles/conversation.css, ADR 0057), adapted: the header, the find bar and the composer
 // are components of their own, and buttons and fields are the global .ob-* primitives. The screen fills the shell's
 // content area (app.scss gives it the visible viewport height), so only the message list scrolls. From 1440 px the
-// context panel is a column on the right; below that it is a drawer.
+// details are a column on the right; from 640 px a drawer; below that a page in place of the chat.
 :host {
   display: flex;
   height: 100%;
@@ -17,56 +17,22 @@
   background: var(--ob-bg);
 }
 
-// The panel until P13.9 replaces it with the details of ADR 0057.
-.context,
-.drawer {
-  padding: var(--ob-sp-5) var(--ob-sp-4);
+// The page of the details hides the chat but keeps it mounted.
+.conversation[hidden] {
+  display: none;
 }
 
-.context {
+// The details: a docked column from 1440 px, the whole screen on the phone page; the drawer is an ob-dialog.
+.dock {
   flex: none;
-  width: 320px;
-  overflow-y: auto;
+  width: var(--ob-panel-w);
   border-left: 1px solid var(--ob-divider);
-  background: var(--ob-bg-list);
 }
 
-.context-title {
-  margin: 0 0 var(--ob-sp-2);
-  font-size: var(--ob-fs-lead);
-}
-
-.context-heading {
-  display: block;
-  margin: 0 0 var(--ob-sp-1);
-  font-size: var(--ob-fs-ui);
-  font-weight: var(--ob-fw-semibold);
-}
-
-.context-name,
-.context-persona,
-.context-hint {
-  margin: 0 0 var(--ob-sp-3);
-  color: var(--ob-text-muted);
-}
-
-.context-note {
-  display: grid;
-  justify-items: start;
-  margin: 0 0 var(--ob-sp-3);
-
-  .ob-textarea {
-    justify-self: stretch;
-  }
-}
-
-.context-links {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ob-sp-2);
-  margin: var(--ob-sp-3) 0;
-  padding: 0;
-  list-style: none;
+.page,
+.drawer {
+  flex: 1;
+  min-width: 0;
 }
 
 .banner,

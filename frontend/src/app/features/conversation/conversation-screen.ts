@@ -1,5 +1,4 @@
 // Screen 2 of docs/frontend.md: the conversation with its messages, live reply, composer and message actions.
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -8,7 +7,6 @@ import {
   Injector,
   afterEveryRender,
   afterNextRender,
-  booleanAttribute,
   computed,
   effect,
   inject,
@@ -17,7 +15,9 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { ObDialog } from '../../shared/ui/dialog';
@@ -28,17 +28,16 @@ import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
-import { DOCK_QUERY, LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
-import { WorldLinks } from '../lore/world-links';
-import { PERSONA_LIMITS } from '../personas/persona.model';
+import { LIST_QUERY, NARROW_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind, foldText } from './chat-find';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive } from './conversation-store';
 import { MAX_MESSAGE_CHARS, Message, imageOriginalUrl, imageThumbnailUrl } from './conversation.model';
-import { loadPanelCollapsed, savePanelCollapsed } from './context-panel-storage';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
+import { ConversationDetails } from './details/conversation-details';
+import { ConversationDetailsStore } from './details/conversation-details-store';
 import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { startsGroup } from './message-group';
@@ -127,13 +126,12 @@ export interface DayRow {
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
  * the rows drawn so far and an estimate for the others. A shorter list is drawn whole.
  *
- * The context panel (P08.2) holds links to the character's profile and Memory Studio, the part of the panel that
- * other screens back today, and from P11.4 the chat's persona (a name only: it never changes) with an editable note of
- * what the character knows of the user, saved with `PATCH` and applied from the next reply, and from P12.5b the worlds
- * linked to this chat, which can be linked and unlinked there. From 1440 px (P13.8; 1024 px before) it is a collapsible
- * 320 px column beside the messages, its state remembered per browser; below that the same content opens in a drawer on
- * request, and `/chats/:id/details` (`details`) opens it at once, returning to the chat when it closes. P13.9 replaces
- * the panel with the details of ADR 0057.
+ * The details (P13.9, ADR 0057; the context panel of P08.2 before) are `lyr-conversation-details`, driven by the
+ * screen's `ConversationDetailsStore`: from 1440 px a column beside the messages (`aside#context-panel`), collapsed or
+ * restored by the header's **Dettagli** and remembered per browser; from 640 to 1439 px a drawer (a modal `<dialog>`:
+ * focus stays inside, Esc and the backdrop close it, focus returns to **Dettagli**); below 640 px a page at
+ * `/chats/:id/details`. That URL is a componentless child of this screen's route, so the screen stays mounted under the
+ * page, hidden, with its live store, draft and scroll position.
  *
  * Keyboard and assistive technology (P08.3): the messages are a `role="log"` that is not live itself, so a streaming
  * reply is never read piece by piece; the finished reply is announced once through `Announcer`. Ctrl+F and the header's
@@ -144,10 +142,10 @@ export interface DayRow {
   selector: 'lyr-conversation-screen',
   imports: [
     RouterLink,
-    NgTemplateOutlet,
     TranslatePipe,
     ChatFind,
     ConversationComposer,
+    ConversationDetails,
     ConversationHeader,
     ObDialog,
     ObEmptyState,
@@ -155,9 +153,8 @@ export interface DayRow {
     ObLongPress,
     ObSkeleton,
     VirtualSpacer,
-    WorldLinks,
   ],
-  providers: [ConversationStore],
+  providers: [ConversationStore, ConversationDetailsStore],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
   templateUrl: './conversation-screen.html',
   styleUrl: './conversation-screen.scss',
@@ -166,10 +163,9 @@ export interface DayRow {
 export class ConversationScreen {
   /** The `:conversationId` of the route, bound by the router. */
   readonly conversationId = input.required<string>();
-  /** True on `/chats/:conversationId/details` (route data): the details open with the chat. */
-  readonly details = input(false, { transform: booleanAttribute });
 
   protected readonly store = inject(ConversationStore);
+  protected readonly details = inject(ConversationDetailsStore);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
@@ -219,27 +215,8 @@ export class ConversationScreen {
    * alle conversazioni**, which only the note of a chat that cannot be opened still offers.
    */
   protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
-  /**
-   * The panel is docked (1440 px and up, `DOCK_QUERY`): a column rather than a drawer. Below that width the docked
-   * column left the messages too little room beside the chat list (P13.7).
-   */
-  protected readonly docked = signal(matchesMedia(DOCK_QUERY));
-  /** The user collapsed the docked column; remembered per browser. */
-  protected readonly panelCollapsed = signal(loadPanelCollapsed());
-  /** The panel is open as a drawer (below 1440 px). Not remembered: the drawer is for a single look. */
-  protected readonly panelDialogOpen = signal(false);
-  /** What the header button reports as expanded, for the layout in use. */
-  protected readonly panelShown = computed(() => (this.docked() ? !this.panelCollapsed() : this.panelDialogOpen()));
-
-  /** The text in the note field of the context panel while it differs from the saved note; null when it does not. */
-  protected readonly noteDraft = signal<string | null>(null);
-  protected readonly noteSaved = signal(false);
-  protected readonly noteLimit = PERSONA_LIMITS.note;
-  /** What the note field holds: the unsaved text, else the conversation's note. */
-  protected readonly noteText = computed(() => this.noteDraft() ?? this.store.conversation()?.persona_note ?? '');
-  protected readonly noteChanged = computed(
-    () => this.noteDraft() !== null && this.noteDraft() !== (this.store.conversation()?.persona_note ?? ''),
-  );
+  /** **Cerca** on the details page: the find bar opens once the URL is back on the chat. */
+  private findAfterPage = false;
 
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
 
@@ -424,14 +401,7 @@ export class ConversationScreen {
         }
       });
     });
-    // The panel changes form with the width; a drawer left open while the window grows would otherwise disappear.
     const destroy = inject(DestroyRef);
-    destroy.onDestroy(
-      watchMedia(DOCK_QUERY, (matches) => {
-        this.docked.set(matches);
-        this.panelDialogOpen.set(false);
-      }),
-    );
     destroy.onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
     destroy.onDestroy(
       watchMedia(SELECT_QUERY, (matches) => {
@@ -439,24 +409,20 @@ export class ConversationScreen {
         this.selected.set(null);
       }),
     );
-    // `/chats/:id/details` shows the details as soon as the chat has loaded, and closing the drawer returns to the chat.
-    let detailsShown = false;
+    // The details follow the chat and the URL: `/chats/:id/details` is their page on phones and opens them elsewhere.
     effect(() => {
-      const wanted = this.details() && this.store.conversation() !== null;
-      const open = this.panelDialogOpen();
-      untracked(() => {
-        if (wanted && !detailsShown) {
-          detailsShown = true;
-          if (this.docked()) {
-            this.panelCollapsed.set(false);
-          } else {
-            this.panelDialogOpen.set(true);
-          }
-        } else if (wanted && !open && !this.docked()) {
-          void this.router.navigate(['/chats', this.conversationId()], { replaceUrl: true });
-        }
-      });
+      const id = this.conversationId();
+      const conversation = this.store.conversation();
+      // Until the new chat has loaded, the store still holds the previous one, whose character is not this chat's.
+      const character = conversation?.id === id ? conversation.character_id : null;
+      untracked(() => this.details.follow(id, character));
     });
+    this.router.events
+      .pipe(
+        filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe((event) => this.followUrl(event.urlAfterRedirects));
     effect(() => {
       const id = this.conversationId();
       untracked(() => {
@@ -467,8 +433,7 @@ export class ConversationScreen {
         this.closeFind(false);
         this.selected.set(null);
         this.draft.set(loadDraft(id));
-        this.noteDraft.set(null);
-        this.noteSaved.set(false);
+        this.followUrl(this.router.url);
         void this.store.open(id);
       });
     });
@@ -488,28 +453,29 @@ export class ConversationScreen {
     });
   }
 
-  protected typedNote(event: Event): void {
-    this.noteSaved.set(false);
-    this.noteDraft.set((event.target as HTMLTextAreaElement).value);
-  }
-
-  /** Saves the note; on success the field shows the saved text again and says so, on failure the draft stays. */
-  protected async saveNote(): Promise<void> {
-    const saved = await this.store.saveNote(this.noteText());
-    if (saved) {
-      this.noteDraft.set(null);
-      this.noteSaved.set(true);
+  /**
+   * **Cerca** in the details: they close and the find bar opens. A docked column stays beside it; the drawer first
+   * returns the focus to **Dettagli**; the page first goes back to the chat, after which the shell focuses the heading.
+   */
+  protected findFromDetails(): void {
+    const mode = this.details.mode();
+    if (mode === 'page') {
+      this.findAfterPage = true;
+      this.details.close();
+      return;
     }
+    if (mode === 'drawer') {
+      this.details.close();
+    }
+    afterNextRender(() => this.openFind(), { injector: this.injector });
   }
 
-  /** **Dettagli**: collapses or restores the docked column, or opens the drawer on a narrower screen. */
-  protected togglePanel(): void {
-    if (this.docked()) {
-      const collapsed = !this.panelCollapsed();
-      this.panelCollapsed.set(collapsed);
-      savePanelCollapsed(collapsed);
-    } else {
-      this.panelDialogOpen.set(true);
+  private followUrl(url: string): void {
+    const details = isDetailsUrl(url);
+    this.details.followUrl(this.conversationId(), details);
+    if (!details && this.findAfterPage) {
+      this.findAfterPage = false;
+      afterNextRender(() => this.openFind(), { injector: this.injector });
     }
   }
 

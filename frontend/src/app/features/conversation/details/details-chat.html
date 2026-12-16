@@ -1,0 +1,94 @@
+@let chat = conversation.conversation();
+@if (chat !== null) {
+  <ul class="ob-list-group">
+    @if (chat.scenario_title) {
+      <li>
+        <div class="ob-list-row">
+          <span class="ob-icon-tile ob-icon-tile--amber"><ob-icon name="book-open" /></span>
+          <span class="ob-list-row__body">
+            <span class="ob-list-row__label">{{ 'conv.details.scenario' | t }}</span>
+            <span class="ob-list-row__sublabel">{{ chat.scenario_title }}</span>
+          </span>
+        </div>
+      </li>
+    }
+    <li>
+      <div class="ob-list-row">
+        <span class="ob-icon-tile ob-icon-tile--blue"><ob-icon name="languages" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ 'conv.details.language' | t }}</span>
+          <span class="ob-list-row__sublabel">
+            @if (language(); as key) {
+              {{ key | t }}
+            } @else {
+              {{ chat.effective_language }}
+            }
+          </span>
+        </span>
+      </div>
+    </li>
+    <li>
+      <div class="ob-list-row">
+        <span class="ob-icon-tile"><ob-icon name="users-round" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ 'conv.context.persona' | t }}</span>
+          <span class="ob-list-row__sublabel" data-testid="context-persona">{{ chat.persona_name || ('conv.context.personaNone' | t) }}</span>
+        </span>
+      </div>
+    </li>
+  </ul>
+  <p class="footnote">{{ 'conv.details.setupNote' | t }}</p>
+
+  <section class="ob-card">
+    <h3 class="ob-card__title" id="dtl-note-title">{{ 'conv.context.note' | t }}</h3>
+    <p class="hint" id="dtl-note-hint">{{ 'conv.context.noteHint' | t }}</p>
+    <form class="note" (submit)="saveNote($event)">
+      <textarea
+        class="ob-textarea"
+        rows="3"
+        aria-labelledby="dtl-note-title"
+        aria-describedby="dtl-note-hint"
+        [attr.maxlength]="noteLimit"
+        [value]="noteText()"
+        (input)="typedNote($event)"
+      ></textarea>
+      <div class="save">
+        @if (noteSaved()) {
+          <p class="hint" role="status">{{ 'conv.context.noteSaved' | t }}</p>
+        }
+        <button type="submit" class="ob-btn ob-btn--tonal ob-btn--sm" [disabled]="!noteChanged()">{{ 'conv.context.noteSave' | t }}</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="ob-card worlds">
+    <lyr-world-links kind="conversation" [targetId]="chat.id" />
+  </div>
+
+  <ul class="ob-list-group">
+    <li>
+      <button type="button" class="ob-list-row" (click)="pin()">
+        <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon [name]="chat.pinned ? 'pin-off' : 'pin'" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ (chat.pinned ? 'chats.action.unpin' : 'chats.action.pin') | t }}</span>
+        </span>
+      </button>
+    </li>
+    <li>
+      <button type="button" class="ob-list-row" (click)="archive()">
+        <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon [name]="chat.status === 'archived' ? 'upload' : 'archive'" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ (chat.status === 'archived' ? 'chats.action.unarchive' : 'chats.action.archive') | t }}</span>
+        </span>
+      </button>
+    </li>
+    <li>
+      <button type="button" class="ob-list-row ob-list-row--danger" (click)="remove()">
+        <span class="ob-icon-tile ob-icon-tile--danger"><ob-icon name="trash-2" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label">{{ 'conv.menu.delete' | t }}</span>
+        </span>
+      </button>
+    </li>
+  </ul>
+}

@@ -23,6 +23,19 @@ describe('focusMainHeading', () => {
     expect(heading.getAttribute('tabindex')).toBe('-1');
   });
 
+  it('skips a heading inside a hidden or inert part', () => {
+    const main = add(document.body, 'main');
+    const hidden = add(main, 'div');
+    hidden.hidden = true;
+    add(hidden, 'h1', 'Nascosto');
+    const inert = add(main, 'div');
+    inert.setAttribute('inert', '');
+    add(inert, 'h1', 'Inerte');
+    const shown = add(main, 'h1', 'Visibile');
+    expect(focusMainHeading()).toBe(true);
+    expect(document.activeElement).toBe(shown);
+  });
+
   it('falls back to main when the screen has no heading yet', () => {
     const main = add(document.body, 'main');
     add(main, 'p', 'Caricamento');

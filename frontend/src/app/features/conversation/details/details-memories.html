@@ -1,0 +1,35 @@
+@let chat = conversation.conversation();
+@if (chat !== null) {
+  <section class="ob-card" aria-labelledby="dtl-memories-title">
+    <div class="ob-card__header">
+      <h3 class="ob-card__title" id="dtl-memories-title">{{ 'conv.details.memories' | t }}</h3>
+    </div>
+    <p class="note">{{ 'conv.details.memoriesNote' | t }}</p>
+    @if (details.memories().error; as failure) {
+      <lyr-details-failure [error]="failure" />
+    } @else if (rows().length > 0) {
+      <ul class="rows">
+        @for (memory of rows(); track memory.id) {
+          <li class="memory">
+            <div class="meta">
+              <span class="ob-pill ob-pill--sm" [class]="memory.tone">{{ memory.kind | t }}</span>
+              @if (memory.locked) {
+                <span class="lock"><ob-icon name="lock" [size]="14" /><span class="ob-sr-only">{{ 'conv.details.locked' | t }}</span></span>
+              }
+              <span class="when">{{ memory.when }}</span>
+            </div>
+            <p class="text">{{ memory.content }}</p>
+          </li>
+        }
+      </ul>
+    } @else if (!details.memories().loading) {
+      <p class="note">{{ 'conv.details.memoriesNone' | t }}</p>
+    }
+    <a
+      class="ob-btn ob-btn--tonal ob-btn--block studio"
+      [routerLink]="['/characters', chat.character_id, 'memory']"
+      [queryParams]="{ conversation: chat.id }"
+      ><ob-icon name="brain" [size]="18" />{{ 'conv.context.memory' | t }}</a
+    >
+  </section>
+}

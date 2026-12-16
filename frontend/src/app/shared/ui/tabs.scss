@@ -17,6 +17,14 @@
   background: var(--ob-surface);
 }
 
+// Sticky: the band of background around the track covers the content scrolling under it.
+:host(.sticky) .list {
+  position: sticky;
+  top: var(--tabs-top, 0);
+  z-index: 2;
+  box-shadow: 0 0 0 var(--ob-sp-2) var(--ob-bg);
+}
+
 .tab {
   display: flex;
   flex-direction: column;

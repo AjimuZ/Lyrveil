@@ -1,0 +1,104 @@
+@let chat = conversation.conversation();
+@if (chat !== null) {
+  <div class="scroll" [class.condensed]="condensed()" (scroll)="onScroll($event)">
+    <div class="bar" #bar>
+      @if (mode() === 'page') {
+        <button type="button" class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [attr.aria-label]="'conv.details.back' | t" (click)="details.close()">
+          <ob-icon name="arrow-left" />
+        </button>
+      }
+      <div class="bar-title" aria-hidden="true">
+        <ob-avatar [name]="name() || '?'" [src]="chat.avatar_url ?? null" [size]="32" />
+        <span class="bar-name">{{ name() }}</span>
+      </div>
+      <div class="bar-actions">
+        @if (mode() === 'page') {
+          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', chat.character_id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
+            <ob-icon name="pencil" />
+          </a>
+        } @else {
+          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', chat.character_id]" [attr.aria-label]="'conv.context.profile' | t">
+            <ob-icon name="maximize-2" />
+          </a>
+        }
+        @if (mode() === 'drawer') {
+          <button #close type="button" class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [attr.aria-label]="'conv.context.close' | t" (click)="details.close()">
+            <ob-icon name="x" />
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="hero" aria-hidden="true">
+      @if (details.hero(); as hero) {
+        <img [src]="hero" alt="" decoding="async" />
+      }
+    </div>
+
+    <header class="head" #head>
+      <ob-avatar class="avatar" ring [name]="name() || '?'" [src]="chat.avatar_url ?? null" [size]="mode() === 'page' ? 96 : 88" />
+      <div class="id">
+        @if (mode() === 'page') {
+          <h1 class="name">{{ name() }}</h1>
+        } @else {
+          <h2 class="name">{{ name() }}</h2>
+        }
+        @if (line()) {
+          <p class="line">{{ line() }}</p>
+        }
+      </div>
+      @if (mode() !== 'page') {
+        <a class="ob-icon-btn ob-icon-btn--soft edit" [routerLink]="['/characters', chat.character_id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
+          <ob-icon name="pencil" />
+        </a>
+      }
+    </header>
+
+    @if (mode() === 'page') {
+      <ul class="quick" [attr.aria-label]="'conv.details.quick' | t">
+        <li>
+          <a class="tile" [routerLink]="['/characters', chat.character_id]"><ob-icon name="user-round" [size]="22" />{{ 'conv.details.quick.profile' | t }}</a>
+        </li>
+        <li>
+          <a class="tile" [routerLink]="['/characters', chat.character_id, 'memory']" [queryParams]="{ conversation: chat.id }">
+            <ob-icon name="brain" [size]="22" />{{ 'conv.details.quick.memory' | t }}
+          </a>
+        </li>
+        <li>
+          <a class="tile" routerLink="/gallery" [queryParams]="{ character: chat.character_id }"><ob-icon name="image" [size]="22" />{{ 'conv.details.quick.images' | t }}</a>
+        </li>
+        <li>
+          <button type="button" class="tile" (click)="find.emit()"><ob-icon name="search" [size]="22" />{{ 'conv.details.quick.find' | t }}</button>
+        </li>
+      </ul>
+    }
+
+    <ob-tabs
+      class="tabs"
+      sticky
+      [tabs]="tabs()"
+      [label]="'conv.details.sections' | t"
+      [selected]="details.section()"
+      (selectedChange)="details.select($event)"
+    >
+      @if (mode() === 'page') {
+        <!-- The page's name is its h1 and the cards' titles are h3: the section's name sits between them. -->
+        <h2 class="ob-sr-only">{{ sectionLabel() }}</h2>
+      }
+      @switch (details.section()) {
+        @case ('profile') {
+          <lyr-details-overview />
+        }
+        @case ('memory') {
+          <lyr-details-memories />
+        }
+        @case ('relationship') {
+          <lyr-details-relationship />
+        }
+        @case ('chat') {
+          <lyr-details-chat [mode]="mode()" />
+        }
+      }
+    </ob-tabs>
+  </div>
+}

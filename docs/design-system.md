@@ -211,10 +211,10 @@ hit area on touch screens (`pointer: coarse`) through an invisible `::after` box
 | --- | --- |
 | `ob-icon` | See Icons. |
 | `ob-avatar` | Circle, sizes 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88 and 96 px (48 by default). The picture when it loads, otherwise the first letter of the name in white on the profile gradient (4.53:1 at its lightest end). Never a made-up picture. Decorative unless it has `alt`. `ring` adds 3 px of `--ob-bg` around it. |
-| `ob-tabs` | WAI-ARIA tabs: a segmented track whose active tab is filled `--ob-primary` with white text, an optional icon above each label (a single row of text when no tab has one). Roving tab index, arrows, Home and End with automatic activation; the panel is focusable. |
+| `ob-tabs` | WAI-ARIA tabs: a segmented track whose active tab is filled `--ob-primary` with white text, an optional icon above each label (a single row of text when no tab has one). Roving tab index, arrows, Home and End with automatic activation; the panel is focusable. `sticky` keeps the track at the top of its scroll box, at `--tabs-top` (P13.9). |
 | `ob-gauge` | Segmented meter of a real value: `role="meter"` with its range and `valueText`, the fill cut at the exact proportion and patterned in tiles. Tones violet, pink, green, amber. An unknown value is a named image with a striped track, never zero. |
 | `ob-pill` | Renders `.ob-pill` with a `tone` and `small`. |
-| `ob-dialog` | Native `<dialog>` opened with `showModal()`. `variant="modal"`: centered, radius 16, on `--ob-scrim`. `variant="drawer"`: anchored to the right edge, full height, at most `--ob-drawer-w` (430 px) and the full width on narrow screens, sliding in from the right. Both return focus to the control that opened them on close or Esc. |
+| `ob-dialog` | Native `<dialog>` opened with `showModal()`. `variant="modal"`: centered, radius 16, on `--ob-scrim`. `variant="drawer"`: anchored to the right edge, full height, at most `--ob-drawer-w` (430 px) and the full width on narrow screens, sliding in from the right. Both return focus to the control that opened them on close or Esc. `flush` drops the padding so content with its own bar fills the box and scrolls itself (the conversation's details, P13.9). |
 | `ob-toast` | Bottom center above the safe area, `--ob-surface-3-strong`, 4 seconds, `aria-live="polite"`, never the only source of an error; the icon names the kind in shape and color. |
 | `ob-empty-state` | A 24 px Lucide icon on a 48 px lavender tile, one sentence in muted text, one action. |
 | `ob-skeleton` | Still rounded bars for loading, with a status text for assistive technology. No shimmer. |
@@ -311,13 +311,13 @@ Sidebar and conversation. The context panel opens as a dialog.
   risorse". Since P13.7 the chat list is the first column of `lyr-chats-layout`, headed **Chat**, beside the
   conversation from 900 px. Details in [Frontend](frontend.md#shell) and [Routes](frontend.md#routes).
 - **Conversation** (`conversation-screen.*` and, since P13.8, `conversation-header.*`, `conversation-composer.*`,
-  `chat-find.*`): messages and the composer line up in a 760 px column over the dimmed wallpaper. The context panel is
-  delivered with its reachable part only, links to the profile and to the Memory Studio; the relationship in words,
-  recent events, images, scenario and proactive settings of `docs/frontend.md` are not drawn. From 1440 px (1024 px
-  before P13.8) it is a 320 px column that the **Dettagli** button collapses (remembered in `localStorage`,
-  `lyrveil.context-panel`); below that the button opens the same content in an `ob-dialog` drawer. Under 640 px the
-  header is the phone app bar with a 40 px avatar, whose avatar and name link to the details, and the composer is one
-  row with icon buttons for the photo and send (their words remain the accessible names). See
+  `chat-find.*`): messages and the composer line up in a 760 px column over the dimmed wallpaper. Since P13.9 the
+  context panel is the conversation's details (`details/`): from 1440 px a column of `--ob-panel-w` that **Dettagli**
+  collapses (remembered in `localStorage`, `lyrveil.context-panel`); from 640 to 1439 px an `ob-dialog` drawer
+  (`flush`) that traps focus and returns it to **Dettagli**; under 640 px a page at `/chats/:id/details` with the
+  character's name as its `h1`, while the chat stays mounted and hidden. The tabs are `ob-tabs` with the new `sticky`
+  option, which keeps the track under the details' bar (`--tabs-top`). Under 640 px the header is the phone app bar
+  with a 40 px avatar, whose avatar and name link to the details, and the composer is one row with icon buttons for the photo and send (their words remain the accessible names). See
   [Frontend](frontend.md#2-conversation).
 - **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 32 px, and 16 px under 640 px (24 and 12 px before P13.2);
   every screen and dialog pads with it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.

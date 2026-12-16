@@ -1,5 +1,14 @@
 // ob-tabs: a segmented row of tabs, icon above label, with the keyboard behavior of the WAI-ARIA tabs pattern.
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, viewChildren } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  booleanAttribute,
+  computed,
+  input,
+  model,
+  viewChildren,
+} from '@angular/core';
 
 import { ObIcon } from './icon';
 import { IconName } from './icon-names';
@@ -35,6 +44,8 @@ export function tabAfterKey(key: string, index: number, count: number): number |
  * order; the arrow keys, Home and End move to a tab and select it (automatic activation). The projected content is
  * the panel of the active tab, so the parent shows the content that matches `selected`. The panel is focusable, so a
  * keyboard user reaches it even when it holds no control. The active tab is filled with `--ob-primary` and white text.
+ * With `sticky` the tab list stays at the top of the nearest scroller while the panel scrolls, `--tabs-top` below its
+ * edge (0 by default), on a band of `--ob-bg` that hides what passes under it.
  */
 @Component({
   selector: 'ob-tabs',
@@ -66,6 +77,7 @@ export function tabAfterKey(key: string, index: number, count: number): number |
     </div>
   `,
   styleUrl: './tabs.scss',
+  host: { '[class.sticky]': 'sticky()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ObTabs {
@@ -73,6 +85,7 @@ export class ObTabs {
   /** The accessible name of the tab list. */
   readonly label = input.required<string>();
   readonly selected = model('');
+  readonly sticky = input(false, { transform: booleanAttribute });
 
   private readonly buttons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
   private readonly uid = nextTabsId++;

@@ -10,6 +10,7 @@ import {
   followVisualViewport,
   isChatListUrl,
   isConversationUrl,
+  isDetailsUrl,
   isStoriesUrl,
   matchesMedia,
   watchMedia,
@@ -88,6 +89,14 @@ describe('viewport helpers', () => {
     expect(isConversationUrl('/chats')).toBe(false);
     expect(isConversationUrl('/chats/')).toBe(false);
     expect(isConversationUrl('/characters/3f2a')).toBe(false);
+  });
+
+  it('recognizes the details page of a conversation', () => {
+    expect(isDetailsUrl('/chats/3f2a/details')).toBe(true);
+    expect(isDetailsUrl('/chats/3f2a/details?x=1')).toBe(true);
+    expect(isDetailsUrl('/chats/3f2a')).toBe(false);
+    expect(isDetailsUrl('/chats/3f2a/detailsx')).toBe(false);
+    expect(isDetailsUrl('/chats/details')).toBe(false);
   });
 
   it('recognizes the chat list itself but not a conversation', () => {

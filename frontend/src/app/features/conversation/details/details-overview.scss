@@ -1,0 +1,183 @@
+// The Profilo tab (styles/details.css, "Profilo"): cards with the state rows, the event rows and four thumbnails.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+}
+
+.who {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ob-fs-small);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+
+.muted {
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+// ---- Stato attuale: one label column, so the bar and the pills start at the same x. -------------------------------
+.state {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  min-height: 33px;
+  padding-block: 3px;
+}
+
+dt {
+  display: flex;
+  flex: 0 0 112px;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  font-size: var(--ob-fs-ui);
+
+  ob-icon {
+    color: var(--ob-lavender);
+  }
+
+  .pink {
+    color: var(--ob-pink-heart);
+  }
+}
+
+dd {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-width: 0;
+  margin: 0;
+}
+
+.relation {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  font-size: var(--ob-fs-meta);
+  text-align: end;
+
+  .ob-bar {
+    --value: var(--relation);
+    --bar-h: 8px;
+  }
+}
+
+// Topic and goal fill the value column and wrap inside the pill, two lines at most.
+.text {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  overflow: hidden;
+  padding: 4px var(--ob-sp-3);
+  border-radius: var(--ob-r-md);
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-regular);
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+// ---- Eventi recenti --------------------------------------------------------------------------------------------------
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--ob-divider);
+  }
+}
+
+.event {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  min-height: 48px;
+  padding: var(--ob-sp-1-5) 0;
+}
+
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ob-r-md);
+  background: var(--ob-row-2);
+}
+
+.event .text {
+  padding: 0;
+  font-size: var(--ob-fs-small);
+}
+
+.when {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  white-space: nowrap;
+}
+
+// ---- Immagini della chat ---------------------------------------------------------------------------------------------
+.thumbs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ob-sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--ob-r-md);
+  background: var(--ob-surface-2);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--ob-line);
+  }
+}
+
+@media (hover: hover) {
+  .thumb:hover::after {
+    background: var(--ob-state-hover);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .who,
+  .text,
+  .muted {
+    font-size: var(--ob-fs-phone-small);
+  }
+
+  dt {
+    flex-basis: 116px;
+    font-size: var(--ob-fs-phone-body);
+  }
+}

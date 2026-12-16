@@ -1,0 +1,71 @@
+// The Memoria tab (styles/details.css, "Memoria"): memory rows with their kind pill, lock and day.
+.note {
+  margin: 0 0 var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  line-height: var(--ob-lh-normal);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--ob-divider);
+  }
+}
+
+.memory {
+  display: grid;
+  gap: 6px;
+  padding: var(--ob-sp-2-5) 0;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  min-width: 0;
+
+  .ob-pill {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.lock {
+  display: inline-flex;
+  margin-inline-start: auto;
+  color: var(--ob-text-muted);
+}
+
+.when {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  white-space: nowrap;
+}
+
+.lock + .when {
+  margin-inline-start: 0;
+}
+
+.text {
+  margin: 0;
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+.studio {
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-3);
+}
+
+@media (max-width: 639.98px) {
+  .text {
+    font-size: var(--ob-fs-phone-small);
+  }
+}

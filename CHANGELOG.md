@@ -15,7 +15,7 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.7. The frontend style check has two new rules: every `var(--ob-*)` in a
+  layout. Delivered so far, P13.1 to P13.9. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -84,7 +84,16 @@ an entry says "not yet run", the test was written and has not run.
   a run; separators say **Oggi** and **Ieri**; the read checks and the message tools are icons with the same names; an
   image carries its time on a chip. On phones and touch screens a long press selects one message and the header shows
   its actions. The composer is a rounded field with **Chiedi una foto** inside and a round **Invia**. The context panel
-  is docked beside the chat from 1440 px (it was 1024 px) and opens as a drawer below that.
+  gives way to the conversation's details, which stand beside the chat from 1440 px (it was 1024 px), open as a drawer
+  from **Dettagli** between 640 and 1439 px (Esc, the backdrop or **Chiudi i dettagli** close it and the focus returns to
+  **Dettagli**), and on phones are a page of their own whose **Torna alla chat**, like the browser's Back, returns to the
+  chat without reloading it. Under the character's picture, name, age and job, four tabs: **Profilo** (who the
+  character is, the relationship, mood, topic and goal, the recent events and the chat's images), **Memoria** (the
+  newest memories of the chat), **Relazione** (the relationship in words with gauges and its latest changes) and
+  **Chat** (scenario, language, the persona and its note **Cosa sa di te**, the linked worlds, pin, archive and delete).
+  Their **Vedi tutti** links open the Memory Studio on the Eventi or Rapporto tab, and **Vedi tutte** the gallery on
+  the character; the phone page adds **Profilo**, **Memoria**, **Immagini** and **Cerca**. The details read again after
+  each reply.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

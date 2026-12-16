@@ -1,0 +1,107 @@
+@let chat = conversation.conversation();
+@if (chat !== null) {
+  <section class="ob-card" aria-labelledby="dtl-who-title">
+    <div class="ob-card__header">
+      <h3 class="ob-card__title" id="dtl-who-title">{{ 'conv.details.who' | t }}</h3>
+      <a class="ob-card__link" [routerLink]="['/characters', chat.character_id]" aria-describedby="dtl-who-title">{{ 'conv.context.profile' | t }}</a>
+    </div>
+    @if (details.character().error; as failure) {
+      <lyr-details-failure [error]="failure" />
+    } @else if (who()) {
+      <p class="ob-card__body who">{{ who() }}</p>
+    }
+  </section>
+
+  <section class="ob-card" aria-labelledby="dtl-state-title">
+    <div class="ob-card__header">
+      <h3 class="ob-card__title" id="dtl-state-title">{{ 'conv.details.state' | t }}</h3>
+    </div>
+    @if (details.relationship().error; as failure) {
+      <lyr-details-failure [error]="failure" />
+    } @else if (state(); as current) {
+      @if (current.written) {
+        <dl class="state">
+          <div class="row">
+            <dt><ob-icon class="pink" name="activity" [size]="22" />{{ 'conv.details.state.relation' | t }}</dt>
+            <dd class="relation">
+              <span>{{ band() }}</span>
+              <span class="ob-bar ob-bar--relation" aria-hidden="true"><span class="ob-bar__fill"></span></span>
+            </dd>
+          </div>
+          @if (current.emotional_state) {
+            <div class="row">
+              <dt><ob-icon name="smile" [size]="22" />{{ 'conv.details.state.mood' | t }}</dt>
+              <dd><span class="ob-pill ob-pill--green">{{ current.emotional_state }}</span></dd>
+            </div>
+          }
+          @if (current.current_topic) {
+            <div class="row">
+              <dt><ob-icon name="message-square-text" [size]="22" />{{ 'conv.details.state.topic' | t }}</dt>
+              <dd><span class="ob-pill text">{{ current.current_topic }}</span></dd>
+            </div>
+          }
+          @if (goal(); as goal) {
+            <div class="row">
+              <dt><ob-icon name="target" [size]="22" />{{ 'conv.details.state.goal' | t }}</dt>
+              <dd><span class="ob-pill text">{{ goal }}</span></dd>
+            </div>
+          }
+        </dl>
+      } @else {
+        <p class="muted">{{ 'memory.relationship.notWritten' | t }}</p>
+      }
+    }
+  </section>
+
+  <section class="ob-card" aria-labelledby="dtl-events-title">
+    <div class="ob-card__header">
+      <h3 class="ob-card__title" id="dtl-events-title">{{ 'conv.details.events' | t }}</h3>
+      <a
+        class="ob-card__link"
+        [routerLink]="['/characters', chat.character_id, 'memory']"
+        [queryParams]="{ conversation: chat.id, tab: 'events' }"
+        aria-describedby="dtl-events-title"
+        >{{ 'conv.details.seeAll' | t }}</a
+      >
+    </div>
+    @if (details.relationship().error === null && !details.relationship().loading) {
+      @if (events().length > 0) {
+        <ul class="rows">
+          @for (event of events(); track event.id) {
+            <li class="event">
+              <span class="tile" aria-hidden="true"><ob-icon name="scroll-text" [size]="18" /></span>
+              <span class="text">{{ event.title }}</span>
+              <span class="when">{{ event.when }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="muted">{{ 'conv.details.eventsNone' | t }}</p>
+      }
+    }
+  </section>
+
+  <section class="ob-card" aria-labelledby="dtl-images-title">
+    <div class="ob-card__header">
+      <h3 class="ob-card__title" id="dtl-images-title">{{ 'conv.details.images' | t }}</h3>
+      <a class="ob-card__link" routerLink="/gallery" [queryParams]="{ character: chat.character_id }" aria-describedby="dtl-images-title">{{
+        'conv.details.seeAllImages' | t
+      }}</a>
+    </div>
+    @if (details.images().error; as failure) {
+      <lyr-details-failure [error]="failure" />
+    } @else if (images().length > 0) {
+      <ul class="thumbs">
+        @for (image of images(); track image.id) {
+          <li>
+            <a class="thumb" [href]="image.url" target="_blank" rel="noopener" [attr.aria-label]="image.label">
+              <img [src]="image.thumbnail_url" alt="" loading="lazy" decoding="async" />
+            </a>
+          </li>
+        }
+      </ul>
+    } @else if (!details.images().loading) {
+      <p class="muted">{{ 'conv.details.imagesNone' | t }}</p>
+    }
+  </section>
+}

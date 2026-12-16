@@ -90,6 +90,14 @@ export function isConversationUrl(url: string): boolean {
   return /^\/chats\/[^/?#]+/.test(url);
 }
 
+/**
+ * Whether the router URL is a conversation's details page (`/chats/:id/details`). Below 640 px the details fill the
+ * screen there; on wider screens the same URL opens them docked or as a drawer and gives way to `/chats/:id`.
+ */
+export function isDetailsUrl(url: string): boolean {
+  return /^\/chats\/[^/?#]+\/details(?:[?#]|$)/.test(url);
+}
+
 /** Whether the router URL is the chat list itself (`/chats`, with or without a query), where phones show the app bar. */
 export function isChatListUrl(url: string): boolean {
   return /^\/chats\/?(?:[?#]|$)/.test(url);

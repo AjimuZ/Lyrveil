@@ -106,20 +106,29 @@ Where the port departs from the prototype, on purpose:
   what it does and the phone FAB carries the same name; the preview keeps the single string "Tu: ‹testo›" instead of
   a separately styled "Tu:"; the row menu's **Elimina** keeps the undo notice instead of a confirmation. From 900 px
   the conversation's header drops **Torna alle conversazioni**, which the list beside it makes redundant, and the note
-  of a chat that cannot be opened keeps it as a link. Until P13.9 `/chats/:conversationId/details` shows the
-  conversation itself.
+  of a chat that cannot be opened keeps it as a link. Since P13.9 `/chats/:conversationId/details` is a componentless
+  child of the conversation's route, so the chat stays mounted while its details open and close.
 - The phone selection bar selects one message only, because no action works on several.
 - The conversation (P13.8): no avatar beside each bubble, since the header names the character and the 760 px column
   keeps the room for text; the tail sits on the first bubble of a run for both authors (the character's at the top
   left, the user's at the top right) rather than on the user's last bubble; the message tools sit at the top of the
   row on its empty side, shown while the row is hovered or focused, with no folded "Azioni del messaggio" menu, and
   on touch screens they answer only to focus because a long press selects; the alternatives pill stays under the
-  latest reply. Until P13.9 replaces it, the context panel docks from 1440 px (it was 1024 px) and opens as a drawer
-  below, and on phones `/chats/:conversationId/details` opens that drawer over the chat.
+  latest reply.
 - The gallery's lightbox folds the generation metadata into a collapsed "Dettagli tecnici" section, and the gallery's
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of
   books.
 - The Chat tab of the details keeps the persona note and the links to worlds, which the prototype does not show.
+- The details (P13.9): the **Chat** tab shows the scenario, the language and the persona as read-only rows, because
+  they are chosen when a chat starts, with a note that says so; the prototype's **Messaggi spontanei** row and its
+  frequency are left out (no per-chat route). The phone hero draws no **Altre azioni** menu, because its items (pin,
+  archive, delete) are already in the **Chat** tab; the bar's **Modifica il personaggio** takes its place. The chat's
+  images open the original in a new tab, as in the conversation, instead of a lightbox. Memories show their kind and
+  a lock, and the **Relazione** tab keeps the numeric values under a closed "Valori numerici (avanzato)", as in the
+  Memory Studio. The details do not refresh while the chat is idle, because the backend publishes no `memory.updated`
+  event; they read again when shown and after each reply. The docked column is `--ob-panel-w` wide (374 px at 1440 px)
+  instead of the 320 px of P08.2. On the phone page the selected tab's name is a hidden `h2` between the page's `h1`
+  and the cards' `h3` titles, so the heading levels do not skip.
 
 ## Alternatives
 - `lucide-angular`: it puts icon JavaScript into the initial bundle. A static sprite adds no JavaScript;

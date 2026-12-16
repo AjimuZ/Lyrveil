@@ -16,13 +16,13 @@
 
   <div class="tabs" role="group" [attr.aria-label]="'memory.tabs.label' | t">
     @for (item of tabs(); track item.id) {
-      <button type="button" class="tab" [attr.aria-pressed]="tab() === item.id" (click)="showTab(item.id)">
+      <button type="button" class="tab" [attr.aria-pressed]="activeTab() === item.id" (click)="showTab(item.id)">
         {{ item.label | t }}
       </button>
     }
   </div>
 
-  @if (tab() === 'memories' || tab() === 'events') {
+  @if (activeTab() === 'memories' || activeTab() === 'events') {
     <div class="field">
       <label for="memory-search">{{ 'memory.search.label' | t }}</label>
       <input
@@ -37,7 +37,7 @@
     </div>
   }
 
-  @switch (tab()) {
+  @switch (activeTab()) {
     @case ('memories') {
       <h2 class="subtitle">{{ 'memory.tab.memories' | t }}</h2>
 

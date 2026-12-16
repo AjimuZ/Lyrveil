@@ -1,10 +1,10 @@
-<div class="conversation">
+<div class="conversation" [hidden]="details.page()">
   <lyr-conversation-header
-    [panelShown]="panelShown()"
+    [panelShown]="details.shown()"
     [finding]="findOpen()"
     [selection]="selectionTools()"
     (find)="openFind()"
-    (togglePanel)="togglePanel()"
+    (togglePanel)="details.toggle()"
     (selectionAction)="runSelection($event)"
     (selectionClosed)="clearSelection()"
   />
@@ -246,54 +246,24 @@
   }
 </div>
 
-@if (store.conversation(); as conversation) {
-  <ng-template #panel>
-    <h2 class="context-title">{{ 'conv.context.title' | t }}</h2>
-    <p class="context-name">{{ name() }}</p>
-    <h3 class="context-heading">{{ 'conv.context.persona' | t }}</h3>
-    <p class="context-persona" data-testid="context-persona">
-      {{ conversation.persona_name || ('conv.context.personaNone' | t) }}
-    </p>
-    <form class="context-note" (submit)="$event.preventDefault(); saveNote()">
-      <label class="context-heading" for="context-note">{{ 'conv.context.note' | t }}</label>
-      <textarea
-        id="context-note"
-        class="ob-textarea"
-        rows="4"
-        aria-describedby="context-note-hint"
-        [attr.maxlength]="noteLimit"
-        [value]="noteText()"
-        (input)="typedNote($event)"
-      ></textarea>
-      <p class="context-hint" id="context-note-hint">{{ 'conv.context.noteHint' | t }}</p>
-      <button type="submit" class="ob-btn ob-btn--secondary ob-btn--sm" [disabled]="!noteChanged()">{{ 'conv.context.noteSave' | t }}</button>
-      @if (noteSaved()) {
-        <p class="context-hint" role="status">{{ 'conv.context.noteSaved' | t }}</p>
+@if (store.conversation() !== null) {
+  @switch (details.mode()) {
+    @case ('docked') {
+      @if (details.shown()) {
+        <aside class="dock" id="context-panel" [attr.aria-label]="'conv.context.title' | t">
+          <lyr-conversation-details mode="docked" (find)="findFromDetails()" />
+        </aside>
       }
-    </form>
-    <lyr-world-links kind="conversation" [targetId]="conversation.id" />
-    <ul class="context-links">
-      <li>
-        <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', conversation.character_id]">{{ 'conv.context.profile' | t }}</a>
-      </li>
-      <li>
-        <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', conversation.character_id, 'memory']">{{ 'conv.context.memory' | t }}</a>
-      </li>
-    </ul>
-  </ng-template>
-
-  @if (docked()) {
-    @if (!panelCollapsed()) {
-      <aside class="context" id="context-panel" [attr.aria-label]="'conv.context.title' | t">
-        <ng-container [ngTemplateOutlet]="panel" />
-      </aside>
     }
-  } @else {
-    <ob-dialog variant="drawer" [label]="'conv.context.title' | t" [(open)]="panelDialogOpen">
-      <div id="context-panel" class="drawer">
-        <ng-container [ngTemplateOutlet]="panel" />
-        <button type="button" class="ob-btn ob-btn--secondary" (click)="panelDialogOpen.set(false)">{{ 'conv.context.close' | t }}</button>
-      </div>
-    </ob-dialog>
+    @case ('drawer') {
+      <ob-dialog variant="drawer" flush [label]="'conv.context.title' | t" [(open)]="details.drawerOpen">
+        <lyr-conversation-details id="context-panel" class="drawer" mode="drawer" (find)="findFromDetails()" />
+      </ob-dialog>
+    }
+    @case ('page') {
+      @if (details.page()) {
+        <lyr-conversation-details class="page" mode="page" (find)="findFromDetails()" />
+      }
+    }
   }
 }

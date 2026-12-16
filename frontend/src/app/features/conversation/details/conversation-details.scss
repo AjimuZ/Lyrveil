@@ -1,0 +1,255 @@
+// The frame of the details (the prototype's styles/details.css, ADR 0057): one scroller with a sticky top bar over the
+// picture, the identity, the phone quick actions and the sticky tab bar. The sections style themselves. The host fills
+// its container: the docked column, the drawer or the phone page.
+:host {
+  --bar-h: 56px;
+  --hero-h: 200px;
+  --overlap: 26px;
+  --pad: 14px;
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  background: var(--ob-bg);
+}
+
+.scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+// ---- Top bar: glass buttons over the picture, solid with the name once the name has scrolled away. ----------------
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  height: var(--bar-h);
+  padding: 0 var(--ob-sp-2-5) 0 var(--pad);
+  transition: background-color var(--ob-dur-base) var(--ob-ease-standard);
+}
+
+.bar-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-width: 0;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--ob-dur-base) var(--ob-ease-standard),
+    transform var(--ob-dur-base) var(--ob-ease-standard);
+}
+
+.bar-name {
+  overflow: hidden;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-actions {
+  display: flex;
+  flex: none;
+  gap: var(--ob-sp-1-5);
+  margin-inline-start: auto;
+}
+
+.condensed .bar {
+  background: var(--ob-bg);
+  box-shadow: 0 1px 0 var(--ob-divider);
+}
+
+.condensed .bar-title {
+  opacity: 1;
+  transform: none;
+}
+
+// ---- The picture: the primary avatar's original, fading into the page. Without one the top stays plain. ------------
+.hero {
+  position: relative;
+  height: var(--hero-h);
+  margin-top: calc(var(--bar-h) * -1);
+  overflow: hidden;
+  background: var(--ob-surface);
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 25%;
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--ob-bg) 35%, transparent) 0, transparent 30%),
+      linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--ob-bg) 60%, transparent) 85%, var(--ob-bg) 100%);
+  }
+}
+
+// ---- Identity ------------------------------------------------------------------------------------------------------
+.head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--ob-sp-3-5);
+  margin-top: calc(var(--overlap) * -1);
+  padding: 0 var(--ob-sp-2-5) 0 calc(var(--pad) + 6px);
+}
+
+.avatar {
+  box-shadow: var(--ob-shadow-md);
+}
+
+.id {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding-top: var(--overlap);
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ob-fs-title);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit {
+  margin-top: var(--overlap);
+}
+
+// ---- Quick actions (phone page): four tiles sharing the row, each one whole touch target. --------------------------
+.quick {
+  display: flex;
+  gap: var(--ob-sp-2);
+  margin: var(--ob-sp-5) var(--pad) 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+.tile {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  height: 60px;
+  padding: 0 var(--ob-sp-1);
+  border: 0;
+  border-radius: var(--ob-r-xl);
+  background-color: var(--ob-surface);
+  box-shadow: inset 0 0 0 1px var(--ob-line-soft);
+  color: var(--ob-text-2);
+  font: inherit;
+  font-size: var(--ob-fs-phone-nav);
+  font-weight: var(--ob-fw-medium);
+  text-decoration: none;
+  cursor: pointer;
+
+  ob-icon {
+    color: var(--ob-lavender);
+  }
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+}
+
+// ---- Tabs: the tab bar sticks under the top bar; the sections are padded like the identity. -----------------------
+.tabs {
+  --tabs-top: calc(var(--bar-h) + var(--ob-sp-1));
+
+  margin-top: var(--ob-sp-4);
+  padding: 0 var(--pad) calc(var(--ob-sp-6) + var(--ob-safe-bottom));
+}
+
+// ---- Phone page: centered identity, bigger picture and avatar, the app bar's height. -------------------------------
+:host([data-mode="page"]) {
+  --bar-h: calc(var(--ob-appbar-h) + var(--ob-safe-top));
+  --hero-h: calc(240px + var(--ob-safe-top));
+  --overlap: 52px;
+  --pad: 16px;
+
+  .bar {
+    gap: var(--ob-sp-1);
+    padding: var(--ob-safe-top) var(--ob-sp-1-5) 0;
+  }
+
+  .bar-name {
+    font-size: var(--ob-fs-phone-title);
+  }
+
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    row-gap: var(--ob-sp-3);
+    padding: 0 var(--pad);
+    text-align: center;
+  }
+
+  .id {
+    justify-items: center;
+    max-width: 100%;
+    padding-top: 0;
+  }
+
+  .name {
+    max-width: 100%;
+    font-size: var(--ob-fs-phone-appbar);
+  }
+
+  .line {
+    font-size: var(--ob-fs-phone-body);
+  }
+
+  .tabs {
+    margin-top: var(--ob-sp-6);
+  }
+}
+
+@media (hover: hover) {
+  .tile:hover {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .bar-title {
+    transition: none;
+  }
+}

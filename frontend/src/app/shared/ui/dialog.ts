@@ -1,5 +1,5 @@
 // ob-dialog: a modal dialog or a right-hand drawer on the native <dialog> element.
-import { ChangeDetectionStrategy, Component, ElementRef, effect, input, model, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, booleanAttribute, effect, input, model, viewChild } from '@angular/core';
 
 /** The elements Tab can reach: links, enabled form controls and anything with a tabindex of 0 or more. */
 const TABBABLE =
@@ -14,8 +14,9 @@ export type DialogVariant = 'modal' | 'drawer';
  * `dismissable` to false for a dialog that only its own buttons close (it then never closes on a backdrop click).
  *
  * `variant="modal"` is a centered box; `variant="drawer"` is anchored to the right edge, full height and at most
- * `--ob-drawer-w` (430 px) wide, over the scrim. On close, focus goes back to the control that had it when the dialog
- * opened, unless the user already moved it elsewhere.
+ * `--ob-drawer-w` (430 px) wide, over the scrim. `flush` drops the padding and lets the content fill the box and scroll
+ * itself, for content with a header of its own (the conversation's details). On close, focus goes back to the control
+ * that had it when the dialog opened, unless the user already moved it elsewhere.
  */
 @Component({
   selector: 'ob-dialog',
@@ -25,7 +26,12 @@ export type DialogVariant = 'modal' | 'drawer';
     </dialog>
   `,
   styleUrl: './dialog.scss',
-  host: { '[attr.data-variant]': 'variant()', '(click)': 'onClick($event)', '(keydown)': 'onKeydown($event)' },
+  host: {
+    '[attr.data-variant]': 'variant()',
+    '[attr.data-flush]': "flush() ? '' : null",
+    '(click)': 'onClick($event)',
+    '(keydown)': 'onKeydown($event)',
+  },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ObDialog {
@@ -33,6 +39,7 @@ export class ObDialog {
   readonly label = input.required<string>();
   readonly dismissable = input(true);
   readonly variant = input<DialogVariant>('modal');
+  readonly flush = input(false, { transform: booleanAttribute });
 
   private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog');
   /** The element that had focus when the dialog opened, to return focus to on close. */

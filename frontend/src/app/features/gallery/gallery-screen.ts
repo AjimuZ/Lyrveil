@@ -6,6 +6,7 @@ import {
   OnInit,
   computed,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -18,7 +19,7 @@ import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Character } from '../chats/chats.model';
 import { GalleryStore } from './gallery-store';
-import { GalleryImage, IMAGE_PURPOSES, ImagePurpose } from './gallery.model';
+import { GalleryImage, IMAGE_PURPOSES, ImagePurpose, NO_FILTERS } from './gallery.model';
 
 const PURPOSE_TEXT: Readonly<Record<ImagePurpose, TextKey>> = {
   chat: 'gallery.purpose.chat',
@@ -45,6 +46,12 @@ const PURPOSE_TEXT: Readonly<Record<ImagePurpose, TextKey>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GalleryScreen implements OnInit {
+  /**
+   * The character to filter on, from the `character` query parameter (the details' **Immagini** links). With it the
+   * gallery opens on that character's images of every purpose; without it the filters of the last visit stay.
+   */
+  readonly character = input<string | undefined>();
+
   protected readonly store = inject(GalleryStore);
   private readonly translator = inject(Translator);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('lightbox');
@@ -61,7 +68,8 @@ export class GalleryScreen implements OnInit {
 
   ngOnInit(): void {
     this.store.clearActionError();
-    void this.store.load();
+    const character = this.character();
+    void this.store.load(character ? { ...NO_FILTERS, characterId: character } : this.store.filters());
     void this.store.listCharacters().then(
       (found) => this.characters.set(found),
       () => this.characters.set([]),

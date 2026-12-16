@@ -32,13 +32,19 @@ const DOCUMENTED_PATHS = [
   'settings/data',
 ];
 
-/** The screen routes with their full paths: a parent with children stands for its children ('' is the parent's path). */
-function flatten(table: readonly Route[], prefix = ''): Route[] {
+/**
+ * The screen routes with their full paths. A parent with children stands for its children ('' is the parent's path);
+ * a componentless child shows its parent's screen, so it takes the parent's component and keeps its own `data`.
+ */
+function flatten(table: readonly Route[], prefix = '', parent?: Route): Route[] {
   return table
     .filter((route) => route.redirectTo === undefined)
-    .flatMap((route) => {
+    .flatMap((route): Route[] => {
       const path = [prefix, route.path ?? ''].filter((part) => part !== '').join('/');
-      return route.children === undefined ? [{ ...route, path }] : flatten(route.children, path);
+      const own = route.loadComponent === undefined && parent !== undefined;
+      const { children, ...screen } = own ? { ...parent, ...route, data: { ...parent.data, ...route.data } } : route;
+      const leaf = children === undefined || children.length === 0;
+      return leaf ? [{ ...screen, path }] : flatten(children, path, { ...screen, path });
     });
 }
 
@@ -53,12 +59,19 @@ describe('routes', () => {
     }
   });
 
-  it('loads the chats layout for /chats, around the placeholder, the conversation and its details', () => {
+  it('loads the chats layout for /chats, around the placeholder and the conversation with its details', () => {
     const chats = routes.find((route) => route.path === 'chats');
     expect(chats?.loadComponent).toBeTypeOf('function');
-    expect(chats?.children?.map((route) => route.path)).toEqual(['', ':conversationId', ':conversationId/details']);
-    // Only the details route asks the conversation screen to show its details at once.
-    expect(chats?.children?.map((route) => route.data?.['details'] ?? false)).toEqual([false, false, true]);
+    expect(chats?.children?.map((route) => route.path)).toEqual(['', ':conversationId']);
+    // The chat and its details are componentless children of one conversation route, so the screen stays mounted
+    // while the details open and close (P13.9).
+    const conversation = chats?.children?.[1];
+    expect(conversation?.loadComponent).toBeTypeOf('function');
+    expect(conversation?.children?.map((route) => route.path)).toEqual(['', 'details']);
+    for (const child of conversation?.children ?? []) {
+      expect(child.loadComponent).toBeUndefined();
+      expect(child.component).toBeUndefined();
+    }
   });
 
   it('redirects the root and unknown paths to the chat list', async () => {

@@ -1,0 +1,413 @@
+// The conversation's details (P13.9): the store's forms, opening and closing per form, the page's history, the reads,
+// and the three renderings inside the conversation screen (docked, drawer, phone page).
+import { Location } from '@angular/common';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+
+import { provideApi } from '../../../core/api/providers';
+import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../../core/realtime/events-socket';
+import { Conversation } from '../../chats/chats.model';
+import { ConversationScreen } from '../conversation-screen';
+import { ConversationDetailsStore } from './conversation-details-store';
+
+/** A `matchMedia` that answers the width queries of the breakpoints for a window `width` pixels wide. */
+type Listener = (event: { matches: boolean }) => void;
+
+function fakeViewport(width: number) {
+  const lists: { query: string; matches: boolean; listeners: Set<Listener> }[] = [];
+  const answer = (query: string, at: number): boolean =>
+    query.split(',').some((part) => {
+      const min = /min-width:\s*([\d.]+)px/.exec(part);
+      const max = /max-width:\s*([\d.]+)px/.exec(part);
+      return min !== null ? at >= Number(min[1]) : max !== null ? at <= Number(max[1]) : false;
+    });
+  return {
+    matchMedia: (query: string) => {
+      const list = { query, matches: answer(query, width), listeners: new Set<Listener>() };
+      lists.push(list);
+      return {
+        get matches() {
+          return list.matches;
+        },
+        addEventListener: (_type: string, listener: Listener) => list.listeners.add(listener),
+        removeEventListener: (_type: string, listener: Listener) => list.listeners.delete(listener),
+      };
+    },
+    resize(next: number) {
+      for (const list of lists) {
+        const matches = answer(list.query, next);
+        if (matches !== list.matches) {
+          list.matches = matches;
+          list.listeners.forEach((listener) => listener({ matches }));
+        }
+      }
+    },
+  };
+}
+
+const chat: Conversation = {
+  id: 'c1',
+  character_id: 'ch1',
+  character_name: 'Alba',
+  title: 'Alba',
+  language: null,
+  effective_language: 'it',
+  status: 'active',
+  pinned: false,
+  pinned_at: null,
+  shares_memory: false,
+  unread_count: 0,
+  last_message_at: null,
+  created_at: '2026-12-01T10:00:00.000Z',
+  updated_at: '2026-12-01T10:00:00.000Z',
+  persona_name: 'Ben',
+  persona_note: '',
+  scenario_title: 'Serata film',
+};
+
+const character = {
+  id: 'ch1',
+  full_name: 'Alba',
+  card: {
+    identity: { age: 21, occupation: "studentessa d'arte", narrative_identity: 'Alba è curiosa.', biography: '' },
+  },
+};
+
+const relationship = {
+  written: true,
+  description: 'Vi conoscete bene.',
+  narrative: '',
+  expectations: '',
+  boundaries: '',
+  emotional_state: 'Felice',
+  current_topic: 'Un film',
+  open_threads: [],
+  goals: ['Guardare un film'],
+  narrative_changes: [],
+  recent_events: [{ id: 'e1', title: 'Avete parlato del film', occurred_at: new Date().toISOString() }],
+  bands: {
+    familiarity: 'vi conoscete bene',
+    trust: 'si fida di te',
+    confidence: 'si apre su cose leggere',
+    tension: 'nessuna tensione',
+  },
+  values: { familiarity: 55, trust: 60, confidence: 30, tension: 5 },
+};
+
+const idleSocket: SocketLike = {
+  onopen: null,
+  onmessage: null,
+  onclose: null,
+  onerror: null,
+  send: () => undefined,
+  close: () => undefined,
+};
+
+/** What the backend answers for each route the screen and the details read. */
+function answer(request: TestRequest): void {
+  const url = request.request.url;
+  if (url === '/api/v1/conversations/c1') {
+    request.flush(chat);
+  } else if (url === '/api/v1/conversations/c1/messages') {
+    request.flush({ items: [], next_before_seq: null });
+  } else if (url === '/api/v1/characters/ch1') {
+    request.flush(character);
+  } else if (url === '/api/v1/conversations/c1/relationship') {
+    request.flush(relationship);
+  } else if (url.endsWith('/read')) {
+    request.flush(chat);
+  } else {
+    request.flush({ items: [], next_cursor: null });
+  }
+}
+
+const originalMatchMedia = window.matchMedia;
+const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
+
+beforeAll(() => {
+  // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+afterAll(() => {
+  HTMLDialogElement.prototype.showModal = originalDialog.showModal;
+  HTMLDialogElement.prototype.close = originalDialog.close;
+});
+
+afterEach(() => {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+function install(width: number): ReturnType<typeof fakeViewport> {
+  const viewport = fakeViewport(width);
+  Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: viewport.matchMedia });
+  return viewport;
+}
+
+const settle = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve));
+  await TestBed.inject(Router).navigated;
+};
+
+describe('ConversationDetailsStore', () => {
+  let store: ConversationDetailsStore;
+  let backend: HttpTestingController;
+  let viewport: ReturnType<typeof fakeViewport>;
+
+  function setup(width: number): void {
+    viewport = install(width);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'chats/:id', children: [{ path: '', children: [] }, { path: 'details', children: [] }] },
+        ]),
+        provideApi(),
+        provideHttpClientTesting(),
+        ConversationDetailsStore,
+      ],
+    });
+    store = TestBed.inject(ConversationDetailsStore);
+    backend = TestBed.inject(HttpTestingController);
+    store.follow('c1', 'ch1');
+  }
+
+  it('takes its form from the width: docked from 1440 px, a drawer from 640 px, a page below', () => {
+    setup(1440);
+    expect(store.mode()).toBe('docked');
+    viewport.resize(1024);
+    expect(store.mode()).toBe('drawer');
+    viewport.resize(390);
+    expect(store.mode()).toBe('page');
+  });
+
+  it('collapses and restores the docked column and remembers the choice', () => {
+    setup(1440);
+    expect(store.shown()).toBe(true);
+    store.toggle();
+    expect(store.shown()).toBe(false);
+    expect(localStorage.getItem('lyrveil.context-panel')).toBe('collapsed');
+    store.toggle();
+    expect(store.shown()).toBe(true);
+    expect(localStorage.getItem('lyrveil.context-panel')).toBeNull();
+  });
+
+  it('opens the drawer on request, closes it, and closes it when the form changes', () => {
+    setup(1024);
+    expect(store.shown()).toBe(false);
+    store.toggle();
+    expect(store.drawerOpen()).toBe(true);
+    store.close();
+    expect(store.shown()).toBe(false);
+    store.open('relationship');
+    expect(store.section()).toBe('relationship');
+    viewport.resize(1440);
+    expect(store.drawerOpen()).toBe(false);
+  });
+
+  it('goes back in history from a page entered from the chat, so Back never finds the chat twice', async () => {
+    setup(390);
+    const location = TestBed.inject(Location);
+    const back = vi.spyOn(location, 'back');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    store.followUrl('c1', false);
+    store.open();
+    expect(navigate).toHaveBeenCalledWith(['/chats', 'c1', 'details']);
+    store.followUrl('c1', true);
+    expect(store.page()).toBe(true);
+    expect(store.shown()).toBe(true);
+
+    store.close();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces a page loaded directly with the chat', async () => {
+    setup(390);
+    const back = vi.spyOn(TestBed.inject(Location), 'back');
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    store.followUrl('c1', true);
+    store.close();
+    expect(back).not.toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/chats', 'c1'], { replaceUrl: true });
+  });
+
+  it('opens the drawer for the details URL on a wider screen and gives the URL back to the chat', () => {
+    setup(1024);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    store.followUrl('c1', true);
+    expect(store.drawerOpen()).toBe(true);
+    expect(store.page()).toBe(false);
+    expect(navigate).toHaveBeenCalledWith(['/chats', 'c1'], { replaceUrl: true });
+  });
+
+  it('opens the drawer when a page left open widens past 640 px', () => {
+    setup(390);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    store.followUrl('c1', true);
+    viewport.resize(800);
+    expect(store.drawerOpen()).toBe(true);
+    expect(navigate).toHaveBeenCalledWith(['/chats', 'c1'], { replaceUrl: true });
+  });
+
+  it('reads every part for the chat and keeps a failure per part', async () => {
+    setup(1440);
+    const loading = store.load();
+    backend.expectOne('/api/v1/characters/ch1').flush(character);
+    backend.expectOne((request) => request.url === '/api/v1/characters/ch1/assets').flush({
+      items: [{ id: 'a1', is_primary: true, url: '/media/assets/a1/original' }],
+    });
+    backend.expectOne('/api/v1/conversations/c1/relationship').flush(relationship);
+    backend.expectOne('/api/v1/conversations/c1/relationship/history').flush({ items: [] });
+    const memories = backend.expectOne((request) => request.url === '/api/v1/memories');
+    expect(memories.request.params.get('conversation_id')).toBe('c1');
+    expect(memories.request.params.getAll('status')).toEqual(['active', 'uncertain']);
+    memories.flush({ items: [], next_cursor: null });
+    backend
+      .expectOne((request) => request.url === '/api/v1/images' && request.params.get('conversation_id') === 'c1')
+      .flush({ message: 'down' }, { status: 503, statusText: 'Unavailable' });
+    await loading;
+
+    expect(store.character().data?.full_name).toBe('Alba');
+    expect(store.hero()).toBe('/media/assets/a1/original');
+    expect(store.relationship().data?.state.written).toBe(true);
+    expect(store.memories().error).toBeNull();
+    expect(store.images().error).not.toBeNull();
+  });
+
+  it('drops the answers of a chat that is no longer open', async () => {
+    setup(1440);
+    const loading = store.load();
+    store.follow('c2', 'ch2');
+    for (const request of backend.match(() => true)) {
+      answer(request);
+    }
+    await loading;
+    expect(store.character().data).toBeNull();
+    expect(store.character().loading).toBe(true);
+  });
+});
+
+describe('details in the conversation screen', () => {
+  let harness: RouterTestingHarness;
+  let backend: HttpTestingController;
+
+  const root = (): HTMLElement => harness.routeNativeElement as HTMLElement;
+  const detailsButton = (): HTMLButtonElement | null =>
+    root().querySelector<HTMLButtonElement>('lyr-conversation-header button[aria-label="Dettagli"]');
+
+  async function flushAll(): Promise<void> {
+    for (let round = 0; round < 4; round++) {
+      for (const request of backend.match(() => true)) {
+        answer(request);
+      }
+      await settle();
+      await harness.fixture.whenStable();
+    }
+  }
+
+  async function open(width: number, url: string): Promise<void> {
+    install(width);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            {
+              path: 'chats/:conversationId',
+              component: ConversationScreen,
+              children: [
+                { path: '', children: [] },
+                { path: 'details', children: [] },
+              ],
+            },
+          ],
+          withComponentInputBinding(),
+        ),
+        provideApi(),
+        provideHttpClientTesting(),
+        { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create(url);
+    await flushAll();
+  }
+
+  it('docks the details beside the chat from 1440 px, named by an h2, with the tabs', async () => {
+    await open(1440, '/chats/c1');
+    const aside = root().querySelector('aside#context-panel');
+    expect(aside?.getAttribute('aria-label')).toBe('Dettagli della conversazione');
+    expect(aside?.querySelector('h2')?.textContent?.trim()).toBe('Alba');
+    expect(aside?.querySelector('.line')?.textContent?.trim()).toBe("21 anni · studentessa d'arte");
+    const tabs = Array.from(aside?.querySelectorAll('[role="tab"]') ?? []).map((tab) => tab.textContent?.trim());
+    expect(tabs).toEqual(['Profilo', 'Memoria', 'Relazione', 'Chat']);
+    expect(aside?.textContent).toContain('Avete parlato del film');
+    expect(aside?.textContent).toContain('Vi conoscete bene');
+    expect(root().querySelectorAll('h1')).toHaveLength(1);
+
+    expect(detailsButton()?.getAttribute('aria-expanded')).toBe('true');
+    detailsButton()?.click();
+    await harness.fixture.whenStable();
+    expect(root().querySelector('aside#context-panel')).toBeNull();
+    expect(detailsButton()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the drawer from Dettagli, shows the chat setup in its Chat tab, and closes', async () => {
+    await open(1024, '/chats/c1');
+    const dialog = root().querySelector('ob-dialog dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(false);
+    expect(root().querySelector('aside')).toBeNull();
+
+    detailsButton()?.click();
+    await flushAll();
+    expect(dialog.open).toBe(true);
+    expect(detailsButton()?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Chiudi i dettagli');
+
+    const chatTab = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+      (tab) => tab.textContent?.trim() === 'Chat',
+    );
+    chatTab?.click();
+    await flushAll();
+    expect(dialog.querySelector('[data-testid="context-persona"]')?.textContent?.trim()).toBe('Ben');
+    expect(dialog.textContent).toContain('Serata film');
+    expect(dialog.textContent).not.toContain('Messaggi spontanei');
+
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Chiudi i dettagli"]')?.click();
+    await harness.fixture.whenStable();
+    expect(dialog.open).toBe(false);
+    expect(detailsButton()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows the page below 640 px in place of the chat, named by an h1, and returns to the chat', async () => {
+    await open(390, '/chats/c1');
+    const location = TestBed.inject(Location);
+    expect(root().querySelector('lyr-conversation-details')).toBeNull();
+
+    await harness.navigateByUrl('/chats/c1/details');
+    await flushAll();
+    const page = root().querySelector('lyr-conversation-details.page');
+    expect(page).not.toBeNull();
+    expect(root().querySelector<HTMLElement>('.conversation')?.hidden).toBe(true);
+    expect(page?.querySelector('h1')?.textContent?.trim()).toBe('Alba');
+    const quick = Array.from(page?.querySelectorAll('.quick li') ?? []).map((item) => item.textContent?.trim());
+    expect(quick).toEqual(['Profilo', 'Memoria', 'Immagini', 'Cerca']);
+
+    const back = vi.spyOn(location, 'back').mockImplementation(() => void harness.navigateByUrl('/chats/c1'));
+    page?.querySelector<HTMLButtonElement>('button[aria-label="Torna alla chat"]')?.click();
+    await flushAll();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(location.path()).toBe('/chats/c1');
+    expect(root().querySelector('lyr-conversation-details')).toBeNull();
+    expect(root().querySelector<HTMLElement>('.conversation')?.hidden).toBe(false);
+  });
+});

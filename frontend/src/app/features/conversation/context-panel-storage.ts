@@ -1,5 +1,6 @@
-// Whether the desktop context panel of the conversation is collapsed, remembered per browser in localStorage
-// (docs/design-system.md, Layout; docs/frontend.md, Persistence).
+// Whether the docked column of the conversation's details (from 1440 px) is collapsed, remembered per browser in
+// localStorage (docs/design-system.md, Layout; docs/frontend.md, Persistence). The key keeps its old name, so a choice
+// made with the former context panel still holds.
 
 const KEY = 'lyrveil.context-panel';
 

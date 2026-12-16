@@ -786,3 +786,100 @@ The other e2e specs and the `unit` and `integration` levels of the backend did n
 frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. `personas.spec.mjs` ran only in
 review round 1. The long press was checked with a mouse hold and with Chrome's touch emulation, not on a real touch
 screen.
+
+## P13.9: details
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `9bfee4f`, with the change
+in the working tree. Run on 2026-12-16.
+
+### What changed
+
+- `features/conversation/details/` (new): `ConversationDetailsStore`, provided by the conversation screen, holds the
+  form (`docked` from 1440 px, `drawer` from 640 px, `page` below), whether the details are shown (the docked column
+  unless collapsed, the drawer while open, the page while its URL is current), the chat, the selected section, and
+  the parts it reads: the character (`GET /characters/{id}`), the primary avatar (`/assets?kind=avatar`), the
+  relationship and its history, the eight newest active or uncertain memories of the chat and the chat's four newest
+  images. Each part keeps its own error, and an answer for a chat that is no longer open is dropped. `open()` on a
+  phone navigates to `/chats/:id/details`; `close()` from a page entered from the chat calls `Location.back()`,
+  otherwise it replaces the URL with the chat. `lyr-conversation-details` renders the bar, the hero, the head, the
+  phone quick actions and `ob-tabs` over four sections: `lyr-details-overview`, `lyr-details-memories`,
+  `lyr-details-relationship` and `lyr-details-chat` (the persona with `data-testid="context-persona"`, **Cosa sa di
+  te** with **Salva la nota** and **Nota salvata.**, the world links, pin, archive and **Elimina la chat**).
+  `lyr-details-failure` shows a part's failure with **Riprova**.
+- `app.routes.ts`: the conversation route has the componentless children `''` and `details`, so the screen stays
+  mounted between `/chats/:id` and `/chats/:id/details`; the `details` input and route data of P13.8 are gone, and
+  `details` carries the title key `screen.conversationDetails`.
+- `features/conversation/conversation-screen.*`: the old context panel and its note, docked state and dialog are
+  removed; the screen follows the chat and every `NavigationEnd` into the store, renders the details as an `aside`, an
+  `ob-dialog` drawer or the page, and hides (`hidden`) the chat while the page shows. **Cerca** on the page returns to
+  the chat and opens the find bar.
+- `core/shell/viewport.ts`: `isDetailsUrl`. `core/shell/focus.ts`: the heading that takes the focus after a navigation
+  is the first `main h1` outside a `[hidden]` or `[inert]` part.
+- `shared/ui/dialog.*`: a `flush` option. `shared/ui/tabs.*`: a `sticky` option with `--tabs-top`.
+- `features/memory/memory-studio-screen.*`: a `tab` input (query `tab`: `memories`, `events`, `relationship` or
+  `summaries`) that picks the first tab; the tab signal is now `activeTab`. `features/gallery/gallery-screen.ts`: a
+  `character` input (query `character`) that loads the gallery filtered on that character.
+- `context-panel-storage.ts`: its comment; the key `lyrveil.context-panel` stays, so an earlier choice holds.
+- `src/i18n/it.json`: `screen.conversationDetails` and the `conv.details.*` texts of the details.
+- Specs: `details/details.spec.ts` (new, 12 tests: the form per width, collapse and its memory, the drawer and a width
+  change, `Location.back()` from a page entered from the chat, the replace of a page loaded directly, the details URL
+  on a wider screen, a page that widens, the reads with one failing part, a dropped answer, and the docked, drawer and
+  page renderings in the screen), `focus.spec.ts` and `viewport.spec.ts` (1 more each), `app.routes.spec.ts`
+  (componentless children inherit their parent's screen). E2E: `details.spec.mjs` (new, 6 tests), `responsive.spec.mjs`
+  (the docked column at `--ob-panel-w`, the drawer from 640 to 1439 px, the phone page with its `h1` and **Torna alla
+  chat**), `personas.spec.mjs` (opens the **Chat** tab).
+- Docs: `frontend.md` (the status paragraph now says when the P08 specs ran, Routes, Persistence, Shell, screen 2 with
+  the details section and the Tests bullet with `conversation-composer.spec.ts`, and the panel mentions in screens 5,
+  7, 11 and 12), `design-system.md` (the conversation note, `ob-tabs` and `ob-dialog`), ADR 0057 (Deviations), the
+  roadmap and the changelog. The requirements R-UI-07 and R-UI-08 still hold as written (a collapsible panel on the
+  desktop, secondary panels on request on phones); P13.12 rewords them.
+
+### Left out
+
+- **Messaggi spontanei** and its frequency in the **Chat** tab: no route stores proactive settings per chat.
+- The phone hero's **Altre azioni** menu: its items (pin, archive, delete) are already in the **Chat** tab.
+- A lightbox for the chat's images: the thumbnails open the original in a new tab, as in the conversation.
+- A live refresh when memories change: the backend publishes no `memory.updated`; the details read again when shown
+  and after each finished reply.
+- The optional low note of P13.8, the user message's tools anchored next to its bubble: not done in this step.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include "src/app/features/conversation/details/**/*.spec.ts"
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/conversation.spec.mjs specs/conversation-stream specs/read-state specs/chat-list specs/accessibility specs/responsive specs/avatar specs/personas specs/memory-studio specs/gallery specs/details
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| `npm run build` before the specs | Strict build 0 problems on the first run |
+| `npm run lint`, first run | 2 ESLint errors: `autofocus` on the drawer's close button (`no-autofocus`) and an aliased input on the Memory Studio (`no-input-rename`). The drawer now focuses **Chiudi i dettagli** after it opens, and the studio's input is named `tab` with the signal renamed `activeTab`. Then: ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npx ng test --watch=false`, first run | The build failed in `app.routes.spec.ts` (TS2345: the flattened routes kept `children: undefined`, refused under `exactOptionalPropertyTypes`); the spec now drops `children` before it returns a route. Then: 62 files, 370 tests, 370 passed |
+| `details.spec.ts` | 1 file, 12 tests, 12 passed on the first run |
+| `details`, `personas` and `responsive` specs on the `lyrveil-test` stack, first run | 86 tests, 74 passed, 5 failed, 7 did not run. The drawer was measured while it slid in (now after `settleAnimations`, and its width rounded: it was 430.00006 px); `axe` found `heading-order` on the phone page, whose `h1` was followed by the cards' `h3` (the page now has a hidden `h2` with the selected tab's name); `personas` found two elements named **Cosa sa di te** (the note card was a `section` labelled by its title, now a plain card). After a rebuild: 85 passed and 1 failed, a locator that matched the find bar's `search` region and its field; it now asks for the `searchbox`. Then `details.spec.mjs`: 6 passed |
+| The eleven e2e specs on the `lyrveil-test` stack | 110 tests, 110 passed (1.3m). After the last changes (long lines reflowed, line endings back to LF) and a rebuild of the stack: 110 passed (1.1m) |
+| `npm run lint` (final) | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` (final) | Strict build 0 problems, no budget warning; initial total 438.93 kB; the lazy chunk `conversation-screen` 126.67 kB (it holds the details), `memory-studio-screen` 56.45 kB, `gallery-screen` 16.89 kB |
+| Style sizes (each stylesheet compiled alone with `sass`, compressed; Angular's encapsulated output is slightly larger) | `conversation-screen.scss` 6.60 kB, `conversation-details.scss` 3.74 kB, `details-relationship.scss` 2.57 kB, `details-overview.scss` 2.13 kB, the other details sheets under 1 kB, `dialog.scss` 1.06 kB, `tabs.scss` 1.26 kB; the build's 8 kB component budget printed no warning |
+| `npx ng test --watch=false` (final) | 63 files, 382 tests, 382 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| Visual and behavior check on the same stack, before it went down | A Playwright script outside the repository made a character with an age, a job and a narrative identity, sent one message, and took the open chat with its details at 1440 x 900 (docked), 1024 x 768 and 768 x 1024 (drawer) and 390 x 844 (page), each on the four tabs, compared with the prototype's `details/1440-docked.png`, `1024-drawer.png` and `390-profile.png`. The bar with **Apri il profilo** and **Chiudi i dettagli**, the head with the ringed avatar, the name and "24 anni · fotografa", **Modifica il personaggio**, the tab track, the cards **Chi è**, **Stato attuale**, **Eventi recenti** and **Immagini della chat**, the drawer at the right edge over the dimmed chat, and on the phone the back and edit buttons, the centered head, the four quick actions and the tabs match the prototype's structure. The test character has no picture, so the hero is the dark gradient and the avatar the initial; the fake runtimes write no relationship, so **Stato attuale** shows the not-yet-written note (the unit spec covers a written one). No sideways scroll at the four sizes; one visible `h1` at each |
+| `scripts\lyrveil.cmd test lint` | Passed (exit 0): 142 Markdown files, 1704 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 171 catalog tests named by an exit, 57 ADRs with 0 incomplete, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 438.93 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The details were not checked with
+a real relationship, memories or images from the language model: the test stack's fake runtimes do not write them, so
+those cards were checked by `details.spec.ts` with fixed answers.

@@ -1,0 +1,55 @@
+// The Chat tab (styles/details.css, "Chat"): the settings-style list groups of the global primitives, the note card and
+// the worlds card.
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+}
+
+.footnote {
+  margin: calc(var(--ob-sp-1) * -1) var(--ob-sp-1) 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  line-height: var(--ob-lh-normal);
+}
+
+.hint {
+  margin: var(--ob-sp-1) 0 var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+}
+
+.note {
+  display: grid;
+  gap: var(--ob-sp-2);
+
+  .ob-textarea {
+    min-height: 84px;
+    background: var(--ob-bg-list);
+    font-size: var(--ob-fs-small);
+    resize: vertical;
+  }
+}
+
+.save {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-sp-3);
+
+  .hint {
+    margin: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .note .ob-textarea {
+    resize: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .note .ob-textarea {
+    font-size: 16px;
+  }
+}
