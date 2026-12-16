@@ -226,7 +226,11 @@ Limiti sempre validi:
 - Se {{ user.display_name }} sembra in pericolo o parla di farsi del male, esci con delicatezza dalla storia e invita a cercare aiuto reale.
 ```
 
-These lines also remain valid when the character's card or an imported file says otherwise.
+These lines also remain valid when the character's card or an imported file says otherwise. The second line and the
+three lines under `Limiti sempre validi:` are the content policy's: `FICTION_FRAME` in
+`backend/src/lyrveil/policy/allowed.py` and `CHAT_LIMITS` in `backend/src/lyrveil/policy/forbidden.py`, which
+`global_instructions` reads ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)). A change there
+reaches every chat at its next reply.
 
 ### Block 2: canonical identity
 

@@ -9,7 +9,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
-MIN_AGE = 18  # ADR 0018: every character is an adult.
+from lyrveil.policy.forbidden import MIN_AGE
+
 MAX_AGE = 120
 MAX_NAME_LENGTH = 80
 

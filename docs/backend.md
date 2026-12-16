@@ -32,6 +32,9 @@ backend/
     consistency/         CharacterStateManager, ReplyNormalizer, reply checks, content guard; state.py (the state
                          manager's bounded deltas and replay; P04.6)
     context/             ContextBuilder, token budgets, length bands, block texts, token counts
+    policy/              The content policy, data only (ADR 0062): forbidden.py (age floor, chat limits, guard lists,
+                         negative image tags) and its mirror allowed.py (fiction frame, guard exceptions, positive
+                         image tags)
     prompts/             Prompt modules, pattern lists by language, structured schemas (no PromptTemplateService)
     images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader
     jobs/                JobScheduler, job handlers, retry policy
@@ -775,9 +778,11 @@ settings are in `backend/pyproject.toml`; mypy uses the Pydantic plugin.
 An import-rule test, `tests/unit/test_import_rules.py`, fails when `domain` imports another
 layer, when `services` imports `persistence.models` or `runtimes`, or when `api` imports
 `runtimes`. It reads imports with `ast`, resolves relative imports, and its own cases show
-that each rule reports a violation. The one exception is `consistency.content_guard`, which the
-Character Card parser (`domain.tavern_card`) imports to check every string of a card; the guard is
-pure text rules over domain types and holds no state.
+that each rule reports a violation. The exceptions are `consistency.content_guard`, which the
+Character Card parser (`domain.tavern_card`) imports to check every string of a card (the guard is
+pure text rules over domain types and holds no state), and `policy`, whose age floor the card and
+persona models read. `policy` itself imports nothing else of the package, since every layer reads it
+([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)).
 
 `tests/unit/test_docker_socket.py` fails when a module of `src/` or `migrations/` could open
 the Docker socket, which only the orchestrator's container gate uses

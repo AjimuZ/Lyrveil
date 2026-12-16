@@ -21,12 +21,12 @@ from lyrveil.domain.personas import (
     MAX_AGE,
     MAX_APPEARANCE_CHARS,
     MAX_NAME_CHARS,
-    MIN_AGE,
     Persona,
     PersonaStatus,
 )
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import personas as repository
+from lyrveil.policy.forbidden import MIN_AGE
 
 NO_PERSONA = "Persona non trovata."
 # The text fields, with the Italian name the refusals use and the longest value each takes.

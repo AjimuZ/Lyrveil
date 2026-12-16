@@ -11,14 +11,10 @@ from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.images.visual_consistency import (
     CHUNK_TOKENS,
-    HOUSE_STYLE,
-    HOUSE_STYLE_NEGATIVE,
     IDENTITY_CAP,
     IDENTITY_WEIGHT,
     OUTFIT_CAP,
-    OVERRIDDEN_STYLE_TAGS,
     PROMPT_PRESETS,
-    SAFETY_NEGATIVE,
     SCENE_CAP,
     ImageScene,
     Removal,
@@ -26,6 +22,8 @@ from lyrveil.images.visual_consistency import (
     age_band,
     weighted,
 )
+from lyrveil.policy.allowed import HOUSE_STYLE
+from lyrveil.policy.forbidden import HOUSE_STYLE_NEGATIVE, OVERRIDDEN_STYLE_TAGS, SAFETY_NEGATIVE
 from lyrveil.services.card_rules import validate_card
 
 PRESETS: tuple[ImagePreset, ...] = get_args(ImagePreset)

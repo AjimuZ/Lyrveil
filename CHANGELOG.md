@@ -49,6 +49,12 @@ an entry says "not yet run", the test was written and has not run.
   and a scene can neither add nor negate the style. New character drafts get an anime art style
   (`character_draft.v2`). Images that exist keep their prompt, also when regenerated. Tried on a playground ComfyUI
   with NoobAI-XL 1.1; not yet in the real app.
+- Every content rule is in one of two mirrored files of the backend ([ADR
+  0062](docs/decisions/0062-content-policy-in-two-mirrored-files.md)): `backend/src/lyrveil/policy/forbidden.py` holds
+  what is never allowed (the age floor of 18, the chat limits every character reads, the words the content guard
+  refuses and every negative image tag, the safety negative included), and `backend/src/lyrveil/policy/allowed.py`
+  what is let through or always added (the fiction frame, the guard's exceptions and every positive image tag,
+  `adult` included). Nothing changes in what Lyrveil allows or refuses: every prompt and tag is byte-identical.
 - The README and docs screenshots come from the real models (ADR 0058, P14.2): five original adult characters on anime
   archetypes, with avatars from NoobAI-XL 1.1, short English chats answered by Rocinante X 12B and one picture sent in
   a chat, in the English interface. `npm run screenshots:showcase` in `tests/e2e` takes them on the separate data volume
@@ -311,6 +317,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- A character drawn as `1other` and older than 64 is tagged `elderly, wrinkles` instead of `old, wrinkles` ([ADR
+  0062](docs/decisions/0062-content-policy-in-two-mirrored-files.md)): with NoobAI-XL, `old` is a date tag that the
+  preset's negative also holds, so the age tag cancelled itself. On NoobAI every render is now older, and one of three
+  reads as seventy ([evidence](docs/verification/2026-12-16-elderly-age-band.md)); Illustrious was not rendered.
 - Phones (P14.4): the keyboard no longer pushes the whole app up. iOS scrolls the visible area down to the focused
   field; the shell now stays fixed over the visible area (`--ob-viewport-top` with `--ob-viewport-height`), so the
   chat's header stays at the top and the composer sits on the keyboard. On a touch screen a sent message, a closed

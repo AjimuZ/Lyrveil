@@ -19,13 +19,16 @@ class ImportRule:
 
 
 RULES = (
-    # The one exception: the Character Card parser runs the content guard of ADR 0037 on every string it reads, and
-    # the guard is pure text rules over domain types, with no I/O and no state (P10.1).
+    # The exceptions: the Character Card parser runs the content guard of ADR 0037 on every string it reads, and the
+    # guard is pure text rules over domain types, with no I/O and no state (P10.1); the card and persona models read
+    # the age floor of the content policy, which is data only (ADR 0062).
     ImportRule(
         "lyrveil.domain",
         forbidden=("lyrveil",),
-        allowed=("lyrveil.domain", "lyrveil.consistency.content_guard"),
+        allowed=("lyrveil.domain", "lyrveil.consistency.content_guard", "lyrveil.policy"),
     ),
+    # The content policy is data that every layer reads, so it imports nothing else of the package (ADR 0062).
+    ImportRule("lyrveil.policy", forbidden=("lyrveil",), allowed=("lyrveil.policy",)),
     ImportRule("lyrveil.services", forbidden=("lyrveil.persistence.models", "lyrveil.runtimes")),
     ImportRule("lyrveil.api", forbidden=("lyrveil.runtimes",)),
 )

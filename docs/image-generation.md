@@ -262,6 +262,10 @@ Delivered in P05.4a (`ImagePromptStage.write_caption`):
 
 ### Final prompt
 
+Every tag the builder adds on its own, outside the card and the scene, is in the content policy
+([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)): the positive tags of the tables below in
+`backend/src/lyrveil/policy/allowed.py`, the negative tags in `backend/src/lyrveil/policy/forbidden.py`.
+
 Code assembles the prompt in a fixed order:
 
 ```text
@@ -335,9 +339,11 @@ The age band always follows `adult`:
 | 18 to 29 | `woman` | `man` | `person` |
 | 30 to 44 | `mature female` | `mature male` | `mature` |
 | 45 to 64 | `mature female, middle-aged` | `mature male, middle-aged` | `mature, middle-aged` |
-| 65 and over | `old woman, wrinkles` | `old man, wrinkles` | `old, wrinkles` |
+| 65 and over | `old woman, wrinkles` | `old man, wrinkles` | `elderly, wrinkles` |
 
-These are starting values. The [image identity protocol](#image-identity-protocol) checks them.
+These are starting values. The `1other` band over 64 is `elderly`, not the `old` of ADR 0035: NoobAI reads `old` as a
+date tag and its base negative holds it, so the two cancelled out
+([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)). No band tag may be a negative tag. The [image identity protocol](#image-identity-protocol) checks them.
 
 ### Caps and prompt chunks
 

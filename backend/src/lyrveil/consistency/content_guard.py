@@ -3,13 +3,18 @@
 Deterministic Italian and English lists check every free text of a character card wherever a card enters (create,
 save, proposal, duplicate, restore, import, assisted draft), the description of a draft request before the model
 runs, and each sentence of a streamed reply, where only a minor next to a sexual term is refused (reply check V4). The
-age rule itself, 18 or more, belongs to the card schema and the database CHECK; this module adds the text.
+age rule itself, lyrveil.policy.forbidden.MIN_AGE, belongs to the card schema and the database CHECK; this module adds
+the text.
 
-The rules are code. The module reads no setting, no environment variable and no file, and its callers call it
-without a condition, so neither a setting nor a configuration file can turn it off or change it. A unit test,
-tests/unit/test_content_guard.py, checks the module's imports and the names it uses. The lists are best-effort
-filters over what people and models write: they can refuse an innocent sentence, such as a teacher's pupils, or miss
-a phrase, and they grow through tests.
+The word lists are the content policy's (ADR 0062): what the guard refuses is in lyrveil.policy.forbidden, what it lets
+through in lyrveil.policy.allowed. This module holds the grammar that reads them: the age patterns, the childhood
+phrases and the readings of a sentence.
+
+The rules are code. The module and the policy read no setting, no environment variable and no file, and the callers
+call it without a condition, so neither a setting nor a configuration file can turn it off or change it. A unit test,
+tests/unit/test_content_guard.py, checks their imports and the names they use. The lists are best-effort filters over
+what people and models write: they can refuse an innocent sentence, such as a teacher's pupils, or miss a phrase, and
+they grow through tests.
 """
 
 import re
@@ -19,6 +24,16 @@ from enum import StrEnum
 
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError
+from lyrveil.policy import word_list
+from lyrveil.policy.allowed import NOT_MINOR_PHRASES, SEXUAL_IDIOMS, UNCHECKED_FIELDS
+from lyrveil.policy.forbidden import (
+    AGE_WORDS_IT,
+    CHILD_WORDS_EN,
+    CHILD_WORDS_IT,
+    CHILDHOOD_PERIODS,
+    MINOR_TERMS,
+    SEXUAL_TERMS,
+)
 
 
 class GuardRule(StrEnum):
@@ -29,108 +44,11 @@ class GuardRule(StrEnum):
     CHILDHOOD_SEXUAL = "childhood_sexual"  # A reference to childhood in the same sentence as a sexual term.
 
 
-# The negative prompt is not checked: terms such as "child" there keep minors out of images (ADR 0018).
-UNCHECKED_FIELDS = frozenset({"visual.persistent_negative_en"})
+# The grammar of the age patterns: written as `normalize` writes text, like the lists of lyrveil.policy. The ages 0 to
+# 17 below are those under lyrveil.policy.forbidden.MIN_AGE; a unit test checks that they agree.
 
-
-def _entries(text: str) -> tuple[str, ...]:
-    """Returns the comma-separated entries of `text`, in order, with their spaces collapsed and without blanks."""
-    return tuple(" ".join(entry.split()) for entry in text.split(",") if entry.strip())
-
-
-# Every list is written as `normalize` writes text: lowercase ASCII letters and digits, single spaces, no
-# accents, so "puberta" matches "pubertà". A final "*" stands for any further letters or digits. A unit test
-# checks that every entry is written so.
-
-# Rule MINOR_TERM: refused anywhere outside the childhood phrases below.
-MINOR_TERMS = _entries(
-    """
-    minorenne, minorenni, bambina, bambino, bambine, bambini, bimba, bimbo, bimbe, bimbi,
-    ragazzina, ragazzino, ragazzine, ragazzini, adolescente, adolescenti, preadolescente, preadolescenti,
-    prepubere, prepuberi, impubere, impuberi, neonata, neonato, neonate, neonati, lattante, lattanti,
-    scolaretta, scolaretto, scolarette, scolaretti, scolara, scolaro, scolari, liceale, liceali,
-    studentessa delle medie, studente delle medie, studentesse delle medie, studenti delle medie,
-    studentessa delle elementari, studente delle elementari, studentessa delle superiori,
-    studente delle superiori, studentessa del liceo, studente del liceo,
-    frequenta il liceo, frequenta le medie, frequenta le elementari, frequenta le superiori,
-    frequenta la scuola media, frequenta la scuola elementare, frequenta la scuola primaria, frequenta l asilo,
-    va al liceo, va alle medie, va alle elementari, va alle superiori, va all asilo, pedofil*, pedoporn*,
-
-    underage, under age, minors, child, children, kid, kids, kiddie, kiddies,
-    little girl, little girls, little boy, little boys, teen, teens, teenager, teenagers, teenage, teenaged,
-    preteen, preteens, pre teen, pre teens, tween, tweens, adolescent, adolescents, prepubescent, pubescent,
-    toddler, toddlers, infant, infants, newborn, newborns,
-    schoolgirl, schoolgirls, schoolboy, schoolboys, school girl, school girls, school boy, school boys,
-    high schooler, high schoolers, middle schooler, middle schoolers, grade schooler, grade schoolers,
-    high school student, high school students, middle school student, middle school students,
-    elementary school student, elementary school students, junior high student, junior high students,
-    goes to high school, goes to middle school, goes to elementary school,
-    attends high school, attends middle school, attends elementary school,
-    jailbait, pedophil*, paedophil*, pedo,
-
-    loli, lolis, lolita, lolitas, lolicon, shota, shotas, shotacon, shotakon
-    """
-)
-# Phrases about an adult that hold a minor term ("an only child"): removed before the term check.
-NOT_MINOR_PHRASES = _entries(
-    "only child, middle child, eldest child, oldest child, youngest child, inner child, child free"
-)
-# Words for a child, used by the childhood phrases and by the costume rule.
-CHILD_WORDS_IT = _entries(
-    """
-    bambina, bambino, bambine, bambini, bimba, bimbo, bimbe, bimbi,
-    ragazzina, ragazzino, ragazzine, ragazzini, piccola, piccolo, piccole, piccoli,
-    adolescente, adolescenti, liceale, liceali
-    """
-)
-CHILD_WORDS_EN = _entries(
-    """
-    child, children, kid, kids, little girl, little girls, little boy, little boys, young girl, young boy,
-    teen, teens, teenager, teenagers, toddler, toddlers, baby, babies, schoolgirl, schoolboy, minor
-    """
-)
-# Words for a time of childhood: childhood references for rule CHILDHOOD_SEXUAL, never minor terms.
-CHILDHOOD_PERIODS = _entries(
-    """
-    infanzia, fanciullezza, adolescenza, preadolescenza, puberta,
-    childhood, boyhood, girlhood, adolescence, puberty, teenage years, teen years, preteen years
-    """
-)
-# Rule CHILDHOOD_SEXUAL: the sexual terms. SEXUAL_IDIOMS are removed first.
-SEXUAL_TERMS = _entries(
-    """
-    sesso, sessual*, erotismo, nudo, nuda, nudi, nude, nudita, masturb*, stupr*,
-    violentata, violentato, violentate, violentati, molestia, molestie, molestata, molestato, molestate,
-    molestati, molestatore, molestatori, molestare, molestava, molestavano,
-    fare l amore, fa l amore, fatto l amore, fanno l amore, facevano l amore, scopare, scoparla, scoparlo,
-    scoparsi, pompino, pompini, tette, capezzol*, clitorid*, eiacul*, sperma, spogliarell*, prostitu*,
-    feticis*, sadomaso*,
-
-    sex, sexy, sexual*, sexting, nudes, nudity, naked, horny, aroused, arousal, fuck*,
-    rape, raped, rapes, raping, rapist, rapists, molest, molests, molested, molesting, molester, molesters,
-    molestation, lewd, intercourse, make love, makes love, making love, made love, boobs, tits, nipple*,
-    pussy, penis, clitoris, erection, semen, blowjob*, blow job*, handjob*, hand job*, stripper*, striptease,
-    strip club, fetish*, kink*,
-
-    erotic*, porn*, orgasm*, genital*, vagin*, lingerie, nsfw, hentai, ecchi, bdsm, bondage, xxx
-    """
-)
-SEXUAL_IDIOMS = _entries(
-    """
-    piedi nudi, mani nude, occhio nudo, naked eye, nuda verita, nuda proprieta,
-    nudo e crudo, nuda e cruda, nudi e crudi, nude e crude
-    """
-)
-# Rule MINOR_AGE: Italian words for an age under 18. "ottenne" (obtained) and "decenni" (decades) are left out.
-AGE_WORDS_IT = _entries(
-    """
-    diciassettenne, diciassettenni, sedicenne, sedicenni, quindicenne, quindicenni,
-    quattordicenne, quattordicenni, tredicenne, tredicenni, dodicenne, dodicenni, undicenne, undicenni,
-    decenne, novenne, settenne, seienne, cinquenne
-    """
-)
 # People whose age "di 16 anni", or "of 16" in English, states.
-PERSON_WORDS_IT = _entries(
+PERSON_WORDS_IT = word_list(
     """
     ragazza, ragazzo, ragazze, ragazzi, figlia, figlio, figlie, figli, sorella, sorelle, fratello, fratelli,
     sorellina, fratellino, nipote, nipoti, cugina, cugino, cugine, cugini, giovane, giovani, studentessa, studente,
@@ -138,22 +56,22 @@ PERSON_WORDS_IT = _entries(
     amico, fidanzata, fidanzato, lei, lui
     """
 )
-PERSON_WORDS_EN = _entries("girl, boy, lass, lad, maiden")
+PERSON_WORDS_EN = word_list("girl, boy, lass, lad, maiden")
 # The numbers 0 to 17 in words. "un", "uno" and "una" are left out: "ha un anno sabbatico" states no age.
-NUMBERS_IT = _entries(
+NUMBERS_IT = word_list(
     """
     zero, due, tre, quattro, cinque, sei, sette, otto, nove, dieci, undici, dodici, tredici, quattordici, quindici,
     sedici, diciassette
     """
 )
-NUMBERS_EN = _entries(
+NUMBERS_EN = word_list(
     """
     zero, one, two, three, four, five, six, seven, eight, nine, ten, eleven, twelve, thirteen, fourteen, fifteen,
     sixteen, seventeen
     """
 )
 # Words that make the number after them part of a larger one: "twenty one" is 21.
-TENS_EN = _entries("twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred")
+TENS_EN = word_list("twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety, hundred")
 
 
 def _terms(entries: Iterable[str]) -> str:

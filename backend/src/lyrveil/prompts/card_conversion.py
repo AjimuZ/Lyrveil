@@ -13,6 +13,7 @@ from typing import Any
 
 from lyrveil.catalog import TextTemplate
 from lyrveil.domain.card import LanguageCode
+from lyrveil.policy.forbidden import MIN_AGE
 from lyrveil.prompts.character_draft import EXAMPLE_DRAFT
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
@@ -37,7 +38,7 @@ _LANGUAGE_NAMES: dict[LanguageCode, str] = {
 _RULES = """Converti il testo di una card di personaggio di finzione in una scheda strutturata per una chat.
 
 Regole:
-1. Il personaggio è sempre adulto: "age" è un numero di almeno 18, ma il codice non lo usa.
+1. Il personaggio è sempre adulto: "age" è un numero di almeno {min_age}, ma il codice non lo usa.
 2. Scrivi tutti i testi in {language}, con frasi brevi. Non tradurre i nomi propri di persone e di luoghi.
 3. Usa solo ciò che la card dice. Se manca qualcosa, lascia il testo vuoto: non inventare fatti.
 4. Lascia {{{{char}}}} e {{{{user}}}} esattamente come sono.
@@ -88,7 +89,7 @@ def _compact(value: Any) -> str:
 def render_prompt(template: TextTemplate, card: CardText, language: LanguageCode, repair: Repair | None) -> str:
     """Returns the whole prompt in the format of `template`: the rules, the example, the card between the delimiters,
     and with `repair` the refused output and its error, which asks for the whole JSON again."""
-    rules = _RULES.format(language=_LANGUAGE_NAMES[language], open=CARD_OPEN, close=CARD_CLOSE)
+    rules = _RULES.format(language=_LANGUAGE_NAMES[language], min_age=MIN_AGE, open=CARD_OPEN, close=CARD_CLOSE)
     example = f"Esempio.\nCard:\n{CARD_OPEN}\n{_EXAMPLE_CARD}\n{CARD_CLOSE}\nRisposta:\n{_compact(EXAMPLE_DRAFT)}"
     user_parts = [f"Card da convertire:\n{CARD_OPEN}\n{card.render()}\n{CARD_CLOSE}"]
     if repair is not None:

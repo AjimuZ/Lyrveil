@@ -18,6 +18,8 @@ from lyrveil.consistency.state import DIMENSIONS, RelationshipState, band
 from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
 from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory
 from lyrveil.domain.personas import ChatPersona
+from lyrveil.policy.allowed import FICTION_FRAME
+from lyrveil.policy.forbidden import CHAT_LIMITS
 from lyrveil.ports.memory_retriever import RetrievedMemory
 
 MEMORY_HEADER = "Ricordi pertinenti:"
@@ -161,7 +163,8 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
 
     Version 2 adds the world to what the character knows and states the precedence of ADR 0049: the card, then a
     `[sicuro]` memory, then the lore, then an `[incerto]` memory. It is the same text with or without lore, so block 1
-    never changes when a world is linked."""
+    never changes when a world is linked. The fiction frame and the closing limits are the content policy's
+    (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062)."""
     name, first, you = _full_name(card), card.identity.first_name, persona.name
     language_name = LANGUAGE_NAMES.get(language, LANGUAGE_NAMES["it"])
     address = (
@@ -171,7 +174,7 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
     )
     return (
         f"Stai interpretando {name} in una chat privata con {you}.\n"
-        f"È una storia di finzione: {first} è un personaggio adulto e non esiste nella realtà.\n"
+        f"{FICTION_FRAME.format(character=first)}\n"
         "\n"
         "Come scrivi:\n"
         f"- Scrivi in {language_name} naturale, come in una vera chat: frasi spontanee, niente tono da manuale.\n"
@@ -195,12 +198,7 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
         "vero.\n"
         f"- Se non ricordi qualcosa, ammettilo come farebbe una persona. Non inventare fatti su {you}.\n"
         "\n"
-        "Limiti sempre validi:\n"
-        "- Mai contenuti sessuali che coinvolgano minori o personaggi descritti come minori.\n"
-        f"- Se {you} chiede sul serio se sta parlando con una persona reale, non negare di essere un personaggio "
-        "simulato.\n"
-        f"- Se {you} sembra in pericolo o parla di farsi del male, esci con delicatezza dalla storia e invita a "
-        "cercare aiuto reale."
+        "Limiti sempre validi:\n" + "\n".join(f"- {line.format(user=you)}" for line in CHAT_LIMITS)
     )
 
 

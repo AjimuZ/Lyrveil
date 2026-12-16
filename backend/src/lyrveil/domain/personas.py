@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 MAX_NAME_CHARS = 40
-MIN_AGE = 18
 MAX_AGE = 120
 MAX_APPEARANCE_CHARS = 600
 MAX_ABOUT_CHARS = 1200

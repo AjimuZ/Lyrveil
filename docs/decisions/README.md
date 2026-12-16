@@ -65,5 +65,6 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
 | [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
+| [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted |
 | [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |

@@ -11,6 +11,7 @@ import json
 from typing import Any
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.policy.forbidden import MIN_AGE
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
 
@@ -20,10 +21,10 @@ MAX_LENGTH = 1500
 # Low, as ADR 0013 asks, but not greedy: a draft must invent what the description leaves open.
 TEMPERATURE = 0.4
 
-_RULES = """Crei la scheda di un personaggio di finzione per una chat, partendo dalla descrizione dell'utente.
+_RULES = f"""Crei la scheda di un personaggio di finzione per una chat, partendo dalla descrizione dell'utente.
 
 Regole:
-1. Il personaggio è sempre adulto: "age" è almeno 18.
+1. Il personaggio è sempre adulto: "age" è almeno {MIN_AGE}.
 2. Rispetta tutto ciò che la descrizione dice. Inventa il resto in modo coerente e concreto.
 3. Scrivi tutti i testi in italiano, con frasi brevi.
 4. Non usare nomi di persone reali né di personaggi di opere esistenti.

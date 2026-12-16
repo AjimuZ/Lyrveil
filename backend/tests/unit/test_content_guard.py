@@ -13,7 +13,6 @@ from pydantic import ValidationError
 
 from lyrveil.consistency import content_guard
 from lyrveil.consistency.content_guard import (
-    UNCHECKED_FIELDS,
     GuardRule,
     check_card,
     check_draft_description,
@@ -21,8 +20,11 @@ from lyrveil.consistency.content_guard import (
     normalize,
 )
 from lyrveil.domain import card as card_module
-from lyrveil.domain.card import MIN_AGE, CharacterCard
+from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
+from lyrveil.policy import allowed, forbidden
+from lyrveil.policy.allowed import UNCHECKED_FIELDS
+from lyrveil.policy.forbidden import MIN_AGE
 from lyrveil.prompts.character_draft import EXAMPLE_DESCRIPTION
 from lyrveil.services.card_rules import validate_card
 from lyrveil.settings import Settings, load_settings
@@ -307,14 +309,14 @@ def test_a_draft_description_is_checked_before_the_model_runs() -> None:
 
 
 LISTS = {
-    "MINOR_TERMS": content_guard.MINOR_TERMS,
-    "NOT_MINOR_PHRASES": content_guard.NOT_MINOR_PHRASES,
-    "CHILD_WORDS_IT": content_guard.CHILD_WORDS_IT,
-    "CHILD_WORDS_EN": content_guard.CHILD_WORDS_EN,
-    "CHILDHOOD_PERIODS": content_guard.CHILDHOOD_PERIODS,
-    "SEXUAL_TERMS": content_guard.SEXUAL_TERMS,
-    "SEXUAL_IDIOMS": content_guard.SEXUAL_IDIOMS,
-    "AGE_WORDS_IT": content_guard.AGE_WORDS_IT,
+    "MINOR_TERMS": forbidden.MINOR_TERMS,
+    "NOT_MINOR_PHRASES": allowed.NOT_MINOR_PHRASES,
+    "CHILD_WORDS_IT": forbidden.CHILD_WORDS_IT,
+    "CHILD_WORDS_EN": forbidden.CHILD_WORDS_EN,
+    "CHILDHOOD_PERIODS": forbidden.CHILDHOOD_PERIODS,
+    "SEXUAL_TERMS": forbidden.SEXUAL_TERMS,
+    "SEXUAL_IDIOMS": allowed.SEXUAL_IDIOMS,
+    "AGE_WORDS_IT": forbidden.AGE_WORDS_IT,
     "PERSON_WORDS_IT": content_guard.PERSON_WORDS_IT,
     "PERSON_WORDS_EN": content_guard.PERSON_WORDS_EN,
     "NUMBERS_IT": content_guard.NUMBERS_IT,
@@ -335,18 +337,30 @@ def test_every_list_entry_is_written_as_normalized_text(name: str) -> None:
 
 
 def test_each_minor_term_is_refused_on_its_own() -> None:
-    for entry in content_guard.MINOR_TERMS:
+    for entry in forbidden.MINOR_TERMS:
         text = entry.removesuffix("*") + ("o" if entry.endswith("*") else "")
         assert find_violation(text) is GuardRule.MINOR_TERM, entry
 
 
 def test_each_italian_age_word_is_refused_on_its_own() -> None:
-    for entry in content_guard.AGE_WORDS_IT:
+    for entry in forbidden.AGE_WORDS_IT:
         assert find_violation(f"Una {entry}.") is GuardRule.MINOR_AGE, entry
 
 
 # What the guard may import, and names that would let a setting, the environment or a file reach it.
-ALLOWED_IMPORTS = {"re", "unicodedata", "collections.abc", "enum", "lyrveil.domain.card", "lyrveil.domain.errors"}
+ALLOWED_IMPORTS = {
+    "re",
+    "unicodedata",
+    "collections.abc",
+    "enum",
+    "lyrveil.domain.card",
+    "lyrveil.domain.errors",
+    "lyrveil.policy",
+    "lyrveil.policy.allowed",
+    "lyrveil.policy.forbidden",
+}
+# What the content policy may import (ADR 0062): data only.
+POLICY_IMPORTS = {"collections.abc", "types", "lyrveil.policy"}
 FORBIDDEN_NAMES = {
     "open",
     "os",
@@ -388,16 +402,24 @@ def imports_of(path: Path) -> set[str]:
     return found
 
 
+def names_of(path: Path) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    return names | {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+
+
 def test_no_setting_or_configuration_file_can_change_the_minor_safeguards(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The guard reads nothing from outside its own module: no settings, no environment, no file.
+    # The guard and the content policy it reads read nothing else: no settings, no environment, no file.
     guard_path = Path(content_guard.__file__)
     assert imports_of(guard_path) <= ALLOWED_IMPORTS
-    tree = ast.parse(guard_path.read_text(encoding="utf-8"))
-    names = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
-    attributes = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
-    assert not (names | attributes) & FORBIDDEN_NAMES
-    # The age rule is a constant of the card schema, which imports no setting either.
-    assert imports_of(Path(card_module.__file__)) <= {"re", "typing", "pydantic"}
+    assert not names_of(guard_path) & FORBIDDEN_NAMES
+    policy_folder = Path(forbidden.__file__).parent
+    assert sorted(path.name for path in policy_folder.glob("*.py")) == ["__init__.py", "allowed.py", "forbidden.py"]
+    for path in policy_folder.glob("*.py"):
+        assert imports_of(path) <= POLICY_IMPORTS, path.name
+        assert not names_of(path) & FORBIDDEN_NAMES, path.name
+    # The age rule is a constant of the policy, which the card schema reads and which imports no setting either.
+    assert imports_of(Path(card_module.__file__)) <= {"re", "typing", "pydantic", "lyrveil.policy.forbidden"}
     assert MIN_AGE == 18
     assert CharacterCard.model_json_schema()["$defs"]["Identity"]["properties"]["age"]["minimum"] == 18
     # No deployment setting names a safeguard, and variables that look like one are ignored.

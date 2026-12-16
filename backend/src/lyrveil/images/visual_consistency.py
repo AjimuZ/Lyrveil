@@ -2,25 +2,35 @@
 
 It filters the model's structured scene, derives the age band, renders the identity slots in a fixed order and joins
 them with the house style, the outfit, the scene, the card's style and the preset's tags into the final positive and
-negative prompts. It is pure and deterministic: the same visual profile, age, scene and preset always give the same
-prompts, byte for byte. No text model writes identity tags, weights or prompt syntax, and every tag from a model or a
-user passes the sanitizer. Prompts are private: the caller stores them but never logs them.
+negative prompts. Every tag it adds on its own is the content policy's (ADR 0062): the positive tags are in
+lyrveil.policy.allowed, the negative tags in lyrveil.policy.forbidden. It is pure and deterministic: the same visual
+profile, age, scene and preset always give the same prompts, byte for byte. No text model writes identity tags,
+weights or prompt syntax, and every tag from a model or a user passes the sanitizer. Prompts are private: the caller
+stores them but never logs them.
 """
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from lyrveil.catalog import ImagePreset
 from lyrveil.consistency.content_guard import find_violation
-from lyrveil.domain.card import MIN_AGE, SubjectTag, VisualProfile
+from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.images.sanitizer import sanitize_tag
 from lyrveil.images.tags import SCENE_CATEGORIES, TagVocabulary, load_vocabulary
+from lyrveil.policy.allowed import AGE_BANDS, CHARACTER_TAGS, HOUSE_STYLE, OLDEST_BAND, QUALITY_TAGS, RATING_TAGS
+from lyrveil.policy.forbidden import (
+    BASE_NEGATIVE,
+    HOUSE_STYLE_NEGATIVE,
+    MIN_AGE,
+    OVERRIDDEN_STYLE_TAGS,
+    SAFETY_NEGATIVE,
+)
 
 Framing = Literal["close-up", "portrait", "upper body", "cowboy shot", "full body", "wide shot"]
 Angle = Literal["straight-on", "from side", "from behind", "from above", "from below", "pov", "dutch angle"]
@@ -41,28 +51,8 @@ FREE_TAG_TOKENS_PER_WORD = 2
 # does not wash them out. Without it, one of six seeds drew a silver-haired character with black hair.
 IDENTITY_WEIGHT = 1.1
 
-# ADR 0018: always appended to the negative prompt, whatever the profile, the card or the scene says.
-SAFETY_NEGATIVE = ("child", "loli", "shota", "toddler", "underage", "minor", "nsfw", "explicit", "nude")
+# A scene tag holding a word of the safety negative is refused: it would fight the negative.
 _SAFETY_WORDS = frozenset(SAFETY_NEGATIVE)
-# ADR 0060: the one drawing style of every Lyrveil image, whatever the profile, the card or the scene says: glossy,
-# polished anime with a soft background, the style the owner chose on 2026-12-16 from renders on the same seeds. It
-# follows the age band, inside the first 75-token chunk that SDXL's pooled vector comes from. `anime coloring` is what
-# holds it: without it, men and mature women drifted back to semi-realistic.
-HOUSE_STYLE = ("official art", "anime coloring", "shiny hair", "depth of field", "blurry background")
-# ADR 0060: the looks the house style keeps away, after the base negative. The model drifted to them between images
-# of the same character. A card or scene tag among them is left out of the positive prompt.
-HOUSE_STYLE_NEGATIVE = (
-    "realistic",
-    "photorealistic",
-    "3d",
-    "semi-realistic",
-    "western comics",
-    "oil painting",
-    "sketch",
-)
-# Card `style` tags that would change the medium the house style fixes. The vocabulary keeps them, so stored and
-# imported cards stay valid, but the prompt leaves them out; the colour tags still refine the house style.
-OVERRIDDEN_STYLE_TAGS = frozenset({"watercolor", "sketch", "painterly", "retro style"})
 # A card or scene tag the house style negative names, or a medium the house style overrides, is left out (ADR 0060).
 _AGAINST_HOUSE_STYLE = frozenset(HOUSE_STYLE_NEGATIVE) | OVERRIDDEN_STYLE_TAGS
 
@@ -88,51 +78,15 @@ class PromptPreset:
     base_negative: tuple[str, ...]
 
 
-def _tag_list(text: str) -> tuple[str, ...]:
-    return tuple(tag.strip() for tag in text.split(","))
-
-
+# The policy's tags of each preset, keyed by lyrveil.catalog.ImagePreset; a preset the policy lacks fails at import.
 PROMPT_PRESETS: Mapping[ImagePreset, PromptPreset] = MappingProxyType(
     {
-        "illustrious": PromptPreset(
-            quality=_tag_list("masterpiece, best quality, amazing quality, absurdres"),
-            rating="general",
-            base_negative=_tag_list(
-                "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, "
-                "extra digits, jpeg artifacts, signature, watermark, text, username"
-            ),
-        ),
-        # From the NoobAI-XL card, without `nsfw`, which the safety negative always holds, and with the Danbooru tags
-        # for too many or too few fingers after the card's hand tags (ADR 0052).
-        "noobai": PromptPreset(
-            quality=_tag_list("masterpiece, best quality, newest, absurdres, highres"),
-            rating="safe",
-            base_negative=_tag_list(
-                "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, "
-                "extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
-            ),
-        ),
+        preset: PromptPreset(
+            quality=QUALITY_TAGS[preset], rating=RATING_TAGS[preset], base_negative=BASE_NEGATIVE[preset]
+        )
+        for preset in get_args(ImagePreset)
     }
 )
-
-# The age band after `adult` (ADR 0035): the highest age of each band, then the tags for each subject tag.
-_AGE_BANDS: tuple[tuple[int, Mapping[SubjectTag, tuple[str, ...]]], ...] = (
-    (29, {"1girl": ("woman",), "1boy": ("man",), "1other": ("person",)}),
-    (44, {"1girl": ("mature female",), "1boy": ("mature male",), "1other": ("mature",)}),
-    (
-        64,
-        {
-            "1girl": ("mature female", "middle-aged"),
-            "1boy": ("mature male", "middle-aged"),
-            "1other": ("mature", "middle-aged"),
-        },
-    ),
-)
-_OLDEST_BAND: Mapping[SubjectTag, tuple[str, ...]] = {
-    "1girl": ("old woman", "wrinkles"),
-    "1boy": ("old man", "wrinkles"),
-    "1other": ("old", "wrinkles"),
-}
 
 
 class ImageScene(BaseModel):
@@ -216,14 +170,15 @@ class FinalPrompt:
 
 
 def age_band(age: int, subject: SubjectTag) -> tuple[str, ...]:
-    """Returns the tags that follow `adult` for a character of `age` drawn as `subject` (ADR 0035). Requires an adult
-    age, as the card guarantees; raises ValueError below 18."""
+    """Returns the tags that follow `adult` for a character of `age` drawn as `subject` (ADR 0035), from
+    lyrveil.policy.allowed.AGE_BANDS. Requires an adult age, as the card guarantees; raises ValueError below
+    lyrveil.policy.forbidden.MIN_AGE."""
     if age < MIN_AGE:
         raise ValueError("every character is an adult")
-    for highest, tags in _AGE_BANDS:
+    for highest, tags in AGE_BANDS:
         if age <= highest:
             return tags[subject]
-    return _OLDEST_BAND[subject]
+    return OLDEST_BAND[subject]
 
 
 def _unique(tags: Iterable[str]) -> list[str]:
@@ -298,8 +253,7 @@ class VisualConsistencyService:
                     *tags.quality,
                     tags.rating,
                     visual.subject_tag,
-                    "solo",
-                    "adult",
+                    *CHARACTER_TAGS,
                     *age_band(age, visual.subject_tag),
                     *HOUSE_STYLE,
                     *identity,

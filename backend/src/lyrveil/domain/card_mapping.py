@@ -17,7 +17,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from lyrveil.domain.card import (
     MAX_AGE,
     MAX_NAME_LENGTH,
-    MIN_AGE,
     CommunicationProfile,
     ExampleExchange,
     GrammaticalGender,
@@ -28,6 +27,7 @@ from lyrveil.domain.card_draft import DraftTrait, DraftVisual
 from lyrveil.domain.card_placeholders import MacroUse, expand_macros
 from lyrveil.domain.scenarios import MAX_DESCRIPTION_CHARS, MAX_OPENING_CHARS, MAX_TITLE_CHARS
 from lyrveil.domain.tavern_card import CardData
+from lyrveil.policy.forbidden import MIN_AGE
 
 # The card's limits (docs/character-system.md, Card schema) that decide what the mapping leaves out.
 MAX_TRAIT_CHARS = 500

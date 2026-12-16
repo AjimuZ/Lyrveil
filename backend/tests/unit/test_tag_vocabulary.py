@@ -15,7 +15,7 @@ from lyrveil.images.tags import (
     load_vocabulary,
     parse_vocabulary,
 )
-from lyrveil.images.visual_consistency import HOUSE_STYLE
+from lyrveil.policy.allowed import HOUSE_STYLE
 
 
 @pytest.mark.parametrize(

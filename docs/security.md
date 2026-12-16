@@ -258,6 +258,18 @@ The remaining effect is limited to the text of one conversation, which belongs t
 
 These checks are best-effort filters over models that can produce unwanted content. They reduce risk. They are not a guarantee, and the [licenses](licensing.md#models) still bind the user.
 
+Every rule of this table is in the content policy, two mirrored files of data in `backend/src/lyrveil/policy/`
+([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)):
+
+- `forbidden.py` holds what is never allowed: the age floor `MIN_AGE`, the chat limits of block 1, the word lists the
+  guard refuses, and every negative image tag, the safety negative included.
+- `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
+  guard lets through, and every positive image tag Lyrveil adds, `adult` included.
+
+The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
+the structured-task prompts and `images/visual_consistency.py`. The database `CHECK`s of migrations `0003` and `0020`
+hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
+
 ### Character data
 
 Delivered in P03.6a: the first two rows of the table, in `lyrveil.consistency.content_guard`. The image rows come with
@@ -292,13 +304,15 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   are not ages: `ha 3 anni di esperienza`, `lavora da 10 anni`, `dieci anni fa`, `ha 5 anni più di lei`.
 - **Evasion.** The term checks also read each sentence with spaced letters joined (`l o l i`) and with common digit
   swaps undone (`b4mbina`).
-- **Not configurable.** The lists are constants of the module, which reads no setting, environment variable or file, and
-  no setting names them. `backend/tests/unit/test_content_guard.py` checks the module's imports and names, and
+- **Not configurable.** The lists are constants of the content policy, which, like the guard, reads no setting,
+  environment variable or file, and no setting names them. `backend/tests/unit/test_content_guard.py` checks the imports
+  and names of the guard and of both policy files, and
   `backend/tests/integration/test_content_guard.py` checks that non-default deployment settings, environment variables
   and rows of `application_settings` that look like switches change no refusal.
 - **Known limits.** Any other mention of a minor is refused, so a teacher's pupils written as `i bambini`, children's
   books or `in her teens` are refused. A birth year is not read as an age, and a phrase outside the lists passes. A new
-  entry comes with a test case in `test_content_guard.py`.
+  entry goes in `policy/forbidden.py`, or in `policy/allowed.py` for an exception, and comes with a test case in
+  `test_content_guard.py`.
 
 ## Version 1.1 inputs (planned)
 

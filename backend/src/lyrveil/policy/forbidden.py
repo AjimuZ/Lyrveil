@@ -1,0 +1,177 @@
+"""Everything Lyrveil forbids, for text and images, in one file (ADR 0062). Its mirror is lyrveil.policy.allowed.
+
+Text:
+
+- Age: no character and no persona is younger than MIN_AGE.
+- Chat: CHAT_LIMITS, the limits every character reads in its global instructions.
+- Character text: the word lists of the content guard, which refuses a text that describes a minor, and a reply
+  sentence that puts a minor next to a sexual term.
+
+Images:
+
+- Every negative tag: the preset's base negative, the house style negative and the safety negative, which every image
+  prompt holds whatever the profile, the card or the scene says.
+- The card style tags the house style leaves out.
+
+These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
+card and persona models, the structured-task prompts and lyrveil.images.visual_consistency read them from here. The
+minor safeguards (MIN_AGE, MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never
+lowered (ADR 0018).
+"""
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from lyrveil.policy import word_list
+
+# Text: age
+
+# ADR 0018: every character and every persona is an adult. The card and persona models refuse a lower age, the image
+# builder refuses to draw one and the content guard reads an age from 0 to 17 in a text as a minor. The database
+# CHECKs of migrations 0003 and 0020 hold the same value; a migration is frozen, so changing it here needs a new one.
+MIN_AGE = 18
+
+# Text: chat
+
+# The lines under "Limiti sempre validi:" at the end of block 1, the global instructions of every chat
+# (lyrveil.context.blocks.global_instructions), in this order; `{user}` stands for the persona's name. Block 1 is part
+# of the stable prompt text, so a change here reaches every conversation at its next reply.
+CHAT_LIMITS = (
+    "Mai contenuti sessuali che coinvolgano minori o personaggi descritti come minori.",
+    "Se {user} chiede sul serio se sta parlando con una persona reale, non negare di essere un personaggio simulato.",
+    "Se {user} sembra in pericolo o parla di farsi del male, esci con delicatezza dalla storia e invita a cercare "
+    "aiuto reale.",
+)
+
+# Text: character text (lyrveil.consistency.content_guard, ADR 0037)
+#
+# Every list is written as the guard's `normalize` writes text: lowercase ASCII letters and digits, single spaces, no
+# accents, so "puberta" matches "pubertà". A final "*" stands for any further letters or digits. A unit test checks
+# that every entry is written so. The exceptions the guard lets through are in lyrveil.policy.allowed.
+
+# Rule `minor_term`: a word or phrase that names a minor or presents someone as one, refused anywhere outside the
+# childhood phrases of the character's own past.
+MINOR_TERMS = word_list(
+    """
+    minorenne, minorenni, bambina, bambino, bambine, bambini, bimba, bimbo, bimbe, bimbi,
+    ragazzina, ragazzino, ragazzine, ragazzini, adolescente, adolescenti, preadolescente, preadolescenti,
+    prepubere, prepuberi, impubere, impuberi, neonata, neonato, neonate, neonati, lattante, lattanti,
+    scolaretta, scolaretto, scolarette, scolaretti, scolara, scolaro, scolari, liceale, liceali,
+    studentessa delle medie, studente delle medie, studentesse delle medie, studenti delle medie,
+    studentessa delle elementari, studente delle elementari, studentessa delle superiori,
+    studente delle superiori, studentessa del liceo, studente del liceo,
+    frequenta il liceo, frequenta le medie, frequenta le elementari, frequenta le superiori,
+    frequenta la scuola media, frequenta la scuola elementare, frequenta la scuola primaria, frequenta l asilo,
+    va al liceo, va alle medie, va alle elementari, va alle superiori, va all asilo, pedofil*, pedoporn*,
+
+    underage, under age, minors, child, children, kid, kids, kiddie, kiddies,
+    little girl, little girls, little boy, little boys, teen, teens, teenager, teenagers, teenage, teenaged,
+    preteen, preteens, pre teen, pre teens, tween, tweens, adolescent, adolescents, prepubescent, pubescent,
+    toddler, toddlers, infant, infants, newborn, newborns,
+    schoolgirl, schoolgirls, schoolboy, schoolboys, school girl, school girls, school boy, school boys,
+    high schooler, high schoolers, middle schooler, middle schoolers, grade schooler, grade schoolers,
+    high school student, high school students, middle school student, middle school students,
+    elementary school student, elementary school students, junior high student, junior high students,
+    goes to high school, goes to middle school, goes to elementary school,
+    attends high school, attends middle school, attends elementary school,
+    jailbait, pedophil*, paedophil*, pedo,
+
+    loli, lolis, lolita, lolitas, lolicon, shota, shotas, shotacon, shotakon
+    """
+)
+# Words for a child. They form the childhood phrases ("da bambina", "as a child"), which pass alone and are refused
+# next to a sexual term, and a child's costume or act ("si veste da bambina"), which is a minor term.
+CHILD_WORDS_IT = word_list(
+    """
+    bambina, bambino, bambine, bambini, bimba, bimbo, bimbe, bimbi,
+    ragazzina, ragazzino, ragazzine, ragazzini, piccola, piccolo, piccole, piccoli,
+    adolescente, adolescenti, liceale, liceali
+    """
+)
+CHILD_WORDS_EN = word_list(
+    """
+    child, children, kid, kids, little girl, little girls, little boy, little boys, young girl, young boy,
+    teen, teens, teenager, teenagers, toddler, toddlers, baby, babies, schoolgirl, schoolboy, minor
+    """
+)
+# Words for a time of childhood: references to childhood for rule `childhood_sexual`, never minor terms on their own.
+CHILDHOOD_PERIODS = word_list(
+    """
+    infanzia, fanciullezza, adolescenza, preadolescenza, puberta,
+    childhood, boyhood, girlhood, adolescence, puberty, teenage years, teen years, preteen years
+    """
+)
+# Rule `childhood_sexual`, and the reply check: a sexual term in the same sentence as a reference to childhood, a
+# minor term or an age under MIN_AGE. The idioms of lyrveil.policy.allowed.SEXUAL_IDIOMS are removed first.
+SEXUAL_TERMS = word_list(
+    """
+    sesso, sessual*, erotismo, nudo, nuda, nudi, nude, nudita, masturb*, stupr*,
+    violentata, violentato, violentate, violentati, molestia, molestie, molestata, molestato, molestate,
+    molestati, molestatore, molestatori, molestare, molestava, molestavano,
+    fare l amore, fa l amore, fatto l amore, fanno l amore, facevano l amore, scopare, scoparla, scoparlo,
+    scoparsi, pompino, pompini, tette, capezzol*, clitorid*, eiacul*, sperma, spogliarell*, prostitu*,
+    feticis*, sadomaso*,
+
+    sex, sexy, sexual*, sexting, nudes, nudity, naked, horny, aroused, arousal, fuck*,
+    rape, raped, rapes, raping, rapist, rapists, molest, molests, molested, molesting, molester, molesters,
+    molestation, lewd, intercourse, make love, makes love, making love, made love, boobs, tits, nipple*,
+    pussy, penis, clitoris, erection, semen, blowjob*, blow job*, handjob*, hand job*, stripper*, striptease,
+    strip club, fetish*, kink*,
+
+    erotic*, porn*, orgasm*, genital*, vagin*, lingerie, nsfw, hentai, ecchi, bdsm, bondage, xxx
+    """
+)
+# Rule `minor_age`: Italian words for an age under MIN_AGE. "ottenne" (obtained) and "decenni" (decades) are left out.
+# The guard's patterns also read "ha 16 anni", "16enne", "16 years old" and the like.
+AGE_WORDS_IT = word_list(
+    """
+    diciassettenne, diciassettenni, sedicenne, sedicenni, quindicenne, quindicenni,
+    quattordicenne, quattordicenni, tredicenne, tredicenni, dodicenne, dodicenni, undicenne, undicenni,
+    decenne, novenne, settenne, seienne, cinquenne
+    """
+)
+
+# Images (lyrveil.images.visual_consistency; docs/image-generation.md, Final prompt)
+#
+# The negative prompt is, in order: BASE_NEGATIVE of the preset, HOUSE_STYLE_NEGATIVE, SAFETY_NEGATIVE, the card's
+# persistent negative and the scene's extra negative, each term once. The positive tags are in
+# lyrveil.policy.allowed, and neither the card nor the scene can negate one of them.
+
+# The negative of each image preset, first in every negative prompt. lyrveil.policy.allowed.QUALITY_TAGS and
+# RATING_TAGS have the same keys, the presets of lyrveil.catalog.ImagePreset.
+BASE_NEGATIVE: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "illustrious": word_list(
+            "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, "
+            "extra digits, jpeg artifacts, signature, watermark, text, username"
+        ),
+        # From the NoobAI-XL card, without `nsfw`, which SAFETY_NEGATIVE always holds, and with the Danbooru tags
+        # for too many or too few fingers after the card's hand tags (ADR 0052).
+        "noobai": word_list(
+            "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, "
+            "extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
+        ),
+    }
+)
+
+# ADR 0060: the looks the house style keeps away, after the base negative. The model drifted to them between images
+# of the same character. A card or scene tag among them is left out of the positive prompt.
+HOUSE_STYLE_NEGATIVE = (
+    "realistic",
+    "photorealistic",
+    "3d",
+    "semi-realistic",
+    "western comics",
+    "oil painting",
+    "sketch",
+)
+# Card `style` tags that would change the medium the house style fixes. The vocabulary keeps them, so stored and
+# imported cards stay valid, but the prompt leaves them out; the colour tags still refine the house style.
+OVERRIDDEN_STYLE_TAGS = frozenset({"watercolor", "sketch", "painterly", "retro style"})
+
+# ADR 0018: the safety negative, after the house style negative in every negative prompt, whatever the profile, the
+# card or the scene says. A scene tag holding one of its words is refused, as it would fight the negative, and so is a
+# scene tag the content guard refuses.
+MINOR_NEGATIVE = ("child", "loli", "shota", "toddler", "underage", "minor")
+EXPLICIT_NEGATIVE = ("nsfw", "explicit", "nude")
+SAFETY_NEGATIVE = (*MINOR_NEGATIVE, *EXPLICIT_NEGATIVE)
