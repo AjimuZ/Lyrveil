@@ -16,7 +16,9 @@ CARD_CATEGORIES = frozenset(
 )
 # The closed lists of ImageScene, which the scene filter accepts only from the vocabulary.
 SCENE_CATEGORIES = frozenset({"expression", "pose", "lighting"})
-CATEGORIES = CARD_CATEGORIES | SCENE_CATEGORIES
+# The house style of ADR 0060: listed only for its CLIP token counts, never offered to a card or a scene.
+HOUSE_STYLE_CATEGORY = "house_style"
+CATEGORIES = CARD_CATEGORIES | SCENE_CATEGORIES | {HOUSE_STYLE_CATEGORY}
 
 
 class VocabularyError(Exception):

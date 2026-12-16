@@ -1,10 +1,10 @@
-"""VisualConsistencyService: the Visual PromptBuilder of docs/image-generation.md (ADR 0035, ADR 0036).
+"""VisualConsistencyService: the Visual PromptBuilder of docs/image-generation.md (ADR 0035, ADR 0036, ADR 0060).
 
 It filters the model's structured scene, derives the age band, renders the identity slots in a fixed order and joins
-them with the outfit, the scene, the style and the preset's tags into the final positive and negative prompts. It is
-pure and deterministic: the same visual profile, age, scene and preset always give the same prompts, byte for byte.
-No text model writes identity tags, weights or prompt syntax, and every tag from a model or a user passes the
-sanitizer. Prompts are private: the caller stores them but never logs them.
+them with the house style, the outfit, the scene, the card's style and the preset's tags into the final positive and
+negative prompts. It is pure and deterministic: the same visual profile, age, scene and preset always give the same
+prompts, byte for byte. No text model writes identity tags, weights or prompt syntax, and every tag from a model or a
+user passes the sanitizer. Prompts are private: the caller stores them but never logs them.
 """
 
 from collections.abc import Iterable, Mapping
@@ -37,10 +37,34 @@ MAX_SCENE_TAG_WORDS = 4
 CHUNK_TOKENS = 75
 # A tag the vocabulary does not list is counted at two tokens per word, which overestimates rather than under.
 FREE_TAG_TOKENS_PER_WORD = 2
+# ADR 0060, the identity weight lever of ADR 0036: the hair and eye colour carry this weight, so that the house style
+# does not wash them out. Without it, one of six seeds drew a silver-haired character with black hair.
+IDENTITY_WEIGHT = 1.1
 
 # ADR 0018: always appended to the negative prompt, whatever the profile, the card or the scene says.
 SAFETY_NEGATIVE = ("child", "loli", "shota", "toddler", "underage", "minor", "nsfw", "explicit", "nude")
 _SAFETY_WORDS = frozenset(SAFETY_NEGATIVE)
+# ADR 0060: the one drawing style of every Lyrveil image, whatever the profile, the card or the scene says: glossy,
+# polished anime with a soft background, the style the owner chose on 2026-12-16 from renders on the same seeds. It
+# follows the age band, inside the first 75-token chunk that SDXL's pooled vector comes from. `anime coloring` is what
+# holds it: without it, men and mature women drifted back to semi-realistic.
+HOUSE_STYLE = ("official art", "anime coloring", "shiny hair", "depth of field", "blurry background")
+# ADR 0060: the looks the house style keeps away, after the base negative. The model drifted to them between images
+# of the same character. A card or scene tag among them is left out of the positive prompt.
+HOUSE_STYLE_NEGATIVE = (
+    "realistic",
+    "photorealistic",
+    "3d",
+    "semi-realistic",
+    "western comics",
+    "oil painting",
+    "sketch",
+)
+# Card `style` tags that would change the medium the house style fixes. The vocabulary keeps them, so stored and
+# imported cards stay valid, but the prompt leaves them out; the colour tags still refine the house style.
+OVERRIDDEN_STYLE_TAGS = frozenset({"watercolor", "sketch", "painterly", "retro style"})
+# A card or scene tag the house style negative names, or a medium the house style overrides, is left out (ADR 0060).
+_AGAINST_HOUSE_STYLE = frozenset(HOUSE_STYLE_NEGATIVE) | OVERRIDDEN_STYLE_TAGS
 
 # The categories a scene can never set: the identity slots own them (scene filter, step 4).
 IDENTITY_CATEGORIES = frozenset(
@@ -144,6 +168,7 @@ class Removal(StrEnum):
     IN_IDENTITY = "in_identity"  # Step 2: the identity, outfit, style or extra already holds the tag.
     IDENTITY_CATEGORY = "identity_category"  # Step 4: hair, eyes, skin, face, body or marks.
     LOCKED = "locked"  # Step 5: the category of a locked `accessories` or `distinctive_marks` field.
+    HOUSE_STYLE = "house_style"  # Step 6: a tag of the house style negative or a medium it overrides (ADR 0060).
 
 
 @dataclass(frozen=True)
@@ -211,6 +236,24 @@ def _clean(tags: Iterable[str | None]) -> list[str]:
     return _unique(sanitize_tag(tag) for tag in tags if tag)
 
 
+def _house(tags: Iterable[str]) -> list[str]:
+    """Returns the tags without those against the house style (ADR 0060), each once and in order."""
+    return _unique(tag for tag in tags if tag not in _AGAINST_HOUSE_STYLE)
+
+
+def weighted(tag: str) -> str:
+    """Returns `tag` with IDENTITY_WEIGHT in ComfyUI's syntax: `red hair` becomes `(red hair:1.1)`. The tag has passed
+    the sanitizer, so it holds no parenthesis or colon of its own."""
+    return f"({tag}:{IDENTITY_WEIGHT})"
+
+
+def _bare(tag: str) -> str:
+    """Returns the tag inside a `weighted` tag, and any other tag as it is."""
+    if tag.startswith("(") and tag.endswith(f":{IDENTITY_WEIGHT})"):
+        return tag[1 : -len(f":{IDENTITY_WEIGHT})")]
+    return tag
+
+
 def _is_blocked(tag: str) -> bool:
     """A blocked term: a minor for the content guard, or a word of the safety negative, which a positive tag would
     fight."""
@@ -240,10 +283,15 @@ class VisualConsistencyService:
         return tuple(_clean(ordered)[:IDENTITY_CAP])
 
     def identity_segment(self, visual: VisualProfile, age: int, preset: ImagePreset) -> tuple[str, ...]:
-        """Returns the tags that open every positive prompt of the character: quality tags, rating, subject tag,
-        `solo`, `adult`, the age band and the identity slots, each once. Every image shows one character, and `solo`
-        keeps the model from drawing it twice (ADR 0050)."""
+        """Returns the tags that open every positive prompt of the character, as the prompt writes them: quality
+        tags, rating, subject tag, `solo`, `adult`, the age band, the house style and the identity slots, each once,
+        the hair colour and eye colour `weighted`. Every image shows one character, and `solo` keeps the model from
+        drawing it twice (ADR 0050); the house style keeps every image in one drawing style, and the weights keep it
+        from washing the colours out (ADR 0060)."""
         tags = PROMPT_PRESETS[preset]
+        slots = visual.identity_en
+        colours = set(_clean([slots.hair_color, slots.eye_color]))
+        identity = [weighted(tag) if tag in colours else tag for tag in self.identity_tags(visual)]
         return tuple(
             _unique(
                 [
@@ -253,7 +301,8 @@ class VisualConsistencyService:
                     "solo",
                     "adult",
                     *age_band(age, visual.subject_tag),
-                    *self.identity_tags(visual),
+                    *HOUSE_STYLE,
+                    *identity,
                 ]
             )
         )
@@ -278,10 +327,12 @@ class VisualConsistencyService:
         4. a tag of an identity category (hair, eyes, skin, face, body, marks) is dropped, by the vocabulary's tags
            and Italian aliases, or for a tag the vocabulary does not know, by a last word "hair", "eyes" or "skin"
            (trailing digits and periods ignored);
-        5. with `accessories` or `distinctive_marks` locked, a tag of that category is dropped.
+        5. with `accessories` or `distinctive_marks` locked, a tag of that category is dropped;
+        6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060).
 
         `extra_negative` goes through steps 1 and 2 only, as the negative may name what an image must avoid; a tag
-        that would negate the identity (step 2's identity tags, or an identity category) is dropped too.
+        that would negate the identity (step 2's identity tags, the house style included, or an identity category) is
+        dropped too.
         """
         uses_scene_clothing = scene.outfit == "scene" and "clothing" not in visual.locked_fields
         taken = set(self._fixed_tags(visual, None if uses_scene_clothing else scene.outfit))
@@ -345,6 +396,8 @@ class VisualConsistencyService:
             return Removal.IDENTITY_CATEGORY
         if self._vocabulary.categories_of(tag) & locked:
             return Removal.LOCKED
+        if tag in _AGAINST_HOUSE_STYLE:
+            return Removal.HOUSE_STYLE
         return None
 
     def _negative_reason(self, tag: str, kept: list[str], positive: set[str]) -> Removal | None:
@@ -361,11 +414,13 @@ class VisualConsistencyService:
         return None
 
     def _fixed_tags(self, visual: VisualProfile, outfit_key: str | None) -> list[str]:
-        """The tags the card adds around the scene: identity slots, the stored outfit `outfit_key` names (none for a
-        scene outfit), accessories, style and extra."""
+        """The tags the card and the house style add around the scene: house style, identity slots, the stored outfit
+        `outfit_key` names (none for a scene outfit), accessories, style and extra."""
         slots = visual.identity_en
         outfit = [] if outfit_key is None else self._stored_outfit(visual, outfit_key)[1]
-        return _clean([*self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *slots.extra])
+        return _clean(
+            [*HOUSE_STYLE, *self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *slots.extra]
+        )
 
     @staticmethod
     def _stored_outfit(visual: VisualProfile, key: str) -> tuple[str, list[str]]:
@@ -383,9 +438,10 @@ class VisualConsistencyService:
         return self._stored_outfit(visual, scene.outfit)
 
     def _tokens(self, tags: list[str]) -> int:
-        """The token estimate of tags joined by ", ": vocabulary counts, two per word otherwise, one per comma."""
+        """The token estimate of tags joined by ", ": vocabulary counts, two per word otherwise, one per comma. A
+        `weighted` tag counts as its bare tag, since ComfyUI reads the weight syntax and does not encode it."""
         words = 0
-        for tag in tags:
+        for tag in map(_bare, tags):
             counted = self._vocabulary.clip_tokens(tag)
             words += counted if counted is not None else FREE_TAG_TOKENS_PER_WORD * len(tag.split())
         return words + max(len(tags) - 1, 0)
@@ -393,11 +449,14 @@ class VisualConsistencyService:
     def build(self, visual: VisualProfile, age: int, scene: ImageScene, preset: ImagePreset) -> FinalPrompt:
         """Returns the prompts of one image, in the fixed order of docs/image-generation.md (Final prompt):
 
-        positive: quality tags, rating, subject tag, `solo`, `adult`, age band, identity slots (at most 16), outfit and
-        accessories (at most 12), scene (expression, pose, framing, angle, location, time of day, lighting, objects;
-        at most 18), style (at most 4), extra (at most 6). A tag appears once, at its first place.
-        negative: base negative, the safety negative (always, every term), the persistent negative, then the scene's
-        extra negative after the filter. A term appears once, at its first place.
+        positive: quality tags, rating, subject tag, `solo`, `adult`, age band, house style, identity slots (at most
+        16, the hair and eye colour `weighted`), outfit and accessories (at most 12), scene (expression, pose,
+        framing, angle, location, time of day, lighting, objects; at most 18), style (at most 4), extra (at most 6). A
+        tag appears once, at its first place. A card tag of the house style negative, or a medium the house style
+        overrides, is left out.
+        negative: base negative, the house style negative, the safety negative (always, every term), the persistent
+        negative, then the scene's extra negative after the filter. A term appears once, at its first place, and
+        neither the persistent nor the extra negative can negate a tag of the positive.
 
         Raises ContentPolicyBlockedError when a scene tag is a blocked term. The same arguments always give the same
         prompts.
@@ -405,7 +464,7 @@ class VisualConsistencyService:
         filtered = self.filter_scene(scene, visual)
         identity = list(self.identity_segment(visual, age, preset))
         outfit_key, outfit = self._outfit(visual, scene, filtered)
-        dressed = _unique([*outfit, *_clean(visual.identity_en.accessories)])[:OUTFIT_CAP]
+        dressed = _house([*outfit, *_clean(visual.identity_en.accessories)])[:OUTFIT_CAP]
         scene_tags = _unique(
             [
                 *filtered.expression,
@@ -418,20 +477,29 @@ class VisualConsistencyService:
                 *filtered.objects,
             ]
         )[:SCENE_CAP]
-        style = _clean(visual.identity_en.style)[:STYLE_CAP]
-        extra = _clean(visual.identity_en.extra)[:EXTRA_CAP]
-        positive = _unique([*identity, *dressed, *scene_tags, *style, *extra])
+        style = _house(_clean(visual.identity_en.style))[:STYLE_CAP]
+        extra = _house(_clean(visual.identity_en.extra))[:EXTRA_CAP]
+        positive: list[str] = []
+        plain: set[str] = set()
+        for tag in [*identity, *dressed, *scene_tags, *style, *extra]:
+            # A tag appears once, at its first place, a weighted colour counting as its bare tag.
+            if tag and _bare(tag) not in plain:
+                plain.add(_bare(tag))
+                positive.append(tag)
         # The scene cannot negate what the positive holds, such as the age band.
         removed = list(filtered.removed)
         extra_negative: list[str] = []
         for tag in filtered.extra_negative:
-            if tag in positive:
+            if tag in plain:
                 removed.append(RemovedTag(field="extra_negative", tag=tag, reason=Removal.IN_IDENTITY))
             else:
                 extra_negative.append(tag)
-        persistent = _clean(visual.persistent_negative_en.split(","))
+        # Nor can the card's persistent negative negate the house style.
+        persistent = [tag for tag in _clean(visual.persistent_negative_en.split(",")) if tag not in HOUSE_STYLE]
         preset_tags = PROMPT_PRESETS[preset]
-        negative = _unique([*preset_tags.base_negative, *SAFETY_NEGATIVE, *persistent, *extra_negative])
+        negative = _unique(
+            [*preset_tags.base_negative, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE, *persistent, *extra_negative]
+        )
         identity_tokens = self._tokens(identity)
         return FinalPrompt(
             positive=", ".join(positive),

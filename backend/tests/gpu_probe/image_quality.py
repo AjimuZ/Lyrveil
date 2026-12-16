@@ -20,7 +20,9 @@ ADR 0036 asks:
   the first pass, `scale` 1.5 and 3. Scale 0 is the `identity` baseline.
 
 The PAG node and the identity weight are inserted here, in the test stage, because adopting them is what the
-measurement decides: no workflow file or production module changes before then.
+measurement decides: no workflow file or production module changes before then. ADR 0060 adopted the identity weight,
+so the builder's prompts carry it: the `identity` baseline and the `pag` cells take it out again, and the protocol still
+measures it against the same prompt without it. The `grid` cells keep the builder's prompts.
 """
 
 import json
@@ -191,6 +193,13 @@ def scenes() -> list[tuple[str, ImageScene]]:
     return [(name, ImageScene.model_validate({**_SCENE_DEFAULTS, **fields})) for name, fields in SCENES]
 
 
+def without_identity_weight(positive: str) -> str:
+    """Returns `positive` with every tag the builder wrote as `(tag:1.1)` written as `tag` again (ADR 0060)."""
+    suffix = f":{IDENTITY_WEIGHT})"
+    tags = positive.split(", ")
+    return ", ".join(tag[1 : -len(suffix)] if tag.startswith("(") and tag.endswith(suffix) else tag for tag in tags)
+
+
 def apply_identity_weight(positive: str, visual: VisualProfile) -> str:
     """Returns `positive` with the tags of the `hair_color` and `eye_color` slots written as `(tag:1.1)`. Only an entire
     tag of the comma-separated prompt is wrapped, so a longer tag that holds the same words is left alone."""
@@ -258,7 +267,10 @@ def plan_document(request: dict[str, Any]) -> dict[str, Any]:
     ) -> None:
         name, age, visual = person
         prompt = service.build(visual, age, scene[1], settings.preset)
-        positive = apply_identity_weight(prompt.positive, visual) if weighted else prompt.positive
+        positive = prompt.positive
+        if section != "grid":
+            positive = without_identity_weight(positive)
+            positive = apply_identity_weight(positive, visual) if weighted else positive
         spec = WorkflowSpec(
             preset="alta",
             aspect=aspect,

@@ -1,6 +1,6 @@
 """VisualConsistencyService without a runtime: prompt composition and the safety negative (T-IMG-01), the scene
-filter's steps in order (T-IMG-02), conflicting visual tags (T-CON-07), and the identity segment that every template
-family's scene leaves byte-identical, with its order, age band and caps (T-IMG-15)."""
+filter's steps in order (T-IMG-02), conflicting visual tags (T-CON-07), the identity segment that every template
+family's scene leaves byte-identical, with its order, age band and caps (T-IMG-15), and the house style (ADR 0060)."""
 
 from typing import Any, get_args
 
@@ -11,8 +11,12 @@ from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.images.visual_consistency import (
     CHUNK_TOKENS,
+    HOUSE_STYLE,
+    HOUSE_STYLE_NEGATIVE,
     IDENTITY_CAP,
+    IDENTITY_WEIGHT,
     OUTFIT_CAP,
+    OVERRIDDEN_STYLE_TAGS,
     PROMPT_PRESETS,
     SAFETY_NEGATIVE,
     SCENE_CAP,
@@ -20,6 +24,7 @@ from lyrveil.images.visual_consistency import (
     Removal,
     VisualConsistencyService,
     age_band,
+    weighted,
 )
 from lyrveil.services.card_rules import validate_card
 
@@ -77,8 +82,9 @@ def reasons(service: VisualConsistencyService, image_scene: ImageScene, visual: 
 def test_the_documented_example_is_built_exactly_and_the_same_way_every_time() -> None:
     first = SERVICE.build(nerea(), 27, scene(), "illustrious")
     assert first.positive == (
-        "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, red hair, "
-        "short hair, messy hair, green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, "
+        "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, "
+        f"{', '.join(HOUSE_STYLE)}, (red hair:1.1), "
+        "short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, "
         "smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant"
     )
     assert first.outfit_key == "usual"
@@ -90,9 +96,10 @@ def test_the_safety_negative_is_always_present_in_order_after_the_base_negative(
     visual = nerea(persistent_negative_en="(blurry:1.4), child, extra arms")
     prompt = SERVICE.build(visual, 27, scene(extra_negative=["nsfw", "rain", "embedding:bad"]), preset)
     base = list(PROMPT_PRESETS[preset].base_negative)
-    assert prompt.negative.split(", ") == [*base, *SAFETY_NEGATIVE, "blurry1.4", "extra arms", "rain"]
+    expected = [*base, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE, "blurry1.4", "extra arms", "rain"]
+    assert prompt.negative.split(", ") == expected
     bare = SERVICE.build(nerea(), 27, scene(), preset)
-    assert bare.negative == ", ".join([*base, *SAFETY_NEGATIVE])
+    assert bare.negative == ", ".join([*base, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE])
 
 
 @pytest.mark.parametrize("preset", PRESETS)
@@ -160,7 +167,7 @@ def test_conflicting_visual_tags_never_reach_the_prompt() -> None:
     for absent in ("blonde hair", "long blonde hair", "blue eyes1.6", "dark skin", "very long hair", "beard"):
         assert absent not in positive
     assert "red hair1.5" not in positive
-    assert positive.count("red hair") == 1
+    assert positive.count("(red hair:1.1)") == 1
     assert "closed eyes" in positive  # An expression, not an eye colour: the vocabulary decides.
     assert "evil" not in positive
     assert "embedding" not in prompt.positive
@@ -188,7 +195,13 @@ def test_the_age_band_follows_adult(age: int, subject: SubjectTag, band: tuple[s
     visual = nerea(subject_tag=subject)
     identity = SERVICE.build(visual, age, scene(), "noobai").identity.split(", ")
     start = identity.index("adult")
-    assert identity[start - 2 : start + 1 + len(band)] == [subject, "solo", "adult", *band]
+    assert identity[start - 2 : start + 1 + len(band) + len(HOUSE_STYLE)] == [
+        subject,
+        "solo",
+        "adult",
+        *band,
+        *HOUSE_STYLE,
+    ]
     assert identity[:6] == ["masterpiece", "best quality", "newest", "absurdres", "highres", "safe"]
 
 
@@ -229,8 +242,8 @@ def test_the_identity_segment_is_byte_identical_for_every_template_family(preset
     assert all(prompt.positive.startswith(identity + ", ") for prompt in prompts)
     assert identity == ", ".join(SERVICE.identity_segment(visual, 52, preset))
     assert identity.endswith(
-        "1girl, solo, adult, mature female, middle-aged, "
-        "red hair, short hair, messy hair, green eyes, freckles, slim, ink stains"
+        f"1girl, solo, adult, mature female, middle-aged, {', '.join(HOUSE_STYLE)}, "
+        "(red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains"
     )
     assert len({prompt.identity_tokens for prompt in prompts}) == 1
 
@@ -299,3 +312,75 @@ def test_the_outfit_follows_the_scene_unless_clothing_is_locked(
     assert present in prompt.positive.split(", ")
     if key != "scene":
         assert "raincoat" not in prompt.positive
+
+
+@pytest.mark.parametrize("preset", PRESETS)
+@pytest.mark.parametrize("subject", ["1girl", "1boy", "1other"])
+def test_every_image_has_the_house_style_in_the_first_chunk(preset: ImagePreset, subject: SubjectTag) -> None:
+    # ADR 0060: one drawing style for every character, before the identity, with its negative after the base one.
+    prompt = SERVICE.build(nerea(subject_tag=subject), 27, scene(), preset)
+    positive = prompt.positive.split(", ")
+    start = positive.index(HOUSE_STYLE[0])
+    assert positive[start : start + len(HOUSE_STYLE)] == list(HOUSE_STYLE)
+    assert positive[start - 1] == age_band(27, subject)[-1]
+    assert positive[start + len(HOUSE_STYLE)] == "(red hair:1.1)"
+    assert prompt.identity_in_first_chunk
+    negative = prompt.negative.split(", ")
+    base = PROMPT_PRESETS[preset].base_negative
+    assert negative[len(base) : len(base) + len(HOUSE_STYLE_NEGATIVE)] == list(HOUSE_STYLE_NEGATIVE)
+    assert not set(HOUSE_STYLE) & set(negative)
+    assert not set(HOUSE_STYLE_NEGATIVE) & set(positive)
+
+
+def test_card_tags_against_the_house_style_never_reach_the_prompt() -> None:
+    # The vocabulary keeps the medium tags, so the card stays valid; the prompt keeps only its colour tags.
+    visual = nerea(
+        identity_en={"hair_color": "red hair", "style": ["watercolor", "soft colors", "painterly", "sketch"]},
+        usual_outfit_en=["canvas jacket", "realistic"],
+        persistent_negative_en=f"blurry, {HOUSE_STYLE[0]}",
+    )
+    prompt = SERVICE.build(visual, 27, scene(), "noobai")
+    positive = prompt.positive.split(", ")
+    assert "soft colors" in positive
+    assert not (OVERRIDDEN_STYLE_TAGS | {"realistic"}) & set(positive)
+    negative = prompt.negative.split(", ")
+    assert "blurry" in negative
+    assert HOUSE_STYLE[0] not in negative
+
+
+def test_a_scene_cannot_change_or_negate_the_house_style() -> None:
+    image_scene = scene(
+        location=["harbor", "3d"],
+        objects=["old map", "oil painting", HOUSE_STYLE[0]],
+        extra_negative=[HOUSE_STYLE[0], "rain"],
+    )
+    assert reasons(SERVICE, image_scene, nerea()) == {
+        "3d": Removal.HOUSE_STYLE,
+        "oil painting": Removal.HOUSE_STYLE,
+        HOUSE_STYLE[0]: Removal.IN_IDENTITY,
+    }
+    prompt = SERVICE.build(nerea(), 27, image_scene, "illustrious")
+    positive = prompt.positive.split(", ")
+    assert positive.count(HOUSE_STYLE[0]) == 1
+    assert "3d" not in positive
+    assert "oil painting" not in positive
+    negative = prompt.negative.split(", ")
+    assert "rain" in negative
+    assert HOUSE_STYLE[0] not in negative
+
+
+def test_the_hair_and_eye_colour_carry_the_identity_weight_once() -> None:
+    # ADR 0060: the weight keeps the house style from washing the colours out; it counts as its bare tag for the
+    # tokens and the repeats, and a scene cannot negate the weighted colour.
+    visual = nerea(usual_outfit_en=["red hair", "canvas jacket"])
+    prompt = SERVICE.build(visual, 27, scene(extra_negative=["green eyes"]), "noobai")
+    positive = prompt.positive.split(", ")
+    assert weighted("red hair") == f"(red hair:{IDENTITY_WEIGHT})"
+    assert positive.count(weighted("red hair")) == 1
+    assert positive.count(weighted("green eyes")) == 1
+    assert "red hair" not in positive
+    assert "short hair" in positive  # The other slots stay plain.
+    assert "green eyes" not in prompt.negative.split(", ")
+    assert prompt.identity_in_first_chunk
+    bare = SERVICE.build(nerea(identity_en={"hair_length": "short hair", "body": ["slim"]}), 27, scene(), "noobai")
+    assert "(" not in bare.positive  # No colour slot, no weight.

@@ -1,9 +1,10 @@
 """The prompt of the `character_draft` structured task (docs/prompting.md, Structured tasks).
 
 It has the shape the other templates share: a role sentence, numbered rules, the data, one worked example and "Rispondi
-solo con il JSON richiesto". It is Python, not the Jinja file `character_draft.v1.j2` the table names, because the
-backend has no template engine yet. The user's description and the current card are data: they are placed after the
-rules, with frame markers neutralized by the formatter, and code validates whatever the model writes.
+solo con il JSON richiesto". It is Python, not a Jinja file, because the backend has no template engine yet. Version 2
+(ADR 0060) only makes the example's art style anime, the style of every image. The user's description and the current
+card are data: they are placed after the rules, with frame markers neutralized by the formatter, and code validates
+whatever the model writes.
 """
 
 import json
@@ -13,7 +14,7 @@ from lyrveil.catalog import TextTemplate
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
 
-TEMPLATE_VERSION = "character_draft.v1"
+TEMPLATE_VERSION = "character_draft.v2"
 # docs/prompting.md (Structured tasks): the `max_length` of the character draft.
 MAX_LENGTH = 1500
 # Low, as ADR 0013 asks, but not greedy: a draft must invent what the description leaves open.
@@ -78,7 +79,8 @@ EXAMPLE_DRAFT: dict[str, Any] = {
         "clothing": "Camicia scura con le maniche arrotolate.",
         "accessories": "Orologio vecchio al polso.",
         "distinctive_marks": "Una piccola cicatrice sul sopracciglio.",
-        "art_style": "Illustrazione realistica, luci calde.",
+        # Models copy the example's art style word for word, and every image is anime (ADR 0060).
+        "art_style": "Illustrazione anime, luci calde.",
         "subject_tag": "1boy",
         "outfits": [{"key": "giorno_libero", "label": "Giorno libero", "description": "Maglione grigio e jeans."}],
     },

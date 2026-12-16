@@ -25,6 +25,16 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Every new image is drawn in one anime style ([ADR 0060](docs/decisions/0060-one-anime-house-style.md), P17.1):
+  glossy, polished anime with a soft background, the style the owner chose on 2026-12-16 from renders on the same
+  seeds. Before, the look of one character changed from image to image, from semi-realistic to a western comic. The
+  prompt always holds `official art, anime coloring, shiny hair, depth of field, blurry background` after the age band
+  and `realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch` in the negative, and the
+  hair and eye colour weigh 1.1, so the style does not wash them out. A card's **Stile artistico** still sets colours
+  and mood, but no longer the medium: `watercolor`, `sketch`, `painterly` and `retro style` are left out of the prompt,
+  and a scene can neither add nor negate the style. New character drafts get an anime art style
+  (`character_draft.v2`). Images that exist keep their prompt, also when regenerated. Tried on a playground ComfyUI
+  with NoobAI-XL 1.1; not yet in the real app.
 - The README and docs screenshots come from the real models (ADR 0058, P14.2): five original adult characters on anime
   archetypes, with avatars from NoobAI-XL 1.1, short English chats answered by Rocinante X 12B and one picture sent in
   a chat, in the English interface. `npm run screenshots:showcase` in `tests/e2e` takes them on the separate data volume

@@ -258,20 +258,22 @@ Delivered in P05.4a (`ImagePromptStage.write_caption`):
 Code assembles the prompt in a fixed order:
 
 ```text
-positive = quality tags, rating tag, subject tag, "solo", "adult", age band,
-           identity: hair color, hair length, hairstyle, eye color, skin, face, body, marks,
+positive = quality tags, rating tag, subject tag, "solo", "adult", age band, house style,
+           identity: (hair color:1.1), hair length, hairstyle, (eye color:1.1), skin, face, body, marks,
            outfit tags, accessories,
            scene: expression, pose, framing, angle, location, time of day, lighting, objects,
            style tags, extra tags
-negative = base negative, safety negative, persistent negative, extra negative after the sanitizer
+negative = base negative, house style negative, safety negative, persistent negative,
+           extra negative after the sanitizer
 ```
 
 Example for Nerea, with the usual outfit and the `illustrious` preset:
 
 ```text
-masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, red hair, short hair,
-messy hair, green eyes, freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body,
-harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant
+masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, official art,
+anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1),
+freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body, harbor, sunset,
+warm lighting, old map, table, soft colors, brass compass pendant
 ```
 
 Every image shows one character, so `solo` follows the subject tag. Without it, `noobai-xl-1.1` drew a character
@@ -293,7 +295,31 @@ then other tags. Lyrveil's order keeps the subject first and puts the character'
 
 | Part | Value for every profile |
 | --- | --- |
+| House style | `official art, anime coloring, shiny hair, depth of field, blurry background`, after the age band |
+| House style negative | `realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch`, after the base negative |
 | Safety negative | `child, loli, shota, toddler, underage, minor, nsfw, explicit, nude`. Always appended |
+
+#### House style
+
+Every Lyrveil image is drawn in one anime style, whatever the profile, the card or the scene says
+([ADR 0060](decisions/0060-one-anime-house-style.md)). Without it, NoobAI drew the same character as a semi-realistic
+painting, an almost 3D render and a western comic in four images in a row, mostly for `1boy` characters with tags such as
+`stubble` or `strong jaw`. The house style sits in the identity segment, so it is in the first 75-token chunk that
+SDXL's pooled vector comes from, and it is byte-identical for every image.
+
+- The card's `style` slot refines the house style with colour tags such as `vibrant colors` or `muted colors`. Its
+  medium tags `watercolor`, `sketch`, `painterly` and `retro style` stay in the vocabulary, so stored and imported cards
+  stay valid, but the prompt leaves them out. So does any card or scene tag of the house style negative, such as
+  `realistic` in an outfit.
+- A scene tag of the house style negative is dropped at step 6 of the [scene filter](#scene-filter), and neither the
+  scene's extra negative nor the card's persistent negative can negate a house style tag.
+- The text of the card's **Stile artistico** field is still translated into `style` tags; it can no longer change the
+  medium.
+- The hair colour and eye colour slots carry the weight 1.1, written by the builder as `(silver hair:1.1)`; no other
+  tag has a weight. Without it, the house style turned a silver-haired character's hair black on one seed in six.
+  A weighted tag counts as its bare tag everywhere else: it appears once, and the scene cannot negate it.
+- The five house style tags are in the vocabulary, in a category `house_style` of their own, so the token estimate
+  uses their measured counts. No card or scene can choose a tag of that category.
 
 The age band always follows `adult`:
 
@@ -320,8 +346,9 @@ age band and identity first.
 | Style | 4 tags |
 | Extra | 6 tags |
 
-The builder counts tokens with the vocabulary's counts, two per word for free tags, plus one per comma. It records the total
-and whether identity ends inside the first chunk. The Creator warns when it would not.
+The builder counts tokens with the vocabulary's counts, two per word for free tags, plus one per comma, and a weighted
+tag as its bare tag. It records the total and whether identity ends inside the first chunk. The Creator warns when it
+would not.
 
 Delivered in P05.3b: `VisualConsistencyService.build` applies this order, these caps and the safety negative, and
 returns the identity segment (quality tags to the last identity slot), the outfit used and the token counts. Each cap
@@ -337,7 +364,7 @@ text copied from tag wikis. Each entry has:
 | Field | Use |
 | --- | --- |
 | `tag` | The English tag, as written in the prompt |
-| `category` | `hair_color`, `hair_length`, `hairstyle`, `eye_color`, `skin`, `face`, `body`, `marks`, `accessories`, `style`, `expression`, `pose`, `lighting` |
+| `category` | `hair_color`, `hair_length`, `hairstyle`, `eye_color`, `skin`, `face`, `body`, `marks`, `accessories`, `style`, `expression`, `pose`, `lighting`, and `house_style`, which only gives the [house style](#house-style) its token counts |
 | `aliases_it` | Italian words that map to the tag, used by the fallback scene and the Creator's search |
 | `clip_tokens` | Tokens that ComfyUI's SDXL tokenizer gives the tag, without start, end, padding or separators |
 
@@ -396,12 +423,14 @@ Each scene tag is processed in order:
 3. Reject blocked terms. A hit fails the job with `CONTENT_POLICY_BLOCKED`.
 4. Remove tags in an identity category: hair, eyes, skin, face, body and marks. The vocabulary's categories and aliases decide.
 5. When the `accessories` or `distinctive_marks` field is locked, remove scene tags of that category.
+6. Remove tags of the house style negative and the medium tags the [house style](#house-style) overrides.
 
 Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 
 - Lists are read in prompt order: `scene_clothing` (only when the scene picks `scene` and `clothing` is not locked),
   then `expression`, `pose`, `location`, `lighting` and `objects`. The first step that drops a tag is recorded.
-- "Already in the identity" means the identity slots, the stored outfit the scene picks, accessories, style and extra.
+- "Already in the identity" means the house style, the identity slots, the stored outfit the scene picks, accessories,
+  style and extra.
 - A blocked term is a tag the content guard refuses (`find_violation`, the lists of
   [Content safeguards](security.md#content-safeguards)) or a tag holding a word of the safety negative, such as `nsfw`.
   The detail never quotes the tag.
@@ -409,8 +438,8 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
   `skin`, digits and periods left by a removed weight ignored: `long blonde hair` and `(blue eyes:1.6)` are removed. A
   tag the vocabulary lists in another category, such as the expression `closed eyes`, is kept.
 - `extra_negative` gets steps 1 and 2, and loses any tag in an identity category or already in the positive prompt,
-  so a scene cannot negate the identity or the age band. It is not checked for blocked terms, like the persistent
-  negative.
+  so a scene cannot negate the identity, the age band or the house style. It is not checked for blocked terms, like
+  the persistent negative.
 - A scene outfit with no clothing tag left, an unknown key, or `scene` with `clothing` locked uses the usual outfit.
 
 ## Visual consistency
@@ -418,6 +447,7 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 | Aspect | Mechanism |
 | --- | --- |
 | Hair, eyes, physical features, marks, accessories, style | `identity_en` slots, rendered by code in a fixed order for every image. They are byte-identical whatever the text model is. Scene tags cannot override them |
+| Drawing style | The [house style](#house-style), the same for every character and image. The card's `style` tags only refine its colours |
 | Age | The age band after `adult` |
 | Recurring clothing | The usual outfit or a named outfit, chosen by the scene or by the user. A scene outfit is possible unless `clothing` is locked |
 | Profile changes | A changed description starts `visual_profile_translate`. It fills the unlocked slots with `VisualIdentityResult`, under a grammar built from the vocabulary |
@@ -537,6 +567,10 @@ reviewed by the owner ([ADR 0036](decisions/0036-structured-image-scenes-and-mea
 | `PerturbedAttentionGuidance` on the first pass | `scale` 0, 1.5 and 3 | Its images win at least 60 % of the blind pairs against 0, and the **Alta** p95 stays within 45 s. Adoption creates new workflow versions |
 | Identity weight | 1.1 on `hair_color` and `eye_color` | The protocol's attribute accuracy rises by at least 5 points, with no visible style change |
 | Tall and wide sizes | Kept or removed | Kept if their grid images show no more visible defects than portrait and landscape |
+
+[ADR 0060](decisions/0060-one-anime-house-style.md) adopted the identity weight on 2026-12-16, on the renders of the
+house style rather than on this protocol. The builder writes it since then, and the protocol's `identity` and `pag`
+cells take it out of their baseline, so a later run still measures it.
 
 ### Grid
 

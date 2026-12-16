@@ -513,7 +513,7 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | --- | --- | --- | --- |
 | Memory extraction | `extraction.v5.j2` | `ExtractionResult` | 1200 |
 | Summary checkpoint | `summary.v1.j2` (Python, `lyrveil/prompts/summary.py`, since P04.4) | `SummaryResult` | 700 |
-| Character draft | `character_draft.v1.j2` | `CharacterDraft` | 1500 |
+| Character draft | `character_draft.v2` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060) | `CharacterDraft` | 1500 |
 | Card conversion | `card_conversion.v1` (Python, `lyrveil/prompts/card_conversion.py`, since P10.3) | `CharacterDraft` | 1500 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v3.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a) | `ImageScene` | 400 |

@@ -197,6 +197,12 @@
     {"tag": "moonlight", "category": "lighting", "aliases_it": ["luce della luna", "chiaro di luna"], "clip_tokens": 1},
     {"tag": "candlelight", "category": "lighting", "aliases_it": ["luce di candela", "candele"], "clip_tokens": 1},
     {"tag": "neon lights", "category": "lighting", "aliases_it": ["luci al neon", "neon"], "clip_tokens": 2},
-    {"tag": "lamplight", "category": "lighting", "aliases_it": ["luce di lampada", "lampada"], "clip_tokens": 2}
+    {"tag": "lamplight", "category": "lighting", "aliases_it": ["luce di lampada", "lampada"], "clip_tokens": 2},
+
+    {"tag": "official art", "category": "house_style", "aliases_it": ["arte ufficiale"], "clip_tokens": 2},
+    {"tag": "anime coloring", "category": "house_style", "aliases_it": ["colorazione anime"], "clip_tokens": 2},
+    {"tag": "shiny hair", "category": "house_style", "aliases_it": ["capelli lucidi"], "clip_tokens": 2},
+    {"tag": "depth of field", "category": "house_style", "aliases_it": ["profondità di campo"], "clip_tokens": 3},
+    {"tag": "blurry background", "category": "house_style", "aliases_it": ["sfondo sfocato"], "clip_tokens": 2}
   ]
 }

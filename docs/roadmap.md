@@ -415,6 +415,21 @@ day, with an option to turn it off ([ADR 0061](decisions/0061-real-time-on-by-de
 Exit: with the same character, a chat at night and one in the morning describe different activities that fit the hour,
 and with **Tempo reale** off the prompt in the Memory Studio's Diagnostica tab has no time line.
 
+## P17: One anime house style
+
+The owner asked on 2026-12-16 for one fixed anime style for every image, like the pictures of Natsumi Harada, and chose
+it from renders on the same seeds ([ADR 0060](decisions/0060-one-anime-house-style.md)).
+
+- [ ] P17.1 The house style and its negative in every prompt, after the age band and the base negative; the hair and
+  eye colour weighted 1.1; card style mediums and scene tags against the style left out (scene filter step 6); the five
+  tags in the vocabulary's `house_style` category for their token counts; `character_draft.v2`
+  (`visual_consistency.py`, `images/tags.py`, `tags.v1.json`, `character_draft.py`, the image quality probe). Lint and
+  unit tests passed on 2026-12-16, and the renders on a playground ComfyUI are in
+  [the verification note](verification/2026-12-16-house-style.md); waiting on new images in the real app.
+
+Exit: in the real app, new images of a man and of a woman, in different scenes, are drawn in the same glossy anime
+style, each with the hair and eye colour of the card.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:
