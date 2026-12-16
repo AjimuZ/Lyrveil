@@ -94,13 +94,15 @@ Values are validated against a Pydantic model. `PATCH /settings` rejects unknown
 | `characters.default_language` | `it` | `it`, `en`, `fr`, `de`, `es` |
 | `app.first_start_notice_seen` | `false` | Boolean |
 | `app.diagnostic_mode` | `false` | Boolean. Turns on the Memory Studio's Diagnostica tab and keeps the prompt text of replies built while it is on |
+| `chat.real_time` | `true` | Boolean. Characters live in real time: prompts carry the date, the part of the day and a line asking for actions that fit the hour; off leaves every time line out ([ADR 0061](decisions/0061-real-time-on-by-default.md)) |
 
 Version 1.1 (P11, [ADR 0048](decisions/0048-user-personas.md)): the former keys `user.display_name` (default `Utente`, 1 to 40 characters) and `user.grammatical_gender` (default `non_indicato`; `femminile`, `maschile` or `non_indicato`, [ADR 0033](decisions/0033-card-fields-for-a-model-independent-voice.md)) became the name and gender of the default persona. Delivered in P11.1a: migration `0020` creates that persona from the two rows, or from those defaults when a row is missing or out of range, and deletes the two keys ([Data model](data-model.md#p11-user-personas)). Delivered in P11.2: every prompt reads the conversation's own persona, so nothing reads the two keys or their defaults any more ([Prompting](prompting.md#blocks-10-to-12)). **Le tue persone** takes their place: the main navigation linked to it from P11.4 to P13.5, the settings hub shows the default persona and links to it since P13.5, and since P13.6 it is reached only from **Impostazioni**.
 
-Delivered so far: `app.diagnostic_mode` alone, through `GET` and `PATCH /settings` ([API](api.md#messages)), read from
-`application_settings` on every use and applied at once. A missing row means the default. Since P13.5 the settings hub
-writes it with its **Modalità diagnostica** switch and shows `ui.language` as "Italiano", read-only. The other keys are
-planned with their screens.
+Delivered so far: `app.diagnostic_mode` and, since ADR 0061, `chat.real_time`, through `GET` and `PATCH /settings`
+([API](api.md#messages)), read from `application_settings` on every use and applied at once. A missing row means the
+default. Since P13.5 the settings hub writes `app.diagnostic_mode` with its **Modalità diagnostica** switch and shows
+`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`. The other keys
+are planned with their screens.
 
 ### Models
 

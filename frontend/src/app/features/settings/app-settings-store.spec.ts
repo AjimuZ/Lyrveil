@@ -31,6 +31,23 @@ describe('AppSettingsStore', () => {
     expect(store.diagnosticMode()).toBe(true);
   });
 
+  it('reads real time as on until the settings say otherwise, and changes it with PATCH (ADR 0061)', async () => {
+    expect(store.realTime()).toBe(true);
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false, 'chat.real_time': false });
+    await loaded;
+    expect(store.realTime()).toBe(false);
+
+    const changed = store.setRealTime(true);
+    expect(store.realTime()).toBe(true);
+    const patch = backend.expectOne(isSettings);
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'chat.real_time': true });
+    patch.flush({ 'app.diagnostic_mode': false, 'chat.real_time': true });
+    expect(await changed).toBe(true);
+    expect(store.realTime()).toBe(true);
+  });
+
   it('keeps the previous values and reports a failed read, which the next good read clears', async () => {
     let loaded = store.load();
     backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });

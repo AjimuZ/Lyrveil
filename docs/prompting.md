@@ -302,8 +302,9 @@ Il vostro rapporto: {{ state.narrative or state.bands_text }}
 {% if state.open_threads %}Discorsi lasciati in sospeso: {{ state.open_threads | join("; ") }}.{% endif %}
 {% if scenario %}Scenario: {{ scenario.description }}{% endif %}
 
-Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
+{% if real_time %}Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
 {% if time.elapsed_human %}Vi siete sentiti l'ultima volta {{ time.elapsed_human }}.{% endif %}
+Il tempo scorre come nella realtà: quello che stai facendo, dove sei e come ti senti seguono quest'ora e le tue abitudini.{% endif %}
 ```
 
 Delivered in P04.6 as `state_lines` in `lyrveil/context/blocks.py`, for a chat with a `relationship_states` row; a chat
@@ -330,7 +331,12 @@ reads `Adesso è domenica di sera, 1 novembre.`; the last interaction is the new
 (or, for a proactive message, the newest of the chat), worded as `poco fa`, `qualche ora fa`, `oggi`, `ieri`, `tre
 giorni fa` (to thirteen days), `due settimane fa`, `un mese fa`, `tre mesi fa` or `più di un anno fa`, and left out for a
 chat with no earlier message. Part of the dynamic context, so the stable text and the history are unchanged (T-MOD-05).
-Image captions do not carry the time lines.
+
+Since [ADR 0061](decisions/0061-real-time-on-by-default.md) the time lines follow `chat.real_time`, on by default. On,
+they end with the real-time line above, never reduced, and the part of the day is one of seven ([Scheduler](scheduler.md#time-context)).
+Off, block 4 has no time lines at all, for replies, proactive messages and image captions alike. On, image captions
+carry them too, because the image job loads the reply context in `LYRVEIL_TZ`, and the image scene reads the date line
+([Image generation](image-generation.md#visual-promptbuilder)).
 
 ### Blocks 5 and 6
 
@@ -510,7 +516,7 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Character draft | `character_draft.v1.j2` | `CharacterDraft` | 1500 |
 | Card conversion | `card_conversion.v1` (Python, `lyrveil/prompts/card_conversion.py`, since P10.3) | `CharacterDraft` | 1500 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
-| Image scene | `image_scene.v2.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a) | `ImageScene` | 400 |
+| Image scene | `image_scene.v3.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a) | `ImageScene` | 400 |
 | Image proposal | `image_proposal.v1.j2` | `ImageProposalResult` | 200 |
 | Proactive decision | `proactive_decision.v1.j2` | `ProactiveDecision` | 150 |
 

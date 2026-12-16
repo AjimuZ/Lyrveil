@@ -176,7 +176,13 @@ The backend computes it per request, in `LYRVEIL_TZ` (default `Europe/Rome`).
 Delivered in P07.4: the date, part of day and elapsed-time lines of [block 4](prompting.md#block-4-state-and-time), for
 replies and proactive messages (T-SCH-07). The planned events and open conversations rows are not in the prompt yet.
 
-Prompts use coarse values, which keeps the prompt prefix stable. Part of day: `di notte` 00 to 05, `di mattina` 06 to 11, `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 23.
+Prompts use coarse values, which keeps the prompt prefix stable. Part of day, since [ADR 0061](decisions/0061-real-time-on-by-default.md): `di notte` 00 to 05, `di prima mattina` 06 to 08, `di mattina` 09 to 11, `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 20, `in tarda serata` 21 to 23 (before it, `di mattina` was 06 to 11 and `di sera` 18 to 23).
+
+Real time ([ADR 0061](decisions/0061-real-time-on-by-default.md)): the application setting `chat.real_time`, on by
+default, written with the **Tempo reale** switch of **Impostazioni**. On, the time lines of block 4 end with a line that
+asks the character to do what fits this hour and its own habits, and the image scene reads the date line. Off, prompts
+carry no time context at all: the story keeps its own time. Proactive messages keep their windows and quiet hours
+either way.
 
 ## Missed events
 

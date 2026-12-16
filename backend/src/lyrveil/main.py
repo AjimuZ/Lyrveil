@@ -250,6 +250,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 worker.images,
                 reply_source,
                 context=worker.context,
+                zone=app.state.settings.zone,
             )
         queue = JobQueue()
         scheduler = JobScheduler(

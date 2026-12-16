@@ -7,6 +7,7 @@ under pressure, the blocks that are never removed, and a reply built through Cha
 
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import Connection, Engine, text
@@ -22,6 +23,7 @@ from lyrveil.context.builder import (
     ContextBuilder,
     ContextRequest,
 )
+from lyrveil.context.time_context import REAL_TIME_LINE
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
@@ -33,6 +35,7 @@ from lyrveil.memory.text import fingerprint
 from lyrveil.orchestration.client import Lease, LeaseMode, LeaseOutcome
 from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import messages as message_repository
+from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import summaries as summary_repository
 from lyrveil.persistence.memory_index import index_memory
 from lyrveil.persistence.migrations import upgrade_to_head
@@ -365,3 +368,26 @@ async def test_a_reply_is_built_by_the_context_builder_and_records_the_memories_
     )
     shown = request.prompt.count("- [sicuro] Memoria ")
     assert used == shown > 0
+
+
+def test_real_time_puts_the_time_lines_in_block_4_until_it_is_turned_off(migrated: Engine) -> None:
+    """ADR 0061: `chat.real_time` is on with no row, and off leaves the date, the part of the day and the real-time
+    line out of the reply context."""
+    conversation_id = seed(migrated, messages=3)
+    rome = ZoneInfo("Europe/Rome")
+
+    def load(connection: Connection) -> ContextRequest | None:
+        return load_context_request(connection, conversation_id, 1000, now=NOW, zone=rome)
+
+    on = read(migrated, load)
+    assert on is not None
+    assert on.time[0] == "Adesso è sabato di mattina, 7 novembre."
+    assert on.time[-1] == REAL_TIME_LINE
+
+    write(
+        migrated,
+        lambda connection: settings_repository.set_flag(connection, settings_repository.CHAT_REAL_TIME, False, STAMP),
+    )
+    off = read(migrated, load)
+    assert off is not None
+    assert off.time == ()

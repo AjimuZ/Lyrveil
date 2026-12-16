@@ -1,4 +1,5 @@
-"""T-SCH-07: the time context of block 4 is worded in coarse Italian."""
+"""T-SCH-07: the time context of block 4 is worded in coarse Italian, and asks the character to live in real time
+(ADR 0061)."""
 
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -6,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lyrveil.context.blocks import state_block
-from lyrveil.context.time_context import elapsed_human, part_of_day, time_lines
+from lyrveil.context.time_context import REAL_TIME_LINE, elapsed_human, part_of_day, time_lines
 
 ROME = ZoneInfo("Europe/Rome")
 # 2026-11-01 is a Sunday; 17:40 UTC is 18:40 in Rome (CET).
@@ -18,14 +19,18 @@ NOW = datetime(2026, 11, 1, 17, 40, tzinfo=UTC)
     [
         (0, "di notte"),
         (5, "di notte"),
-        (6, "di mattina"),
+        (6, "di prima mattina"),
+        (8, "di prima mattina"),
+        (9, "di mattina"),
         (11, "di mattina"),
         (12, "a mezzogiorno"),
         (13, "a mezzogiorno"),
         (14, "di pomeriggio"),
         (17, "di pomeriggio"),
         (18, "di sera"),
-        (23, "di sera"),
+        (20, "di sera"),
+        (21, "in tarda serata"),
+        (23, "in tarda serata"),
     ],
 )
 def test_part_of_day_bands(hour: int, expected: str) -> None:
@@ -56,16 +61,22 @@ def test_time_lines_use_the_local_date_and_part_of_day() -> None:
     assert time_lines(NOW, last, ROME) == (
         "Adesso è domenica di sera, 1 novembre.",
         "Vi siete sentiti l'ultima volta tre giorni fa.",
+        REAL_TIME_LINE,
     )
 
 
 def test_time_lines_without_a_last_interaction_have_only_the_date() -> None:
-    assert time_lines(NOW, None, ROME) == ("Adesso è domenica di sera, 1 novembre.",)
+    assert time_lines(NOW, None, ROME) == ("Adesso è domenica di sera, 1 novembre.", REAL_TIME_LINE)
 
 
 def test_time_lines_follow_the_zone_across_midnight() -> None:
     late = datetime(2026, 11, 1, 23, 30, tzinfo=UTC)
-    assert time_lines(late, None, ROME) == ("Adesso è lunedì di notte, 2 novembre.",)
+    assert time_lines(late, None, ROME) == ("Adesso è lunedì di notte, 2 novembre.", REAL_TIME_LINE)
+
+
+def test_the_real_time_line_asks_for_actions_that_fit_the_hour_and_the_habits() -> None:
+    assert "quest'ora" in REAL_TIME_LINE
+    assert "abitudini" in REAL_TIME_LINE
 
 
 def test_state_block_ends_with_the_time_lines() -> None:

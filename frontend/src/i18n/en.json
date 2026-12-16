@@ -498,6 +498,8 @@
   "settings.language.it": "Italiano",
   "settings.language.en": "English",
   "settings.language.refused": "The browser did not save the choice, so the language stays as it was.",
+  "settings.realTime.label": "Real time",
+  "settings.realTime.hint": "Characters live your hour: asleep at night, getting ready in the morning",
   "settings.diagnostic.label": "Diagnostic mode",
   "settings.diagnostic.hint": "Shows in Memory Studio how each reply is built",
   "settings.models.label": "AI models",

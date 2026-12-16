@@ -15,6 +15,13 @@ an entry says "not yet run", the test was written and has not run.
   when it is not running), opens the app in a window of its own, and runs `stop.cmd` when that window or the console is
   closed, then stops Docker Desktop again if it started it. A hidden guard does the stop when the console is closed
   first. Tried on Windows 11 against a test folder; the flow is covered by `tests/scripts/Launch.Tests.ps1`.
+- Characters live in real time by default ([ADR 0061](docs/decisions/0061-real-time-on-by-default.md), P15.1): the
+  prompt tells the character the day and the part of the day, now one of seven (`di prima mattina` and `in tarda
+  serata` are new), and asks that what it is doing, where it is and how it feels fit this hour and its own habits.
+  Photos follow the same moment, so a selfie asked for at night is a night picture unless the chat says otherwise, and
+  their captions read the time too. **Impostazioni** has a **Tempo reale** switch (`chat.real_time`, also in `GET` and
+  `PATCH /settings`); off, prompts carry no date, part of the day or time since the last message, and the story keeps
+  its own time. Not yet tried with a real model.
 
 ### Changed
 

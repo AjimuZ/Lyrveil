@@ -89,13 +89,15 @@ describe('SettingsScreen', () => {
 
   const text = (): string => (root.textContent ?? '').replace(/\s+/g, ' ');
   const link = (href: string): HTMLAnchorElement | null => root.querySelector(`a[href="${href}"]`);
-  const diagnosticSwitch = (): HTMLInputElement => {
-    const found = root.querySelector<HTMLInputElement>('input[role="switch"]');
+  const switchNamed = (labelId: string): HTMLInputElement => {
+    const found = root.querySelector<HTMLInputElement>(`input[role="switch"][aria-labelledby="${labelId}"]`);
     if (found === null) {
-      throw new Error('no switch');
+      throw new Error(`no switch ${labelId}`);
     }
     return found;
   };
+  const diagnosticSwitch = (): HTMLInputElement => switchNamed('settings-diagnostic');
+  const realTimeSwitch = (): HTMLInputElement => switchNamed('settings-real-time');
 
   /** Starts the screen and answers its four reads; `answers` replaces the default answer of a read. */
   async function open(answers: { settings?: (request: TestRequest) => void; personas?: (request: TestRequest) => void } = {}) {
@@ -165,7 +167,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(2);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(3);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Messaggi spontanei', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -200,6 +202,24 @@ describe('SettingsScreen', () => {
     await settle();
     expect(menu.value).toBe('it');
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il browser non ha salvato la scelta');
+  });
+
+  it('shows real time on by default and turns it off with PATCH /settings (ADR 0061)', async () => {
+    await open();
+    const toggle = realTimeSwitch();
+    expect(root.querySelector('#settings-real-time')?.textContent).toBe('Tempo reale');
+    expect(toggle.checked).toBe(true);
+    expect(toggle.disabled).toBe(false);
+
+    toggle.click();
+    fixture.detectChanges();
+    const patch = backend.expectOne(at('/settings'));
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'chat.real_time': false });
+    patch.flush({ 'app.diagnostic_mode': false, 'chat.real_time': false });
+    await settle();
+    expect(toggle.checked).toBe(false);
+    expect(diagnosticSwitch().checked).toBe(false);
   });
 
   it('turns the diagnostic mode on with PATCH /settings', async () => {

@@ -220,6 +220,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-SCH-05 | The backend provides local time, date, last interaction, elapsed time, planned events and conversations left open. |
 | R-SCH-06 | The scheduler runs only when local services are active. |
 | R-SCH-07 | While the PC is off, no AI generation is simulated retroactively. At restart, missed events follow an explicit configurable policy. |
+| R-SCH-08 | Characters live in real time by default: what they do, where they are and how they feel fit the local hour of the day and their own habits, in replies and in photos. One setting turns it off, and then prompts carry no time context ([ADR 0061](decisions/0061-real-time-on-by-default.md)). |
 
 ## 14. Design system: Obsidian Bloom 2
 

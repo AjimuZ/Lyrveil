@@ -533,7 +533,8 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the
   Studio its choice list.
-- `GET /settings` answers `{"app.diagnostic_mode": false}` and `PATCH /settings` takes the same key. These two routes
+- `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true}` and `PATCH /settings` takes the
+  same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md)). These two routes
   hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 

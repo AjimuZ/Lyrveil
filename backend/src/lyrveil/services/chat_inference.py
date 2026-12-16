@@ -97,6 +97,7 @@ from lyrveil.persistence import messages as repository
 from lyrveil.persistence import personas as persona_repository
 from lyrveil.persistence import relationship as state_repository
 from lyrveil.persistence import scenarios as scenario_repository
+from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import summaries as summary_repository
 from lyrveil.ports.events import (
     MESSAGE_COMPLETED,
@@ -338,8 +339,9 @@ def load_context_request(
     With an `instruction` the request is a proactive message's: it has no current message, every readable message
     before `before_seq` is history, and `hint` joins the memory query. It then never returns None.
 
-    With a `zone` (LYRVEIL_TZ) the request carries the time lines of block 4 (docs/scheduler.md, Time context): the
-    local date and part of the day of `now`, and the time since the newest history message. Without one it has none.
+    With a `zone` (LYRVEIL_TZ) and `chat.real_time` on (its default, ADR 0061) the request carries the time lines of
+    block 4 (docs/scheduler.md, Time context): the local date and part of the day of `now`, the time since the newest
+    history message and the real-time line. Without a zone, or with the setting off, it has none.
 
     `lore` holds the active entries of the books this reply reads (lyrveil.persistence.lore.reply_books): the
     character's own book and the worlds linked to the character or to this conversation, never another conversation's.
@@ -367,7 +369,9 @@ def load_context_request(
     recent = repository.reply_checks(connection, conversation_id, before_seq, NOTE_REPLIES + 1)
     started = active_notes([recorded_checks(checks) for checks in recent])
     notes = tuple(note_text(check, stored.card, persona, language) for check in started)
-    time = () if zone is None else time_lines(now, from_utc_text(history[-1].created_at) if history else None, zone)
+    real_time = zone is not None and settings_repository.get_flag(connection, settings_repository.CHAT_REAL_TIME, True)
+    last = from_utc_text(history[-1].created_at) if history else None
+    time = time_lines(now, last, zone) if real_time and zone is not None else ()
     sources = [
         LoreSource(book, tuple(lore_repository.list_entries(connection, book.id, enabled=True)))
         for book in lore_repository.reply_books(connection, conversation.character_id, conversation_id)

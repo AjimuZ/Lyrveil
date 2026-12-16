@@ -78,6 +78,28 @@
           </li>
           <li>
             <label class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--amber"><ob-icon name="clock" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-real-time">{{ 'settings.realTime.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-real-time-hint">
+                  {{ 'settings.realTime.hint' | t }}
+                </span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-real-time"
+                aria-describedby="settings-real-time-hint"
+                [checked]="settings.realTime()"
+                [disabled]="settings.settings() === null"
+                [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                (change)="toggleRealTime($event)"
+              />
+            </label>
+          </li>
+          <li>
+            <label class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon name="bug" /></span>
               <span class="ob-list-row__body">
                 <span class="ob-list-row__label" id="settings-diagnostic">{{ 'settings.diagnostic.label' | t }}</span>

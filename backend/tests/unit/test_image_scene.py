@@ -178,3 +178,27 @@ def test_the_prompt_lists_vocabulary_wardrobe_and_closed_values_before_the_data(
     assert '"key":"festa","descrizione":"Festa"' in prompt
     assert prompt.index("Esempio.") < prompt.index("Richiesta: mandami una foto al porto")
     assert "Messaggi recenti:\nnessuno" in prompt
+
+
+def test_the_prompt_carries_the_current_moment_only_while_real_time_gives_one() -> None:
+    """ADR 0061: the scene reads the chat's `Adesso è …` line and rule 7 asks for its time of day."""
+
+    def prompt(moment: str) -> str:
+        return render_prompt(
+            "gemma4",
+            visual=card().visual,
+            setting="Genova",
+            recent=[],
+            request="mandami un selfie",
+            language="it",
+            outfits=EXAMPLE_OUTFITS,
+            vocabulary=VOCABULARY,
+            repair=None,
+            moment=moment,
+        )
+
+    late = prompt("Adesso è lunedì di notte, 2 novembre.")
+    assert "Momento attuale: Adesso è lunedì di notte, 2 novembre." in late
+    assert late.index("Ambientazione:") < late.index("Momento attuale:") < late.index("Richiesta: mandami un selfie")
+    assert 'di notte e in tarda serata è "night"' in late
+    assert "Momento attuale:" not in prompt("")

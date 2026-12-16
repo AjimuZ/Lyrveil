@@ -1,5 +1,6 @@
 """The time context of block 4 in Italian (docs/scheduler.md, Time context; docs/prompting.md, Block 4): the date, the
-part of the day and the coarse time since the last interaction, with no database and no runtime.
+part of the day, the coarse time since the last interaction and the real-time line of ADR 0061, with no database and
+no runtime. The caller leaves all of it out while `chat.real_time` is off.
 
 Values are coarse on purpose, so the dynamic context changes rarely and never shows a clock time or a number of
 minutes. Pure: the same instant, zone and last interaction give the same text.
@@ -43,18 +44,30 @@ MAX_WEEKS = 4
 DAYS_PER_MONTH = 30
 
 
+# ADR 0061: the line that asks the character to live in real time, after the date. Never reduced.
+REAL_TIME_LINE = (
+    "Il tempo scorre come nella realtà: quello che stai facendo, dove sei e come ti senti seguono quest'ora e le tue "
+    "abitudini."
+)
+
+
 def part_of_day(hour: int) -> str:
-    """Returns the part of the day of a local `hour` (0 to 23): `di notte` 0 to 5, `di mattina` 6 to 11,
-    `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 23."""
+    """Returns the part of the day of a local `hour` (0 to 23), ADR 0061: `di notte` 0 to 5, `di prima mattina` 6 to 8,
+    `di mattina` 9 to 11, `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 20, `in tarda serata`
+    21 to 23."""
     if hour < 6:
         return "di notte"
+    if hour < 9:
+        return "di prima mattina"
     if hour < 12:
         return "di mattina"
     if hour < 14:
         return "a mezzogiorno"
     if hour < 18:
         return "di pomeriggio"
-    return "di sera"
+    if hour < 21:
+        return "di sera"
+    return "in tarda serata"
 
 
 def elapsed_human(now: datetime, last: datetime, zone: tzinfo) -> str:
@@ -89,12 +102,14 @@ def elapsed_human(now: datetime, last: datetime, zone: tzinfo) -> str:
 
 
 def time_lines(now: datetime, last_interaction: datetime | None, zone: tzinfo) -> tuple[str, ...]:
-    """Returns the time lines of block 4: `Adesso è sabato di sera, 1 novembre.` and, when `last_interaction` is before
-    `now`, `Vi siete sentiti l'ultima volta ieri.` `now` and `last_interaction` must be aware; `zone` is LYRVEIL_TZ."""
+    """Returns the time lines of block 4 while real time is on (ADR 0061): `Adesso è sabato di sera, 1 novembre.`,
+    then, when `last_interaction` is before `now`, `Vi siete sentiti l'ultima volta ieri.`, then REAL_TIME_LINE.
+    `now` and `last_interaction` must be aware; `zone` is LYRVEIL_TZ."""
     local = now.astimezone(zone)
     lines = [f"Adesso è {WEEKDAYS[local.weekday()]} {part_of_day(local.hour)}, {local.day} {MONTHS[local.month - 1]}."]
     if last_interaction is not None:
         elapsed = elapsed_human(now, last_interaction, zone)
         if elapsed:
             lines.append(f"Vi siete sentiti l'ultima volta {elapsed}.")
+    lines.append(REAL_TIME_LINE)
     return tuple(lines)

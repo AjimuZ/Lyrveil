@@ -63,3 +63,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
+| [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |

@@ -202,7 +202,7 @@ Rules:
 - A grammar built for each request limits `outfit` to `usual`, the character's outfit keys and `scene`. When `clothing` is locked,
   `scene` is not offered. When the user picks an outfit in the form, the grammar allows only that one.
 - `expression`, `pose` and `lighting` accept vocabulary tags only. The other lists accept free tags of at most 4 words.
-- The template is `image_scene.v2.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md)), with one worked example.
+- The template is `image_scene.v3.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md)), with one worked example.
 
 Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.image_prompt`
 ([Backend](backend.md#image-prompt-stage)):
@@ -211,10 +211,13 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
   picked in the form must be one of them, and is then the only value. `scene_grammar` narrows `ImageScene`'s schema to
   these values, puts the vocabulary's tags in `expression`, `pose` and `lighting`, and allows only an empty
   `scene_clothing` when `scene` is not offered.
-- The prompt is Python, `image_scene.v2` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
+- The prompt is Python, `image_scene.v3` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
   three vocabulary lists with their Italian words, the values of `framing`, `angle` and `time_of_day`, and the worked
-  example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, the last
-  6 messages of the chat (each cut at 300 characters), the request (cut at 300) and the conversation's language.
+  example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, while
+  real time is on the chat's `Adesso è …` line as `Momento attuale` ([ADR 0061](decisions/0061-real-time-on-by-default.md)),
+  the last 6 messages of the chat (each cut at 300 characters), the request (cut at 300) and the conversation's
+  language. Rule 7 asks for the `time_of_day` of that moment when the request and the messages do not say when the
+  scene is, `night` for `di notte` and `in tarda serata`.
 - An output must validate as `ImageScene` and name an allowed outfit. Its tags then pass the [scene filter](#scene-filter).
 - The fallback scene's request words are the tags of `expression`, `pose` and `lighting` whose English tag or Italian
   alias appears in the request as whole words, a longer phrase winning over one it contains, each list within its

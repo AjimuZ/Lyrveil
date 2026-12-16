@@ -34,7 +34,8 @@ const LANGUAGE_NAMES = {
 /**
  * The hub of `/settings`, laid out as a settings list. A card shows the default persona (from `GET /personas`; there is
  * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language of this browser (Italian
- * or English, ADR 0059; a change reloads the app in it) and the **Modalità diagnostica** switch, the one key `PATCH /settings` accepts.
+ * or English, ADR 0059; a change reloads the app in it), the **Tempo reale** switch (`chat.real_time`, ADR 0061) and
+ * the **Modalità diagnostica** switch, the two keys `PATCH /settings` accepts.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to its placeholder screen. The settings of docs/frontend.md that have no API yet (time zone, the characters'
@@ -143,6 +144,14 @@ export class SettingsScreen implements OnInit, OnDestroy {
    * refusal the switch shows the value to display again; it is set by hand, because the binding does not touch the
    * element when the value it last wrote has not changed.
    */
+  protected async toggleRealTime(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (!(await this.settings.setRealTime(input.checked))) {
+      input.checked = this.settings.realTime();
+    }
+  }
+
+  /** Sends the diagnostic switch's new state, like toggleRealTime. */
   protected async toggleDiagnosticMode(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (!(await this.settings.setDiagnosticMode(input.checked))) {

@@ -1,6 +1,6 @@
 """Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, and the
-application setting that turns diagnostic mode on (`GET` and `PATCH /settings`, which holds only `app.diagnostic_mode`
-until the settings screens arrive).
+application settings the settings hub writes (`GET` and `PATCH /settings`: `app.diagnostic_mode` and, since ADR 0061,
+`chat.real_time`).
 
 Like the other routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with
 the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off.
@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from lyrveil.services.app_settings import AppSettingsService
 from lyrveil.services.diagnostics import DiagnosticsService
 
 router = APIRouter(tags=["diagnostics"], include_in_schema=False)
@@ -102,6 +103,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     diagnostic_mode: bool = Field(alias="app.diagnostic_mode")
+    real_time: bool = Field(alias="chat.real_time")
 
 
 class SettingsPatch(BaseModel):
@@ -110,6 +112,7 @@ class SettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     diagnostic_mode: bool | None = Field(default=None, alias="app.diagnostic_mode")
+    real_time: bool | None = Field(default=None, alias="chat.real_time")
 
 
 def get_service(request: Request) -> DiagnosticsService:
@@ -120,7 +123,16 @@ def get_service(request: Request) -> DiagnosticsService:
     return DiagnosticsService(engine)
 
 
+def get_app_settings(request: Request) -> AppSettingsService:
+    """Returns the switches on the application's engine; startup always opens one before it serves routes."""
+    engine: Engine | None = request.app.state.engine
+    if engine is None:
+        raise RuntimeError("the settings routes need a database")
+    return AppSettingsService(engine)
+
+
 Service = Depends(get_service)
+Switches = Depends(get_app_settings)
 
 
 @router.get("/messages/{message_id}/diagnostics", response_model=Diagnostics)
@@ -137,14 +149,19 @@ def conversation_diagnostics(conversation_id: str, service: DiagnosticsService =
 
 
 @router.get("/settings", response_model=Settings, response_model_by_alias=True)
-def get_settings(service: DiagnosticsService = Service) -> Settings:
-    """Returns the application settings that exist: `app.diagnostic_mode`, false by default."""
-    return Settings(diagnostic_mode=service.enabled())
+def get_settings(service: DiagnosticsService = Service, switches: AppSettingsService = Switches) -> Settings:
+    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, and `chat.real_time`, true
+    by default."""
+    return Settings(diagnostic_mode=service.enabled(), real_time=switches.real_time())
 
 
 @router.patch("/settings", response_model=Settings, response_model_by_alias=True)
-def patch_settings(body: SettingsPatch, service: DiagnosticsService = Service) -> Settings:
+def patch_settings(
+    body: SettingsPatch, service: DiagnosticsService = Service, switches: AppSettingsService = Switches
+) -> Settings:
     """Changes the settings present in the body and returns all of them. 422 for a key that does not exist."""
     if body.diagnostic_mode is not None:
         service.set_enabled(body.diagnostic_mode)
-    return Settings(diagnostic_mode=service.enabled())
+    if body.real_time is not None:
+        switches.set_real_time(body.real_time)
+    return Settings(diagnostic_mode=service.enabled(), real_time=switches.real_time())

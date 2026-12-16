@@ -756,8 +756,9 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   A failed read says so with **Riprova**.
 - **Generali**: **Lingua dell'interfaccia**, a menu with **Italiano** and **English** for this browser (since P14.1,
   [ADR 0059](decisions/0059-italian-and-english-interface.md)): a change stores it and reloads the app in it, and a
-  browser that refuses to store it leaves the language as it was with an alert; and the
-  **Modalità diagnostica** switch, `app.diagnostic_mode`, the one key `PATCH /settings` accepts. `AppSettingsStore`
+  browser that refuses to store it leaves the language as it was with an alert; the **Tempo reale** switch,
+  `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); and the
+  **Modalità diagnostica** switch, `app.diagnostic_mode`, the two keys `PATCH /settings` accepts. `AppSettingsStore`
   (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
   refusal puts the switch back with the reason in an alert. While the settings cannot be read the switch is disabled

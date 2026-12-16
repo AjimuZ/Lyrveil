@@ -400,6 +400,21 @@ the real models with five new characters.
 Exit: T-QLT-08 passes, and T-QLT-03 and T-QLT-04 still pass with the language spec. The eleven showcase shots are
 reviewed: original adult characters, no private file name, path or address.
 
+## P15: Real time
+
+The owner asked on 2026-12-16 for characters that live in real time by default, so what they do fits the hour of the
+day, with an option to turn it off ([ADR 0061](decisions/0061-real-time-on-by-default.md)).
+
+- [ ] P15.1 The application setting `chat.real_time`, on by default, in `GET` and `PATCH /settings` and as the **Tempo
+  reale** switch of **Impostazioni**; seven parts of the day and the real-time line in block 4 while it is on, no time
+  lines while it is off; the image job's reply context in `LYRVEIL_TZ` and the scene prompt `image_scene.v3` with the
+  current moment (`time_context.py`, `chat_inference.py`, `image_generation.py`, `image_scene.py`,
+  `services/app_settings.py`, `api/diagnostics.py`, the settings screen and store). Lint, unit and the targeted
+  integration tests passed on 2026-12-16; waiting on a chat with a real model at night and in the morning.
+
+Exit: with the same character, a chat at night and one in the morning describe different activities that fit the hour,
+and with **Tempo reale** off the prompt in the Memory Studio's Diagnostica tab has no time line.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:

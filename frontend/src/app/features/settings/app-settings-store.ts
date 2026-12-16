@@ -7,7 +7,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { AppSettings, AppSettingsPatch } from './app-settings.model';
 
 /**
- * Holds the application settings the backend has so far (only `app.diagnostic_mode` today). Reads are `Readonly`
+ * Holds the application settings the backend has so far (`app.diagnostic_mode` and `chat.real_time`). Reads are `Readonly`
  * signals. The server is the source of truth (docs/frontend.md, State): a change shows at once as pending, the
  * server's answer replaces it, and a refusal or a failure drops it, so the control goes back to the stored value and
  * `actionError` says why. A load that a newer one overtook is dropped; a failed load keeps the previous values and sets
@@ -38,6 +38,14 @@ export class AppSettingsStore {
     () => this.pendingState()?.['app.diagnostic_mode'] ?? this.settingsState()?.['app.diagnostic_mode'] ?? false,
   );
 
+  /**
+   * Whether characters live in real time (ADR 0061): the pending change, else the stored value, else on (its documented
+   * default). An older backend that does not send the key reads as on, which is what it does.
+   */
+  readonly realTime = computed(
+    () => this.pendingState()?.['chat.real_time'] ?? this.settingsState()?.['chat.real_time'] ?? true,
+  );
+
   /** Reads the settings. */
   async load(): Promise<void> {
     const ticket = ++this.latestLoad;
@@ -61,6 +69,11 @@ export class AppSettingsStore {
   /** Turns the Memory Studio's diagnostic mode on or off. Returns whether the server stored it. */
   setDiagnosticMode(on: boolean): Promise<boolean> {
     return this.change({ 'app.diagnostic_mode': on });
+  }
+
+  /** Turns real time on or off. Returns whether the server stored it. */
+  setRealTime(on: boolean): Promise<boolean> {
+    return this.change({ 'chat.real_time': on });
   }
 
   private async change(patch: AppSettingsPatch): Promise<boolean> {

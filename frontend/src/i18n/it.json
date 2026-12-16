@@ -498,6 +498,8 @@
   "settings.language.it": "Italiano",
   "settings.language.en": "English",
   "settings.language.refused": "Il browser non ha salvato la scelta: la lingua resta quella di prima.",
+  "settings.realTime.label": "Tempo reale",
+  "settings.realTime.hint": "I personaggi vivono la tua stessa ora: di notte dormono, di mattina si preparano",
   "settings.diagnostic.label": "Modalità diagnostica",
   "settings.diagnostic.hint": "Nel Memory Studio mostra come nasce ogni risposta",
   "settings.models.label": "Modelli AI",

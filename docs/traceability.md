@@ -53,6 +53,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-SCH-01 to R-SCH-04 | Proactive | [Scheduler](scheduler.md), [ADR 0020](decisions/0020-proactive-messages-default-off.md) | P07 | T-SCH-01, T-SCH-02, T-SCH-04, T-SCH-05 |
 | R-SCH-05 | Time context | [Time context](scheduler.md#time-context) | P07 | T-SCH-07 |
 | R-SCH-06, R-SCH-07 | Missed events | [Missed events](scheduler.md#missed-events) | P07 | T-SCH-03 |
+| R-SCH-08 | Real time | [Time context](scheduler.md#time-context), [ADR 0061](decisions/0061-real-time-on-by-default.md) | P15 | T-SCH-07 |
 | R-UI-01 to R-UI-04 | Style | [Design system](design-system.md), [ADR 0057](decisions/0057-obsidian-bloom-2.md), [ADR 0023](decisions/0023-obsidian-bloom-accessibility-extensions.md) | P08, P13 | Style check (color literals, undeclared and retired tokens, SVG color attributes), strict build (bundled fonts), T-QLT-03 |
 | R-UI-05, R-UI-06 | Screens | [Screens](frontend.md#screens), [Shell](frontend.md#shell) | P02 to P08, P13 | T-QLT-03, `resources.spec.mjs` (the status block) |
 | R-UI-07, R-UI-08 | Responsive | [Layout](design-system.md#layout), [ADR 0057](decisions/0057-obsidian-bloom-2.md) | P08, P13 | T-QLT-04, `details.spec.mjs`, `phone.spec.mjs` |

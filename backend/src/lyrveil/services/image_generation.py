@@ -19,7 +19,7 @@ import secrets
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, Literal, Self
 
 import anyio
@@ -213,7 +213,8 @@ class ImageGenerationService:
     stage's lease, which the scheduler holds. `media` keeps the staged and final files, `events` receives each event
     after the change it announces was committed. `settings` and `replies` give the image and reply defaults,
     `retriever` finds the caption's memories (by default an FtsMemoryRetriever on `engine`), and `seed_source` and
-    `clock` are replaced in tests.
+    `clock` are replaced in tests. `zone` is LYRVEIL_TZ: with it the caption and the scene read the time lines of a
+    reply while `chat.real_time` is on (ADR 0061); without it they have none.
     """
 
     def __init__(
@@ -230,8 +231,10 @@ class ImageGenerationService:
         retriever: MemoryRetriever | None = None,
         seed_source: Callable[[], int] = random_seed,
         clock: Callable[[], datetime] = _utc_now,
+        zone: tzinfo | None = None,
     ) -> None:
         self._engine = engine
+        self._zone = zone
         self._images = image_runtime
         self._media = media
         self._events = events
@@ -336,7 +339,9 @@ class ImageGenerationService:
             if job.message_id is not None and (message is None or message.deleted_at is not None):
                 return None
             if message is not None:
-                chat = load_context_request(connection, message.conversation_id, message.seq, now=self._clock())
+                chat = load_context_request(
+                    connection, message.conversation_id, message.seq, now=self._clock(), zone=self._zone
+                )
                 if chat is not None:
                     return _Target(chat.card, chat)
             assert job.character_id is not None, "an image job names its character"

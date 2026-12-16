@@ -164,7 +164,8 @@ class ImagePromptStage:
         else:
             caption = await self.write_caption(chat, image.request, genkey)
         language = chat.language if chat is not None else image.card.identity.primary_language
-        scene = await self.generate_scene(image, _recent(chat), language, outfits, genkey)
+        moment = chat.time[0] if chat is not None and chat.time else ""
+        scene = await self.generate_scene(image, _recent(chat), language, outfits, genkey, moment=moment)
         prompt = self._visual.build(image.card.visual, image.card.identity.age, scene.scene, image.preset)
         aspect = resolve_aspect(image.aspect, scene.scene.framing)
         width, height = final_size(image.quality, aspect)
@@ -242,9 +243,12 @@ class ImagePromptStage:
         language: str,
         outfits: Sequence[str],
         genkey: str,
+        *,
+        moment: str = "",
     ) -> GeneratedScene:
         """Generates the ImageScene of `image` under scene_grammar for `outfits` (outfit_choices), with the one repair
-        of generate_structured.
+        of generate_structured. `moment` is the chat's `Adesso è …` time line while real time is on (ADR 0061), and
+        empty otherwise.
 
         The output must validate as ImageScene and name one of `outfits`; the grammar already allows nothing else, and
         the scene filter checks the tags later. When the output and its repair are both refused, the scene is
@@ -276,6 +280,7 @@ class ImagePromptStage:
                     outfits=outfits,
                     vocabulary=vocabulary,
                     repair=repair,
+                    moment=moment,
                 ),
                 grammar=scene_grammar(vocabulary, outfits),
                 validate=validate,
