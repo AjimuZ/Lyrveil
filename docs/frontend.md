@@ -68,7 +68,7 @@ All feature routes load lazily.
 | `/settings` | 8. General settings: the settings hub (P13.5) |
 | `/settings/models` | 9. Model settings |
 | `/settings/resources` | 10. AI resource monitoring |
-| `/settings/data` | Backup, export, deleted conversations (placeholder) |
+| `/settings/data` | Backup and export (placeholder) |
 | `/characters/import/:importId` | The Creator with the import preview of a Character Card (P10.6) |
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
@@ -104,7 +104,7 @@ its screen.
 | RxJS | Only at the HTTP and WebSocket boundaries. |
 | Effects | Only for DOM work and external sync, not for derived state. Derived state uses `computed` or `linkedSignal`. |
 | Forms | Signal Forms for the Creator, scenarios, settings and memory editing. |
-| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation, and the Creator draft. All reads and writes tolerate failure. |
+| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted), and the Creator draft. All reads and writes tolerate failure. |
 
 The server is the source of truth. A store applies events optimistically and reloads through REST after `resync.required`.
 
@@ -168,8 +168,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   `/characters`, the characters list since P13.10.
 - **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
   active chats). The navigation starts it; it reads again 300 ms after a burst of message or image events or a resync,
-  and after a view reports a change (the conversation marking a chat read, the list archiving, deleting or restoring
-  one). A failed read keeps the last total.
+  and after a view reports a change (the conversation marking a chat read, the list archiving a chat or bringing one
+  back, a chat or a character deleted). A failed read keeps the last total.
 - **Brand mark** (`lyr-brand-mark`): the butterfly as inline SVG, its gradient stops and rim from the `--ob-brand-*`
   tokens through its stylesheet; decorative, beside the word "Lyrveil" or its visually hidden copy in the rail.
 - **Status block** (`lyr-status-block`): the section "Stato delle risorse". From 1280 px: the pill **Tutto in locale**
@@ -232,7 +232,7 @@ its list opens as a native popover placed beside the bell, which Esc and a press
 Avatar, name, last message (one line), time, unread count, typing indicator, and a pending-image or queue hint. Search covers names, titles and messages. Pinned chats come first, then activity. A context menu offers pin, archive, delete. **+** opens
 a picker: choose a character, an optional scenario and a language. The list has a separate tab for archived conversations.
 
-Delivered in P02.6a (`features/chats/chat-list-screen.ts`): search (debounced 250 ms, over `GET /conversations?q=`), the **Attive** and **Archiviate** tabs, a per-row menu with pin, archive or unarchive, and delete, and a **Ripristina** notice after a delete. **Nuova conversazione** opens `new-chat-dialog.ts`: a character, a conversation language (or the character's) and **Inizia conversazione**, plus **Nuovo personaggio**, a minimal form (name, optional last name, age 18 to 120, **Come parla di sé**, language) that the Creator replaces in P03. A row links to `/chats/:conversationId`, the conversation screen of P02.6b. Not shown because nothing backs them yet: last-message preview, unread count (P07), typing and queue hints, avatar images (P03). The scenario choice joined the picker in P03.7a (see screen 7). Previews and the avatar take their place when those exist. (Update, P07.6: the preview, unread count and activity hints are delivered, see below.) The row's model types in `chats.model.ts` are written by hand until `backend/openapi.json` includes the conversation and character routes.
+Delivered in P02.6a (`features/chats/chat-list-screen.ts`): search (debounced 250 ms, over `GET /conversations?q=`), the **Attive** and **Archiviate** tabs, a per-row menu with pin, archive or unarchive, and delete, and a **Ripristina** notice after a delete (replaced by a confirmation and a permanent delete, see **Deleting a chat** below). **Nuova conversazione** opens `new-chat-dialog.ts`: a character, a conversation language (or the character's) and **Inizia conversazione**, plus **Nuovo personaggio**, a minimal form (name, optional last name, age 18 to 120, **Come parla di sé**, language) that the Creator replaces in P03. A row links to `/chats/:conversationId`, the conversation screen of P02.6b. Not shown because nothing backs them yet: last-message preview, unread count (P07), typing and queue hints, avatar images (P03). The scenario choice joined the picker in P03.7a (see screen 7). Previews and the avatar take their place when those exist. (Update, P07.6: the preview, unread count and activity hints are delivered, see below.) The row's model types in `chats.model.ts` are written by hand until `backend/openapi.json` includes the conversation and character routes.
 
 Delivered in P07.6 (T-MSG-10, `chat-list-screen.*`, `chats-store.ts`): each row shows the unread count as a badge
 (accessible name such as **3 messaggi non letti**), a one-line preview of the newest finished message (the user's own
@@ -261,18 +261,32 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   never removed from the tab order. It opens a native popover inside the row's `li` with **Fissa in alto** or
   **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina**; Up, Down, Home and End move
   between them and Esc or a press outside closes it. A long press on the row (`ObLongPress`), a right click or the
-  context-menu key opens the same menu; after a long press it opens once the finger is lifted. **Elimina** asks no
-  confirmation: the notice with **Ripristina** undoes it. Deleting the open chat returns the pane to the placeholder.
+  context-menu key opens the same menu; after a long press it opens once the finger is lifted. **Elimina** opens the
+  confirmation of **Deleting a chat**; deleting the open chat returns the pane to the placeholder.
 - **Live rows.** The list stays alive beside the conversation, so it follows events while a chat is open, and the
   conversation reports its read mark (`ChatsStore.changed()`), which clears the row's badge.
+- **Deleting a chat** (`features/chats/delete-chat-dialog.*`, `lyr-delete-chat-dialog`). The list's row menu, the
+  conversation header's **Elimina la chat** and the details' **Elimina la chat** open the same modal `ob-dialog`
+  (440 px wide through `--dialog-w`): **Eliminare la chat «‹titolo›»?**, "La chat verrà eliminata per sempre e non
+  potrai recuperarla.", the checkbox **Elimina anche le foto di questa chat dalla galleria**, checked each time it
+  opens, **Annulla** and **Elimina** (`ob-btn--danger`). It is the only step. **Elimina** sends
+  `DELETE /conversations/{id}?delete_images=true|false` with the checkbox's value ([API](api.md#conversations));
+  `ChatsStore.remove` then drops the row at once, forgets the chat's unsent text (`clearDraft`), asks the navigation's
+  unread total to read again and reloads the list. The dialog closes, the shell's live region says **Conversazione
+  «‹titolo›» eliminata.**, and a host showing that chat goes to `/chats` (the details page replaces its history
+  entry). A refusal, such as the 409 while a reply or a picture of the chat is being made, keeps the dialog open with
+  the server's reason under the checkbox. The delete is permanent: no notice offers to restore the chat and no screen
+  lists deleted chats.
 - **Placeholder** (`lyr-chat-placeholder`): the wallpaper (`assets/images/wallpaper-wide.webp`), dimmed with the
   `--ob-wallpaper-dim` token, and a card that says no chat is open and how to start one. It has no button.
 - **Back link.** From 900 px the conversation's header has no **Torna alle conversazioni** (the list is beside it);
   the note of a chat that cannot be opened still offers it as a link.
 - Not drawn, because nothing backs them: the prototype's tooltip on **+** and a separate style for **Tu:**.
 - **Tests:** `chats-layout.spec.ts` (the heading level and the open row follow the address; the list survives a chat
-  opening), `chats-store.spec.ts`, `long-press.spec.ts` and `app.routes.spec.ts` (unit); `chat-list.spec.mjs`,
-  `read-state.spec.mjs`, `avatar.spec.mjs`, `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
+  opening; a row's delete asks once and closes the open chat), `chats-store.spec.ts` (the delete with and without the
+  pictures, the dropped row and draft, a refusal), `delete-chat-dialog.spec.ts`, `long-press.spec.ts` and
+  `app.routes.spec.ts` (unit); `chat-list.spec.mjs` (T-MSG-11 with the delete's confirmation), `read-state.spec.mjs`,
+  `avatar.spec.mjs`, `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
 
 ### 2. Conversation
 
@@ -341,7 +355,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `POST /conversations/{id}/read` with the newest finished reply (`newestFinishedReply`) when the screen opens, when a reply
   finishes and when a hidden tab is shown again; it sends nothing while the tab is hidden or nothing new finished, and a
   failed mark is retried by the next call. The unsent text of each chat is kept in `localStorage`
-  (`lyrveil.chat-draft.<id>`, `draft-storage.ts`) and returns when the chat is opened again.
+  (`lyrveil.chat-draft.<id>`, `draft-storage.ts`) and returns when the chat is opened again; deleting the chat removes
+  it.
 - **Message text** is bound as text and drawn with `white-space: pre-wrap`; no template uses `innerHTML` (T-SEC-03, T-SEC-09).
 - **Context panel (P08.2), replaced in P13.9:** the header button **Dettagli** showed or hid a panel with the
   character's name, the persona and its note, the worlds and the links **Apri il profilo** and **Apri la memoria**;
@@ -350,16 +365,18 @@ provides its own `ConversationStore` and opens the chat named by the route.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile
-    gradient), the name as the screen's `h1`, and a lavender status line (**Sta scrivendo…**, **Sta disegnando…**,
-    **In coda**) that stays mounted as `role="status"` and takes no room while idle. **Torna alle conversazioni**
-    (`arrow-left`) shows only below 900 px, where the list is not beside the chat (the not-found note carries it from
-    900 px). **Cerca nella chat** opens the find bar (the same as Ctrl+F; `aria-expanded`). **Dettagli** (`panel-right`)
-    from 640 px. **Altre azioni** is a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the Memory
-    Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina
-    la chat**, which deletes it through `ChatsStore` and returns to `/chats`, where the list offers to restore it. The
-    open chat's copy follows the change (`ConversationStore.togglePin`, `toggleArchive`, `removeChat`); a refusal shows
-    in the screen's error banner. Under 640 px the header is the phone app bar: 60 px plus the safe area, a 40 px avatar,
-    flat icon buttons.
+    gradient), the name as the screen's `h1`, followed while the chat's debug mode is on by a small lavender **Debug**
+    pill (`ob-pill`, "Modalità debug attiva" for assistive technology), and a lavender status line (**Sta
+    scrivendo…**, **Sta disegnando…**, **In coda**) that stays mounted as `role="status"` and takes no room while
+    idle. **Torna alle conversazioni** (`arrow-left`) shows only below 900 px, where the list is not beside the chat
+    (the not-found note carries it from 900 px). **Cerca nella chat** opens the find bar (the same as Ctrl+F;
+    `aria-expanded`). **Dettagli** (`panel-right`) from 640 px. **Altre azioni** is a WAI-ARIA menu in a native
+    popover: **Apri il profilo**, **Memoria** (the Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**,
+    **Archivia** or **Ripristina dall'archivio**, and **Elimina la chat**, which opens the confirmation of [Deleting a
+    chat](#1-conversation-list) and, once the chat is deleted for good, returns to `/chats`. The open chat's copy
+    follows pin and archive (`ConversationStore.togglePin`, `toggleArchive`); a refusal of those shows in the screen's
+    error banner. Under 640 px the header is the phone app bar: 60 px plus the safe area, a 40 px avatar, flat icon
+    buttons.
   - **Find bar** (`lyr-chat-find`): a 56 px row under the header with the search box, **1 di 3**, **Risultato
     precedente** (`chevron-up`), **Risultato successivo** (`chevron-down`) and **Chiudi la ricerca** (`x`). Under 640 px
     it takes the app bar's place and its close button is a back arrow at the start. It searches the loaded messages
@@ -418,8 +435,14 @@ provides its own `ConversationStore` and opens the chat named by the route.
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
     **Chat** (scenario, language and persona with `data-testid="context-persona"`, the note **Cosa sa di te** with
-    **Salva la nota** and **Nota salvata.**, the linked worlds, and pin, archive and **Elimina la chat**). Each part
+    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Modalità debug** switch, and pin, archive and
+    **Elimina la chat**, which opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part
     loads on its own and says **Non è stato possibile caricare questa parte.** with **Riprova** when it fails.
+  - **Modalità debug** (`role="switch"`, off for a new chat), with the hint "Il personaggio asseconda ogni tua
+    richiesta e fa tutto quello che dici. I limiti di sicurezza restano.": a change is sent at once as
+    `PATCH /conversations/{id}` with `debug_mode` (`ConversationStore.setDebugMode`) and the chat takes the answer, so
+    the header's **Debug** pill follows; the server applies it from the next reply. A refusal puts the switch back and
+    shows in the screen's error banner.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.
@@ -447,9 +470,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
 - **Tests:** `conversation-store.spec.ts`, `day-label.spec.ts`, `message-group.spec.ts`, `long-press.spec.ts`,
   `conversation-composer.spec.ts` (the empty counter, the count and the refusal), `conversation-screen.spec.ts` (since
   P13.8: the header's search, Esc with and without an open popover, **Oggi** and **Ieri**, the tails of a run and the
-  header menu's pin) and `details/details.spec.ts` (P13.9: the store's forms, collapse, drawer, history and reads, and
-  the three renderings) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06,
-  T-MSG-08) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
+  header menu's pin; then the header menu's delete and the **Debug** pill) and `details/details.spec.ts` (P13.9: the
+  store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's debug switch and
+  delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
   [Testing](testing.md#messaging). `responsive.spec.mjs` checks the three forms of the details at eight sizes, and
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
   Studio and the gallery, and the page's Back.
@@ -470,6 +493,15 @@ main navigation opens it.
   with "Apri il profilo" as its description), the age ("29 anni") and the job when the card has one, and **Chatta**
   ("Chatta con ‹nome›"). The ring of the focused link is drawn around the whole card; hover raises the card only where a
   pointer hovers and motion is allowed.
+- **Delete.** Every card, on **Attivi** and **Archiviati**, has an `x` in the top right corner of its band: a 32 px
+  glass icon button (`ob-icon-btn--glass`, 44 px target on touch screens) named **Elimina ‹nome›**, always shown, so a
+  touch screen needs no hover, and stacked above the profile link, so it never opens the profile. It opens the modal
+  `lyr-delete-character-dialog` (`features/characters/delete-character-dialog.*`, shared with the profile):
+  **Eliminare ‹nome completo›?**, "Verranno cancellate per sempre anche tutte le sue chat, foto e ricordi.",
+  **Annulla** and **Elimina**, and nothing else to do. **Elimina** sends `POST /characters/{id}/purge` without a body;
+  then the dialog closes, the navigation's unread total reads again, the shell's live region says **Hai eliminato
+  ‹nome›.** and the card leaves the grid. A refusal (a 409 while a job of the character runs) keeps the dialog open
+  with the server's reason.
 - **Chatta** opens the character's newest active chat (the first of `GET /conversations?character_id=`, in the chat
   list's order) or, when it has none, starts one with the character's language and opens it. One runs at a time; a
   refusal shows the server's reason above the cards.
@@ -488,7 +520,8 @@ main navigation opens it.
   (with **Nuovo personaggio**), no archived character, and a search that matches nothing.
 - **Not drawn:** a cover picture other than the avatar (characters have no such image), and the prototype's phone
   **Altre azioni** menu with its single item, whose action is the app bar's icon button.
-- **Tests:** `characters-screen.spec.ts` and `app.routes.spec.ts` (unit); `tests/e2e/specs/characters.spec.mjs`, and
+- **Tests:** `characters-screen.spec.ts` (with the `x` and its confirmation),
+  `delete-character-dialog.spec.ts` and `app.routes.spec.ts` (unit); `tests/e2e/specs/characters.spec.mjs`, and
   `/characters` in `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
 
 ### 3. Character Creator
@@ -602,10 +635,10 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
 - **Actions.** **Nuova conversazione** starts a chat and opens it (disabled while archived). **Modifica** opens the Creator.
   **Duplica** creates "<name> (copia)" and opens it with a notice that conversations and memories were not copied.
   **Archivia** and **Rimuovi dall'archivio** switch the status and show a note while archived. **Elimina
-  definitivamente** reads `GET .../purge-preview` and opens an inline confirmation (`role="alertdialog"`) with the counts
-  and a field for the first name; its button stays disabled until the typed name equals the first name, and the server
-  checks it again. After the purge the screen goes to `/chats`. A refusal shows the server's `detail` and changes
-  nothing. One action runs at a time.
+  definitivamente** opens the confirmation of the characters list (**Eliminare ‹nome completo›?**, **Annulla** and
+  **Elimina**; see [Characters list](#characters-list), **Delete**): no preview and no name to type. After the purge the
+  screen goes to `/characters`. A refusal shows the server's `detail` in the dialog and changes nothing. One action runs
+  at a time.
 - **Versions.** The list shows each version with its number, the "Attuale" pill, the actor (Modifica, Ripristino,
   Duplicazione, Importazione, Proposta), the summary and the time. Every version but the current one has **Confronta**,
   which shows a table of the fields that differ from the current version (Italian field names from the Creator's
@@ -617,9 +650,9 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
 - **Memoria** opens the [Memory Studio](#5-character-memory-studio) of the character.
 - **Not delivered, so no control is drawn for it:** generating images other than the avatar (profile image, scenes,
   variants, the gallery: P05.6) and the proposals for the profile. Avatar generation is described under screen 2.
-- **Tests:** `character-profile-screen.spec.ts` and `version-diff.spec.ts` (unit), and
-  `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec was written but not run in this
-  change.
+- **Tests:** `character-profile-screen.spec.ts`, `delete-character-dialog.spec.ts` and `version-diff.spec.ts` (unit),
+  and `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec was written but not run in
+  this change, nor after its purge steps were rewritten for the single confirmation.
 
 ### 5. Character Memory Studio
 

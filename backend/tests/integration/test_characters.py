@@ -559,7 +559,7 @@ def test_archive_hides_a_character_and_its_conversations_and_unarchive_brings_th
         assert client.post(f"{URL}/missing/{action}").status_code == 404
 
 
-def test_purge_deletes_the_character_with_its_data_after_the_name_is_typed(client: TestClient, engine: Engine) -> None:
+def test_purge_deletes_the_character_with_its_data_at_once(client: TestClient, engine: Engine) -> None:
     character_id = create_full(client)
     other = client.post(URL, json={"first_name": "Marco", "age": 30}).json()["id"]
     chat = chat_with_messages(client, character_id)
@@ -571,14 +571,8 @@ def test_purge_deletes_the_character_with_its_data_after_the_name_is_typed(clien
     preview = client.get(f"{URL}/{character_id}/purge-preview")
     assert (preview.status_code, preview.json()) == (200, {"conversations": 1, "messages": messages, "versions": 2})
 
-    for wrong in ("", "nerea", "Marco"):
-        refused = client.post(f"{URL}/{character_id}/purge", json={"confirm_name": wrong})
-        assert (refused.status_code, refused.json()["code"]) == (422, "VALIDATION_ERROR"), wrong
-    assert client.post(f"{URL}/{character_id}/purge", json={}).status_code == 422
-    assert client.get(f"{URL}/{character_id}").status_code == 200
-    assert table_count(engine, "messages", "conversation_id = :id", id=chat) == messages
-
-    done = client.post(f"{URL}/{character_id}/purge", json={"confirm_name": " Nerea "})
+    # ADR 0063: no typed name any more; the interface confirms once and the purge takes no body.
+    done = client.post(f"{URL}/{character_id}/purge")
     assert (done.status_code, done.content) == (204, b"")
     assert client.get(f"{URL}/{character_id}").status_code == 404
     assert client.get(f"{URL}/{character_id}/purge-preview").status_code == 404
@@ -600,7 +594,7 @@ def test_purge_deletes_the_character_with_its_data_after_the_name_is_typed(clien
     assert client.get(f"{URL}/{other}").status_code == 200
     assert table_count(engine, "messages", "conversation_id = :id", id=other_chat) >= 2
     assert table_count(engine, "generation_jobs", "character_id = :id", id=other) >= 1
-    assert client.post(f"{URL}/{character_id}/purge", json={"confirm_name": "Nerea"}).status_code == 404
+    assert client.post(f"{URL}/{character_id}/purge").status_code == 404
 
 
 def test_purge_waits_while_a_job_of_the_character_is_running(client: TestClient, engine: Engine) -> None:
@@ -613,6 +607,6 @@ def test_purge_waits_while_a_job_of_the_character_is_running(client: TestClient,
         )
 
     write(engine, mark_running)
-    refused = client.post(f"{URL}/{character_id}/purge", json={"confirm_name": "Nerea"})
+    refused = client.post(f"{URL}/{character_id}/purge")
     assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
     assert client.get(f"{URL}/{character_id}").status_code == 200

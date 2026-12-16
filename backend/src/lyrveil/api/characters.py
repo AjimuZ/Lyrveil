@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
 
+from lyrveil.api.conversations import backup_erasure
 from lyrveil.api.jobs import JobOut, wake_worker
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.characters import CharacterSummary, StoredCharacter, VersionSummary
@@ -113,10 +114,6 @@ class PurgePreview(BaseModel):
     conversations: int
     messages: int
     versions: int
-
-
-class PurgeBody(BaseModel):
-    confirm_name: str
 
 
 class ImportOut(BaseModel):
@@ -278,7 +275,7 @@ def get_service(request: Request) -> CharacterService:
     engine: Engine | None = request.app.state.engine
     if engine is None:
         raise RuntimeError("the character routes need a database")
-    return CharacterService(engine, media=request.app.state.media)
+    return CharacterService(engine, media=request.app.state.media, erasure=backup_erasure(request, engine))
 
 
 Service = Depends(get_service)
@@ -572,12 +569,12 @@ def purge_preview(character_id: str, service: CharacterService = Service) -> Pur
 
 
 @router.post("/{character_id}/purge", status_code=204)
-def purge_character(character_id: str, body: PurgeBody, service: CharacterService = Service) -> Response:
-    """Deletes the character for good, with its conversations, messages, versions and assets (their files after the
-    commit), once `confirm_name` equals its first name. Answers 204. Answers 404 `NOT_FOUND` for an unknown character,
-    422 `VALIDATION_ERROR` when the name does not match and 409 `CONFLICT` while a job of the character is running;
-    nothing is deleted in those cases."""
-    service.purge(character_id, body.confirm_name)
+def purge_character(character_id: str, service: CharacterService = Service) -> Response:
+    """Deletes the character for good, with its conversations, messages, memories, versions, assets and images (their
+    files after the commit), and leaves no copy in the database files or the newer backups (ADR 0063). It takes no
+    body: the interface asks once. Answers 204, 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` while a
+    job of the character is running; nothing is deleted in those cases."""
+    service.purge(character_id)
     return Response(status_code=204)
 
 

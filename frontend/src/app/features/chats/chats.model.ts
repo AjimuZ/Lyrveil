@@ -1,7 +1,7 @@
 // Shapes of the conversation and character routes. The committed OpenAPI document does not hold these routes yet;
 // once `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
 
-/** The states a listed conversation can be in; a deleted one is never listed. */
+/** The states a conversation can be in. A deleted conversation is gone for good: no route returns it again. */
 export type ConversationStatus = 'active' | 'archived';
 
 /** The newest finished message of a chat, for the row's preview. `text` is already cut to 140 characters. */
@@ -22,10 +22,12 @@ export interface Conversation {
   readonly title: string;
   readonly language: string | null;
   readonly effective_language: string;
-  readonly status: 'active' | 'archived' | 'deleted';
+  readonly status: ConversationStatus;
   readonly pinned: boolean;
   readonly pinned_at: string | null;
   readonly shares_memory: boolean;
+  /** While true the character goes along with every request of the user in this chat; the safety limits stay. */
+  readonly debug_mode: boolean;
   readonly unread_count: number;
   readonly last_message_at: string | null;
   readonly created_at: string;

@@ -1,5 +1,7 @@
 // The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, the
 // day separators say "Oggi" and "Ieri", and a sent message keeps the caret on a desktop but closes a phone's keyboard.
+// The header's menu pins the chat and deletes it after one confirmation, and its pill tells that debug mode is on.
+import { Location } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -23,6 +25,7 @@ const chat: Conversation = {
   pinned: false,
   pinned_at: null,
   shares_memory: false,
+  debug_mode: false,
   unread_count: 0,
   last_message_at: null,
   created_at: '2026-12-01T10:00:00.000Z',
@@ -57,8 +60,25 @@ const idleSocket: SocketLike = {
 };
 
 describe('ConversationScreen', () => {
+  const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
+
+  beforeAll(() => {
+    // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = originalDialog.showModal;
+    HTMLDialogElement.prototype.close = originalDialog.close;
+  });
 
   const root = (): HTMLElement => harness.routeNativeElement as HTMLElement;
   const settle = async (): Promise<void> => {
@@ -71,10 +91,16 @@ describe('ConversationScreen', () => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   };
 
-  async function open(messages: Message[]): Promise<void> {
+  async function open(messages: Message[], conversation: Conversation = chat): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: 'chats/:conversationId', component: ConversationScreen }], withComponentInputBinding()),
+        provideRouter(
+          [
+            { path: 'chats', children: [] },
+            { path: 'chats/:conversationId', component: ConversationScreen },
+          ],
+          withComponentInputBinding(),
+        ),
         provideApi(),
         provideHttpClientTesting(),
         { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
@@ -82,7 +108,7 @@ describe('ConversationScreen', () => {
     });
     backend = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create('/chats/c1');
-    backend.expectOne((request) => request.url === '/api/v1/conversations/c1').flush(chat);
+    backend.expectOne((request) => request.url === '/api/v1/conversations/c1').flush(conversation);
     backend.expectOne((request) => request.url === '/api/v1/conversations/c1/messages').flush({
       items: messages,
       next_before_seq: null,
@@ -90,7 +116,7 @@ describe('ConversationScreen', () => {
     await settle();
     // The read mark answers with the chat; the lore links of the details answer empty.
     for (const request of backend.match(() => true)) {
-      request.flush(request.request.url.endsWith('/read') ? chat : { items: [] });
+      request.flush(request.request.url.endsWith('/read') ? conversation : { items: [] });
     }
     await settle();
   }
@@ -169,6 +195,48 @@ describe('ConversationScreen', () => {
     }
     await settle();
     expect(item()?.textContent?.trim()).toBe('Rimuovi dalla cima');
+  });
+
+  it('deletes the chat from the header menu after one confirmation and returns to the list', async () => {
+    await open([message('m1', 1, new Date().toISOString())]);
+    const items = Array.from(root().querySelectorAll<HTMLButtonElement>('#conversation-menu button[role="menuitem"]'));
+    const remove = items.at(-1);
+    expect(remove?.textContent?.trim()).toBe('Elimina la chat');
+    remove?.click();
+    await settle();
+
+    const dialog = root().querySelector('lyr-conversation-header lyr-delete-chat-dialog dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toBe('Eliminare la chat «Alba»?');
+    const box = dialog.querySelector<HTMLInputElement>('input[type="checkbox"]') as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    box.click();
+    await settle();
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Elimina')
+      ?.click();
+    const request = backend.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/conversations/c1');
+    expect(request.request.params.get('delete_images')).toBe('false');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    for (const pending of backend.match(() => true)) {
+      pending.flush({ items: [] });
+    }
+    await settle();
+    expect(TestBed.inject(Location).path()).toBe('/chats');
+  });
+
+  it('shows the Debug pill beside the name only while the chat is in debug mode', async () => {
+    await open([message('m1', 1, new Date().toISOString())], { ...chat, debug_mode: true });
+    const pill = root().querySelector('lyr-conversation-header [data-testid="debug-pill"]');
+    expect(pill?.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('Debug');
+    expect(pill?.querySelector('.ob-sr-only')?.textContent?.trim()).toBe('Modalità debug attiva');
+    expect(root().querySelector('h1')?.textContent?.trim()).toBe('Alba');
+  });
+
+  it('shows no Debug pill while debug mode is off', async () => {
+    await open([message('m1', 1, new Date().toISOString())]);
+    expect(root().querySelector('[data-testid="debug-pill"]')).toBeNull();
   });
 
   describe('after a message is sent', () => {

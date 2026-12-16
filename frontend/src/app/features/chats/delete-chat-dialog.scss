@@ -1,0 +1,52 @@
+// The confirmation before a chat is deleted: an ob-dialog narrowed for a short question, the global ob-btn primitives,
+// and the photos checkbox on a 44 px row with the gallery's checkbox look. The delete-character dialog has the same look.
+ob-dialog {
+  --dialog-w: 440px;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-height: var(--ob-target);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  cursor: pointer;
+
+  > input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ob-primary);
+  }
+}
+
+.error {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-5);
+}

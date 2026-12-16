@@ -293,12 +293,14 @@ def test_a_follow_up_is_created_once_per_open_thread(migrated: Engine, clock: Fa
     assert [(kind, status) for kind, status, _ in events(migrated)] == [("follow_up", "running")]
 
 
-def test_deleting_a_conversation_cancels_its_pending_events(migrated: Engine, clock: FakeClock) -> None:
+def test_deleting_a_conversation_removes_its_pending_events(migrated: Engine, clock: FakeClock) -> None:
+    """ADR 0063: a delete is definitive, so the chat's scheduled events go with it instead of staying cancelled."""
     switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
     conversation = add_chat(migrated, proactive_json=ENABLED)
     clock.now = datetime(2026, 11, 9, 23, 0, tzinfo=UTC)  # quiet hours: the event stays pending
     service(migrated, clock).evaluate()
+    assert [(kind, status) for kind, status, _ in events(migrated)] == [("inactivity_check", "pending")]
 
     ConversationService(migrated, clock=clock).delete(conversation)
 
-    assert [(kind, status) for kind, status, _ in events(migrated)] == [("inactivity_check", "cancelled")]
+    assert events(migrated) == []

@@ -67,6 +67,28 @@
 
   <ul class="ob-list-group">
     <li>
+      <label class="ob-list-row">
+        <span class="ob-icon-tile ob-icon-tile--amber"><ob-icon name="bug" /></span>
+        <span class="ob-list-row__body">
+          <span class="ob-list-row__label" id="dtl-debug">{{ 'conv.details.debug' | t }}</span>
+          <span class="ob-list-row__sublabel wrap" id="dtl-debug-hint">{{ 'conv.details.debugHint' | t }}</span>
+        </span>
+        <input
+          class="ob-switch"
+          type="checkbox"
+          role="switch"
+          aria-labelledby="dtl-debug"
+          aria-describedby="dtl-debug-hint"
+          [checked]="chat.debug_mode"
+          [attr.aria-disabled]="debugSaving() ? 'true' : null"
+          (change)="toggleDebugMode($event)"
+        />
+      </label>
+    </li>
+  </ul>
+
+  <ul class="ob-list-group">
+    <li>
       <button type="button" class="ob-list-row" (click)="pin()">
         <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon [name]="chat.pinned ? 'pin-off' : 'pin'" /></span>
         <span class="ob-list-row__body">
@@ -83,7 +105,7 @@
       </button>
     </li>
     <li>
-      <button type="button" class="ob-list-row ob-list-row--danger" (click)="remove()">
+      <button type="button" class="ob-list-row ob-list-row--danger" (click)="remove(chat)">
         <span class="ob-icon-tile ob-icon-tile--danger"><ob-icon name="trash-2" /></span>
         <span class="ob-list-row__body">
           <span class="ob-list-row__label">{{ 'conv.menu.delete' | t }}</span>
@@ -92,3 +114,5 @@
     </li>
   </ul>
 }
+
+<lyr-delete-chat-dialog (deleted)="chatDeleted()" />

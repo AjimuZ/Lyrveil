@@ -415,6 +415,31 @@ day, with an option to turn it off ([ADR 0061](decisions/0061-real-time-on-by-de
 Exit: with the same character, a chat at night and one in the morning describe different activities that fit the hour,
 and with **Tempo reale** off the prompt in the Memory Studio's Diagnostica tab has no time line.
 
+## P16: Definitive deletion and debug mode
+
+The owner asked on 2026-12-16 that deleting a chat or a character be quick, with one plain confirmation, and leave no
+trace of its messages or photos on the PC; that a chat's photos can go with it; and that each chat have a debug mode,
+off by default, in which the character does whatever the user says
+([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)).
+
+- [ ] P16.1 Migration `0024` (`conversations.debug_mode`); `DELETE /conversations/{id}?delete_images=` purges the chat
+  at once and `undelete` is gone; `POST /characters/{id}/purge` takes no body; a running job answers 409; leftover
+  `deleted` chats are purged at start; `secure_delete`, the search-index optimize, the WAL truncation and media served
+  `no-store`; the erasure mark `backups/erased-at`, which makes the daily backup due and removes the stale backups in
+  the volume and, through `export-backups`, in the Windows folder; the debug line in block 9; the delete dialogs with
+  the photos checkbox, the X on each character card, the **Modalità debug** switch and the **Debug** pill
+  (`persistence/conversations.py`, `services/conversations.py`, `services/erasure.py`, `persistence/erasure.py`,
+  `cli.py`, `daily_backup.py`, `context/debug_mode.py`, `builder.py`, the chat, conversation and character features).
+  Lint, type checks, unit, the targeted integration tests, the frontend tests and the e2e specs `chat-list.spec.mjs`
+  and `character-profile.spec.mjs` against the fakes passed on 2026-12-16, and so did the real app with Melody 26B-A4B
+  and Rocinante X 12B ([evidence](verification/2026-12-16-p16-1-real-app.md)), after the debug note was added for
+  Rocinante; waiting on a `stop.cmd` that removes the Windows copies written before a deletion.
+
+Exit: in the real app, deleting a chat with its photos leaves none of its messages, memories or pictures in the
+database, the media folder or a backup written after it, and the character's X with one confirmation deletes it the
+same way; with **Modalità debug** on, the character agrees at once to a request it would refuse with the mode off,
+and the limits that always apply still hold.
+
 ## P17: One anime house style
 
 The owner asked on 2026-12-16 for one fixed anime style for every image, like the pictures of Natsumi Harada, and chose

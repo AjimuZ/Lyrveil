@@ -67,7 +67,8 @@ How P07.1 settles points the text leaves open:
   10 minutes are not created, because nothing is simulated for a time the backend was off.
 - At most one job per conversation at a time, for the oldest due event whose kind is enabled. A held-back event stays
   `pending` and is looked at again on the next pass.
-- Deleting a conversation sets its `pending` events to `cancelled`.
+- Deleting a conversation deletes its events with it (P16.1,
+  [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)); until then it set the `pending` ones to `cancelled`.
 
 Characters can write first. The feature is off by default, both globally and for each conversation
 ([ADR 0020](decisions/0020-proactive-messages-default-off.md)). A message is sent only when there is a real reason drawn from the

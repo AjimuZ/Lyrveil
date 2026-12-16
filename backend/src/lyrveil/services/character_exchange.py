@@ -175,7 +175,7 @@ class CharacterExchangeService:
             for asset, image in prepared:
                 self._assets.import_asset(created.id, asset.kind, image, primary=asset.is_primary)
         except BaseException:
-            self._characters.purge(created.id, created.first_name)
+            self._characters.purge(created.id)
             raise
         return ImportResult(character=created, assets_imported=len(prepared), assets_without_data=without_data)
 

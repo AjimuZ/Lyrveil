@@ -18,6 +18,7 @@ function chat(id: string, unread: number): Conversation {
     pinned: false,
     pinned_at: null,
     shares_memory: false,
+    debug_mode: false,
     unread_count: unread,
     last_message_at: null,
     created_at: '2026-12-15T10:00:00.000Z',

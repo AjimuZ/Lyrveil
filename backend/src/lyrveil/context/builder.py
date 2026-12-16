@@ -32,6 +32,7 @@ from lyrveil.context.blocks import (
     state_block,
     summary_block,
 )
+from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.context.lore import LoreItem, ordered, select
 from lyrveil.context.minimal import scenario_block
 from lyrveil.context.tokens import TokenCounter
@@ -171,6 +172,8 @@ class ContextRequest:
     `lore` holds the entries active for this reply (lyrveil.services.lore_matcher.active_lore), constant ones included,
     with their stored texts; the build orders them, renders `{{char}}` and `{{user}}` in them and keeps them within
     the budgets of blocks 11 and 12 (ADR 0049).
+
+    `debug_mode` adds the debug line (lyrveil.context.debug_mode) to the anchor, after the notes (ADR 0063).
     """
 
     character_id: str
@@ -193,6 +196,7 @@ class ContextRequest:
     hint: str = ""
     time: Sequence[str] = ()
     lore: Sequence[LoreItem] = ()
+    debug_mode: bool = False
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -357,9 +361,15 @@ class _Run:
             )
             for item in request.lore
         }
-        # The extra line closes the dynamic context, so it is counted with the anchor, which is never reduced either.
+        # The extra line closes the dynamic context, so it is counted with the anchor, which is never reduced either; so
+        # is the debug line, which follows the anchor's own lines (ADR 0063).
         extra = " ".join(request.extra_line.split())
-        self._anchor = "\n".join(part for part in (anchor(request.card, request.persona, request.notes), extra) if part)
+        debug = debug_line(user_name) if request.debug_mode else ""
+        self._anchor = "\n".join(
+            part for part in (anchor(request.card, request.persona, request.notes), debug, extra) if part
+        )
+        # The debug note follows the current message and is counted with the anchor (ADR 0063).
+        self._closing_note = debug_note(first_name, user_name) if request.debug_mode else ""
 
     async def assemble(self, limit: int, llm_max_length: int) -> Assembly:
         request, settings = self._request, self._settings
@@ -488,6 +498,7 @@ class _Run:
             memories=memory_block(draft.memories),
             lore=self._activated_lore(draft),
             anchor=self._anchor,
+            closing_note=self._closing_note,
             character_first_name=request.card.identity.first_name,
             user_display_name=request.persona.name,
         )
@@ -549,7 +560,7 @@ class _Run:
             "state": self._state(draft),
             "memories": memory_block(draft.memories),
             "lore_activated": self._activated_lore(draft),
-            "anchor": self._anchor,
+            "anchor": "\n".join(part for part in (self._anchor, self._closing_note) if part),
             "current": draft.current,
         }
         counts = {name: await self._tokens(text) for name, text in texts.items()}

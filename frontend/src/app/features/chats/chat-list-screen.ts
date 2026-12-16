@@ -32,6 +32,7 @@ import { ShortcutService } from '../shortcuts/shortcut-service';
 import { formatActivity } from './activity-time';
 import { ChatsStore } from './chats-store';
 import { Conversation, ConversationActivity, ConversationStatus } from './chats.model';
+import { DeleteChatDialog } from './delete-chat-dialog';
 import { NewChatDialog } from './new-chat-dialog';
 
 const ACTIVITY_TEXT: Readonly<Record<ConversationActivity, TextKey>> = {
@@ -60,7 +61,8 @@ type RowAction = 'pin' | 'archive' | 'delete';
  * Each row has a menu with pin, archive and delete: a native `popover` inside the row's `li`, opened by **Azioni
  * per…** (revealed by opacity on hover and keyboard focus, never removed from the tab order), by a long press or a
  * right click on the row, or by the context-menu key (`ObLongPress`). Its items are plain buttons with the names the
- * list always had. A delete can be undone from the notice that follows it; deleting the open chat closes it.
+ * list always had. **Elimina** opens the one confirmation (`lyr-delete-chat-dialog`); the chat is then gone for good,
+ * and deleting the open chat closes it.
  *
  * On phones the **+** gives way to a floating **Nuova conversazione** button with the same name, so exactly one of
  * them is shown. The rows follow the event socket while the list exists (`ChatsStore.follow`). Ctrl+K focuses the
@@ -68,7 +70,17 @@ type RowAction = 'pin' | 'archive' | 'delete';
  */
 @Component({
   selector: 'lyr-chat-list-screen',
-  imports: [RouterLink, TranslatePipe, NewChatDialog, ObAvatar, ObEmptyState, ObIcon, ObLongPress, ObSkeleton],
+  imports: [
+    RouterLink,
+    TranslatePipe,
+    DeleteChatDialog,
+    NewChatDialog,
+    ObAvatar,
+    ObEmptyState,
+    ObIcon,
+    ObLongPress,
+    ObSkeleton,
+  ],
   templateUrl: './chat-list-screen.html',
   styleUrl: './chat-list-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -79,6 +91,7 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly newChat = viewChild.required(NewChatDialog);
+  private readonly deleteChat = viewChild.required(DeleteChatDialog);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
   private readonly shortcuts = inject(ShortcutService);
   private readonly injector = inject(Injector);
@@ -208,8 +221,14 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
       await this.store.togglePin(conversation);
     } else if (action === 'archive') {
       await this.store.toggleArchive(conversation);
-    } else if ((await this.store.remove(conversation)) && conversation.id === this.openId()) {
-      // The chat on screen is gone: the pane returns to the placeholder, and the list shows the notice to undo.
+    } else {
+      this.deleteChat().open(conversation);
+    }
+  }
+
+  /** The confirmation deleted a chat. When it was the chat on screen, the pane returns to the placeholder. */
+  protected async chatDeleted(conversation: Conversation): Promise<void> {
+    if (conversation.id === this.openId()) {
       await this.router.navigate(['/chats']);
     }
   }

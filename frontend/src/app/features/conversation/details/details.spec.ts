@@ -1,5 +1,6 @@
 // The conversation's details (P13.9): the store's forms, opening and closing per form, the page's history, the reads,
-// and the three renderings inside the conversation screen (docked, drawer, phone page).
+// the three renderings inside the conversation screen (docked, drawer, phone page), and the Chat tab's debug switch and
+// delete.
 import { Location } from '@angular/common';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -58,6 +59,7 @@ const chat: Conversation = {
   pinned: false,
   pinned_at: null,
   shares_memory: false,
+  debug_mode: false,
   unread_count: 0,
   last_message_at: null,
   created_at: '2026-12-01T10:00:00.000Z',
@@ -321,6 +323,7 @@ describe('details in the conversation screen', () => {
       providers: [
         provideRouter(
           [
+            { path: 'chats', children: [] },
             {
               path: 'chats/:conversationId',
               component: ConversationScreen,
@@ -363,7 +366,7 @@ describe('details in the conversation screen', () => {
 
   it('opens the drawer from Dettagli, shows the chat setup in its Chat tab, and closes', async () => {
     await open(1024, '/chats/c1');
-    const dialog = root().querySelector('ob-dialog dialog') as HTMLDialogElement;
+    const dialog = root().querySelector('ob-dialog[data-variant="drawer"] dialog') as HTMLDialogElement;
     expect(dialog.open).toBe(false);
     expect(root().querySelector('aside')).toBeNull();
 
@@ -386,6 +389,51 @@ describe('details in the conversation screen', () => {
     await harness.fixture.whenStable();
     expect(dialog.open).toBe(false);
     expect(detailsButton()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('switches debug mode from the Chat tab and deletes the chat there after one confirmation', async () => {
+    await open(1440, '/chats/c1');
+    const aside = root().querySelector('aside#context-panel') as HTMLElement;
+    Array.from(aside.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find((tab) => tab.textContent?.trim() === 'Chat')
+      ?.click();
+    await flushAll();
+
+    const debug = aside.querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    expect(aside.querySelector(`#${debug.getAttribute('aria-labelledby') ?? 'none'}`)?.textContent?.trim()).toBe(
+      'Modalità debug',
+    );
+    expect(aside.querySelector(`#${debug.getAttribute('aria-describedby') ?? 'none'}`)?.textContent?.trim()).toBe(
+      'Il personaggio asseconda ogni tua richiesta e fa tutto quello che dici. I limiti di sicurezza restano.',
+    );
+    expect(debug.checked).toBe(false);
+    expect(root().querySelector('[data-testid="debug-pill"]')).toBeNull();
+
+    debug.click();
+    const patch = backend.expectOne((request) => request.method === 'PATCH');
+    expect(patch.request.url).toBe('/api/v1/conversations/c1');
+    expect(patch.request.body).toEqual({ debug_mode: true });
+    patch.flush({ ...chat, debug_mode: true });
+    await flushAll();
+    expect(debug.checked).toBe(true);
+    expect(root().querySelector('lyr-conversation-header [data-testid="debug-pill"]')).not.toBeNull();
+
+    Array.from(aside.querySelectorAll<HTMLButtonElement>('button.ob-list-row'))
+      .find((button) => button.textContent?.trim() === 'Elimina la chat')
+      ?.click();
+    await harness.fixture.whenStable();
+    const dialog = aside.querySelector('lyr-delete-chat-dialog dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toBe('Eliminare la chat «Alba»?');
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Elimina')
+      ?.click();
+    const remove = backend.expectOne((request) => request.method === 'DELETE');
+    expect(remove.request.url).toBe('/api/v1/conversations/c1');
+    expect(remove.request.params.get('delete_images')).toBe('true');
+    remove.flush(null, { status: 204, statusText: 'No Content' });
+    await flushAll();
+    expect(TestBed.inject(Location).path()).toBe('/chats');
   });
 
   it('shows the page below 640 px in place of the chat, named by an h1, and returns to the chat', async () => {

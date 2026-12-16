@@ -70,6 +70,10 @@ MANIFEST_FORMAT = "lyrveil-backup"
 MANIFEST_VERSION = 1
 MAX_MANIFEST_BYTES = 64 << 20
 BACKUP_NAME = re.compile(r"^lyrveil-\d{8}T\d{6}Z\.tar$")
+# ADR 0063: the file in backups/ that holds the UTC time (utc_stamp) of the latest definitive deletion. A backup written
+# at or before it may still hold what was deleted, so it goes as soon as a newer backup exists (remove_erased).
+ERASURE_MARK = "erased-at"
+_STAMP = re.compile(r"^\d{8}T\d{6}Z$")
 # docs/operations.md (Data layout): the data volume keeps the newest 7 backups; the Windows folder keeps every copy.
 KEEP_BACKUPS = 7
 # docs/gpu-orchestration.md (Safe shutdown): a running reply gets 60 s to finish. The GPU drain covers the stop grace
@@ -386,8 +390,52 @@ def backup_names(folder: Path) -> list[str]:
     return sorted(path.name for path in folder.iterdir() if BACKUP_NAME.match(path.name) and path.is_file())
 
 
+def backup_stamp(name: str) -> str:
+    """Returns the UTC time of the backup called name as utc_stamp writes it; name must match BACKUP_NAME."""
+    return name[len("lyrveil-") : -len(".tar")]
+
+
+def write_erasure_mark(folder: Path, now: datetime) -> None:
+    """Records in folder that a definitive deletion committed at now (ADR 0063): every backup written at or before it
+    becomes stale. Creates folder when missing and replaces the mark in one rename. Raises OSError."""
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / f"{ERASURE_MARK}.part"
+    part.write_text(utc_stamp(now) + "\n", encoding="ascii")
+    os.replace(part, folder / ERASURE_MARK)
+
+
+def erasure_mark(folder: Path) -> str | None:
+    """Returns the time of the latest definitive deletion recorded in folder, or None when there is no readable mark."""
+    try:
+        value = (folder / ERASURE_MARK).read_text(encoding="ascii").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return value if _STAMP.match(value) else None
+
+
+def stale_backups(names: Sequence[str], mark: str | None) -> list[str]:
+    """Returns the names, among the backup names, written at or before the erasure mark, and none when no backup is
+    newer than the mark: the newest backup is never left without a successor."""
+    if mark is None or not any(backup_stamp(name) > mark for name in names):
+        return []
+    return [name for name in names if backup_stamp(name) <= mark]
+
+
+def remove_erased(folder: Path, mark: str | None) -> list[str]:
+    """Deletes the backups of folder that stale_backups names for mark and returns their names, oldest first. Raises
+    CliError when a file cannot be deleted; the deletions done before stay."""
+    removed = stale_backups(backup_names(folder), mark)
+    for name in removed:
+        try:
+            (folder / name).unlink()
+        except OSError as error:
+            raise CliError(f"{name} could not be deleted: {error}") from error
+    return removed
+
+
 def prune_backups(folder: Path, keep: int = KEEP_BACKUPS) -> list[str]:
-    """Deletes the oldest backups of folder until at most `keep` remain, and returns the deleted names, oldest first.
+    """Deletes the oldest backups of folder until at most `keep` remain, then the backups the erasure mark of folder
+    makes stale (remove_erased), and returns the deleted names, oldest first.
 
     Only `lyrveil-<UTC time>.tar` files count and are deleted; the names sort by time, so the newest stay. Requires
     keep >= 1. Raises CliError when a file cannot be deleted; the deletions done before stay.
@@ -401,15 +449,16 @@ def prune_backups(folder: Path, keep: int = KEEP_BACKUPS) -> list[str]:
             (folder / name).unlink()
         except OSError as error:
             raise CliError(f"{BACKUP_FOLDER}/{name} could not be deleted: {error}") from error
-    return surplus
+    return sorted([*surplus, *remove_erased(folder, erasure_mark(folder))])
 
 
 def export_backups(source: Path, target: Path) -> tuple[list[str], int]:
     """Copies every backup of source whose name target lacks, and returns the copied names and how many were present.
 
     Each copy is written as `<name>.part` and renamed once complete with the right size, so target only ever holds
-    whole backups, and nothing in target is overwritten or deleted. Raises CliError when target is not a folder or a
-    copy fails; the copies finished before the failure stay.
+    whole backups, and nothing in target is overwritten. Raises CliError when target is not a folder or a copy fails;
+    the copies finished before the failure stay. The only deletions are those of remove_erased_copies, which the caller
+    runs after the copy.
     """
     if not target.is_dir():
         raise CliError(f"The backup folder {target} is not a folder.")
@@ -431,6 +480,13 @@ def export_backups(source: Path, target: Path) -> tuple[list[str], int]:
             part.unlink(missing_ok=True)
         copied.append(name)
     return copied, present
+
+
+def remove_erased_copies(source: Path, target: Path) -> list[str]:
+    """Deletes from the Windows backup folder target the copies that the erasure mark of the volume's backup folder
+    source makes stale (ADR 0063), once target holds a newer backup, and returns their names. Without a mark in source,
+    nothing is deleted. Raises CliError when a copy cannot be deleted."""
+    return remove_erased(target, erasure_mark(source))
 
 
 def _extract(path: Path, manifest: Manifest, staging: Path) -> None:
@@ -525,6 +581,8 @@ def command_export(args: argparse.Namespace, data_root: Path, _now: datetime) ->
     for name in copied:
         _out(f"Copied {name}")
     _out(f"Backups copied to the backup folder: {len(copied)}; already there: {present}")
+    for name in remove_erased_copies(data_root / BACKUP_FOLDER, Path(args.folder)):
+        _out(f"Removed {name}: it was written before a definitive deletion")
     return EXIT_OK
 
 

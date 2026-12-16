@@ -319,5 +319,5 @@ def test_the_character_source_route_returns_the_stored_card_and_a_purge_deletes_
     found = client.get(f"{CHARACTERS}/{character_id}/source")
     assert found.status_code == 200
     assert found.json() == card("v2.json")
-    assert client.post(f"{CHARACTERS}/{character_id}/purge", json={"confirm_name": "Alba"}).status_code == 204
+    assert client.post(f"{CHARACTERS}/{character_id}/purge").status_code == 204
     assert count(engine, "character_sources") == 0

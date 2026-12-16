@@ -15,8 +15,9 @@ from lyrveil.services.images import ImageService
 
 router = APIRouter(prefix="/media", tags=["media"], include_in_schema=False)
 
-# A file never changes once written: a crop or a new upload gets a new id, so the browser may keep it.
-_CACHE_CONTROL = "private, max-age=31536000, immutable"
+# ADR 0063: the browser keeps no copy of a picture on disk, so deleting a chat or a character leaves none on the PC.
+# The files come from this machine or the LAN, so reading them again costs little.
+_CACHE_CONTROL = "no-store"
 
 
 def _file(service: CharacterAssetService, asset_id: str, *, thumbnail: bool) -> FileResponse:

@@ -1,5 +1,5 @@
-// The conversation list of P02.6a: the minimal character form and a new chat (T-MSG-01), then pin, archive, delete,
-// restore and search (T-MSG-11), through nginx and the real backend with the fake runtimes behind it.
+// The conversation list of P02.6a: the minimal character form and a new chat (T-MSG-01), then pin, archive, search and
+// the delete after one confirmation (T-MSG-11), through nginx and the real backend with the fake runtimes behind it.
 //
 // All tests share one database, so each test creates characters with names unique to the run and looks only at them.
 import AxeBuilder from '@axe-core/playwright';
@@ -100,7 +100,7 @@ test('the minimal character form validates, creates a character and starts a cha
   expect(list.violations.map((violation) => ({ rule: violation.id, targets: violation.nodes.map((node) => node.target) }))).toEqual([]);
 });
 
-test('pin, archive, delete, restore and search work on the list (T-MSG-11)', async ({ page }) => {
+test('pin, archive, search and delete work on the list (T-MSG-11)', async ({ page }) => {
   const first = uniqueName('Livia');
   const second = uniqueName('Marta');
   await startChatWithNewCharacter(page, first);
@@ -137,20 +137,27 @@ test('pin, archive, delete, restore and search work on the list (T-MSG-11)', asy
   await expect(row(page, first)).toBeVisible();
   await expect(row(page, second)).toBeVisible();
 
-  // Delete removes the chat and offers to restore it.
+  // Delete asks once, with the chat's photos checked; Annulla keeps the chat.
   await chooseAction(page, first, 'Elimina');
-  await expect(row(page, first)).toBeHidden();
-  await expect(page.getByText(`Conversazione «${first}» eliminata.`)).toBeVisible();
-  await page.getByRole('button', { name: 'Ripristina', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: `Eliminare la chat «${first}»?` });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation.getByRole('checkbox', { name: 'Elimina anche le foto di questa chat dalla galleria' })).toBeChecked();
+  await confirmation.getByRole('button', { name: 'Annulla' }).click();
+  await expect(confirmation).toBeHidden();
   await expect(row(page, first)).toBeVisible();
-  await expect(page.getByText(`Conversazione «${first}» eliminata.`)).toBeHidden();
 
-  // A deleted chat stays deleted after a reload; the second chat was never touched.
-  // The reload must not overtake the request: wait for the server's answer to the delete first.
+  // Elimina deletes the chat for good: nothing offers to restore it, and it stays gone after a reload; the second chat
+  // was never touched. The reload must not overtake the request: wait for the server's answer to the delete first.
   const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE' && response.url().includes('/conversations/'));
-  await chooseAction(page, second, 'Elimina');
-  expect((await deleted).ok()).toBe(true);
+  await chooseAction(page, first, 'Elimina');
+  await confirmation.getByRole('button', { name: 'Elimina', exact: true }).click();
+  const answer = await deleted;
+  expect(answer.ok()).toBe(true);
+  expect(new URL(answer.url()).searchParams.get('delete_images')).toBe('true');
+  await expect(confirmation).toBeHidden();
+  await expect(row(page, first)).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Ripristina', exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(row(page, first)).toBeVisible();
-  await expect(row(page, second)).toBeHidden();
+  await expect(row(page, first)).toBeHidden();
+  await expect(row(page, second)).toBeVisible();
 });

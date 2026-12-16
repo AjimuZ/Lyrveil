@@ -96,19 +96,14 @@ test('the profile compares and restores versions, duplicates, archives and purge
   const shownChats = await (await page.request.get('/api/v1/conversations')).json();
   expect(shownChats.items.map((item) => item.id)).toContain(chatId);
 
-  // Purge: a preview, the typed first name, then the character and its chat are gone.
+  // Purge: one confirmation, with no preview and no name to type, then the character and its chat are gone.
   await page.getByRole('button', { name: 'Elimina definitivamente' }).click();
-  const confirmation = page.getByRole('alertdialog');
-  await expect(confirmation.getByText('1 conversazione')).toBeVisible();
-  await expect(confirmation.getByText('3 versioni della scheda')).toBeVisible();
+  const confirmation = page.getByRole('dialog', { name: `Eliminare ${name}?` });
+  await expect(confirmation.getByText('Verranno cancellate per sempre anche tutte le sue chat, foto e ricordi.')).toBeVisible();
+  await expect(confirmation.getByRole('textbox')).toHaveCount(0);
   await expectNoAccessibilityViolations(page);
-  const confirm = confirmation.getByRole('button', { name: 'Elimina per sempre' });
-  await expect(confirm).toBeDisabled();
-  await confirmation.getByLabel(/^Per confermare scrivi il nome/).fill('altro nome');
-  await expect(confirm).toBeDisabled();
-  await confirmation.getByLabel(/^Per confermare scrivi il nome/).fill(name);
-  await confirm.click();
-  await expect(page).toHaveURL(/\/chats$/);
+  await confirmation.getByRole('button', { name: 'Elimina', exact: true }).click();
+  await expect(page).toHaveURL(/\/characters$/);
   expect((await page.request.get(`/api/v1/characters/${id}`)).status()).toBe(404);
   expect((await page.request.get(`/api/v1/conversations/${chatId}`)).status()).toBe(404);
   const copy = await page.request.get(`/api/v1/characters/${copyId}`);

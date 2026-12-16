@@ -55,10 +55,27 @@ describe('character search', () => {
 });
 
 describe('CharactersScreen', () => {
+  const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
   let backend: HttpTestingController;
   let fixture: ComponentFixture<CharactersScreen>;
   let root: HTMLElement;
   let router: Router;
+
+  beforeAll(() => {
+    // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = originalDialog.showModal;
+    HTMLDialogElement.prototype.close = originalDialog.close;
+  });
 
   async function settle(): Promise<void> {
     for (let round = 0; round < 3; round++) {
@@ -249,6 +266,73 @@ describe('CharactersScreen', () => {
     expect(archived.getAttribute('aria-pressed')).toBe('true');
     expect(names()).toEqual(['Livia']);
     expect(text()).not.toContain('Chatta');
+    expect(cards()[0]?.querySelector('button[aria-label="Elimina Livia"]')).not.toBeNull();
+  });
+
+  describe('the x on a card', () => {
+    const isPurge = (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === '/api/v1/characters/c1/purge';
+    const dialog = (): HTMLDialogElement => root.querySelector('lyr-delete-character-dialog dialog') as HTMLDialogElement;
+
+    function remove(name: string): HTMLButtonElement {
+      const found = root.querySelector<HTMLButtonElement>(`button[aria-label="Elimina ${name}"]`);
+      if (found === null) {
+        throw new Error(`no x for ${name}`);
+      }
+      return found;
+    }
+
+    it('sits in the corner of every card above the profile link, and asks once before deleting for good', async () => {
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      const navigate = vi.spyOn(router, 'navigate');
+      await open([NEREA, MARCO]);
+      const x = remove('Nerea');
+      expect(x.closest('li')).toBe(cards()[0]);
+      expect(x.classList).toContain('ob-icon-btn');
+      expect(x.querySelector('ob-icon')).not.toBeNull();
+      expect(root.querySelector('button[aria-label="Elimina Marco Bellè"]')).not.toBeNull();
+
+      x.click();
+      await settle();
+      expect(dialog().open).toBe(true);
+      expect(dialog().getAttribute('aria-label')).toBe('Eliminare Nerea?');
+      expect(dialog().textContent).toContain('Verranno cancellate per sempre anche tutte le sue chat, foto e ricordi.');
+      expect(dialog().querySelector('input')).toBeNull();
+      backend.expectNone(isPurge);
+      expect(navigate).not.toHaveBeenCalled();
+
+      button('Elimina', dialog()).click();
+      const purge = backend.expectOne(isPurge);
+      expect(purge.request.body).toBeNull();
+      purge.flush(null, { status: 204, statusText: 'No Content' });
+      await settle();
+      expect(dialog().open).toBe(false);
+      expect(names()).toEqual(['Marco Bellè']);
+      expect(announce).toHaveBeenCalledWith('Hai eliminato Nerea.');
+      backend.expectNone((request) => request.url.includes('purge-preview'));
+    });
+
+    it('keeps the card and shows the reason when the server refuses, and Annulla closes without a request', async () => {
+      await open([NEREA]);
+      remove('Nerea').click();
+      await settle();
+      button('Elimina', dialog()).click();
+      backend
+        .expectOne(isPurge)
+        .flush(
+          { code: 'CONFLICT', detail: "Un'operazione del personaggio è ancora in corso. Riprova tra poco." },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await settle();
+      expect(dialog().open).toBe(true);
+      expect(dialog().querySelector('[role="alert"]')?.textContent).toContain('ancora in corso');
+      expect(names()).toEqual(['Nerea']);
+
+      button('Annulla', dialog()).click();
+      await settle();
+      expect(dialog().open).toBe(false);
+      expect(names()).toEqual(['Nerea']);
+    });
   });
 
   it('shows the empty list with a link to the Creator, and the archived one without', async () => {

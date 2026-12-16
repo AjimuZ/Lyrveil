@@ -1,6 +1,7 @@
 // The body fills the box in both variants: a click whose target is the <dialog> itself is then always on the backdrop.
+// A host narrows the modal by setting `--dialog-w` on `ob-dialog` (a short confirmation).
 .dialog {
-  width: min(560px, calc(100vw - 32px));
+  width: min(var(--dialog-w, 560px), calc(100vw - 32px));
   max-width: none;
   max-height: calc(100dvh - 32px);
   margin: auto;

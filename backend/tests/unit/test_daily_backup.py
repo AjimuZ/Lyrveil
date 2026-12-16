@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lyrveil.cli import DATABASE_PATH, check_backup, create_backup, prune_backups
+from lyrveil.cli import DATABASE_PATH, check_backup, create_backup, prune_backups, write_erasure_mark
 from lyrveil.persistence.migrations import head_revision
 from lyrveil.services.daily_backup import RETRY_AFTER_FAILURE, DailyBackup, backup_day
 
@@ -184,3 +184,32 @@ def test_prune_keeps_the_newest_backups_and_ignores_other_files(tmp_path: Path) 
         "lyrveil-20261103T000000Z.tar",
         "notes.txt",
     ]
+
+
+def test_a_definitive_deletion_makes_a_backup_due_and_the_older_ones_go(data_root: Path) -> None:
+    """ADR 0063: today's backup no longer counts once a deletion follows it; the next one replaces every older one."""
+    put_backup(data_root, "20261106T233000Z")
+    put_backup(data_root, "20261105T120000Z")
+    folder = data_root / "backups"
+    write_erasure_mark(folder, datetime(2026, 11, 7, 9, 0, tzinfo=UTC))
+    daily = DailyBackup(data_root, ROME, clock=lambda: NOW)
+    try:
+        assert daily.due(NOW), "the newest backup is older than the deletion"
+        assert daily.run_once() is None, "not idle yet: no baseline"
+        path = daily.run_once()
+        assert path is not None
+        assert sorted(item.name for item in folder.iterdir() if item.suffix == ".tar") == [path.name]
+        assert not daily.due(NOW), "the new backup is newer than the deletion"
+    finally:
+        daily.close()
+
+
+def test_prune_never_removes_a_backup_without_a_newer_one(tmp_path: Path) -> None:
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    for stamp in ("20261101T000000Z", "20261102T000000Z"):
+        (folder / f"lyrveil-{stamp}.tar").write_bytes(b"x")
+    write_erasure_mark(folder, datetime(2026, 11, 3, tzinfo=UTC))
+    assert prune_backups(folder, 7) == []
+    (folder / "lyrveil-20261103T000001Z.tar").write_bytes(b"x")
+    assert prune_backups(folder, 7) == ["lyrveil-20261101T000000Z.tar", "lyrveil-20261102T000000Z.tar"]

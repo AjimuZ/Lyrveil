@@ -22,7 +22,9 @@ import { TextKey } from '../../core/i18n/translator';
 import { LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
+import { ObPill } from '../../shared/ui/pill';
 import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
+import { DeleteChatDialog } from '../chats/delete-chat-dialog';
 import { ConversationStore } from './conversation-store';
 
 /** Which actions the selected message offers; the selection bar draws only those. */
@@ -40,13 +42,15 @@ export type SelectionAction = keyof SelectionTools;
  * - **Torna alle conversazioni** (`arrow-left`) only below 900 px, where the list is not beside the chat;
  * - the avatar and the name (the screen's `h1`), and under them a status line that says **Sta scrivendo…**, **Sta
  *   disegnando…** or **In coda** during activity only. The line stays mounted as a `role="status"` region and takes
- *   no room while it is empty, so the name stands alone, centered;
+ *   no room while it is empty, so the name stands alone, centered. While the chat's debug mode is on, a small
+ *   **Debug** pill ("Modalità debug attiva" for assistive technology) follows the name;
  * - on phones the avatar and the name form one link, **Dettagli di ‹nome›**, to `/chats/:id/details`;
  * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
  *   reports `panelShown` as `aria-expanded`;
  * - **Altre azioni** (`ellipsis-vertical`), a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the
  *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and
- *   **Elimina la chat**, which deletes the chat and returns to `/chats`, where the list offers to restore it.
+ *   **Elimina la chat**, which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted
+ *   for good, returns to `/chats`.
  *
  * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
  * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,
@@ -56,7 +60,7 @@ export type SelectionAction = keyof SelectionTools;
  */
 @Component({
   selector: 'lyr-conversation-header',
-  imports: [RouterLink, TranslatePipe, ObAvatar, ObIcon],
+  imports: [RouterLink, TranslatePipe, DeleteChatDialog, ObAvatar, ObIcon, ObPill],
   templateUrl: './conversation-header.html',
   styleUrl: './conversation-header.scss',
   host: { '[class.finding]': 'finding()' },
@@ -83,6 +87,7 @@ export class ConversationHeader {
   private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
   private readonly closeSelection = viewChild<ElementRef<HTMLButtonElement>>('closeSelection');
   private readonly searchButton = viewChild<ElementRef<HTMLButtonElement>>('search');
+  private readonly deleteChat = viewChild.required(DeleteChatDialog);
 
   /** The list stands beside the chat (900 px and up), so the back link is not needed. */
   protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
@@ -181,12 +186,18 @@ export class ConversationHeader {
     await this.store.toggleArchive();
   }
 
-  /** Deletes the chat; the list at `/chats` then shows the notice that restores it. */
-  protected async remove(): Promise<void> {
+  /** **Elimina la chat**: asks once before the chat is deleted for good. */
+  protected remove(): void {
     this.closeMenu();
-    if (await this.store.removeChat()) {
-      await this.router.navigate(['/chats']);
+    const conversation = this.store.conversation();
+    if (conversation !== null) {
+      this.deleteChat().open(conversation);
     }
+  }
+
+  /** The chat is gone: the screen returns to the list. */
+  protected async chatDeleted(): Promise<void> {
+    await this.router.navigate(['/chats']);
   }
 
   private items(): HTMLElement[] {

@@ -1,4 +1,6 @@
 """DailyBackup: writes one backup of the data volume a day at the backend's first idle moment, and keeps the newest 7.
+After a definitive deletion (ADR 0063) it writes one more at the next idle moment and removes the older ones, which may
+still hold what was deleted.
 
 docs/operations.md (Backup and restore). The archive is the one of `lyrveil.cli backup` (create_backup), so a daily
 backup passes `restore-check` like any other. The database is copied with the SQLite backup API, which takes a single
@@ -23,7 +25,9 @@ from lyrveil.cli import (
     KEEP_BACKUPS,
     CliError,
     backup_names,
+    backup_stamp,
     create_backup,
+    erasure_mark,
     prune_backups,
 )
 from lyrveil.jobs.policy import JobStatus
@@ -89,11 +93,17 @@ class DailyBackup:
         return self._data_root / BACKUP_FOLDER
 
     def due(self, now: datetime) -> bool:
-        """True when no backup in backups/ was written on the day of now in the zone, and no failure asks to wait."""
+        """True when no failure asks to wait and either no backup in backups/ was written on the day of now in the
+        zone, or the newest backup was written at or before the erasure mark (ADR 0063): a definitive deletion asks
+        for a new backup at the next idle moment, after which prune_backups removes the stale ones."""
         if self._retry_at is not None and now < self._retry_at:
             return False
+        names = backup_names(self.folder)
+        mark = erasure_mark(self.folder)
+        if mark is not None and names and backup_stamp(names[-1]) <= mark:
+            return True
         today = now.astimezone(self._zone).date()
-        return all(backup_day(name, self._zone) != today for name in backup_names(self.folder))
+        return all(backup_day(name, self._zone) != today for name in names)
 
     def idle(self) -> bool:
         """True when the database had no committed write since the previous call and no job is running.

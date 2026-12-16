@@ -284,6 +284,6 @@ def test_a_tampered_path_is_neither_served_nor_deleted(
 def test_a_purge_removes_the_asset_rows_and_files(client: TestClient, character_id: str, media_root: Path) -> None:
     upload(client, character_id, png_with_metadata())
     assert any((media_root / "assets" / character_id).iterdir())
-    response = client.post(f"{CHARACTERS}/{character_id}/purge", json={"confirm_name": "Alba"})
+    response = client.post(f"{CHARACTERS}/{character_id}/purge")
     assert response.status_code == 204, response.text
     assert list((media_root / "assets" / character_id).iterdir()) == []

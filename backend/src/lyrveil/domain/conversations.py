@@ -1,14 +1,13 @@
 """Conversation values and rules that hold without a database (docs/data-model.md, conversations)."""
 
 from dataclasses import dataclass
-from datetime import timedelta
 from enum import StrEnum
-
-# docs/data-model.md (Deletion policy): a deleted conversation can be restored for this long, then it is purged.
-RESTORE_WINDOW = timedelta(days=30)
 
 
 class ConversationStatus(StrEnum):
+    """`deleted` is what a delete set before ADR 0063: a delete now removes the conversation for good, and the backend
+    purges the rows still in that status at its start (ConversationService.purge_leftovers)."""
+
     ACTIVE = "active"
     ARCHIVED = "archived"
     DELETED = "deleted"
@@ -58,6 +57,7 @@ class Conversation:
     in the copy taken when the chat started from a scenario; `scenario_id` is None once that scenario is deleted.
     `persona_id` is the user's persona (ADR 0048), fixed at creation and None only for a row written outside the
     service; `persona_name` is its current name; `persona_note` is what the character knows of the user at the start.
+    `debug_mode` makes the character agree to everything the user asks in this chat (ADR 0063); it is off by default.
     """
 
     id: str
@@ -82,6 +82,7 @@ class Conversation:
     persona_id: str | None = None
     persona_name: str | None = None
     persona_note: str = ""
+    debug_mode: bool = False
 
     @property
     def pinned(self) -> bool:

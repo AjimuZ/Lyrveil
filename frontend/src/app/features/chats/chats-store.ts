@@ -5,6 +5,7 @@ import { Subscription, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket } from '../../core/realtime/events-socket';
+import { clearDraft } from '../conversation/draft-storage';
 import {
   Character,
   CharacterList,
@@ -38,7 +39,8 @@ const ROW_EVENTS: readonly DataEventType[] = [
  * REST API and then reloads the list, because the server is the source of truth (docs/frontend.md, State).
  *
  * A reload that is overtaken by a newer one is dropped, so a slow answer never replaces a fresher list. A failed
- * reload keeps the previous rows and sets `error`; a failed action sets `actionError` and changes nothing.
+ * reload keeps the previous rows and sets `error`; a failed row action sets `actionError` and changes nothing, except
+ * `remove`, which rejects, so the confirmation that asked for it can show the reason.
  *
  * While `follow` is active the rows stay live: a message or typing event, or a resync, reloads the list after
  * LIVE_DELAY_MS, which updates previews, unread counts and the typing, drawing and queue hints.
@@ -59,7 +61,6 @@ export class ChatsStore {
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly tabState = signal<ConversationStatus>('active');
   private readonly queryState = signal('');
-  private readonly deletedState = signal<Conversation | null>(null);
 
   readonly items = this.itemsState.asReadonly();
   /** True until the first answer of the current tab and search arrives. */
@@ -70,8 +71,6 @@ export class ChatsStore {
   readonly actionError = this.actionErrorState.asReadonly();
   readonly tab = this.tabState.asReadonly();
   readonly query = this.queryState.asReadonly();
-  /** The conversation the user just deleted, kept so the screen can offer to restore it. */
-  readonly justDeleted = this.deletedState.asReadonly();
 
   /** Requests the list for the current tab and search. */
   async reload(): Promise<void> {
@@ -140,7 +139,6 @@ export class ChatsStore {
   /** Switches between the active and the archived chats and reloads. */
   async showTab(tab: ConversationStatus): Promise<void> {
     this.tabState.set(tab);
-    this.deletedState.set(null);
     this.loadingState.set(true);
     await this.reload();
   }
@@ -161,30 +159,19 @@ export class ChatsStore {
     return this.act(() => this.patch(conversation, { archived: conversation.status !== 'archived' }));
   }
 
-  /** Deletes the chat (it can be restored for 30 days) and remembers it in `justDeleted`. */
-  async remove(conversation: Conversation): Promise<boolean> {
-    const done = await this.act(() => firstValueFrom(this.api.delete<null>(`/conversations/${conversation.id}`)));
-    if (done) {
-      this.deletedState.set(conversation);
-    }
-    return done;
-  }
-
-  /** Restores the chat in `justDeleted`; it comes back active. */
-  async restoreDeleted(): Promise<boolean> {
-    const deleted = this.deletedState();
-    if (deleted === null) {
-      return false;
-    }
-    const done = await this.act(() => firstValueFrom(this.api.post<Conversation>(`/conversations/${deleted.id}/undelete`)));
-    if (done) {
-      this.deletedState.set(null);
-    }
-    return done;
-  }
-
-  dismissDeleted(): void {
-    this.deletedState.set(null);
+  /**
+   * Deletes the chat for good (`DELETE /conversations/{id}`); nothing can restore it. With `deleteImages` the server
+   * also removes the chat's pictures from the gallery and the disk. On success the row leaves the list at once, the
+   * unsent text kept for the chat in this browser is forgotten (`clearDraft`), the navigation's unread total is read
+   * again and so is the list. Rejects with an ApiError and changes nothing on failure, for example a 409 while a reply
+   * or a picture of the chat is being made.
+   */
+  async remove(conversation: Conversation, deleteImages: boolean): Promise<void> {
+    await firstValueFrom(this.api.delete<null>(`/conversations/${conversation.id}`, { delete_images: deleteImages }));
+    this.itemsState.update((items) => items.filter((item) => item.id !== conversation.id));
+    clearDraft(conversation.id);
+    this.unreadTotal.changed();
+    await this.reload();
   }
 
   /** Returns the active characters, newest first. Rejects with an ApiError. */
@@ -221,7 +208,6 @@ export class ChatsStore {
       }),
     );
     this.queryState.set('');
-    this.deletedState.set(null);
     await this.showTab('active');
     return created;
   }
@@ -238,7 +224,7 @@ export class ChatsStore {
       this.actionErrorState.set(toApiError(failure));
       return false;
     }
-    // Archiving, deleting or restoring a chat moves its unread replies in or out of the navigation's total.
+    // Archiving a chat or bringing it back moves its unread replies in or out of the navigation's total.
     this.unreadTotal.changed();
     await this.reload();
     return true;

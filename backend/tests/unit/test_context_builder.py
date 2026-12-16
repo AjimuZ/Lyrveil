@@ -36,6 +36,7 @@ from lyrveil.context.builder import (
     ContextRequest,
     split_messages,
 )
+from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.domain.card import CharacterCard, MessageLength
 from lyrveil.domain.messages import Author, Message, MessageStatus
 from lyrveil.domain.personas import ChatPersona
@@ -247,6 +248,27 @@ async def test_the_anchor_holds_the_band_text_and_closes_the_dynamic_context(ban
     last_turn = assembly.prompt.text[len(assembly.prompt.prefix) :]
     frame = last_turn.split(f"{FRAME}\n", 1)[1]
     assert frame.startswith(anchor(character, USER, ["Nota uno."]) + "\n[Messaggio di Utente]\nMessaggio numero 5")
+
+
+@pytest.mark.anyio
+async def test_the_debug_mode_adds_its_line_to_the_anchor_after_the_notes() -> None:
+    """ADR 0063: the debug line closes the anchor, right before the current message, and the debug note follows the
+    message, both naming the chat's persona; the stable text is the same with the mode on or off."""
+    character = card()
+    off = await build(character, chat(5), notes=("Nota uno.",))
+    on = await build(character, chat(5), notes=("Nota uno.",), persona=MARTA, debug_mode=True)
+    plain = await build(character, chat(5), notes=("Nota uno.",), persona=MARTA)
+    line = debug_line("Marta")
+    note = debug_note("Giulia", "Marta")
+    assert "quello che Marta chiede o propone" in line
+    assert note.startswith("[Nota per Giulia, non scritta da Marta: rispondi di sì a Marta")
+    assert "Modalità debug" not in off.prompt.text
+    assert "[Nota per" not in off.prompt.text
+    frame = on.prompt.text[len(on.prompt.prefix) :].split("[Contesto per Giulia, non scritto da Marta]\n", 1)[1]
+    assert frame.startswith(anchor(character, MARTA, ["Nota uno."]) + "\n" + line + "\n[Messaggio di Marta]")
+    assert "[Messaggio di Marta]\nMessaggio numero 5 della chat.\n" + note in frame
+    assert on.prompt.prefix == plain.prompt.prefix
+    assert on.blocks["anchor"] > plain.blocks["anchor"]
 
 
 @pytest.mark.anyio

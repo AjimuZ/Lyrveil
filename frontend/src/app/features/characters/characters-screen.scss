@@ -1,7 +1,8 @@
 // The Personaggi screen (ADR 0057; the prototype's partials/characters.html and styles/screens.css, adapted). The page,
 // buttons, chips, search box and FAB are the global `ob-` primitives; this file draws the grid of cards and the states.
 // A card: a band of the avatar's own colors (the picture blurred under a violet veil), the avatar overlapping it with a
-// ring of the card's color, the name, whose link covers the card, the age and job, and **Chatta** above that link.
+// ring of the card's color, the name, whose link covers the card, the age and job, and **Chatta** and the delete `x`
+// above that link.
 :host {
   display: block;
 }
@@ -220,6 +221,16 @@
   &[aria-disabled="true"] {
     cursor: progress;
   }
+}
+
+// **Elimina ‹nome›**: a glass `x` in the band's top right corner, always shown (a touch screen has no hover), above the
+// profile link that covers the card, so a click deletes and never opens the profile. Its 2 px focus ring with its
+// offset stays inside the card, which clips.
+.remove {
+  position: absolute;
+  top: var(--ob-sp-2);
+  right: var(--ob-sp-2);
+  z-index: calc(var(--ob-z-raised) + 1);
 }
 
 .fab {

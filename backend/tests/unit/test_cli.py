@@ -18,9 +18,11 @@ from lyrveil.cli import (
     check_backup,
     create_backup,
     export_backups,
+    remove_erased_copies,
     restore_backup,
     run,
     valid_member_path,
+    write_erasure_mark,
 )
 from lyrveil.persistence.migrations import head_revision
 
@@ -248,3 +250,17 @@ def test_a_failed_swap_puts_the_previous_data_back(data_root: Path, monkeypatch:
         restore_backup(path, data_root, LATER)
     assert (data_root / "media" / "images" / "new.webp").read_bytes() == b"new image"
     assert sorted(p.name for p in data_root.iterdir()) == ["backups", "db", "media", "runtime"]
+
+
+def test_export_removes_the_copies_written_before_a_definitive_deletion(data_root: Path, tmp_path: Path) -> None:
+    """ADR 0063: the Windows folder drops the copies older than the erasure mark once it holds a newer backup."""
+    first, _manifest = create_backup(data_root, NOW)
+    target = tmp_path / "windows"
+    target.mkdir()
+    assert run(["export-backups", str(target)], data_root) == 0
+    write_erasure_mark(data_root / "backups", LATER)
+    assert remove_erased_copies(data_root / "backups", target) == [], "no newer backup yet: the old copy stays"
+    assert (target / first.name).is_file()
+    second, _manifest = create_backup(data_root, LATER + (LATER - NOW))
+    assert run(["export-backups", str(target)], data_root) == 0
+    assert sorted(path.name for path in target.iterdir()) == [second.name]

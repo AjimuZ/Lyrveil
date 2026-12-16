@@ -52,6 +52,10 @@ describe('ApiClient with provideApi', () => {
     expect(backend.expectOne('/api/v1/scenarios/1').request.method).toBe('PUT');
     client.delete<unknown>('/images/1').subscribe();
     expect(backend.expectOne('/api/v1/images/1').request.method).toBe('DELETE');
+    client.delete<unknown>('/conversations/1', { delete_images: false }).subscribe();
+    const removed = backend.expectOne((request) => request.url === '/api/v1/conversations/1');
+    expect(removed.request.method).toBe('DELETE');
+    expect(removed.request.params.get('delete_images')).toBe('false');
   });
 
   it('fails with an ApiError that holds the code of the problem body', () => {

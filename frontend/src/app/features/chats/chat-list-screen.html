@@ -47,20 +47,6 @@
       <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
     }
 
-    @if (store.justDeleted(); as deleted) {
-      <div class="notice" role="status">
-        <span class="notice-text">{{ 'chats.deleted' | t: { title: deleted.title } }}</span>
-        <span class="notice-actions">
-          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="store.restoreDeleted()">
-            {{ 'chats.restore' | t }}
-          </button>
-          <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" (click)="store.dismissDeleted()">
-            {{ 'chats.dismiss' | t }}
-          </button>
-        </span>
-      </div>
-    }
-
     @if (store.loading()) {
       <ob-skeleton class="state" [lines]="4" [label]="'chats.loading' | t" />
     } @else if (store.error(); as failure) {
@@ -161,4 +147,5 @@
   </button>
 
   <lyr-new-chat-dialog />
+  <lyr-delete-chat-dialog (deleted)="chatDeleted($event)" />
 </section>

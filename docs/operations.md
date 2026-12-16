@@ -871,9 +871,17 @@ A backup is `lyrveil-<UTC time>.tar` with `manifest.json` (schema revision, app 
 includes private content and is not encrypted, so store it accordingly.
 
 The backend makes one backup a day at its first idle moment, and keeps the newest 7 in the volume. `start.cmd`,
-`stop.cmd` and the backup command copy every backup that is missing from the Windows backup folder, which Lyrveil never
-prunes. Resetting Docker Desktop's data or uninstalling it deletes the volumes, so the Windows folder is what limits the
-loss to one day.
+`stop.cmd` and the backup command copy every backup that is missing from the Windows backup folder, which Lyrveil
+prunes only after a definitive deletion (below). Resetting Docker Desktop's data or uninstalling it deletes the volumes,
+so the Windows folder is what limits the loss to one day.
+
+Since [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md) deleting a chat or a character leaves no copy
+in the backups either. The deletion writes `backups/erased-at` in the volume, the UTC time it committed. A backup
+written at or before that time is stale: the daily backup is due again at once and writes a new one at the next idle
+moment, then deletes every stale backup of the volume; `export-backups`, which `start.cmd`, `stop.cmd` and the backup
+command run, deletes the stale copies of the Windows folder after its copy. Neither deletes a stale backup until a
+newer one exists in the same folder, so there is always a backup to restore. A backup copied elsewhere by hand is
+outside Lyrveil's reach.
 
 Restore steps:
 

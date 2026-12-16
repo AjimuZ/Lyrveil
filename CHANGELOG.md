@@ -22,6 +22,20 @@ an entry says "not yet run", the test was written and has not run.
   their captions read the time too. **Impostazioni** has a **Tempo reale** switch (`chat.real_time`, also in `GET` and
   `PATCH /settings`); off, prompts carry no date, part of the day or time since the last message, and the story keeps
   its own time. Not yet tried with a real model.
+- Deleting a chat or a character is definitive, with one plain confirmation ([ADR
+  0063](docs/decisions/0063-definitive-deletion-and-debug-mode.md), P16.1). A chat's delete dialog has **Elimina anche
+  le foto di questa chat dalla galleria**, checked by default; each character card has an X in its top corner, and the
+  typed name is no longer asked. The delete removes the messages, memories, summaries, events, notifications and, when
+  chosen, the photos and their files at once; freed database pages are zeroed, the search indexes and the WAL are
+  cleaned, pictures are no longer cached by the browser, and the backups written before the delete, in the volume and
+  in the Windows backup folder, are removed once a newer backup exists. A picture that is a character's avatar or
+  gallery image stays. The 30-day restore and `POST /conversations/{id}/undelete` are gone, and a chat that Lyrveil is
+  still answering or drawing for asks to wait. Tried in the real app with a test character; the removal of the
+  Windows copies by `stop.cmd` is not yet tried.
+- **Modalità debug** in a chat's details (ADR 0063, `PATCH /conversations/{id}` `debug_mode`), off by default: while it
+  is on, the character goes along with whatever the user says or asks, at once, and the header shows **Debug**. The
+  limits that always apply, the content guard and the reply checks stay. Tried with Melody 26B-A4B and Rocinante X
+  12B, which needed a short note after the user's message as well (`docs/verification/2026-12-16-p16-1-real-app.md`).
 
 ### Changed
 

@@ -26,6 +26,7 @@ import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Character } from '../chats/chats.model';
 import { importCharacterFile } from './card-import';
 import { CharactersStore } from './characters-store';
+import { CharacterToDelete, DeleteCharacterDialog } from './delete-character-dialog';
 
 type CharacterStatus = Character['status'];
 
@@ -54,16 +55,18 @@ export function matchesCharacter(character: Character, query: string, ageText: s
  * characters of `GET /characters` as cards: the primary avatar or the initial on a band of the avatar's own colors, the
  * name (a link to the profile that covers the card), the age and the job when the card has one, and **Chatta**.
  * **Chatta** opens the character's newest active chat, or starts one when there is none, so a click never piles up
- * empty chats. **Attivi** and **Archiviati** switch the list; an archived character has no **Chatta**, as on its
- * profile. The search filters the loaded cards by name, age and job, ignoring case and accents, and announces the
- * number of matches; Esc clears it. **Nuovo personaggio** opens the Creator and **Importa una card** sends the picked
- * file to the same import as the Creator's (`importCharacterFile`). On phones the header is the sticky app bar with an
- * icon button for the import, and a floating button with the same name replaces **Nuovo personaggio**, so exactly one
- * of each is shown.
+ * empty chats. Every card, active or archived, has **Elimina ‹nome›**, an `x` icon button always shown in the top right
+ * corner of its band and stacked above the profile link; it opens the one confirmation (`lyr-delete-character-dialog`),
+ * and once the character is deleted for good its card leaves the grid. **Attivi** and **Archiviati** switch the list;
+ * an archived character has no **Chatta**, as on its profile. The search filters the loaded cards by name, age and job,
+ * ignoring case and accents, and announces the number of matches; Esc clears it. **Nuovo personaggio** opens the
+ * Creator and **Importa una card** sends the picked file to the same import as the Creator's (`importCharacterFile`).
+ * On phones the header is the sticky app bar with an icon button for the import, and a floating button with the same
+ * name replaces **Nuovo personaggio**, so exactly one of each is shown.
  */
 @Component({
   selector: 'lyr-characters-screen',
-  imports: [RouterLink, TranslatePipe, ObAvatar, ObEmptyState, ObIcon, ObSkeleton],
+  imports: [RouterLink, TranslatePipe, DeleteCharacterDialog, ObAvatar, ObEmptyState, ObIcon, ObSkeleton],
   templateUrl: './characters-screen.html',
   styleUrl: './characters-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +77,7 @@ export class CharactersScreen implements OnInit, OnDestroy {
   private readonly translator = inject(Translator);
   private readonly announcer = inject(Announcer);
   private readonly file = viewChild.required<ElementRef<HTMLInputElement>>('file');
+  private readonly deleteDialog = viewChild.required(DeleteCharacterDialog);
   private latestRead = 0;
   private announceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -191,6 +195,16 @@ export class CharactersScreen implements OnInit, OnDestroy {
     } finally {
       this.opening.set(null);
     }
+  }
+
+  /** **Elimina ‹nome›**: asks once before the character is deleted for good. */
+  protected askDelete(character: Character): void {
+    this.deleteDialog().open(character);
+  }
+
+  /** The confirmation deleted a character (the dialog announced it): its card leaves the grid. */
+  protected characterDeleted(character: CharacterToDelete): void {
+    this.items.update((items) => items.filter((item) => item.id !== character.id));
   }
 
   /** **Importa una card**: opens the file picker, unless an import is still running. */

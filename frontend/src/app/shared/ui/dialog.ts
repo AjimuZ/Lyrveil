@@ -22,10 +22,11 @@ export type DialogVariant = 'modal' | 'drawer';
  * Tab stays inside, and a closed dialog leaves the accessibility tree. `label` is the accessible name. Set
  * `dismissable` to false for a dialog that only its own buttons close (it then never closes on a backdrop click).
  *
- * `variant="modal"` is a centered box; `variant="drawer"` is anchored to the right edge, full height and at most
- * `--ob-drawer-w` (430 px) wide, over the scrim. `flush` drops the padding and lets the content fill the box and scroll
- * itself, for content with a header of its own (the conversation's details). On close, focus goes back to the control
- * that had it when the dialog opened, unless the user already moved it elsewhere.
+ * `variant="modal"` is a centered box, 560 px wide unless the host sets `--dialog-w` on the element (a short
+ * confirmation does); `variant="drawer"` is anchored to the right edge, full height and at most `--ob-drawer-w`
+ * (430 px) wide, over the scrim. `flush` drops the padding and lets the content fill the box and scroll itself, for
+ * content with a header of its own (the conversation's details). On close, focus goes back to the control that had it
+ * when the dialog opened, unless the user already moved it elsewhere.
  */
 @Component({
   selector: 'ob-dialog',

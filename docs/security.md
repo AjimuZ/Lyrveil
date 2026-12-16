@@ -330,14 +330,14 @@ same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Logs | No private text at any level. A test enforces this with marker strings. |
 | Image metadata | Prompts stay out of PNG files. |
 | Export | Character and conversation exports, plus full backups. |
-| Deletion | Removes database rows, search index entries and files. A deleted memory leaves only hashes. Existing backups keep old data until the user removes them, and the interface says so. |
+| Deletion | Removes database rows, search index entries and files. A deleted memory leaves only hashes. Deleting a chat or a character is definitive since P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): freed database pages are zeroed (`secure_delete`), the search indexes are optimized, the WAL is truncated, media is served `no-store`, and the backups written before the delete, in the volume and in the Windows folder, are removed once a newer backup exists. A copy made by hand elsewhere is out of reach. |
 
 ### Retention
 
 | Data | Retention |
 | --- | --- |
 | Messages, memories, images | Until the user deletes them |
-| Deleted conversations | Purged after 30 days |
+| Deleted conversations | Removed at once since P16.1; a leftover `deleted` row from before is purged at the next start |
 | `memory_extraction_runs.raw_output` | 30 days. Written since P04.2a; the removal, a `maintenance` job, is not delivered yet |
 | `prompt_assemblies` | Newest 200 per conversation, trimmed on every insert (since P04.9b). `prompt_text` only while diagnostic mode is on |
 | `model_lifecycle_events` | Newest 50,000 rows, trimmed on every insert (since P06.5) |

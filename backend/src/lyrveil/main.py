@@ -42,6 +42,7 @@ from lyrveil.api.security import (
     internal_error_handler,
 )
 from lyrveil.catalog import CatalogError, TemplateSource, load_catalog
+from lyrveil.cli import BACKUP_FOLDER
 from lyrveil.context.builder import ContextSettings
 from lyrveil.domain.errors import DomainError
 from lyrveil.events.hub import EventHub
@@ -84,7 +85,9 @@ from lyrveil.services.chat_inference import (
     ReplySource,
     recover_interrupted_replies,
 )
+from lyrveil.services.conversations import ConversationService
 from lyrveil.services.daily_backup import DailyBackup
+from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_generation import ImageGenerationService, ImageSettings
 from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.model_maintenance import ModelMaintenance
@@ -438,6 +441,15 @@ def main() -> int:
         card_imports.expire()
     except (SQLAlchemyError, OSError):
         logger.warning("card_import_expiry_failed", exc_info=True)
+    # ADR 0063: a delete is definitive now; the chats the old soft delete left are purged before the worker starts. A
+    # failure is logged and tried again at the next start.
+    try:
+        erasure = Erasure(engine, media_store, DATA_ROOT / BACKUP_FOLDER)
+        purged = ConversationService(engine, erasure=erasure).purge_leftovers()
+        if purged:
+            logger.info("deleted_conversations_purged", conversation_count=purged)
+    except (SQLAlchemyError, OSError):
+        logger.warning("deleted_conversations_purge_failed", exc_info=True)
     orchestrator = OrchestratorClient(settings.control_token)
     launch_levels: LaunchLevels | None = None
     model_profiles: ModelProfiles | None = None

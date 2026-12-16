@@ -228,19 +228,6 @@ def postpone(connection: Connection, event_id: str, due_at: str, now: str) -> No
     )
 
 
-def cancel_pending_events(connection: Connection, conversation_id: str, now: str) -> int:
-    """Marks the conversation's `pending` events `cancelled` and returns how many it changed. An event already
-    `running` keeps its job: the generation stage ends it."""
-    result = connection.execute(
-        text(
-            "UPDATE scheduled_events SET status = 'cancelled', outcome_reason = 'conversation_deleted', "
-            "updated_at = :now WHERE conversation_id = :id AND status = 'pending'"
-        ),
-        {"id": conversation_id, "now": now},
-    )
-    return int(result.rowcount)
-
-
 def start(connection: Connection, event_id: str, job_id: str, now: str) -> None:
     """Marks a pending event `running` with its job. `updated_at` becomes the moment the message counts as sent."""
     connection.execute(

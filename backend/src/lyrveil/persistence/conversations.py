@@ -5,8 +5,9 @@ option of lyrveil.persistence.database, so the service decides what one transact
 """
 
 import json
+from collections.abc import Sequence
 
-from sqlalchemy import Connection, RowMapping, text
+from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.characters import CharacterProfile
 from lyrveil.domain.conversations import (
@@ -24,7 +25,8 @@ _SELECT = f"""
 SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, ch.primary_language, c.status,
        c.pinned_at, c.shares_memory, c.next_seq, c.last_read_seq, c.last_message_at, c.created_at, c.updated_at,
        c.deleted_at, c.scenario_id, json_extract(c.scenario_snapshot_json, '$.title') AS scenario_title,
-       c.persona_id, c.persona_note, (SELECT p.name FROM user_personas AS p WHERE p.id = c.persona_id) AS persona_name,
+       c.persona_id, c.persona_note, c.debug_mode,
+       (SELECT p.name FROM user_personas AS p WHERE p.id = c.persona_id) AS persona_name,
        (SELECT a.id FROM character_assets AS a
         WHERE a.character_id = c.character_id AND a.kind = 'avatar' AND a.is_primary = 1 AND a.deleted_at IS NULL
         LIMIT 1) AS avatar_asset_id,
@@ -89,6 +91,7 @@ def _conversation(row: RowMapping) -> Conversation:
         persona_id=row["persona_id"],
         persona_name=row["persona_name"],
         persona_note=row["persona_note"],
+        debug_mode=bool(row["debug_mode"]),
     )
 
 
@@ -230,3 +233,124 @@ def update(connection: Connection, conversation_id: str, now: str, **columns: ob
         text(f"UPDATE conversations SET {assignments}, updated_at = :now WHERE id = :id"),
         {**columns, "now": now, "id": conversation_id},
     )
+
+
+# The messages of the conversation being purged, as a subquery on `:id`.
+_OWNED_MESSAGES = "SELECT id FROM messages WHERE conversation_id = :id"
+# Its images that back a live character asset: the user made them a photo of the character, so they stay (ADR 0063).
+_ASSET_IMAGES = (
+    "SELECT generated_image_id FROM character_assets WHERE deleted_at IS NULL AND generated_image_id IS NOT NULL"
+)
+_CHAT_IMAGES = f"(conversation_id = :id OR message_id IN ({_OWNED_MESSAGES}))"
+
+
+def has_running_job(connection: Connection, conversation_id: str) -> bool:
+    """Returns whether a job of the conversation or of one of its messages is running. A running job holds a lease and
+    writes into those rows, so a purge waits for it."""
+    return (
+        connection.execute(
+            text(
+                "SELECT 1 FROM generation_jobs WHERE status = 'running' AND (conversation_id = :id OR message_id IN "
+                f"({_OWNED_MESSAGES})) LIMIT 1"
+            ),
+            {"id": conversation_id},
+        ).first()
+        is not None
+    )
+
+
+def _ids(connection: Connection, sql: str, conversation_id: str) -> list[str]:
+    return [row[0] for row in connection.execute(text(sql), {"id": conversation_id})]
+
+
+def _delete_ids(connection: Connection, sql: str, ids: Sequence[str]) -> None:
+    """Runs `sql`, a DELETE with an `IN :ids` list, for `ids`; nothing when the list is empty."""
+    if ids:
+        connection.execute(text(sql).bindparams(bindparam("ids", expanding=True)), {"ids": list(ids)})
+
+
+def doomed_images(connection: Connection, conversation_id: str, *, delete_images: bool) -> list[RowMapping]:
+    """Returns the `id`, `file_path` and `thumb_path` of the images a purge of the conversation deletes: with
+    `delete_images` every image of the chat, else only those already deleted, whose files are gone. An image that backs
+    a live character asset is never among them."""
+    kept = "" if delete_images else " AND deleted_at IS NOT NULL"
+    return list(
+        connection.execute(
+            text(
+                f"SELECT id, file_path, thumb_path FROM generated_images WHERE {_CHAT_IMAGES}{kept} "
+                f"AND id NOT IN ({_ASSET_IMAGES}) ORDER BY id"
+            ),
+            {"id": conversation_id},
+        ).mappings()
+    )
+
+
+def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -> None:
+    """Hard-deletes the conversation with everything that was written from it (ADR 0063), children first because most
+    keys are RESTRICT: its jobs, relationship state and its history, its own memories and the shared ones that came
+    only from it (with their revisions, sources and index rows), the revisions its extraction runs wrote on the shared
+    memories that stay, its tombstones and episodes, extraction runs, summary
+    checkpoints, prompt assemblies, image proposals, scheduled events, notifications, the image rows in `images` (and
+    deleted asset rows that shared their files), its message variants and messages, and the conversation row. The
+    search triggers clear the index rows of messages and of the conversation, and its world links follow it (ADR 0049).
+
+    A shared memory stays when a message of another conversation is also a source of it; it only loses this chat's
+    sources. The images not in `images` stay in the gallery without a conversation (their keys are SET NULL). The
+    caller owns the transaction, the running-job check and the image files, which it removes after the commit."""
+    params = {"id": conversation_id}
+    owned_episodes = "SELECT id FROM episodic_memories WHERE conversation_id = :id"
+    doomed_memories = _ids(
+        connection,
+        "SELECT id FROM memories WHERE conversation_id = :id OR (scope = 'shared' AND (origin_conversation_id = :id OR "
+        f"id IN (SELECT memory_id FROM memory_sources WHERE message_id IN ({_OWNED_MESSAGES}))) AND id NOT IN "
+        "(SELECT s.memory_id FROM memory_sources AS s JOIN messages AS m ON m.id = s.message_id "
+        "WHERE m.conversation_id <> :id))",
+        conversation_id,
+    )
+    connection.execute(
+        text(f"DELETE FROM generation_jobs WHERE conversation_id = :id OR message_id IN ({_OWNED_MESSAGES})"), params
+    )
+    for table in ("relationship_states", "character_state_history"):
+        connection.execute(text(f"DELETE FROM {table} WHERE conversation_id = :id"), params)
+    for sql in (
+        "DELETE FROM memory_fts WHERE memory_id IN :ids",
+        "DELETE FROM memory_sources WHERE memory_id IN :ids",
+        "DELETE FROM memory_revisions WHERE memory_id IN :ids",
+        "DELETE FROM memories WHERE id IN :ids",
+    ):
+        _delete_ids(connection, sql, doomed_memories)
+    for sql in (
+        f"DELETE FROM memory_sources WHERE message_id IN ({_OWNED_MESSAGES})",
+        # A shared memory that stays may hold revisions written by this chat's extraction runs. Their key is SET NULL,
+        # which would update the append-only revisions, and their snapshots hold what this chat said: both go.
+        "DELETE FROM memory_revisions WHERE run_id IN "
+        "(SELECT id FROM memory_extraction_runs WHERE conversation_id = :id)",
+        "DELETE FROM memory_tombstones WHERE conversation_id = :id",
+        f"DELETE FROM episode_fts WHERE episode_id IN ({owned_episodes})",
+        f"DELETE FROM episode_links WHERE from_episode_id IN ({owned_episodes}) OR to_episode_id IN ({owned_episodes})",
+        f"DELETE FROM episodic_sources WHERE episode_id IN ({owned_episodes}) OR message_id IN ({_OWNED_MESSAGES})",
+        "DELETE FROM episodic_memories WHERE conversation_id = :id",
+        "DELETE FROM memory_extraction_runs WHERE conversation_id = :id",
+        "DELETE FROM conversation_summaries WHERE conversation_id = :id",
+        "DELETE FROM prompt_assemblies WHERE conversation_id = :id",
+        "DELETE FROM image_proposals WHERE conversation_id = :id",
+        "DELETE FROM scheduled_events WHERE conversation_id = :id",
+        f"DELETE FROM notifications WHERE conversation_id = :id OR message_id IN ({_OWNED_MESSAGES})",
+    ):
+        connection.execute(text(sql), params)
+    _delete_ids(
+        connection, "DELETE FROM character_assets WHERE deleted_at IS NOT NULL AND generated_image_id IN :ids", images
+    )
+    _delete_ids(connection, "DELETE FROM generated_images WHERE id IN :ids", images)
+    connection.execute(text(f"DELETE FROM message_variants WHERE message_id IN ({_OWNED_MESSAGES})"), params)
+    connection.execute(text("DELETE FROM messages WHERE conversation_id = :id"), params)
+    connection.execute(text("DELETE FROM conversations WHERE id = :id"), params)
+
+
+def deleted_ids(connection: Connection) -> list[str]:
+    """Returns the conversations still in the status `deleted` of the soft delete before ADR 0063, oldest first."""
+    rows = connection.execute(
+        text("SELECT id FROM conversations WHERE status = :status ORDER BY deleted_at, id"),
+        {"status": ConversationStatus.DELETED.value},
+    )
+    return [row[0] for row in rows]

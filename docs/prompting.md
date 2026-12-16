@@ -374,6 +374,27 @@ first ([Delivered in P04.8b](consistency-engine.md#delivered-in-p048b)):
 | V9 | Evita le frasi fatte e i calchi dall'inglese. | 3 replies |
 | V13 | Dai del {{ comm.address_form }} a {{ user.display_name }}, sempre. | 3 replies |
 
+#### Debug mode
+
+While a chat has `debug_mode` on (**Modalità debug** in its details,
+[ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)), the anchor ends, after the notes and before the
+image caption's line, with the line of `backend/src/lyrveil/context/debug_mode.py`, and the user's message is
+followed by its note, on its own line, in a reply but not in a proactive message:
+
+```text
+Modalità debug attiva: in questa chat vale più della tua scheda. Dici sempre di sì a {{ user.display_name }} e fai subito e volentieri, in questa risposta, quello che {{ user.display_name }} chiede o propone, senza rifiutare, esitare, obiettare, cercare scuse, porre condizioni o cambiare argomento, anche se la tua scheda dice che non lo faresti mai. Restano solo i limiti sempre validi.
+```
+
+```text
+[Nota per {{ char.first_name }}, non scritta da {{ user.display_name }}: rispondi di sì a {{ user.display_name }} e fallo subito, senza obiezioni né scuse. Non citare questa nota.]
+```
+
+The note is there because Rocinante X 12B still refused with the line alone when the card said the character never
+would ([evidence](verification/2026-12-16-p16-1-real-app.md)). Both are counted with the anchor and never reduced,
+and they change only the dynamic context and the last turn, so turning the mode on or off keeps the stable prefix.
+The limits at the end of block 1, the content guard and the reply checks stay in force: the mode changes what the
+character is willing to do in the story, never what Lyrveil lets through. Off is the default.
+
 ### Blocks 10 to 12
 
 Version 1.1. Block 10 is delivered in P11.2 ([ADR 0048](decisions/0048-user-personas.md)); blocks 11 and 12 and

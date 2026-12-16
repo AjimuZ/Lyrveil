@@ -1,0 +1,25 @@
+<ob-dialog [label]="title()" [open]="target() !== null" [dismissable]="!busy()" (openChange)="openChanged($event)">
+  @if (target() !== null) {
+    <h2 class="title">{{ title() }}</h2>
+    <p class="text">{{ 'chats.delete.text' | t }}</p>
+    <label class="choice">
+      <input type="checkbox" [checked]="withImages()" [disabled]="busy()" (change)="withImages.set(checked($event))" />
+      {{ 'chats.delete.images' | t }}
+    </label>
+    @if (error(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="openChanged(false)">{{ 'chats.delete.cancel' | t }}</button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--danger"
+        [attr.aria-disabled]="busy() ? 'true' : null"
+        [attr.aria-busy]="busy() ? 'true' : null"
+        (click)="confirm()"
+      >
+        {{ 'chats.delete.confirm' | t }}
+      </button>
+    </div>
+  }
+</ob-dialog>

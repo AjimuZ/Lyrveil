@@ -1,0 +1,34 @@
+// The confirmation before a character is deleted: an ob-dialog narrowed for a short question and the global ob-btn
+// primitives, the look of the delete-chat dialog.
+ob-dialog {
+  --dialog-w: 440px;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.text {
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.error {
+  margin: var(--ob-sp-3) 0 0;
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-5);
+}

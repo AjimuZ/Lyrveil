@@ -41,7 +41,8 @@ CARD_CONVERSION = "0019"
 PERSONAS = "0020"
 LORE = "0021"
 LORE_REFS = "0022"
-HEAD = "0023"
+CHARACTER_BOOKS = "0023"
+HEAD = "0024"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -125,6 +126,7 @@ def test_the_revisions_follow_one_another() -> None:
         PERSONAS,
         LORE,
         LORE_REFS,
+        CHARACTER_BOOKS,
         HEAD,
     }
 

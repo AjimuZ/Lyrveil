@@ -25,12 +25,12 @@ from lyrveil.persistence import assets as asset_repository
 from lyrveil.persistence import characters as repository
 from lyrveil.persistence import images as image_repository
 from lyrveil.services.card_rules import validate_card
+from lyrveil.services.erasure import Erasure
 
 STATUSES = frozenset({"active", "archived"})
 _SECTION_NAMES = {"identity": "identità", "traits": "tratti", "communication": "comunicazione", "visual": "aspetto"}
 _NO_CHARACTER = "Il personaggio non esiste."
 _NO_VERSION = "La versione non esiste."
-_NAME_MISMATCH = "Il nome digitato non corrisponde al nome del personaggio."
 _JOB_RUNNING = "Un'operazione del personaggio è ancora in corso. Riprova tra poco."
 
 
@@ -54,11 +54,17 @@ class CharacterService:
     holds the asset files a purge removes; without it a purge leaves them for the orphan cleanup."""
 
     def __init__(
-        self, engine: Engine, clock: Callable[[], datetime] = _utc_now, media: MediaStore | None = None
+        self,
+        engine: Engine,
+        clock: Callable[[], datetime] = _utc_now,
+        media: MediaStore | None = None,
+        erasure: Erasure | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
-        self._media = media
+        # A purge finishes with an Erasure (ADR 0063); without one given, it removes the files of `media` and scrubs
+        # the database, but writes no backup mark.
+        self._erasure = erasure if erasure is not None else Erasure(engine, media)
 
     def create(self, raw_card: Mapping[str, Any]) -> CharacterSummary:
         """Returns a new active character at version 1. `raw_card` holds `identity` and, when given, `traits`,
@@ -126,40 +132,32 @@ class CharacterService:
             raise NotFoundError(_NO_CHARACTER)
         return found
 
-    def purge(self, character_id: str, confirm_name: str) -> None:
-        """Hard-deletes the character with its conversations, messages, versions, assets and card rows in one
-        transaction, once `confirm_name` equals its first name (surrounding spaces ignored, case kept). Nothing is
-        deleted otherwise.
+    def purge(self, character_id: str) -> None:
+        """Hard-deletes the character with its conversations, messages, memories, versions, assets, images, imported
+        card and notifications in one transaction, then finishes the deletion with the Erasure (files, database scrub,
+        backup mark; ADR 0063). Nothing asks for the name any more: the interface confirms once.
 
-        Raises NotFoundError for an unknown character, ValidationFailedError when the name does not match and
-        ConflictError while a job of the character is running. The asset and image files are removed after the commit
-        (docs/data-model.md, Deletion policy); their paths are checked inside the transaction, so a path outside the
+        Raises NotFoundError for an unknown character and ConflictError, deleting nothing, while a job of the
+        character is running. The asset and image paths are checked inside the transaction, so a path outside the
         media root (MediaPathError) rolls the purge back.
         """
-        media = self._media
+        erasure = self._erasure
 
         def work(connection: Connection) -> list[str]:
             character = repository.get(connection, character_id)
             if character is None:
                 raise NotFoundError(_NO_CHARACTER)
-            if confirm_name.strip() != character.first_name:
-                raise ValidationFailedError(_NAME_MISMATCH)
             if repository.has_running_job(connection, character_id):
                 raise ConflictError(_JOB_RUNNING)
             paths = [
                 *asset_repository.file_paths(connection, character_id),
                 *image_repository.file_paths(connection, character_id),
             ]
-            if media is not None:
-                for path in paths:
-                    media.resolve(path)
+            erasure.check(paths)
             repository.purge(connection, character_id)
             return paths
 
-        paths = write(self._engine, work)
-        if media is not None:
-            for path in paths:
-                media.delete(path)
+        erasure.finish(write(self._engine, work))
 
     def create_demo(self, card: CharacterCard) -> CharacterSummary:
         """Returns a new active character flagged `is_demo`, at version 1 with actor `import`, holding `card`, which the

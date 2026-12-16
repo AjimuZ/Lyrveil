@@ -24,3 +24,8 @@ export function saveDraft(conversationId: string, text: string): void {
     // The text stays in the composer for this visit; only the copy that survives a reload is lost.
   }
 }
+
+/** Forgets the unsent text of a chat that no longer exists, so nothing of a deleted chat stays in the browser. */
+export function clearDraft(conversationId: string): void {
+  saveDraft(conversationId, '');
+}

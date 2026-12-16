@@ -53,7 +53,15 @@
   <div class="who">
     <ob-avatar [name]="name() || '?'" [src]="conversation?.avatar_url ?? null" [size]="narrow() ? 40 : 56" />
     <div class="words">
-      <h1 class="name">{{ name() || ('screen.conversation' | t) }}</h1>
+      <div class="title">
+        <h1 class="name">{{ name() || ('screen.conversation' | t) }}</h1>
+        @if (conversation?.debug_mode) {
+          <ob-pill tone="lavender" small data-testid="debug-pill">
+            <span aria-hidden="true">{{ 'conv.debug.badge' | t }}</span>
+            <span class="ob-sr-only">{{ 'conv.debug.badgeLabel' | t }}</span>
+          </ob-pill>
+        }
+      </div>
       <p class="status" role="status">
         @if (status(); as key) {
           {{ key | t }}
@@ -139,3 +147,5 @@
     </div>
   }
 </div>
+
+<lyr-delete-chat-dialog (deleted)="chatDeleted()" />

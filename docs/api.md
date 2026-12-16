@@ -130,7 +130,7 @@ as NVML reads it; `queue` counts the `queued` and `running` jobs by their requir
 | `POST /characters/{id}/duplicate` | Copy of the card, with no conversations or memories. |
 | `POST /characters/{id}/archive`, `/unarchive` | Hide or show. |
 | `GET /characters/{id}/purge-preview` | Counts of what a purge removes. |
-| `POST /characters/{id}/purge` | Body `{"confirm_name": "..."}` must match the first name. |
+| `POST /characters/{id}/purge` | Deletes the character for good. No body ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `GET /characters/{id}/versions` | Version list. |
 | `GET /characters/{id}/versions/{n}` | One snapshot. |
 | `GET /characters/{id}/versions/{a}/diff/{b}` | Field-level comparison. |
@@ -226,12 +226,14 @@ Delivered in P03.2b: duplicate, archive, unarchive and purge.
 - `GET /characters/{id}/purge-preview` answers `{"conversations", "messages", "versions"}`: the conversations in any
   status, their messages and the card versions that a purge deletes. Memories, images and assets join the preview when
   their tables exist.
-- `POST /characters/{id}/purge` with `{"confirm_name": "..."}` answers `204` after it deletes, in one transaction, the
-  jobs that name the character, its conversations or their messages, the message variants, messages, conversations,
-  traits, asset rows, visual profile, versions and the character; the asset files are removed after the commit. The
-  preview does not count assets yet. The name must equal the first name (surrounding spaces ignored,
-  capitals kept), otherwise `422 VALIDATION_ERROR`. `409 CONFLICT` while one of those jobs is running. `404 NOT_FOUND`
-  for an unknown character. Nothing is deleted in any refusal.
+- `POST /characters/{id}/purge` answers `204` after it deletes, in one transaction, the jobs that name the character,
+  its conversations or their messages, its memories, images and image proposals, the notifications of its chats, the
+  message variants, messages, conversations, traits, asset rows, visual profile, versions, imported card, the import
+  that created it and the character; the asset and image files are removed after the commit, and the database and the
+  backups are cleaned as for a chat (see Conversations). The preview does not count assets yet. Since [ADR
+  0063](decisions/0063-definitive-deletion-and-debug-mode.md) it takes no body: the `confirm_name` check is gone, and
+  the interface asks once. `409 CONFLICT` while one of those jobs is running. `404 NOT_FOUND` for an unknown character.
+  Nothing is deleted in any refusal.
 
 ### Assets
 
@@ -404,18 +406,16 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `GET /conversations?q=&status=&character_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. |
 | `POST /conversations` | Body `{"character_id": "...", "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. |
 | `GET /conversations/{id}` | Details and current state summary. |
-| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`. |
-| `DELETE /conversations/{id}` | Soft delete. |
-| `POST /conversations/{id}/undelete` | Restores within 30 days. |
-| `GET /conversations/{id}/purge-preview`, `POST /conversations/{id}/purge` | Permanent removal. Body `{"confirm": true, "keep_images": true}`. |
+| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`. |
+| `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat. |
 | `GET /conversations/{id}/export?format=json\|md` | Export. |
 | `GET`, `PATCH /conversations/{id}/proactive` | Proactive settings. |
 
-Delivered in P02.5a: `GET` and `POST /conversations`, `GET`, `PATCH` and `DELETE /conversations/{id}`, and `undelete`.
-`GET` takes `status` (default `active`), `character_id` and `q`. A deleted chat answers `404`
-everywhere except `undelete`, which answers `409` when the chat is not deleted or 30 days have passed. `POST` answers
+Delivered in P02.5a: `GET` and `POST /conversations`, `GET`, `PATCH` and `DELETE /conversations/{id}`, and `undelete`,
+which [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md) removed (see below). `GET` takes `status`
+(default `active`), `character_id` and `q`. A deleted chat answers `404` everywhere. `POST` answers
 `201`, `404` for an unknown character and `409` for an archived character. Since P03.7a a `scenario_id` is accepted: `404`
 for an unknown scenario, `409` for an archived scenario or one made for another character. The conversation stores a
 copy of the scenario, takes its language when the body gives none, and a non-empty opening message becomes its first
@@ -424,6 +424,24 @@ message, written by the character. A row also holds `scenario_id` (null once the
 lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary avatar (null while it has none),
 and lacked the last message and the activity flag until P07.6. These routes are not
 in `backend/openapi.json` until it is next regenerated with Docker.
+
+Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
+debug mode.
+
+- `DELETE /conversations/{id}` takes `delete_images` (default `false`) and answers `204` after it deletes, in one
+  transaction, the chat with everything written from it: messages and variants, jobs, relationship state and its
+  history, its own memories and the shared memories that only it supports (a shared memory that another chat also
+  supports stays, without this chat's sources), tombstones, episodes, extraction runs, summaries, prompt assemblies,
+  image proposals, scheduled events and notifications. With `delete_images=true` its images and their files go too,
+  else they stay in the gallery with a null `conversation_id`. An image that a live character asset shares stays in
+  either case. After the commit the full-text indexes are merged, the write-ahead log is truncated and the backups
+  written before are marked stale ([Backup and restore](operations.md#backup-and-restore)). `404 NOT_FOUND` for an
+  unknown chat, `409 CONFLICT` while a job of the chat is running (a reply, an image, a memory or summary run); nothing
+  is deleted then. `POST /conversations/{id}/undelete` no longer exists, and nothing can bring a chat back.
+- A conversation holds `debug_mode`, false by default, and `PATCH` takes it. While it is true the anchor of every reply and
+  a note after the user's message ask the character to go along with everything the user asks
+  ([Prompting](prompting.md#debug-mode)); the limits
+  that always hold, the content guard and the checks do not change.
 
 Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 
@@ -562,7 +580,8 @@ Files are served outside the JSON API:
 Media is looked up by identifier. A request path never becomes a file path.
 
 Delivered in P03.4a: `GET /media/assets/{id}` and `GET /media/assets/{id}/thumbnail` (WebP, longest side 512 px), with
-`Cache-Control: private, max-age=31536000, immutable`, since a file never changes once written. An id that names no
+`Cache-Control: no-store` since [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md), so the browser keeps
+no copy of a picture after it is deleted (until then `private, max-age=31536000, immutable`). An id that names no
 live asset, or whose stored path leaves the media root, answers `404 NOT_FOUND`.
 
 Delivered in P05.4b: `GET /media/images/{id}/original` and `/thumbnail` with the same headers and the same `404`, and

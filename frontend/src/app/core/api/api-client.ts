@@ -61,7 +61,8 @@ export class ApiClient {
     return this.http.patch<T>(API_BASE_PATH + path, body);
   }
 
-  delete<T>(path: string): Observable<T> {
-    return this.http.delete<T>(API_BASE_PATH + path);
+  /** `query` carries the options of a delete, such as `delete_images` of a conversation. */
+  delete<T>(path: string, query?: ApiQuery): Observable<T> {
+    return this.http.delete<T>(API_BASE_PATH + path, { params: toParams(query) });
   }
 }

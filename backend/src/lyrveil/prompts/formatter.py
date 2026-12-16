@@ -48,6 +48,8 @@ class ChatParts:
     `stable_text` is blocks 1, 2, 3, 10 and 11, the scenario and block 6. `history` is block 7, oldest first. `state`,
     `memories`, `lore` and `anchor` are blocks 4, 5, 12 and 9 of the dynamic context, in that order: an empty block is
     left out of the frame, and trailing line breaks of a block are dropped. The names fill the frame markers.
+    `closing_note`, when not empty, follows the user's message on its own line in a reply, never in a proactive
+    message: the debug mode's note (ADR 0063).
     """
 
     stable_text: str
@@ -58,6 +60,7 @@ class ChatParts:
     character_first_name: str
     user_display_name: str
     lore: str = ""
+    closing_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -89,8 +92,11 @@ class PromptFormatter(ABC):
         return (*self._end_sequences, *self._other_control)
 
     def chat(self, parts: ChatParts, current_message: str) -> FormattedPrompt:
-        """Renders a reply: stable text, history, then a last user turn with the frame and `current_message`."""
+        """Renders a reply: stable text, history, then a last user turn with the frame, `current_message` and the
+        closing note, if any."""
         closing = f"[Messaggio di {parts.user_display_name}]\n{neutralize_frame_markers(current_message)}"
+        if parts.closing_note:
+            closing = f"{closing}\n{parts.closing_note}"
         return self._chat_prompt(parts, closing)
 
     def proactive(self, parts: ChatParts, instruction: str) -> FormattedPrompt:

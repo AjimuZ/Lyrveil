@@ -18,6 +18,7 @@ function chat(id: string, overrides: Partial<Conversation> = {}): Conversation {
     pinned: false,
     pinned_at: null,
     shares_memory: false,
+    debug_mode: false,
     unread_count: 0,
     last_message_at: null,
     created_at: '2026-11-07T10:00:00.000Z',
@@ -84,6 +85,7 @@ describe('ChatsStore', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    localStorage.clear();
     backend.verify();
   });
 
@@ -155,22 +157,58 @@ describe('ChatsStore', () => {
     store.unfollow();
   });
 
-  it('deletes a chat, offers its restore and brings it back', async () => {
-    const target = chat('a');
-    const deleting = store.remove(target);
-    backend.expectOne('/api/v1/conversations/a').flush(null, { status: 204, statusText: 'No Content' });
-    await vi.advanceTimersByTimeAsync(0);
-    backend.expectOne(isList).flush({ items: [] });
-    await deleting;
-    expect(store.justDeleted()).toEqual(target);
+  describe('delete', () => {
+    const isDelete = (request: { method: string; url: string }): boolean =>
+      request.method === 'DELETE' && request.url === '/api/v1/conversations/a';
 
-    const restoring = store.restoreDeleted();
-    backend.expectOne('/api/v1/conversations/a/undelete').flush(chat('a'));
-    await vi.advanceTimersByTimeAsync(0);
-    backend.expectOne(isList).flush({ items: [chat('a')] });
-    await restoring;
-    expect(store.justDeleted()).toBeNull();
-    expect(store.items().map((item) => item.id)).toEqual(['a']);
+    beforeEach(async () => {
+      const loaded = store.reload();
+      backend.expectOne(isList).flush({ items: [chat('a'), chat('b')] });
+      await loaded;
+      localStorage.setItem('lyrveil.chat-draft.a', 'Un messaggio non inviato');
+    });
+
+    it('deletes a chat for good with its pictures, drops its row at once and forgets its unsent text', async () => {
+      const deleting = store.remove(chat('a'), true);
+      const request = backend.expectOne(isDelete);
+      expect(request.request.params.get('delete_images')).toBe('true');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.items().map((item) => item.id)).toEqual(['b']);
+      expect(localStorage.getItem('lyrveil.chat-draft.a')).toBeNull();
+
+      backend.expectOne(isList).flush({ items: [chat('b')] });
+      await deleting;
+      expect(store.items().map((item) => item.id)).toEqual(['b']);
+      backend.expectNone((request) => request.url.endsWith('/undelete'));
+    });
+
+    it('keeps the pictures on request', async () => {
+      const deleting = store.remove(chat('a'), false);
+      const request = backend.expectOne(isDelete);
+      expect(request.request.params.get('delete_images')).toBe('false');
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isList).flush({ items: [chat('b')] });
+      await deleting;
+    });
+
+    it('rejects with the reason of a refusal and keeps the row and the unsent text', async () => {
+      const deleting = store.remove(chat('a'), true);
+      const settled = deleting.catch((failure: unknown) => failure);
+      backend
+        .expectOne(isDelete)
+        .flush(
+          { code: 'CONFLICT', detail: 'La chat sta ancora rispondendo. Riprova tra poco.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      const failure = await settled;
+      expect(failure).toMatchObject({ code: 'CONFLICT', detail: 'La chat sta ancora rispondendo. Riprova tra poco.' });
+      expect(store.items().map((item) => item.id)).toEqual(['a', 'b']);
+      expect(localStorage.getItem('lyrveil.chat-draft.a')).toBe('Un messaggio non inviato');
+      expect(store.actionError()).toBeNull();
+      backend.expectNone(isList);
+    });
   });
 
   it('reports a refused action and keeps the rows', async () => {

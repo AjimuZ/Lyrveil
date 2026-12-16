@@ -169,13 +169,6 @@ export interface VersionDiff {
   readonly changes: readonly FieldChange[];
 }
 
-/** `GET /characters/{id}/purge-preview`: what a purge deletes besides the character. */
-export interface PurgePreview {
-  readonly conversations: number;
-  readonly messages: number;
-  readonly versions: number;
-}
-
 /** `POST /characters/drafts`: the queued `character_draft` job; `queue_position` 1 means it runs next. */
 export interface QueuedJob {
   readonly id: string;

@@ -63,6 +63,7 @@ const chat: Conversation = {
   pinned: false,
   pinned_at: null,
   shares_memory: false,
+  debug_mode: false,
   unread_count: 0,
   last_message_at: null,
   created_at: '2026-11-07T10:00:00.000Z',
@@ -439,6 +440,24 @@ describe('ConversationStore', () => {
       backend.expectOne(isList).flush({ items: [] });
       expect(await archiving).toBe(true);
       expect(store.conversation()?.status).toBe('archived');
+    });
+
+    it("switches the chat's debug mode, keeps the answer, and reports a refusal", async () => {
+      await openWith([message('m1', 1)]);
+      expect(store.conversation()?.debug_mode).toBe(false);
+
+      const turning = store.setDebugMode(true);
+      const patch = backend.expectOne(isPatch);
+      expect(patch.request.body).toEqual({ debug_mode: true });
+      patch.flush({ ...chat, debug_mode: true });
+      expect(await turning).toBe(true);
+      expect(store.conversation()?.debug_mode).toBe(true);
+
+      const refused = store.setDebugMode(false);
+      backend.expectOne(isPatch).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.code).toBe('NOT_FOUND');
+      expect(store.conversation()?.debug_mode).toBe(true);
     });
 
     it('reports the refusal of the list and leaves the chat as it was', async () => {

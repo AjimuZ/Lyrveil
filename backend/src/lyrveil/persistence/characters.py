@@ -361,11 +361,11 @@ def has_running_job(connection: Connection, character_id: str) -> bool:
 def purge(connection: Connection, character_id: str) -> None:
     """Hard-deletes the character with everything it owns, children first because every key is RESTRICT: the jobs that
     name it, its memory rows (state, memories with their revisions, sources and index rows, tombstones, episodes,
-    extraction runs, summary checkpoints, prompt assemblies), its generated image rows and image proposals, its
-    message variants, messages
-    and conversations (the search triggers clear their index rows), then its traits, asset rows, visual profile,
-    versions, imported source card and the character row. The caller owns the transaction, the confirmation and the
-    asset and image files, which it removes after the commit."""
+    extraction runs, summary checkpoints, prompt assemblies), its generated image rows and image proposals, the
+    notifications of its chats, its message variants, messages and conversations (the search triggers clear their
+    index rows), then its traits, asset rows, visual profile, versions, imported source card, the import that created
+    it and the character row; its own lore book follows it (ADR 0049). The caller owns the transaction and the asset
+    and image files, which it removes after the commit."""
     params = {"id": character_id}
     owned_conversations = "SELECT id FROM conversations WHERE character_id = :id"
     owned_messages = f"SELECT id FROM messages WHERE conversation_id IN ({owned_conversations})"
@@ -392,6 +392,9 @@ def purge(connection: Connection, character_id: str) -> None:
         "DELETE FROM generated_images WHERE character_id = :id",
         f"DELETE FROM image_proposals WHERE conversation_id IN ({owned_conversations})",
         "DELETE FROM scheduled_events WHERE character_id = :id",
+        # ADR 0063: a notification keeps its text after its chat is gone (its keys are SET NULL), so it goes too.
+        f"DELETE FROM notifications WHERE conversation_id IN ({owned_conversations}) "
+        f"OR message_id IN ({owned_messages})",
         f"DELETE FROM message_variants WHERE message_id IN ({owned_messages})",
         f"DELETE FROM messages WHERE conversation_id IN ({owned_conversations})",
         "DELETE FROM conversations WHERE character_id = :id",
@@ -400,6 +403,8 @@ def purge(connection: Connection, character_id: str) -> None:
         "DELETE FROM character_visual_profiles WHERE character_id = :id",
         "DELETE FROM character_versions WHERE character_id = :id",
         "DELETE FROM character_sources WHERE character_id = :id",
+        # The import that created the character keeps the imported card (its key is SET NULL).
+        "DELETE FROM card_imports WHERE character_id = :id",
         "DELETE FROM characters WHERE id = :id",
     ):
         connection.execute(text(sql), params)

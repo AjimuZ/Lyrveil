@@ -17,12 +17,15 @@ WRITE_OPTION = "lyrveil_write"
 WRITE: dict[str, Any] = {WRITE_OPTION: True}
 
 # docs/data-model.md (Connection settings). busy_timeout comes first, so the journal mode change can wait for a lock.
+# secure_delete zeroes the content of every deleted row and freed page, so a definitive deletion leaves nothing
+# readable in the file (ADR 0063).
 CONNECTION_PRAGMAS = (
     "PRAGMA busy_timeout = 5000",
     "PRAGMA journal_mode = WAL",
     "PRAGMA synchronous = FULL",
     "PRAGMA foreign_keys = ON",
     "PRAGMA wal_autocheckpoint = 1000",
+    "PRAGMA secure_delete = ON",
 )
 _FTS5_PROBE = "CREATE VIRTUAL TABLE temp.lyrveil_fts5_probe USING fts5(content)"
 

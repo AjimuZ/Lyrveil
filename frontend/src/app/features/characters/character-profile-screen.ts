@@ -3,7 +3,6 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  ElementRef,
   computed,
   effect,
   inject,
@@ -21,9 +20,10 @@ import { Conversation } from '../chats/chats.model';
 import { GENDER_OPTIONS, LANGUAGE_OPTIONS } from '../chats/new-chat-dialog';
 import { WorldLinks } from '../lore/world-links';
 import { AvatarTools } from './avatar-tools';
-import { PurgePreview, StoredCharacter, VersionDiff, VersionSummary } from './card.model';
+import { StoredCharacter, VersionDiff, VersionSummary } from './card.model';
 import { CharactersStore } from './characters-store';
 import { Option, TRAIT_OPTIONS } from './creator-options';
+import { DeleteCharacterDialog } from './delete-character-dialog';
 import { fieldLabelKey, formatValue } from './version-diff';
 
 type Phase = 'loading' | 'ready' | 'failed';
@@ -54,9 +54,10 @@ function labelOf(options: readonly Option[], value: string): TextKey | null {
 
 /**
  * Shows `/characters/:id`. The screen reads the character, its versions and its active conversations, and every
- * action goes through the REST API and then reads again, because the server is the source of truth. A purge needs the
- * first name typed after a preview of what it deletes; the server checks the name again. A refused action shows the
- * server's explanation and changes nothing.
+ * action goes through the REST API and then reads again, because the server is the source of truth. **Elimina
+ * definitivamente** opens the one confirmation (`lyr-delete-character-dialog`, as on the characters grid); once the
+ * character is deleted for good the screen goes to `/characters`. A refused action shows the server's explanation and
+ * changes nothing.
  *
  * The avatar tools (`lyr-avatar-tools`) upload, crop and choose the primary avatar. Not delivered here, so no control
  * is drawn for it: image generation and variants made by it (P05) and the proposals for the profile. **Memoria** opens
@@ -64,7 +65,7 @@ function labelOf(options: readonly Option[], value: string): TextKey | null {
  */
 @Component({
   selector: 'lyr-character-profile',
-  imports: [TranslatePipe, RouterLink, AvatarTools, WorldLinks],
+  imports: [TranslatePipe, RouterLink, AvatarTools, DeleteCharacterDialog, WorldLinks],
   templateUrl: './character-profile-screen.html',
   styleUrl: './character-profile-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -73,6 +74,7 @@ export class CharacterProfileScreen {
   private readonly store = inject(CharactersStore);
   private readonly router = inject(Router);
   private readonly translator = inject(Translator);
+  private readonly deleteDialog = viewChild.required(DeleteCharacterDialog);
   private latestLoad = 0;
 
   /** The character to show, from the route. A new id (after a duplicate) loads that character. */
@@ -90,13 +92,9 @@ export class CharacterProfileScreen {
   /** The comparison on show: a chosen version against the current one. */
   protected readonly comparison = signal<VersionDiff | null>(null);
 
-  protected readonly purging = signal<PurgePreview | null>(null);
-  protected readonly purgeName = signal('');
-
   protected readonly archived = computed(() => this.character()?.status === 'archived');
   protected readonly firstName = computed(() => this.character()?.card.identity.first_name ?? '');
   protected readonly initial = computed(() => this.firstName().slice(0, 1).toUpperCase());
-  protected readonly canPurge = computed(() => this.purgeName().trim() === this.firstName() && !this.busy());
 
   protected readonly identityRows = computed<readonly IdentityRow[]>(() => {
     const identity = this.character()?.card.identity;
@@ -128,28 +126,12 @@ export class CharacterProfileScreen {
     return rows;
   });
 
-  protected readonly purgeLines = computed<readonly string[]>(() => {
-    const preview = this.purging();
-    if (preview === null) {
-      return [];
-    }
-    return [
-      this.translator.plural('profile.purge.conversations', preview.conversations),
-      this.translator.plural('profile.purge.messages', preview.messages),
-      this.translator.plural('profile.purge.versions', preview.versions),
-    ];
-  });
-
-  private readonly purgeInput = viewChild<ElementRef<HTMLInputElement>>('purgeInput');
-
   constructor() {
     // External sync: the data on screen follows the route's id, and the same component serves the next character.
     effect(() => {
       const id = this.id();
       untracked(() => void this.load(id));
     });
-    // External sync: the confirmation opens with the cursor in the name field.
-    effect(() => this.purgeInput()?.nativeElement.focus());
   }
 
   protected traitLabel(category: string): TextKey | null {
@@ -173,10 +155,6 @@ export class CharacterProfileScreen {
     return Number.isNaN(date.getTime())
       ? iso
       : new Intl.DateTimeFormat(this.translator.locale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-  }
-
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
   }
 
   // Actions. Each one clears the previous message, runs, and shows either a notice or the server's reason.
@@ -230,29 +208,16 @@ export class CharacterProfileScreen {
     });
   }
 
-  /** Reads what a purge deletes and opens the confirmation. */
-  protected async startPurge(): Promise<void> {
-    await this.run(async () => {
-      this.purging.set(await this.store.purgePreview(this.id()));
-      this.purgeName.set('');
-    });
+  /** **Elimina definitivamente**: asks once before the character is deleted for good. */
+  protected askPurge(character: StoredCharacter): void {
+    this.actionError.set(null);
+    this.notice.set(null);
+    this.deleteDialog().open(character);
   }
 
-  protected cancelPurge(): void {
-    this.purging.set(null);
-    this.purgeName.set('');
-  }
-
-  protected async confirmPurge(event: Event): Promise<void> {
-    event.preventDefault();
-    if (!this.canPurge()) {
-      return;
-    }
-    await this.run(async () => {
-      await this.store.purge(this.id(), this.purgeName().trim());
-      this.purging.set(null);
-      await this.router.navigate(['/chats']);
-    });
+  /** The confirmation deleted the character (the dialog announced it): the screen returns to the characters. */
+  protected async purged(): Promise<void> {
+    await this.router.navigate(['/characters']);
   }
 
   /** Runs `work` once at a time. A failure becomes `actionError`; the screen keeps what it showed. */
@@ -277,7 +242,6 @@ export class CharacterProfileScreen {
     this.phase.set('loading');
     this.character.set(null);
     this.comparison.set(null);
-    this.purging.set(null);
     try {
       const [character, versions, conversations] = await Promise.all([
         this.store.load(id),

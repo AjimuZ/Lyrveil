@@ -343,6 +343,8 @@ def load_context_request(
     block 4 (docs/scheduler.md, Time context): the local date and part of the day of `now`, the time since the newest
     history message and the real-time line. Without a zone, or with the setting off, it has none.
 
+    `debug_mode` is the conversation's (ADR 0063): with it on, the anchor asks the character to agree to everything.
+
     `lore` holds the active entries of the books this reply reads (lyrveil.persistence.lore.reply_books): the
     character's own book and the worlds linked to the character or to this conversation, never another conversation's.
     Each book's scan window is the newest of the history and the current message, matched in the conversation's
@@ -399,6 +401,7 @@ def load_context_request(
         hint=hint,
         time=time,
         lore=active_lore(sources, window, language),
+        debug_mode=conversation.debug_mode,
     )
 
 

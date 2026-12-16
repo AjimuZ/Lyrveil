@@ -27,6 +27,7 @@ PRAGMA synchronous = FULL;       -- a committed message survives power loss
 PRAGMA foreign_keys = ON;
 PRAGMA busy_timeout = 5000;
 PRAGMA wal_autocheckpoint = 1000;
+PRAGMA secure_delete = ON;       -- a deleted row leaves zeroes, not text (ADR 0063)
 ```
 
 At startup the backend also verifies that `journal_mode` really returned `wal` and that
@@ -185,9 +186,10 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `scenario_snapshot_json` | TEXT | Copy at creation. Later scenario edits never change a running story. |
 | `title` | TEXT | Default: the character's name |
 | `language` | TEXT | NULL inherits `characters.primary_language` |
-| `status` | TEXT | `active`, `archived`, `deleted` |
+| `status` | TEXT | `active`, `archived`, `deleted` (only rows left by the soft delete before revision `0024`) |
 | `pinned_at` | TEXT | NULL when not pinned |
 | `shares_memory` | BOOLEAN | Default 0. Reads shared memory only when 1. Nothing is written to the shared scope automatically |
+| `debug_mode` | INTEGER | Default 0, `CHECK` 0 or 1. Since revision `0024`: the character goes along with everything the user asks ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)) |
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |
@@ -201,7 +203,9 @@ Delivered in revision `0003` (P02.5a) with `CHECK` lists, `json_valid` on the JS
 `scenario_id` is a plain column (see `scenarios` above for why it stays one). `characters` has all its columns but none of its child
 tables yet (P03.1a). The list orders pinned chats first (newest pin first), then by `last_message_at`, or
 `created_at` while a chat has no message. Restoring a deleted conversation sets `active`, because the status before
-the delete is not stored. The delete also cancels the conversation's `pending` scheduled events (P07.1).
+the delete is not stored. The delete also cancels the conversation's `pending` scheduled events (P07.1). (Update,
+P16.1: a delete removes the conversation and everything that belongs to it at once, its scheduled events included,
+and nothing restores it; see [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md).)
 
 ### `messages`
 
@@ -623,8 +627,8 @@ Indexes: `(status, due_at)` and `(conversation_id, kind, status)`.
 Delivered in revision `0016` (P07.1) with `CHECK` lists and `json_valid` on `recurrence_json`. `job_id` keeps its key
 (SET NULL); `message_id` is a plain column until the generation stage (P07.2) writes messages. A message counts against
 the limits from the moment its event is `running` (`updated_at` is that moment) and stays counted as `delivered`.
-Deleting a conversation sets its `pending` events to `cancelled` (`outcome_reason` `conversation_deleted`); purging a
-character deletes its events.
+Deleting a conversation deletes its events, whatever their status (P16.1; until then the delete set its `pending`
+events to `cancelled`, `outcome_reason` `conversation_deleted`); purging a character deletes its events.
 
 ### `notifications`
 
@@ -1038,17 +1042,34 @@ have no meaning without their memory.
 | --- | --- | --- |
 | Delete a message | Sets `deleted_at`. Removes it from context and search. Derived data is re-evaluated. The image stays in the gallery. | Yes, until purge |
 | Archive a conversation | `status = archived`. Hidden from the main list. | Yes |
-| Delete a conversation | `status = deleted`, `deleted_at`. Hidden everywhere. Scheduled events are cancelled. | Yes, 30 days in **Impostazioni > Dati** |
-| Purge a conversation | Hard delete after a preview of counts and typed confirmation. Options: keep images in the gallery (default) or delete them. | No |
+| Delete a conversation | Hard delete of the chat and everything written from it, after one confirmation. Option, ticked in the interface: delete its images too, else they stay in the gallery. Images a character asset shares stay. | No |
 | Archive a character | `status = archived`. Conversations hidden, nothing deleted. | Yes |
-| Purge a character | Hard delete of all its conversations, memories, images and assets, after a preview of counts and typed confirmation. | No |
+| Purge a character | Hard delete of all its conversations, memories, images and assets, after one confirmation. | No |
 | Delete a memory | Removes the row, its revisions and sources. Adds a tombstone. | No, by design |
 | Delete an image | Sets `deleted_at`, removes the files, keeps prompt metadata until purge. The message shows "immagine eliminata". | No |
 | Delete an avatar or asset | Sets `deleted_at`, removes the file. Refused for the primary avatar until another is chosen. | No |
 
 Purges run in `PersistenceService` as one transaction that deletes children in an
 explicit order. Files are removed after the commit. A startup job removes orphan
-files. Items in `deleted` status are purged automatically after 30 days.
+files.
+
+Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): deleting a conversation and
+purging a character are definitive and leave no copy on the machine. The two rows above replace the soft delete with
+its 30-day restore and the typed name. `lyrveil.persistence.conversations.purge` deletes, children first, the chat's
+jobs, `relationship_states` and `character_state_history`, its own memories and the shared memories that only its
+messages support (with their index rows, sources and revisions), the revisions its extraction runs wrote on the shared
+memories that stay, the sources its messages gave them, its tombstones, episodes with their sources, links and index
+rows, `memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`, `scheduled_events`,
+`notifications`, the image rows the delete takes (with the deleted asset rows that shared their files), the message
+variants, messages and the conversation (the triggers clear `message_fts` and `conversation_fts`, and `lore_links`
+cascade). The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
+deleted, whose files are gone, never stays. The character purge also deletes the notifications of its chats and its
+`card_imports` row. After the commit `lyrveil.services.erasure.Erasure` removes the files, runs the FTS5 `optimize`
+of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log and writes the
+backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets
+`PRAGMA secure_delete = ON`, so the freed pages are zeroed. Revision `0024` adds `conversations.debug_mode` (`INTEGER
+NOT NULL DEFAULT 0`, `CHECK` 0 or 1) and keeps `deleted` in the status `CHECK`; the backend purges the chats still in
+that status at its next start, keeping their images, and a delete answers `404` for them until then.
 
 Delivered in P03.2b: archiving and purging a character (`CharacterService.archive`, `unarchive`, `purge`; the SQL is in
 `lyrveil.persistence.characters`). Archive sets `status = archived` and `archived_at`, and the main conversation list then

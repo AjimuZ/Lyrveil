@@ -10,7 +10,6 @@ import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
   DraftResult,
   JobDetail,
-  PurgePreview,
   QueuedJob,
   StoredCharacter,
   VersionDiff,
@@ -137,13 +136,12 @@ export class CharactersStore {
     return firstValueFrom(this.api.post<Character>(`${this.path(id)}/unarchive`));
   }
 
-  purgePreview(id: string): Promise<PurgePreview> {
-    return firstValueFrom(this.api.get<PurgePreview>(`${this.path(id)}/purge-preview`));
-  }
-
-  /** Deletes the character for good. The server refuses unless `confirmName` equals the first name. */
-  async purge(id: string, confirmName: string): Promise<void> {
-    await firstValueFrom(this.api.post<null>(`${this.path(id)}/purge`, { confirm_name: confirmName }));
+  /**
+   * Deletes the character for good with all its chats, pictures and memories (`POST /characters/{id}/purge`, no body).
+   * Nothing can restore it. Rejects with a 409 `ApiError` while a job of the character is running.
+   */
+  async purge(id: string): Promise<void> {
+    await firstValueFrom(this.api.post<null>(`${this.path(id)}/purge`));
   }
 
   /** Lists the live avatars of a character, newest first. */

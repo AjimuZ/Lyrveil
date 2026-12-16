@@ -1,8 +1,9 @@
-// The chats layout: the list's heading level and the open row follow the URL, and nothing opens a chat by itself.
+// The chats layout: the list's heading level and the open row follow the URL, nothing opens a chat by itself, and a row's
+// delete asks once and closes the chat it deleted.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideApi } from '../../core/api/providers';
@@ -25,6 +26,7 @@ function chat(id: string, title: string): Conversation {
     pinned: false,
     pinned_at: null,
     shares_memory: false,
+    debug_mode: false,
     unread_count: 0,
     last_message_at: null,
     created_at: '2026-12-15T10:00:00.000Z',
@@ -42,8 +44,31 @@ const idleSocket: SocketLike = {
 };
 
 describe('ChatsLayout', () => {
+  const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
+
+  beforeAll(() => {
+    // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = originalDialog.showModal;
+    HTMLDialogElement.prototype.close = originalDialog.close;
+  });
+
+  const settle = async (): Promise<void> => {
+    // The store applies an answer once its promise settles, in a later task than the flush.
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+  };
 
   const root = (): HTMLElement => harness.routeNativeElement as HTMLElement;
   const headings = (level: 'h1' | 'h2'): string[] =>
@@ -103,6 +128,38 @@ describe('ChatsLayout', () => {
     await harness.navigateByUrl('/chats');
     expect(headings('h1')).toEqual(['Chat']);
     expect(current()).toEqual([]);
+  });
+
+  it('deletes the open chat from its row menu after one confirmation, and the pane returns to the placeholder', async () => {
+    await harness.navigateByUrl('/chats/b');
+    const item = Array.from(root().querySelectorAll<HTMLButtonElement>('#chat-menu-b button')).find(
+      (button) => button.textContent?.trim() === 'Elimina',
+    );
+    item?.click();
+    await settle();
+    const dialog = root().querySelector('lyr-delete-chat-dialog dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-label')).toBe('Eliminare la chat «Rin»?');
+    expect(dialog.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
+    // Nothing is deleted until the confirmation says so, and no notice offers to restore a deleted chat.
+    backend.expectNone((request) => request.method === 'DELETE');
+
+    Array.from(dialog.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button) => button.textContent?.trim() === 'Elimina')
+      ?.click();
+    const request = backend.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/conversations/b');
+    expect(request.request.params.get('delete_images')).toBe('true');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    backend.expectOne((r) => r.url === '/api/v1/conversations').flush({ items: [chat('a', 'Aiko')] });
+    await settle();
+    await settle();
+
+    expect(TestBed.inject(Router).url).toBe('/chats');
+    expect(dialog.open).toBe(false);
+    expect(root().querySelectorAll('ul[aria-label="Conversazioni"] li')).toHaveLength(1);
+    expect(root().textContent).not.toContain('Ripristina');
+    expect(root().querySelector('.pane')).not.toBeNull();
   });
 
   it('keeps the list while chats open and close, so it does not load again', async () => {

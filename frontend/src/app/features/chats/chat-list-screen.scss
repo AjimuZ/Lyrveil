@@ -81,25 +81,6 @@
   font-size: var(--ob-fs-small);
 }
 
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ob-sp-1) var(--ob-sp-2);
-  margin: 0 13px var(--ob-sp-3);
-  padding: var(--ob-sp-2) var(--ob-sp-2) var(--ob-sp-2) var(--ob-sp-3);
-  border: 1px solid var(--ob-line-soft);
-  border-radius: var(--ob-r-lg);
-  background: var(--ob-surface);
-  font-size: var(--ob-fs-small);
-}
-
-.notice-actions {
-  display: flex;
-  gap: var(--ob-sp-1);
-}
-
 .state {
   display: block;
   margin: var(--ob-sp-4) 13px;

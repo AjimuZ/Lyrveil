@@ -1,7 +1,7 @@
-"""ConversationService: creates, lists, changes, reads, deletes and restores conversations.
+"""ConversationService: creates, lists, changes, reads and deletes conversations.
 
-Deletion follows docs/data-model.md (Deletion policy): a delete only sets `status = deleted` and `deleted_at`, a
-restore within RESTORE_WINDOW undoes it, and no row leaves durable history.
+Deletion follows docs/data-model.md (Deletion policy) and ADR 0063: a delete removes the conversation for good, with
+everything written from it and, when asked, its images, and nothing can bring it back.
 """
 
 from collections.abc import Callable, Mapping
@@ -10,9 +10,9 @@ from typing import Any
 
 from sqlalchemy import Connection, Engine
 
-from lyrveil.domain.conversations import RESTORE_WINDOW, Conversation, ConversationStatus
+from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
-from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
+from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
 from lyrveil.domain.personas import MAX_NOTE_CHARS, PersonaStatus
 from lyrveil.domain.scenarios import Scenario, ScenarioStatus
@@ -23,12 +23,13 @@ from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import personas as persona_repository
 from lyrveil.persistence import scenarios as scenario_repository
 from lyrveil.persistence.search import match_query
-from lyrveil.scheduling.store import cancel_pending_events
+from lyrveil.services.erasure import Erasure
 from lyrveil.services.personas import NO_PERSONA, guard_text
 
 # The fields PATCH may change (docs/api.md, Conversations). `persona_id` is not one of them: it never changes.
-PATCHABLE = frozenset({"title", "pinned", "archived", "language", "shares_memory", "persona_note"})
+PATCHABLE = frozenset({"title", "pinned", "archived", "language", "shares_memory", "persona_note", "debug_mode"})
 _NO_CHAT = "Conversazione non trovata."
+_JOB_RUNNING = "Lyrveil sta ancora lavorando su questa chat (una risposta, una foto o i ricordi): riprova tra poco."
 _NOTE_LABEL = "nota sulla persona"
 
 
@@ -102,14 +103,19 @@ def _write_opening_message(connection: Connection, conversation_id: str, content
 
 class ConversationService:
     """Reads and changes conversations of `engine`. `clock` returns the aware current time; tests pass a fake one.
+    `erasure` finishes a delete after its commit (files, database scrub, backup mark); without it, as in tests that
+    only read, a delete removes the rows alone.
 
-    Every method that finds no visible conversation raises NotFoundError: a deleted conversation is hidden from
-    everything except `restore`.
+    Every method that finds no visible conversation raises NotFoundError; a row left in the old `deleted` status is
+    invisible until purge_leftovers removes it.
     """
 
-    def __init__(self, engine: Engine, clock: Callable[[], datetime] = _utc_now) -> None:
+    def __init__(
+        self, engine: Engine, clock: Callable[[], datetime] = _utc_now, erasure: Erasure | None = None
+    ) -> None:
         self._engine = engine
         self._clock = clock
+        self._erasure = erasure
 
     def create(
         self,
@@ -206,7 +212,8 @@ class ConversationService:
 
         `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores the character's name),
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
-        inherits), `shares_memory` and `persona_note` (blank clears it; it applies from the next reply). Raises
+        inherits), `shares_memory`, `persona_note` (blank clears it; it applies from the next reply) and `debug_mode`
+        (ADR 0063; it applies from the next reply). Raises
         ValidationFailedError for `persona_id`, which never changes, or an invalid note, and ValueError for any other
         key.
         """
@@ -237,6 +244,8 @@ class ConversationService:
                 columns["language"] = changes["language"]
             if "shares_memory" in changes:
                 columns["shares_memory"] = int(bool(changes["shares_memory"]))
+            if "debug_mode" in changes:
+                columns["debug_mode"] = int(bool(changes["debug_mode"]))
             if columns:
                 repository.update(connection, conversation_id, now, **columns)
             updated = repository.get(connection, conversation_id)
@@ -265,44 +274,50 @@ class ConversationService:
 
         return write(self._engine, work)
 
-    def delete(self, conversation_id: str) -> None:
-        """Soft-deletes the conversation: it disappears from every list and read, and `restore` brings it back for
-        RESTORE_WINDOW. Raises NotFoundError when it does not exist or is already deleted.
+    def delete(self, conversation_id: str, *, delete_images: bool = False) -> None:
+        """Deletes the conversation for good (ADR 0063): its messages, everything written from them (memories that
+        came only from it, summaries, state, prompts, proposals, scheduled events, notifications, jobs) and, with
+        `delete_images`, its images and their files. Without it, the images stay in the gallery with no conversation.
+        An image that the user made a photo of the character stays in either case. Then `erasure` scrubs the database
+        and marks the backups written before as stale.
 
-        Its `pending` scheduled events become `cancelled` in the same transaction, so a restore does not bring back
-        proactive messages that fell due meanwhile.
+        Raises NotFoundError when it does not exist or is in the old `deleted` status, and ConflictError, deleting
+        nothing, while a job of the conversation is running (a reply or an image being produced). Image paths are
+        checked inside the transaction, so one outside the media root (MediaPathError) rolls the delete back.
         """
-        now = to_utc_text(self._clock())
+        self._purge(conversation_id, delete_images=delete_images, leftover=False)
 
-        def work(connection: Any) -> None:
+    def purge_leftovers(self) -> int:
+        """Deletes for good the conversations still in the `deleted` status of the soft delete before ADR 0063, keeping
+        their images in the gallery as that delete did, and returns how many it removed. Run it once at startup, before
+        the job worker; a conversation with a running job is left for the next start."""
+        ids = read(self._engine, repository.deleted_ids)
+        removed = 0
+        for conversation_id in ids:
+            try:
+                self._purge(conversation_id, delete_images=False, leftover=True)
+            except ConflictError:
+                continue
+            removed += 1
+        return removed
+
+    def _purge(self, conversation_id: str, *, delete_images: bool, leftover: bool) -> None:
+        erasure = self._erasure
+
+        def work(connection: Any) -> list[str]:
             current = repository.get(connection, conversation_id)
-            if current is None or current.status is ConversationStatus.DELETED:
+            # A delete finds only visible conversations, purge_leftovers only those in the old `deleted` status.
+            if current is None or (current.status is ConversationStatus.DELETED) is not leftover:
                 raise NotFoundError(_NO_CHAT)
-            repository.update(connection, conversation_id, now, status=ConversationStatus.DELETED.value, deleted_at=now)
-            cancel_pending_events(connection, conversation_id, now)
+            if repository.has_running_job(connection, conversation_id):
+                raise ConflictError(_JOB_RUNNING)
+            images = repository.doomed_images(connection, conversation_id, delete_images=delete_images)
+            paths = [path for row in images for path in (row["file_path"], row["thumb_path"])]
+            if erasure is not None:
+                erasure.check(paths)
+            repository.purge(connection, conversation_id, [row["id"] for row in images])
+            return paths
 
-        write(self._engine, work)
-
-    def restore(self, conversation_id: str) -> Conversation:
-        """Returns the deleted conversation made active again, with its pin and every other field kept.
-
-        The status before the delete is not stored, so an archived chat comes back active. Raises NotFoundError when
-        no such conversation exists and ConflictError when it is not deleted or its RESTORE_WINDOW has passed.
-        """
-        moment = self._clock()
-        now = to_utc_text(moment)
-
-        def work(connection: Any) -> Conversation:
-            current = repository.get(connection, conversation_id)
-            if current is None:
-                raise NotFoundError(_NO_CHAT)
-            if current.status is not ConversationStatus.DELETED or current.deleted_at is None:
-                raise ConflictError("La conversazione non è eliminata.")
-            if moment - from_utc_text(current.deleted_at) > RESTORE_WINDOW:
-                raise ConflictError("Sono passati più di 30 giorni dall'eliminazione.")
-            repository.update(connection, conversation_id, now, status=ConversationStatus.ACTIVE.value, deleted_at=None)
-            restored = repository.get(connection, conversation_id)
-            assert restored is not None
-            return restored
-
-        return write(self._engine, work)
+        paths = write(self._engine, work)
+        if erasure is not None:
+            erasure.finish(paths)

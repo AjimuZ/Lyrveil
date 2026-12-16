@@ -48,9 +48,26 @@ const VERSIONS = {
 };
 
 describe('CharacterProfileScreen', () => {
+  const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
   let backend: HttpTestingController;
   let fixture: ComponentFixture<CharacterProfileScreen>;
   let root: HTMLElement;
+
+  beforeAll(() => {
+    // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = originalDialog.showModal;
+    HTMLDialogElement.prototype.close = originalDialog.close;
+  });
 
   /** Lets the pending promises finish (a macrotask flushes the whole chain of an action) and renders. */
   async function settle(): Promise<void> {
@@ -77,16 +94,9 @@ describe('CharacterProfileScreen', () => {
     await settle();
   }
 
-  /** Types into the confirmation field of a purge, as a browser does. */
-  async function typeName(value: string): Promise<void> {
-    const field = root.querySelector<HTMLInputElement>('#purge-name');
-    if (field === null) {
-      throw new Error('the purge confirmation is not open');
-    }
-    field.value = value;
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    await settle();
-  }
+  /** The confirmation of a purge, open or closed. */
+  const purgeDialog = (): HTMLDialogElement =>
+    root.querySelector('lyr-delete-character-dialog dialog') as HTMLDialogElement;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -96,6 +106,7 @@ describe('CharacterProfileScreen', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'chats', component: Stub },
+          { path: 'characters', component: Stub },
           { path: 'chats/:conversationId', component: Stub },
           { path: 'characters/:id', component: Stub },
         ]),
@@ -199,41 +210,33 @@ describe('CharacterProfileScreen', () => {
     expect(button('Archivia')).toBeTruthy();
   });
 
-  it('purges only after the preview and the typed first name', async () => {
+  it('purges after one confirmation, with no preview and no name to type, and returns to the characters', async () => {
     await click('Elimina definitivamente');
-    backend.expectOne('/api/v1/characters/c1/purge-preview').flush({ conversations: 1, messages: 12, versions: 3 });
-    await settle();
+    backend.expectNone((request) => request.url.includes('purge-preview'));
+    expect(purgeDialog().open).toBe(true);
+    expect(purgeDialog().getAttribute('aria-label')).toBe('Eliminare Nerea Falchi?');
+    expect(purgeDialog().textContent).toContain('Verranno cancellate per sempre anche tutte le sue chat, foto e ricordi.');
+    expect(purgeDialog().querySelector('input')).toBeNull();
 
-    expect(root.textContent).toContain('Eliminare definitivamente Nerea Falchi?');
-    expect(root.textContent).toContain('1 conversazione');
-    expect(root.textContent).toContain('12 messaggi');
-    expect(root.textContent).toContain('3 versioni della scheda');
-    const confirm = button('Elimina per sempre');
-    expect(confirm.disabled).toBe(true);
-
-    for (const [typed, enabled] of [
-      ['nerea', false],
-      ['Nerea Falchi', false],
-      ['Nerea', true],
-    ] as const) {
-      await typeName(typed);
-      expect(button('Elimina per sempre').disabled, typed).toBe(!enabled);
-    }
-
-    await click('Elimina per sempre');
+    await click('Elimina');
     const purge = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters/c1/purge');
-    expect(purge.request.body).toEqual({ confirm_name: 'Nerea' });
+    expect(purge.request.body).toBeNull();
     purge.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
-    expect(TestBed.inject(Location).path()).toBe('/chats');
+    expect(TestBed.inject(Location).path()).toBe('/characters');
+  });
+
+  it('keeps the character when the purge is cancelled', async () => {
+    await click('Elimina definitivamente');
+    await click('Annulla');
+    expect(purgeDialog().open).toBe(false);
+    backend.expectNone((r) => r.url === '/api/v1/characters/c1/purge');
+    expect(TestBed.inject(Location).path()).not.toBe('/characters');
   });
 
   it('shows the explanation of the server and keeps the character when a purge is refused', async () => {
     await click('Elimina definitivamente');
-    backend.expectOne('/api/v1/characters/c1/purge-preview').flush({ conversations: 0, messages: 0, versions: 3 });
-    await settle();
-    await typeName('Nerea');
-    await click('Elimina per sempre');
+    await click('Elimina');
     backend
       .expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters/c1/purge')
       .flush(
@@ -242,8 +245,10 @@ describe('CharacterProfileScreen', () => {
       );
     await settle();
 
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain("Un'operazione del personaggio è ancora in corso.");
+    expect(purgeDialog().querySelector('[role="alert"]')?.textContent).toContain(
+      "Un'operazione del personaggio è ancora in corso.",
+    );
     expect(root.textContent).toContain('Nerea Falchi');
-    expect(TestBed.inject(Location).path()).not.toBe('/chats');
+    expect(TestBed.inject(Location).path()).not.toBe('/characters');
   });
 });

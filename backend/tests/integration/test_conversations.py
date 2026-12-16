@@ -1,17 +1,13 @@
 """Checks conversations through the API on a real database: T-MSG-01, and T-MSG-11 without search (P02.5d)."""
 
-from datetime import UTC, datetime, timedelta
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 
-from lyrveil.domain.errors import ConflictError, NotFoundError
 from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
 from lyrveil.persistence.migrations import upgrade_to_head
-from lyrveil.services.conversations import ConversationService
 from lyrveil.settings import Settings
 
 NOW = "2026-11-07T10:00:00.000Z"
@@ -108,52 +104,3 @@ def test_a_patch_changes_only_the_fields_it_names(client: TestClient, engine: En
     assert patched["shares_memory"] is True
     reset = client.patch(f"/api/v1/conversations/{created['id']}", json={"title": " ", "language": None}).json()
     assert (reset["title"], reset["effective_language"]) == ("Alba", "it")
-
-
-def test_a_deleted_chat_is_hidden_everywhere_and_comes_back_pinned_as_it_was(
-    client: TestClient, engine: Engine
-) -> None:
-    created = create(client, add_character(engine))
-    conversation_id = str(created["id"])
-    client.patch(f"/api/v1/conversations/{conversation_id}", json={"pinned": True})
-    assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 204
-    assert listed(client) == []
-    assert client.get(f"/api/v1/conversations/{conversation_id}").status_code == 404
-    assert client.patch(f"/api/v1/conversations/{conversation_id}", json={"pinned": False}).status_code == 404
-    assert client.delete(f"/api/v1/conversations/{conversation_id}").status_code == 404
-    assert listed(client, status="deleted") == [conversation_id]
-    restored = client.post(f"/api/v1/conversations/{conversation_id}/undelete")
-    assert restored.status_code == 200
-    assert (restored.json()["status"], restored.json()["pinned"]) == ("active", True)
-    assert listed(client) == [conversation_id]
-
-
-def test_deletion_keeps_the_row_and_restoring_something_not_deleted_conflicts(
-    client: TestClient, engine: Engine
-) -> None:
-    conversation_id = str(create(client, add_character(engine))["id"])
-    conflict = client.post(f"/api/v1/conversations/{conversation_id}/undelete")
-    assert (conflict.status_code, conflict.json()["code"]) == (409, "CONFLICT")
-    client.delete(f"/api/v1/conversations/{conversation_id}")
-    with engine.connect() as connection:
-        row = connection.execute(
-            text("SELECT status, deleted_at FROM conversations WHERE id = :id"), {"id": conversation_id}
-        ).one()
-    assert row[0] == "deleted"
-    assert row[1] is not None
-    assert client.post("/api/v1/conversations/missing/undelete").status_code == 404
-
-
-def test_a_chat_deleted_more_than_thirty_days_ago_cannot_be_restored(engine: Engine) -> None:
-    upgrade_to_head(engine)
-    moment = [datetime(2026, 11, 7, 10, 0, tzinfo=UTC)]
-    service = ConversationService(engine, clock=lambda: moment[0])
-    conversation_id = service.create(add_character(engine)).id
-    service.delete(conversation_id)
-    moment[0] += timedelta(days=30, seconds=1)
-    with pytest.raises(ConflictError):
-        service.restore(conversation_id)
-    moment[0] -= timedelta(seconds=2)
-    assert service.restore(conversation_id).deleted_at is None
-    with pytest.raises(NotFoundError):
-        service.delete("missing")
