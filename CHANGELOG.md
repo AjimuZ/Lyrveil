@@ -11,6 +11,13 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- An imported character without an avatar gets one drawn by itself ([ADR
+  0066](docs/decisions/0066-an-avatar-drawn-for-every-import-without-one.md), P18.1): a `.lyrveil-character.json`
+  without images, such as the files of the Forgia personaggi app, and a Character Card without its picture queue the
+  drawing of an avatar right after the import, from the card's appearance in the house style. The Images tab of the
+  Creator and the profile show its queue place and stage as soon as they open, and the avatar becomes the main one when
+  it is ready. A drawing started with **Genera un avatar** now survives leaving the screen too. Not yet tried in the
+  real app.
 - `launch.cmd`, a one-click start: it rebuilds the images from Docker's cache, starts Lyrveil (and Docker Desktop
   when it is not running), opens the app in a window of its own, and runs `stop.cmd` when that window or the console is
   closed, then stops Docker Desktop again if it started it. A hidden guard does the stop when the console is closed

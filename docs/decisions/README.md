@@ -68,3 +68,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted |
 | [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |
+| [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |

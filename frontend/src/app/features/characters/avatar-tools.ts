@@ -32,7 +32,9 @@ interface Generation {
  *
  * Generating queues the shared image job and follows it by reading `GET /jobs/{id}` every second (the backend
  * publishes no `job.updated` yet), showing the queue place or the stage that runs. When the job completes the list is
- * read again: the new avatar is the primary one if the character had none, and otherwise a variant to choose.
+ * read again: the new avatar is the primary one if the character had none, and otherwise a variant to choose. A
+ * drawing the store still holds for the character, the one an import queued (ADR 0066) or one started before the
+ * screen was left, is followed the same way as soon as the tools open.
  */
 @Component({
   selector: 'lyr-avatar-tools',
@@ -83,7 +85,10 @@ export class AvatarTools {
     // External sync: the list follows the character the screen shows.
     effect(() => {
       const id = this.characterId();
-      untracked(() => void this.load(id));
+      untracked(() => {
+        void this.load(id);
+        this.resume(id);
+      });
     });
     inject(DestroyRef).onDestroy(() => {
       this.discard();
@@ -103,7 +108,7 @@ export class AvatarTools {
     try {
       const job = await this.store.generateAvatar(id);
       this.generation.set({ status: job.status, stage: 'prompt', position: job.queue_position });
-      void this.follow(job.id, ++this.latestGeneration);
+      void this.follow(id, job.id, ++this.latestGeneration);
     } catch (failure) {
       this.error.set(toApiError(failure));
     } finally {
@@ -111,15 +116,36 @@ export class AvatarTools {
     }
   }
 
-  /** Reads the job until it ends, then reads the avatars again. A newer generation or a destroyed component stops it. */
-  private async follow(jobId: string, ticket: number): Promise<void> {
+  /**
+   * Follows the drawing the store holds for character `id`, if any, reading its job at once: a drawing that ended
+   * meanwhile only reads the avatars again.
+   */
+  private resume(id: string): void {
+    this.stopFollowing();
+    this.generation.set(null);
+    this.generationFailure.set(null);
+    const jobId = this.store.avatarJob(id);
+    if (jobId !== undefined) {
+      this.generation.set({ status: 'queued', stage: 'prompt', position: 0 });
+      void this.follow(id, jobId, ++this.latestGeneration, false);
+    }
+  }
+
+  /**
+   * Reads the job until it ends, then reads the avatars again and lets the store forget it. A newer generation or a
+   * destroyed component stops it first, and the store keeps the job for the next tools that open. The first read waits
+   * one poll unless `waitFirst` is false.
+   */
+  private async follow(id: string, jobId: string, ticket: number, waitFirst = true): Promise<void> {
     try {
-      for (;;) {
-        await new Promise<void>((resolve) => {
-          this.pollTimer = setTimeout(resolve, GENERATION_POLL_MS);
-        });
-        if (ticket !== this.latestGeneration) {
-          return;
+      for (let first = true; ; first = false) {
+        if (waitFirst || !first) {
+          await new Promise<void>((resolve) => {
+            this.pollTimer = setTimeout(resolve, GENERATION_POLL_MS);
+          });
+          if (ticket !== this.latestGeneration) {
+            return;
+          }
         }
         const job = await this.store.job(jobId);
         if (ticket !== this.latestGeneration) {
@@ -142,6 +168,7 @@ export class AvatarTools {
     }
     if (ticket === this.latestGeneration) {
       this.generation.set(null);
+      this.store.forgetAvatarJob(id, jobId);
     }
   }
 

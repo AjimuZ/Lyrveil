@@ -1,6 +1,6 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
-// character's card, create and save, the assisted draft and its job, versions with diff and restore, and duplicate,
-// archive and purge.
+// character's card, create and save, the assisted draft and its job, versions with diff and restore, duplicate,
+// archive and purge, and the avatar drawings still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -19,6 +19,15 @@ import {
   VocabularyList,
 } from './card.model';
 import { CardFormat, CardImport, fileNameFrom } from './card-import.model';
+
+/** `POST /characters/import`: the new character and the avatar drawing queued when the file brought none (ADR 0066). */
+interface NativeImport {
+  readonly character: Character;
+  readonly avatar_job: QueuedJob | null;
+}
+
+/** `POST /characters` with `import_id`: the new character and the avatar drawing queued when the card brought none. */
+type SavedImport = Character & { readonly avatar_job: QueuedJob | null };
 
 /** A file the server answered: its bytes and the name it proposed. */
 export interface DownloadedFile {
@@ -42,6 +51,8 @@ export class CharactersStore {
   private readonly api = inject(ApiClient);
   private vocabularyRequest: Promise<Vocabulary> | null = null;
   private readonly createdState = signal<string | null>(null);
+  /** The avatar drawing of each character, by character id, from its queueing until the avatar tools see it end. */
+  private readonly avatarJobs = new Map<string, string>();
 
   /** The id of the character the Creator just created, until the edit screen shows its notice. */
   readonly justCreated = this.createdState.asReadonly();
@@ -180,7 +191,23 @@ export class CharactersStore {
     const accepted = await firstValueFrom(
       this.api.post<{ readonly job: QueuedJob }>(`${this.path(id)}/assets/generate`, { purpose: 'avatar' }),
     );
+    this.avatarJobs.set(id, accepted.job.id);
     return accepted.job;
+  }
+
+  /**
+   * The id of the avatar drawing of character `id` that no avatar tools have seen end: one an import queued (ADR 0066)
+   * or one `generateAvatar` queued before its screen was left. Undefined when there is none.
+   */
+  avatarJob(id: string): string | undefined {
+    return this.avatarJobs.get(id);
+  }
+
+  /** Forgets the avatar drawing `jobId` of character `id` once it has ended; a newer drawing stays. */
+  forgetAvatarJob(id: string, jobId: string): void {
+    if (this.avatarJobs.get(id) === jobId) {
+      this.avatarJobs.delete(id);
+    }
   }
 
   /** Reads the state of a job by id: its status, the stage it runs, and the Italian reason when it failed. */
@@ -211,22 +238,34 @@ export class CharactersStore {
 
   /**
    * Saves the reviewed card of an import as a new character in one transaction (avatar, source and, with
-   * `createScenarios`, the scenarios of the greetings). It remembers the id in `justCreated`, like `create`.
+   * `createScenarios`, the scenarios of the greetings). It remembers the id in `justCreated`, like `create`, and the
+   * avatar drawing the server queued when the card brought no avatar, which `avatarJob` then returns.
    */
   async createFromImport(card: Record<string, unknown>, importId: string, createScenarios: boolean): Promise<Character> {
     const body = { ...card, import_id: importId, create_scenarios: createScenarios };
-    const created = await firstValueFrom(this.api.post<Character>('/characters', body));
+    const created = await firstValueFrom(this.api.post<SavedImport>('/characters', body));
     this.createdState.set(created.id);
+    this.rememberAvatarJob(created.id, created.avatar_job);
     return created;
   }
 
-  /** Imports a `lyrveil.character` file as a new character. */
+  /**
+   * Imports a `lyrveil.character` file as a new character. When the file brought no avatar the server has queued the
+   * drawing of one, which `avatarJob` then returns.
+   */
   async importNative(file: File): Promise<Character> {
     const body = new FormData();
     body.append('file', file, file.name);
-    const imported = await firstValueFrom(this.api.post<{ readonly character: Character }>('/characters/import', body));
+    const imported = await firstValueFrom(this.api.post<NativeImport>('/characters/import', body));
     this.createdState.set(imported.character.id);
+    this.rememberAvatarJob(imported.character.id, imported.avatar_job);
     return imported.character;
+  }
+
+  private rememberAvatarJob(id: string, job: QueuedJob | null | undefined): void {
+    if (job) {
+      this.avatarJobs.set(id, job.id);
+    }
   }
 
   /** Reads the card of `format` for a character, with the scenarios that become its greetings. */

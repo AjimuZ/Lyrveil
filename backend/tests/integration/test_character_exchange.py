@@ -1,6 +1,6 @@
 """T-CHR-05, T-CHR-06 and T-CHR-14 (round trip), and T-CHR-02 at import: the exchange file of a character, its export
-with the assets and their hashes, the import that always creates a new character, and the refusals, through the API on a
-real database."""
+with the assets and their hashes, the import that always creates a new character and queues the drawing of an avatar
+when the file brings none (ADR 0066), and the refusals, through the API on a real database."""
 
 import base64
 import copy
@@ -13,10 +13,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from lyrveil.domain.errors import PayloadTooLargeError
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES, ExchangeFile, json_schema
+from lyrveil.jobs.policy import JobKind
+from lyrveil.jobs.queue import MAX_ACTIVE_JOBS, JobQueue
+from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence.migrations import upgrade_to_head
@@ -130,6 +133,12 @@ def character_count(client: TestClient) -> int:
     return len(client.get(CHARACTERS).json()["items"])
 
 
+def queued_jobs(engine: Engine) -> list[tuple[Any, ...]]:
+    """The jobs in the queue as (id, kind, character, purpose)."""
+    sql = "SELECT id, kind, character_id, json_extract(payload_json, '$.purpose') FROM generation_jobs ORDER BY rowid"
+    return read(engine, lambda connection: [tuple(row) for row in connection.execute(text(sql))])
+
+
 def test_a_round_trip_preserves_the_card_and_the_asset_hashes(client: TestClient) -> None:
     source = create_character(client)
     upload(client, source, picture("PNG", (200, 40, 40)), "image/png")
@@ -141,6 +150,8 @@ def test_a_round_trip_preserves_the_card_and_the_asset_hashes(client: TestClient
     assert imported.status_code == 201, imported.text
     body = imported.json()
     assert (body["assets_imported"], body["assets_without_data"]) == (3, 0)
+    # The file brought its avatars, so nothing is drawn.
+    assert body["avatar_job"] is None
     new_id = body["character"]["id"]
     assert new_id != source
 
@@ -190,6 +201,40 @@ def test_an_export_without_assets_lists_hashes_and_imports_without_images(client
     body = import_document(client, document).json()
     assert (body["assets_imported"], body["assets_without_data"]) == (0, 1)
     assert assets_of(client, body["character"]["id"]) == []
+    # An avatar listed without its bytes is no avatar: one is drawn.
+    assert body["avatar_job"] is not None
+
+
+def test_an_import_without_an_avatar_queues_the_drawing_of_one(client: TestClient, engine: Engine) -> None:
+    created = client.post(CHARACTERS, json=CARD)
+    # A character made in the Creator draws nothing by itself.
+    assert created.json()["avatar_job"] is None
+    assert queued_jobs(engine) == []
+    document = exported(client, created.json()["id"])
+    assert document["assets"] == []
+
+    imported = import_document(client, document)
+
+    assert imported.status_code == 201, imported.text
+    body = imported.json()
+    new_id = body["character"]["id"]
+    job = body["avatar_job"]
+    assert (job["kind"], job["status"], job["queue_position"]) == ("image_request", "queued", 1)
+    assert queued_jobs(engine) == [(job["id"], "image_request", new_id, "avatar")]
+    assert client.get(f"/api/v1/jobs/{job['id']}").json()["status"] == "queued"
+
+
+def test_a_full_queue_leaves_the_import_without_an_avatar_job(client: TestClient, engine: Engine) -> None:
+    document = exported(client, create_character(client))
+    queue = JobQueue()
+    write(engine, lambda connection: [queue.enqueue(connection, JobKind.CHAT_REPLY) for _ in range(MAX_ACTIVE_JOBS)])
+
+    imported = import_document(client, document)
+
+    assert imported.status_code == 201, imported.text
+    assert imported.json()["avatar_job"] is None
+    assert character_count(client) == 2
+    assert [kind for _, kind, _, _ in queued_jobs(engine)] == ["chat_reply"] * MAX_ACTIVE_JOBS
 
 
 def test_an_export_is_a_named_download_in_the_documented_shape(client: TestClient) -> None:

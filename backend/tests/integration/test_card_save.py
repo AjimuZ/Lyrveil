@@ -1,6 +1,7 @@
 """T-CRD-04 at the API (P10.4): saving an import through `POST /characters` with `import_id` applies every card rule,
 writes the character at version 1 by the actor `import` with its source, avatar and the scenarios that were asked for in
-one transaction, and an import cannot be saved twice, through the API on a real database."""
+one transaction, queues the drawing of an avatar when the card brought none (ADR 0066), and an import cannot be saved
+twice, through the API on a real database."""
 
 import base64
 import io
@@ -87,6 +88,14 @@ def rows(engine: Engine, sql: str) -> list[tuple[Any, ...]]:
     return read(engine, lambda connection: [tuple(row) for row in connection.execute(text(sql))])
 
 
+def avatar_jobs(engine: Engine) -> list[tuple[Any, ...]]:
+    """The queued jobs as (id, kind, status, character, purpose)."""
+    return rows(
+        engine,
+        "SELECT id, kind, status, character_id, json_extract(payload_json, '$.purpose') FROM generation_jobs",
+    )
+
+
 def staged_files(media_root: Path) -> list[Path]:
     staging = media_root / ".staging" / "imports"
     return sorted(path for path in staging.rglob("*") if path.is_file()) if staging.is_dir() else []
@@ -109,8 +118,11 @@ def test_saving_an_import_writes_the_character_its_source_and_the_scenarios(clie
     titles = rows(engine, "SELECT title FROM scenarios ORDER BY title")
     assert titles == [("Livia Sarno",), ("Livia Sarno (saluto 2)",), ("Livia Sarno (saluto 3)",)]
     assert rows(engine, "SELECT COUNT(*) FROM scenarios WHERE character_id IS NULL") == [(0,)]
-    # A card without an image gives a character without an avatar.
+    # A card without an image gives a character without an avatar, so the drawing of one is queued at once.
     assert rows(engine, "SELECT COUNT(*) FROM character_assets") == [(0,)]
+    job = response.json()["avatar_job"]
+    assert (job["kind"], job["status"]) == ("image_request", "queued")
+    assert avatar_jobs(engine) == [(job["id"], "image_request", "queued", character_id, "avatar")]
 
 
 def test_greetings_become_scenarios_only_when_asked_and_group_only_ones_never(
@@ -170,6 +182,9 @@ def test_the_avatar_of_a_png_card_is_the_primary_one_without_any_chunk(
     assert rows(engine, "SELECT primary_avatar_asset_id IS NOT NULL FROM character_visual_profiles") == [(1,)]
     assert stored_path.startswith(f"assets/{character_id}/")
     assert staged_files(media_root) == []
+    # The card brought its avatar: nothing is drawn.
+    assert response.json()["avatar_job"] is None
+    assert avatar_jobs(engine) == []
 
 
 def test_a_json_card_with_a_main_icon_data_uri_gets_that_avatar(client: TestClient, engine: Engine) -> None:
@@ -184,8 +199,10 @@ def test_an_icon_that_is_not_an_image_gives_no_avatar_and_the_save_still_works(
     client: TestClient, engine: Engine
 ) -> None:
     imported = upload(client, card_bytes(with_icon(card("v2.json"), b"not an image")))
-    assert client.post(CHARACTERS, json=save_body(imported)).status_code == 201
+    response = client.post(CHARACTERS, json=save_body(imported))
+    assert response.status_code == 201
     assert rows(engine, "SELECT COUNT(*) FROM character_assets") == [(0,)]
+    assert response.json()["avatar_job"] is not None
 
 
 def test_the_save_fields_are_checked(client: TestClient) -> None:

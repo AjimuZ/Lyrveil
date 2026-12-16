@@ -455,6 +455,19 @@ it from renders on the same seeds ([ADR 0060](decisions/0060-one-anime-house-sty
 Exit: in the real app, new images of a man and of a woman, in different scenes, are drawn in the same glossy anime
 style, each with the hair and eye colour of the card.
 
+## P18: An avatar for every import
+
+The owner asked on 2026-12-17 that a character imported without a picture, such as a file of the Forgia personaggi
+app, get its avatar drawn by itself ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)).
+
+- [ ] P18.1 `queue_missing_avatar` after the native import and the save of a card import, `avatar_job` in both
+  answers; the store remembers each character's drawing and the avatar tools follow it as soon as they open
+  (`services/import_avatar.py`, `api/characters.py`, `characters-store.ts`, `avatar-tools.ts`). The targeted
+  integration tests and the frontend tests passed on 2026-12-17; waiting on an import in the real app.
+
+Exit: in the real app, importing a Forgia file without images shows the drawing in the Images tab, and the character
+has a primary avatar in the house style when it ends.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:

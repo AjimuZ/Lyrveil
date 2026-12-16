@@ -1,8 +1,8 @@
 """Character routes of docs/api.md (Characters): list, create with the whole card, read and save the card, its
 versions with diff and restore, duplicate, archive, purge, the tag vocabulary the Creator offers, the assisted
 draft, the exchange routes (export, import and the JSON Schema of the format), the card import routes (P10.2a), the
-card conversion route (P10.3), the save of an import through the create route (P10.4), the card export (P10.5a) and the
-load of the demo characters.
+card conversion route (P10.3), the save of an import through the create route (P10.4), the card export (P10.5a), the
+load of the demo characters, and the avatar both imports queue for a character they leave without one (ADR 0066).
 Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.conversations.
 """
 
@@ -32,6 +32,7 @@ from lyrveil.services.character_creator import CharacterCreatorService
 from lyrveil.services.character_exchange import CharacterExchangeService
 from lyrveil.services.characters import CharacterService
 from lyrveil.services.demo_characters import DemoCharacterService
+from lyrveil.services.import_avatar import queue_missing_avatar
 
 router = APIRouter(prefix="/characters", tags=["characters"], include_in_schema=False)
 
@@ -56,6 +57,14 @@ class CharacterOut(BaseModel):
     updated_at: str
     occupation: str | None = None
     avatar_url: str | None = None
+
+
+class CreatedCharacterOut(CharacterOut):
+    """The character a create made. `avatar_job` is the avatar drawing queued for a saved import that left the
+    character without an avatar (ADR 0066); null for a character made in the Creator, for an import that brought its
+    avatar, and when the queue was full."""
+
+    avatar_job: JobOut | None = None
 
 
 class CharacterList(BaseModel):
@@ -117,11 +126,14 @@ class PurgePreview(BaseModel):
 
 
 class ImportOut(BaseModel):
-    """The character an import created, with how many images it stored and how many listed assets had no bytes."""
+    """The character an import created, with how many images it stored and how many listed assets had no bytes.
+    `avatar_job` is the avatar drawing queued because the file left the character without an avatar (ADR 0066), null
+    when it brought one or the queue was full."""
 
     character: CharacterOut
     assets_imported: int
     assets_without_data: int
+    avatar_job: JobOut | None = None
 
 
 class CardPreviewOut(BaseModel):
@@ -218,6 +230,20 @@ def _out(character: CharacterSummary) -> CharacterOut:
             None if character.avatar_asset_id is None else f"/media/assets/{character.avatar_asset_id}/thumbnail"
         ),
     )
+
+
+def _queue_avatar(request: Request, character_id: str) -> JobOut | None:
+    """Queues the avatar of `character_id`, which an import has just created, when it has none, wakes the worker and
+    returns the job; returns None when the character has an avatar or the queue is full. Needs a worker thread, as
+    wake_worker does."""
+    engine: Engine | None = request.app.state.engine
+    if engine is None:
+        raise RuntimeError("the character routes need a database")
+    job = queue_missing_avatar(engine, request.app.state.media, character_id)
+    if job is None:
+        return None
+    wake_worker(request)
+    return JobOut(id=job.id, kind=job.kind, status=job.status, queue_position=job.queue_position)
 
 
 def _embedded_out(embedded: EmbeddedLyrveil) -> EmbeddedLyrveilOut:
@@ -326,12 +352,13 @@ def list_characters(
     return CharacterList(items=[_out(item) for item in service.list_characters(status, q)])
 
 
-@router.post("", response_model=CharacterOut, status_code=201)
+@router.post("", response_model=CreatedCharacterOut, status_code=201)
 def create_character(
     body: Annotated[dict[str, Any], Body()],
+    request: Request,
     service: CharacterService = Service,
     card_imports: CardImportService = CardImports,
-) -> CharacterOut:
+) -> CreatedCharacterOut:
     """Creates an active character from a card. The body is either `{"identity": {...}, "traits": [...],
     "communication": {...}, "visual": {...}}` or the flat form with the identity fields at the top level; only the first
     name and the age are required. Answers 422 `VALIDATION_ERROR` with an Italian detail for an age under 18 or over
@@ -341,20 +368,23 @@ def create_character(
     With `import_id` (beside the card, in either form) the card is the reviewed draft of that card import, and the save
     is one transaction: the character at version 1 with actor `import`, the source card, the avatar of the import and,
     unless `create_scenarios` is `false` (default `true`), the scenarios of its greetings. The import becomes `saved`.
-    Also answers 404 `NOT_FOUND` for an unknown import and 409 `CONFLICT` for one that was saved or has expired; a
-    blank or non-text `import_id` or a non-boolean `create_scenarios` is 422 `VALIDATION_ERROR`."""
+    When the import brought no avatar, the drawing of one is then queued and answered as `avatar_job` (ADR 0066); a
+    full queue leaves it null and the character saved. Also answers 404 `NOT_FOUND` for an unknown import and 409
+    `CONFLICT` for one that was saved or has expired; a blank or non-text `import_id` or a non-boolean
+    `create_scenarios` is 422 `VALIDATION_ERROR`."""
     fields = dict(body)
     import_id = fields.pop("import_id", None)
     create_scenarios = fields.pop("create_scenarios", None)
     if import_id is None:
         if create_scenarios is not None:
             raise ValidationFailedError("«create_scenarios» richiede «import_id».")
-        return _out(service.create(_as_card(fields)))
+        return CreatedCharacterOut(**_out(service.create(_as_card(fields))).model_dump())
     if not isinstance(import_id, str) or not import_id.strip():
         raise ValidationFailedError("Il campo «import_id» non è valido.")
     if create_scenarios is not None and not isinstance(create_scenarios, bool):
         raise ValidationFailedError("Il campo «create_scenarios» deve essere vero o falso.")
-    return _out(card_imports.save(import_id.strip(), _as_card(fields), create_scenarios=create_scenarios is not False))
+    created = card_imports.save(import_id.strip(), _as_card(fields), create_scenarios=create_scenarios is not False)
+    return CreatedCharacterOut(**_out(created).model_dump(), avatar_job=_queue_avatar(request, created.id))
 
 
 @router.post("/drafts", response_model=JobOut, status_code=202)
@@ -375,21 +405,25 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
 
 @router.post("/import", response_model=ImportOut, status_code=201)
 async def import_character(
-    file: Annotated[UploadFile, File()], exchange: CharacterExchangeService = Exchange
+    file: Annotated[UploadFile, File()], request: Request, exchange: CharacterExchangeService = Exchange
 ) -> ImportOut:
     """Creates a new active character, at version 1 with actor `import`, from an uploaded `.lyrveil-character.json`
     file, and stores its images. It never overwrites a character. Answers `201`; `assets_without_data` counts listed
-    assets that carried no bytes. Answers 413 `PAYLOAD_TOO_LARGE` over 64 MB and 422 `IMPORT_INVALID`, with an Italian
-    detail, for a file that is not valid JSON, is of another or a newer format, breaks the card rules (an age under 18
-    among them), holds an unknown field or has an image whose hash or bytes are wrong, and 422
-    `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor. Nothing is written then."""
+    assets that carried no bytes. When the file leaves the character without an avatar, the drawing of one is then
+    queued and answered as `avatar_job` (ADR 0066); a full queue leaves it null and the character imported. Answers 413
+    `PAYLOAD_TOO_LARGE` over 64 MB and 422 `IMPORT_INVALID`, with an Italian detail, for a file that is not valid JSON,
+    is of another or a newer format, breaks the card rules (an age under 18 among them), holds an unknown field or has
+    an image whose hash or bytes are wrong, and 422 `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor.
+    Nothing is written then."""
     # One byte over the limit is enough to refuse, so a larger file is never read whole into memory.
     data = await file.read(MAX_IMPORT_BYTES + 1)
     result = await run_in_threadpool(exchange.import_file, data)
+    avatar_job = await run_in_threadpool(_queue_avatar, request, result.character.id)
     return ImportOut(
         character=_out(result.character),
         assets_imported=result.assets_imported,
         assets_without_data=result.assets_without_data,
+        avatar_job=avatar_job,
     )
 
 

@@ -144,9 +144,13 @@ as NVML reads it; `queue` counts the `queued` and `running` jobs by their requir
 Delivered in P03.5: the three exchange routes. `GET .../export` answers the file as a download named after the first name
 (`include_assets` is `false` by default); `POST /characters/import` takes the multipart field `file` (up to 64 MB, else
 `413 PAYLOAD_TOO_LARGE`) and answers `201` with `{"character": {...summary}, "assets_imported": n, "assets_without_data":
-n}`; `GET .../format-schema` answers the JSON Schema (draft 2020-12). A refused file answers `422 IMPORT_INVALID` with an
-Italian `detail` and writes nothing; since P03.6a a card text that describes a minor answers `422
-CONTENT_POLICY_BLOCKED` instead. The routes are not in `backend/openapi.json` yet, like the other character routes.
+n, "avatar_job": {...} | null}`. When the file leaves the character without an avatar, the drawing of one is queued
+after the import and answered as `avatar_job`, the job of `POST /characters/{id}/assets/generate` with the `avatar`
+purpose; it is null when the file brought an avatar or the queue is full, which never refuses the import ([ADR
+0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)). `GET .../format-schema` answers the JSON
+Schema (draft 2020-12). A refused file answers `422 IMPORT_INVALID` with an Italian `detail` and writes nothing;
+since P03.6a a card text that describes a minor answers `422 CONTENT_POLICY_BLOCKED` instead. The routes are not in
+`backend/openapi.json` yet, like the other character routes.
 
 Delivered in P02.6a and P03.1a: `GET /characters` (`status` `active` or `archived`, default `active`; `q` keeps the names
 that contain it, ignoring case; newest update first), `POST /characters` and `GET /characters/{id}`.
@@ -355,6 +359,9 @@ Planned for version 1.1, phase P10, and not built ([ADR 0047](decisions/0047-cha
     asset named `main` when its `uri` is a base64 data URI of a PNG, JPEG or WebP that decodes. Otherwise there is no
     avatar. An icon that does not decode gives no avatar and does not refuse the save. A remote `uri` is never
     fetched.
+  - When the save leaves the character without an avatar, the drawing of one is queued after it, as for the native
+    import, and the answer adds it as `avatar_job` beside the summary; `avatar_job` is null otherwise, for a full
+    queue and for a create without `import_id` ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)).
   - The scenarios are the ones of the direct mapping: `first_mes` with `scenario`, and each `alternate_greetings`
     entry with the same description. `group_only_greetings` is never a scenario.
   - Answers `422 VALIDATION_ERROR` for a missing or under-18 age and for the other card rules, `422
