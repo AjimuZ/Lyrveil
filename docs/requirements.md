@@ -220,18 +220,18 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-SCH-06 | The scheduler runs only when local services are active. |
 | R-SCH-07 | While the PC is off, no AI generation is simulated retroactively. At restart, missed events follow an explicit configurable policy. |
 
-## 14. Design system: Obsidian Bloom
+## 14. Design system: Obsidian Bloom 2
 
 | ID | Requirement |
 | --- | --- |
-| R-UI-01 | The style combines modern minimalism, dark aesthetics, JRPG references, discreet pixel art, contemporary fantasy atmosphere and a familiar messaging experience. It is not a technical dashboard. |
+| R-UI-01 | The style is a night-mood messaging app: modern minimalism, dark violet surfaces and a familiar messaging experience, with WhatsApp's structure on phones. No pixel art. It is not a technical dashboard ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
 | R-UI-02 | The palette is the one in [Design system](design-system.md#color-tokens). |
-| R-UI-03 | Dark mode by default, clean layout, thin borders, slightly rounded corners, discreet shadows, short animations and careful microinteractions. No excessive neon, invasive glassmorphism, bulky pixel decoration or arcade effects. |
-| R-UI-04 | Messages use readable fonts. Pixel fonts are reserved for short titles, small labels and graphic details. |
+| R-UI-03 | Dark mode by default, clean layout, faint hairlines, radii of 10 to 16 px (round avatars and pills), shadows only on floating layers, short eased animations and careful microinteractions. No excessive neon, invasive glassmorphism, pixel decoration or arcade effects. |
+| R-UI-04 | All text uses Inter, a readable sans-serif; a monospace font (JetBrains Mono) only for code, keyboard keys and sample output. Both are bundled, never loaded from the network. |
 | R-UI-05 | Screens: conversation list, conversation, Character Creator, Character Profile, Character Memory Studio, image gallery, scenario management, general settings, model settings and AI resource monitoring. |
-| R-UI-06 | The technical section is reached from the settings and does not occupy the main screen. |
-| R-UI-07 | Desktop: contact sidebar, central conversation area and a collapsible context panel. |
-| R-UI-08 | Mobile: separate chat list, full-width conversation, simple navigation, fixed composer and secondary panels on request. |
+| R-UI-06 | The technical section (Modelli AI, Risorse AI) is reached from the settings and does not occupy the main screen. A short status summary in the shell says in words whether the models are ready and links to Risorse AI. |
+| R-UI-07 | Wide screens: a navigation rail (from 640 px) or labelled sidebar (from 1280 px), the chat list beside the conversation from 900 px, and the conversation's details docked and collapsible from 1440 px, a drawer below that. |
+| R-UI-08 | Phones: a bottom navigation of five items, a separate chat list, a full-width conversation with a fixed composer, the conversation's details as a page of their own, and secondary panels on request; touch targets of at least 44 px. |
 | R-UI-09 | Keyboard accessibility, focus management, loading states and respect for reduced-motion preferences. |
 
 ## 15. Backend architecture

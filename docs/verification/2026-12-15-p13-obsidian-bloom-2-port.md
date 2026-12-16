@@ -7,9 +7,9 @@ removed, the standard easing and the regenerated notices; P13.3, the Lucide icon
 pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
 P13.5, the settings hub, the reference-counted resources store and the runtime status in words; P13.6, the shell with
 its navigation, brand mark, status block and unread total; P13.7, the chats layout with the list beside the
-conversation and the redrawn list; P13.8, the redrawn conversation; P13.9, the details; and P13.10, the **Personaggi**
-screen with `avatar_url` and `occupation` in the character summary. Since P13.3 the screens show the new palette, radii,
-type, motion and icons with their old layout.
+conversation and the redrawn list; P13.8, the redrawn conversation; P13.9, the details; P13.10, the **Personaggi**
+screen with `avatar_url` and `occupation` in the character summary; P13.11, the other screens; and P13.12, the old
+token names removed, the phone spec, the final documents and every gate. Since P13.11 every screen has the new look.
 
 ## P13.1: style check rules
 
@@ -1097,3 +1097,99 @@ The `unit` level (`scripts\lyrveil.cmd test unit`): the backend and the orchestr
 unit suite and the tool tests ran on their own above. The `integration` level and the other e2e specs (among them
 `chat-list`, `conversation`, `notifications`, `performance`) did not run for this step; the owner's test-focus note of
 2026-12-09 asks for targeted runs.
+
+## P13.12: aliases, phone spec, docs and gates
+
+Machine: Windows 11 Pro with Docker Desktop and Node.js 24.22.1. Branch `main`, from `3abde60`, with the change in the
+working tree. Run on 2026-12-16.
+
+### What changed
+
+- `frontend/src/styles/tokens.scss`: the block of the first look's names (`--ob-elevated`, `--ob-border`,
+  `--ob-primary-hover`, `--ob-accent`, `--ob-warning`, `--ob-success`, `--ob-control-border`, `--ob-hover`,
+  `--ob-radius-sm`, `-md`, `-bubble`, `--ob-space-1` to `-6`, `--ob-quick`, `--ob-panel`, `--ob-shadow-overlay`,
+  `--ob-font-ui`, `--ob-font-pixel`) and `--ob-px` are gone. Three stylesheets still used them, 42 uses in all:
+  `core/shell/unavailable-screen.scss`, `features/chats/new-chat-dialog.scss` and
+  `features/shortcuts/shortcut-help.scss`. Each use took its `--ob-` token (`--ob-sp-*`, `--ob-r-*`, `--ob-divider`
+  or `--ob-line-soft`, `--ob-line-control`, `--ob-shadow-lg`, `--ob-dur-fast`).
+- The last old component styles went with them. The **Nuova conversazione** dialog uses `ob-field`, `ob-input`,
+  `ob-select` (with its chevron), `ob-textarea` and `ob-btn` (`--secondary`, `--primary`) instead of its own
+  `.control` and `.button`, has the look of `ob-dialog` (surface, radius 16, `--ob-scrim`) and fills the screen under
+  640 px with the safe-area insets. The shortcut help's **Chiudi** is an `ob-btn--secondary`, and its key caps are on
+  `--ob-surface-2` with the 3:1 control line. Labels, ids and accessible names did not change.
+- `frontend/tools/check-styles.mjs` has a fourth rule: `RETIRED_TOKENS` maps each removed name to its replacement, and
+  any declaration or `var()` use of one in a stylesheet, `tokens.scss` included, fails with "token X was retired in
+  P13.12; use Y". `tools.test.mjs` has three new tests: the finder (longer names such as `--ob-panel-w`, comments and
+  strings pass), a temporary tree where `tokens.scss` declares a retired name again and a component uses another, and
+  the real token file.
+- `frontend/src/i18n/it.json`: `gallery.meta.character`, `gallery.meta.purpose` (unused since P13.11) and
+  `memory.diag.noRecord` (never used) are gone. A scan of every key against the app's sources found no other unused
+  key; the `gpu.state.*` and `memory.link.*` keys are built at run time.
+- `features/scenarios/scenarios-screen.ts`: the class comment says the h1 stays **Scenari** at every width, with
+  `lyr-stories-switch` under it on phones (a note of the P13.11 review).
+- `tests/e2e/specs/phone.spec.mjs` (new, 15 tests) at 390 x 844 with `hasTouch`, without a change to the Playwright
+  config; see [Testing](../testing.md).
+- `tests/e2e/screenshots/capture.mjs` shoots the new routes at four sizes from synthetic data only: the demo
+  characters, one made-up scenario for Nerea and two short chats whose replies are the fake runtime's text. It also
+  refuses a screen that shows a private network address.
+- Docs: `design-system.md` rewritten for Obsidian Bloom 2 as delivered; R-UI-01, R-UI-03, R-UI-04 and R-UI-06 to
+  R-UI-08 in `requirements.md` and their rows in `traceability.md`; `frontend.md` (status, structure, screens 3, 4, 5
+  and 6, tests); `testing.md`; `screenshots.md` and the README; `technology.md`, the glossary and the docs index; ADR
+  0057 (status, decision, deviations, consequences) and its index row; the roadmap and the changelog.
+
+### Left out
+
+- The prototype's new-chat sheet picks the character from a grid of avatars and closes from a button in a fixed
+  header. The dialog keeps the **Personaggio** select, **Annulla** and Esc, as listed in
+  [ADR 0057](../decisions/0057-obsidian-bloom-2.md#deviations): the same choice with a native, labeled control, and
+  no second close control.
+- No control was added in this step. Every control of the prototype without a backend stays left out as ADR 0057
+  lists it.
+
+### What ran
+
+Run in this order on 2026-12-16, each with `scripts\lyrveil.cmd` or from `frontend` as named. The real `lyrveil`
+project kept running and was not touched; every run of the test project used `lyrveil-test`.
+
+- `scripts\lyrveil.cmd test lint`: passed, run first and again after the last document edit; the numbers are the
+  second run's. Documentation checks: 142 Markdown files, 1736 links and anchors with 0 broken, 0 unfinished-work
+  markers, 195 requirements and 24 acceptance criteria with 0 untraced, 171 test ids with 0 missing and 0 unnamed by a
+  roadmap exit, 57 ADRs with 0 incomplete, 12 JSON samples with 0 invalid, 11 Dockerfile bases with 0 unpinned, 55
+  PowerShell scripts with 0 findings. Backend and orchestrator: `ruff check`, `ruff format --check` and `mypy
+  --strict` (309 and 32 source files) with no issue. Frontend `npm run lint`: ESLint clean, style check 0 problems,
+  Icons 0 problems, API types 0 differences; `npm run build` exit 0 with "Strict build: 0 problem(s)".
+- `scripts\lyrveil.cmd test unit`: passed. Pester 271 passed, 0 failed. Backend pytest 1289 passed, 1 warning.
+  Orchestrator pytest 592 passed. Frontend Vitest 66 files, 403 tests passed; the Node tool tests 29 of 29.
+- `scripts\lyrveil.cmd test integration`: passed. Backend 570 passed, 1 warning, in 238.23 s; orchestrator 209 passed,
+  1 warning.
+- `scripts\lyrveil.cmd test e2e`, first run: 161 passed, 10 failed. All ten were the route test of
+  `phone.spec.mjs`: it compared the bottom bar's link text, and **Chat** read "Chat18" because the unread badge's
+  digits are part of the text once the earlier specs leave replies unread. The test now checks each link's accessible
+  name, which the badge does not change. Second run of the whole suite: 171 passed (2.7 min), then "no container or
+  volume of the test project is left".
+- `npm run build` in `frontend`, inside the `lint` level and again on its own after the e2e runs, "Strict build: 0
+  problem(s)" both times: initial total 438.19 kB raw, 116.09 kB estimated
+  transfer, under the 500 kB warning budget; styles 33.30 kB; no component style budget warning. Lazy chunks:
+  `conversation-screen` 125.48 kB, `gallery-screen` 24.43 kB, `scenarios-screen` 18.72 kB.
+- `node scripts/notices/generate.mjs --check`: exit 0, the notices are current (Inter, JetBrains Mono and
+  `lucide-static` listed); `node --test scripts/notices/generate.test.mjs`: 5 of 5 passed.
+- `node --test tools/tools.test.mjs` in `frontend`: 16 of 16 passed, with the three new tests.
+- The grep for the old names, `--ob-(elevated|border|primary-hover|accent|warning|success|control-border|hover|`
+  `radius-sm|radius-md|radius-bubble|space-[1-6]|quick|panel|shadow-overlay|font-ui|font-pixel|px)` not followed by
+  a name character, over `frontend/src` (`tokens.scss` included): no match. Under `frontend/tools` it matches only the
+  `RETIRED_TOKENS` map of `check-styles.mjs` and the tests that feed it the old names.
+- Screenshots: a fresh test project, `npm run screenshots` in `tests/e2e`, twelve files written. In the first run the
+  wide chat still showed the open chat's unread badge and the phone details were drawn before their text arrived; the
+  script now waits for the replies, the read state and the details text, and the second run's files are the ones
+  kept. Each file was opened. The 1440 chats shot matches the prototype's three columns and docked details; 1024 shows
+  the rail with list and chat, 768 the rail and the chat with a back arrow, and the 390 shots the app bar, chips, rows,
+  floating button and five-item bottom bar, the chat with its header and composer, and the details page with the
+  four quick actions and tabs, as in the prototype's phone shots. They show only the demo characters, the synthetic
+  scenario, the fake runtime's reply and the `e2e-custom` fixture file name on **Modelli AI**; no path, address or
+  private name. The test project was then taken down with `docker compose -p lyrveil-test -f compose.test.yaml down
+  --volumes --remove-orphans`, and no `lyrveil-test` container or volume was left.
+
+### What has not run
+
+- No real model: the screenshots and every spec use the fake runtimes, as in the earlier steps.
+- No physical phone: the phone spec and shots use Chromium at 390 x 844 with touch emulation.

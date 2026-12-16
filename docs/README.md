@@ -24,7 +24,7 @@
 | [APIs](api.md) | REST, event WebSocket and control API |
 | [Backend](backend.md) | Packages, services, ports and concurrency |
 | [Frontend](frontend.md) | Angular structure, routes, state and the ten screens |
-| [Design system](design-system.md) | Obsidian Bloom tokens, components and accessibility |
+| [Design system](design-system.md) | Obsidian Bloom 2 tokens, type, icons, primitives, breakpoints, layouts and accessibility |
 
 ## Subsystems
 
@@ -102,4 +102,4 @@
 | [Extraction on Rocinante X, 2026-12-09](verification/2026-12-09-extraction-rocinante.md) | T-QLT-06 on `rocinante-x-12b`: `extraction.v3` found 3 of 43 items, `extraction.v5` 39 of 43 with all four targets met |
 | [Image settings, NoobAI and `solo`, 2026-12-09](verification/2026-12-09-image-quality-tags.md) | Six **Alta** changes, `noobai-xl-1.1` against `illustrious-xl-v2.0` on 18 prompts, `solo` after the subject tag, the owner's blind page and the hand-error tags, judged by the agent |
 | [`start.cmd` and the image launch file, 2026-12-15](verification/2026-12-15-start-orchestrator-and-image-launch.md) | P06.7: the `lint`, `unit` and `integration` levels and the two `docker` files that changed, with result counts, the new tests run against the old code, the backend's image launch file read by the real image runtime's entrypoint, and what has not run (`start.cmd` on a real installation, a real reply and image) |
-| [Obsidian Bloom 2 port, 2026-12-15](verification/2026-12-15-p13-obsidian-bloom-2-port.md) | P13, one section per step: P13.1, the two new style check rules, the 16 problems the token rule found in the tree and how the tree was changed, and the `lint` level with result counts |
+| [Obsidian Bloom 2 port, 2026-12-15](verification/2026-12-15-p13-obsidian-bloom-2-port.md) | P13, one section per step with result counts: from P13.1, the style check rules, to P13.12, the old token names removed, the phone spec, the final documents, every test level, the notices check and the screenshots |

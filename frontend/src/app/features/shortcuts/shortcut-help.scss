@@ -1,24 +1,25 @@
+// The close button is the global ob-btn primitive; only the table and the key caps are local.
 .title {
-  margin: 0 0 var(--ob-space-3);
-  font-size: 1.125rem;
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-lead);
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
-  margin: 0 0 var(--ob-space-3);
+  gap: var(--ob-sp-2);
+  margin: 0 0 var(--ob-sp-3);
 }
 
 .row {
   display: grid;
   grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
   align-items: baseline;
 
-  @media (max-width: 639px) {
+  @media (max-width: 639.98px) {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--ob-space-1);
+    gap: var(--ob-sp-1);
   }
 }
 
@@ -26,20 +27,21 @@ dt {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
 }
 
 dd {
   margin: 0;
 }
 
+// Key caps: the 3:1 control boundary, so a cap reads as a key and not as plain text.
 .key {
-  padding: 0 var(--ob-space-2);
-  background: var(--ob-surface);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
+  padding: 0 var(--ob-sp-2);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-sm);
   font-family: var(--ob-font-mono);
-  font-size: 13px;
+  font-size: var(--ob-fs-meta);
 }
 
 .or,
@@ -48,20 +50,5 @@ dd {
 }
 
 .note {
-  margin: 0 0 var(--ob-space-3);
-}
-
-.close {
-  min-height: 44px;
-  padding: var(--ob-space-1) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  cursor: pointer;
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
+  margin: 0 0 var(--ob-sp-4);
 }

@@ -47,7 +47,7 @@ export const SHORTCUT_ROWS: readonly Row[] = [
         }
       </dl>
       <p class="note">{{ 'shortcuts.mac' | t }}</p>
-      <button type="button" class="close" (click)="service.helpOpen.set(false)">{{ 'shortcuts.closeButton' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary close" (click)="service.helpOpen.set(false)">{{ 'shortcuts.closeButton' | t }}</button>
     </ob-dialog>
   `,
   styleUrl: './shortcut-help.scss',

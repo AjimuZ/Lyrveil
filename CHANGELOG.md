@@ -11,106 +11,110 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
-- The interface is being redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15
-  ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
-  text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
-  The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.11. P13.11 restyled the other screens: **Immagini** (the gallery, renamed, with
-  a five-column grid and a full-screen lightbox whose technical data folds under **Dettagli tecnici**), **Scenari** and
-  **Mondi** as card grids (a world shows its number of entries) with a **Storie** switch between them on phones,
-  **Modelli AI** (renamed from **Modelli**) with a card for the profile in use, its runtime state and context, and a
-  short **Usa** button per profile, and the global buttons, fields, chips and cards on **Risorse AI**, **Le tue
-  persone**, the profile, the Creator, the Memory Studio and the lore editors. The name link of a character card is now
-  named by the name alone, and the list's search reads the age in the catalog's words. The frontend style check has two
-  new rules: every `var(--ob-*)` in a stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file
-  or inline in a component, may hold a color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss`
-  now holds the prototype's tokens with the `--ob-` prefix, and the old names stay as aliases of the new values until
-  P13.12. Text on violet fills is
-  white (`--ob-on-primary`, 5.71:1) and their hover is a deeper violet; links and the brand are lavender; the time,
+- The interface is redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15 ([ADR
+  0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13, delivered in twelve steps, P13.1 to P13.12): the
+  mockup's night palette, Inter for all text, Lucide icons, softer radii, a list beside the conversation on wide
+  screens and WhatsApp's structure on phones. Every screen has the new palette, radii, type, motion, icons and layout.
+  Among them, **Immagini** (the gallery, renamed, with a five-column grid and a full-screen lightbox whose technical
+  data folds under **Dettagli tecnici**), **Scenari** and **Mondi** as card grids (a world shows its number of entries)
+  with a **Storie** switch between them on phones, **Modelli AI** (renamed from **Modelli**) with a card for the
+  profile in use, its runtime state and context, and a short **Usa** button per profile, and the global buttons,
+  fields, chips and cards on **Risorse AI**, **Le tue persone**, the profile, the Creator, the Memory Studio and the
+  lore editors. The name link of a character card is now named by the name alone, and the list's search reads the age
+  in the catalog's words. The frontend style check has three new rules: every `var(--ob-*)` in a stylesheet must be
+  declared in `tokens.scss`; no template, in a `.html` file or inline in a component, may hold a color literal in an
+  SVG `fill`, `stroke` or `stop-color` attribute; and no stylesheet may declare or use a retired token name, so the old
+  names cannot come back. `tokens.scss` now holds the prototype's tokens with the `--ob-` prefix; the old names were
+  aliases of the new values while the screens moved, and they are gone, with the unused `--ob-px`. Text on violet fills
+  is white (`--ob-on-primary`, 5.71:1) and their hover is a deeper violet; links and the brand are lavender; the time,
   hints and read ticks inside the user's bubbles use lighter lavender, because the muted gray is 4.25:1 there. Titles
-  use Inter 600 and 700 instead of Pixelify Sans, which leaves the dependencies, the bundle and the third-party notices;
-  JetBrains Mono stays for code and keys. Hover, dialog and new-message motion eases with `cubic-bezier(0.2, 0, 0, 1)`
-  instead of `steps()`. The margin around a screen is 32 px, 16 px on phones, instead of 24 and 12. The strict frontend
-  build now also catches a warning that the builder prints in terminal colors; before, such a warning passed unseen. The
-  icons are Lucide 1.92.0 (ISC, with its Feather part under MIT) from the exactly pinned `lucide-static` package instead
-  of the original pixel icons, whose 32 ASCII grids are gone: `tools/build-icons.mjs` copies only the 58 icons the app
-  and the later port steps use into the static sprite, with the package's license text, and its lint check also fails on
-  a missing icon, a color other than `currentColor` or another installed version; no icon JavaScript ships. `ob-icon`
-  takes a `size` in pixels (20 by default) instead of a whole-number `scale`. The composer shows `image-plus` and
-  `send-horizontal`, empty states `message-square-more` or `image` (on a 48 px tile since P13.4), and toasts
-  `circle-alert`, `circle-check` or `bell`. The third-party notices list `lucide-static`. The shared primitives follow
-  the prototype: global `ob-` classes in `frontend/src/styles/components/` for buttons, icon buttons, chips, the search
-  box, fields, the switch, cards, pills, the unread badge, status dots, settings rows, icon tiles, bars, menus and
-  popovers, the phone app bar, the FAB and the screen page, which screens adopt as they are ported. `ob-avatar` is a
-  circle from 32 to 96 px with the picture or the first letter and an optional ring; `ob-tabs` is a segmented track with
-  an icon above each label; `ob-gauge` is a meter with its value in words, filled to the exact proportion; `ob-dialog`
-  gains a drawer anchored to the right, at most 430 px wide, and returns focus to the control that opened it;
-  `ob-toast`, `ob-empty-state` and `ob-skeleton` have the new look. The unused `ob-window`, `ob-menu-item`, `ob-bubble`,
-  `ob-button`, `ob-field` and `ob-activity` are gone. Two helpers arrive for the chat list and conversation steps:
-  popover menus placed next to their control and flipped at the screen edges, and a long press (500 ms, a right click or
-  the context-menu key) that opens a row's menu. While a menu is open, the keyboard shortcuts and the conversation's Esc
-  stand aside. Hover on a filled button or card is now visible: the hover tint lies over the fill instead of replacing
-  it, so a violet button stays violet and lightens, and a card row lightens instead of turning almost the color of the
-  page. **Impostazioni** (`/settings`) is no longer a "not available" placeholder but the settings hub: a card with the
-  default persona (initial, name, **Predefinita** and how the characters address you) and the link to **Le tue
-  persone**; **Lingua dell'interfaccia** "Italiano", read-only; the **Modalità diagnostica** switch, which turns the
-  Memory Studio's Diagnostica tab on and off through `PATCH /settings` and goes back with the reason if the server
-  refuses; links to **Modelli AI**, with the active text and image models, and to **Risorse AI**, with the card's memory
-  in use ("Tutto in locale · scheda video 1,5 di 12 GB"); and **Dati e backup**, which still opens its placeholder and
-  says it is not available yet. The settings that have no API yet (time zone, the characters' default language, the
-  first-start notice, spontaneous messages, photo detection, contextual images) and an Info section are not drawn. The
-  resources data is now shared: closing the Risorse AI screen no longer stops the updates that another view still shows,
-  and a new helper says what the GPU state means for the text and image models in words (**Pronto**, **Si avvia…**, **In
-  pausa**, **Non risponde**). The shell is new: on phones a bottom bar of five items (**Chat**, **Personaggi**,
-  **Storie**, **Immagini**, **Impostazioni**, each at least 44 px, with room for the phone's rounded corners), from 640
-  px a 72 px icon rail whose labels show as tooltips (Escape hides the one on screen, and the pointer can move onto it
-  without losing it), and from 1280 px a 190 px sidebar with labels; the wide layouts list **Scenari** and **Mondi**
-  apart, and **Storie** opens the scenarios and stays current on the worlds. **Galleria** is now **Immagini** in the
-  navigation, and the brand reads "Lyrveil" beside a butterfly mark drawn from the brand tokens. **Modelli**, **Risorse
-  AI** and **Le tue persone** left the navigation: **Impostazioni** reaches them and stays current on them. **Chat**
-  shows how many replies are unread across the active chats (up to "99+"), updated as replies arrive and as chats are
-  read, archived, deleted or restored; its name stays "Chat" and the count is its description. A status block "Stato
-  delle risorse" at the foot of the sidebar says **Tutto in locale** (an information button explains it), the text and
-  image models' state in words and the card's memory, and opens Risorse AI; the rail shows it as two dots with a
-  tooltip. On phones the chat list has an app bar with the brand, the bell and **Altre azioni** (**Nuovo personaggio**,
-  **Importa una card**, **Impostazioni**). The notification list opens as a popover beside the bell, and there is one
-  bell at every size. The page has an SVG favicon, the theme color of the background and `viewport-fit=cover`. The chat
-  list stands beside the open chat from 900 px, with a quiet placeholder (the wallpaper and a hint) while no chat is
-  open; nothing opens a chat by itself, and below 900 px the list and the chat stay separate screens. The heading reads
-  **Chat** (it was **Conversazioni**, which now names the list itself); rows show the 60 px avatar, a pin for pinned
-  chats, the unread badge and the lavender typing hints, and the open chat is highlighted. The row menu opens from
-  **Azioni per…**, which appears on hover and focus, from a long press on phones or from a right click, and keeps its
-  items; **Elimina** still offers **Ripristina** instead of a confirmation. A **+** beside the title starts a chat, and
-  on phones a floating button does. From 900 px the conversation's back link gives way to the list beside it. In the
-  rail, the notification list now opens to the right of the rail instead of over its icons, and a tooltip shown while
-  the rail scrolls stays beside its icon. The conversation is redrawn: a 72 px header with the character's photo, the
-  name and a lavender status line only while something happens, **Cerca nella chat** (the same find bar as Ctrl+F,
-  restyled), **Dettagli** and **Altre azioni** (**Apri il profilo**, **Memoria**, pin, archive and **Elimina la chat**,
-  which returns to the list with its **Ripristina**); on phones a WhatsApp-style app bar whose avatar and name open the
-  details. The messages sit over the dimmed wallpaper in bubbles with the time inline and a tail on the first bubble of
-  a run; separators say **Oggi** and **Ieri**; the read checks and the message tools are icons with the same names; an
-  image carries its time on a chip. On phones and touch screens a long press selects one message and the header shows
-  its actions. The composer is a rounded field with **Chiedi una foto** inside and a round **Invia**. The context panel
-  gives way to the conversation's details, which stand beside the chat from 1440 px (it was 1024 px), open as a drawer
-  from **Dettagli** between 640 and 1439 px (Esc, the backdrop or **Chiudi i dettagli** close it and the focus returns to
-  **Dettagli**), and on phones are a page of their own whose **Torna alla chat**, like the browser's Back, returns to the
-  chat without reloading it. Under the character's picture, name, age and job, four tabs: **Profilo** (who the
-  character is, the relationship, mood, topic and goal, the recent events and the chat's images), **Memoria** (the
-  newest memories of the chat), **Relazione** (the relationship in words with gauges and its latest changes) and
-  **Chat** (scenario, language, the persona and its note **Cosa sa di te**, the linked worlds, pin, archive and delete).
-  Their **Vedi tutti** links open the Memory Studio on the Eventi or Rapporto tab, and **Vedi tutte** the gallery on
-  the character; the phone page adds **Profilo**, **Memoria**, **Immagini** and **Cerca**. The details read again after
-  each reply. **Personaggi** (`/characters`) is no longer a "not available" placeholder but the characters list: a
-  grid of cards (three columns on wide screens, two on phones) with the character's avatar, or its initial, ringed over
-  a band of the picture's own colors, the name, which opens the profile, the age and the job when the card has one,
-  and **Chatta**, which opens the character's newest chat or starts one when there is none. **Attivi** and
-  **Archiviati** switch the list, and an archived character has no **Chatta**. The search filters by name, age and
-  job, ignoring case and accents, says how many characters match, and Esc clears it. **Nuovo personaggio** opens the
-  Creator and **Importa una card** sends the file to the same import as the Creator; on phones the import is an icon
-  button in the app bar and **Nuovo personaggio** a floating button. For this, `GET /characters` and the other
-  answers that carry a character summary gain `occupation` (the card's job, or null) and `avatar_url` (the thumbnail
-  of the primary avatar, the same as a chat row's, or null); nothing new is stored. The details' **Relazione** tab
-  now shows a heart instead of the activity line.
+  use Inter 600 and 700 instead of Pixelify Sans, which leaves the dependencies, the bundle and the third-party
+  notices; JetBrains Mono stays for code and keys. Hover, dialog and new-message motion eases with `cubic-bezier(0.2,
+  0, 0, 1)` instead of `steps()`. The margin around a screen is 32 px, 16 px on phones, instead of 24 and 12. The
+  strict frontend build now also catches a warning that the builder prints in terminal colors; before, such a warning
+  passed unseen. The icons are Lucide 1.92.0 (ISC, with its Feather part under MIT) from the exactly pinned
+  `lucide-static` package instead of the original pixel icons, whose 32 ASCII grids are gone: `tools/build-icons.mjs`
+  copies only the 58 icons the app and the later port steps use into the static sprite, with the package's license
+  text, and its lint check also fails on a missing icon, a color other than `currentColor` or another installed
+  version; no icon JavaScript ships. `ob-icon` takes a `size` in pixels (20 by default) instead of a whole-number
+  `scale`. The composer shows `image-plus` and `send-horizontal`, empty states `message-square-more` or `image` (on a
+  48 px tile since P13.4), and toasts `circle-alert`, `circle-check` or `bell`. The third-party notices list
+  `lucide-static`. The shared primitives follow the prototype: global `ob-` classes in
+  `frontend/src/styles/components/` for buttons, icon buttons, chips, the search box, fields, the switch, cards, pills,
+  the unread badge, status dots, settings rows, icon tiles, bars, menus and popovers, the phone app bar, the FAB and
+  the screen page, which every screen now uses. `ob-avatar` is a circle from 32 to 96 px with the picture or the first
+  letter and an optional ring; `ob-tabs` is a segmented track with an icon above each label; `ob-gauge` is a meter with
+  its value in words, filled to the exact proportion; `ob-dialog` gains a drawer anchored to the right, at most 430 px
+  wide, and returns focus to the control that opened it; `ob-toast`, `ob-empty-state` and `ob-skeleton` have the new
+  look. The unused `ob-window`, `ob-menu-item`, `ob-bubble`, `ob-button`, `ob-field` and `ob-activity` are gone. Two
+  helpers: popover menus placed next to their control and flipped at the screen edges, and a long press (500 ms, a
+  right click or the context-menu key) that opens a row's menu. While a menu is open, the keyboard shortcuts and the
+  conversation's Esc stand aside. Hover on a filled button or card is now visible: the hover tint lies over the fill
+  instead of replacing it, so a violet button stays violet and lightens, and a card row lightens instead of turning
+  almost the color of the page. **Impostazioni** (`/settings`) is no longer a "not available" placeholder but the
+  settings hub: a card with the default persona (initial, name, **Predefinita** and how the characters address you) and
+  the link to **Le tue persone**; **Lingua dell'interfaccia** "Italiano", read-only; the **Modalità diagnostica**
+  switch, which turns the Memory Studio's Diagnostica tab on and off through `PATCH /settings` and goes back with the
+  reason if the server refuses; links to **Modelli AI**, with the active text and image models, and to **Risorse AI**,
+  with the card's memory in use ("Tutto in locale · scheda video 1,5 di 12 GB"); and **Dati e backup**, which still
+  opens its placeholder and says it is not available yet. The settings that have no API yet (time zone, the characters'
+  default language, the first-start notice, spontaneous messages, photo detection, contextual images) and an Info
+  section are not drawn. The resources data is now shared: closing the Risorse AI screen no longer stops the updates
+  that another view still shows, and a new helper says what the GPU state means for the text and image models in words
+  (**Pronto**, **Si avvia…**, **In pausa**, **Non risponde**). The shell is new: on phones a bottom bar of five items
+  (**Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**, each at least 44 px, with room for the phone's
+  rounded corners), from 640 px a 72 px icon rail whose labels show as tooltips (Escape hides the one on screen, and
+  the pointer can move onto it without losing it), and from 1280 px a 190 px sidebar with labels; the wide layouts list
+  **Scenari** and **Mondi** apart, and **Storie** opens the scenarios and stays current on the worlds. **Galleria** is
+  now **Immagini** in the navigation, and the brand reads "Lyrveil" beside a butterfly mark drawn from the brand
+  tokens. **Modelli**, **Risorse AI** and **Le tue persone** left the navigation: **Impostazioni** reaches them and
+  stays current on them. **Chat** shows how many replies are unread across the active chats (up to "99+"), updated as
+  replies arrive and as chats are read, archived, deleted or restored; its name stays "Chat" and the count is its
+  description. A status block "Stato delle risorse" at the foot of the sidebar says **Tutto in locale** (an information
+  button explains it), the text and image models' state in words and the card's memory, and opens Risorse AI; the rail
+  shows it as two dots with a tooltip. On phones the chat list has an app bar with the brand, the bell and **Altre
+  azioni** (**Nuovo personaggio**, **Importa una card**, **Impostazioni**). The notification list opens as a popover
+  beside the bell, and there is one bell at every size. The page has an SVG favicon, the theme color of the background
+  and `viewport-fit=cover`. The chat list stands beside the open chat from 900 px, with a quiet placeholder (the
+  wallpaper and a hint) while no chat is open; nothing opens a chat by itself, and below 900 px the list and the chat
+  stay separate screens. The heading reads **Chat** (it was **Conversazioni**, which now names the list itself); rows
+  show the 60 px avatar, a pin for pinned chats, the unread badge and the lavender typing hints, and the open chat is
+  highlighted. The row menu opens from **Azioni per…**, which appears on hover and focus, from a long press on phones
+  or from a right click, and keeps its items; **Elimina** still offers **Ripristina** instead of a confirmation. A
+  **+** beside the title starts a chat, and on phones a floating button does. From 900 px the conversation's back link
+  gives way to the list beside it. In the rail, the notification list now opens to the right of the rail instead of
+  over its icons, and a tooltip shown while the rail scrolls stays beside its icon. The conversation is redrawn: a 72
+  px header with the character's photo, the name and a lavender status line only while something happens, **Cerca nella
+  chat** (the same find bar as Ctrl+F, restyled), **Dettagli** and **Altre azioni** (**Apri il profilo**, **Memoria**,
+  pin, archive and **Elimina la chat**, which returns to the list with its **Ripristina**); on phones a WhatsApp-style
+  app bar whose avatar and name open the details. The messages sit over the dimmed wallpaper in bubbles with the time
+  inline and a tail on the first bubble of a run; separators say **Oggi** and **Ieri**; the read checks and the message
+  tools are icons with the same names; an image carries its time on a chip. On phones and touch screens a long press
+  selects one message and the header shows its actions. The composer is a rounded field with **Chiedi una foto** inside
+  and a round **Invia**. The context panel gives way to the conversation's details, which stand beside the chat from
+  1440 px (it was 1024 px), open as a drawer from **Dettagli** between 640 and 1439 px (Esc, the backdrop or **Chiudi i
+  dettagli** close it and the focus returns to **Dettagli**), and on phones are a page of their own whose **Torna alla
+  chat**, like the browser's Back, returns to the chat without reloading it. Under the character's picture, name, age
+  and job, four tabs: **Profilo** (who the character is, the relationship, mood, topic and goal, the recent events and
+  the chat's images), **Memoria** (the newest memories of the chat), **Relazione** (the relationship in words with
+  gauges and its latest changes) and **Chat** (scenario, language, the persona and its note **Cosa sa di te**, the
+  linked worlds, pin, archive and delete). Their **Vedi tutti** links open the Memory Studio on the Eventi or Rapporto
+  tab, and **Vedi tutte** the gallery on the character; the phone page adds **Profilo**, **Memoria**, **Immagini** and
+  **Cerca**. The details read again after each reply. **Personaggi** (`/characters`) is no longer a "not available"
+  placeholder but the characters list: a grid of cards (three columns on wide screens, two on phones) with the
+  character's avatar, or its initial, ringed over a band of the picture's own colors, the name, which opens the
+  profile, the age and the job when the card has one, and **Chatta**, which opens the character's newest chat or starts
+  one when there is none. **Attivi** and **Archiviati** switch the list, and an archived character has no **Chatta**.
+  The search filters by name, age and job, ignoring case and accents, says how many characters match, and Esc clears
+  it. **Nuovo personaggio** opens the Creator and **Importa una card** sends the file to the same import as the
+  Creator; on phones the import is an icon button in the app bar and **Nuovo personaggio** a floating button. For this,
+  `GET /characters` and the other answers that carry a character summary gain `occupation` (the card's job, or null)
+  and `avatar_url` (the thumbnail of the primary avatar, the same as a chat row's, or null); nothing new is stored. The
+  details' **Relazione** tab now shows a heart instead of the activity line. The **Nuova conversazione** dialog has the
+  new look, with the shared fields and buttons, and fills the screen on phones; the shortcut help's key caps and button
+  follow. Three unused interface texts are gone. A phone end-to-end spec checks the bottom bar, the chat list's app bar
+  and floating button, the way from the list to a chat, its details and back, and the long presses on a row and on a
+  message, and the README and docs screenshots are taken again at 1440, 1024, 768 and 390 px.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

@@ -17,7 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
-| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.11 done; P13.12 pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -299,7 +299,8 @@ settings, documentation. Design: [ADR 0057](decisions/0057-obsidian-bloom-2.md).
 
 The owner approved the look of the redesign prototype on 2026-12-15. The Angular app reproduces it, similar and not
 identical, in twelve steps of one commit each. Every control drawn has real behavior; the controls without a backend
-are left out and listed in ADR 0057. Until P13.12, the old token names stay as aliases of the new values.
+are left out and listed in ADR 0057. The old token names were aliases of the new values from P13.2 to P13.11; P13.12
+removed them, and the style check refuses them.
 
 - [x] P13.1 ADR 0057, this phase, the changelog entry, and two new rules of `frontend/tools/check-styles.mjs`: every
   `var(--ob-*)` is declared in `tokens.scss`, and no template holds a color literal in a `fill`, `stroke` or
@@ -329,8 +330,9 @@ are left out and listed in ADR 0057. Until P13.12, the old token names stay as a
   ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1310-personaggi)).
 - [x] P13.11 The other screens: gallery, scenarios, worlds, lore, Modelli AI, Risorse AI, personas, Creator and
   Memory Studio ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1311-other-screens)).
-- [ ] P13.12 The aliases and `--ob-px` removed, the design system, frontend, requirements and licensing documents
-  rewritten, the phone e2e spec, and new screenshots.
+- [x] P13.12 The aliases and `--ob-px` removed, the design system, frontend, requirements and licensing documents
+  rewritten, the phone e2e spec, and new screenshots
+  ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1312-aliases-phone-spec-docs-and-gates)).
 
 Exit: T-QLT-03 and T-QLT-04 pass on the new look, with the phone and details specs. The `unit`, `e2e` and `lint` levels
 pass, and the screenshots are taken again. No color literal outside the tokens, no undeclared token, and no control
@@ -365,6 +367,9 @@ Evidence:
   `image-request`, `scenarios`, `lore`, `models`, `resources`, `personas`, `character-creator`, `character-profile`,
   `memory-studio`, `characters`, `smoke`, `accessibility`, `responsive`, `avatar`, `card-import`, `details`,
   `empty-loading`) on the test stack passed on 2026-12-16; the backend did not change, so the `unit` level did not run.
+  P13.12: the `lint`, `unit`, `integration` and `e2e` levels (the whole e2e suite, 171 tests with `phone.spec.mjs`),
+  the strict build within the budgets, the notices check and the grep for the old token names passed on 2026-12-16,
+  and the screenshots were taken again and looked at.
 
 ## After 1.0
 

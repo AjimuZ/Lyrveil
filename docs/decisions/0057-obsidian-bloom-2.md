@@ -3,11 +3,12 @@
 Status: accepted (2026-12-15), decided by the owner, who approved the look of the redesign prototype on 2026-12-15.
 Supersedes, in part: [ADR 0023](0023-obsidian-bloom-accessibility-extensions.md) (its palette and its rule that pixel
 fonts stay in titles and labels). Its 3:1 boundary for controls, its rule that status always has words or icons, and
-its rule that a check refuses color literals outside the token file stay. Implementation: in progress, in the twelve
-steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign). Steps P13.1 to P13.6 are delivered: this
-record and the style rules, the palette, type, motion and icons, the shared primitives, the settings hub with the
-shared resources store, and the shell (navigation, rail, sidebar, bottom navigation, brand mark, status block and the
-unread total). The chat layout and the other screens are not ported yet.
+its rule that a check refuses color literals outside the token file stay. Implementation: delivered in the twelve
+steps of roadmap phase [P13](../roadmap.md#p13-obsidian-bloom-2-redesign), P13.1 to P13.12: this record and the style
+rules, the palette, type, motion and icons, the shared primitives, the settings hub, the shell, the chats layout, the
+conversation, its details, the characters list, the other screens, and in P13.12 the removal of the old token names,
+the phone e2e spec, the final documents and new screenshots
+([evidence](../verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
 
 ## Context
 - The owner gave a mockup of a night-mood messaging app and asked that Lyrveil be "simile sì, non uguale": similar to
@@ -37,12 +38,15 @@ unread total). The chat layout and the other screens are not ported yet.
   `#302C47`, so no field or switch with that boundary sits on those two surfaces.
 - **Tokens.** Every token keeps the `--ob-` prefix and lives in `frontend/src/styles/tokens.scss`. The prefix also keeps
   names such as `--ob-green` and `--ob-lavender` clear of the named-color rule of the style check. The old token names
-  stay as aliases of the new values until the last step, so screens can move one at a time.
-- **Style check.** `frontend/tools/check-styles.mjs` gets two rules: every `var(--ob-*)` in a stylesheet under
+  stayed as aliases of the new values from P13.2 to P13.11, so screens could move one at a time; P13.12 removed them
+  with `--ob-px`, the pixel ornaments' unit.
+- **Style check.** `frontend/tools/check-styles.mjs` gets three rules: every `var(--ob-*)` in a stylesheet under
   `frontend/src/` names a custom property that `tokens.scss` declares, which makes removing the aliases safe; and no
   template under `frontend/src/app/`, either a `.html` file or the inline `template` string of a component, holds a
   color literal in a `fill`, `stroke` or `stop-color` attribute, so inline SVG such as the brand mark takes
-  `currentColor` or a token set from its stylesheet.
+  `currentColor` or a token set from its stylesheet. Since P13.12 a third rule refuses the retired names (the aliases
+  and `--ob-px`) in any stylesheet, `tokens.scss` included, and names the token to use instead, so they cannot come
+  back with a new declaration.
 - **Type.** Inter for all text, at 400 to 700, at the prototype's sizes calibrated on the mockup. JetBrains Mono only
   for `code`, `kbd` and `samp`. Pixelify Sans leaves the app. All fonts stay bundled; nothing is loaded from the
   network.
@@ -138,6 +142,10 @@ Where the port departs from the prototype, on purpose:
   breadcrumb title on wide screens, where the navigation already marks **Impostazioni**. The Creator's and the Memory
   Studio's tabs wrap onto more lines instead of scrolling sideways, as before, so every tab stays in view on a phone.
   The characters card's name link is named by the name alone, with "Apri il profilo" as its description.
+- The last step (P13.12): the **Nuova conversazione** dialog takes the global fields and buttons and fills the screen
+  on phones, as the prototype's sheet does, but keeps its labelled **Personaggio** select instead of the prototype's
+  grid of avatars, keeps **Annulla** and Esc instead of a close button in a fixed header, and keeps its minimal
+  character form and **Apri il Creatore completo**. Its body scrolls as one, with no fixed header and footer.
 - The details (P13.9): the **Chat** tab shows the scenario, the language and the persona as read-only rows, because
   they are chosen when a chat starts, with a note that says so; the prototype's **Messaggi spontanei** row and its
   frequency are left out (no per-chat route). The phone hero draws no **Altre azioni** menu, because its items (pin,
@@ -161,15 +169,19 @@ Where the port departs from the prototype, on purpose:
 - Multi-select of messages, as WhatsApp has: no batch action exists, so it would draw controls without behavior.
 
 ## Consequences
-- The e2e specs change with the port: the h1 "Conversazioni" becomes "Chat", "Galleria" becomes "Immagini", the
+- The e2e specs changed with the port: the h1 "Conversazioni" became "Chat", "Galleria" became "Immagini", the
   responsive spec checks the new widths and panel sizes, and locators are scoped to named lists because the list and
-  the conversation share the screen from 900 px. New specs cover the phone layout and the details drawer.
-- The CSS budgets bind: the shared primitives move to global styles, which count against the initial budget, and the
-  conversation's header leaves the conversation's stylesheet, which is close to the 8 kB component limit.
-- `@fontsource/pixelify-sans` leaves the dependencies and `lucide-static` 1.92.0 joins them; `THIRD_PARTY_NOTICES.md`,
-  [Licensing](../licensing.md) and [Technology choices](../technology.md) change with them.
-- [Design system](../design-system.md) is rewritten for the new look, and the requirements R-UI-01, R-UI-03, R-UI-04
-  and R-UI-06 to R-UI-08 are reworded to match (night mood and no pixel art, 10 to 16 px radii, Inter and a mono font,
-  the status summary linking to Risorse AI, the docked panel from 1440 px, the bottom navigation and the details page).
-  Until then those documents describe the look the app still has.
-- The demo screenshots are taken again, with phone shots added.
+  the conversation share the screen from 900 px. New specs cover the details in their three forms
+  (`details.spec.mjs`), the characters list (`characters.spec.mjs`) and the phone layout at 390 x 844 with touch
+  (`phone.spec.mjs`: the bottom bar, the app bar and FAB, list, chat, details page and Back, and the long presses).
+- The CSS budgets bind: the shared primitives are global styles, which count against the initial budget, and the
+  conversation's header left the conversation's stylesheet, which is close to the 8 kB component limit.
+- `@fontsource/pixelify-sans` left the dependencies and `lucide-static` 1.92.0 joined them; `THIRD_PARTY_NOTICES.md`,
+  [Licensing](../licensing.md) and [Technology choices](../technology.md) changed with them.
+- The old token names and `--ob-px` are gone from `tokens.scss`, and the style check refuses them.
+- [Design system](../design-system.md) describes Obsidian Bloom 2 as delivered, and the requirements R-UI-01, R-UI-03,
+  R-UI-04 and R-UI-06 to R-UI-08 are reworded to match (night mood and no pixel art, 10 to 16 px radii, Inter and a
+  mono font, the status summary linking to Risorse AI, the docked details from 1440 px, the bottom navigation and the
+  details page), with their rows in [Traceability](../traceability.md).
+- The demo screenshots are taken again by `tests/e2e/screenshots/capture.mjs`, at 1440, 1024, 768 and 390 px, with
+  phone shots added.

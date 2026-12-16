@@ -9,6 +9,7 @@ import { PERSONA_LIMITS, Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { Scenario } from '../scenarios/scenario.model';
 import { ScenariosStore } from '../scenarios/scenarios-store';
+import { ObIcon } from '../../shared/ui/icon';
 import { ChatsStore } from './chats-store';
 import { Character, GrammaticalGender, LANGUAGE_CODES } from './chats.model';
 
@@ -56,7 +57,7 @@ type Step = 'pick' | 'create';
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
-  imports: [TranslatePipe, RouterLink],
+  imports: [TranslatePipe, RouterLink, ObIcon],
   templateUrl: './new-chat-dialog.html',
   styleUrl: './new-chat-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

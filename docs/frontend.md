@@ -1,8 +1,8 @@
 # Frontend
 
-Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). P13.7 delivered the chats layout: the list beside the conversation from 900 px, a placeholder pane while no chat is open, and the redrawn list rows (see [Routes](#routes) and screen 1). P13.8 delivered the redrawn conversation: its header and phone app bar, the wallpaper, the bubbles, the phone selection bar and the composer (screen 2). P13.9 delivered the conversation's details, docked, as a drawer and as a phone page (screen 2). P13.10 delivered the characters list, **Personaggi** (see [Characters list](#characters-list)); since then only `/settings/data` shows the placeholder. The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `responsive` and `accessibility` ran again in P13.7 and P13.8, and `performance` in P13.8 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
+Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). P13.7 delivered the chats layout: the list beside the conversation from 900 px, a placeholder pane while no chat is open, and the redrawn list rows (see [Routes](#routes) and screen 1). P13.8 delivered the redrawn conversation: its header and phone app bar, the wallpaper, the bubbles, the phone selection bar and the composer (screen 2). P13.9 delivered the conversation's details, docked, as a drawer and as a phone page (screen 2). P13.10 delivered the characters list, **Personaggi** (see [Characters list](#characters-list)); since then only `/settings/data` shows the placeholder. P13.11 moved the other screens to the global primitives (screens 3 to 7 and 9 to 12). P13.12 removed the old token names and `--ob-px`, gave the **Nuova conversazione** dialog and the shortcut help the global fields and buttons, removed three unused text keys, and added the phone end-to-end spec `phone.spec.mjs` ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1312-aliases-phone-spec-docs-and-gates)). The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `responsive` and `accessibility` ran again in P13.7 and P13.8, and `performance` in P13.8 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
 
-Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom](design-system.md). See
+Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom 2](design-system.md). See
 [ADR 0015](decisions/0015-angular-22-zoneless-signal-forms.md).
 
 ## Structure
@@ -14,7 +14,7 @@ frontend/
   angular.json  package.json  package-lock.json  tsconfig*.json  eslint.config.mjs  Dockerfile  nginx.conf
   tools/build-icons.mjs       Builds src/assets/icons/sprite.svg and shared/ui/icon-names.ts from lucide-static; `check` fails on drift
   tools/build-strict.mjs      Production build that fails on a warning or a network reference
-  tools/check-styles.mjs      Fails on a color literal outside styles/tokens.scss, an undeclared --ob- token, or a color literal in an SVG fill, stroke or stop-color attribute
+  tools/check-styles.mjs      Fails on a color literal outside styles/tokens.scss, an undeclared or retired --ob- token, or a color literal in an SVG fill, stroke or stop-color attribute
   tools/api-types.mjs         Generates the API types and fails when the committed ones are out of date
   tools/eslint/               T-SEC-09 restrictions, their fixtures and test
   src/
@@ -32,7 +32,7 @@ frontend/
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
                               main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
                               risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips);
-                              unavailable-screen.ts until each screen exists
+                              unavailable-screen.ts (the placeholder of /settings/data)
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
@@ -472,6 +472,8 @@ main navigation opens it.
 
 Tabs **Identità**, **Personalità**, **Comunicazione**, **Aspetto**. An assist panel at the top takes a natural-language description and shows queue state. A draft fills all the fields and marks them "proposto". Inline validation covers the required fields, including the age rule. Import and export actions are in the header. The primary action is **Salva personaggio**, and leaving with unsaved changes asks for confirmation.
 
+Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip`, `ob-card`), with its layout and behavior unchanged: its tabs still wrap onto more lines, so every tab stays in view on a phone.
+
 - **Identità** adds **Come parla di sé**: **Al femminile**, **Al maschile** or **Non indicato**.
 - **Comunicazione** adds *tu* or *Lei*, **Narrazione** (**Nessuna**, **Leggera**, **Libera**) and **Emoji**, each with a one-line
   example of its effect. Examples are edited as pairs: **Messaggio di chi scrive**, optional, and **Risposta del personaggio**.
@@ -567,6 +569,8 @@ shown, because the import answer carries only the job's status.
 Avatar and variants, identity summary, personality, communication examples, conversation list, **Nuova conversazione**, **Modifica**, **Memoria**, version history with compare and restore, proposals for the profile, duplicate, archive and purge. A clear note states that the character
 is simulated.
 
+Since P13.11 the profile uses the global primitives (`ob-btn` and `ob-input`), with its layout and behavior unchanged.
+
 Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
 
 - **Content.** The identity summary (age, how it speaks of itself, language, and the written fields that are not empty),
@@ -595,6 +599,8 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
   change.
 
 ### 5. Character Memory Studio
+
+Since P13.11 the Memory Studio uses the global primitives (`ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip`, `ob-card`), with its layout and behavior unchanged: its tabs still wrap onto more lines, so every tab stays in view on a phone.
 
 Tabs:
 
@@ -686,7 +692,9 @@ save-as-avatar (an avatar is chosen from the profile's avatar tools).
   `tests/e2e/specs/gallery.spec.mjs`. The end-to-end spec drives the real screen over a Playwright fake of the image
   routes, because the number of images the Compose test project draws since P05.7 depends on the earlier specs and the
   mode switch's timing; the real routes, rows and files are covered by
-  `test_the_gallery_pages_filters_serves_thumbnails_and_deletes`. The specs were written but not run in this change.
+  `test_the_gallery_pages_filters_serves_thumbnails_and_deletes`. The specs were written but not run in P05.6, the
+  change that added them; the end-to-end spec ran and passed in the P08 exit, again in P13.9 and P13.11, and in the
+  full `e2e` level of P13.12 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
 
 ### 7. Scenarios
 
@@ -975,4 +983,5 @@ Multi-stage `frontend/Dockerfile`:
 - Unit and component: Vitest through `ng test`, with `TestBed` and component harnesses, in jsdom. `npm run test` also runs the Node tests of `tools/`, T-SEC-09 and the API types check among them. The socket tests replace the browser's `WebSocket` through the `EVENTS_SOCKET_FACTORY` token and drive the timers with Vitest's fake timers. `scripts\lyrveil.cmd test unit` runs both.
 - End-to-end: Playwright against the fake runtimes. See [Testing](testing.md).
 - Accessibility: `@axe-core/playwright` on the ten screens and, since P13.10, the characters list.
+- Phones: `tests/e2e/specs/phone.spec.mjs` (P13.12) at 390 x 844 with a touch screen: the bottom bar with five links of at least 44 px and the current one on ten routes, no sideways scroll there, the chat list's app bar and single FAB, list, chat, details page and Back, and a real long press that opens a row's menu and a message's selection bar.
 - `ng build` must pass with no warnings before any commit that touches `frontend/`. `scripts\lyrveil.cmd test lint` runs `npm run lint` (ESLint with no warnings allowed, then the style check of `tools/check-styles.mjs`, then the icons check, then the API types check) and `npm run build` (`tools/build-strict.mjs`). The build fails on any line with `WARNING`, on a `url()`, `@import`, `src` or `href` that names another origin, and when a font the CSS names is missing from the output.

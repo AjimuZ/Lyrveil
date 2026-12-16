@@ -1,41 +1,45 @@
+// The "Nuova conversazione" sheet: the look of ob-dialog (surface, 16 px radius, scrim), full screen on phones as in
+// the prototype. Fields and buttons are the global ob-field, ob-input, ob-select, ob-textarea and ob-btn primitives.
 .dialog {
-  width: min(480px, calc(100vw - var(--ob-space-5)));
-  max-height: calc(100dvh - var(--ob-space-5));
-  padding: var(--ob-gutter);
+  width: min(520px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: var(--ob-sp-6);
   overflow-y: auto;
-  background: var(--ob-elevated);
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--ob-r-2xl);
+  background: var(--ob-surface);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
+  box-shadow: var(--ob-shadow-lg), 0 0 0 1px var(--ob-line);
 
   &::backdrop {
-    background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
+    background: var(--ob-scrim);
   }
 }
 
 .title {
-  margin: 0 0 var(--ob-space-4);
+  margin: 0 0 var(--ob-sp-4);
+  font-size: var(--ob-fs-lead);
 }
 
-.note,
-.hint {
-  margin: 0 0 var(--ob-space-3);
+.ob-field {
+  margin-bottom: var(--ob-sp-4);
+}
+
+.ob-select {
+  display: flex;
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
-.hint {
-  margin: var(--ob-space-1) 0 0;
-}
-
-.error,
-.field-error {
-  margin: 0 0 var(--ob-space-3);
+.error {
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-danger);
-}
-
-.field-error {
-  margin: var(--ob-space-1) 0 0;
 }
 
 .form {
@@ -43,69 +47,28 @@
   flex-direction: column;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ob-space-1);
-  margin-bottom: var(--ob-space-4);
-}
-
-.control {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-
-  &[aria-invalid="true"] {
-    border-color: var(--ob-danger);
-  }
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-2);
+  padding-top: var(--ob-sp-4);
+  border-top: 1px solid var(--ob-divider);
 }
 
-.button {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover:not(:disabled) {
-    background-image: var(--ob-layer-hover);
+@media (max-width: 639.98px) {
+  .dialog {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: calc(var(--ob-sp-4) + var(--ob-safe-top)) var(--ob-gutter) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+    border-radius: 0;
+    box-shadow: none;
   }
 
-  &:disabled {
-    color: var(--ob-text-muted);
-    cursor: not-allowed;
-  }
-
-  &.primary {
-    background: var(--ob-primary);
-    color: var(--ob-on-primary);
-    border-color: var(--ob-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--ob-layer-hover) var(--ob-primary);
-    }
-
-    &:disabled {
-      background: var(--ob-surface);
-      color: var(--ob-text-muted);
-      border-color: var(--ob-border);
-    }
+  .title {
+    font-size: var(--ob-fs-phone-title);
   }
 }

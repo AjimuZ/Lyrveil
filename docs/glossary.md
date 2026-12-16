@@ -38,7 +38,7 @@
 | Model profile | A catalog entry for one model file: source, pinned revision, size, hash, license, template and defaults. |
 | Model Lifecycle Manager | The orchestrator's state machine that moves the GPU between modes. |
 | NVML | NVIDIA's management library. Used here to read device memory. |
-| Obsidian Bloom | Lyrveil's design system. |
+| Obsidian Bloom 2 | Lyrveil's design system since P13: a night-mood messaging look with Inter, Lucide icons and WhatsApp's structure on phones ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). It replaced the first Obsidian Bloom, a dark look with pixel-art details. |
 | PAG | Perturbed-attention guidance, a core ComfyUI node that P05 measures as an image quality lever. |
 | Persona | One identity of the user: name, how characters address them, optional age, appearance and description. Each conversation uses one. Planned for version 1.1 ([ADR 0048](decisions/0048-user-personas.md)). |
 | Preflight | Checks of Docker, GPU, memory, disk, directories and models before starting. |

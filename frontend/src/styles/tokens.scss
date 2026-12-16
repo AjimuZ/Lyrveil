@@ -240,31 +240,6 @@
      together: `background: var(--ob-layer-hover) var(--ob-primary)`. */
   --ob-layer-hover: linear-gradient(var(--ob-state-hover), var(--ob-state-hover));
   --ob-layer-press: linear-gradient(var(--ob-state-press), var(--ob-state-press));
-
-  /* ---- Legacy names, removed in P13.12 once no stylesheet uses them ---- */
-  --ob-elevated: var(--ob-surface-2);
-  --ob-border: var(--ob-divider);
-  --ob-primary-hover: var(--ob-lavender);
-  --ob-accent: var(--ob-primary);
-  --ob-warning: var(--ob-amber);
-  --ob-success: var(--ob-green);
-  --ob-control-border: var(--ob-line-control);
-  --ob-hover: var(--ob-state-hover);
-  --ob-radius-sm: var(--ob-r-sm);
-  --ob-radius-md: var(--ob-r-lg);
-  --ob-radius-bubble: var(--ob-r-xl);
-  --ob-space-1: var(--ob-sp-1);
-  --ob-space-2: var(--ob-sp-2);
-  --ob-space-3: var(--ob-sp-3);
-  --ob-space-4: var(--ob-sp-4);
-  --ob-space-5: var(--ob-sp-6);
-  --ob-space-6: var(--ob-sp-8);
-  --ob-quick: var(--ob-dur-fast);
-  --ob-panel: var(--ob-dur-base);
-  --ob-shadow-overlay: var(--ob-shadow-lg);
-  --ob-font-ui: var(--ob-font-sans);
-  --ob-font-pixel: var(--ob-font-sans);
-  --ob-px: 2px; /* unused since P13.4, when the pixel ornaments went; removed in P13.12 */
 }
 
 @media (max-width: 1279.98px) {

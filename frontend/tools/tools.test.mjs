@@ -1,6 +1,6 @@
 // Unit tests of the build and style checks: what they report and what they let through.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import { cssReferences, findWarnings, htmlReferences, isNetworkReference } from './build-strict.mjs';
 import {
+  RETIRED_TOKENS,
   TOKEN_FILE,
   checkStyles,
   declaredTokens,
   findColorLiterals,
+  findRetiredTokens,
   findSvgColorLiterals,
   findTokenReferences,
   inlineTemplates,
@@ -147,6 +149,42 @@ test('the style check fails on a color literal in an SVG attribute of an app tem
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('retired tokens are found where declared or used; longer names, comments and strings are not', () => {
+  const text = [
+    ':root { --ob-px: 2px; --ob-panel-w: 430px; }',
+    '.a { padding: var(--ob-space-3); transition: opacity var(--ob-dur-fast); }',
+    '/* var(--ob-border) */ .b { content: "var(--ob-hover)"; background-image: var(--ob-layer-hover); }',
+    '.c { width: var(--ob-panel-w); border-radius: var( --ob-radius-md ); }',
+  ].join('\n');
+  assert.deepEqual(findRetiredTokens(text), [
+    { line: 1, name: '--ob-px', replacement: RETIRED_TOKENS.get('--ob-px') },
+    { line: 2, name: '--ob-space-3', replacement: '--ob-sp-3' },
+    { line: 4, name: '--ob-radius-md', replacement: '--ob-r-lg' },
+  ]);
+});
+
+test('the style check refuses a retired token, even when the token file declares it again', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lyrveil-retired-'));
+  try {
+    mkdirSync(join(root, 'src/styles'), { recursive: true });
+    mkdirSync(join(root, 'src/app'), { recursive: true });
+    writeFileSync(join(root, TOKEN_FILE), ':root {\n  --ob-r-sm: 8px;\n  --ob-radius-sm: var(--ob-r-sm);\n}\n');
+    writeFileSync(join(root, 'src/app/a.scss'), '.a { border-radius: var(--ob-r-sm); }\n.b { gap: var(--ob-space-2); }\n');
+    assert.deepEqual(checkStyles(root), [
+      'src/app/a.scss:2: token --ob-space-2 was retired in P13.12; use --ob-sp-2',
+      `${TOKEN_FILE}:3: token --ob-radius-sm was retired in P13.12; use --ob-r-sm`,
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('no retired token is declared in the real token file', () => {
+  const tokens = readFileSync(fileURLToPath(new URL(`../${TOKEN_FILE}`, import.meta.url)), 'utf8');
+  const declared = declaredTokens(tokens);
+  assert.deepEqual([...RETIRED_TOKENS.keys()].filter((name) => declared.has(name)), []);
 });
 
 test('build warnings are the lines that say WARNING', () => {

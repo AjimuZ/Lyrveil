@@ -7,12 +7,12 @@
   max-width: 760px;
   padding: var(--ob-gutter);
   background: var(--ob-surface);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
 }
 
 .title {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
 }
 
 .note {

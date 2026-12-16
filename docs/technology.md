@@ -63,8 +63,8 @@ Starlette and provides `to_thread`.
 | Node.js | 24, image `node:24.22.2-alpine` (build only) | MIT | Inside Angular's supported range `^24.15.0`. |
 | Angular framework | 22.2.4 | MIT | Active until 2027-06. Zoneless by default since v21. Signal Forms stable since v22. |
 | Angular CLI and `@angular/build` | 22.2.5 | MIT | Build and Vitest integration. |
-| `@angular/aria` | 22.2.5 | MIT | Headless accessible listbox, menu, tabs, combobox. Not installed on 2026-11-09. |
-| `@angular/cdk` | 22.2.5 | MIT | Overlay, focus trap. Not installed yet. The message list does its own windowing ([ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)). |
+| `@angular/aria` | 22.2.5 | MIT | Headless accessible listbox, menu, tabs, combobox. Not installed: `ob-tabs` implements the WAI-ARIA tabs pattern and the menus use the native popover API ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
+| `@angular/cdk` | 22.2.5 | MIT | Overlay, focus trap. Not installed: dialogs and drawers are the native `<dialog>` opened with `showModal()`, and the message list does its own windowing ([ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)). |
 | TypeScript | 6.0.3 | Apache-2.0 | Angular 22 requires `>=6.0 <6.1`. The npm `latest` tag is 7.0.2 and must not be used. |
 | RxJS | 7.8.2 | Apache-2.0 | Required by Angular. Used only at HTTP and WebSocket boundaries. |
 | tslib | 2.9.1 | 0BSD | TypeScript helpers, required by Angular with `importHelpers`. |
@@ -119,5 +119,5 @@ does not install pytest-asyncio.
 | Model switching | KoboldCpp `--admin`, ComfyUI `POST /free` | Weaker guarantee than stopping the process ([ADR 0005](decisions/0005-exclusive-gpu-by-container-lifecycle.md)). |
 | Text endpoint | `/v1/chat/completions` | Each model family needs its own exact template, and one GGUF has none. `/api/v1/generate` gives full control over the prompt ([ADR 0025](decisions/0025-prompt-templates-per-model-family.md)). |
 | Forms | Reactive Forms | Signal Forms are the current recommendation for new Angular 22 forms. |
-| UI library | Angular Material, PrimeNG | Their visual language fights Obsidian Bloom. `@angular/aria` gives behavior without style. |
+| UI library | Angular Material, PrimeNG | Their visual language fights Obsidian Bloom 2. The few patterns needed are small `ob-` primitives on native elements ([Design system](design-system.md#primitives)). |
 | i18n | `@angular/localize`, Transloco | Compile-time locales or a dependency for a single-language 1.0. A small signal-based service suffices ([Frontend](frontend.md#text-and-translation)). |

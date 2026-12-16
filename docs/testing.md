@@ -948,6 +948,24 @@ the release of `ResourcesStore`. `tests/e2e/specs/scenarios.spec.mjs` has a new 
 `resources`, `accessibility` and `characters` follow the new names. Their runs are recorded in the
 [P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1311-other-screens).
 
+Delivered in P13.12: the end of the Obsidian Bloom 2 port. `tests/e2e/specs/phone.spec.mjs` runs at 390 x 844 with a
+touch screen and does not change the Playwright config: on ten routes (`/chats`, `/characters`, `/characters/new`,
+`/gallery`, `/scenarios`, `/worlds`, `/settings` and its `models`, `resources` and `personas`) one `h1`, the bottom bar
+"Navigazione principale" with exactly **Chat**, **Personaggi**, **Storie**, **Immagini** and **Impostazioni**, each at
+least 44 x 44 px, one drawn link with `aria-current="page"` (Storie on the scenarios and the worlds), and no sideways
+scroll or clipped control; taps through the five destinations; the chat list's app bar (brand, bell, **Altre
+azioni**, the hidden `h1` "Chat") and its single 56 px **Nuova conversazione** button above the bar, which opens the
+dialog across the full width; a long press, held through the Chrome DevTools Protocol for 800 ms, that opens a row's
+menu with the focus on **Fissa in alto** and leaves the address on `/chats`; list, chat (no list, no bar, a 48 px
+**Invia**), details page, **Torna alla chat**, **Torna alle conversazioni** and the browser's Back; and a long press
+on a message that opens the selection bar "Messaggio selezionato" with the focus on **Chiudi la selezione** and 44 px
+buttons. `frontend/tools/tools.test.mjs` has three new tests for the style check's retired-token rule. The specs added
+by the port, by step: `details.spec.mjs` (P13.9), `characters.spec.mjs` (P13.10), `gallery-screen.spec.ts` and
+`stories-switch.spec.ts` (P13.11), `phone.spec.mjs` (P13.12), and the unit specs of P13.4 to P13.8 named in
+[Frontend](frontend.md) (primitives, popover, long press, settings screen, main navigation, runtime status, unread
+total, chats layout). Their runs, and the full `lint`, `unit`, `integration` and `e2e` levels of P13.12, are recorded
+in the [P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1312-aliases-phone-spec-docs-and-gates).
+
 Delivered in P03.3: T-CHR-10 is `backend/tests/integration/test_character_drafts.py`. It queues a draft with
 `POST /characters/drafts`, runs it with the real `JobScheduler` under a granted llm lease, `CharacterCreatorService` and
 `KoboldCppRuntime` against `fake_kobold` over HTTP, and reads it with `GET /jobs/{id}`: valid output completes the job
@@ -1375,7 +1393,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-01 | [Italian quality protocol](prompting.md#italian-quality-protocol) | P04, P08 |
 | T-QLT-02 | [Image default grid](image-generation.md#default-parameters) for each image profile, with the owner's blind review | P05 |
 | T-QLT-03 | Accessibility: `axe` on ten screens (eleven since P13.10, with the characters list), keyboard walkthrough | P08 |
-| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar; since P13.10 also `/characters`) | P08 |
+| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar; since P13.10 also `/characters`; since P13.12 the phone layout with touch in `phone.spec.mjs`) | P08 |
 | T-QLT-05 | [Consistency protocol](consistency-engine.md#consistency-protocol) on every catalog text profile, with the SWA padding and SmartCache measurements | P04, P08 |
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |

@@ -34,8 +34,9 @@ const LANGUAGE_LABELS = {
  * inline confirmation. The form (title, description, setting, opening message, optional character, language) creates
  * a scenario or replaces the fields of the one being edited; a refusal of the server stays on screen with its reason.
  * A note says that conversations already started keep their own copy. While an existing scenario is edited, the worlds
- * linked to it are listed under the form, with the controls to link and unlink one. On phones the title reads
- * **Storie**, `lyr-stories-switch` leads to the worlds, and **Nuovo scenario** is a floating button.
+ * linked to it are listed under the form, with the controls to link and unlink one. The h1 is **Scenari** at every
+ * width; on phones `lyr-stories-switch` sits under it and leads to the worlds, and **Nuovo scenario** is a floating
+ * button.
  */
 @Component({
   selector: 'lyr-scenarios-screen',
