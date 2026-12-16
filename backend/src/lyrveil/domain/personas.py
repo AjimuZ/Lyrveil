@@ -25,9 +25,9 @@ class PersonaStatus(StrEnum):
 class Persona:
     """One `user_personas` row. `age` None means not stated; `appearance` and `about` are never None, only empty.
 
-    `conversation_count` is the number of conversations that use the persona, in any status including deleted ones that
-    can still be restored: a persona with a count above 0 can only be archived. Exactly one persona has `is_default`,
-    and that one is always active.
+    `conversation_count` is the number of conversations that use the persona, archived ones included; a deleted
+    conversation is gone for good (ADR 0063) and no longer counts. A persona with a count above 0 can only be archived.
+    Exactly one persona has `is_default`, and that one is always active.
     """
 
     id: str

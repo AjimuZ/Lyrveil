@@ -704,8 +704,8 @@ the context panel use these routes (P11.4, [Frontend](frontend.md#12-personas)).
   default. `name` is trimmed and takes 1 to 40 characters, `appearance` 600, `about` 1,200; `grammatical_gender` is
   `femminile`, `maschile` or `non_indicato`; `age` is `null` or 18 to 120. Every refusal of a value is `422
   VALIDATION_ERROR` with an Italian detail, and a text that fails the content guard is `422 CONTENT_POLICY_BLOCKED`.
-- `DELETE` answers `409 CONFLICT` while a conversation uses the persona (a deleted conversation that can still be
-  restored counts) or while it is the default, and `204` otherwise. `archive` answers `409` for the default persona.
+- `DELETE` answers `409 CONFLICT` while a conversation uses the persona (an archived one counts; a deleted one is
+  gone for good, ADR 0063) or while it is the default, and `204` otherwise. `archive` answers `409` for the default persona.
   `default` moves the flag to the persona and answers `409` for an archived one; there is always exactly one default.
 - `POST /conversations` takes `persona_id` and `persona_note`. Without `persona_id` the conversation takes the
   scenario's persona when the scenario names an active one, otherwise the default persona. An unknown `persona_id` is

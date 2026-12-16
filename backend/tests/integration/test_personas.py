@@ -159,9 +159,10 @@ def test_a_used_persona_can_only_be_archived_and_an_unused_one_can_be_deleted(
     assert client.delete(f"{API}/personas/{unused['id']}").status_code == 204
     assert client.get(f"{API}/personas/{unused['id']}").status_code == 404
 
-    # A deleted conversation that can still be restored keeps its persona in use.
+    # Deleting the conversation is definitive (ADR 0063), so the persona is no longer in use and can be deleted.
     assert client.delete(f"{API}/conversations/{chat['id']}").status_code == 204
-    assert client.delete(f"{API}/personas/{used['id']}").status_code == 409
+    assert client.get(f"{API}/personas/{used['id']}").json()["conversation_count"] == 0
+    assert client.delete(f"{API}/personas/{used['id']}").status_code == 204
 
 
 def test_archive_and_unarchive_move_a_persona_between_the_lists(client: TestClient) -> None:
