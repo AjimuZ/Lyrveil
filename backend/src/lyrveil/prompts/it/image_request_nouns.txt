@@ -15,3 +15,9 @@ illustrazione
 illustrazioni
 schizzo
 schizzi
+fotina
+fotine
+scatto
+scatti
+autoscatto
+autoscatti

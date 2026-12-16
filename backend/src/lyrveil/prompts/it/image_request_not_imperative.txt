@@ -25,3 +25,12 @@ hanno
 sto
 stai
 sta
+# Object pronouns: "lei mi manda foto", "gli mandi un selfie" say what someone does or does for another, not what the
+# user asks. A request phrase that starts with one, such as "mi mandi", is not affected: the rule reads the word before
+# the phrase.
+mi
+ti
+gli
+le
+ci
+vi

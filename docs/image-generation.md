@@ -16,12 +16,12 @@ The user asks for an image in two ways:
 1. **Explicit action.** The composer's image button opens a small form. It holds the request, the aspect (**Automatico** by
    default), the outfit (**Abituale**, a named outfit or **Della scena**), the quality (**Alta** or **Rapida**) and an
    optional seed, steps and CFG. It calls `POST /conversations/{id}/images`.
-2. **Message text.** With `intent: auto`, a deterministic detector reads the message. It needs an imperative request verb and an
-   image noun within 6 words. Lists are stored per language.
+2. **Message text.** With `intent: auto`, a deterministic detector reads the message. It needs a request phrase (an
+   imperative, a polite question or a wish) and an image noun within 6 words. Lists are stored per language.
 
-| Language | Verbs | Nouns |
+| Language | Request phrases | Nouns |
 | --- | --- | --- |
-| Italian | `mandami`, `inviami`, `fammi vedere`, `mostrami`, `disegna`, `disegnami`, `genera`, `generami`, `crea`, `creami`, `fammi`, `scatta` | `foto`, `fotografia`, `immagine`, `disegno`, `ritratto`, `selfie`, `illustrazione`, `schizzo`, and their plurals |
+| Italian | `mandami`, `inviami`, `mostrami`, `fammi vedere`, `fammi`, `disegna`, `disegnami`, `genera`, `generami`, `crea`, `creami`, `scatta`, `scattati`, `manda`, `mandi`, `invia`, `invii`, `mi mandi`, `mi manderesti`, `mi invii`, `mi invieresti`, `mi mostri`, `mandarmi`, `inviarmi`, `mostrarmi`; `fai`, `fatti`, `farti`, `mi fai`, `mi faresti`, `mi fai vedere` and `mi faresti vedere` before `una`, `un` or `uno`; `voglio` and `vorrei` before `una`, `un`, `uno` or `vedere`; `voglio che mi mandi`, `vorrei che mi mandassi`, `voglio che mi fai`, `vorrei che mi facessi`, `voglio che ti fai`, `vorrei che ti facessi` | `foto`, `fotina`, `fotografia`, `immagine`, `disegno`, `ritratto`, `selfie`, `illustrazione`, `schizzo`, `scatto`, `autoscatto`, and their plurals |
 
 The detector ignores negated requests such as `non mandarmi`, and statements such as `ti ho mandato una foto`. When it matches, the
 message is saved and an `image_request` job replaces the `chat_reply` job. The pending bubble has a cancel action, so a false
@@ -70,10 +70,14 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   A verb counts when an image noun stands at most 6 words after its last word, no word of
   `image_request_negations.txt` (`non`, `mai`, `senza`, `nessuna`...) stands among the 3 words before it in the same
   clause (a comma starts a clause), and the word right before it, in the clause, is not one of
-  `image_request_not_imperative.txt` (`lei`, `chi`, `se`, `quando`, `ho`...), which makes it a statement. Only the listed
-  verbs count: `puoi mandarmi una foto?` is not detected, and the image button is the way to ask. A language without
-  lists never matches. The tests, with 59 positive and 57 negative phrases, are in
-  `backend/tests/unit/test_image_request_detector.py`.
+  `image_request_not_imperative.txt` (`lei`, `chi`, `se`, `quando`, `ho`, and the object pronouns `mi`, `ti`, `gli`,
+  `le`, `ci`, `vi`...), which makes it a statement: `lei mi manda foto` is not a request. Only the listed phrases
+  count: `dammi una foto` is not detected, because `dammi una mano con la foto` would be too. A language without lists
+  never matches. On 2026-12-16 a chat in debug mode asked for a photo in words the lists did not hold, and the character
+  agreed in a text reply with no image: the lists gained the plain forms, the forms of `fare` with an indefinite article
+  (so `mi fai vedere la foto?` still speaks of an existing one), the wishes and the object pronouns, after a battery of
+  30 realistic requests found 14 (now 29, with no false match among 10 statements). The tests, with 85 positive and 70
+  negative phrases, are in `backend/tests/unit/test_image_request_detector.py`.
 - **Message send.** `MessageService.send` makes an `image_request` job, through `ImageService.request`, for `intent: image`
   and, under `auto`, for a message of at most 1000 characters that the detector reads as a request in the conversation's
   language, while `images.auto_detect_requests` is on (the default; the key lives in `application_settings`, and no screen

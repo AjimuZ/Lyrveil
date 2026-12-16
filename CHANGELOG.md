@@ -319,6 +319,12 @@ an entry says "not yet run", the test was written and has not run.
   the keyboard opens or closes, on a rotation, and when a photo finishes loading after the chat has opened, which on a
   phone used to leave it halfway up. The page itself no longer bounces or scrolls behind the app, a tap shows no grey
   flash, and every field on a touch screen has text of at least 16 px, so iOS does not zoom into it in landscape either.
+- A photo asked for in everyday words is drawn. The request detector knew only some imperatives, so "voglio una foto di
+  te", "mi manderesti un selfie?", "fatti una foto" or "mi fai una foto?" got a text reply, and with the debug mode on
+  the character said yes without sending anything. The Italian lists now hold the plain forms, the forms of "fare" with
+  an indefinite article, the wishes ("voglio", "vorrei"), "fotina" and "scatto", and two misspelled forms are
+  corrected; "lei mi manda foto" and "mi fai vedere la foto di ieri?" are still not requests. Tried in the real app:
+  three such requests in a debug chat each gave a photo.
 - The favicon shows again: a comment in `favicon.svg` held two hyphens in a row, which XML forbids, so browsers refused
   the whole file.
 - `start.cmd` starts the orchestrator with the backend and the frontend, and waits for the three to be healthy ([ADR
