@@ -744,4 +744,4 @@ function Invoke-LyrveilLog {
 }
 
 Export-ModuleMember -Function Invoke-LyrveilStart, Invoke-LyrveilStop, Invoke-LyrveilRestart, Invoke-LyrveilStatus,
-Invoke-LyrveilLog, Get-LyrveilStatus, Read-CommandOption, Resolve-LifecycleContext, Test-DockerReachable
+Invoke-LyrveilLog, Get-LyrveilStatus, Read-CommandOption, Resolve-LifecycleContext, Test-DockerReachable, Get-AppUrl

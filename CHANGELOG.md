@@ -9,6 +9,13 @@ All notable user-visible changes are recorded here. The format follows
 Not released. This section records the design documentation and, from phase P01, the application as it is built. Where
 an entry says "not yet run", the test was written and has not run.
 
+### Added
+
+- `launch.cmd`, a one-click start: it rebuilds the images from Docker's cache, starts Lyrveil (and Docker Desktop
+  when it is not running), opens the app in a window of its own, and runs `stop.cmd` when that window or the console is
+  closed, then stops Docker Desktop again if it started it. A hidden guard does the stop when the console is closed
+  first. Tried on Windows 11 against a test folder; the flow is covered by `tests/scripts/Launch.Tests.ps1`.
+
 ### Changed
 
 - The README and docs screenshots come from the real models (ADR 0058, P14.2): five original adult characters on anime

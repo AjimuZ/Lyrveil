@@ -181,13 +181,13 @@ chats.
 
 ## Scripts
 
-The root holds six one-line entry points: `setup.cmd`, `start.cmd`, `stop.cmd`, `restart.cmd`, `status.cmd` and
-`logs.cmd`. Each runs `scripts\lyrveil.ps1` with Windows PowerShell 5.1, `-NoProfile -ExecutionPolicy Bypass`, and
-passes its arguments. The bypass applies to that process only. `scripts\lyrveil.cmd <command>` runs the other commands:
+The root holds seven one-line entry points: `setup.cmd`, `start.cmd`, `stop.cmd`, `launch.cmd`, `restart.cmd`,
+`status.cmd` and `logs.cmd`. Each runs `scripts\lyrveil.ps1` with Windows PowerShell 5.1, `-NoProfile
+-ExecutionPolicy Bypass`, and passes its arguments. The bypass applies to that process only. `scripts\lyrveil.cmd <command>` runs the other commands:
 `models`, `import-model`, `backup`, `restore` and `test`.
 
 Delivered so far: `scripts\lyrveil.cmd` and `scripts\lyrveil.ps1` with the `test` command ([Testing](testing.md#commands)),
-the six root entry points, `setup.cmd` with the parts listed under [`setup.cmd`](#setupcmd), and the lifecycle commands
+the seven root entry points, `setup.cmd` with the parts listed under [`setup.cmd`](#setupcmd), and the lifecycle commands
 in `scripts/lib/Lifecycle.psm1` with the parts listed under each of them below, `models` in
 `scripts/lib/Models.psm1` ([Model downloads](#model-downloads)), and `import-model`, `backup` and `restore` in
 `scripts/lib/DataFiles.psm1` (P01.6d, [`import-model`](#scriptslyrveilcmd-import-model),
@@ -404,6 +404,30 @@ runtimes are stopped by step 4. When the orchestrator does not answer, for examp
 answer again. The next start resumes the queue by itself. Stop never runs `docker compose down` in any form. It exits
 0 when the services are stopped, also when they were stopped already or Docker is not running, and 1 when
 `docker compose stop` fails or an argument is given.
+
+### `launch.cmd`
+
+One double-click for everyday use: it builds, starts, opens Lyrveil in a window of its own, and stops everything when
+that window closes. A shortcut to it on the desktop works too. Steps, in `scripts/lib/Launch.psm1`:
+
+1. Start the guard: a hidden Windows PowerShell with no console, which waits for the launch to end. If the console is
+   closed, or the launch is ended in any other way before step 6, the guard closes the app window and runs `stop.cmd`
+   itself, with its output in `lyrveil-launch-guard.log` in the temporary folder.
+2. When Docker does not answer, start Docker Desktop and wait up to 240 s for it.
+3. `setup.cmd -Rebuild`: the images are built again, from Docker's cache when nothing changed, so a pulled update is
+   always in use.
+4. `start.cmd`.
+5. Open the app's URL in an Edge `--app` window, or Chrome's, with a private profile in
+   `%LOCALAPPDATA%\Lyrveil\launch-window`, and wait until that window is closed. Without Edge and Chrome it opens the
+   default browser and waits for Enter in the console instead.
+6. `stop.cmd`, then `docker desktop stop` when step 2 started Docker Desktop; a Docker Desktop that was already running
+   is left running.
+
+When step 2, 3 or 4 fails, launch still runs step 6, prints the failure and waits for Enter, so the message stays on
+screen. It returns the status of setup or start when one of them failed, 1 when Docker Desktop did not answer, and
+otherwise the status of stop. It takes no option. Added on 2026-12-16; the guard and the window were tried on Windows 11
+with the app window closed with X and with the launch console ended, against a test folder, and the flow by the Pester
+tests of `tests/scripts/Launch.Tests.ps1`.
 
 ### `restart.cmd`
 

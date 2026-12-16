@@ -1,9 +1,9 @@
 # Entry point of the Lyrveil management commands, run with Windows PowerShell 5.1 by scripts\lyrveil.cmd and the root .cmd files.
 #
 # Usage: scripts\lyrveil.cmd <command> [arguments]
-# Commands: setup [options], start, stop, restart, status [-Json] and logs [service ...] [options], run by the root
-# .cmd files of the same names, models [options], import-model <file>, backup, restore <file> and test <level>
-# [pytest arguments] (docs/operations.md).
+# Commands: setup [options], start, stop, launch, restart, status [-Json] and logs [service ...] [options], run by
+# the root .cmd files of the same names, models [options], import-model <file>, backup, restore <file> and test
+# <level> [pytest arguments] (docs/operations.md).
 # Exit status follows docs/operations.md: 0 on success, 1 on any failure, including an unknown command or level, 2 when
 # a preflight check fails, 3 when a health check fails or times out, 4 when a model file is missing or invalid, and 5
 # when the user declined.
@@ -39,6 +39,11 @@ try {
         'stop' {
             Import-Module $lifecycle -Force
             $status = Invoke-LyrveilStop -Root $repositoryRoot -Argument $rest
+            exit ([int]$status)
+        }
+        'launch' {
+            Import-Module (Join-Path $PSScriptRoot 'lib\Launch.psm1') -Force
+            $status = Invoke-LyrveilLaunch -Root $repositoryRoot -Argument $rest
             exit ([int]$status)
         }
         'restart' {
@@ -83,7 +88,7 @@ try {
         }
         default {
             Write-Host "Unknown command '$command'. Usage: scripts\lyrveil.cmd <command>, or the .cmd files in the repository root."
-            Write-Host 'Commands: setup, start, stop, restart, status, logs, models, import-model, backup, restore and test (docs/operations.md).'
+            Write-Host 'Commands: setup, start, stop, launch, restart, status, logs, models, import-model, backup, restore and test (docs/operations.md).'
             exit 1
         }
     }

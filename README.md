@@ -107,6 +107,10 @@ Settings live in `.env`, in the launch files and in the application's settings s
 
 Then open `http://localhost:4200`. The other commands are `.\stop.cmd`, `.\restart.cmd`, `.\status.cmd` and `.\logs.cmd`.
 
+For everyday use, double-click `launch.cmd` (or a desktop shortcut to it): it rebuilds the images from the cache,
+starts Lyrveil, opens it in a window of its own, and stops everything when you close that window or its console. See
+[`launch.cmd`](docs/operations.md#launchcmd).
+
 To use it from a phone or tablet on the same home Wi-Fi, as an app on the Home Screen, turn on access from the home
 network in `.env` and pair the device once: see [Use from a phone](docs/operations.md#use-from-a-phone). It stays
 local: nothing goes through the internet, and away from home the app does not open.
