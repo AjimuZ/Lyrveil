@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { TextKey } from '../../core/i18n/translator';
+import { TextKey, Translator } from '../../core/i18n/translator';
 import { PERSONA_LIMITS, Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { Scenario } from '../scenarios/scenario.model';
@@ -64,6 +64,7 @@ type Step = 'pick' | 'create';
 })
 export class NewChatDialog {
   private readonly store = inject(ChatsStore);
+  private readonly translator = inject(Translator);
   private readonly scenarioStore = inject(ScenariosStore);
   private readonly personaStore = inject(PersonasStore);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
@@ -98,7 +99,8 @@ export class NewChatDialog {
   protected readonly lastName = signal('');
   protected readonly age = signal('');
   protected readonly gender = signal<GrammaticalGender>('non_indicato');
-  protected readonly primaryLanguage = signal('it');
+  // A new character speaks the interface language until the user picks another (ADR 0065).
+  protected readonly primaryLanguage = signal<string>(this.translator.language());
   protected readonly attempted = signal(false);
 
   protected readonly firstNameValid = computed(() => {
@@ -275,7 +277,7 @@ export class NewChatDialog {
     this.lastName.set('');
     this.age.set('');
     this.gender.set('non_indicato');
-    this.primaryLanguage.set('it');
+    this.primaryLanguage.set(this.translator.language());
     this.attempted.set(false);
   }
 }

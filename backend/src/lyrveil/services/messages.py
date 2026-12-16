@@ -33,7 +33,7 @@ from lyrveil.domain.messages import (
     VariantStatus,
     content_hash,
 )
-from lyrveil.images.request_detector import detect_image_request
+from lyrveil.images.request_detector import detect_image_request_any
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
@@ -171,7 +171,7 @@ class MessageService:
             return conversation.effective_language if conversation is not None and enabled else None
 
         language = read(self._engine, load)
-        return language is not None and detect_image_request(content, language)
+        return language is not None and detect_image_request_any(content, language)
 
     def history(self, conversation_id: str, before_seq: int | None = None, limit: int = DEFAULT_PAGE_SIZE) -> Page:
         """Returns the newest `limit` messages that are not deleted and have `seq` below `before_seq` (the newest of

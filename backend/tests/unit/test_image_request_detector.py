@@ -3,7 +3,7 @@ mode)."""
 
 import pytest
 
-from lyrveil.images.request_detector import detect_image_request
+from lyrveil.images.request_detector import detect_image_request, detect_image_request_any
 
 POSITIVE = [
     "Mandami una foto!",
@@ -206,3 +206,11 @@ def test_a_language_tag_selects_the_list_by_its_primary_subtag() -> None:
 @pytest.mark.parametrize("language", [None, "", "en", "xx", "../it"])
 def test_a_language_without_lists_never_matches(language: str | None) -> None:
     assert detect_image_request("Mandami una foto", language) is False
+
+
+@pytest.mark.parametrize("language", [None, "", "en", "en-US", "xx", "it"])
+def test_any_language_reads_the_message_with_every_list(language: str | None) -> None:
+    # The chat's language is the character's; the user may write in another one (ADR 0065).
+    assert detect_image_request_any("Voglio una foto di te", language) is True
+    assert detect_image_request_any("Lei mi manda sempre foto", language) is False
+    assert detect_image_request_any("Send me a photo", language) is False

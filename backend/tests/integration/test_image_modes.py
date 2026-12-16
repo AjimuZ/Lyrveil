@@ -96,6 +96,20 @@ def test_a_message_that_asks_for_an_image_queues_an_image_job_instead_of_a_reply
     assert (payload["request"], payload["purpose"], payload["aspect"]) == (ASK, "chat", "auto")
 
 
+def test_an_italian_request_in_a_chat_set_to_english_is_still_an_image_request(harness: Harness, chat: str) -> None:
+    # The user writes in their own language, whatever the character's is (ADR 0065): English has no lists yet.
+    character_id = character_of(harness.engine, chat)
+    write(
+        harness.engine,
+        lambda connection: connection.execute(
+            text("UPDATE characters SET primary_language = 'en' WHERE id = :id"), {"id": character_id}
+        ),
+    )
+
+    assert messages(harness).send(chat, ASK).job.kind == "image_request"
+    assert messages(harness).send(chat, "Ti ho mandato una foto").job.kind == "chat_reply"
+
+
 def test_an_ordinary_message_still_gets_a_text_reply(harness: Harness, chat: str) -> None:
     sent = messages(harness).send(chat, "Ciao, come è andata oggi al porto?")
 

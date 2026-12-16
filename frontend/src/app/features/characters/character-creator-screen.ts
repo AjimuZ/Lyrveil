@@ -204,12 +204,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly cardFields = signal<readonly string[]>([]);
 
   protected readonly vocabulary = signal(new Vocabulary([]));
-  protected readonly model = signal<CreatorModel>(emptyModel());
+  // A new character speaks the interface language until the user picks another (ADR 0065).
+  protected readonly model = signal<CreatorModel>(emptyModel(this.translator.language()));
   protected readonly creatorForm = form(this.model, creatorSchema(() => this.vocabulary(), this.translator), {
     name: 'character',
   });
 
-  private readonly baseline = signal(JSON.stringify(emptyModel()));
+  private readonly baseline = signal(JSON.stringify(emptyModel(this.translator.language())));
   /** True while the form differs from what was loaded or last saved. */
   protected readonly dirty = computed(() => JSON.stringify(this.model()) !== this.baseline());
   /** The estimated tokens of the text in the form; the runtime's own count is not available to the browser. */
@@ -648,7 +649,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     clearDraft();
     this.followGender = true;
     this.followRegister = true;
-    this.adopt(emptyModel());
+    this.adopt(emptyModel(this.translator.language()));
     this.notice.set(null);
   }
 

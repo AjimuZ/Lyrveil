@@ -319,6 +319,12 @@ an entry says "not yet run", the test was written and has not run.
   the keyboard opens or closes, on a rotation, and when a photo finishes loading after the chat has opened, which on a
   phone used to leave it halfway up. The page itself no longer bounces or scrolls behind the app, a tap shows no grey
   flash, and every field on a touch screen has text of at least 16 px, so iOS does not zoom into it in landscape either.
+- A photo asked in Italian is drawn whatever the character's language. The request detector read a message only with
+  the lists of the chat's language, and only Italian has lists, so in a chat with a character set to English every
+  request got a text reply ([ADR 0065](docs/decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
+  It now reads a message in every language that has lists, the chat's first.
+- A new character starts in the interface language, in the Creator and in the new chat dialog, instead of always in
+  Italian. Imported cards and existing characters keep their language.
 - A photo asked for in everyday words is drawn. The request detector knew only some imperatives, so "voglio una foto di
   te", "mi manderesti un selfie?", "fatti una foto" or "mi fai una foto?" got a text reply, and with the debug mode on
   the character said yes without sending anything. The Italian lists now hold the plain forms, the forms of "fare" with

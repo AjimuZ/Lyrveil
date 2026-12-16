@@ -121,15 +121,18 @@ export interface CreatorModel {
   };
 }
 
-/** The model of a new character: the defaults of the card, with the three required identity fields empty. */
-export function emptyModel(): CreatorModel {
+/**
+ * The model of a new character: the defaults of the card, with the three required identity fields empty. The
+ * character speaks `language`, which the screens pass as the interface language (ADR 0065); Italian when omitted.
+ */
+export function emptyModel(language = 'it'): CreatorModel {
   return {
     identity: {
       firstName: '',
       lastName: '',
       age: '',
       gender: 'non_indicato',
-      primaryLanguage: 'it',
+      primaryLanguage: language,
       narrativeIdentity: '',
       occupation: '',
       biography: '',

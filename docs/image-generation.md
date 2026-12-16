@@ -73,7 +73,10 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   `image_request_not_imperative.txt` (`lei`, `chi`, `se`, `quando`, `ho`, and the object pronouns `mi`, `ti`, `gli`,
   `le`, `ci`, `vi`...), which makes it a statement: `lei mi manda foto` is not a request. Only the listed phrases
   count: `dammi una foto` is not detected, because `dammi una mano con la foto` would be too. A language without lists
-  never matches. On 2026-12-16 a chat in debug mode asked for a photo in words the lists did not hold, and the character
+  never matches on its own, but a message is read in every language that has lists, the chat's language first
+  (`detect_image_request_any`, [ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)):
+  the user writes it, and the chat's language is the character's, so an Italian request is found in a chat set to
+  English. On 2026-12-16 a chat in debug mode asked for a photo in words the lists did not hold, and the character
   agreed in a text reply with no image: the lists gained the plain forms, the forms of `fare` with an indefinite article
   (so `mi fai vedere la foto?` still speaks of an existing one), the wishes and the object pronouns, after a battery of
   30 realistic requests found 14 (now 29, with no false match among 10 statements). The tests, with 85 positive and 70

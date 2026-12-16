@@ -3,6 +3,7 @@ the character for an image. No model, no I/O except the cached word lists of `pr
 
 A message is a request when one of its sentences holds a request verb followed, at most MAX_DISTANCE words later, by an
 image noun, and the verb is neither negated nor the verb of a statement. A language without lists never matches.
+detect_image_request_any reads a message with every language that has lists, the chat's first (ADR 0065).
 """
 
 import re
@@ -38,6 +39,23 @@ def _phrases(language: str | None, file_name: str) -> frozenset[tuple[str, ...]]
         return frozenset()
     lines = (line.split("#", 1)[0].strip() for line in path.read_text(encoding="utf-8").splitlines())
     return frozenset(tuple(_TOKEN.findall(normalize(line))) for line in lines if line)
+
+
+@cache
+def _listed_languages() -> tuple[str, ...]:
+    """Returns the codes of the languages that have a verb list in `prompts/`, sorted."""
+    return tuple(sorted(path.parent.name for path in PATTERN_DIR.glob(f"*/{VERBS_FILE}")))
+
+
+def detect_image_request_any(text: str, language: str | None) -> bool:
+    """Tells whether `text` asks for an image in `language` or in any other language that has lists.
+
+    The user writes the message, while the chat's language is the character's: a user who writes Italian to a character
+    set to English still asks in Italian (ADR 0065). `language` is read first; None reads only the other languages.
+    """
+    first = language_code(language)
+    others = [code for code in _listed_languages() if code != first]
+    return any(detect_image_request(text, code) for code in ([first] if first else []) + others)
 
 
 def _spans(words: list[str], phrases: frozenset[tuple[str, ...]]) -> list[tuple[int, int]]:

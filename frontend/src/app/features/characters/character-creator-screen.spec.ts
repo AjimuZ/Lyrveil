@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { Translator } from '../../core/i18n/translator';
 import { CharacterCard } from './card.model';
 import { CharacterCreatorScreen, DRAFT_POLL_MS } from './character-creator-screen';
 import { DRAFT_KEY } from './draft-storage';
@@ -184,6 +185,22 @@ describe('CharacterCreatorScreen', () => {
     expect(body['communication']).toMatchObject({ formality: 'formale', address_form: 'lei' });
     request.flush({ id: 'c1' });
     await settle();
+  });
+
+  it('starts a new character in the interface language', async () => {
+    expect(input('#creator-language').value).toBe('it');
+
+    fixture.destroy();
+    await TestBed.inject(Translator).use('en');
+    fixture = TestBed.createComponent(CharacterCreatorScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    // The vocabulary may come from the first screen's load: flush a second request only when one is made.
+    backend.match('/api/v1/characters/vocabulary').forEach((request) => request.flush(VOCABULARY));
+    await settle();
+
+    expect(input('#creator-language').value).toBe('en');
+    await TestBed.inject(Translator).use('it');
   });
 
   it('refuses a reserved outfit key and tells why', async () => {

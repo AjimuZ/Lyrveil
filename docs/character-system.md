@@ -523,7 +523,8 @@ The other macros are removed or replaced as ADR 0047 lists, and each one is name
   `creator_notes` and the other kept fields are not in the card, so no prompt can carry them.
 - **Not yet.** The opening message of a scenario becomes a stored chat message when a conversation starts, so its
   placeholders are not rendered there yet, and the save step (P10.4) does not change them. The `characters.default_language`
-  setting does not exist yet, so `primary_language` is `it`.
+  setting does not exist yet, so `primary_language` is `it`. The Creator and the new chat dialog start a character in
+  the interface language instead ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
 
 **Delivered in P10.3.** `POST /characters/imports/{id}/conversion` queues the `card_conversion` job
 ([API](api.md#character-cards-planned)). These are its rules:
