@@ -21,7 +21,7 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
   expect(other, 'the machine tier allows a second text profile').toBeDefined();
 
   await page.goto('/settings/models');
-  await expect(page.getByRole('heading', { level: 1, name: 'Modelli' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Modelli AI', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Modello di testo' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Modello per immagini' })).toBeVisible();
 
@@ -35,6 +35,12 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
   }
   await expect(card(page, original.display_name)).toContainText('In uso');
   await expect(page.getByRole('button', { name: 'Applica ora' })).toHaveCount(0);
+  // The card of the profile in use names it; Usa reads as one word and is named by the full action.
+  const textColumn = page.getByRole('region', { name: 'Modello di testo' });
+  await expect(textColumn.getByText(original.display_name, { exact: true }).first()).toBeVisible();
+  const use = card(page, other.display_name).getByRole('button', { name: 'Usa questo modello' });
+  await expect(use).toHaveText('Usa');
+  await expect(use).toHaveAccessibleDescription(other.display_name);
 
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((violation) => ({ rule: violation.id, targets: violation.nodes.map((node) => node.target) }))).toEqual([]);

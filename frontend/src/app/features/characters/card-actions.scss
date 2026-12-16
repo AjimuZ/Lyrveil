@@ -6,14 +6,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
 }
 
 // A file input is as wide as its "no file chosen" text; without the limits it pushes the screen sideways at 320 px.
 .import {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
   min-width: 0;
   max-width: 100%;
 }
@@ -22,44 +22,12 @@
   color: var(--ob-text);
 }
 
-.control {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  box-sizing: border-box;
-  max-width: 100%;
-}
-
-.button {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &:disabled {
-    color: var(--ob-text-muted);
-    cursor: not-allowed;
-  }
-}
-
 .banner {
-  margin: var(--ob-space-3) 0 0;
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin: var(--ob-sp-3) 0 0;
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 
   &.error {
     color: var(--ob-danger);
@@ -68,38 +36,38 @@
 }
 
 .panel {
-  margin-top: var(--ob-space-3);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin-top: var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 }
 
 .title {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 0 var(--ob-sp-2);
   font-size: 1.125rem;
 }
 
 .note {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
 .scenarios {
-  margin: 0 0 var(--ob-space-3);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin: 0 0 var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 }
 
 .choice {
   display: flex;
   align-items: center;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
   min-height: 44px;
 }
 
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }

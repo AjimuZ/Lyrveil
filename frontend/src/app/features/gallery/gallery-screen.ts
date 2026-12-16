@@ -1,10 +1,13 @@
-// Screen 6 of docs/frontend.md: the image gallery with filters, paging and a lightbox.
+// Screen 6 of docs/frontend.md: the Immagini screen, a gallery with filters, paging and a lightbox.
 import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
@@ -15,9 +18,12 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { isTypingTarget } from '../../core/shell/shortcuts';
+import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
+import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Character } from '../chats/chats.model';
+import { formatClock, formatDayLabel, relativeDay } from '../conversation/day-label';
 import { GalleryStore } from './gallery-store';
 import { GalleryImage, IMAGE_PURPOSES, ImagePurpose, NO_FILTERS } from './gallery.model';
 
@@ -30,16 +36,18 @@ const PURPOSE_TEXT: Readonly<Record<ImagePurpose, TextKey>> = {
 };
 
 /**
- * The gallery. A grid of thumbnails (`/media/images/{id}/thumbnail`, so the list loads with ComfyUI off and never pulls
- * an original) that the browser fetches lazily, filtered by character and purpose, with **Carica altre** for the next
- * page. A thumbnail opens the lightbox: the original with its metadata (request, prompts, aspect, seed, steps, CFG,
- * profile, preset and workflow), a link to the source chat, **Rigenera** (a new variant in the source chat, with the
- * seed kept on request) and **Elimina** with an inline confirmation. ← and → (and two buttons) move to the previous or
- * next loaded image without closing the lightbox.
+ * The gallery, titled **Immagini**. A square grid of thumbnails (`/media/images/{id}/thumbnail`, so the list loads with
+ * ComfyUI off and never pulls an original) that the browser fetches lazily, filtered by character and purpose, with
+ * **Carica altre** for the next page. A thumbnail opens the lightbox over the whole viewport: the character, the date
+ * and the purpose; the original; the request, a link to the source chat and **Mantieni il seed**; and the technical
+ * data (prompts, aspect, seed, steps, CFG, profile, preset and workflow) folded in **Dettagli tecnici**, a native
+ * `details`. **Rigenera** (a new variant in the source chat) exists only for images of a chat, as the API allows;
+ * **Elimina** asks for a confirmation in a bar under the top row and puts the focus on its **Annulla**. ← and → (and
+ * two buttons) move to the previous or next loaded image without closing the lightbox.
  */
 @Component({
   selector: 'lyr-gallery-screen',
-  imports: [RouterLink, TranslatePipe, ObEmptyState, ObSkeleton],
+  imports: [RouterLink, TranslatePipe, ObAvatar, ObEmptyState, ObIcon, ObSkeleton],
   templateUrl: './gallery-screen.html',
   styleUrl: './gallery-screen.scss',
   host: { '(document:keydown)': 'lightboxKey($event)' },
@@ -54,7 +62,9 @@ export class GalleryScreen implements OnInit {
 
   protected readonly store = inject(GalleryStore);
   private readonly translator = inject(Translator);
+  private readonly injector = inject(Injector);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('lightbox');
+  private readonly cancelDelete = viewChild<ElementRef<HTMLButtonElement>>('cancelDelete');
 
   protected readonly purposes = IMAGE_PURPOSES.map((value) => ({ value, label: PURPOSE_TEXT[value] }));
   protected readonly characters = signal<readonly Character[]>([]);
@@ -65,6 +75,15 @@ export class GalleryScreen implements OnInit {
   protected readonly busy = signal(false);
   /** Set after **Rigenera** was accepted: the new image arrives in the source chat. */
   protected readonly regenerated = signal(false);
+
+  constructor() {
+    // The confirmation bar appears away from the Elimina button that opened it, so the keyboard follows it there.
+    effect(() => {
+      if (this.confirmingDelete()) {
+        afterNextRender(() => this.cancelDelete()?.nativeElement.focus(), { injector: this.injector });
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.store.clearActionError();
@@ -170,7 +189,31 @@ export class GalleryScreen implements OnInit {
   }
 
   protected characterName(image: GalleryImage): string {
-    return this.characters().find((character) => character.id === image.character_id)?.full_name ?? '';
+    return this.characterOf(image)?.full_name ?? '';
+  }
+
+  /** The thumbnail of the character's primary avatar, or null: the lightbox then shows the initial. */
+  protected characterAvatar(image: GalleryImage): string | null {
+    return this.characterOf(image)?.avatar_url ?? null;
+  }
+
+  /** When the image was made: **Oggi, 22:13**, **Ieri, 22:13** or the weekday and date, with the time. */
+  protected dateText(image: GalleryImage): string {
+    const clock = formatClock(image.created_at, 'it-IT');
+    if (clock === '') {
+      return '';
+    }
+    const now = new Date();
+    const near = relativeDay(image.created_at, now);
+    const day =
+      near === null
+        ? formatDayLabel(image.created_at, now, 'it-IT')
+        : this.translator.t(near === 'today' ? 'conv.day.today' : 'conv.day.yesterday');
+    return this.translator.t('gallery.meta.when', { day, time: clock });
+  }
+
+  private characterOf(image: GalleryImage): Character | undefined {
+    return this.characters().find((character) => character.id === image.character_id);
   }
 
   protected valueOf(event: Event): string {

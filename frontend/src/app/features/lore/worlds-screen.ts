@@ -4,7 +4,9 @@ import { Router, RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { StoriesSwitch } from '../../core/shell/stories-switch';
 import { ObEmptyState } from '../../shared/ui/empty-state';
+import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { BookField, BookStatus, LORE_LIMITS, LoreBook, bookFieldOf } from './lore.model';
 import { WorldsStore } from './worlds-store';
@@ -15,14 +17,16 @@ interface Tab {
 }
 
 /**
- * The worlds. A row shows the name, how many entries the world holds and an excerpt of its description; it opens the
+ * The worlds, as cards in a grid (ADR 0057). A card shows the name, **N voci** (the `entry_count` the list already
+ * returns) and an excerpt of the description; it opens the
  * world's editor, archives or restores it, and deletes it after an inline confirmation. **Nuovo mondo** opens a form
  * for the name and the description; the refusal of the server is shown next to the field it names (the scan depth and
- * the budget are set on the world's own page). A created world opens its editor.
+ * the budget are set on the world's own page). A created world opens its editor. On phones `lyr-stories-switch` leads
+ * to the scenarios and **Nuovo mondo** is a floating button.
  */
 @Component({
   selector: 'lyr-worlds-screen',
-  imports: [TranslatePipe, RouterLink, ObEmptyState, ObSkeleton],
+  imports: [TranslatePipe, RouterLink, StoriesSwitch, ObEmptyState, ObIcon, ObSkeleton],
   templateUrl: './worlds-screen.html',
   styleUrl: './worlds-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

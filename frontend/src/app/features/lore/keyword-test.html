@@ -7,7 +7,7 @@
       <label for="keyword-test-text">{{ 'lore.test.text' | t }}</label>
       <textarea
         id="keyword-test-text"
-        class="control"
+        class="ob-textarea"
         rows="4"
         [attr.maxlength]="maxChars"
         [value]="text()"
@@ -23,7 +23,7 @@
       <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
     }
     <div class="actions">
-      <button type="submit" class="button primary" [disabled]="busy()">{{ 'lore.test.run' | t }}</button>
+      <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'lore.test.run' | t }}</button>
     </div>
   </form>
 
@@ -36,7 +36,7 @@
       </p>
       <ul class="list" data-testid="keyword-test-results">
         @for (match of found; track match.entry_id) {
-          <li class="card" data-testid="keyword-test-entry" [attr.data-active]="match.active">
+          <li class="ob-card card" data-testid="keyword-test-entry" [attr.data-active]="match.active">
             <h3 class="card-title">
               {{ match.title || ('lore.test.untitled' | t) }}
               <span class="badge" [class.on]="match.active">

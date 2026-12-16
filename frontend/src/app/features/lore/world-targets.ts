@@ -7,6 +7,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 import { CharacterList, ConversationList } from '../chats/chats.model';
 import { ScenarioList } from '../scenarios/scenario.model';
 import { LoreLinks } from './lore-links';
@@ -43,7 +44,7 @@ const KIND_KEYS = {
  */
 @Component({
   selector: 'lyr-world-targets',
-  imports: [TranslatePipe, RouterLink],
+  imports: [TranslatePipe, RouterLink, ObIcon],
   templateUrl: './world-targets.html',
   styleUrl: './world-targets.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

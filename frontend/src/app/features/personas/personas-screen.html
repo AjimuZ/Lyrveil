@@ -1,13 +1,24 @@
-<section class="screen">
-  <header class="header">
-    <h1 class="title">{{ 'screen.settingsPersonas' | t }}</h1>
-    <button type="button" class="button primary" (click)="newPersona()">{{ 'personas.new' | t }}</button>
+<section class="ob-page page">
+  <header class="ob-page__header">
+    <a
+      class="ob-icon-btn ob-icon-btn--ghost ob-page__back ob-only-phone"
+      routerLink="/settings"
+      [attr.aria-label]="'settings.back' | t"
+    >
+      <ob-icon name="arrow-left" />
+    </a>
+    <h1 class="ob-page__title">{{ 'screen.settingsPersonas' | t }}</h1>
+    <div class="ob-page__actions">
+      <button type="button" class="ob-btn ob-btn--primary" (click)="newPersona()">
+        <ob-icon name="plus" [size]="18" />{{ 'personas.new' | t }}
+      </button>
+    </div>
   </header>
 
   <p class="note">{{ 'personas.intro' | t }}</p>
 
   @if (editing() !== null) {
-    <form class="form" novalidate aria-labelledby="persona-form-title" (submit)="submit($event)">
+    <form class="ob-card form" novalidate aria-labelledby="persona-form-title" (submit)="submit($event)">
       <h2 class="subtitle" id="persona-form-title">
         {{ (editing() === 'new' ? 'personas.form.new' : 'personas.form.edit') | t }}
       </h2>
@@ -22,7 +33,7 @@
         <label for="persona-name">{{ 'personas.name' | t }}</label>
         <input
           id="persona-name"
-          class="control"
+          class="ob-input"
           type="text"
           autocomplete="off"
           [attr.maxlength]="limits.name"
@@ -37,17 +48,20 @@
       </div>
       <div class="field">
         <label for="persona-gender">{{ 'personas.gender' | t }}</label>
-        <select id="persona-gender" class="control" (change)="gender.set(asGender(valueOf($event)))">
-          @for (option of genders; track option.value) {
-            <option [value]="option.value" [selected]="option.value === gender()">{{ option.label | t }}</option>
-          }
-        </select>
+        <span class="ob-select">
+          <select id="persona-gender" (change)="gender.set(asGender(valueOf($event)))">
+            @for (option of genders; track option.value) {
+              <option [value]="option.value" [selected]="option.value === gender()">{{ option.label | t }}</option>
+            }
+          </select>
+          <ob-icon name="chevron-down" [size]="18" />
+        </span>
       </div>
       <div class="field">
         <label for="persona-age">{{ 'personas.age' | t }}</label>
         <input
           id="persona-age"
-          class="control"
+          class="ob-input"
           type="text"
           inputmode="numeric"
           autocomplete="off"
@@ -65,7 +79,7 @@
         <label for="persona-appearance">{{ 'personas.appearance' | t }}</label>
         <textarea
           id="persona-appearance"
-          class="control"
+          class="ob-textarea"
           rows="3"
           aria-describedby="persona-knowledge"
           [attr.maxlength]="limits.appearance"
@@ -77,7 +91,7 @@
         <label for="persona-about">{{ 'personas.about' | t }}</label>
         <textarea
           id="persona-about"
-          class="control"
+          class="ob-textarea"
           rows="5"
           aria-describedby="persona-knowledge"
           [attr.maxlength]="limits.about"
@@ -86,15 +100,15 @@
         ></textarea>
       </div>
       <div class="actions">
-        <button type="button" class="button" (click)="cancel()">{{ 'personas.cancel' | t }}</button>
-        <button type="submit" class="button primary" [disabled]="busy()">{{ 'personas.save' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="cancel()">{{ 'personas.cancel' | t }}</button>
+        <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'personas.save' | t }}</button>
       </div>
     </form>
   }
 
-  <div class="tabs" role="group" [attr.aria-label]="'personas.tabs.label' | t">
+  <div class="ob-chip-row tabs" role="group" [attr.aria-label]="'personas.tabs.label' | t">
     @for (tab of tabs; track tab.status) {
-      <button type="button" class="tab" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
+      <button type="button" class="ob-chip tab" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
         {{ tab.label | t }}
       </button>
     }
@@ -109,7 +123,7 @@
   } @else if (store.error(); as failure) {
     <div class="error" role="alert">
       <p>{{ failure.textKey | t }}</p>
-      <button type="button" class="button" (click)="store.reload()">{{ 'personas.retry' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="store.reload()">{{ 'personas.retry' | t }}</button>
     </div>
   } @else if (store.items().length === 0) {
     <ob-empty-state
@@ -119,7 +133,7 @@
   } @else {
     <ul class="list">
       @for (persona of store.items(); track persona.id) {
-        <li class="card">
+        <li class="ob-card card">
           <div class="card-text">
             <h2 class="card-title">
               {{ persona.name }}
@@ -133,12 +147,12 @@
             }
           </div>
           <div class="card-actions">
-            <button type="button" class="button" (click)="edit(persona)">{{ 'personas.edit' | t }}</button>
+            <button type="button" class="ob-btn ob-btn--secondary" (click)="edit(persona)">{{ 'personas.edit' | t }}</button>
             @if (persona.status === 'active' && !persona.is_default) {
-              <button type="button" class="button" (click)="makeDefault(persona)">{{ 'personas.makeDefault' | t }}</button>
+              <button type="button" class="ob-btn ob-btn--secondary" (click)="makeDefault(persona)">{{ 'personas.makeDefault' | t }}</button>
             }
             @if (!persona.is_default) {
-              <button type="button" class="button" (click)="toggleArchive(persona)">
+              <button type="button" class="ob-btn ob-btn--secondary" (click)="toggleArchive(persona)">
                 {{ (persona.status === 'archived' ? 'personas.unarchive' : 'personas.archive') | t }}
               </button>
             }
@@ -146,15 +160,15 @@
               @if (confirmingDelete() === persona.id) {
                 <span class="confirm" role="group" [attr.aria-label]="'personas.delete.confirm' | t: { name: persona.name }">
                   <span>{{ 'personas.delete.confirm' | t: { name: persona.name } }}</span>
-                  <button type="button" class="button danger" (click)="confirmRemove(persona)">
+                  <button type="button" class="ob-btn ob-btn--danger" (click)="confirmRemove(persona)">
                     {{ 'personas.delete.yes' | t }}
                   </button>
-                  <button type="button" class="button" (click)="confirmingDelete.set(null)">
+                  <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingDelete.set(null)">
                     {{ 'personas.delete.no' | t }}
                   </button>
                 </span>
               } @else {
-                <button type="button" class="button danger" (click)="confirmingDelete.set(persona.id)">
+                <button type="button" class="ob-btn ob-btn--danger" (click)="confirmingDelete.set(persona.id)">
                   {{ 'personas.delete' | t }}
                 </button>
               }

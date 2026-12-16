@@ -53,7 +53,7 @@ describe('CharacterLoreScreen', () => {
     await settle();
 
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Lore del personaggio');
-    expect(root.querySelector('a.button')?.getAttribute('href')).toBe('/characters/c1');
+    expect(root.querySelector('a.ob-btn')?.getAttribute('href')).toBe('/characters/c1');
     expect(root.querySelector('lyr-book-editor')).not.toBeNull();
     expect(root.textContent).toContain('Nuova voce');
     expect(root.querySelector('#book-name')).toBeNull();

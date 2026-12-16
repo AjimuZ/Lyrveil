@@ -5,15 +5,15 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
-  margin-bottom: var(--ob-space-4);
+  gap: var(--ob-sp-1);
+  margin-bottom: var(--ob-sp-4);
 }
 
 .head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }
 
 .label {
@@ -22,11 +22,11 @@
 
 .mark {
   margin-right: auto;
-  padding: 0 var(--ob-space-2);
+  padding: 0 var(--ob-sp-2);
   background: var(--ob-selected);
-  color: var(--ob-primary-hover);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  color: var(--ob-lavender);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-sm);
   font-size: 0.875rem;
 }
 

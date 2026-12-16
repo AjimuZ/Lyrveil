@@ -60,7 +60,9 @@ test('the list shows the avatar, the job and the age, and the search finds a cha
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Personaggi' })).toHaveAttribute('aria-current', 'page');
 
   const nerea = card(page, name);
-  await expect(nerea.getByRole('heading', { level: 2 })).toHaveText(`${name}, apri il profilo`);
+  // The heading is named by the character alone; the link says where it leads in its description.
+  await expect(nerea.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
+  await expect(nerea.getByRole('link', { name, exact: true })).toHaveAccessibleDescription('Apri il profilo');
   await expect(nerea).toContainText('29 anni');
   await expect(nerea).toContainText('Fotografa di porti');
   await expect(nerea.locator('ob-avatar img.image')).toHaveAttribute('src', thumbnail);
@@ -84,9 +86,8 @@ test('the list shows the avatar, the job and the age, and the search finds a cha
   await expect(page.getByText('Nessun personaggio corrisponde alla ricerca.')).toBeVisible();
   await search.fill(name);
 
-  // The whole card opens the profile; the link is the name. The hidden suffix is its own box, so Chromium may join it
-  // with a space before the comma.
-  await nerea.getByRole('link', { name: new RegExp(`^${name} ?, apri il profilo$`) }).click();
+  // The whole card opens the profile; the link is the name.
+  await nerea.getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/characters/${id}$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Profilo del personaggio' })).toBeVisible();
 });

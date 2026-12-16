@@ -12,7 +12,7 @@
     <label for="entry-title">{{ 'lore.title' | t }}</label>
     <input
       id="entry-title"
-      class="control"
+      class="ob-input"
       type="text"
       autocomplete="off"
       [value]="title()"
@@ -29,7 +29,7 @@
     <label for="entry-content">{{ 'lore.content' | t }}</label>
     <textarea
       id="entry-content"
-      class="control"
+      class="ob-textarea"
       rows="6"
       [value]="content()"
       [attr.aria-invalid]="errors().content !== undefined"
@@ -46,7 +46,7 @@
     <label for="entry-keys">{{ 'lore.keys' | t }}</label>
     <input
       id="entry-keys"
-      class="control"
+      class="ob-input"
       type="text"
       autocomplete="off"
       [value]="keys()"
@@ -64,7 +64,7 @@
     <label for="entry-secondary">{{ 'lore.secondaryKeys' | t }}</label>
     <input
       id="entry-secondary"
-      class="control"
+      class="ob-input"
       type="text"
       autocomplete="off"
       [value]="secondaryKeys()"
@@ -82,7 +82,7 @@
     <label for="entry-exclude">{{ 'lore.excludeKeys' | t }}</label>
     <input
       id="entry-exclude"
-      class="control"
+      class="ob-input"
       type="text"
       autocomplete="off"
       [value]="excludeKeys()"
@@ -116,7 +116,7 @@
       <label for="entry-priority">{{ 'lore.priority' | t }}</label>
       <input
         id="entry-priority"
-        class="control"
+        class="ob-input"
         type="text"
         inputmode="numeric"
         autocomplete="off"
@@ -134,7 +134,7 @@
       <label for="entry-order">{{ 'lore.order' | t }}</label>
       <input
         id="entry-order"
-        class="control"
+        class="ob-input"
         type="text"
         inputmode="numeric"
         autocomplete="off"
@@ -154,7 +154,7 @@
     <label for="entry-note">{{ 'lore.note' | t }}</label>
     <textarea
       id="entry-note"
-      class="control"
+      class="ob-textarea"
       rows="2"
       [value]="note()"
       [attr.aria-invalid]="errors().note !== undefined"
@@ -167,7 +167,7 @@
   </div>
 
   <div class="actions">
-    <button type="button" class="button" (click)="closed.emit()">{{ 'lore.cancel' | t }}</button>
-    <button type="submit" class="button primary" [disabled]="busy()">{{ 'lore.save' | t }}</button>
+    <button type="button" class="ob-btn ob-btn--secondary" (click)="closed.emit()">{{ 'lore.cancel' | t }}</button>
+    <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'lore.save' | t }}</button>
   </div>
 </form>

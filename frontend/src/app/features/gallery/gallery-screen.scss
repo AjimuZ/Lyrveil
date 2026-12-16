@@ -1,74 +1,105 @@
+// The Immagini screen (ADR 0057; the prototype's partials/gallery.html and styles/screens.css, adapted). The page,
+// fields, buttons and icon buttons are the global `ob-` primitives; this file draws the square grid and the lightbox.
+// The lightbox fills the viewport: a top bar with the character, the date and type, Rigenera and Elimina; the image
+// between round previous and next buttons; below it the request, the source chat and the folded technical data.
 :host {
   display: block;
-  padding: var(--ob-gutter);
-}
-
-.header {
-  margin-bottom: var(--ob-space-3);
-}
-
-.title {
-  margin: 0;
-}
-
-.note,
-.meta {
-  margin: 0 0 var(--ob-space-3);
-  color: var(--ob-text-muted);
-}
-
-.error {
-  margin: 0 0 var(--ob-space-3);
-  color: var(--ob-danger);
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-4);
+  gap: var(--ob-sp-3) var(--ob-sp-4);
 }
 
-.field {
+.filter {
+  flex: 0 1 240px;
+  min-width: 0;
+
+  > .ob-select {
+    width: 100%;
+  }
+}
+
+.failure,
+.error,
+.note {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+}
+
+.failure {
   display: flex;
-  flex-direction: column;
-  gap: var(--ob-space-1);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+  color: var(--ob-danger);
+
+  p {
+    margin: 0;
+  }
 }
 
-.control {
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
+.error {
+  color: var(--ob-danger);
 }
 
+.note {
+  color: var(--ob-text-muted);
+}
+
+// Five columns in the 1100 px content area, four from 640 px, three on phones, as in the prototype.
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
-  gap: var(--ob-space-2);
-  margin: 0 0 var(--ob-space-4);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--ob-sp-3);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-// A cell far from the viewport skips layout and paint, which keeps a long gallery cheap.
-.cell {
-  content-visibility: auto;
-  contain-intrinsic-size: 160px 160px;
+@media (max-width: 899.98px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ob-sp-2-5);
+  }
 }
 
-.thumb-button {
+@media (max-width: 639.98px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ob-sp-1);
+    margin-inline: calc(var(--ob-sp-2) * -1);
+  }
+}
+
+// A cell far from the viewport skips layout and paint, which keeps a long gallery cheap.
+.cell {
+  min-width: 0;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
+}
+
+.tile {
+  position: relative;
   display: block;
   width: 100%;
   padding: 0;
-  background: var(--ob-surface);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  cursor: pointer;
   overflow: hidden;
+  border: 0;
+  border-radius: var(--ob-r-md);
+  background: var(--ob-surface);
+  cursor: pointer;
+
+  // The hairline sits over the picture, so a light image keeps its edge.
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--ob-line);
+    pointer-events: none;
+  }
 }
 
 // `height: auto` lets `aspect-ratio` win over the `height` attribute, which holds the original's height (1824 px for
@@ -79,63 +110,255 @@
   height: auto;
   aspect-ratio: 1;
   object-fit: cover;
+  transition: transform var(--ob-dur-base) var(--ob-ease-standard);
 }
 
-.button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &:disabled {
-    color: var(--ob-text-muted);
-    cursor: not-allowed;
-  }
-
-  &.danger {
-    color: var(--ob-danger);
+@media (hover: hover) {
+  .tile:hover .thumb {
+    transform: scale(1.03);
   }
 }
 
+@media (max-width: 639.98px) {
+  .tile {
+    border-radius: var(--ob-r-sm);
+  }
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+  padding-top: var(--ob-sp-3);
+
+  > .ob-btn {
+    min-width: 200px;
+  }
+}
+
+// ---- Lightbox -------------------------------------------------------------------------------------------------------
 .lightbox {
-  width: min(900px, calc(100vw - var(--ob-space-5)));
-  max-height: calc(100dvh - var(--ob-space-5));
-  padding: var(--ob-space-4);
-  overflow-y: auto;
-  background: var(--ob-elevated);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: color-mix(in srgb, var(--ob-bg) 92%, transparent);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-shadow-overlay);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
 
   &::backdrop {
-    background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
+    background: var(--ob-scrim-strong);
+    backdrop-filter: blur(8px);
   }
+}
+
+.lb-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  min-height: var(--ob-header-h);
+  padding: var(--ob-sp-3) var(--ob-sp-4) var(--ob-sp-3) var(--ob-sp-6);
+  border-bottom: 1px solid var(--ob-line-soft);
+  background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
+}
+
+.lb-avatar {
+  flex: none;
+}
+
+.lb-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-name,
+.lb-meta {
+  margin: 0;
+  overflow: hidden;
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-name {
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+}
+
+.lb-meta {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.lb-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-2);
+}
+
+.lb-close {
+  margin-inline-start: var(--ob-sp-2);
+}
+
+.lb-confirm {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+  padding: var(--ob-sp-2-5) var(--ob-sp-4) var(--ob-sp-2-5) var(--ob-sp-6);
+  border-bottom: 1px solid var(--ob-line-soft);
+  background: var(--ob-surface);
+  font-size: var(--ob-fs-ui);
+}
+
+.lb-confirm-text {
+  flex: 1 1 auto;
+  color: var(--ob-text);
+}
+
+// One track of the stage's own size, so the image's 100 % limits resolve against a definite height.
+.lb-stage {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 160px;
+  padding: var(--ob-sp-6) 88px var(--ob-sp-4);
 }
 
 .original {
   display: block;
   max-width: 100%;
-  max-height: 60dvh;
-  margin: 0 auto var(--ob-space-3);
+  max-height: 100%;
+  border-radius: var(--ob-r-xl);
   object-fit: contain;
+  box-shadow: var(--ob-shadow-lg), 0 0 0 1px var(--ob-line);
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+
+  &:disabled {
+    opacity: 0;
+  }
+}
+
+.lb-prev {
+  left: var(--ob-sp-5);
+}
+
+.lb-next {
+  right: var(--ob-sp-5);
+}
+
+.lb-info {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+  width: min(100%, 760px);
+  max-height: 42dvh;
+  margin-inline: auto;
+  padding: var(--ob-sp-2) var(--ob-sp-6) var(--ob-sp-6);
+  overflow-y: auto;
+}
+
+.lb-request {
+  margin: 0;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-ui);
+  overflow-wrap: anywhere;
+}
+
+.lb-request-label {
+  color: var(--ob-text-muted);
+}
+
+.lb-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-4);
+}
+
+.keep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  min-height: var(--ob-target);
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-ui);
+  cursor: pointer;
+
+  > input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ob-primary);
+  }
+}
+
+.tech {
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+}
+
+.tech-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  min-height: var(--ob-target);
+  padding: 0 var(--ob-sp-4);
+  border-radius: inherit;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+.tech-chevron {
+  color: var(--ob-text-muted);
+  transition: rotate var(--ob-dur-fast) var(--ob-ease-standard);
+}
+
+.tech[open] .tech-chevron {
+  rotate: 90deg;
+}
+
+@media (hover: hover) {
+  .tech-summary:hover {
+    background-image: var(--ob-layer-hover);
+  }
 }
 
 .meta {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  gap: var(--ob-space-1) var(--ob-space-3);
+  gap: var(--ob-sp-1-5) var(--ob-sp-4);
+  margin: 0;
+  padding: var(--ob-sp-1) var(--ob-sp-4) var(--ob-sp-4);
+  font-size: var(--ob-fs-small);
 
   dt {
     color: var(--ob-text-muted);
@@ -148,17 +371,73 @@
   }
 }
 
-.actions,
-.confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ob-space-2);
-}
+@media (max-width: 639.98px) {
+  .lb-top {
+    gap: var(--ob-sp-2);
+    min-height: calc(var(--ob-appbar-chat-h) + var(--ob-safe-top));
+    padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-sp-3);
+    border-bottom: 0;
+  }
 
-.keep {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ob-space-1);
-  min-height: 44px;
+  .lb-name {
+    font-size: var(--ob-fs-phone-title);
+  }
+
+  .lb-meta {
+    font-size: var(--ob-fs-phone-caption);
+  }
+
+  .lb-actions {
+    gap: 0;
+  }
+
+  // Icon-only on phones; the aria-label keeps the name.
+  .lb-action {
+    --btn-bg: transparent;
+    --btn-line: transparent;
+
+    width: var(--ob-target);
+    min-height: var(--ob-target);
+    padding: 0;
+  }
+
+  .lb-label {
+    display: none;
+  }
+
+  .lb-close {
+    --btn-size: var(--ob-target);
+
+    margin-inline-start: 0;
+  }
+
+  .lb-confirm {
+    padding-inline: var(--ob-sp-3);
+  }
+
+  .lb-stage {
+    padding: var(--ob-sp-2) 0;
+  }
+
+  .original {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .lb-nav {
+    --btn-size: var(--ob-target);
+  }
+
+  .lb-prev {
+    left: var(--ob-sp-2);
+  }
+
+  .lb-next {
+    right: var(--ob-sp-2);
+  }
+
+  .lb-info {
+    max-height: 45dvh;
+    padding: var(--ob-sp-2) var(--ob-gutter) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+  }
 }

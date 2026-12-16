@@ -1,190 +1,258 @@
-<section class="screen">
-  <header class="header">
-    <h1 class="title">{{ 'screen.scenarios' | t }}</h1>
-    <button type="button" class="button primary" (click)="newScenario()">{{ 'scenarios.new' | t }}</button>
+<div class="ob-page page">
+  <header class="ob-page__header">
+    <h1 class="ob-page__title">{{ 'screen.scenarios' | t }}</h1>
+    <div class="ob-page__actions">
+      <button type="button" class="ob-btn ob-btn--primary ob-hide-phone" (click)="newScenario()">
+        <ob-icon name="plus" [size]="18" />{{ 'scenarios.new' | t }}
+      </button>
+    </div>
   </header>
 
-  <p class="note">{{ 'scenarios.copyNote' | t }}</p>
+  <div class="ob-page__body body">
+    <lyr-stories-switch current="scenarios" />
 
-  @if (editing() !== null) {
-    <form class="form" novalidate aria-labelledby="scenario-form-title" (submit)="submit($event)">
-      <h2 class="subtitle" id="scenario-form-title">
-        {{ (editing() === 'new' ? 'scenarios.form.new' : 'scenarios.form.edit') | t }}
-      </h2>
+    @if (editing() !== null) {
+      <form class="ob-card form" novalidate aria-labelledby="scenario-form-title" (submit)="submit($event)">
+        <h2 class="form-title" id="scenario-form-title">
+          {{ (editing() === 'new' ? 'scenarios.form.new' : 'scenarios.form.edit') | t }}
+        </h2>
 
-      @if (store.actionError(); as failure) {
-        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        @if (store.actionError(); as failure) {
+          <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        }
+
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-title">{{ 'scenarios.title' | t }}</label>
+          <input
+            id="scenario-title"
+            class="ob-input"
+            type="text"
+            autocomplete="off"
+            [attr.maxlength]="limits.title"
+            [value]="title()"
+            [attr.aria-invalid]="attempted() && !titleValid()"
+            [attr.aria-describedby]="attempted() && !titleValid() ? 'scenario-title-error' : null"
+            (input)="title.set(valueOf($event))"
+          />
+          @if (attempted() && !titleValid()) {
+            <p class="ob-field__error" id="scenario-title-error">{{ 'scenarios.error.title' | t }}</p>
+          }
+        </div>
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-description">{{ 'scenarios.description' | t }}</label>
+          <textarea
+            id="scenario-description"
+            class="ob-textarea"
+            rows="3"
+            [attr.maxlength]="limits.description"
+            [value]="description()"
+            (input)="description.set(valueOf($event))"
+          ></textarea>
+        </div>
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-setting">{{ 'scenarios.setting' | t }}</label>
+          <textarea
+            id="scenario-setting"
+            class="ob-textarea"
+            rows="2"
+            [attr.maxlength]="limits.setting"
+            [value]="setting()"
+            (input)="setting.set(valueOf($event))"
+          ></textarea>
+        </div>
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-opening">{{ 'scenarios.opening' | t }}</label>
+          <textarea
+            id="scenario-opening"
+            class="ob-textarea"
+            rows="3"
+            aria-describedby="scenario-opening-hint"
+            [attr.maxlength]="limits.openingMessage"
+            [value]="openingMessage()"
+            (input)="openingMessage.set(valueOf($event))"
+          ></textarea>
+          <p class="ob-field__hint" id="scenario-opening-hint">{{ 'scenarios.openingHint' | t }}</p>
+        </div>
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-character">{{ 'scenarios.character' | t }}</label>
+          <span class="ob-select">
+            <select id="scenario-character" (change)="characterId.set(valueOf($event))">
+            <option value="" [selected]="characterId() === ''">{{ 'scenarios.anyCharacter' | t }}</option>
+            @for (character of characters(); track character.id) {
+              <option [value]="character.id" [selected]="character.id === characterId()">{{ character.full_name }}</option>
+            }
+            </select>
+            <ob-icon name="chevron-down" [size]="18" />
+          </span>
+        </div>
+        <div class="ob-field">
+          <label class="ob-field__label" for="scenario-language">{{ 'scenarios.language' | t }}</label>
+          <span class="ob-select">
+            <select id="scenario-language" (change)="language.set(valueOf($event))">
+            <option value="" [selected]="language() === ''">{{ 'newChat.languageDefault' | t }}</option>
+            @for (option of languages; track option.value) {
+              <option [value]="option.value" [selected]="option.value === language()">{{ option.label | t }}</option>
+            }
+            </select>
+            <ob-icon name="chevron-down" [size]="18" />
+          </span>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="ob-btn ob-btn--ghost" (click)="cancel()">{{ 'scenarios.cancel' | t }}</button>
+          <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'scenarios.save' | t }}</button>
+        </div>
+      </form>
+
+      @if (editing(); as target) {
+        @if (target !== 'new') {
+          <lyr-world-links kind="scenario" [targetId]="target" />
+        } @else {
+          <p class="muted">{{ 'scenarios.worldsAfterSave' | t }}</p>
+        }
       }
+    }
 
-      <div class="field">
-        <label for="scenario-title">{{ 'scenarios.title' | t }}</label>
+    <div class="tools">
+      <div class="ob-searchbox search">
+        <ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
         <input
-          id="scenario-title"
-          class="control"
-          type="text"
+          id="scenario-search"
+          class="ob-searchbox__input"
+          type="search"
           autocomplete="off"
-          [attr.maxlength]="limits.title"
-          [value]="title()"
-          [attr.aria-invalid]="attempted() && !titleValid()"
-          [attr.aria-describedby]="attempted() && !titleValid() ? 'scenario-title-error' : null"
-          (input)="title.set(valueOf($event))"
+          enterkeyhint="search"
+          [attr.aria-label]="'scenarios.search.label' | t"
+          [placeholder]="'scenarios.search.placeholder' | t"
+          [value]="store.query()"
+          (input)="search($event)"
         />
-        @if (attempted() && !titleValid()) {
-          <p class="field-error" id="scenario-title-error">{{ 'scenarios.error.title' | t }}</p>
+      </div>
+      <div class="ob-chip-row chips" role="group" [attr.aria-label]="'scenarios.tabs.label' | t">
+        @for (tab of tabs; track tab.status) {
+          <button
+            type="button"
+            class="ob-chip"
+            [attr.aria-pressed]="store.tab() === tab.status"
+            (click)="store.showTab(tab.status)"
+          >
+            {{ tab.label | t }}
+          </button>
         }
       </div>
-      <div class="field">
-        <label for="scenario-description">{{ 'scenarios.description' | t }}</label>
-        <textarea
-          id="scenario-description"
-          class="control"
-          rows="3"
-          [attr.maxlength]="limits.description"
-          [value]="description()"
-          (input)="description.set(valueOf($event))"
-        ></textarea>
-      </div>
-      <div class="field">
-        <label for="scenario-setting">{{ 'scenarios.setting' | t }}</label>
-        <textarea
-          id="scenario-setting"
-          class="control"
-          rows="2"
-          [attr.maxlength]="limits.setting"
-          [value]="setting()"
-          (input)="setting.set(valueOf($event))"
-        ></textarea>
-      </div>
-      <div class="field">
-        <label for="scenario-opening">{{ 'scenarios.opening' | t }}</label>
-        <textarea
-          id="scenario-opening"
-          class="control"
-          rows="3"
-          aria-describedby="scenario-opening-hint"
-          [attr.maxlength]="limits.openingMessage"
-          [value]="openingMessage()"
-          (input)="openingMessage.set(valueOf($event))"
-        ></textarea>
-        <p class="hint" id="scenario-opening-hint">{{ 'scenarios.openingHint' | t }}</p>
-      </div>
-      <div class="field">
-        <label for="scenario-character">{{ 'scenarios.character' | t }}</label>
-        <select id="scenario-character" class="control" (change)="characterId.set(valueOf($event))">
-          <option value="" [selected]="characterId() === ''">{{ 'scenarios.anyCharacter' | t }}</option>
-          @for (character of characters(); track character.id) {
-            <option [value]="character.id" [selected]="character.id === characterId()">{{ character.full_name }}</option>
-          }
-        </select>
-      </div>
-      <div class="field">
-        <label for="scenario-language">{{ 'scenarios.language' | t }}</label>
-        <select id="scenario-language" class="control" (change)="language.set(valueOf($event))">
-          <option value="" [selected]="language() === ''">{{ 'newChat.languageDefault' | t }}</option>
-          @for (option of languages; track option.value) {
-            <option [value]="option.value" [selected]="option.value === language()">{{ option.label | t }}</option>
-          }
-        </select>
-      </div>
-      <div class="actions">
-        <button type="button" class="button" (click)="cancel()">{{ 'scenarios.cancel' | t }}</button>
-        <button type="submit" class="button primary" [disabled]="busy()">{{ 'scenarios.save' | t }}</button>
-      </div>
-    </form>
-
-    @if (editing(); as target) {
-      @if (target !== 'new') {
-        <lyr-world-links kind="scenario" [targetId]="target" />
-      } @else {
-        <p class="note">{{ 'scenarios.worldsAfterSave' | t }}</p>
-      }
-    }
-  }
-
-  <div class="search">
-    <label class="search-label" for="scenario-search">{{ 'scenarios.search.label' | t }}</label>
-    <input
-      id="scenario-search"
-      class="control"
-      type="search"
-      autocomplete="off"
-      [placeholder]="'scenarios.search.placeholder' | t"
-      [value]="store.query()"
-      (input)="search($event)"
-    />
-  </div>
-
-  <div class="tabs" role="group" [attr.aria-label]="'scenarios.tabs.label' | t">
-    @for (tab of tabs; track tab.status) {
-      <button type="button" class="tab" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
-        {{ tab.label | t }}
-      </button>
-    }
-  </div>
-
-  @if (editing() === null && store.actionError(); as failure) {
-    <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
-  }
-
-  @if (store.loading()) {
-    <ob-skeleton [lines]="4" [label]="'scenarios.loading' | t" />
-  } @else if (store.error(); as failure) {
-    <div class="error" role="alert">
-      <p>{{ failure.textKey | t }}</p>
-      <button type="button" class="button" (click)="store.reload()">{{ 'scenarios.retry' | t }}</button>
     </div>
-  } @else if (store.items().length === 0) {
-    <ob-empty-state
-      icon="message-square-more"
-      [message]="
-        (store.query().trim() !== '' ? 'scenarios.empty.search' : store.tab() === 'archived' ? 'scenarios.empty.archived' : 'scenarios.empty.active')
-          | t
-      "
-    />
-  } @else {
-    <ul class="list">
-      @for (scenario of store.items(); track scenario.id) {
-        <li class="card">
-          <div class="card-text">
-            <h2 class="card-title">{{ scenario.title }}</h2>
-            <p class="meta">
-              {{ characterName(scenario) ?? ('scenarios.anyCharacter' | t) }}
-              @if (languageKey(scenario); as key) {
-                · {{ key | t }}
+
+    @if (editing() === null && store.actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+
+    @if (store.loading()) {
+      <ob-skeleton [lines]="4" [label]="'scenarios.loading' | t" />
+    } @else if (store.error(); as failure) {
+      <div class="failure" role="alert">
+        <p>{{ failure.textKey | t }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.reload()">
+          {{ 'scenarios.retry' | t }}
+        </button>
+      </div>
+    } @else if (store.items().length === 0) {
+      <ob-empty-state
+        icon="book-open"
+        [message]="
+          (store.query().trim() !== ''
+            ? 'scenarios.empty.search'
+            : store.tab() === 'archived'
+              ? 'scenarios.empty.archived'
+              : 'scenarios.empty.active'
+          ) | t
+        "
+      />
+    } @else {
+      <ul class="grid" role="list">
+        @for (scenario of store.items(); track scenario.id) {
+          <li class="ob-card card">
+            <div class="card-head">
+              @if (characterOf(scenario); as character) {
+                <ob-avatar [name]="character.full_name" [src]="character.avatar_url ?? null" [size]="48" />
+              } @else {
+                <span class="ob-icon-tile ob-icon-tile--round art"><ob-icon name="users-round" /></span>
               }
-            </p>
+              <div class="card-heading">
+                <h2 class="card-title">{{ scenario.title }}</h2>
+                <p class="card-sub">
+                  {{ characterName(scenario) ?? ('scenarios.anyCharacter' | t) }}
+                  @if (languageKey(scenario); as key) {
+                    · {{ key | t }}
+                  }
+                </p>
+              </div>
+            </div>
+            @if (scenario.setting) {
+              <p class="inset">
+                <ob-icon name="scroll-text" [size]="18" />
+                <span class="clamp"
+                  ><span class="ob-sr-only">{{ 'scenarios.setting' | t }}: </span>{{ scenario.setting }}</span
+                >
+              </p>
+            }
             @if (scenario.description) {
-              <p class="excerpt">{{ scenario.description }}</p>
+              <p class="clamp excerpt">{{ scenario.description }}</p>
             }
-          </div>
-          <div class="card-actions">
-            @if (scenario.status === 'active') {
-              <a class="button primary" [routerLink]="['/chats']" [queryParams]="{ scenario: scenario.id }">
-                {{ 'newChat.start' | t }}
-              </a>
-            }
-            <button type="button" class="button" (click)="edit(scenario)">{{ 'scenarios.edit' | t }}</button>
-            <button type="button" class="button" (click)="toggleArchive(scenario)">
-              {{ (scenario.status === 'archived' ? 'scenarios.unarchive' : 'scenarios.archive') | t }}
-            </button>
-            @if (confirmingDelete() === scenario.id) {
-              <span class="confirm" role="group" [attr.aria-label]="'scenarios.delete.confirm' | t: { title: scenario.title }">
-                <span>{{ 'scenarios.delete.confirm' | t: { title: scenario.title } }}</span>
-                <button type="button" class="button danger" (click)="confirmRemove(scenario)">
-                  {{ 'scenarios.delete.yes' | t }}
-                </button>
-                <button type="button" class="button" (click)="confirmingDelete.set(null)">
-                  {{ 'scenarios.delete.no' | t }}
-                </button>
-              </span>
-            } @else {
-              <button type="button" class="button danger" (click)="confirmingDelete.set(scenario.id)">
-                {{ 'scenarios.delete' | t }}
+            <div class="card-actions">
+              @if (scenario.status === 'active') {
+                <a
+                  class="ob-btn ob-btn--tonal ob-btn--sm start"
+                  [routerLink]="['/chats']"
+                  [queryParams]="{ scenario: scenario.id }"
+                >
+                  <ob-icon name="message-square-plus" [size]="16" />{{ 'newChat.start' | t }}
+                </a>
+              }
+              <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="edit(scenario)">
+                {{ 'scenarios.edit' | t }}
               </button>
-            }
-          </div>
-        </li>
-      }
-    </ul>
-  }
-</section>
+              <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="toggleArchive(scenario)">
+                {{ (scenario.status === 'archived' ? 'scenarios.unarchive' : 'scenarios.archive') | t }}
+              </button>
+              @if (confirmingDelete() === scenario.id) {
+                <span
+                  class="confirm"
+                  role="group"
+                  [attr.aria-label]="'scenarios.delete.confirm' | t: { title: scenario.title }"
+                >
+                  <span>{{ 'scenarios.delete.confirm' | t: { title: scenario.title } }}</span>
+                  <button type="button" class="ob-btn ob-btn--danger ob-btn--sm" (click)="confirmRemove(scenario)">
+                    {{ 'scenarios.delete.yes' | t }}
+                  </button>
+                  <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="confirmingDelete.set(null)">
+                    {{ 'scenarios.delete.no' | t }}
+                  </button>
+                </span>
+              } @else {
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--danger ob-btn--sm"
+                  (click)="confirmingDelete.set(scenario.id)"
+                >
+                  {{ 'scenarios.delete' | t }}
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
+
+    <p class="footnote">
+      <ob-icon name="info" [size]="18" /><span>{{ 'scenarios.copyNote' | t }}</span>
+    </p>
+  </div>
+
+  <button
+    type="button"
+    class="ob-fab fab ob-only-phone"
+    [attr.aria-label]="'scenarios.new' | t"
+    (click)="newScenario()"
+  >
+    <ob-icon name="plus" [size]="24" />
+  </button>
+</div>

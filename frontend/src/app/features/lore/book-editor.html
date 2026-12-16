@@ -3,7 +3,7 @@
 } @else if (store.error(); as failure) {
   <div class="error" role="alert">
     <p>{{ failure.textKey | t }}</p>
-    <button type="button" class="button" (click)="store.load(bookId())">{{ 'lore.retry' | t }}</button>
+    <button type="button" class="ob-btn ob-btn--secondary" (click)="store.load(bookId())">{{ 'lore.retry' | t }}</button>
   </div>
 } @else if (store.book(); as book) {
   @if (archived()) {
@@ -24,7 +24,7 @@
           <label for="book-name">{{ 'worlds.name' | t }}</label>
           <input
             id="book-name"
-            class="control"
+            class="ob-input"
             type="text"
             autocomplete="off"
             [attr.maxlength]="limits.name"
@@ -43,7 +43,7 @@
           <label for="book-description">{{ 'worlds.description' | t }}</label>
           <textarea
             id="book-description"
-            class="control"
+            class="ob-textarea"
             rows="3"
             [attr.maxlength]="limits.description"
             [value]="description()"
@@ -64,7 +64,7 @@
           <label for="book-scan-depth">{{ 'lore.scanDepth' | t }}</label>
           <input
             id="book-scan-depth"
-            class="control"
+            class="ob-input"
             type="text"
             inputmode="numeric"
             autocomplete="off"
@@ -86,7 +86,7 @@
           <label for="book-budget">{{ 'lore.budget' | t }}</label>
           <input
             id="book-budget"
-            class="control"
+            class="ob-input"
             type="text"
             inputmode="numeric"
             autocomplete="off"
@@ -110,23 +110,23 @@
         @if (bookSaved()) {
           <span class="saved" role="status">{{ 'lore.settingsSaved' | t }}</span>
         }
-        <button type="submit" class="button primary" [disabled]="savingBook()">{{ 'lore.saveSettings' | t }}</button>
+        <button type="submit" class="ob-btn ob-btn--primary" [disabled]="savingBook()">{{ 'lore.saveSettings' | t }}</button>
       </div>
     </form>
 
     @if (isWorld()) {
       <div class="card-actions">
-        <button type="button" class="button" (click)="toggleArchive()">
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="toggleArchive()">
           {{ (archived() ? 'worlds.unarchive' : 'worlds.archive') | t }}
         </button>
         @if (confirmingBookDelete()) {
           <span class="confirm" role="group" [attr.aria-label]="'worlds.delete.confirm' | t: { name: book.name }">
             <span>{{ 'worlds.delete.confirm' | t: { name: book.name } }}</span>
-            <button type="button" class="button danger" (click)="confirmRemoveBook()">{{ 'worlds.delete.yes' | t }}</button>
-            <button type="button" class="button" (click)="confirmingBookDelete.set(false)">{{ 'worlds.delete.no' | t }}</button>
+            <button type="button" class="ob-btn ob-btn--danger" (click)="confirmRemoveBook()">{{ 'worlds.delete.yes' | t }}</button>
+            <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingBookDelete.set(false)">{{ 'worlds.delete.no' | t }}</button>
           </span>
         } @else {
-          <button type="button" class="button danger" (click)="confirmingBookDelete.set(true)">{{ 'worlds.delete' | t }}</button>
+          <button type="button" class="ob-btn ob-btn--danger" (click)="confirmingBookDelete.set(true)">{{ 'worlds.delete' | t }}</button>
         }
       </div>
     }
@@ -135,7 +135,7 @@
   <section class="panel" aria-labelledby="book-entries-title">
     <div class="header">
       <h2 class="section" id="book-entries-title">{{ 'lore.entries' | t }} <span class="count">{{ countOf(book) }}</span></h2>
-      <button type="button" class="button primary" (click)="newEntry()">{{ 'lore.new' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--primary" (click)="newEntry()">{{ 'lore.new' | t }}</button>
     </div>
 
     @if (store.actionError(); as failure) {
@@ -159,7 +159,7 @@
       <label class="search-label" for="entry-search">{{ 'lore.search.label' | t }}</label>
       <input
         id="entry-search"
-        class="control"
+        class="ob-input"
         type="search"
         autocomplete="off"
         [placeholder]="'lore.search.placeholder' | t"
@@ -173,7 +173,7 @@
     } @else {
       <ul class="list">
         @for (entry of store.entries(); track entry.id) {
-          <li class="card">
+          <li class="ob-card card">
             <div class="card-text">
               <h3 class="card-title">
                 {{ titleOf(entry) }}
@@ -193,10 +193,10 @@
               }
             </div>
             <div class="card-actions">
-              <button type="button" class="button" (click)="edit(entry)">{{ 'lore.edit' | t }}</button>
+              <button type="button" class="ob-btn ob-btn--secondary" (click)="edit(entry)">{{ 'lore.edit' | t }}</button>
               <button
                 type="button"
-                class="button"
+                class="ob-btn ob-btn--secondary"
                 [attr.aria-pressed]="entry.enabled"
                 [attr.aria-label]="'lore.toggle' | t: { title: titleOf(entry) }"
                 (click)="store.toggleEnabled(entry)"
@@ -206,11 +206,11 @@
               @if (confirmingDelete() === entry.id) {
                 <span class="confirm" role="group" [attr.aria-label]="'lore.delete.confirm' | t: { title: titleOf(entry) }">
                   <span>{{ 'lore.delete.confirm' | t: { title: titleOf(entry) } }}</span>
-                  <button type="button" class="button danger" (click)="confirmRemoveEntry(entry)">{{ 'lore.delete.yes' | t }}</button>
-                  <button type="button" class="button" (click)="confirmingDelete.set(null)">{{ 'lore.delete.no' | t }}</button>
+                  <button type="button" class="ob-btn ob-btn--danger" (click)="confirmRemoveEntry(entry)">{{ 'lore.delete.yes' | t }}</button>
+                  <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingDelete.set(null)">{{ 'lore.delete.no' | t }}</button>
                 </span>
               } @else {
-                <button type="button" class="button danger" (click)="confirmingDelete.set(entry.id)">{{ 'lore.delete' | t }}</button>
+                <button type="button" class="ob-btn ob-btn--danger" (click)="confirmingDelete.set(entry.id)">{{ 'lore.delete' | t }}</button>
               }
             </div>
           </li>

@@ -1005,3 +1005,95 @@ docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orph
 The `integration` level in full and the other e2e specs did not run for this step; the owner's test-focus note of
 2026-12-09 asks for targeted runs. The backend's character, avatar, card save, exchange and demo integration files ran
 through `test unit` with their paths, as listed above.
+
+## P13.11: other screens
+
+Machine: Windows 11 Pro with Docker Desktop and Node.js 24. Branch `main`, from `02db16a`, with the change in the
+working tree. Run on 2026-12-16.
+
+### What changed
+
+- **Immagini** (`features/gallery/`): the title (`screen.gallery`) is **Immagini**; an `.ob-page` with labelled
+  `ob-field` filters and a grid of square tiles, five columns, four under 900 px and three under 640 px. The lightbox
+  covers the viewport: a top bar with the character's `ob-avatar`, name, date ("Oggi, 21:40") and type, **Rigenera**
+  (only for a chat's image), **Elimina** (a toggle with `aria-expanded`) and **Chiudi**; the original with
+  **Immagine precedente** and **Immagine successiva**; below it the request, **Vai alla conversazione**, **Mantieni il
+  seed** and a native `<details>` **Dettagli tecnici** with the values the API returns. **Elimina** opens a
+  confirmation bar and focuses its **Annulla**. Under 640 px the actions are 44 px icon buttons. The `character`
+  input is kept.
+- **Scenari** and **Mondi** (`features/scenarios/`, `features/lore/worlds-screen.*`): `.ob-page` with `ob-card` grids,
+  the form as an `ob-card`, a FAB on phones, and the new `lyr-stories-switch` (`core/shell/stories-switch.*`): a
+  navigation named **Storie** with **Scenari** and **Mondi**, shown only under 640 px, 44 px links,
+  `aria-current="page"` on the current one. A world card shows **N voci** from `entry_count`.
+- **Modelli AI** (`features/models/`): renamed from **Modelli**; one column per kind with a card for the profile in
+  use (**In uso**, the runtime state in words with its dot from `runtimeStatus`, the name, the size and, for text, the
+  context of the loaded model), then the profile rows. A text profile not in use has **Usa** (accessible name **Usa
+  questo modello**, described by the profile's name), which still sends `PATCH /settings/models`; **Applica ora** is
+  unchanged. The screen acquires `ResourcesStore` while open. Under 640 px a back link **Torna alle impostazioni**.
+- **Risorse AI** and **Le tue persone**: `.ob-page`, `ob-card` panels and form, the phone back link.
+- Profile, Creator, Memory Studio and the lore editors (book editor, entry form, keyword test, world links, world
+  targets, own book): the legacy `.button`, `.control`, `.tab` and `.card` classes became `ob-btn`, `ob-input`,
+  `ob-textarea`, `ob-select`, `ob-chip` and `ob-card`, and their stylesheets lost the duplicated rules and use the new
+  token names. No layout change; the Creator's and Memory Studio's tabs wrap as before.
+- Notes from P13.10: `design-system.md` says "ten screens (eleven since P13.10, with the characters list)"; a
+  characters card's `h2` link is named by the name alone, with "Apri il profilo" as its `aria-describedby`; the
+  list's search builds the age with `translator.t('characters.age', { age })` (`matchesCharacter` takes it).
+- Specs: `gallery-screen.spec.ts` (new, 4 tests), `stories-switch.spec.ts` (new, 2 tests),
+  `model-settings-screen.spec.ts` (the card in use, **Usa**, the release), `characters-screen.spec.ts`,
+  `book-editor.spec.ts` and `character-lore-screen.spec.ts` (class names). E2E: a new phone test in
+  `scenarios.spec.mjs`; `gallery` (the fold, `img.original`, **Elimina** matched exactly), `models` (heading, **Usa**),
+  `resources`, `accessibility` (**Immagini**) and `characters` (the link's name and description).
+- Docs: `frontend.md` (screens 6, 7, 9, 10, 11, 12 and the characters list), `design-system.md`, `testing.md`, ADR
+  0057 (Deviations), the roadmap and the changelog.
+
+### Left out
+
+- The VRAM each model needs on the **Modelli AI** card: no route reports it per profile.
+- The prototype's avatar chips for the gallery's **Personaggio** filter (a select stays), its phone **Storie** title
+  (each page keeps its own `h1`) and the **Impostazioni >** breadcrumb on wide screens.
+- Nothing else drawn lacks a backend.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false
+npx ng test --watch=false --include "src/app/features/lore/**/*.spec.ts" --include "src/app/features/models/**/*.spec.ts"
+npx ng test --watch=false --include "src/app/features/gallery/**/*.spec.ts" --include "src/app/core/shell/stories-switch.spec.ts"
+npm run lint
+npm run build
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/gallery.spec.mjs specs/image-request.spec.mjs specs/scenarios.spec.mjs specs/lore.spec.mjs specs/models.spec.mjs specs/resources.spec.mjs specs/personas.spec.mjs specs/character-creator.spec.mjs specs/character-profile.spec.mjs specs/memory-studio.spec.mjs specs/characters.spec.mjs specs/smoke.spec.mjs specs/accessibility.spec.mjs specs/responsive.spec.mjs specs/avatar.spec.mjs specs/card-import.spec.mjs specs/details.spec.mjs specs/empty-loading.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+cd frontend
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| `npx ng test --watch=false`, first run | 64 files, 397 tests: 395 passed, 2 failed: `book-editor.spec.ts` still looked for `.card .button.danger`, and the models spec expected "8.192 token" where the screen formats 8192 without a separator. The spec selectors were updated; then the lore and models specs: 10 files, 48 passed |
+| Gallery and stories switch specs | 3 files, 11 tests, 11 passed |
+| 18 e2e specs on `lyrveil-test`, first run | 126 passed, 5 failed: `character-creator` (`axe` color contrast on the red "da correggere" mark inside the pressed violet tab), `gallery` (strict mode: **Elimina** also matched **Sì, elimina**) and `responsive` at 320, 390 and 200 % of 640 px on `/characters/new` (the Creator's tabs in the chip row scrolled sideways, so **Comunicazione** and **Aspetto** were outside the viewport). Fixed: the mark takes the chip's text color on the pressed tab, the Creator's and Memory Studio's tabs wrap, and the gallery spec matches **Elimina** exactly and waits for the confirmation to close |
+| The five specs again after a rebuild (`gallery`, `character-creator`, `responsive`, `memory-studio`, `personas`) | 94 passed (42.2s) |
+| The same 18 e2e specs | 131 passed (1.5m) |
+| Visual check on the same stack, before it went down | A Playwright script outside the repository took **Immagini** (grid, lightbox with **Dettagli tecnici** open and closed; the image list and files faked with the prototype's own pictures), **Scenari**, **Mondi** and **Modelli AI** at 1440 x 900 and 390 x 844 beside the prototype served read-only from its folder. Same five-column grid; the lightbox's top bar, stage and arrows match, with the request, links and fold below the stage; the phone **Storie** switch, card grids and FAB match; **Modelli AI** shows the two columns with the card in use, **Pronto** / **In pausa** and **Usa**. The app keeps its select filters and the open local-file form (see Left out) |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 439.36 kB; lazy `gallery-screen` 24.43 kB, `model-settings-screen` 22.27 kB, `scenarios-screen` 18.72 kB, `worlds-screen` 14.28 kB |
+| `npx ng test --watch=false` | 66 files, 403 tests, 403 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `scripts\lyrveil.cmd test lint` (run again after the last doc edits) | Passed: Markdown 142 files, 1717 links and anchors, 0 broken; 171 catalog tests named; 57 ADRs complete; ruff, ruff format and mypy `--strict` exit 0 for the backend and the orchestrator; `npm run lint` and `npm run build` exit 0 |
+
+### What has not run
+
+The `unit` level (`scripts\lyrveil.cmd test unit`): the backend and the orchestrator did not change, and the frontend
+unit suite and the tool tests ran on their own above. The `integration` level and the other e2e specs (among them
+`chat-list`, `conversation`, `notifications`, `performance`) did not run for this step; the owner's test-focus note of
+2026-12-09 asks for targeted runs.

@@ -45,11 +45,12 @@ const isList = (request: { url: string; method: string }) => request.method === 
 describe('character search', () => {
   it('folds case and accents for the search', () => {
     expect(foldForSearch('  Bellè Studentessa D’Arte ')).toBe('belle studentessa d’arte');
-    expect(matchesCharacter(MARCO, foldForSearch('belle'))).toBe(true);
-    expect(matchesCharacter(NEREA, foldForSearch('29 anni'))).toBe(true);
-    expect(matchesCharacter(NEREA, foldForSearch('FOTO'))).toBe(true);
-    expect(matchesCharacter(MARCO, foldForSearch('foto'))).toBe(false);
-    expect(matchesCharacter(MARCO, '')).toBe(true);
+    expect(matchesCharacter(MARCO, foldForSearch('belle'), '41 anni')).toBe(true);
+    expect(matchesCharacter(NEREA, foldForSearch('29 anni'), '29 anni')).toBe(true);
+    expect(matchesCharacter(NEREA, foldForSearch('29 years'), '29 anni')).toBe(false);
+    expect(matchesCharacter(NEREA, foldForSearch('FOTO'), '29 anni')).toBe(true);
+    expect(matchesCharacter(MARCO, foldForSearch('foto'), '41 anni')).toBe(false);
+    expect(matchesCharacter(MARCO, '', '41 anni')).toBe(true);
   });
 });
 
@@ -136,7 +137,9 @@ describe('CharactersScreen', () => {
 
     const profile = nerea?.querySelector<HTMLAnchorElement>('h2 a.open');
     expect(profile?.getAttribute('href')).toBe('/characters/c1');
-    expect(profile?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Nerea, apri il profilo');
+    expect(profile?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Nerea');
+    const hint = root.querySelector(`#${profile?.getAttribute('aria-describedby') ?? 'none'}`);
+    expect(hint?.textContent?.trim()).toBe('Apri il profilo');
     expect(button('Chatta', nerea).textContent?.replace(/\s+/g, ' ').trim()).toBe('Chatta con Nerea');
   });
 

@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 import { LoreLinks } from './lore-links';
 import { LinkKind, LoreBook, TargetLink } from './lore.model';
 
@@ -24,7 +25,7 @@ const NOTE_KEYS = {
  */
 @Component({
   selector: 'lyr-world-links',
-  imports: [TranslatePipe, RouterLink],
+  imports: [TranslatePipe, RouterLink, ObIcon],
   templateUrl: './world-links.html',
   styleUrl: './world-links.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

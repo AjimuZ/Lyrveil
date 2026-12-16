@@ -18,7 +18,7 @@ test('the gallery lists thumbnails in pages, opens the lightbox and deletes an i
   const seen = await fakeImages(page, { total: TOTAL, pageSize: PAGE });
   await page.goto('/gallery');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Galleria' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Immagini', exact: true })).toBeVisible();
   const grid = page.getByRole('list', { name: 'Immagini' });
   await expect(grid.getByRole('listitem')).toHaveCount(PAGE);
   expect(seen.listings[0]).toContain(`limit=${PAGE}`);
@@ -33,13 +33,15 @@ test('the gallery lists thumbnails in pages, opens the lightbox and deletes an i
   expect(seen.listings[1]).toContain('cursor=');
   await expect(page.getByRole('button', { name: 'Carica altre' })).toHaveCount(0);
 
-  // The lightbox shows the original and its metadata.
+  // The lightbox shows the original; its technical data is folded in Dettagli tecnici until opened.
   await grid.getByRole('button', { name: /foto numero 3$/ }).click();
   const lightbox = page.getByRole('dialog', { name: 'Immagine ingrandita' });
   await expect(lightbox).toBeVisible();
+  await expect(lightbox.getByText('positive 3')).toBeHidden();
+  await lightbox.getByText('Dettagli tecnici').click();
   await expect(lightbox.getByTestId('gallery-seed')).toHaveText('1003');
   await expect(lightbox.getByText('positive 3')).toBeVisible();
-  await expect(lightbox.locator('img')).toHaveAttribute('src', /\/original$/);
+  await expect(lightbox.locator('img.original')).toHaveAttribute('src', /\/original$/);
   await expect.poll(() => seen.originals).toBeGreaterThan(0);
 
   // It closes with Escape and opens again.
@@ -48,11 +50,16 @@ test('the gallery lists thumbnails in pages, opens the lightbox and deletes an i
   await grid.getByRole('button', { name: /foto numero 3$/ }).click();
 
   // Delete asks for a confirmation, then removes the image from the grid.
-  await lightbox.getByRole('button', { name: 'Elimina' }).click();
+  // Elimina is a toggle that stays drawn while the confirmation is open, beside **Sì, elimina**, so it is matched exactly.
+  const remove = lightbox.getByRole('button', { name: 'Elimina', exact: true });
+  await remove.click();
+  await expect(remove).toHaveAttribute('aria-expanded', 'true');
   await expect(lightbox.getByText('Eliminare questa immagine per sempre?').first()).toBeVisible();
+  await expect(lightbox.getByRole('button', { name: 'Annulla' })).toBeFocused();
   await lightbox.getByRole('button', { name: 'Annulla' }).click();
+  await expect(lightbox.getByRole('group', { name: 'Eliminare questa immagine per sempre?' })).toHaveCount(0);
   expect(seen.deleted).toHaveLength(0);
-  await lightbox.getByRole('button', { name: 'Elimina' }).click();
+  await remove.click();
   await lightbox.getByRole('button', { name: 'Sì, elimina' }).click();
   await expect(lightbox).toBeHidden();
   await expect(grid.getByRole('listitem')).toHaveCount(TOTAL - 1);

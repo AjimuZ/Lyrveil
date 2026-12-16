@@ -22,7 +22,7 @@
           </span>
           <button
             type="button"
-            class="button"
+            class="ob-btn ob-btn--secondary"
             [disabled]="busy()"
             [attr.aria-label]="'lore.links.remove.aria' | t: { name: link.book_name }"
             (click)="remove(link)"
@@ -36,13 +36,16 @@
 
   <div class="add">
     <label class="label" for="world-links-pick">{{ 'lore.links.pick' | t }}</label>
-    <select class="control" id="world-links-pick" [disabled]="busy()" (change)="pick($event)">
-      <option value="" [selected]="chosen() === ''">{{ 'lore.links.pick.none' | t }}</option>
-      @for (world of available(); track world.id) {
-        <option [value]="world.id" [selected]="world.id === chosen()">{{ world.name }}</option>
-      }
-    </select>
-    <button type="button" class="button primary" [disabled]="chosen() === '' || busy()" (click)="add()">
+    <span class="ob-select">
+      <select id="world-links-pick" [disabled]="busy()" (change)="pick($event)">
+        <option value="" [selected]="chosen() === ''">{{ 'lore.links.pick.none' | t }}</option>
+        @for (world of available(); track world.id) {
+          <option [value]="world.id" [selected]="world.id === chosen()">{{ world.name }}</option>
+        }
+      </select>
+      <ob-icon name="chevron-down" [size]="18" />
+    </span>
+    <button type="button" class="ob-btn ob-btn--primary" [disabled]="chosen() === '' || busy()" (click)="add()">
       {{ 'lore.links.add' | t }}
     </button>
   </div>

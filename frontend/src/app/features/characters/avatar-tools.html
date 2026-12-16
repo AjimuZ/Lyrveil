@@ -9,7 +9,7 @@
   <label class="label" for="avatar-file">{{ 'avatar.choose' | t }}</label>
   <input
     id="avatar-file"
-    class="control"
+    class="ob-input"
     type="file"
     accept="image/png,image/jpeg,image/webp"
     [disabled]="busy()"
@@ -17,7 +17,7 @@
   />
 
   <div class="generate">
-    <button type="button" class="button" [disabled]="busy() || generation() !== null" (click)="generate()">
+    <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy() || generation() !== null" (click)="generate()">
       {{ 'avatar.generate' | t }}
     </button>
     <p class="note">{{ 'avatar.generate.note' | t }}</p>
@@ -38,8 +38,8 @@
       <h3 class="subsection" id="avatar-preview-title">{{ 'avatar.preview' | t }}</h3>
       <img class="preview" [src]="chosen.previewUrl" [alt]="'avatar.preview.alt' | t" />
       <div class="actions">
-        <button type="button" class="button primary" [disabled]="busy()" (click)="upload()">{{ 'avatar.upload' | t }}</button>
-        <button type="button" class="button" [disabled]="busy()" (click)="cancelUpload()">{{ 'avatar.cancel' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--primary" [disabled]="busy()" (click)="upload()">{{ 'avatar.upload' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="cancelUpload()">{{ 'avatar.cancel' | t }}</button>
       </div>
     </div>
   }
@@ -73,8 +73,8 @@
       <label class="label" for="avatar-crop-y">{{ 'avatar.crop.y' | t }}</label>
       <input id="avatar-crop-y" type="range" min="0" max="100" [value]="cropY()" (input)="cropY.set(numberOf($event))" />
       <div class="actions">
-        <button type="button" class="button primary" [disabled]="busy()" (click)="applyCrop()">{{ 'avatar.crop.apply' | t }}</button>
-        <button type="button" class="button" [disabled]="busy()" (click)="cancelCrop()">{{ 'avatar.cancel' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--primary" [disabled]="busy()" (click)="applyCrop()">{{ 'avatar.crop.apply' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="cancelCrop()">{{ 'avatar.cancel' | t }}</button>
       </div>
     </div>
   }
@@ -96,7 +96,7 @@
             @if (!avatar.is_primary) {
               <button
                 type="button"
-                class="button"
+                class="ob-btn ob-btn--secondary"
                 [disabled]="busy()"
                 [attr.aria-label]="'avatar.makePrimary.aria' | t: { n: $index + 1 }"
                 (click)="makePrimary(avatar)"
@@ -106,7 +106,7 @@
             }
             <button
               type="button"
-              class="button"
+              class="ob-btn ob-btn--secondary"
               [disabled]="busy()"
               [attr.aria-label]="'avatar.cropButton.aria' | t: { n: $index + 1 }"
               (click)="startCrop(avatar)"

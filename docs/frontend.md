@@ -443,9 +443,10 @@ main navigation opens it.
 - **Cards.** A grid of cards (three columns in the 1100 px content, narrower columns below 1280 px, two columns on
   phones). Each card has a band of the avatar's own colors (the thumbnail blurred under a violet veil, or the plain
   band when there is no picture), `ob-avatar` with a ring (88 px, 72 on phones) showing the primary avatar or the
-  initial, the name as an `h2` whose link opens the profile and covers the card ("‹nome›, apri il profilo"), the age
-  ("29 anni") and the job when the card has one, and **Chatta** ("Chatta con ‹nome›"). The ring of the focused link is
-  drawn around the whole card; hover raises the card only where a pointer hovers and motion is allowed.
+  initial, the name as an `h2` whose link opens the profile and covers the card (named by the name alone since P13.11,
+  with "Apri il profilo" as its description), the age ("29 anni") and the job when the card has one, and **Chatta**
+  ("Chatta con ‹nome›"). The ring of the focused link is drawn around the whole card; hover raises the card only where a
+  pointer hovers and motion is allowed.
 - **Chatta** opens the character's newest active chat (the first of `GET /conversations?character_id=`, in the chat
   list's order) or, when it has none, starts one with the character's language and opens it. One runs at a time; a
   refusal shows the server's reason above the cards.
@@ -664,6 +665,16 @@ the source chat; **Rigenera** with **Mantieni il seed** (`POST /images/{id}/rege
 offered only for an image that has a chat); and **Elimina** with an inline confirmation. The files are read from
 `data/media`, so the gallery works with ComfyUI off. A character's primary avatar cannot be deleted (`409`, with the
 reason on screen).
+
+Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) the screen is titled **Immagini** and is an `.ob-page`:
+the filters are `ob-field`s with visible labels, and the grid is five columns of square tiles (four under 900 px, three
+under 640 px). The lightbox covers the viewport: a top bar with the character's avatar and name, the date and the type
+(**Conversazione**, **Avatar**), **Rigenera** (only for an image of a chat), **Elimina** and **Chiudi**; the original in
+the middle with **Immagine precedente** and **Immagine successiva**; and below it the request, **Vai alla
+conversazione** with **Mantieni il seed**, and a native `<details>` **Dettagli tecnici** that folds the prompts, aspect
+and size, seed, steps, CFG, profile and preset, and workflow, the values the API returns and nothing else. **Elimina**
+opens a confirmation bar and moves the focus to its **Annulla**. Under 640 px the lightbox's actions are 44 px icon
+buttons whose words stay their accessible names. The `character` input (`/characters/:id/gallery`) is kept.
 Not delivered: the conversation and date filters (the route takes `conversation_id`, the screen does not offer it),
 virtual scrolling (paging plus lazy thumbnails instead, [ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)), the advanced regenerate dialog with editable prompts, and
 save-as-avatar (an avatar is chosen from the profile's avatar tools).
@@ -671,11 +682,11 @@ save-as-avatar (an avatar is chosen from the profile's avatar tools).
   loads all 42 pages of 24 over a Playwright fake (`tests/e2e/support/images.mjs`) without scrolling, and checks that the
   browser fetched far fewer than 1,000 thumbnails and no original, then that scrolling to the end fetches the last ones
   (passed in the P08 exit: 15 thumbnails fetched at the top and 55 at the end, [evidence](verification/2026-11-10-p08-exit.md)).
-- **Tests:** `gallery-store.spec.ts` (unit) and `tests/e2e/specs/gallery.spec.mjs`. The end-to-end spec drives the
-  real screen over a Playwright fake of the image routes, because the number of images the Compose test project draws
-  since P05.7 depends on the earlier specs and the mode switch's timing; the
-  real routes, rows and files are covered by `test_the_gallery_pages_filters_serves_thumbnails_and_deletes`. The specs
-  were written but not run in this change.
+- **Tests:** `gallery-store.spec.ts` and, since P13.11, `gallery-screen.spec.ts` (unit), and
+  `tests/e2e/specs/gallery.spec.mjs`. The end-to-end spec drives the real screen over a Playwright fake of the image
+  routes, because the number of images the Compose test project draws since P05.7 depends on the earlier specs and the
+  mode switch's timing; the real routes, rows and files are covered by
+  `test_the_gallery_pages_filters_serves_thumbnails_and_deletes`. The specs were written but not run in this change.
 
 ### 7. Scenarios
 
@@ -689,6 +700,14 @@ with its reason); each card has **Inizia conversazione** (an active scenario onl
 the list opens the new chat picker with that scenario chosen (and its character, when the scenario is for one) and then
 drops the parameter. The picker has a **Scenario** choice with the scenarios the chosen character can use. Since
 P13.9 the **Chat** tab of the conversation's details names the chat's scenario; its text is not shown there.
+
+Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) the screen is an `.ob-page` with a grid of `ob-card`s:
+a card shows the character's avatar (or a group icon for a scenario open to every character), the title, the
+character and language, the setting in an inset, an excerpt of the description and its actions. The form is an
+`ob-card` with the `ob-field` primitives. Under 640 px **Nuovo scenario** is a floating button above the bottom bar,
+and `lyr-stories-switch` (`core/shell/stories-switch.ts`) sits under the title: a navigation named **Storie** with
+**Scenari** and **Mondi**, the two real destinations of the bottom bar's **Storie** item, the current one marked
+`aria-current="page"`. Wider layouts list both in the navigation, so the switch is hidden there.
 
 ### 8. General settings
 
@@ -759,6 +778,16 @@ completes. **Rimuovi** (with a confirmation) removes a custom registration and n
 of each profile (the catalog has none), the advanced values with **Ripristina predefiniti**, and the link from
 **Qualità verificata** to a summary; the backend has no route for the first four.
 
+Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) the screen is titled **Modelli AI**. Each kind is a
+column (side by side from 1100 px) that opens with a card of the profile in use: **In uso**, the runtime's state in
+words with its status dot (`runtimeStatus` of `core/shell/runtime-status.ts`, over the reference-counted
+`ResourcesStore`, which the screen acquires while open), the name, the size and, for text, the context of the loaded
+model when `GET /system/resources` reports that profile loaded. The profiles follow as rows; a text profile that is
+not in use has **Usa**, a short button whose accessible name stays **Usa questo modello** and whose description is the
+profile's name, so its behavior is unchanged (`PATCH /settings/models`, then **Applica ora**). **Aggiungi file locale**
+is an `ob-card` form. Under 640 px a back link **Torna alle impostazioni** leads to the hub. Not delivered: the VRAM
+each model needs (no route reports it per profile).
+
 ### 10. AI resources
 
 State in words and code, VRAM gauge, memory and disk gauges, queue by class, job list with cancel and retry, tokens per second, recent transitions and preflight results. Values that are unavailable show as unknown. The screen has a "Riprova" action during `ERROR`.
@@ -777,8 +806,9 @@ subscription and the poll, and the last release stops them, so closing one view 
 `core/shell/runtime-status.ts` says what a GPU state means for each runtime in words: **Pronto** (its model is loaded,
 also while it works), **Si avvia…** (loading, or taking the card back), **In pausa** (the card holds the other model
 or none), **Non risponde** (`ERROR`) and **Non disponibile** (no state or one the build does not know), each with a
-status dot that repeats the word. Not delivered: the memory and disk gauges, the job list with cancel and retry (the
-list and retry routes are planned), tokens per second, recent transitions, preflight results and the **Riprova**
+status dot that repeats the word. Since P13.11 the screen is an `.ob-page` with `ob-card` panels and, under 640 px,
+the back link **Torna alle impostazioni**. Not delivered: the memory and disk gauges, the job list with cancel and retry
+(the list and retry routes are planned), tokens per second, recent transitions, preflight results and the **Riprova**
 action during `ERROR` (the recover route is planned).
 
 ### 11. Worlds and lore (partly built)
@@ -825,6 +855,11 @@ Delivered in P12.5a (`features/lore/`, over the routes of [API](api.md#lore-plan
 - The character profile has a **Lore** button, and the navigation a **Mondi** link.
 - Not delivered: **Importa un lorebook** and the export button, and the `backend/openapi.json` types (the interfaces
   are in `lore.model.ts`).
+- Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) **Mondi** is an `.ob-page` with a grid of `ob-card`s:
+  a globe tile, the name, **N voci** from the `entry_count` the list already returns, an excerpt and the actions, with
+  `lyr-stories-switch` under the title and a floating **Nuovo mondo** on phones, as on the scenarios. The world editor,
+  the own book, the entry form, **Collegamenti**, **Mondi collegati** and **Prova le parole chiave** keep their layout
+  and use the `ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip` and `ob-card` primitives.
 
 Delivered in P12.5b (links and the keyword test, `features/lore/`):
 
@@ -879,6 +914,8 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   only place it appears, so an existing conversation offers no way to change it, and a **Cosa sa di te** field with
   **Salva la nota** (`PATCH /conversations/{id}` with `persona_note`; a blank note clears it). The note applies from
   the next reply, and a refusal appears in the chat's error banner.
+- Since P13.11 the screen is an `.ob-page` with the back link **Torna alle impostazioni** under 640 px, the form is an
+  `ob-card`, and its buttons, fields and tabs are the global primitives; the layout and the behavior are unchanged.
 - **Tests:** `personas-store.spec.ts` (unit) and `tests/e2e/specs/personas.spec.mjs` (T-PSN-06). Both passed in the P11 exit
   run ([evidence](verification/2026-11-27-p11-exit.md)).
 

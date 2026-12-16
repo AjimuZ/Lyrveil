@@ -1,0 +1,56 @@
+// The prototype's `.segmented` control (styles/components.css), as links: a pill track on `--ob-surface`, the current
+// item filled with `--ob-primary` and white text (5.71:1). Each item is 44 px tall: the switch only shows on phones.
+:host {
+  display: block;
+}
+
+.switch {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-full);
+  background: var(--ob-surface);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ob-sp-1-5);
+  min-width: 0;
+  min-height: var(--ob-target);
+  padding: 0 var(--ob-sp-3);
+  border-radius: var(--ob-r-full);
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-medium);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--ob-dur-fast) var(--ob-ease-standard),
+    color var(--ob-dur-fast) var(--ob-ease-standard);
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+
+  &:active:not([aria-current="page"]) {
+    background-image: var(--ob-layer-press);
+  }
+
+  &[aria-current="page"] {
+    background-color: var(--ob-primary);
+    color: var(--ob-on-primary);
+    font-weight: var(--ob-fw-semibold);
+  }
+}
+
+@media (hover: hover) {
+  .item:hover:not([aria-current="page"]) {
+    background-image: var(--ob-layer-hover);
+    color: var(--ob-text);
+  }
+}

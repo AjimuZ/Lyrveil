@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { ApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 import {
   DiagnosticLore,
   EpisodeLink,
@@ -206,7 +207,7 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
  */
 @Component({
   selector: 'lyr-memory-studio',
-  imports: [RouterLink, TranslatePipe],
+  imports: [RouterLink, TranslatePipe, ObIcon],
   templateUrl: './memory-studio-screen.html',
   styleUrl: './memory-studio-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

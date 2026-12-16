@@ -3,7 +3,10 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
+import { StoriesSwitch } from '../../core/shell/stories-switch';
+import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
+import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { TextKey } from '../../core/i18n/translator';
 import { Character, LANGUAGE_CODES } from '../chats/chats.model';
@@ -25,16 +28,18 @@ const LANGUAGE_LABELS = {
 } as const satisfies Record<(typeof LANGUAGE_CODES)[number], TextKey>;
 
 /**
- * The scenarios. A row shows the title, the character it is for (or "any"), and has **Inizia conversazione** (a link to
+ * The scenarios, as cards in a grid (ADR 0057). A card shows the character's avatar (or a neutral tile for "any"), the
+ * title, the character and language, the setting and the description, and has **Inizia conversazione** (a link to
  * the chat list that opens the new-chat picker with this scenario chosen), edit, archive or restore, and delete with an
  * inline confirmation. The form (title, description, setting, opening message, optional character, language) creates
  * a scenario or replaces the fields of the one being edited; a refusal of the server stays on screen with its reason.
  * A note says that conversations already started keep their own copy. While an existing scenario is edited, the worlds
- * linked to it are listed under the form, with the controls to link and unlink one.
+ * linked to it are listed under the form, with the controls to link and unlink one. On phones the title reads
+ * **Storie**, `lyr-stories-switch` leads to the worlds, and **Nuovo scenario** is a floating button.
  */
 @Component({
   selector: 'lyr-scenarios-screen',
-  imports: [RouterLink, TranslatePipe, ObEmptyState, ObSkeleton, WorldLinks],
+  imports: [RouterLink, TranslatePipe, StoriesSwitch, ObAvatar, ObEmptyState, ObIcon, ObSkeleton, WorldLinks],
   templateUrl: './scenarios-screen.html',
   styleUrl: './scenarios-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -136,7 +141,12 @@ export class ScenariosScreen implements OnInit {
   }
 
   protected characterName(scenario: Scenario): string | null {
-    return this.characters().find((character) => character.id === scenario.character_id)?.full_name ?? null;
+    return this.characterOf(scenario)?.full_name ?? null;
+  }
+
+  /** The character the scenario is for, when it still exists in the loaded list. */
+  protected characterOf(scenario: Scenario): Character | undefined {
+    return this.characters().find((character) => character.id === scenario.character_id);
   }
 
   /** Returns the catalog key of the scenario's language name, or null when it inherits or the code is unknown. */

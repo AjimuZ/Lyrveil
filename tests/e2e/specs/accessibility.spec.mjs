@@ -115,7 +115,7 @@ test('the skip link and a route change move focus, and the focus ring is drawn',
   });
   expect(ring).toEqual({ style: 'solid', width: '2px' });
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: 'Galleria' })).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1, name: 'Immagini', exact: true })).toBeFocused();
 
   // Following a navigation link from the keyboard lands on the new screen's heading, not on a link that is gone.
   const scenarios = page.getByRole('navigation').getByRole('link', { name: 'Scenari', exact: true });

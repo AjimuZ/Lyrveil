@@ -93,6 +93,7 @@
         }
       </ob-empty-state>
     } @else {
+      <p id="characters-open-hint" hidden>{{ 'characters.openProfile' | t }}</p>
       <ul class="grid" role="list" [attr.aria-label]="'characters.list.label' | t">
         @for (character of shown(); track character.id) {
           <li class="card">
@@ -109,8 +110,8 @@
               ring
             />
             <h2 class="name">
-              <a class="open" [routerLink]="['/characters', character.id]">
-                {{ character.full_name }}<span class="ob-sr-only">, {{ 'characters.openProfile' | t }}</span>
+              <a class="open" [routerLink]="['/characters', character.id]" aria-describedby="characters-open-hint">
+                {{ character.full_name }}
               </a>
             </h2>
             <p class="desc">

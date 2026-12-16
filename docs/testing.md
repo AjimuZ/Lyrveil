@@ -939,6 +939,15 @@ archived list, the Creator link and **Importa una card**, and the phone layout);
 `responsive.spec.mjs` and `accessibility.spec.mjs`. Their runs are recorded in the
 [P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1310-personaggi).
 
+Delivered in P13.11: the other screens. New unit specs `gallery-screen.spec.ts` (the title, the named grid, the
+lightbox's character, date and type, the folded **Dettagli tecnici**, **Rigenera** only for a chat's image, and the
+focus on **Annulla**) and `core/shell/stories-switch.spec.ts`; `model-settings-screen.spec.ts` also checks the card of
+the profile in use, its runtime state in words and context, the short **Usa** with its full name and description, and
+the release of `ResourcesStore`. `tests/e2e/specs/scenarios.spec.mjs` has a new phone test for the **Storie** switch
+(its 44 px links, `aria-current`, **N voci** on a world, hidden on wide screens), and `gallery`, `models`,
+`resources`, `accessibility` and `characters` follow the new names. Their runs are recorded in the
+[P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1311-other-screens).
+
 Delivered in P03.3: T-CHR-10 is `backend/tests/integration/test_character_drafts.py`. It queues a draft with
 `POST /characters/drafts`, runs it with the real `JobScheduler` under a granted llm lease, `CharacterCreatorService` and
 `KoboldCppRuntime` against `fake_kobold` over HTTP, and reads it with `GET /jobs/{id}`: valid output completes the job

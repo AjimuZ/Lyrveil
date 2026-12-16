@@ -17,7 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
-| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.10 done; P13.11 and P13.12 pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.11 done; P13.12 pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -327,8 +327,8 @@ are left out and listed in ADR 0057. Until P13.12, the old token names stay as a
 - [x] P13.10 `avatar_url` and `occupation` in the character list response, the regenerated API types (0
   differences: the character routes are not in `backend/openapi.json` yet), and the **Personaggi** screen
   ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1310-personaggi)).
-- [ ] P13.11 The other screens: gallery, scenarios, worlds, lore, Modelli AI, Risorse AI, personas, Creator and
-  Memory Studio.
+- [x] P13.11 The other screens: gallery, scenarios, worlds, lore, Modelli AI, Risorse AI, personas, Creator and
+  Memory Studio ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1311-other-screens)).
 - [ ] P13.12 The aliases and `--ob-px` removed, the design system, frontend, requirements and licensing documents
   rewritten, the phone e2e spec, and new screenshots.
 
@@ -360,7 +360,11 @@ Evidence:
   `unit` levels, the strict build within the budgets, the frontend unit suite, the tool tests, and eighteen e2e specs
   (`characters`, `card-import`, `character-creator`, `character-profile`, `avatar`, `smoke`, `accessibility`,
   `responsive`, `chat-list`, `empty-loading`, `details`, `personas`, `scenarios`, `lore`, `memory-studio`,
-  `image-request`, `gallery`, `reply-stream`) on the test stack passed on 2026-12-16.
+  `image-request`, `gallery`, `reply-stream`) on the test stack passed on 2026-12-16. P13.11: the `lint` level, the
+  strict build within the budgets, the frontend unit suite, the tool tests, and eighteen e2e specs (`gallery`,
+  `image-request`, `scenarios`, `lore`, `models`, `resources`, `personas`, `character-creator`, `character-profile`,
+  `memory-studio`, `characters`, `smoke`, `accessibility`, `responsive`, `avatar`, `card-import`, `details`,
+  `empty-loading`) on the test stack passed on 2026-12-16; the backend did not change, so the `unit` level did not run.
 
 ## After 1.0
 

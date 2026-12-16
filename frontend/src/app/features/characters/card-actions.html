@@ -3,7 +3,7 @@
     <label class="label" for="card-import-file">{{ 'card.import' | t }}</label>
     <input
       id="card-import-file"
-      class="control"
+      class="ob-input"
       type="file"
       accept=".json,.png,application/json,image/png"
       [disabled]="busy()"
@@ -11,7 +11,7 @@
     />
   </div>
   @if (characterId()) {
-    <button type="button" class="button" [attr.aria-expanded]="open()" aria-controls="card-export-panel" (click)="toggle()">
+    <button type="button" class="ob-btn ob-btn--secondary" [attr.aria-expanded]="open()" aria-controls="card-export-panel" (click)="toggle()">
       {{ 'card.export' | t }}
     </button>
   }
@@ -40,13 +40,13 @@
     }
     <div class="buttons">
       @for (item of formats; track item.format) {
-        <button type="button" class="button" [disabled]="busy()" (click)="exportCard(item.format)">
+        <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="exportCard(item.format)">
           {{ item.label | t }}
         </button>
       }
-      <button type="button" class="button" [disabled]="busy()" (click)="exportNative()">{{ 'card.export.native' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="exportNative()">{{ 'card.export.native' | t }}</button>
       @if (original()) {
-        <button type="button" class="button" (click)="saveOriginal()">{{ 'card.original' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="saveOriginal()">{{ 'card.original' | t }}</button>
       }
     </div>
     @if (noAvatar()) {

@@ -1,7 +1,11 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
+import { Resources } from '../resources/resources.model';
+import { ResourcesStore } from '../resources/resources-store';
 import { ModelSettingsScreen } from './model-settings-screen';
 import { ModelProfile, ModelSettings } from './model-settings.model';
 
@@ -44,6 +48,28 @@ function settings(active: string): ModelSettings {
   };
 }
 
+const idleSocket: SocketLike = {
+  onopen: null,
+  onmessage: null,
+  onclose: null,
+  onerror: null,
+  send: () => undefined,
+  close: () => undefined,
+};
+
+function resources(state: string, model: Resources['model']): Resources {
+  return {
+    gpu: { state, label_key: null, desired_mode: 'llm', draining: false, blocked_reason: null, blocked_vram: null },
+    vram: { device_name: 'Fake GPU', total_mib: 12282, used_mib: 5325, free_mib: 6957 },
+    queue: {
+      queued: 0,
+      running: 0,
+      by_mode: { llm: { queued: 0, running: 0 }, image: { queued: 0, running: 0 }, none: { queued: 0, running: 0 } },
+    },
+    model,
+  };
+}
+
 describe('ModelSettingsScreen', () => {
   let backend: HttpTestingController;
   let fixture: ComponentFixture<ModelSettingsScreen>;
@@ -58,15 +84,20 @@ describe('ModelSettingsScreen', () => {
   }
 
   const card = (name: string): HTMLElement => {
-    const found = [...root.querySelectorAll<HTMLElement>('li.card')].find((item) => item.textContent?.includes(name));
+    const found = [...root.querySelectorAll<HTMLElement>('li.profile')].find((item) =>
+      item.querySelector('h3')?.textContent?.includes(name),
+    );
     if (found === undefined) {
       throw new Error(`no card for ${name}`);
     }
     return found;
   };
 
+  /** The button whose accessible name is `name`: its aria-label, or its text when it has none. */
   const button = (scope: Element, name: string): HTMLButtonElement => {
-    const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.trim() === name);
+    const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name,
+    );
     if (found === undefined) {
       throw new Error(`no button named ${name}`);
     }
@@ -74,12 +105,22 @@ describe('ModelSettingsScreen', () => {
   };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+      ],
+    });
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ModelSettingsScreen);
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     backend.expectOne('/api/v1/settings/models').flush(settings('piccolo'));
+    backend
+      .expectOne('/api/v1/system/resources')
+      .flush(resources('LLM_READY', { profile_id: 'piccolo', display_name: 'Profilo piccolo', level: 'A', context_size: 8192 }));
     await settle();
   });
 
@@ -102,6 +143,33 @@ describe('ModelSettingsScreen', () => {
     expect(missing.textContent).toContain('Serve un computer di livello Completo');
     expect(button(missing, 'Usa questo modello').disabled).toBe(true);
     expect(root.querySelector('.apply')).toBeNull();
+  });
+
+  it('shows the profile in use with the runtime state in words and the context of the loaded model', () => {
+    const hero = root.querySelector<HTMLElement>('.hero');
+    const text = (hero?.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('Profilo piccolo');
+    expect(text).toContain('Pronto');
+    expect(text).toContain('8192 token');
+    const image = root.querySelectorAll<HTMLElement>('.hero')[1];
+    expect(image?.textContent).toContain('Profilo img');
+    expect(image?.textContent).toContain('In pausa');
+    expect(image?.textContent).not.toContain('token');
+  });
+
+  it('labels Usa with the full action and the profile it chooses, and offers it only on other text profiles', () => {
+    const use = button(card('Profilo altro'), 'Usa questo modello');
+    expect(use.textContent?.trim()).toBe('Usa');
+    const described = root.querySelector(`#${use.getAttribute('aria-describedby') ?? 'none'}`);
+    expect(described?.textContent?.trim()).toBe('Profilo altro');
+    expect(card('Profilo piccolo').querySelector('button')).toBeNull();
+    expect(card('Profilo img').querySelector('button')).toBeNull();
+  });
+
+  it('releases the resources store when it goes', () => {
+    const release = vi.spyOn(TestBed.inject(ResourcesStore), 'release');
+    fixture.destroy();
+    expect(release).toHaveBeenCalledTimes(1);
   });
 
   it('chooses a profile, then shows Applica ora, which queues the reload', async () => {

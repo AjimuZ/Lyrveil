@@ -15,10 +15,17 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.10. The frontend style check has two new rules: every `var(--ob-*)` in a
-  stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
-  color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
-  with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
+  layout. Delivered so far, P13.1 to P13.11. P13.11 restyled the other screens: **Immagini** (the gallery, renamed, with
+  a five-column grid and a full-screen lightbox whose technical data folds under **Dettagli tecnici**), **Scenari** and
+  **Mondi** as card grids (a world shows its number of entries) with a **Storie** switch between them on phones,
+  **Modelli AI** (renamed from **Modelli**) with a card for the profile in use, its runtime state and context, and a
+  short **Usa** button per profile, and the global buttons, fields, chips and cards on **Risorse AI**, **Le tue
+  persone**, the profile, the Creator, the Memory Studio and the lore editors. The name link of a character card is now
+  named by the name alone, and the list's search reads the age in the catalog's words. The frontend style check has two
+  new rules: every `var(--ob-*)` in a stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file
+  or inline in a component, may hold a color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss`
+  now holds the prototype's tokens with the `--ob-` prefix, and the old names stay as aliases of the new values until
+  P13.12. Text on violet fills is
   white (`--ob-on-primary`, 5.71:1) and their hover is a deeper violet; links and the brand are lavender; the time,
   hints and read ticks inside the user's bubbles use lighter lavender, because the muted gray is 4.25:1 there. Titles
   use Inter 600 and 700 instead of Pixelify Sans, which leaves the dependencies, the bundle and the third-party notices;

@@ -42,7 +42,7 @@ test('Impostazioni reaches the model settings and the resources', async ({ page 
   const settings = page.getByRole('navigation').getByRole('link', { name: 'Impostazioni', exact: true });
   await settings.click();
   await page.getByRole('main').getByRole('link', { name: /^Modelli AI/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Modelli' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Modelli AI', exact: true })).toBeVisible();
   // Impostazioni stays the current item on its sub-screens.
   await expect(settings).toHaveAttribute('aria-current', 'page');
   await settings.click();

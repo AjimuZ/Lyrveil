@@ -98,3 +98,40 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await openChat(page, name);
   await expect(bubble(page, OPENING)).toBeVisible();
 });
+
+test('on a phone Storie switches between the scenarios and the worlds, and a world counts its entries', async ({ page }) => {
+  const world = uniqueName('Mareva');
+  const created = await page.request.post('/api/v1/lore/worlds', {
+    data: { name: world, description: 'Isole e fari.', scan_depth: 4, token_budget: null },
+  });
+  expect(created.status()).toBe(201);
+  const worldId = (await created.json()).id;
+  for (const title of ['Il faro', 'Il porto']) {
+    const entry = await page.request.post(`/api/v1/lore/books/${worldId}/entries`, {
+      data: { title, content: `${title} di Mareva.`, keys: [title.split(' ')[1]] },
+    });
+    expect(entry.status()).toBe(201);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/scenarios');
+  const stories = page.getByRole('navigation', { name: 'Storie', exact: true });
+  await expect(stories.getByRole('link', { name: 'Scenari', exact: true })).toHaveAttribute('aria-current', 'page');
+  const worlds = stories.getByRole('link', { name: 'Mondi', exact: true });
+  const box = await worlds.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  await worlds.click();
+  await expect(page).toHaveURL(/\/worlds$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mondi', exact: true })).toBeVisible();
+  await expect(stories.getByRole('link', { name: 'Mondi', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('listitem').filter({ hasText: world })).toContainText('2 voci');
+  // The bottom navigation keeps Storie as the current item on both screens.
+  await expect(page.getByRole('navigation', { name: 'Navigazione principale' }).getByRole('link', { name: 'Storie' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+
+  // Wider layouts list Scenari and Mondi in the navigation itself, so the switch is not drawn.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(stories).toHaveCount(0);
+});

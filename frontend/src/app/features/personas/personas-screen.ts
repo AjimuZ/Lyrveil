@@ -1,9 +1,11 @@
 // Screen 12 of docs/frontend.md: **Le tue persone**, the list of personas and the form that creates or edits one.
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { ObEmptyState } from '../../shared/ui/empty-state';
+import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { GrammaticalGender } from '../chats/chats.model';
 import { GENDER_OPTIONS } from '../chats/new-chat-dialog';
@@ -25,7 +27,7 @@ interface Tab {
  */
 @Component({
   selector: 'lyr-personas-screen',
-  imports: [TranslatePipe, ObEmptyState, ObSkeleton],
+  imports: [RouterLink, TranslatePipe, ObEmptyState, ObIcon, ObSkeleton],
   templateUrl: './personas-screen.html',
   styleUrl: './personas-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

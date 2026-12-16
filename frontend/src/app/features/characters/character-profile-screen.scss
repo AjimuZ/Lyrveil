@@ -12,8 +12,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-4);
+  gap: var(--ob-sp-3);
+  margin-bottom: var(--ob-sp-4);
 }
 
 .title {
@@ -21,17 +21,17 @@
 }
 
 .subtitle {
-  margin: var(--ob-space-1) 0 0;
+  margin: var(--ob-sp-1) 0 0;
   color: var(--ob-text-muted);
 }
 
 .section {
-  margin: var(--ob-space-5) 0 var(--ob-space-2);
+  margin: var(--ob-sp-6) 0 var(--ob-sp-2);
   font-size: 1.125rem;
 }
 
 .note {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
@@ -39,12 +39,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-3);
-  margin: 0 0 var(--ob-space-3);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  gap: var(--ob-sp-3);
+  margin: 0 0 var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 
   &.error {
     color: var(--ob-danger);
@@ -55,8 +55,8 @@
 .identity {
   display: flex;
   align-items: center;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-3);
+  gap: var(--ob-sp-3);
+  margin-bottom: var(--ob-sp-3);
 }
 
 .avatar {
@@ -68,8 +68,8 @@
   height: 56px;
   background: var(--ob-bubble-user);
   color: var(--ob-on-primary);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-md);
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-lg);
   font-weight: var(--ob-fw-semibold);
   font-size: 24px;
 }
@@ -80,75 +80,27 @@
 }
 
 .pill {
-  margin-left: var(--ob-space-2);
-  padding: 0 var(--ob-space-2);
-  color: var(--ob-primary-hover);
-  border: 1px solid var(--ob-accent);
-  border-radius: var(--ob-radius-sm);
+  margin-left: var(--ob-sp-2);
+  padding: 0 var(--ob-sp-2);
+  color: var(--ob-lavender);
+  border: 1px solid var(--ob-primary);
+  border-radius: var(--ob-r-sm);
   font-size: 12px;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ob-space-2);
-  margin-bottom: var(--ob-space-3);
-}
-
-.button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover:not(:disabled) {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &:disabled {
-    color: var(--ob-text-muted);
-    border-color: var(--ob-border);
-    cursor: not-allowed;
-  }
-
-  &.primary {
-    background: var(--ob-primary);
-    color: var(--ob-on-primary);
-    border-color: var(--ob-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--ob-layer-hover) var(--ob-primary);
-    }
-
-    &:disabled {
-      background: var(--ob-surface);
-      color: var(--ob-text-muted);
-      border-color: var(--ob-border);
-    }
-  }
-
-  &.danger:not(:disabled) {
-    color: var(--ob-danger);
-    border-color: var(--ob-danger);
-  }
+  gap: var(--ob-sp-2);
+  margin-bottom: var(--ob-sp-3);
 }
 
 .confirm {
-  margin: 0 0 var(--ob-space-4);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
   border: 1px solid var(--ob-danger);
-  border-radius: var(--ob-radius-md);
+  border-radius: var(--ob-r-lg);
 
   .section {
     margin-top: 0;
@@ -156,26 +108,13 @@
 }
 
 .bullets {
-  margin: 0 0 var(--ob-space-3);
-  padding-left: var(--ob-space-5);
+  margin: 0 0 var(--ob-sp-3);
+  padding-left: var(--ob-sp-6);
 }
 
 .label {
   display: block;
-  margin-bottom: var(--ob-space-1);
-}
-
-.control {
-  width: 100%;
-  min-height: 44px;
-  margin-bottom: var(--ob-space-3);
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  box-sizing: border-box;
+  margin-bottom: var(--ob-sp-1);
 }
 
 .facts {
@@ -185,15 +124,15 @@
 .fact {
   display: grid;
   grid-template-columns: minmax(120px, 200px) minmax(0, 1fr);
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
 
   // On a phone the label sits above its value, so neither is squeezed into a narrow column.
   @media (max-width: 639px) {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--ob-space-1);
+    gap: var(--ob-sp-1);
   }
-  padding: var(--ob-space-2) 0;
-  border-bottom: 1px solid var(--ob-border);
+  padding: var(--ob-sp-2) 0;
+  border-bottom: 1px solid var(--ob-divider);
 
   dt {
     color: var(--ob-text-muted);
@@ -209,17 +148,17 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-2);
-  margin: 0 0 var(--ob-space-3);
+  gap: var(--ob-sp-2);
+  margin: 0 0 var(--ob-sp-3);
   padding: 0;
   list-style: none;
 }
 
 .item {
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
   overflow-wrap: anywhere;
 }
 
@@ -232,7 +171,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ob-space-3);
+  gap: var(--ob-sp-3);
 
   .actions {
     margin-bottom: 0;
@@ -242,7 +181,7 @@
 .version-text {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
 }
 
 .meta {
@@ -251,10 +190,10 @@
 }
 
 .comparison {
-  margin-top: var(--ob-space-3);
-  padding: var(--ob-space-3);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin-top: var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 
   .section {
     margin-top: 0;
@@ -263,15 +202,15 @@
 
 .diff {
   width: 100%;
-  margin-bottom: var(--ob-space-3);
+  margin-bottom: var(--ob-sp-3);
   border-collapse: collapse;
 
   th,
   td {
-    padding: var(--ob-space-2);
+    padding: var(--ob-sp-2);
     text-align: left;
     vertical-align: top;
-    border-bottom: 1px solid var(--ob-border);
+    border-bottom: 1px solid var(--ob-divider);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }

@@ -6,7 +6,7 @@
         <p class="subtitle">{{ c.full_name }}</p>
       }
     </div>
-    <a class="button" routerLink="/chats">{{ 'creator.toChats' | t }}</a>
+    <a class="ob-btn ob-btn--secondary" routerLink="/chats">{{ 'creator.toChats' | t }}</a>
   </header>
 
   @if (notice(); as shown) {
@@ -23,7 +23,7 @@
       @if (loadError(); as failure) {
         <p>{{ failure.textKey | t }}</p>
       }
-      <a class="button" routerLink="/chats">{{ 'creator.toChats' | t }}</a>
+      <a class="ob-btn ob-btn--secondary" routerLink="/chats">{{ 'creator.toChats' | t }}</a>
     </div>
   } @else if (character(); as c) {
     <div class="identity">
@@ -41,17 +41,17 @@
     }
 
     <div class="actions" role="group" [attr.aria-label]="'profile.actions.label' | t">
-      <button type="button" class="button primary" [disabled]="busy() || archived()" (click)="startChat()">
+      <button type="button" class="ob-btn ob-btn--primary" [disabled]="busy() || archived()" (click)="startChat()">
         {{ 'profile.newChat' | t }}
       </button>
-      <a class="button" [routerLink]="['/characters', c.id, 'edit']">{{ 'profile.edit' | t }}</a>
-      <a class="button" [routerLink]="['/characters', c.id, 'memory']">{{ 'profile.memory' | t }}</a>
-      <a class="button" [routerLink]="['/characters', c.id, 'lore']">{{ 'profile.lore' | t }}</a>
-      <button type="button" class="button" [disabled]="busy()" (click)="duplicate()">{{ 'profile.duplicate' | t }}</button>
-      <button type="button" class="button" [disabled]="busy()" (click)="toggleArchive()">
+      <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', c.id, 'edit']">{{ 'profile.edit' | t }}</a>
+      <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', c.id, 'memory']">{{ 'profile.memory' | t }}</a>
+      <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', c.id, 'lore']">{{ 'profile.lore' | t }}</a>
+      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="duplicate()">{{ 'profile.duplicate' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="toggleArchive()">
         {{ (archived() ? 'profile.unarchive' : 'profile.archive') | t }}
       </button>
-      <button type="button" class="button danger" [disabled]="busy()" (click)="startPurge()">{{ 'profile.purge' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="startPurge()">{{ 'profile.purge' | t }}</button>
     </div>
 
     @if (purging() !== null) {
@@ -68,15 +68,15 @@
           <input
             #purgeInput
             id="purge-name"
-            class="control"
+            class="ob-input"
             type="text"
             autocomplete="off"
             [value]="purgeName()"
             (input)="purgeName.set(valueOf($event))"
           />
           <div class="actions">
-            <button type="button" class="button" (click)="cancelPurge()">{{ 'profile.purge.cancel' | t }}</button>
-            <button type="submit" class="button danger" [disabled]="!canPurge()">{{ 'profile.purge.confirm' | t }}</button>
+            <button type="button" class="ob-btn ob-btn--secondary" (click)="cancelPurge()">{{ 'profile.purge.cancel' | t }}</button>
+            <button type="submit" class="ob-btn ob-btn--danger" [disabled]="!canPurge()">{{ 'profile.purge.confirm' | t }}</button>
           </div>
         </form>
       </div>
@@ -170,7 +170,7 @@
             <div class="actions">
               <button
                 type="button"
-                class="button"
+                class="ob-btn ob-btn--secondary"
                 [disabled]="busy()"
                 [attr.aria-label]="'profile.versions.compare.aria' | t: { n: version.version_no }"
                 (click)="compare(version)"
@@ -179,7 +179,7 @@
               </button>
               <button
                 type="button"
-                class="button"
+                class="ob-btn ob-btn--secondary"
                 [disabled]="busy()"
                 [attr.aria-label]="'profile.versions.restore.aria' | t: { n: version.version_no }"
                 (click)="restore(version)"
@@ -225,7 +225,7 @@
             </tbody>
           </table>
         }
-        <button type="button" class="button" (click)="closeComparison()">{{ 'profile.diff.close' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="closeComparison()">{{ 'profile.diff.close' | t }}</button>
       </div>
     }
   }

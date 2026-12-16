@@ -25,7 +25,7 @@
           </span>
           <button
             type="button"
-            class="button"
+            class="ob-btn ob-btn--secondary"
             [disabled]="busy()"
             [attr.aria-label]="'lore.targets.remove.aria' | t: { kind: (kindKey(row.kind) | t), name: name }"
             (click)="remove(row)"
@@ -40,22 +40,28 @@
   <div class="add">
     <div class="field">
       <label for="target-kind">{{ 'lore.targets.kind' | t }}</label>
-      <select id="target-kind" class="control" [disabled]="busy()" (change)="chooseKind($event)">
-        @for (option of kinds; track option.kind) {
-          <option [value]="option.kind" [selected]="option.kind === kind()">{{ option.label | t }}</option>
-        }
-      </select>
+      <span class="ob-select">
+        <select id="target-kind" [disabled]="busy()" (change)="chooseKind($event)">
+          @for (option of kinds; track option.kind) {
+            <option [value]="option.kind" [selected]="option.kind === kind()">{{ option.label | t }}</option>
+          }
+        </select>
+        <ob-icon name="chevron-down" [size]="18" />
+      </span>
     </div>
     <div class="field">
       <label for="target-pick">{{ 'lore.targets.pick' | t }}</label>
-      <select id="target-pick" class="control" [disabled]="busy()" (change)="pick($event)">
-        <option value="" [selected]="chosen() === ''">{{ 'lore.targets.pick.none' | t }}</option>
-        @for (item of available(); track item.id) {
-          <option [value]="item.id" [selected]="item.id === chosen()">{{ item.label }}</option>
-        }
-      </select>
+      <span class="ob-select">
+        <select id="target-pick" [disabled]="busy()" (change)="pick($event)">
+          <option value="" [selected]="chosen() === ''">{{ 'lore.targets.pick.none' | t }}</option>
+          @for (item of available(); track item.id) {
+            <option [value]="item.id" [selected]="item.id === chosen()">{{ item.label }}</option>
+          }
+        </select>
+        <ob-icon name="chevron-down" [size]="18" />
+      </span>
     </div>
-    <button type="button" class="button primary" [disabled]="chosen() === '' || busy()" (click)="add()">
+    <button type="button" class="ob-btn ob-btn--primary" [disabled]="chosen() === '' || busy()" (click)="add()">
       {{ 'lore.targets.add' | t }}
     </button>
   </div>

@@ -17,6 +17,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 import { AvatarTools } from './avatar-tools';
 import { CardActions } from './card-actions';
 import { creatorSchema, emptyModel, renderIdentity, toCard, toModel, CreatorModel } from './card-form';
@@ -100,7 +101,17 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  */
 @Component({
   selector: 'lyr-character-creator',
-  imports: [FormField, FieldShell, TagPicker, TranslatePipe, RouterLink, AvatarTools, CardActions, CardImportPreview],
+  imports: [
+    FormField,
+    FieldShell,
+    TagPicker,
+    TranslatePipe,
+    RouterLink,
+    ObIcon,
+    AvatarTools,
+    CardActions,
+    CardImportPreview,
+  ],
   templateUrl: './character-creator-screen.html',
   styleUrl: './character-creator-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

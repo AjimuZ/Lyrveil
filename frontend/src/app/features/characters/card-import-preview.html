@@ -73,10 +73,10 @@
             {{ label | t }}{{ last ? '.' : ',' }}
           }
         </p>
-        <button type="button" class="button" (click)="pick('direct')">{{ 'card.useEdited' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="pick('direct')">{{ 'card.useEdited' | t }}</button>
       }
     } @else {
-      <button type="button" class="button" (click)="pick('embedded')">{{ 'card.useEmbedded' | t }}</button>
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="pick('embedded')">{{ 'card.useEmbedded' | t }}</button>
     }
   } @else {
     <p class="note">{{ 'card.source.direct' | t }}</p>
@@ -107,7 +107,7 @@
   }
 
   <div class="convert">
-    <button type="button" class="button" [disabled]="converting()" (click)="convert.emit()">
+    <button type="button" class="ob-btn ob-btn--secondary" [disabled]="converting()" (click)="convert.emit()">
       {{ 'card.convert' | t }}
     </button>
     <p class="note">{{ 'card.convert.note' | t }}</p>

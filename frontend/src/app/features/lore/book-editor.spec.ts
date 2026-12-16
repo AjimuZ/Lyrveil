@@ -227,7 +227,7 @@ describe('BookEditor', () => {
     await answerRefresh(book({ entry_count: 2 }), [entry('a', { enabled: false }), entry('b')]);
     expect(nth('.card', 0).textContent).toContain('Disattivata');
 
-    nth('.card .button.danger', 1).click();
+    nth('.card .ob-btn--danger', 1).click();
     fixture.detectChanges();
     expect(root.textContent).toContain('Eliminare la voce «Voce b»?');
     expect(backend.match(() => true)).toHaveLength(0);

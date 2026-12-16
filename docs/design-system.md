@@ -354,7 +354,7 @@ Implementation notes (P08.3):
 - **Scrolling screen area:** `main` has `tabindex="0"`, so a keyboard user can scroll a screen whose content has no focusable control (`axe` rule `scrollable-region-focusable`).
 - **Live regions:** the shell has one `aria-live="polite"` region (`Announcer`) for a finished reply; toasts are `aria-live="polite"`; the conversation's typing, drawing and queue status, image progress, loading placeholders and the other status lines are `role="status"`, and errors are `role="alert"`. The message list is a `role="log"` with `aria-live="off"`, which is what keeps streaming text from being read token by token.
 - **Departure from the table:** the chat list is a list of links with a row menu, not a `listbox`. A `listbox` holds options, not links and buttons, and each row has both, so the list keeps the semantics that match its content.
-- **Tested by** `core/shell/shortcuts.spec.ts`, `core/shell/focus.spec.ts` and `features/conversation/chat-find.spec.ts` (unit), and `tests/e2e/specs/accessibility.spec.mjs` (T-QLT-03: `axe` on the ten screens and the keyboard walkthroughs). Passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `axe` is run once the entrance animations have finished, because it reads the color of text that is still fading in.
+- **Tested by** `core/shell/shortcuts.spec.ts`, `core/shell/focus.spec.ts` and `features/conversation/chat-find.spec.ts` (unit), and `tests/e2e/specs/accessibility.spec.mjs` (T-QLT-03: `axe` on the ten screens (eleven since P13.10, with the characters list) and the keyboard walkthroughs). Passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `axe` is run once the entrance animations have finished, because it reads the color of text that is still fading in.
 
 ## Interface text
 
@@ -374,7 +374,8 @@ Text is Italian, informal and short. It describes people and actions, not techno
 | Delete memory confirmation | Eliminare questo ricordo? Non verrà ricreato dagli stessi messaggi. |
 | Age rule | I personaggi devono essere adulti: indica almeno 18 anni. |
 
-Technical terms appear only in **Impostazioni > Modelli** and **Risorse AI**.
+Technical terms appear only in **Impostazioni > Modelli AI**, **Risorse AI** and the folded **Dettagli tecnici** of the
+gallery's lightbox.
 
 ## Verification
 

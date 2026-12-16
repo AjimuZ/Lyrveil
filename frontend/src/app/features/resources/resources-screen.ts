@@ -1,8 +1,10 @@
 // Screen 10 of docs/frontend.md: GPU state, VRAM, queues, the active model and its launch level, updated live.
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 import { GPU_STATES, GpuStateName, RequiredMode } from './resources.model';
 import { ResourcesStore } from './resources-store';
 
@@ -49,7 +51,7 @@ const QUEUE_ROWS: readonly RequiredMode[] = ['llm', 'image', 'none'];
  */
 @Component({
   selector: 'lyr-resources-screen',
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe, ObIcon],
   templateUrl: './resources-screen.html',
   styleUrl: './resources-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -125,6 +125,19 @@ Where the port departs from the prototype, on purpose:
   an archived character can be found again (without **Chatta**). On phones the app bar shows **Importa una card** as
   an icon button instead of an **Altre azioni** menu with that single item. The name that opens the profile is a link,
   not a button. A character with no avatar shows the initial on a plain band.
+- The other screens (P13.11): on phones the scenarios and worlds keep their own `h1`, **Scenari** and **Mondi**, with
+  the **Storie** switch under it, instead of the prototype's single **Storie** title, so each page is named by what it
+  lists. The gallery's **Personaggio** filter stays a labelled select instead of a row of avatar chips, because the
+  list of characters has no upper bound; the lightbox keeps the request, **Vai alla conversazione**, **Mantieni il
+  seed** and **Rigenera** (only for an image of a chat) beside **Elimina**, and **Elimina** opens a confirmation bar
+  whose **Annulla** takes the focus. **Modelli AI** keeps two steps, **Usa** and then **Applica ora**, because the
+  reload waits for the running reply; the card of the profile in use shows the size and, for text, the context of the
+  loaded model when the resources report that profile loaded, and leaves out the VRAM in use and the prompt format of
+  the prototype's facts (no route gives the VRAM per model; the format is on the profile's row). **Aggiungi file
+  locale** stays an open form instead of a row that opens a page. Settings sub-pages have a back link on phones and no
+  breadcrumb title on wide screens, where the navigation already marks **Impostazioni**. The Creator's and the Memory
+  Studio's tabs wrap onto more lines instead of scrolling sideways, as before, so every tab stays in view on a phone.
+  The characters card's name link is named by the name alone, with "Apri il profilo" as its description.
 - The details (P13.9): the **Chat** tab shows the scenario, the language and the persona as read-only rows, because
   they are chosen when a chat starts, with a note that says so; the prototype's **Messaggi spontanei** row and its
   frequency are left out (no per-chat route). The phone hero draws no **Altre azioni** menu, because its items (pin,

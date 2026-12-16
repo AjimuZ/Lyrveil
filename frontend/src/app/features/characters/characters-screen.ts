@@ -37,12 +37,15 @@ export function foldForSearch(text: string): string {
   return text.normalize('NFD').replace(/\p{Mn}/gu, '').toLocaleLowerCase('it').trim();
 }
 
-/** Whether `character` matches the folded `query`: its full name, its age in years or its job contains it. */
-export function matchesCharacter(character: Character, query: string): boolean {
+/**
+ * Whether `character` matches the folded `query`: its full name, its age as the card shows it (`ageText`, the catalog's
+ * `characters.age`, such as "29 anni") or its job contains it.
+ */
+export function matchesCharacter(character: Character, query: string, ageText: string): boolean {
   if (query === '') {
     return true;
   }
-  const haystack = `${character.full_name} ${character.age} anni ${character.occupation ?? ''}`;
+  const haystack = `${character.full_name} ${ageText} ${character.occupation ?? ''}`;
   return foldForSearch(haystack).includes(query);
 }
 
@@ -95,7 +98,7 @@ export class CharactersScreen implements OnInit, OnDestroy {
   protected readonly searching = computed(() => foldForSearch(this.query()) !== '');
   protected readonly shown = computed(() => {
     const query = foldForSearch(this.query());
-    return this.items().filter((character) => matchesCharacter(character, query));
+    return this.items().filter((character) => matchesCharacter(character, query, this.ageText(character)));
   });
   protected readonly emptyText = computed<TextKey>(() => {
     if (this.searching()) {

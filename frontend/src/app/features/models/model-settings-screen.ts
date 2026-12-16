@@ -1,9 +1,14 @@
-// Screen 9 of docs/frontend.md: the model profiles with their local state, the choice of the text profile,
-// **Applica ora**, and the registration of a custom file.
+// Screen 9 of docs/frontend.md: **Modelli AI**, the model profiles with their local state, the choice of the text
+// profile, **Applica ora**, and the registration of a custom file.
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+
+import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { RUNTIME_DOTS, RUNTIME_WORDS, runtimeStatus } from '../../core/shell/runtime-status';
+import { ObIcon } from '../../shared/ui/icon';
+import { ResourcesStore } from '../resources/resources-store';
 import { FollowedJob, ModelSettingsStore } from './model-settings-store';
 import {
   CUSTOM_TEMPLATES,
@@ -43,25 +48,31 @@ interface Section {
 const GIGABYTE = 1024 ** 3;
 
 /**
- * The model settings. **Modello di testo** and **Modello per immagini** list every profile of the catalog and every
- * registered custom file with its size, licence, tier and local state; a missing or wrong-size file shows its exact
- * download command with a copy button. A text profile above the machine's tier is listed but cannot be chosen. Choosing
- * a text profile writes the launch file and shows **Applica ora**, which reloads the model once the running reply
- * ends; the job is followed until it ends. **Aggiungi file locale** registers a file already in a model folder as a
+ * The model settings, titled **Modelli AI**. **Modello di testo** and **Modello per immagini** each open with a card of
+ * the profile in use: its name, the runtime's state in words from the shared resources store (**Pronto**, **Si
+ * avvia…**, **In pausa**), its size and, for text, the context the launch file gives it. Below it the list holds every
+ * profile of the catalog and every registered custom file with its size, licence, tier and local state; a missing or
+ * wrong-size file shows its exact download command with a copy button. A text profile above the machine's tier is
+ * listed but cannot be chosen. **Usa** (named **Usa questo modello**, described by the profile's name) makes a text
+ * profile the active one through `PATCH /settings/models`, which writes the launch file, and shows **Applica ora**,
+ * which reloads the model once the running reply ends; the job is followed until it ends. The video memory one model
+ * uses is not shown: no API gives it. **Aggiungi file locale** registers a file already in a model folder as a
  * custom profile, marked **non verificato**. The image profile and the quality preset are fixed by the backend, so the
  * screen offers no control for them.
  */
 @Component({
   selector: 'lyr-model-settings-screen',
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe, ObIcon],
   templateUrl: './model-settings-screen.html',
   styleUrl: './model-settings-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected readonly store = inject(ModelSettingsStore);
+  private readonly resources = inject(ResourcesStore);
   private readonly translator = inject(Translator);
   private readonly sizes = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 });
+  private readonly counts = new Intl.NumberFormat('it-IT');
 
   protected readonly templates = CUSTOM_TEMPLATES.map((value) => ({ value, label: TEMPLATE_TEXT[value] }));
   protected readonly busy = signal(false);
@@ -97,13 +108,44 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return files.find((item) => item.file === this.newFile())?.file ?? files[0]?.file ?? '';
   });
 
+  /** What the text and image runtimes are doing now, from the last GPU state the resources store holds. */
+  private readonly runtimes = computed(() => runtimeStatus(this.resources.gpuState()));
+
   ngOnInit(): void {
     this.store.clearActionError();
     void this.store.load();
+    this.resources.acquire();
   }
 
   ngOnDestroy(): void {
     this.store.stopFollowing();
+    this.resources.release();
+  }
+
+  /** The profile of the section that is in use, or undefined when the list does not hold it. */
+  protected activeOf(section: Section): ModelProfile | undefined {
+    return section.profiles.find((profile) => profile.id === section.activeId);
+  }
+
+  protected runtimeWord(kind: ModelKind): TextKey {
+    return RUNTIME_WORDS[this.runtimes()[kind]];
+  }
+
+  /** The `.ob-status-dot` modifier next to the word; the dot repeats the word and never stands alone. */
+  protected runtimeDot(kind: ModelKind): string | null {
+    return RUNTIME_DOTS[this.runtimes()[kind]];
+  }
+
+  /**
+   * The context size of `profile` in tokens, when the resources read names that profile as the loaded one and gives a
+   * size; otherwise null, and the card leaves the fact out.
+   */
+  protected contextSize(profile: ModelProfile): string | null {
+    const model = this.resources.snapshot()?.model;
+    if (model === null || model === undefined || model.profile_id !== profile.id || model.context_size === null) {
+      return null;
+    }
+    return this.counts.format(model.context_size);
   }
 
   protected stateText(profile: ModelProfile): TextKey {

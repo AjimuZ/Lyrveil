@@ -12,8 +12,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--ob-space-3);
-  margin-bottom: var(--ob-space-4);
+  gap: var(--ob-sp-3);
+  margin-bottom: var(--ob-sp-4);
 }
 
 .title {
@@ -21,22 +21,22 @@
 }
 
 .subtitle {
-  margin: var(--ob-space-1) 0 0;
+  margin: var(--ob-sp-1) 0 0;
   color: var(--ob-text-muted);
 }
 
 .section {
-  margin: var(--ob-space-5) 0 var(--ob-space-2);
+  margin: var(--ob-sp-6) 0 var(--ob-sp-2);
   font-size: 1.125rem;
 }
 
 .note {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);
 }
 
 .error {
-  margin: var(--ob-space-1) 0 0;
+  margin: var(--ob-sp-1) 0 0;
   color: var(--ob-danger);
 }
 
@@ -44,12 +44,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-3);
-  margin: 0 0 var(--ob-space-3);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  gap: var(--ob-sp-3);
+  margin: 0 0 var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 
   &.error {
     color: var(--ob-danger);
@@ -58,37 +58,28 @@
 }
 
 .mark {
-  margin-right: var(--ob-space-2);
-  padding: 0 var(--ob-space-2);
+  margin-right: var(--ob-sp-2);
+  padding: 0 var(--ob-sp-2);
   background: var(--ob-selected);
-  color: var(--ob-primary-hover);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  color: var(--ob-lavender);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-sm);
   font-size: 0.875rem;
 }
 
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ob-space-2);
-  margin-bottom: var(--ob-space-4);
-}
-
-.tab,
-.button,
 .lock {
   min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-4);
+  padding: var(--ob-sp-2) var(--ob-sp-4);
   background: var(--ob-surface);
   color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-sm);
   font: inherit;
   text-decoration: none;
   cursor: pointer;
   transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
+    background-color var(--ob-dur-fast) var(--ob-ease-standard),
+    border-color var(--ob-dur-fast) var(--ob-ease-standard);
 
   &:hover:not(:disabled) {
     background-image: var(--ob-layer-hover);
@@ -100,44 +91,26 @@
   }
 }
 
-.tab[aria-pressed="true"] {
-  background: var(--ob-selected);
-  border-color: var(--ob-control-border);
-}
-
 .flag {
-  margin-left: var(--ob-space-2);
+  margin-left: var(--ob-sp-2);
   color: var(--ob-danger);
 }
 
-.button {
-  border-color: var(--ob-control-border);
-
-  &.primary {
-    background: var(--ob-primary);
-    color: var(--ob-on-primary);
-    border-color: var(--ob-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--ob-layer-hover) var(--ob-primary);
-    }
-
-    &:disabled {
-      background: var(--ob-surface);
-      color: var(--ob-text-muted);
-      border-color: var(--ob-border);
-    }
-  }
+// On the pressed chip's primary fill the danger red falls under 4.5:1, so the mark takes the chip's own text color
+// there and stays legible through its words and weight.
+.tab[aria-pressed="true"] .flag {
+  color: inherit;
+  font-weight: var(--ob-fw-semibold);
 }
 
 .lock {
   min-height: 32px;
-  padding: 0 var(--ob-space-3);
+  padding: 0 var(--ob-sp-3);
   font-size: 0.875rem;
 
   &[aria-pressed="true"] {
     background: var(--ob-selected);
-    color: var(--ob-primary-hover);
+    color: var(--ob-lavender);
     border-color: var(--ob-primary);
   }
 }
@@ -146,45 +119,25 @@
   display: none;
 }
 
-.control {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--ob-space-2) var(--ob-space-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-control-border);
-  border-radius: var(--ob-radius-sm);
-  font: inherit;
-  box-sizing: border-box;
-
-  &.is-invalid {
-    border-color: var(--ob-danger);
-  }
-}
-
-textarea.control {
-  resize: vertical;
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  column-gap: var(--ob-space-4);
+  column-gap: var(--ob-sp-4);
 }
 
 .group {
-  margin: 0 0 var(--ob-space-4);
-  padding: var(--ob-space-3);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 }
 
 .rows,
 .cards {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-3);
-  margin: 0 0 var(--ob-space-3);
+  gap: var(--ob-sp-3);
+  margin: 0 0 var(--ob-sp-3);
   padding: 0;
   list-style: none;
 }
@@ -193,7 +146,7 @@ textarea.control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }
 
 .grow {
@@ -203,33 +156,30 @@ textarea.control {
 }
 
 .card {
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  padding: var(--ob-sp-3);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ob-space-2);
+  gap: var(--ob-sp-2);
 }
 
 .persistent {
-  margin: 0 0 var(--ob-space-4);
-  padding: var(--ob-space-3);
-  background: var(--ob-elevated);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
 }
 
 .persistent-title {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 0 var(--ob-sp-2);
   font-size: 1rem;
 }
 
 .mono {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 0 var(--ob-sp-2);
   font-family: var(--ob-font-mono);
   overflow-wrap: anywhere;
 }
@@ -241,12 +191,22 @@ textarea.control {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--ob-space-3);
-  padding: var(--ob-space-3) 0;
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3) 0;
   background: var(--ob-bg);
-  border-top: 1px solid var(--ob-border);
+  border-top: 1px solid var(--ob-divider);
 
   .note {
     margin: 0;
   }
+}
+
+// The tabs are a row of global chips: room for their focus ring inside its sideways scroller, and space below.
+// The seven sections wrap onto more lines, as before P13.11, instead of the chip row's sideways scroll: every tab
+// stays in view on a phone (responsive.spec.mjs fails a control outside the viewport). The padding keeps room for the
+// focus ring and the negative margin gives it back.
+.tabs {
+  flex-wrap: wrap;
+  margin: -6px -6px calc(var(--ob-sp-4) - 6px);
+  padding: 6px;
 }

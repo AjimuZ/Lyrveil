@@ -1,75 +1,65 @@
+// Risorse AI (screen 8 of docs/frontend.md): the global `ob-page` and `ob-card` primitives, four panels, the native
+// meter of the card's memory and the queue rows.
 :host {
   display: block;
-  padding: var(--ob-gutter);
 }
 
-.screen {
-  max-width: 760px;
-}
-
-.header {
-  margin-bottom: var(--ob-space-4);
-}
-
-.title,
-.subtitle {
-  margin: 0;
+.body {
+  gap: var(--ob-sp-4);
 }
 
 .subtitle {
-  margin-bottom: var(--ob-space-3);
-  font-size: 1rem;
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
 }
 
 .note,
 .meta {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 0 var(--ob-sp-2);
   color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
 }
 
 .error {
-  margin: 0 0 var(--ob-space-3);
+  margin: 0 0 var(--ob-sp-3);
   color: var(--ob-danger);
 }
 
 .warning {
-  margin: 0 0 var(--ob-space-2);
-  color: var(--ob-warning);
+  margin: 0 0 var(--ob-sp-2);
+  color: var(--ob-amber);
 }
 
 .panel {
-  margin-bottom: var(--ob-space-4);
-  padding: var(--ob-space-4);
-  background: var(--ob-surface);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
+  padding: var(--ob-sp-4);
 }
 
 .value {
-  margin: 0 0 var(--ob-space-2);
+  margin: 0 0 var(--ob-sp-2);
 }
 
 .code {
-  margin-left: var(--ob-space-2);
-  padding: 0 var(--ob-space-2);
+  margin-left: var(--ob-sp-2);
+  padding: 0 var(--ob-sp-2);
   background: var(--ob-bg);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-sm);
   font-family: var(--ob-font-mono);
-  font-size: 0.875rem;
+  font-size: var(--ob-fs-meta);
 }
 
 .gauge {
   width: 100%;
-  height: var(--ob-space-4);
-  margin-bottom: var(--ob-space-2);
+  height: var(--ob-sp-4);
+  margin-bottom: var(--ob-sp-2);
   accent-color: var(--ob-primary);
 }
 
 .rows {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-space-1);
+  gap: var(--ob-sp-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -79,7 +69,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--ob-space-1) var(--ob-space-3);
-  padding: var(--ob-space-1) 0;
-  border-bottom: 1px solid var(--ob-border);
+  gap: var(--ob-sp-1) var(--ob-sp-3);
+  padding: var(--ob-sp-1) 0;
+  border-bottom: 1px solid var(--ob-divider);
 }
