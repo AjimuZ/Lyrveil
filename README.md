@@ -107,6 +107,10 @@ Settings live in `.env`, in the launch files and in the application's settings s
 
 Then open `http://localhost:4200`. The other commands are `.\stop.cmd`, `.\restart.cmd`, `.\status.cmd` and `.\logs.cmd`.
 
+To use it from a phone or tablet on the same home Wi-Fi, as an app on the Home Screen, turn on access from the home
+network in `.env` and pair the device once: see [Use from a phone](docs/operations.md#use-from-a-phone). It stays
+local: nothing goes through the internet, and away from home the app does not open.
+
 As of 2026-11-09, `start.cmd` starts the backend and the frontend only. It does not start the orchestrator, which
 controls the text and image runtimes, so the app opens for reading and editing, but a message gets no reply from a real
 model. The tests start a fake orchestrator themselves. See [Operations](docs/operations.md#startcmd).
@@ -140,7 +144,8 @@ You ask for an image, in Italian if you like. The text model describes the scene
 
 These are expected in version 1.0:
 
-- One user on one machine. No LAN or remote access.
+- One user on one machine. Other devices on the home network can use it once paired; there is no remote access from
+  outside the home.
 - NVIDIA GPUs on Windows with WSL2 are the only tested target.
 - Switching between text and image models is expected to take up to a couple of minutes.
 - Other programs using the GPU can delay or block loading a model. Lyrveil tells you, and never closes them.

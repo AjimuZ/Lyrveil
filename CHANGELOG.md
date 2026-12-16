@@ -335,6 +335,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A step-by-step guide to using Lyrveil from a phone: [Use from a phone](docs/operations.md#use-from-a-phone) turns
+  on access from the home network (host name, key and firewall commands), adds the app to the Home Screen on an iPhone
+  or Android, and pairs it. The README links it, and no longer says there is no LAN access.
 - Lyrveil installs as a standalone app from a phone's browser (P14.4): a web app manifest (`manifest.webmanifest`,
   `display: standalone`), PNG icons drawn from the favicon's butterfly (`tools/build-app-icons.mjs`, committed as
   `src/assets/app-icons/`), and the Apple web app tags. Added to an iPhone's Home Screen, from Safari or Chrome, it opens

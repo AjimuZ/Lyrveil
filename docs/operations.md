@@ -104,6 +104,81 @@ A double click on `setup.cmd` in Explorer works too.
 
 Open `http://localhost:4200`.
 
+## Use from a phone
+
+Lyrveil can be opened from a phone or tablet on the same home Wi-Fi, as an app on its Home Screen. It stays local: the
+phone talks to this computer over the home network, nothing goes through the internet, and away from home the app
+does not open. Access is off until `.env` turns it on, and each device is paired once with a key
+([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md), [Security](security.md#access-from-the-home-network)).
+
+### 1. Turn on access from the home network
+
+1. Find this computer's name on the home network. It is its Windows name in lowercase with `.local`, such as
+   `home-pc.local`:
+
+   ```powershell
+   $env:COMPUTERNAME.ToLower() + '.local'
+   ```
+
+   Android before version 12 cannot resolve `.local` names: use the computer's IPv4 address there, ideally reserved
+   for it on the router.
+2. Make a key of 64 hexadecimal characters:
+
+   ```powershell
+   $bytes = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes); -join ($bytes | ForEach-Object { $_.ToString('x2') })
+   ```
+
+3. Set the three values in `.env` ([Configuration](configuration.md)):
+
+   ```text
+   LYRVEIL_BIND_ADDRESS=0.0.0.0
+   LYRVEIL_LAN_ADDRESS=home-pc.local
+   LYRVEIL_LAN_KEY=<the 64 characters>
+   ```
+
+4. Let the phone reach port 4200. Docker Desktop's own firewall rule may already allow it; if the phone cannot open
+   the page, add a rule from a PowerShell window opened as administrator:
+
+   ```powershell
+   New-NetFirewallRule -DisplayName 'Lyrveil (home network)' -Direction Inbound -Protocol TCP -LocalPort 4200 -RemoteAddress LocalSubnet -Profile Private -Action Allow
+   ```
+
+5. Run `.\restart.cmd`.
+
+The key is a password for your chats: keep it out of messages and screenshots. A new key unpairs every device. The
+traffic is plain HTTP, so use this only on a home network you trust.
+
+### 2. Add Lyrveil to the phone's Home Screen
+
+With the phone on the same Wi-Fi, open `http://home-pc.local:4200` (your computer's name) in the browser, then:
+
+- **iPhone, Safari:** **Condividi**, **Aggiungi alla schermata Home**, with **Apri come app web** on, then **Aggiungi**.
+- **iPhone, Chrome:** the **Condividi** button in the address bar, **Aggiungi alla schermata Home**, with **Apri come
+  app web** on, then **Aggiungi**.
+- **Android, Chrome:** the menu (three dots), **Installa app** or **Aggiungi a schermata Home**.
+
+The icon opens Lyrveil full screen, without the browser's bar (P14.4). An icon added before 2026-12-16 keeps the
+browser's controls: remove it and add it again.
+
+### 3. Pair the device
+
+Open the icon. An unpaired device sees **Abbina questo dispositivo**: paste the pairing link
+`http://home-pc.local:4200/api/v1/lan/pair/<key>` or the key alone, and tap **Abbina**. The app reloads and opens the
+chats.
+
+- The pairing lasts a year. Each browser and each Home Screen app keeps its own, so a browser and an icon on the same
+  phone are paired separately, and an icon removed and added again is paired again.
+- To get the key onto the phone, copy it from `.env` through a channel you trust, such as a note synced only between
+  your own devices, and delete it there afterwards.
+- On this computer, `http://localhost:4200` never asks for a key.
+
+### Using it from the phone
+
+- The computer must be on with Lyrveil started. The phone uses its models and data; nothing runs on the phone.
+- Replies and images use the same queue as the computer: the graphics card serves one model at a time.
+- If the pairing screen refuses a correct key, or a page says **Richiesta rifiutata: l'indirizzo di origine non è
+  consentito**, the address differs from `LYRVEIL_LAN_ADDRESS`: open exactly that address, and pair there.
+
 ## Scripts
 
 The root holds six one-line entry points: `setup.cmd`, `start.cmd`, `stop.cmd`, `restart.cmd`, `status.cmd` and
