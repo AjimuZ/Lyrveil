@@ -1,0 +1,141 @@
+@let conversation = store.conversation();
+@if (selection(); as tools) {
+  <div class="selbar" role="group" [attr.aria-label]="'conv.selection.label' | t">
+    <button
+      #closeSelection
+      type="button"
+      class="ob-icon-btn ob-icon-btn--ghost"
+      [attr.aria-label]="'conv.selection.close' | t"
+      (click)="selectionClosed.emit()"
+    >
+      <ob-icon name="x" />
+    </button>
+    <span class="count" aria-hidden="true">1</span>
+    @if (tools.copy) {
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.action.copy' | t" (click)="selectionAction.emit('copy')">
+        <ob-icon name="copy" />
+      </button>
+    }
+    @if (tools.edit) {
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.action.edit' | t" (click)="selectionAction.emit('edit')">
+        <ob-icon name="pencil" />
+      </button>
+    }
+    @if (tools.regenerate) {
+      <button
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost"
+        [attr.aria-label]="'conv.action.regenerate' | t"
+        (click)="selectionAction.emit('regenerate')"
+      >
+        <ob-icon name="refresh-cw" />
+      </button>
+    }
+    @if (tools.delete) {
+      <button
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--danger"
+        [attr.aria-label]="'conv.action.delete' | t"
+        (click)="selectionAction.emit('delete')"
+      >
+        <ob-icon name="trash-2" />
+      </button>
+    }
+  </div>
+}
+
+<div class="bar" [hidden]="selection() !== null">
+  @if (!listBeside()) {
+    <a class="ob-icon-btn ob-icon-btn--ghost back" routerLink="/chats" [attr.aria-label]="'conv.back' | t">
+      <ob-icon name="arrow-left" />
+    </a>
+  }
+  <div class="who">
+    <ob-avatar [name]="name() || '?'" [src]="conversation?.avatar_url ?? null" [size]="narrow() ? 40 : 56" />
+    <div class="words">
+      <h1 class="name">{{ name() || ('screen.conversation' | t) }}</h1>
+      <p class="status" role="status">
+        @if (status(); as key) {
+          {{ key | t }}
+        }
+      </p>
+    </div>
+    @if (conversation !== null) {
+      <a class="open" [routerLink]="['/chats', conversation.id, 'details']" [attr.aria-label]="'conv.details.of' | t: { name: name() }"></a>
+    }
+  </div>
+
+  @if (conversation !== null) {
+    <div class="actions">
+      <button
+        #search
+        type="button"
+        class="ob-icon-btn"
+        [attr.aria-label]="'conv.find.open' | t"
+        [attr.aria-expanded]="finding()"
+        (click)="find.emit()"
+      >
+        <ob-icon name="search" />
+      </button>
+      <button
+        type="button"
+        class="ob-icon-btn details"
+        aria-controls="context-panel"
+        [attr.aria-label]="'conv.context.open' | t"
+        [attr.aria-expanded]="panelShown()"
+        (click)="togglePanel.emit()"
+      >
+        <ob-icon name="panel-right" />
+      </button>
+      <button
+        #trigger
+        type="button"
+        class="ob-icon-btn"
+        popovertarget="conversation-menu"
+        aria-haspopup="menu"
+        [attr.aria-label]="'conv.menu.label' | t"
+        [attr.aria-expanded]="menuOpen()"
+      >
+        <ob-icon name="ellipsis-vertical" />
+      </button>
+    </div>
+
+    <div
+      #menu
+      id="conversation-menu"
+      class="ob-menu"
+      popover
+      role="menu"
+      tabindex="-1"
+      [attr.aria-label]="'conv.menu.label' | t"
+      (toggle)="toggled($event)"
+      (keydown)="menuKey($event)"
+    >
+      <a class="ob-menu__item" role="menuitem" tabindex="-1" [routerLink]="['/characters', conversation.character_id]" (click)="closeMenu()">
+        <ob-icon name="user-round" [size]="18" />{{ 'conv.context.profile' | t }}
+      </a>
+      <a
+        class="ob-menu__item"
+        role="menuitem"
+        tabindex="-1"
+        [routerLink]="['/characters', conversation.character_id, 'memory']"
+        (click)="closeMenu()"
+      >
+        <ob-icon name="brain" [size]="18" />{{ 'conv.menu.memory' | t }}
+      </a>
+      <div class="ob-menu__sep" role="separator"></div>
+      <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="pin()">
+        <ob-icon [name]="conversation.pinned ? 'pin-off' : 'pin'" [size]="18" />
+        {{ (conversation.pinned ? 'chats.action.unpin' : 'chats.action.pin') | t }}
+      </button>
+      <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="archive()">
+        <ob-icon [name]="conversation.status === 'archived' ? 'upload' : 'archive'" [size]="18" />
+        {{ (conversation.status === 'archived' ? 'chats.action.unarchive' : 'chats.action.archive') | t }}
+      </button>
+      <div class="ob-menu__sep" role="separator"></div>
+      <button type="button" class="ob-menu__item ob-menu__item--danger" role="menuitem" tabindex="-1" (click)="remove()">
+        <ob-icon name="trash-2" [size]="18" />{{ 'conv.menu.delete' | t }}
+      </button>
+    </div>
+  }
+</div>

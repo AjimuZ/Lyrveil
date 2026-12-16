@@ -362,6 +362,37 @@ export class ConversationStore {
     });
   }
 
+  /**
+   * Pins or unpins the open chat through `ChatsStore`, which also reloads the list beside it, and keeps `conversation`
+   * in step, so the header's menu offers the opposite next time. Resolves false and sets `actionError` to the list's
+   * reason on failure.
+   */
+  togglePin(): Promise<boolean> {
+    return this.changeChat(
+      (conversation) => this.chats.togglePin(conversation),
+      (conversation) => ({ ...conversation, pinned: !conversation.pinned }),
+    );
+  }
+
+  /** Archives the open chat, or restores it from the archive; otherwise as `togglePin`. */
+  toggleArchive(): Promise<boolean> {
+    return this.changeChat(
+      (conversation) => this.chats.toggleArchive(conversation),
+      (conversation) => ({ ...conversation, status: conversation.status === 'archived' ? 'active' : 'archived' }),
+    );
+  }
+
+  /**
+   * Deletes the open chat through `ChatsStore`, which keeps it in `justDeleted` so the list can offer to restore it for
+   * 30 days. The caller leaves the screen on success. Resolves false and sets `actionError` on failure.
+   */
+  removeChat(): Promise<boolean> {
+    return this.changeChat(
+      (conversation) => this.chats.remove(conversation),
+      (conversation) => conversation,
+    );
+  }
+
   /** Deletes a message. Resolves false and sets `actionError` on failure. */
   remove(message: Message): Promise<boolean> {
     return this.act(async () => {
@@ -431,6 +462,28 @@ export class ConversationStore {
 
   private replacePending(entry: PendingSend): void {
     this.pendingState.update((list) => list.map((item) => (item.clientMessageId === entry.clientMessageId ? entry : item)));
+  }
+
+  /** Runs a list action on the open chat and applies `next` to it, or copies the list's failure into `actionError`. */
+  private async changeChat(
+    work: (conversation: Conversation) => Promise<boolean>,
+    next: (conversation: Conversation) => Conversation,
+  ): Promise<boolean> {
+    const conversation = this.conversationState();
+    if (conversation === null) {
+      return false;
+    }
+    const ticket = this.generation;
+    this.actionErrorState.set(null);
+    const done = await work(conversation);
+    if (ticket === this.generation) {
+      if (done) {
+        this.conversationState.set(next(conversation));
+      } else {
+        this.actionErrorState.set(this.chats.actionError());
+      }
+    }
+    return done;
   }
 
   private async act(work: () => Promise<void>): Promise<boolean> {

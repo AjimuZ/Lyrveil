@@ -74,7 +74,8 @@ test('a conversation of 10,000 messages opens, pages and scrolls with a bounded 
   test.setTimeout(300_000);
   const seen = await fakeConversation(page);
   const timings = {};
-  const scroller = page.locator('.scroller');
+  // The chat list beside the conversation (from 900 px) scrolls in a `.scroller` of its own.
+  const scroller = page.locator('lyr-conversation-screen .scroller');
 
   // Opening reads one page, not the history, and shows the newest message.
   const opened = Date.now();

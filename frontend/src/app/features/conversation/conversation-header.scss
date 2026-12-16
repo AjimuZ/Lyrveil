@@ -1,0 +1,178 @@
+// The prototype's conversation header (styles/conversation.css, Header and Selection bar): 72 px on --ob-bg with a
+// divider, a 56 px avatar, the name at --ob-fs-title, the lavender status line during activity only, and 44 px square
+// icon buttons. Under 640 px it is the WhatsApp app bar: 60 px plus the safe area, a 40 px avatar, flat buttons.
+:host {
+  position: relative;
+  z-index: var(--ob-z-sticky);
+  display: block;
+  flex: none;
+  border-bottom: 1px solid var(--ob-divider);
+  background: var(--ob-bg);
+}
+
+.bar,
+.selbar {
+  display: flex;
+  align-items: center;
+  min-height: var(--ob-header-h);
+}
+
+.bar {
+  gap: var(--ob-sp-4);
+  padding: 0 var(--ob-sp-5);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.selbar {
+  gap: var(--ob-sp-1);
+  padding: 0 var(--ob-sp-2);
+  animation: fade var(--ob-dur-base) var(--ob-ease-out);
+}
+
+.count {
+  flex: 1;
+  padding-inline-start: var(--ob-sp-2);
+  font-size: var(--ob-fs-phone-title);
+  font-weight: var(--ob-fw-semibold);
+}
+
+// Avatar and name; on phones the link behind them opens the details.
+.who {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--ob-sp-4);
+  min-width: 0;
+
+  > :not(.open) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+  }
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.name {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ob-fs-title);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// Empty while idle: a block with no content takes no height, so the name is centered alone.
+.status {
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--ob-lavender);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+.open {
+  position: absolute;
+  inset: -6px -8px -6px -4px;
+  display: none;
+  border-radius: var(--ob-r-lg);
+
+  &:active {
+    background: var(--ob-state-press);
+  }
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: var(--ob-sp-2);
+  margin-inline-start: auto;
+
+  // An open find bar, menu or details panel reads as pressed: a lavender icon.
+  > [aria-expanded="true"] {
+    --btn-fg: var(--ob-lavender);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1279.98px) {
+  .bar {
+    gap: var(--ob-sp-3);
+    padding: 0 var(--ob-sp-4) 0 var(--ob-sp-2-5);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .bar,
+  .selbar {
+    min-height: calc(var(--ob-appbar-chat-h) + var(--ob-safe-top));
+    padding: var(--ob-safe-top) var(--ob-sp-1) 0;
+  }
+
+  .bar {
+    gap: var(--ob-sp-1);
+  }
+
+  .who {
+    flex: 1 1 auto;
+    gap: var(--ob-sp-2-5);
+  }
+
+  .name {
+    font-size: var(--ob-fs-phone-title);
+  }
+
+  .status {
+    margin-top: 1px;
+    font-size: var(--ob-fs-phone-caption);
+  }
+
+  .open {
+    display: block;
+  }
+
+  .actions {
+    gap: 0;
+    margin: 0;
+
+    > .ob-icon-btn {
+      --btn-bg: transparent;
+      --btn-line: transparent;
+    }
+  }
+
+  .details {
+    display: none;
+  }
+
+  // The find bar takes the app bar's place.
+  :host(.finding) {
+    border-bottom: 0;
+  }
+
+  :host(.finding) .bar {
+    display: none;
+  }
+}

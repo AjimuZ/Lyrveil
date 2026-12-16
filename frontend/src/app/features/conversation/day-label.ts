@@ -35,6 +35,29 @@ export function dayKey(iso: string, timeZone?: string): string {
   return `${year}-${month}-${day}`;
 }
 
+/** Which catalog word names a day near `now`: **Oggi** and **Ieri** (keys `conv.day.today` and `conv.day.yesterday`). */
+export type RelativeDay = 'today' | 'yesterday';
+
+/**
+ * Returns `today` or `yesterday` when `iso` falls on the calendar day of `now` or the one before it in `timeZone` (the
+ * browser's when undefined), and null for any other day or for text that is not a date. Days are compared as calendar
+ * dates, not as 24-hour spans, so a message from 23:50 is "yesterday" at 00:10 and the change of daylight saving time
+ * moves nothing.
+ */
+export function relativeDay(iso: string, now: Date, timeZone?: string): RelativeDay | null {
+  const key = dayKey(iso, timeZone);
+  const today = dayKey(now.toISOString(), timeZone);
+  if (key === '' || today === '') {
+    return null;
+  }
+  if (key === today) {
+    return 'today';
+  }
+  const [year, month, day] = today.split('-').map(Number);
+  const before = new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 1) - 1)).toISOString().slice(0, 10);
+  return key === before ? 'yesterday' : null;
+}
+
 /**
  * Returns the separator text of the day `iso` falls on: weekday, day and month such as `sabato 1 novembre`, with the
  * year added when it is not the year of `now`. Returns an empty string for text that is not a date.

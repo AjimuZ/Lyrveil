@@ -207,7 +207,8 @@ test.describe('the conversation', () => {
         const nav = page.getByRole('navigation');
         const context = page.locator('aside#context-panel');
         const details = page.getByRole('button', { name: 'Dettagli', exact: true });
-        if (size.width >= 1024) {
+        // The list beside the chat takes the room the docked details had: they dock from 1440 px (P13.8).
+        if (size.width >= 1440) {
           await expect(nav).toBeVisible();
           await expect(context).toBeVisible();
           expect(Math.round((await context.boundingBox()).width)).toBe(320);
@@ -218,12 +219,21 @@ test.describe('the conversation', () => {
           await expect(context).toBeVisible();
         } else {
           await expect(context).toHaveCount(0);
-          await details.click();
+          // From 640 px the header's Dettagli opens the drawer; on phones the avatar and the name are the link to
+          // /chats/:id/details, which opens it and returns to the chat when it closes.
+          if (size.width >= 640) {
+            await details.click();
+          } else {
+            await expect(details).toBeHidden();
+            await page.getByRole('link', { name: `Dettagli di ${characterName}` }).click();
+            await expect(page).toHaveURL(new RegExp(`${conversationPath}/details$`));
+          }
           const dialog = page.getByRole('dialog', { name: 'Dettagli della conversazione' });
           await expect(dialog).toBeVisible();
           await expect(dialog.getByRole('link', { name: 'Apri il profilo' })).toBeVisible();
           await dialog.getByRole('button', { name: 'Chiudi i dettagli' }).click();
           await expect(dialog).toBeHidden();
+          await expect(page).toHaveURL(new RegExp(`${conversationPath}$`));
         }
 
         if (size.width < 640) {

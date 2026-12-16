@@ -1,0 +1,195 @@
+// lyr-conversation-header: the open chat's header, its "Altre azioni" menu and the phone selection bar.
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+
+import { TranslatePipe } from '../../core/i18n/translate-pipe';
+import { TextKey } from '../../core/i18n/translator';
+import { LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { ObAvatar } from '../../shared/ui/avatar';
+import { ObIcon } from '../../shared/ui/icon';
+import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
+import { ConversationStore } from './conversation-store';
+
+/** Which actions the selected message offers; the selection bar draws only those. */
+export interface SelectionTools {
+  readonly copy: boolean;
+  readonly edit: boolean;
+  readonly regenerate: boolean;
+  readonly delete: boolean;
+}
+
+export type SelectionAction = keyof SelectionTools;
+
+/**
+ * The header of the open chat, after the prototype's (`partials/conversation.html`, ADR 0057):
+ * - **Torna alle conversazioni** (`arrow-left`) only below 900 px, where the list is not beside the chat;
+ * - the avatar and the name (the screen's `h1`), and under them a status line that says **Sta scrivendo…**, **Sta
+ *   disegnando…** or **In coda** during activity only. The line stays mounted as a `role="status"` region and takes
+ *   no room while it is empty, so the name stands alone, centered;
+ * - on phones the avatar and the name form one link, **Dettagli di ‹nome›**, to `/chats/:id/details`;
+ * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
+ *   reports `panelShown` as `aria-expanded`;
+ * - **Altre azioni** (`ellipsis-vertical`), a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the
+ *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and
+ *   **Elimina la chat**, which deletes the chat and returns to `/chats`, where the list offers to restore it.
+ *
+ * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
+ * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,
+ * **Modifica**, **Rigenera**, **Elimina**). Opening it moves the focus to its close button, and `focusSelection` moves
+ * it there again after a touch release. Under 640 px the bar also steps aside while the find bar is open (`finding`),
+ * which then stands in the app bar's place.
+ */
+@Component({
+  selector: 'lyr-conversation-header',
+  imports: [RouterLink, TranslatePipe, ObAvatar, ObIcon],
+  templateUrl: './conversation-header.html',
+  styleUrl: './conversation-header.scss',
+  host: { '[class.finding]': 'finding()' },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class ConversationHeader {
+  /** Whether the details are shown, for the `aria-expanded` of **Dettagli**. */
+  readonly panelShown = input(false);
+  /** Whether the find bar is open, for the `aria-expanded` of **Cerca nella chat**. */
+  readonly finding = input(false);
+  /** The actions of the selected message, or null while nothing is selected. */
+  readonly selection = input<SelectionTools | null>(null);
+
+  readonly find = output();
+  readonly togglePanel = output();
+  readonly selectionAction = output<SelectionAction>();
+  readonly selectionClosed = output();
+
+  protected readonly store = inject(ConversationStore);
+  private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
+  private readonly closeSelection = viewChild<ElementRef<HTMLButtonElement>>('closeSelection');
+  private readonly searchButton = viewChild<ElementRef<HTMLButtonElement>>('search');
+
+  /** The list stands beside the chat (900 px and up), so the back link is not needed. */
+  protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
+  protected readonly narrow = signal(matchesMedia(NARROW_QUERY));
+  protected readonly menuOpen = signal(false);
+
+  protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
+  protected readonly status = computed<TextKey | null>(() => {
+    if (this.store.typing()) {
+      return 'conv.status.typing';
+    }
+    if (this.store.drawing()) {
+      return 'conv.status.drawing';
+    }
+    return this.store.queued() ? 'conv.status.queued' : null;
+  });
+
+  constructor() {
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
+    destroy.onDestroy(watchMedia(NARROW_QUERY, (matches) => this.narrow.set(matches)));
+    // The selection bar takes the focus when it opens; when it closes from inside, the focus goes to the search
+    // button, so it never falls to the page.
+    let selecting = false;
+    effect(() => {
+      const now = this.selection() !== null;
+      untracked(() => {
+        if (now && !selecting) {
+          afterNextRender(() => this.closeSelection()?.nativeElement.focus(), { injector: this.injector });
+        } else if (!now && selecting) {
+          afterNextRender(
+            () => {
+              if (document.activeElement === null || document.activeElement === document.body) {
+                this.searchButton()?.nativeElement.focus();
+              }
+            },
+            { injector: this.injector },
+          );
+        }
+        selecting = now;
+      });
+    });
+  }
+
+  /**
+   * Moves the focus back to **Chiudi la selezione** while the selection bar is open and the focus is outside the header,
+   * as after a touch long press, whose release can leave the focus on the page.
+   */
+  focusSelection(): void {
+    const close = this.closeSelection()?.nativeElement;
+    if (this.selection() !== null && close !== undefined && !this.host.contains(document.activeElement)) {
+      close.focus();
+    }
+  }
+
+  /** The menu opened or closed: on open it is placed under its button and its first item takes the focus. */
+  protected toggled(event: Event): void {
+    const open = (event as ToggleEvent).newState === 'open';
+    this.menuOpen.set(open);
+    const menu = this.menu()?.nativeElement;
+    const trigger = this.trigger()?.nativeElement;
+    if (open && menu !== undefined && trigger !== undefined) {
+      placePopover(menu, trigger, 'end');
+      this.items()[0]?.focus();
+    }
+  }
+
+  /** Up and Down move between the items, Home and End jump to the ends; Tab leaves and closes the menu. */
+  protected menuKey(event: KeyboardEvent): void {
+    if (event.key === 'Tab') {
+      this.closeMenu();
+      return;
+    }
+    const items = this.items();
+    const next = menuItemAfterKey(event.key, items.indexOf(document.activeElement as HTMLElement), items.length);
+    if (next !== null) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  }
+
+  protected closeMenu(): void {
+    const menu = this.menu()?.nativeElement;
+    if (menu?.matches(':popover-open')) {
+      menu.hidePopover();
+    }
+  }
+
+  protected async pin(): Promise<void> {
+    this.closeMenu();
+    await this.store.togglePin();
+  }
+
+  protected async archive(): Promise<void> {
+    this.closeMenu();
+    await this.store.toggleArchive();
+  }
+
+  /** Deletes the chat; the list at `/chats` then shows the notice that restores it. */
+  protected async remove(): Promise<void> {
+    this.closeMenu();
+    if (await this.store.removeChat()) {
+      await this.router.navigate(['/chats']);
+    }
+  }
+
+  private items(): HTMLElement[] {
+    return Array.from(this.menu()?.nativeElement.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+  }
+}

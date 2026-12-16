@@ -1,268 +1,249 @@
 <div class="conversation">
-<header class="header">
-  @if (!listBeside()) {
-    <a class="back" routerLink="/chats" [attr.aria-label]="'conv.back' | t"><span aria-hidden="true">‹</span></a>
-  }
-  <span class="avatar" aria-hidden="true">{{ initial() }}</span>
-  <div class="who">
-    <h1 class="title">{{ name() || ('screen.conversation' | t) }}</h1>
-    <p class="status" role="status">
-      @if (store.typing()) {
-        {{ 'conv.status.typing' | t }}
-      } @else if (store.drawing()) {
-        {{ 'conv.status.drawing' | t }}
-      } @else if (store.queued()) {
-        {{ 'conv.status.queued' | t }}
-      }
-    </p>
-  </div>
-  @if (store.conversation()) {
-    <button
-      type="button"
-      class="info"
-      aria-controls="context-panel"
-      [attr.aria-expanded]="panelShown()"
-      (click)="togglePanel()"
-    >
-      {{ 'conv.context.open' | t }}
-    </button>
-  }
-</header>
-
-@if (findOpen()) {
-  <lyr-chat-find
-    [query]="findQuery()"
-    [count]="matches().length"
-    [position]="matchIndex() + 1"
-    (queryChange)="onFindQuery($event)"
-    (step)="stepFind($event)"
-    (closed)="closeFind(true)"
+  <lyr-conversation-header
+    [panelShown]="panelShown()"
+    [finding]="findOpen()"
+    [selection]="selectionTools()"
+    (find)="openFind()"
+    (togglePanel)="togglePanel()"
+    (selectionAction)="runSelection($event)"
+    (selectionClosed)="clearSelection()"
   />
-}
 
-@if (store.actionError(); as failure) {
-  <div class="banner error" role="alert">
-    <span>{{ failure.detail ?? (failure.textKey | t) }}</span>
-    <button type="button" class="button" (click)="store.clearActionError()">{{ 'chats.dismiss' | t }}</button>
-  </div>
-}
+  @if (findOpen()) {
+    <lyr-chat-find
+      [query]="findQuery()"
+      [count]="matches().length"
+      [position]="matchIndex() + 1"
+      (queryChange)="onFindQuery($event)"
+      (step)="stepFind($event)"
+      (closed)="closeFind(true)"
+    />
+  }
 
-@if (copied()) {
-  <p class="banner" role="status">{{ 'conv.copied' | t }}</p>
-}
+  @if (store.actionError(); as failure) {
+    <div class="banner error" role="alert">
+      <span>{{ failure.detail ?? (failure.textKey | t) }}</span>
+      <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.clearActionError()">{{ 'chats.dismiss' | t }}</button>
+    </div>
+  }
 
-@if (store.loading()) {
-  <ob-skeleton [lines]="4" [label]="'conv.loading' | t" />
-} @else if (store.error(); as failure) {
-  <div class="note error" role="alert">
-    <p>{{ failure.textKey | t }}</p>
-    <button type="button" class="button" (click)="store.retryOpen()">{{ 'chats.retry' | t }}</button>
-    @if (listBeside()) {
-      <a class="ob-btn ob-btn--secondary" routerLink="/chats">{{ 'conv.back' | t }}</a>
-    }
-  </div>
-} @else {
-  <div class="scroller" #scroller (scroll)="onScroll()">
-    @if (store.hasOlder()) {
-      <button type="button" class="button older" [disabled]="store.loadingOlder()" (click)="older()">
-        {{ (store.loadingOlder() ? 'conv.olderLoading' : 'conv.older') | t }}
-      </button>
-    }
-    @if (rows().length === 0 && store.pending().length === 0) {
-      <ob-empty-state icon="message-square-more" [message]="'conv.empty' | t" />
-    }
-    <div class="log" role="log" aria-live="off" [attr.aria-label]="'conv.log' | t">
-    <ol class="messages" #list [attr.aria-label]="'conv.messages' | t">
-      @if (spaceBefore() > 0) {
-        <li [lyrSpace]="spaceBefore()"></li>
+  @if (copied()) {
+    <p class="banner" role="status">{{ 'conv.copied' | t }}</p>
+  }
+
+  @if (store.loading()) {
+    <ob-skeleton [lines]="4" [label]="'conv.loading' | t" />
+  } @else if (store.error(); as failure) {
+    <div class="note" role="alert">
+      <p>{{ failure.textKey | t }}</p>
+      <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.retryOpen()">{{ 'chats.retry' | t }}</button>
+      @if (listBeside()) {
+        <a class="ob-btn ob-btn--secondary ob-btn--sm" routerLink="/chats">{{ 'conv.back' | t }}</a>
       }
-      @for (row of shownRows(); track row.key) {
-        @if (row.kind === 'day') {
-          <li class="day" [attr.data-row]="row.key"><span>{{ row.label }}</span></li>
-        } @else {
-          @let edit = editing();
-          <li
-            class="message"
-            [attr.data-row]="row.key"
-            [id]="'msg-' + row.key"
-            [class.mine]="row.mine"
-            [class.found]="matchSet().has(row.key)"
-            [class.current]="currentMatch() === row.key"
-            [attr.data-status]="row.message.status"
-          >
-            <div class="bubble" [class.pictured]="row.image !== null && (edit === null || edit.id !== row.message.id)">
-              <span class="ob-sr-only">{{ row.mine ? ('conv.you' | t) : name() }}:</span>
-              @if (edit !== null && edit.id === row.message.id) {
-                <textarea
-                  #editor
-                  class="control"
-                  rows="3"
-                  [attr.aria-label]="'conv.edit.label' | t"
-                  [value]="edit.text"
-                  (input)="editTyped($event)"
-                ></textarea>
-                @if (isOlder(row.message)) {
-                  <p class="hint">{{ 'conv.edit.warning' | t }}</p>
-                }
-                <div class="actions">
-                  <button type="button" class="button primary" [disabled]="edit.text.trim() === ''" (click)="saveEdit(row.message)">
-                    {{ 'conv.edit.save' | t }}
-                  </button>
-                  <button type="button" class="button" (click)="cancelEdit()">{{ 'conv.edit.cancel' | t }}</button>
-                </div>
+    </div>
+  } @else {
+    <div class="stage">
+      <div class="scroller" #scroller (scroll)="onScroll()">
+        @if (store.hasOlder()) {
+          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm older" [disabled]="store.loadingOlder()" (click)="older()">
+            {{ (store.loadingOlder() ? 'conv.olderLoading' : 'conv.older') | t }}
+          </button>
+        }
+        @if (rows().length === 0 && store.pending().length === 0) {
+          <ob-empty-state icon="message-square-more" [message]="'conv.empty' | t" />
+        }
+        <div class="log" role="log" aria-live="off" [attr.aria-label]="'conv.log' | t">
+          <ol class="messages" #list [attr.aria-label]="'conv.messages' | t">
+            @if (spaceBefore() > 0) {
+              <li [lyrSpace]="spaceBefore()"></li>
+            }
+            @for (row of shownRows(); track row.key) {
+              @if (row.kind === 'day') {
+                <li class="day" [attr.data-row]="row.key"><span>{{ row.label }}</span></li>
               } @else {
-                @if (row.image; as image) {
-                  <a class="picture" [href]="image.originalUrl" target="_blank" rel="noopener" [attr.aria-label]="'conv.image.open' | t">
-                    <img class="image" [src]="image.thumbnailUrl" [alt]="imageAlt()" />
-                  </a>
-                }
-                @if (row.drawing) {
-                  <div class="drawing" role="status" [attr.aria-label]="'conv.image.progress' | t">
-                    @if (row.progress; as progress) {
-                      <p class="hint" data-testid="image-phase">{{ phaseText(progress) }}</p>
-                      @if (row.percent !== null) {
-                        <progress class="bar" max="100" [value]="row.percent" [attr.aria-label]="phaseText(progress)"></progress>
-                        <p class="hint" data-testid="image-step">{{ stepText(progress) }}</p>
+                @let edit = editing();
+                @let editingThis = edit !== null && edit.id === row.message.id;
+                <li
+                  class="message"
+                  [attr.data-row]="row.key"
+                  [id]="'msg-' + row.key"
+                  [class.mine]="row.mine"
+                  [class.start]="row.groupStart"
+                  [class.found]="matchSet().has(row.key)"
+                  [class.current]="currentMatch() === row.key"
+                  [class.selected]="selected() === row.key"
+                  [class.editing]="editingThis"
+                  [attr.data-status]="row.message.status"
+                  [obLongPress]="pressSelects()"
+                  (longPress)="select(row, $event)"
+                >
+                  <div class="main">
+                    <div class="bubble" [class.pictured]="row.image !== null && !editingThis" [class.edited]="row.message.edited_at !== null">
+                      <span class="ob-sr-only">{{ row.mine ? ('conv.you' | t) : name() }}:</span>
+                      @if (edit !== null && editingThis) {
+                        <textarea
+                          #editor
+                          class="ob-textarea"
+                          rows="3"
+                          [attr.aria-label]="'conv.edit.label' | t"
+                          [value]="edit.text"
+                          (input)="editTyped($event)"
+                        ></textarea>
+                        @if (isOlder(row.message)) {
+                          <p class="hint warn">{{ 'conv.edit.warning' | t }}</p>
+                        }
+                        <div class="buttons">
+                          <button type="button" class="ob-btn ob-btn--primary ob-btn--sm" [disabled]="edit.text.trim() === ''" (click)="saveEdit(row.message)">
+                            {{ 'conv.edit.save' | t }}
+                          </button>
+                          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="cancelEdit()">{{ 'conv.edit.cancel' | t }}</button>
+                        </div>
+                      } @else {
+                        @if (row.image; as image) {
+                          <a class="picture" [href]="image.originalUrl" target="_blank" rel="noopener" [attr.aria-label]="'conv.image.open' | t">
+                            <img class="image" [src]="image.thumbnailUrl" [alt]="imageAlt()" />
+                          </a>
+                        }
+                        @if (row.drawing) {
+                          <div class="drawing" role="status" [attr.aria-label]="'conv.image.progress' | t">
+                            @if (row.progress; as progress) {
+                              <p class="hint" data-testid="image-phase">{{ phaseText(progress) }}</p>
+                              @if (row.percent !== null) {
+                                <progress class="bar" max="100" [value]="row.percent" [attr.aria-label]="phaseText(progress)"></progress>
+                                <p class="hint" data-testid="image-step">{{ stepText(progress) }}</p>
+                              }
+                            } @else if (row.message.status === 'queued') {
+                              <p class="hint">{{ 'conv.image.queued' | t }}</p>
+                            } @else {
+                              <p class="hint">{{ 'conv.image.working' | t }}</p>
+                            }
+                          </div>
+                        } @else if (row.waiting) {
+                          @if (row.message.status === 'queued') {
+                            <p class="hint">{{ (row.afterImage ? 'conv.queuedAfterImage' : 'conv.queued') | t }}</p>
+                          } @else {
+                            <span class="typing" role="status" [attr.aria-label]="typingLabel()">
+                              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                              <span class="typing-text">{{ typingLabel() }}</span>
+                            </span>
+                          }
+                        } @else if (row.text !== '' || row.image === null) {
+                          <p class="text">{{ row.text }}</p>
+                        }
+                        @if (row.message.status === 'failed') {
+                          <p class="hint warn">{{ (row.message.kind === 'image' ? 'conv.image.failed' : 'conv.failed') | t }}</p>
+                        } @else if (row.message.status === 'interrupted') {
+                          <p class="hint warn">{{ 'conv.interrupted' | t }}</p>
+                        }
                       }
-                    } @else if (row.message.status === 'queued') {
-                      <p class="hint">{{ 'conv.image.queued' | t }}</p>
-                    } @else {
-                      <p class="hint">{{ 'conv.image.working' | t }}</p>
+
+                      <p class="meta">
+                        <time [attr.datetime]="row.message.created_at">{{ row.clock }}</time>
+                        @if (row.message.edited_at) {
+                          <span>· {{ 'conv.edited' | t }}</span>
+                        }
+                        @if (row.mine) {
+                          <span class="read" role="img" [attr.aria-label]="(row.read ? 'conv.read.read' : 'conv.read.sent') | t">
+                            <ob-icon [name]="row.read ? 'check-check' : 'check'" [size]="16" />
+                          </span>
+                        }
+                      </p>
+                    </div>
+
+                    @let alt = store.alternatives();
+                    @if (row.canRegenerate && alt !== null && !editingThis) {
+                      <div class="alt" role="group" [attr.aria-label]="alternativeLabel(alt.index, alt.count)">
+                        <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.alt.previous' | t" [disabled]="alt.index === 0" (click)="store.stepAlternative(-1)">
+                          <ob-icon name="chevron-left" [size]="16" />
+                        </button>
+                        <span aria-hidden="true">{{ alt.index + 1 }}/{{ alt.count }}</span>
+                        <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.alt.next' | t" [disabled]="alt.index === alt.count - 1" (click)="store.stepAlternative(1)">
+                          <ob-icon name="chevron-right" [size]="16" />
+                        </button>
+                      </div>
+                    }
+
+                    @if (confirmingDelete() === row.message.id) {
+                      <div class="confirm" role="alertdialog" [attr.aria-label]="'conv.delete.confirm' | t">
+                        <span>{{ 'conv.delete.confirm' | t }}</span>
+                        <button type="button" class="ob-btn ob-btn--danger ob-btn--sm" (click)="confirmDelete(row.message)">{{ 'conv.delete.yes' | t }}</button>
+                        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="cancelDelete()">{{ 'conv.delete.no' | t }}</button>
+                      </div>
+                    } @else if (!editingThis && (row.canEdit || row.canDelete || row.text !== '')) {
+                      <div class="tools">
+                        @if (row.text !== '') {
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.copy' | t" (click)="copy(row.text)">
+                            <ob-icon name="copy" [size]="16" />
+                          </button>
+                        }
+                        @if (row.canEdit) {
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.edit' | t" (click)="startEdit(row.message)">
+                            <ob-icon name="pencil" [size]="16" />
+                          </button>
+                        }
+                        @if (row.canRegenerate) {
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.regenerate' | t" (click)="store.regenerate(row.message)">
+                            <ob-icon name="refresh-cw" [size]="16" />
+                          </button>
+                        }
+                        @if (row.canDelete) {
+                          <button
+                            type="button"
+                            class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs ob-icon-btn--danger"
+                            [attr.aria-label]="'conv.action.delete' | t"
+                            (click)="askDelete(row.message)"
+                          >
+                            <ob-icon name="trash-2" [size]="16" />
+                          </button>
+                        }
+                      </div>
                     }
                   </div>
-                } @else if (row.waiting) {
-                  @if (row.message.status === 'queued') {
-                    <p class="hint">{{ (row.afterImage ? 'conv.queuedAfterImage' : 'conv.queued') | t }}</p>
-                  } @else {
-                    <span class="typing" role="status" [attr.aria-label]="typingLabel()">
-                      <span class="square"></span><span class="square"></span><span class="square"></span>
-                      <span class="typing-text">{{ typingLabel() }}</span>
-                    </span>
-                  }
-                } @else if (row.text !== '' || row.image === null) {
-                  <p class="text">{{ row.text }}</p>
-                }
-                @if (row.message.status === 'failed') {
-                  <p class="hint warn">{{ (row.message.kind === 'image' ? 'conv.image.failed' : 'conv.failed') | t }}</p>
-                } @else if (row.message.status === 'interrupted') {
-                  <p class="hint warn">{{ 'conv.interrupted' | t }}</p>
-                }
+                </li>
               }
-
-              <p class="meta">
-                <time [attr.datetime]="row.message.created_at">{{ row.clock }}</time>
-                @if (row.message.edited_at) {
-                  <span>· {{ 'conv.edited' | t }}</span>
-                }
-                @if (row.mine) {
-                  <span class="read" role="img" [attr.aria-label]="(row.read ? 'conv.read.read' : 'conv.read.sent') | t">
-                    <span aria-hidden="true">{{ row.read ? '✓✓' : '✓' }}</span>
-                  </span>
-                }
-              </p>
-            </div>
-
-            @let alt = store.alternatives();
-            @if (row.canRegenerate && alt !== null) {
-              <div class="alternatives" role="group" [attr.aria-label]="alternativeLabel(alt.index, alt.count)">
-                <button type="button" class="step" [attr.aria-label]="'conv.alt.previous' | t" [disabled]="alt.index === 0" (click)="store.stepAlternative(-1)">
-                  <span aria-hidden="true">‹</span>
-                </button>
-                <span aria-hidden="true">{{ alt.index + 1 }}/{{ alt.count }}</span>
-                <button type="button" class="step" [attr.aria-label]="'conv.alt.next' | t" [disabled]="alt.index === alt.count - 1" (click)="store.stepAlternative(1)">
-                  <span aria-hidden="true">›</span>
-                </button>
-              </div>
             }
+            @if (spaceAfter() > 0) {
+              <li [lyrSpace]="spaceAfter()"></li>
+            }
+            @for (entry of store.pending(); track entry.clientMessageId; let first = $first) {
+              <li class="message mine pending" [class.start]="first && pendingStartsGroup()" [attr.data-state]="entry.state">
+                <div class="main">
+                  <div class="bubble">
+                    <span class="ob-sr-only">{{ 'conv.you' | t }}:</span>
+                    <p class="text">{{ entry.content }}</p>
+                    @if (entry.state === 'sending') {
+                      <p class="meta">{{ 'conv.sending' | t }}</p>
+                    } @else {
+                      <p class="hint warn" role="alert">
+                        {{ 'conv.sendFailed' | t }}
+                        @if (entry.error?.detail; as detail) {
+                          {{ detail }}
+                        }
+                      </p>
+                    }
+                  </div>
+                  @if (entry.state === 'failed') {
+                    <div class="buttons">
+                      <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.retry(entry.clientMessageId)">{{ 'conv.sendRetry' | t }}</button>
+                      <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.discard(entry.clientMessageId)">{{ 'conv.sendDiscard' | t }}</button>
+                    </div>
+                  }
+                </div>
+              </li>
+            }
+          </ol>
+        </div>
+      </div>
 
-            @if (confirmingDelete() === row.message.id) {
-              <div class="actions confirm" role="alertdialog" [attr.aria-label]="'conv.delete.confirm' | t">
-                <span>{{ 'conv.delete.confirm' | t }}</span>
-                <button type="button" class="button danger" (click)="confirmDelete(row.message)">{{ 'conv.delete.yes' | t }}</button>
-                <button type="button" class="button" (click)="cancelDelete()">{{ 'conv.delete.no' | t }}</button>
-              </div>
-            } @else if (edit?.id !== row.message.id && (row.canEdit || row.canDelete || row.text !== '')) {
-              <div class="actions tools">
-                @if (row.text !== '') {
-                  <button type="button" class="tool" (click)="copy(row.text)">{{ 'conv.action.copy' | t }}</button>
-                }
-                @if (row.canEdit) {
-                  <button type="button" class="tool" (click)="startEdit(row.message)">{{ 'conv.action.edit' | t }}</button>
-                }
-                @if (row.canRegenerate) {
-                  <button type="button" class="tool" (click)="store.regenerate(row.message)">{{ 'conv.action.regenerate' | t }}</button>
-                }
-                @if (row.canDelete) {
-                  <button type="button" class="tool danger" (click)="askDelete(row.message)">{{ 'conv.action.delete' | t }}</button>
-                }
-              </div>
-            }
-          </li>
-        }
-      }
-      @if (spaceAfter() > 0) {
-        <li [lyrSpace]="spaceAfter()"></li>
-      }
-      @for (entry of store.pending(); track entry.clientMessageId) {
-        <li class="message mine pending" [attr.data-state]="entry.state">
-          <div class="bubble">
-            <span class="ob-sr-only">{{ 'conv.you' | t }}:</span>
-            <p class="text">{{ entry.content }}</p>
-            @if (entry.state === 'sending') {
-              <p class="meta">{{ 'conv.sending' | t }}</p>
-            } @else {
-              <p class="hint warn" role="alert">
-                {{ 'conv.sendFailed' | t }}
-                @if (entry.error?.detail; as detail) {
-                  {{ detail }}
-                }
-              </p>
-            }
-          </div>
-          @if (entry.state === 'failed') {
-            <div class="actions">
-              <button type="button" class="button" (click)="store.retry(entry.clientMessageId)">{{ 'conv.sendRetry' | t }}</button>
-              <button type="button" class="button" (click)="store.discard(entry.clientMessageId)">{{ 'conv.sendDiscard' | t }}</button>
-            </div>
-          }
-        </li>
-      }
-    </ol>
+      <lyr-conversation-composer
+        [draft]="draft()"
+        (draftChange)="typed($event)"
+        (send)="submit()"
+        (editLast)="editLast($event)"
+        (askPhoto)="askForPhoto()"
+      />
     </div>
-  </div>
-
-  <form class="composer" (submit)="$event.preventDefault(); submit()">
-    <label class="ob-sr-only" for="composer">{{ 'conv.composer.label' | t }}</label>
-    <textarea
-      id="composer"
-      #composer
-      class="control"
-      rows="2"
-      autocomplete="off"
-      aria-describedby="composer-count"
-      [placeholder]="'conv.composer.placeholder' | t"
-      [value]="draft()"
-      [attr.aria-invalid]="tooLong()"
-      (input)="typed($event)"
-      (keydown)="composerKey($event)"
-    ></textarea>
-    <div class="composer-side">
-      <p id="composer-count" class="counter" [class.over]="tooLong()">
-        @if (tooLong()) {
-          {{ 'conv.composer.tooLong' | t: { max: maxChars } }}
-        } @else if (showCounter()) {
-          {{ counter() }}
-        }
-      </p>
-      <button type="button" class="button action" (click)="askForPhoto()">
-        <ob-icon name="image-plus" /><span class="action-label">{{ 'conv.image.button' | t }}</span>
-      </button>
-      <button type="submit" class="button action primary" [disabled]="!canSend()">
-        <ob-icon name="send-horizontal" /><span class="action-label">{{ 'conv.composer.send' | t }}</span>
-      </button>
-    </div>
-  </form>
-}
+  }
 </div>
 
 @if (store.conversation(); as conversation) {
@@ -277,7 +258,7 @@
       <label class="context-heading" for="context-note">{{ 'conv.context.note' | t }}</label>
       <textarea
         id="context-note"
-        class="control"
+        class="ob-textarea"
         rows="4"
         aria-describedby="context-note-hint"
         [attr.maxlength]="noteLimit"
@@ -285,7 +266,7 @@
         (input)="typedNote($event)"
       ></textarea>
       <p class="context-hint" id="context-note-hint">{{ 'conv.context.noteHint' | t }}</p>
-      <button type="submit" class="button" [disabled]="!noteChanged()">{{ 'conv.context.noteSave' | t }}</button>
+      <button type="submit" class="ob-btn ob-btn--secondary ob-btn--sm" [disabled]="!noteChanged()">{{ 'conv.context.noteSave' | t }}</button>
       @if (noteSaved()) {
         <p class="context-hint" role="status">{{ 'conv.context.noteSaved' | t }}</p>
       }
@@ -293,27 +274,26 @@
     <lyr-world-links kind="conversation" [targetId]="conversation.id" />
     <ul class="context-links">
       <li>
-        <a class="button" [routerLink]="['/characters', conversation.character_id]">{{ 'conv.context.profile' | t }}</a>
+        <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', conversation.character_id]">{{ 'conv.context.profile' | t }}</a>
       </li>
       <li>
-        <a class="button" [routerLink]="['/characters', conversation.character_id, 'memory']">{{ 'conv.context.memory' | t }}</a>
+        <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', conversation.character_id, 'memory']">{{ 'conv.context.memory' | t }}</a>
       </li>
     </ul>
   </ng-template>
 
-  @if (wide()) {
+  @if (docked()) {
     @if (!panelCollapsed()) {
       <aside class="context" id="context-panel" [attr.aria-label]="'conv.context.title' | t">
         <ng-container [ngTemplateOutlet]="panel" />
       </aside>
     }
   } @else {
-    <ob-dialog [label]="'conv.context.title' | t" [(open)]="panelDialogOpen">
-      <div id="context-panel">
+    <ob-dialog variant="drawer" [label]="'conv.context.title' | t" [(open)]="panelDialogOpen">
+      <div id="context-panel" class="drawer">
         <ng-container [ngTemplateOutlet]="panel" />
-        <button type="button" class="button" (click)="panelDialogOpen.set(false)">{{ 'conv.context.close' | t }}</button>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="panelDialogOpen.set(false)">{{ 'conv.context.close' | t }}</button>
       </div>
     </ob-dialog>
   }
 }
-

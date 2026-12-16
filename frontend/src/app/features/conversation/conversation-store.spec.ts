@@ -412,4 +412,42 @@ describe('ConversationStore', () => {
       expect(store.waitingForImage().size).toBe(0);
     });
   });
+
+  describe('chat actions of the header', () => {
+    const isPatch = (request: { method: string; url: string }): boolean =>
+      request.method === 'PATCH' && request.url === '/api/v1/conversations/c1';
+    const isList = (request: { method: string; url: string }): boolean =>
+      request.method === 'GET' && request.url === '/api/v1/conversations';
+
+    it('pins and archives the open chat through the list and keeps its own copy in step', async () => {
+      await openWith([message('m1', 1)]);
+
+      const pinning = store.togglePin();
+      const pin = backend.expectOne(isPatch);
+      expect(pin.request.body).toEqual({ pinned: true });
+      pin.flush({ ...chat, pinned: true });
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isList).flush({ items: [] });
+      expect(await pinning).toBe(true);
+      expect(store.conversation()?.pinned).toBe(true);
+
+      const archiving = store.toggleArchive();
+      const archive = backend.expectOne(isPatch);
+      expect(archive.request.body).toEqual({ archived: true });
+      archive.flush({ ...chat, status: 'archived' });
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isList).flush({ items: [] });
+      expect(await archiving).toBe(true);
+      expect(store.conversation()?.status).toBe('archived');
+    });
+
+    it('reports the refusal of the list and leaves the chat as it was', async () => {
+      await openWith([message('m1', 1)]);
+      const pinning = store.togglePin();
+      backend.expectOne(isPatch).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+      expect(await pinning).toBe(false);
+      expect(store.actionError()?.code).toBe('NOT_FOUND');
+      expect(store.conversation()?.pinned).toBe(false);
+    });
+  });
 });

@@ -34,7 +34,8 @@ function creator(path: string, screen: TextKey): Route {
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'chats' },
   // The chats layout keeps the list beside its child from 900 px (ADR 0057). Its children are the placeholder pane, the
-  // conversation, and the conversation's details, which open the conversation with its context panel until P13.9.
+  // conversation, and the conversation's details, which open the conversation with its context panel shown (the
+  // `details` input; the phone header links there) until P13.9.
   {
     path: 'chats',
     loadComponent: () => import('./features/chats/chats-layout').then((module) => module.ChatsLayout),
@@ -55,7 +56,7 @@ export const routes: Routes = [
         path: ':conversationId/details',
         loadComponent: () =>
           import('./features/conversation/conversation-screen').then((module) => module.ConversationScreen),
-        data: { screen: 'screen.conversation' satisfies TextKey },
+        data: { screen: 'screen.conversation' satisfies TextKey, details: true },
       },
     ],
   },

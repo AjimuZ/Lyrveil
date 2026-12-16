@@ -109,6 +109,13 @@ Where the port departs from the prototype, on purpose:
   of a chat that cannot be opened keeps it as a link. Until P13.9 `/chats/:conversationId/details` shows the
   conversation itself.
 - The phone selection bar selects one message only, because no action works on several.
+- The conversation (P13.8): no avatar beside each bubble, since the header names the character and the 760 px column
+  keeps the room for text; the tail sits on the first bubble of a run for both authors (the character's at the top
+  left, the user's at the top right) rather than on the user's last bubble; the message tools sit at the top of the
+  row on its empty side, shown while the row is hovered or focused, with no folded "Azioni del messaggio" menu, and
+  on touch screens they answer only to focus because a long press selects; the alternatives pill stays under the
+  latest reply. Until P13.9 replaces it, the context panel docks from 1440 px (it was 1024 px) and opens as a drawer
+  below, and on phones `/chats/:conversationId/details` opens that drawer over the chat.
 - The gallery's lightbox folds the generation metadata into a collapsed "Dettagli tecnici" section, and the gallery's
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of
   books.

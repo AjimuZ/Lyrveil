@@ -8,6 +8,7 @@ import {
   Injector,
   afterEveryRender,
   afterNextRender,
+  booleanAttribute,
   computed,
   effect,
   inject,
@@ -16,32 +17,39 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { ObDialog } from '../../shared/ui/dialog';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
+import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
 import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
-import { LIST_QUERY, WIDE_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { DOCK_QUERY, LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { WorldLinks } from '../lore/world-links';
 import { PERSONA_LIMITS } from '../personas/persona.model';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind, foldText } from './chat-find';
+import { ConversationComposer } from './conversation-composer';
+import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive } from './conversation-store';
 import { MAX_MESSAGE_CHARS, Message, imageOriginalUrl, imageThumbnailUrl } from './conversation.model';
 import { loadPanelCollapsed, savePanelCollapsed } from './context-panel-storage';
-import { dayKey, formatClock, formatDayLabel } from './day-label';
+import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
+import { startsGroup } from './message-group';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
 
-/** The composer shows its counter from this many characters, so it is quiet until the limit is near. */
-export const COUNTER_FROM = 7000;
+/**
+ * Where a long press on a message opens the selection bar: phones, and touch screens of any width, which have no hover
+ * to show the message's tools. Elsewhere a right click keeps the browser's own menu.
+ */
+export const SELECT_QUERY = `${NARROW_QUERY}, (hover: none)`;
 
 /** How far from the bottom, in pixels, the list still counts as "at the bottom" and follows new text. */
 const BOTTOM_SLACK_PX = 80;
@@ -80,6 +88,8 @@ export interface MessageRow {
   readonly canDelete: boolean;
   readonly canRegenerate: boolean;
   readonly isLast: boolean;
+  /** The first message of a run by one author under one day separator: its bubble has the tail (`message-group.ts`). */
+  readonly groupStart: boolean;
   /** The user's message shows two checks: the server says `read`, or the character has started answering after it. */
   readonly read: boolean;
   /** The thumbnail and the original of the message's image, or null when it has none (yet). */
@@ -102,12 +112,16 @@ export interface DayRow {
  * The conversation screen. It opens the chat named by the route, follows it live through the store, and draws the
  * messages grouped under day separators. Message text is always bound as text, never as markup (T-SEC-03).
  *
- * Bubble actions are edit, regenerate (latest text reply), alternatives (latest text reply), delete and copy. The
- * composer's image button opens the image form; an image message shows its thumbnail, and while it is drawn the phase
- * and the step count of the current pass. The text typed and not sent is kept per chat (`draft-storage.ts`), the
- * user's messages show one check or two (the character started answering), and the newest finished reply is reported
- * read to the server. The lightbox, regenerating an image, cancelling a draw, search and "Ricorda questo" are planned
- * (docs/frontend.md), so the screen draws no control for them.
+ * The look is the prototype's (ADR 0057, P13.8): the header (`lyr-conversation-header`), the dimmed wallpaper in a
+ * layer that stays put behind the scrolling messages, bubbles with the time inline and a tail on the first bubble of a
+ * run, and the composer (`lyr-conversation-composer`). Bubble actions are copy, edit, regenerate (latest text reply),
+ * alternatives (latest text reply) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
+ * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
+ * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
+ * step count of the current pass. The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
+ * messages show one check or two (the character started answering), and the newest finished reply is reported read to
+ * the server. The lightbox, regenerating an image, cancelling a draw, the server search and "Ricorda questo" are
+ * planned (docs/frontend.md), so the screen draws no control for them.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -116,13 +130,15 @@ export interface DayRow {
  * The context panel (P08.2) holds links to the character's profile and Memory Studio, the part of the panel that
  * other screens back today, and from P11.4 the chat's persona (a name only: it never changes) with an editable note of
  * what the character knows of the user, saved with `PATCH` and applied from the next reply, and from P12.5b the worlds
- * linked to this chat, which can be linked and unlinked there. From 1024 px it is a collapsible 320 px column beside the messages, its state remembered
- * per browser; below that the same content opens in a dialog on request.
+ * linked to this chat, which can be linked and unlinked there. From 1440 px (P13.8; 1024 px before) it is a collapsible
+ * 320 px column beside the messages, its state remembered per browser; below that the same content opens in a drawer on
+ * request, and `/chats/:id/details` (`details`) opens it at once, returning to the chat when it closes. P13.9 replaces
+ * the panel with the details of ADR 0057.
  *
  * Keyboard and assistive technology (P08.3): the messages are a `role="log"` that is not live itself, so a streaming
- * reply is never read piece by piece; the finished reply is announced once through `Announcer`. Ctrl+F opens a find bar
- * over the loaded messages, ArrowUp in an empty composer edits the user's latest message, and Esc leaves the find bar,
- * the editor or a delete confirmation.
+ * reply is never read piece by piece; the finished reply is announced once through `Announcer`. Ctrl+F and the header's
+ * **Cerca nella chat** open a find bar over the loaded messages, ArrowUp in an empty composer edits the user's latest
+ * message, and Esc leaves the selection, the find bar, the editor or a delete confirmation.
  */
 @Component({
   selector: 'lyr-conversation-screen',
@@ -131,9 +147,12 @@ export interface DayRow {
     NgTemplateOutlet,
     TranslatePipe,
     ChatFind,
+    ConversationComposer,
+    ConversationHeader,
     ObDialog,
     ObEmptyState,
     ObIcon,
+    ObLongPress,
     ObSkeleton,
     VirtualSpacer,
     WorldLinks,
@@ -147,15 +166,19 @@ export interface DayRow {
 export class ConversationScreen {
   /** The `:conversationId` of the route, bound by the router. */
   readonly conversationId = input.required<string>();
+  /** True on `/chats/:conversationId/details` (route data): the details open with the chat. */
+  readonly details = input(false, { transform: booleanAttribute });
 
   protected readonly store = inject(ConversationStore);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
-  private readonly composer = viewChild<ElementRef<HTMLTextAreaElement>>('composer');
+  private readonly composer = viewChild(ConversationComposer);
+  private readonly router = inject(Router);
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly finder = viewChild(ChatFind);
+  private readonly header = viewChild(ConversationHeader);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
@@ -174,12 +197,16 @@ export class ConversationScreen {
   /** The id of the newest finished reply already announced; undefined until the chat has loaded (history is no news). */
   private announcedReply: string | null | undefined = undefined;
 
-  protected readonly maxChars = MAX_MESSAGE_CHARS;
   protected readonly draft = signal('');
   /** The message being edited and the text in its editor, or null. */
   protected readonly editing = signal<{ readonly id: string; readonly text: string } | null>(null);
   protected readonly confirmingDelete = signal<string | null>(null);
   protected readonly copied = signal(false);
+
+  /** The key of the message selected by a long press (phones and touch screens), or null. */
+  protected readonly selected = signal<string | null>(null);
+  /** Whether a long press on a message selects it (`SELECT_QUERY`). */
+  protected readonly pressSelects = signal(matchesMedia(SELECT_QUERY));
 
   /** The find bar (Ctrl+F) is open. */
   protected readonly findOpen = signal(false);
@@ -192,14 +219,17 @@ export class ConversationScreen {
    * alle conversazioni**, which only the note of a chat that cannot be opened still offers.
    */
   protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
-  /** The desktop layout applies (1024 px and up): the context panel is a column rather than a dialog. */
-  protected readonly wide = signal(matchesMedia(WIDE_QUERY));
-  /** The user collapsed the desktop column; remembered per browser. */
+  /**
+   * The panel is docked (1440 px and up, `DOCK_QUERY`): a column rather than a drawer. Below that width the docked
+   * column left the messages too little room beside the chat list (P13.7).
+   */
+  protected readonly docked = signal(matchesMedia(DOCK_QUERY));
+  /** The user collapsed the docked column; remembered per browser. */
   protected readonly panelCollapsed = signal(loadPanelCollapsed());
-  /** The panel is open as a dialog (tablet and mobile). Not remembered: the dialog is for a single look. */
+  /** The panel is open as a drawer (below 1440 px). Not remembered: the drawer is for a single look. */
   protected readonly panelDialogOpen = signal(false);
   /** What the header button reports as expanded, for the layout in use. */
-  protected readonly panelShown = computed(() => (this.wide() ? !this.panelCollapsed() : this.panelDialogOpen()));
+  protected readonly panelShown = computed(() => (this.docked() ? !this.panelCollapsed() : this.panelDialogOpen()));
 
   /** The text in the note field of the context panel while it differs from the saved note; null when it does not. */
   protected readonly noteDraft = signal<string | null>(null);
@@ -211,14 +241,7 @@ export class ConversationScreen {
     () => this.noteDraft() !== null && this.noteDraft() !== (this.store.conversation()?.persona_note ?? ''),
   );
 
-  protected readonly length = computed(() => this.draft().length);
-  protected readonly tooLong = computed(() => this.length() > MAX_MESSAGE_CHARS);
-  protected readonly canSend = computed(() => this.draft().trim() !== '' && !this.tooLong());
-  protected readonly showCounter = computed(() => this.length() >= COUNTER_FROM);
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
-  protected readonly initial = computed(
-    () => Array.from(this.name().trim())[0]?.toLocaleUpperCase(this.translator.locale()) ?? '?',
-  );
 
   /** Day separators and messages in display order. */
   protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {
@@ -237,12 +260,16 @@ export class ConversationScreen {
       0,
     );
     let currentDay = '';
+    let previous: Message | undefined;
     messages.forEach((message, index) => {
       const { day, clock } = this.labelsOf(message, locale);
-      if (day !== '' && day !== currentDay) {
+      const newDay = day !== '' && day !== currentDay;
+      if (newDay) {
         currentDay = day;
-        rows.push({ kind: 'day', key: `day-${day}`, label: formatDayLabel(message.created_at, now, locale) });
+        rows.push({ kind: 'day', key: `day-${day}`, label: this.dayLabel(message.created_at, now, locale) });
       }
+      const groupStart = startsGroup(previous?.author, message.author, newDay);
+      previous = message;
       const active = isActive(message);
       const text = active ? (streams[message.id] ?? message.content) : message.content;
       const drawing = active && message.kind === 'image';
@@ -262,6 +289,7 @@ export class ConversationScreen {
         // Regenerating an image is a gallery action (P05.6); the text route does not apply to it.
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
         isLast: index === messages.length - 1,
+        groupStart,
         read: message.author === 'user' && (message.read_state === 'read' || message.seq < answeredUpTo),
         image:
           typeof message.image_id === 'string'
@@ -315,6 +343,20 @@ export class ConversationScreen {
   });
   protected readonly currentMatch = computed(() => this.matches()[this.matchIndex()] ?? null);
 
+  /** The first pending message starts a run unless the newest loaded message is the user's too. */
+  protected readonly pendingStartsGroup = computed(() => this.store.messages().at(-1)?.author !== 'user');
+
+  /** The selected message's row while it is still in the list, and the actions the selection bar offers for it. */
+  private readonly selectedRow = computed(() => {
+    const key = this.selected();
+    const row = key === null ? undefined : this.rows().find((candidate) => candidate.key === key);
+    return row?.kind === 'message' ? row : null;
+  });
+  protected readonly selectionTools = computed<SelectionTools | null>(() => {
+    const row = this.selectedRow();
+    return row === null ? null : toolsOf(row);
+  });
+
   /** The id of the message being edited, so focus follows the editor opening and closing, not each keystroke. */
   private readonly editingId = computed(() => this.editing()?.id ?? null);
 
@@ -328,8 +370,7 @@ export class ConversationScreen {
           return;
         }
         seenFindRequests = requests;
-        this.findOpen.set(true);
-        afterNextRender(() => this.finder()?.focus(), { injector: this.injector });
+        this.openFind();
       });
     });
     // The current match scrolls into view, which also ends following the bottom.
@@ -357,7 +398,7 @@ export class ConversationScreen {
             { injector: this.injector },
           );
         } else if (wasEditing) {
-          this.composer()?.nativeElement.focus();
+          this.composer()?.focus();
         }
         wasEditing = editing;
       });
@@ -383,13 +424,39 @@ export class ConversationScreen {
         }
       });
     });
-    // The panel changes form with the width; a dialog left open while the window grows would otherwise disappear.
-    const stopWatching = watchMedia(WIDE_QUERY, (matches) => {
-      this.wide.set(matches);
-      this.panelDialogOpen.set(false);
+    // The panel changes form with the width; a drawer left open while the window grows would otherwise disappear.
+    const destroy = inject(DestroyRef);
+    destroy.onDestroy(
+      watchMedia(DOCK_QUERY, (matches) => {
+        this.docked.set(matches);
+        this.panelDialogOpen.set(false);
+      }),
+    );
+    destroy.onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
+    destroy.onDestroy(
+      watchMedia(SELECT_QUERY, (matches) => {
+        this.pressSelects.set(matches);
+        this.selected.set(null);
+      }),
+    );
+    // `/chats/:id/details` shows the details as soon as the chat has loaded, and closing the drawer returns to the chat.
+    let detailsShown = false;
+    effect(() => {
+      const wanted = this.details() && this.store.conversation() !== null;
+      const open = this.panelDialogOpen();
+      untracked(() => {
+        if (wanted && !detailsShown) {
+          detailsShown = true;
+          if (this.docked()) {
+            this.panelCollapsed.set(false);
+          } else {
+            this.panelDialogOpen.set(true);
+          }
+        } else if (wanted && !open && !this.docked()) {
+          void this.router.navigate(['/chats', this.conversationId()], { replaceUrl: true });
+        }
+      });
     });
-    inject(DestroyRef).onDestroy(stopWatching);
-    inject(DestroyRef).onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
     effect(() => {
       const id = this.conversationId();
       untracked(() => {
@@ -398,6 +465,7 @@ export class ConversationScreen {
         this.listScroll.set(0);
         this.follow.set(true);
         this.closeFind(false);
+        this.selected.set(null);
         this.draft.set(loadDraft(id));
         this.noteDraft.set(null);
         this.noteSaved.set(false);
@@ -434,9 +502,9 @@ export class ConversationScreen {
     }
   }
 
-  /** The header button: collapses or restores the desktop column, or opens the dialog on a narrower screen. */
+  /** **Dettagli**: collapses or restores the docked column, or opens the drawer on a narrower screen. */
   protected togglePanel(): void {
-    if (this.wide()) {
+    if (this.docked()) {
       const collapsed = !this.panelCollapsed();
       this.panelCollapsed.set(collapsed);
       savePanelCollapsed(collapsed);
@@ -482,50 +550,87 @@ export class ConversationScreen {
     );
   }
 
+  /** Sends the composer's text; the composer only asks when the text is not blank and within the limit. */
   protected submit(): void {
-    if (!this.canSend()) {
+    const text = this.draft();
+    if (text.trim() === '' || text.length > MAX_MESSAGE_CHARS) {
       return;
     }
-    const text = this.draft();
     this.draft.set('');
     saveDraft(this.conversationId(), '');
     this.follow.set(true);
     void this.store.send(text);
-    this.composer()?.nativeElement.focus();
+    this.composer()?.focus();
   }
 
   /**
-   * Enter sends; Shift+Enter keeps the browser's new line. Enter that confirms an input-method choice does nothing.
-   * ArrowUp in an empty composer opens the editor of the user's latest editable message (docs/frontend.md, Keyboard).
+   * ArrowUp in the empty composer opens the editor of the user's latest editable message (docs/frontend.md, Keyboard)
+   * and keeps the caret from moving; without such a message the key does what it always does.
    */
-  protected composerKey(event: KeyboardEvent): void {
-    if (event.isComposing) {
-      return;
-    }
-    if (event.key === 'Enter' && !event.shiftKey) {
+  protected editLast(event: KeyboardEvent): void {
+    const last = [...this.rows()].reverse().find((row) => row.kind === 'message' && row.mine && row.canEdit && row.text !== '');
+    if (last?.kind === 'message') {
       event.preventDefault();
-      this.submit();
-    } else if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
-      const last = [...this.rows()]
-        .reverse()
-        .find((row) => row.kind === 'message' && row.mine && row.canEdit && row.text !== '');
-      if (this.draft() === '' && last?.kind === 'message') {
-        event.preventDefault();
-        this.startEdit(last.message);
+      this.startEdit(last.message);
+    }
+  }
+
+  /** Opens the find bar, or returns to its field when it is already open (Ctrl+F, **Cerca nella chat**). */
+  protected openFind(): void {
+    this.selected.set(null);
+    this.findOpen.set(true);
+    afterNextRender(() => this.finder()?.focus(), { injector: this.injector });
+  }
+
+  /**
+   * A long press selects the message for the selection bar, when the message offers any action. While the finger is
+   * still down, the browser's own long-press handling (a synthetic right mousedown before `contextmenu`) can move the
+   * focus to the page after the bar took it, so the bar takes it again once the pointer is released.
+   */
+  protected select(row: MessageRow, event: LongPressEvent): void {
+    const tools = toolsOf(row);
+    if (this.editing()?.id !== row.message.id && Object.values(tools).some(Boolean)) {
+      this.selected.set(row.key);
+      if (event.held) {
+        afterRelease(() => this.header()?.focusSelection());
       }
     }
   }
 
+  protected clearSelection(): void {
+    this.selected.set(null);
+  }
+
+  /** An action of the selection bar runs on the selected message, and the selection ends. */
+  protected runSelection(action: SelectionAction): void {
+    const row = this.selectedRow();
+    this.selected.set(null);
+    if (row === null) {
+      return;
+    }
+    if (action === 'copy') {
+      void this.copy(row.text);
+    } else if (action === 'edit') {
+      this.startEdit(row.message);
+    } else if (action === 'regenerate') {
+      void this.store.regenerate(row.message);
+    } else {
+      this.askDelete(row.message);
+    }
+  }
+
   /**
-   * Esc leaves the find bar, then the editor, then a delete confirmation. A dialog handles its own Esc, and so does an
-   * open popover menu, which closes itself.
+   * Esc leaves the selection, then the find bar, then the editor, then a delete confirmation. A dialog handles its own
+   * Esc, and so does an open popover menu, which closes itself.
    */
   protected escape(event: Event): void {
     const inDialog = event.target instanceof Element && event.target.closest('dialog') !== null;
     if (event.defaultPrevented || inDialog || hasOpenPopover()) {
       return;
     }
-    if (this.findOpen()) {
+    if (this.selected() !== null) {
+      this.selected.set(null);
+    } else if (this.findOpen()) {
       this.closeFind(true);
     } else if (this.editing() !== null) {
       this.cancelEdit();
@@ -553,12 +658,11 @@ export class ConversationScreen {
     this.findQuery.set('');
     this.findPosition.set(null);
     if (refocus) {
-      this.composer()?.nativeElement.focus();
+      this.composer()?.focus();
     }
   }
 
-  protected typed(event: Event): void {
-    const text = (event.target as HTMLTextAreaElement).value;
+  protected typed(text: string): void {
     this.draft.set(text);
     saveDraft(this.conversationId(), text);
   }
@@ -628,10 +732,6 @@ export class ConversationScreen {
     return this.translator.t('conv.alt.position', { index: index + 1, count });
   }
 
-  protected counter(): string {
-    return this.translator.t('conv.composer.counter', { count: this.length(), max: MAX_MESSAGE_CHARS });
-  }
-
   /**
    * Asks for a photo the way one asks a person (ADR 0054): an empty composer gets "Mi mandi una foto?", ready to be
    * completed and sent; text already typed is kept. The request detector of the backend reads the sent message, so
@@ -643,12 +743,8 @@ export class ConversationScreen {
       this.draft.set(text);
       saveDraft(this.conversationId(), text);
     }
-    const field = this.composer()?.nativeElement;
-    if (field !== undefined) {
-      field.value = this.draft();
-      field.focus();
-      field.setSelectionRange(field.value.length, field.value.length);
-    }
+    // After the render the field holds the new text, so the caret can go after it.
+    afterNextRender(() => this.composer()?.focus(true), { injector: this.injector });
   }
 
   protected phaseText(progress: ImageProgress): string {
@@ -672,6 +768,15 @@ export class ConversationScreen {
     if (element !== undefined) {
       element.scrollTop = element.scrollHeight;
     }
+  }
+
+  /** The separator text: **Oggi**, **Ieri**, or the weekday, day and month. */
+  private dayLabel(iso: string, now: Date, locale: string): string {
+    const relative = relativeDay(iso, now);
+    if (relative === 'today') {
+      return this.translator.t('conv.day.today');
+    }
+    return relative === 'yesterday' ? this.translator.t('conv.day.yesterday') : formatDayLabel(iso, now, locale);
   }
 
   /** The day key, clock and locale of `message`, computed once per message object and locale. */
@@ -764,4 +869,9 @@ export class ConversationScreen {
       injector: this.injector,
     });
   }
+}
+
+/** The actions a message offers: what its tools and the selection bar show. */
+function toolsOf(row: MessageRow): SelectionTools {
+  return { copy: row.text !== '', edit: row.canEdit, regenerate: row.canRegenerate, delete: row.canDelete };
 }

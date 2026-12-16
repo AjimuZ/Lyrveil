@@ -76,7 +76,15 @@ an entry says "not yet run", the test was written and has not run.
   items; **Elimina** still offers **Ripristina** instead of a confirmation. A **+** beside the title starts a chat, and
   on phones a floating button does. From 900 px the conversation's back link gives way to the list beside it. In the
   rail, the notification list now opens to the right of the rail instead of over its icons, and a tooltip shown while
-  the rail scrolls stays beside its icon.
+  the rail scrolls stays beside its icon. The conversation is redrawn: a 72 px header with the character's photo, the
+  name and a lavender status line only while something happens, **Cerca nella chat** (the same find bar as Ctrl+F,
+  restyled), **Dettagli** and **Altre azioni** (**Apri il profilo**, **Memoria**, pin, archive and **Elimina la chat**,
+  which returns to the list with its **Ripristina**); on phones a WhatsApp-style app bar whose avatar and name open the
+  details. The messages sit over the dimmed wallpaper in bubbles with the time inline and a tail on the first bubble of
+  a run; separators say **Oggi** and **Ieri**; the read checks and the message tools are icons with the same names; an
+  image carries its time on a chip. On phones and touch screens a long press selects one message and the header shows
+  its actions. The composer is a rounded field with **Chiedi una foto** inside and a round **Invia**. The context panel
+  is docked beside the chat from 1440 px (it was 1024 px) and opens as a drawer below that.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

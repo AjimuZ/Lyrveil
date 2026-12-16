@@ -1,5 +1,7 @@
-// The screen fills the shell's content area (app.scss gives it the visible viewport height), so the header and the
-// composer stay in place and only the message list scrolls. From 1024 px the context panel is a column on the right.
+// The prototype's conversation (styles/conversation.css, ADR 0057), adapted: the header, the find bar and the composer
+// are components of their own, and buttons and fields are the global .ob-* primitives. The screen fills the shell's
+// content area (app.scss gives it the visible viewport height), so only the message list scrolls. From 1440 px the
+// context panel is a column on the right; below that it is a drawer.
 :host {
   display: flex;
   height: 100%;
@@ -12,34 +14,36 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--ob-bg);
+}
+
+// The panel until P13.9 replaces it with the details of ADR 0057.
+.context,
+.drawer {
+  padding: var(--ob-sp-5) var(--ob-sp-4);
 }
 
 .context {
   flex: none;
   width: 320px;
-  padding: var(--ob-sp-4);
   overflow-y: auto;
-  background: var(--ob-surface);
-  border-left: 1px solid var(--ob-border);
+  border-left: 1px solid var(--ob-divider);
+  background: var(--ob-bg-list);
 }
 
 .context-title {
-  margin: 0 0 var(--ob-sp-3);
-  font-size: 1.125rem;
-}
-
-.context-name {
-  margin: 0 0 var(--ob-sp-3);
-  color: var(--ob-text-muted);
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
 }
 
 .context-heading {
   display: block;
   margin: 0 0 var(--ob-sp-1);
-  font-size: 1rem;
-  font-weight: 600;
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
 }
 
+.context-name,
 .context-persona,
 .context-hint {
   margin: 0 0 var(--ob-sp-3);
@@ -47,13 +51,12 @@
 }
 
 .context-note {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  display: grid;
+  justify-items: start;
   margin: 0 0 var(--ob-sp-3);
 
-  .control {
-    align-self: stretch;
+  .ob-textarea {
+    justify-self: stretch;
   }
 }
 
@@ -61,102 +64,22 @@
   display: flex;
   flex-direction: column;
   gap: var(--ob-sp-2);
-  margin: 0 0 var(--ob-sp-3);
+  margin: var(--ob-sp-3) 0;
   padding: 0;
   list-style: none;
 }
 
-.header {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ob-sp-3);
-  padding: var(--ob-sp-3) var(--ob-sp-4);
-  background: var(--ob-surface);
-  border-bottom: 1px solid var(--ob-border);
-}
-
-.back {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-r-sm);
-  font-size: 24px;
-  text-decoration: none;
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
-}
-
-.avatar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: var(--ob-bubble-user);
-  color: var(--ob-on-primary);
-  border: 1px solid var(--ob-line-control);
-  border-radius: var(--ob-r-lg);
-  font-weight: var(--ob-fw-semibold);
-  font-size: 18px;
-}
-
-.who {
-  flex: 1;
-  min-width: 0;
-}
-
-.info {
-  flex: none;
-  min-height: 44px;
-  padding: var(--ob-sp-1) var(--ob-sp-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-line-control);
-  border-radius: var(--ob-r-sm);
-  font: inherit;
-  cursor: pointer;
-
-  &:hover {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &[aria-expanded="true"] {
-    background: var(--ob-selected);
-  }
-}
-
-.title {
-  margin: 0;
-  overflow: hidden;
-  font-size: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.status {
-  min-height: 1.5em;
-  margin: 0;
-  color: var(--ob-text-muted);
-}
-
-.banner {
+.banner,
+.note {
   display: flex;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ob-sp-3);
   margin: 0;
-  padding: var(--ob-sp-2) var(--ob-sp-4);
-  background: var(--ob-elevated);
-  border-bottom: 1px solid var(--ob-border);
+  padding: var(--ob-sp-2) var(--ob-sp-5);
+  border-bottom: 1px solid var(--ob-divider);
+  background: var(--ob-surface);
 
   &.error {
     color: var(--ob-danger);
@@ -164,12 +87,40 @@
 }
 
 .note {
-  margin: 0;
-  padding: var(--ob-sp-4);
+  padding: var(--ob-sp-5);
+  border: 0;
+  background: none;
   color: var(--ob-text-muted);
 
-  &.error {
-    color: var(--ob-danger);
+  p {
+    flex-basis: 100%;
+    margin: 0;
+  }
+}
+
+// The wallpaper is a layer of the stage, under the scroll box, so it stays put while the messages scroll. It is the
+// chat placeholder's picture under the same dim (chat-placeholder.scss), deeper at the top and toward the composer.
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      radial-gradient(130% 100% at 50% 42%, transparent 50%, color-mix(in srgb, var(--ob-bg) 45%, transparent) 100%),
+      linear-gradient(180deg, var(--ob-scrim-strong) 0%, var(--ob-wallpaper-dim) 48%, var(--ob-scrim-strong) 100%),
+      url("../../../assets/images/wallpaper-wide.webp");
+    background-position: center, center, 92% center;
+    background-size: cover;
+    filter: saturate(0.92);
+    pointer-events: none;
   }
 }
 
@@ -177,101 +128,184 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--ob-sp-3);
   min-height: 0;
-  padding: var(--ob-sp-4);
+  padding: var(--ob-sp-3) var(--ob-sp-5) var(--ob-sp-4);
   overflow-y: auto;
 }
 
-// Messages are capped at 760 px and centered; the scroller itself spans the area so its scrollbar stays at the edge.
+.older {
+  align-self: center;
+  margin-bottom: var(--ob-sp-2);
+}
+
+// Few messages sit at the bottom, as in every chat; the column is 760 px wide at most.
+.log {
+  margin-top: auto;
+}
+
 .messages {
   display: flex;
   flex-direction: column;
-  gap: var(--ob-sp-2);
-  width: 100%;
   max-width: 760px;
   margin: 0 auto;
   padding: 0;
   list-style: none;
 }
 
-// Stands in for the rows a long list does not draw (virtual-window.ts); only its height matters.
-.space {
-  flex: none;
-}
-
 .day {
   align-self: center;
   margin: var(--ob-sp-3) 0 var(--ob-sp-1);
-  padding: 0 var(--ob-sp-3);
-  color: var(--ob-text-muted);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-r-sm);
-  font-size: 13px;
-}
 
-.message {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ob-sp-1);
-
-  &.mine {
-    align-items: flex-end;
+  span {
+    display: block;
+    padding: 5px var(--ob-sp-3);
+    border-radius: var(--ob-r-full);
+    background: var(--ob-glass);
+    box-shadow: inset 0 0 0 1px var(--ob-line);
+    color: var(--ob-text-2);
+    font-size: var(--ob-fs-meta);
+    font-weight: var(--ob-fw-medium);
+    backdrop-filter: blur(10px);
   }
 }
 
+.message {
+  position: relative;
+  display: flex;
+  margin-top: 3px;
+  animation: arrive var(--ob-dur-base) var(--ob-ease-standard);
+
+  &.start {
+    margin-top: var(--ob-sp-2-5);
+  }
+
+  &.mine {
+    justify-content: flex-end;
+  }
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: min(640px, 78%);
+
+  .mine > & {
+    align-items: flex-end;
+  }
+
+  .editing > & {
+    width: min(640px, 78%);
+  }
+}
+
+// --meta-w keeps room on the last line for the time, which sits inline at the bottom right.
 .bubble {
-  max-width: min(640px, 85%);
-  padding: var(--ob-sp-2) var(--ob-sp-3);
-  background: var(--ob-surface);
-  border: 1px solid var(--ob-border);
+  --meta-w: 42px;
+  --tail: var(--ob-bubble-ai);
+
+  position: relative;
+  max-width: 100%;
+  padding: var(--ob-sp-2) 14px 7px;
   border-radius: var(--ob-r-xl);
+  background: var(--ob-bubble-ai);
+  box-shadow: inset 0 0 0 1px var(--ob-line), var(--ob-shadow-sm);
+  line-height: 1.44;
 
   .mine & {
+    --meta-w: 62px;
+    --tail: var(--ob-bubble-user);
+
     background: var(--ob-bubble-user);
-    border-color: var(--ob-line-control);
+    box-shadow: var(--ob-shadow-sm);
+  }
+
+  &.edited {
+    --meta-w: 112px;
+  }
+
+  .mine &.edited {
+    --meta-w: 132px;
+  }
+
+  .editing & {
+    align-self: stretch;
   }
 
   [data-status="failed"] &,
   [data-state="failed"] & {
-    border-color: var(--ob-danger);
+    box-shadow: inset 0 0 0 1px var(--ob-danger);
   }
 }
 
-// Find matches (Ctrl+F): a dashed edge on every match, a solid one on the current match.
-.found .bubble {
-  outline: 1px dashed var(--ob-primary);
-  outline-offset: 2px;
+// The tail of the first bubble of a run: the character's at the top left, the user's at the top right.
+.start .bubble {
+  border-start-start-radius: 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -8px;
+    width: 9px;
+    height: 12px;
+    background: var(--tail);
+    mask: radial-gradient(8px 12px at 0 100%, transparent 97%, var(--ob-text) 100%);
+  }
 }
 
-.current .bubble {
-  outline: 2px solid var(--ob-focus);
+.start.mine .bubble {
+  border-start-start-radius: var(--ob-r-xl);
+  border-start-end-radius: 0;
+
+  &::before {
+    right: -8px;
+    left: auto;
+    mask-image: radial-gradient(8px 12px at 100% 100%, transparent 97%, var(--ob-text) 100%);
+  }
 }
 
-// The text is plain text. Line breaks of the message are kept, and a long unbroken word wraps instead of overflowing.
+// Message text is plain text: its line breaks are kept and a long word wraps.
 .text {
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+
+  &::after {
+    content: "";
+    display: inline-block;
+    width: var(--meta-w);
+  }
 }
 
 .meta {
-  display: flex;
+  display: inline-flex;
+  align-items: center;
   gap: var(--ob-sp-1);
   margin: var(--ob-sp-1) 0 0;
   color: var(--ob-text-muted);
-  font-size: 12px;
+  font-size: var(--ob-fs-meta);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  .text + & {
+    position: absolute;
+    right: var(--ob-sp-3);
+    bottom: 7px;
+  }
+
+  // --ob-text-muted is 4.2:1 on the user bubble; --ob-lavender-2 is 5.0:1.
+  .mine & {
+    color: var(--ob-lavender-2);
+  }
 }
 
 .read {
+  display: inline-grid;
+  margin-block: -2px;
   color: var(--ob-tick);
-}
-
-// --ob-text-muted is 4.2:1 on the user bubble; --ob-lavender-2 is 5.0:1.
-.mine .meta,
-.mine .hint:not(.warn) {
-  color: var(--ob-lavender-2);
 }
 
 .hint {
@@ -281,33 +315,51 @@
   &.warn {
     color: var(--ob-amber);
   }
+
+  .mine &:not(.warn) {
+    color: var(--ob-lavender-2);
+  }
 }
 
-// A message with an image is as wide as the image, not as its caption: the text and the time take no width of their
-// own and wrap at the image's width. Both are paragraphs, so one selector covers them within the style budget.
-.pictured {
-  width: fit-content;
+// An image message is the picture, at most 360 px wide, with the time on a glass chip in its corner; a caption sits
+// under it and wraps at the picture's width.
+.message .bubble.pictured {
+  width: min(360px, 100%);
+  padding: 0;
+  border-radius: var(--ob-r-xl);
 
-  > p {
-    width: 0;
-    min-width: 100%;
+  > :not(.picture, .meta, .ob-sr-only) {
+    margin: 6px 14px var(--ob-sp-2);
+  }
+
+  &::before {
+    display: none;
   }
 }
 
 .picture {
   display: block;
-  margin-bottom: var(--ob-sp-2);
   line-height: 0;
 }
 
-// The thumbnail keeps its aspect; the longest side is at most 512 px on disk, so it is shown no larger than that.
 .image {
-  max-width: min(100%, 360px);
+  width: 100%;
   max-height: 480px;
-  height: auto;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-r-sm);
+  border-radius: var(--ob-r-xl);
   object-fit: contain;
+}
+
+.picture + .meta {
+  position: absolute;
+  top: auto;
+  right: 7px;
+  bottom: 7px;
+  margin: 0;
+  padding: var(--ob-sp-1) var(--ob-sp-2);
+  border-radius: var(--ob-r-full);
+  background: var(--ob-glass);
+  color: var(--ob-text);
+  backdrop-filter: blur(6px);
 }
 
 .drawing {
@@ -315,48 +367,133 @@
   flex-direction: column;
   gap: var(--ob-sp-1);
   min-width: min(220px, 100%);
-}
+  padding-bottom: var(--ob-sp-4);
 
-.bar {
-  width: 100%;
-  height: var(--ob-sp-3);
-  accent-color: var(--ob-primary);
+  .bar {
+    width: 100%;
+    accent-color: var(--ob-primary);
+  }
 }
 
 .typing {
   display: inline-flex;
-  gap: var(--ob-sp-1);
-  padding: var(--ob-sp-1) 0;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
 
-  .square {
-    width: var(--ob-sp-2);
-    height: var(--ob-sp-2);
-    background: var(--ob-text-muted);
-    animation: blink 1s var(--ob-ease-standard) infinite;
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ob-typing);
+    animation: dots 1.2s var(--ob-ease-standard) infinite;
 
     &:nth-child(2) {
-      animation-delay: 160ms;
+      animation-delay: 0.16s;
     }
 
     &:nth-child(3) {
-      animation-delay: 320ms;
+      animation-delay: 0.32s;
     }
   }
 
-  // Shown only under reduced motion, where the squares give way to static text.
+  // Under reduced motion the dots give way to text.
   .typing-text {
     display: none;
-    color: var(--ob-text-muted);
   }
 }
 
-@keyframes blink {
-  50% {
-    opacity: 0.2;
+// Find matches: a dashed edge on every match, a solid one on the current match. A long press lights the row.
+.found .bubble {
+  outline: 1px dashed var(--ob-primary);
+  outline-offset: 2px;
+}
+
+.current .bubble {
+  outline: 2px solid var(--ob-focus);
+}
+
+.selected {
+  background: color-mix(in srgb, var(--ob-primary) 42%, transparent);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--ob-primary) 42%, transparent);
+  clip-path: inset(-2px -100vmax);
+}
+
+.alt {
+  display: inline-flex;
+  align-items: center;
+  margin-top: var(--ob-sp-1);
+  padding: 2px;
+  border-radius: var(--ob-r-full);
+  background: var(--ob-glass);
+  box-shadow: inset 0 0 0 1px var(--ob-line);
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-meta);
+  font-weight: var(--ob-fw-medium);
+  backdrop-filter: blur(10px);
+
+  span {
+    min-width: 26px;
+    text-align: center;
   }
 }
 
-// A new message fades in and rises 4 px (docs/design-system.md, Motion).
+.confirm,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-2);
+}
+
+.confirm {
+  padding: var(--ob-sp-2) var(--ob-sp-3);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-md);
+}
+
+// Icon tools: at the top of the row, on its empty side (the character's bubbles leave the right, the user's the
+// left), shown while the row is hovered or holds the keyboard focus. Without hover (touch) they answer only to focus:
+// a long press selects instead.
+.tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-md);
+  opacity: 0;
+  transition: opacity var(--ob-dur-fast) var(--ob-ease-standard);
+
+  .mine & {
+    right: auto;
+    left: 0;
+  }
+
+  .message:focus-within & {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    .message:hover & {
+      opacity: 1;
+    }
+  }
+
+  @media (hover: none) {
+    .message:not(:focus-within) & {
+      pointer-events: none;
+    }
+  }
+}
+
 @keyframes arrive {
   from {
     opacity: 0;
@@ -364,8 +501,17 @@
   }
 }
 
-.message {
-  animation: arrive var(--ob-quick) var(--ob-ease-standard);
+@keyframes dots {
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+
+  0%,
+  60%,
+  100% {
+    opacity: 0.5;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -373,7 +519,7 @@
     animation: none;
   }
 
-  .typing .square {
+  .typing .dot {
     display: none;
   }
 
@@ -382,230 +528,16 @@
   }
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ob-sp-2);
-  margin-top: var(--ob-sp-2);
-
-  &.tools {
-    margin-top: 0;
-    opacity: 0;
-    transition: opacity var(--ob-quick) var(--ob-ease-standard);
-  }
-
-  // Actions show on hover and on keyboard focus; where there is no hover (touch), they are always shown.
-  .message:hover &.tools,
-  .message:focus-within &.tools {
-    opacity: 1;
-  }
-
-  @media (hover: none) {
-    &.tools {
-      opacity: 1;
-    }
-  }
-}
-
-.alternatives {
-  display: flex;
-  align-items: center;
-  gap: var(--ob-sp-2);
-  color: var(--ob-text-muted);
-}
-
-.tool,
-.step,
-.button {
-  min-height: 44px;
-  padding: var(--ob-sp-1) var(--ob-sp-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-r-sm);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    background-color var(--ob-quick) var(--ob-ease-standard),
-    border-color var(--ob-quick) var(--ob-ease-standard);
-
-  &:hover:not(:disabled) {
-    background-image: var(--ob-layer-hover);
-  }
-
-  &:disabled {
-    color: var(--ob-text-muted);
-    cursor: not-allowed;
-  }
-
-  &.danger {
-    color: var(--ob-danger);
-  }
-}
-
-.tool {
-  min-height: 32px;
-  font-size: 13px;
-
-  // Tap targets are at least 44 x 44 px on touch and on a phone-width screen (docs/design-system.md, Mobile).
-  @media (pointer: coarse), (max-width: 639px) {
-    min-width: 44px;
-    min-height: 44px;
-  }
-}
-
-.step {
-  min-width: 44px;
-}
-
-.button {
-  border-color: var(--ob-line-control);
-
-  &.primary {
-    background: var(--ob-primary);
-    color: var(--ob-on-primary);
-    border-color: var(--ob-primary);
-
-    &:hover:not(:disabled) {
-      background: var(--ob-layer-hover) var(--ob-primary);
-    }
-
-    &:disabled {
-      background: var(--ob-surface);
-      color: var(--ob-text-muted);
-      border-color: var(--ob-border);
-    }
-  }
-
-  &.older {
-    align-self: center;
-    flex: none;
-  }
-}
-
-.control {
-  width: 100%;
-  min-height: 44px;
-  padding: var(--ob-sp-2) var(--ob-sp-3);
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border: 1px solid var(--ob-line-control);
-  border-radius: var(--ob-r-sm);
-  font: inherit;
-  resize: vertical;
-
-  &::placeholder {
-    color: var(--ob-text-muted);
-  }
-
-  &[aria-invalid="true"] {
-    border-color: var(--ob-danger);
-  }
-}
-
-// The composer's content lines up with the 760 px message column on a wide area.
-.composer {
-  display: flex;
-  flex: none;
-  align-items: flex-start;
-  gap: var(--ob-sp-3);
-  padding: var(--ob-sp-3) max(var(--ob-sp-4), calc((100% - 760px) / 2));
-  background: var(--ob-surface);
-  border-top: 1px solid var(--ob-border);
-
-  .control {
-    flex: 1;
-    min-width: 0;
-    max-height: 30dvh;
-  }
-}
-
-.action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--ob-sp-2);
-}
-
-.composer-side {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--ob-sp-1);
-}
-
-.counter {
-  margin: 0;
-  color: var(--ob-text-muted);
-  font-size: 12px;
-
-  &.over {
-    color: var(--ob-danger);
-  }
-}
-
-// Mobile (docs/design-system.md, Layout): a compact header without the avatar, and a composer in one row, image
-// button, field and send button, with icons in place of the words (which stay as the buttons' accessible names).
-@media (max-width: 639px) {
-  .header {
-    gap: var(--ob-sp-2);
-    padding: var(--ob-sp-2) var(--ob-sp-3);
-  }
-
-  .avatar {
-    display: none;
-  }
-
+@media (max-width: 639.98px) {
   .scroller {
-    padding: var(--ob-sp-3);
+    padding: var(--ob-sp-2) var(--ob-sp-2-5) var(--ob-sp-3);
   }
 
-  .composer {
-    display: grid;
-    grid-template-areas:
-      "image field send"
-      ". counter .";
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: end;
-    gap: var(--ob-sp-1) var(--ob-sp-2);
-    padding: var(--ob-sp-2) var(--ob-sp-3);
-
-    .control {
-      grid-area: field;
-    }
+  .main {
+    max-width: 84%;
   }
 
-  // The side column dissolves so its buttons and counter become cells of the composer grid.
-  .composer-side {
-    display: contents;
-  }
-
-  .counter {
-    grid-area: counter;
-  }
-
-  .action {
-    min-width: 44px;
-    padding: var(--ob-sp-1);
-
-    &:not(.primary) {
-      grid-area: image;
-    }
-
-    &.primary {
-      grid-area: send;
-    }
-  }
-
-  .action-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .bubble {
+    font-size: var(--ob-fs-phone-body);
   }
 }

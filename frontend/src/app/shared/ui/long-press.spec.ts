@@ -177,3 +177,45 @@ describe('afterRelease', () => {
     }
   });
 });
+
+@Component({
+  selector: 'lyr-long-press-off-host',
+  imports: [ObLongPress],
+  template: `<div class="row" [obLongPress]="on" (longPress)="presses.push($event)">Nerea</div>`,
+})
+class SwitchedOffHost {
+  readonly presses: LongPressEvent[] = [];
+  on = false;
+}
+
+describe('obLongPress switched off', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs no timer, keeps the browser menu and drops its class until it is switched on', () => {
+    const fixture = TestBed.createComponent(SwitchedOffHost);
+    fixture.detectChanges();
+    const row = find(fixture.nativeElement as HTMLElement, '.row');
+    expect(row.classList.contains('ob-long-press')).toBe(false);
+
+    row.dispatchEvent(pointer('pointerdown', { clientX: 10, clientY: 10 }));
+    vi.advanceTimersByTime(LONG_PRESS_MS * 2);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 10, clientY: 10 });
+    row.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(false);
+    expect(fixture.componentInstance.presses).toEqual([]);
+
+    fixture.componentInstance.on = true;
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    expect(row.classList.contains('ob-long-press')).toBe(true);
+    row.dispatchEvent(pointer('pointerdown', { clientX: 10, clientY: 10 }));
+    vi.advanceTimersByTime(LONG_PRESS_MS);
+    expect(fixture.componentInstance.presses.map((press) => press.source)).toEqual(['press']);
+  });
+});

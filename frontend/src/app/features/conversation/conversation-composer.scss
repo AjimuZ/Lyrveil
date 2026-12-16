@@ -1,0 +1,130 @@
+// The composer band of the prototype (styles/conversation.css, Composer): on wide layouts a --ob-bg-list band with a
+// rounded top over the wallpaper, the field (3:1 boundary, radius 14) with the photo button inside, and the 48 px round
+// send button; its content lines up with the 760 px message column. Under 640 px the band is transparent, so the field
+// floats on the wallpaper as in WhatsApp, and the buttons keep 44 px or more.
+:host {
+  display: block;
+  flex: none;
+}
+
+.composer {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ob-sp-2-5);
+  padding: var(--ob-sp-4) max(var(--ob-sp-5), calc((100% - 760px) / 2));
+  border-top: 1px solid var(--ob-line);
+  border-radius: var(--ob-r-2xl) var(--ob-r-2xl) 0 0;
+  background: var(--ob-bg-list);
+}
+
+.field {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-width: 0;
+  min-height: 48px;
+  border: 1px solid var(--ob-line-control);
+  border-radius: var(--ob-r-xl);
+  background: var(--ob-composer);
+
+  &:focus-within {
+    outline: 2px solid var(--ob-focus);
+    outline-offset: 2px;
+  }
+
+  &:has([aria-invalid="true"]) {
+    border-color: var(--ob-danger);
+  }
+}
+
+// One line that grows with the text (where field-sizing is supported) up to about seven lines, then scrolls.
+.input {
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  max-height: 176px;
+  padding: var(--ob-sp-3) var(--ob-sp-1-5) var(--ob-sp-3) 17px;
+  border: 0;
+  background: transparent;
+  color: var(--ob-text);
+  font-size: var(--ob-fs-body);
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &::placeholder {
+    color: var(--ob-text-muted);
+    opacity: 1;
+  }
+}
+
+.photo {
+  --btn-fg: var(--ob-text-2);
+
+  margin: 3px;
+}
+
+.send {
+  box-shadow: var(--ob-shadow-fab);
+
+  &:disabled {
+    box-shadow: none;
+  }
+}
+
+// Near the 8000-character limit only: a pill above the band, over the messages.
+.counter {
+  position: absolute;
+  right: calc(max(var(--ob-sp-5), (100% - 760px) / 2) + 58px);
+  bottom: calc(100% + var(--ob-sp-1-5));
+  margin: 0;
+  padding: 3px var(--ob-sp-2-5);
+  border-radius: var(--ob-r-full);
+  background: var(--ob-surface);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+
+  &:empty {
+    display: none;
+  }
+
+  &.over {
+    color: var(--ob-danger);
+  }
+}
+
+@media (max-width: 639.98px) {
+  .composer {
+    gap: var(--ob-sp-1-5);
+    padding: var(--ob-sp-1-5) var(--ob-sp-2) calc(var(--ob-sp-2) + var(--ob-safe-bottom));
+    border-top: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .field {
+    border-radius: 22px;
+  }
+
+  // 16 px keeps mobile browsers from zooming in on focus.
+  .input {
+    max-height: 132px;
+    padding: 11px var(--ob-sp-1) 11px var(--ob-sp-4);
+    font-size: 16px;
+  }
+
+  .photo {
+    --btn-size: var(--ob-target);
+
+    margin: 1px;
+  }
+
+  .counter {
+    right: 64px;
+  }
+}

@@ -308,14 +308,17 @@ Sidebar and conversation. The context panel opens as a dialog.
   bottom bar of five items, at least 44 px each, with safe-area padding, and a conversation (`/chats/:id`) hides it.
   The sections above that draw a 320 px sidebar and a three-item bottom bar show the P08 layout; P13.12 rewrites them.
 - **Sidebar content:** the brand row (butterfly, "Lyrveil", bell), the navigation and the status block "Stato delle
-  risorse". The chat list stays the routed screen **Conversazioni** beside the column until P13.7 places it beside the
-  conversation. Details in [Frontend](frontend.md#shell).
-- **Conversation** (`conversation-screen.*`): messages and the composer line up in a 760 px column. The context panel
-  is delivered with its reachable part only, links to the profile and to the Memory Studio; the relationship in words,
-  recent events, images, scenario and proactive settings of `docs/frontend.md` are not drawn. From 1024 px it is a
-  320 px column that the **Dettagli** button collapses (remembered in `localStorage`, `lyrveil.context-panel`); below
-  that the button opens the same content in an `ob-dialog`. Under 640 px the avatar is dropped from the header and the
-  composer is one row, with icons for the image and send buttons (their words remain the accessible names).
+  risorse". Since P13.7 the chat list is the first column of `lyr-chats-layout`, headed **Chat**, beside the
+  conversation from 900 px. Details in [Frontend](frontend.md#shell) and [Routes](frontend.md#routes).
+- **Conversation** (`conversation-screen.*` and, since P13.8, `conversation-header.*`, `conversation-composer.*`,
+  `chat-find.*`): messages and the composer line up in a 760 px column over the dimmed wallpaper. The context panel is
+  delivered with its reachable part only, links to the profile and to the Memory Studio; the relationship in words,
+  recent events, images, scenario and proactive settings of `docs/frontend.md` are not drawn. From 1440 px (1024 px
+  before P13.8) it is a 320 px column that the **Dettagli** button collapses (remembered in `localStorage`,
+  `lyrveil.context-panel`); below that the button opens the same content in an `ob-dialog` drawer. Under 640 px the
+  header is the phone app bar with a 40 px avatar, whose avatar and name link to the details, and the composer is one
+  row with icon buttons for the photo and send (their words remain the accessible names). See
+  [Frontend](frontend.md#2-conversation).
 - **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 32 px, and 16 px under 640 px (24 and 12 px before P13.2);
   every screen and dialog pads with it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.
 - **Tested by** `core/shell/viewport.spec.ts` and `context-panel-storage.spec.ts` (unit), and

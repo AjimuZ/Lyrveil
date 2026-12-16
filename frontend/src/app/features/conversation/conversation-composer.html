@@ -1,0 +1,32 @@
+<form class="composer" (submit)="$event.preventDefault(); submit()">
+  <div class="field">
+    <label class="ob-sr-only" for="composer">{{ 'conv.composer.label' | t }}</label>
+    <textarea
+      #field
+      id="composer"
+      class="input"
+      rows="1"
+      autocomplete="off"
+      enterkeyhint="send"
+      aria-describedby="composer-count"
+      [placeholder]="'conv.composer.placeholder' | t"
+      [value]="draft()"
+      [attr.aria-invalid]="tooLong()"
+      (input)="typed($event)"
+      (keydown)="key($event)"
+    ></textarea>
+    <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--md photo" [attr.aria-label]="'conv.image.button' | t" (click)="askPhoto.emit()">
+      <ob-icon name="image-plus" [size]="22" />
+    </button>
+  </div>
+  <button
+    type="submit"
+    class="ob-icon-btn ob-icon-btn--primary ob-icon-btn--round ob-icon-btn--lg send"
+    [attr.aria-label]="'conv.composer.send' | t"
+    [disabled]="!canSend()"
+  >
+    <ob-icon name="send-horizontal" [size]="22" />
+  </button>
+  <!-- No whitespace inside: the pill hides through :empty while counterText() is ''. -->
+  <p id="composer-count" class="counter" [class.over]="tooLong()">{{ counterText() }}</p>
+</form>

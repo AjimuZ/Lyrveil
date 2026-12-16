@@ -57,6 +57,8 @@ describe('routes', () => {
     const chats = routes.find((route) => route.path === 'chats');
     expect(chats?.loadComponent).toBeTypeOf('function');
     expect(chats?.children?.map((route) => route.path)).toEqual(['', ':conversationId', ':conversationId/details']);
+    // Only the details route asks the conversation screen to show its details at once.
+    expect(chats?.children?.map((route) => route.data?.['details'] ?? false)).toEqual([false, false, true]);
   });
 
   it('redirects the root and unknown paths to the chat list', async () => {

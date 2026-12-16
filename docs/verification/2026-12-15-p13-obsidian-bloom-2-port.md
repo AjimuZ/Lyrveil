@@ -6,8 +6,8 @@ rules of the frontend style check; P13.2, the new tokens, white text on primary 
 removed, the standard easing and the regenerated notices; P13.3, the Lucide icon pipeline and `ob-icon` sized in
 pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
 P13.5, the settings hub, the reference-counted resources store and the runtime status in words; P13.6, the shell with
-its navigation, brand mark, status block and unread total; and P13.7, the chats layout with the list beside the
-conversation and the redrawn list. Since P13.3 the screens show the new palette, radii,
+its navigation, brand mark, status block and unread total; P13.7, the chats layout with the list beside the
+conversation and the redrawn list; and P13.8, the redrawn conversation. Since P13.3 the screens show the new palette, radii,
 type, motion and icons with their old layout.
 
 ## P13.1: style check rules
@@ -593,8 +593,9 @@ in the working tree. Run on 2026-12-16.
 - Low notes of P13.6: in the rail (640 to 1279 px) the notification list opens to the right of the rail, level with
   the bell (`besideColumn` in `popover.ts`); a shown rail tooltip is placed again when the column scrolls
   (`rail-tip.ts`).
-- `src/assets/images/wallpaper-wide.webp` (53,168 bytes, 1216 x 832): the prototype's `wallpaper-wide.png`, a local
-  NoobAI-XL 1.1 render with no people, converted to WebP (quality 85) without metadata; origin in `licensing.md`.
+- `src/assets/images/wallpaper-wide.webp` (53,168 bytes, 1216 x 832): the prototype's `assets/img/wallpaper-wide-alt.png`
+  (corrected in P13.8; this line first named `wallpaper-wide.png`), a local NoobAI-XL 1.1 render with no people,
+  converted to WebP (quality 85) without metadata; origin in `licensing.md`.
 - `src/i18n/it.json`: `screen.chats` is "Chat"; the search placeholder; the list's name and the placeholder's text.
 - Specs: `chats-layout.spec.ts` (3 tests) is new; `app.routes.spec.ts` flattens child routes, lists the details path
   and checks the children (1 more test); `chats-store.spec.ts` (1 more), `long-press.spec.ts` (3 more, and `held` in
@@ -650,3 +651,138 @@ frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted r
 keeps the old conversation layout with the context panel docked (`WIDE_QUERY`), so beside the list the messages and
 the composer have about 310 px; nothing overflows (the `responsive` spec passed), but the composer wraps its buttons
 until P13.8 and P13.9 redraw the conversation and the details.
+
+## P13.8: conversation
+
+Machine: Windows 11 Pro with Docker Desktop 29.9.2 and Node.js 24.22.1. Branch `main`, from `dddadd9`, with the change
+in the working tree. Run on 2026-12-16.
+
+### What changed
+
+- `features/conversation/conversation-header.*` (new, `lyr-conversation-header`): the header moved out of the screen
+  first, so the screen's stylesheet had room. 72 px with a 56 px `ob-avatar`, the name as the `h1`, and the status
+  line kept mounted as `role="status"`, lavender, empty and without height while idle. **Torna alle conversazioni**
+  only below 900 px; **Cerca nella chat** (`aria-expanded`) emits `find`; **Dettagli** (`panel-right`,
+  `aria-expanded`, hidden under 640 px); **Altre azioni**, a WAI-ARIA menu in a native popover with **Apri il
+  profilo**, **Memoria**, **Fissa in alto** / **Rimuovi dalla cima**, **Archivia** / **Ripristina dall'archivio** and
+  **Elimina la chat** (deletes, then `/chats`). Under 640 px: the phone app bar, a 40 px avatar, and the avatar and the
+  name as one link **Dettagli di ‹nome›** to `/chats/:id/details`. While a message is selected, the selection bar
+  (group **Messaggio selezionato**: **Chiudi la selezione**, "1", and the message's icon actions) replaces the bar
+  and takes the focus.
+- `features/conversation/conversation-composer.*` (new): the field with **Chiedi una foto** (`image-plus`) inside and
+  the round 48 px **Invia** (`send-horizontal`); the textarea grows with its text up to 176 px; the counter from 7000
+  characters and the refusal over 8000 (`COUNTER_FROM` moved here); Enter, Shift+Enter and ArrowUp keep their
+  behavior. On phones the field is a 22 px pill with 16 px text and both buttons are at least 44 px.
+- `features/conversation/chat-find.*`: the prototype's find bar, a search box, the count and ghost icon buttons with
+  the same names; under 640 px it takes the app bar's place and its close button is a back arrow.
+- `features/conversation/conversation-screen.*`: the wallpaper as a layer of a new stage under the scroll box, the
+  placeholder's picture and dim; bubbles with a 14 px radius, the time inline and a tail on the first bubble of a run
+  (`MessageRow.groupStart`, `message-group.ts`); **Oggi** and **Ieri** separators (`relativeDay` in `day-label.ts`) on
+  a glass chip; the read checks as `check` and `check-check` icons named **Inviato** and **Letto**; the image with its
+  time on a glass chip, at most 360 px wide; the prototype's typing dots; icon tools at the top of the row on its empty
+  side, on hover and focus; a long press selects one message on phones and touch screens (`SELECT_QUERY`); buttons
+  and fields are the global `.ob-*` classes. `openFind()` serves Ctrl+F and the header. Esc leaves the selection,
+  then the find bar, the editor and a delete confirmation, and does nothing while a popover is open. The context panel
+  docks from 1440 px (`DOCK_QUERY`; `WIDE_QUERY` is removed from `viewport.ts`) and is an `ob-dialog` drawer below; the
+  new `details` input (route data on `/chats/:id/details`) opens it with the chat and returns to `/chats/:id` when it
+  closes. The docked column stays 320 px.
+- `features/conversation/conversation-store.ts`: `togglePin`, `toggleArchive` and `removeChat` run the list's actions
+  through `ChatsStore` and keep the open chat's copy in step, or copy the list's failure into `actionError`.
+- `shared/ui/long-press.ts`: `[obLongPress]` takes a boolean; off, it neither starts a timer nor takes the context
+  menu.
+- `src/i18n/it.json`: `conv.find.open`, `conv.day.today`, `conv.day.yesterday`, `conv.details.of`, `conv.menu.label`,
+  `conv.menu.memory`, `conv.menu.delete`, `conv.selection.label`, `conv.selection.close`.
+- Specs: `conversation-screen.spec.ts` (new, 4 tests: the header's search and Esc with and without an open popover,
+  which step 4 left open; **Oggi** and **Ieri**; the tails of a run; the header menu's pin), `message-group.spec.ts`
+  (new, 2 tests), `day-label.spec.ts` (1 more), `long-press.spec.ts` (1 more), `conversation-store.spec.ts` (2 more),
+  `app.routes.spec.ts` (the details route data). E2E: `responsive.spec.mjs` expects the docked panel from 1440 px and
+  on phones opens the details through **Dettagli di ‹nome›**; `performance.spec.mjs` looks for the conversation's own
+  `.scroller`, since from 900 px the chat list beside it has one too.
+- Docs: `frontend.md` (status, Routes, Shell breakpoints and the reflowed **Chat** line, screen 2), `design-system.md`
+  (the sidebar note now says the list is the first column of `lyr-chats-layout` since P13.7, and the conversation
+  note), ADR 0057 (Deviations), `licensing.md` (where the wallpaper shows), the roadmap and the changelog. In the P13.7
+  section above, the wallpaper's source is corrected to `assets/img/wallpaper-wide-alt.png`.
+
+### Left out
+
+- **Ricorda questo** on a message: no route remembers a chosen message.
+- Search on the server: the backend route `GET /conversations/{id}/search` exists, but the frontend does not call it
+  yet, so **Cerca nella chat** opens the find bar over the loaded messages only.
+- Cancelling an image from its bubble: no control, as before.
+- The prototype's avatar beside each bubble and its folded "Azioni del messaggio" toolbar: see ADR 0057, Deviations.
+- Multi-select: the selection bar acts on one message, because no action works on several.
+- The details drawer and page of ADR 0057: P13.9. The context panel stays as it was, docked from 1440 px.
+
+### What ran
+
+```text
+cd frontend
+npx ng test --watch=false --include src/app/features/conversation/conversation-screen.spec.ts --include src/app/features/conversation/conversation-store.spec.ts --include src/app/app.routes.spec.ts
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/conversation specs/conversation-stream specs/reply-stream specs/image-request specs/performance specs/zz-diagnose specs/read-state specs/chat-list specs/accessibility specs/responsive
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Targeted specs (conversation screen, conversation store, routes) | First run: 3 files, 26 tests, 25 passed and 1 failed, in the new screen spec: it answered the read mark with an empty object, which the store took as the chat. The spec now answers it with the chat. Then: 4 tests, 4 passed |
+| Style sizes | Measured by a build with the component style warning lowered to 2 kB for one run, then restored: `conversation-screen.scss` 7.56 kB, `conversation-header.scss` 2.04 kB, `conversation-composer.scss` and `chat-find.scss` under 2 kB. An earlier draft of the screen's stylesheet was 8.11 kB; the alternatives' arrows became `.ob-icon-btn` and the panel styles were merged |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 439.01 kB; the conversation is the lazy chunk `conversation-screen` (77.09 kB) |
+| `npx ng test --watch=false` | 61 files, 366 tests, 366 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| The ten e2e specs on the `lyrveil-test` stack | First run: 104 tests, 98 passed, 2 failed and 4 did not run. `performance` found two `.scroller` elements (the chat list's and the conversation's) and now scopes the locator to `lyr-conversation-screen`; `responsive` at 1440 px measured the docked panel at 374 px, because the screen used `--ob-panel-w` (the width of P13.9's details), and the panel is back to 320 px; the 4 tests after it in the serial block did not run. Second run, after rebuilding the frontend: 104 passed. Final run, after the last style changes (the dim of the wallpaper, the tools and the image width) and a rebuild: 104 passed; the 10,000-message timings were open 257 ms, 199 pages with a mean of 67 ms, at most 54 rows drawn, scroll frames of 17 ms on average |
+| Visual and behavior check on the same stack, before it went down | A Playwright script outside the repository made a chat with text, an image reply and the find bar, and took it at 1440 x 900, 1024 x 768, 768 x 1024 and 390 x 844, compared with the prototype's `conversation/final-w1440.png`, `final-w1024.png`, `final-w1440-find.png`, `final-p390.png`, `final-p390-find.png` and `final-p390-select.png`. The stack's fake image service draws a 1 px image, so the script served the prototype's sample photo for `/media/images/*`. The header, the dimmed wallpaper, the bubbles with inline times and checks, the **Oggi** chip, the image with its caption, the find bar (**2 di 2**, the current match ringed), the composer and the phone app bar match the prototype's structure; the avatars are initials because the test characters have no picture. A mouse hold of 800 ms at 390 px opened the selection bar with the focus on **Chiudi la selezione**; hovering a reply at 1440 px showed its tools at the row's right; **Altre azioni** opened the menu under its button. No sideways scroll at the four sizes. Two drafts were corrected after this check: the tools first sat over the bubble's corner when the list was narrow, and the image bubble took the caption's width |
+| `scripts\lyrveil.cmd test lint` | Passed: 142 Markdown files, 1699 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 57 ADRs with 0 incomplete, 171 catalog tests named by an exit, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 439.01 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### Review round 1
+
+An independent review found two medium problems and four low ones; all six are addressed.
+
+- Medium, the counter: the composer drew an empty pill (20 x 6 px) above **Invia** in every chat, because the
+  template's `@if`/`@else` left spaces in `p#composer-count`, so `.counter:empty` never matched. The paragraph now holds
+  only `{{ counterText() }}`, one computed that returns the refusal, the count or `''`. The new
+  `conversation-composer.spec.ts` (2 tests) asserts the empty text and `display: none` below 7000 characters, the count
+  from 7000 and the refusal over 8000.
+- Medium, the docs: `frontend.md` and the **Left out** list above said `GET /conversations/{id}/search` does not
+  exist. It does (`backend/src/lyrveil/api/messages.py`, [API](../api.md)); both now say that the frontend does not
+  call it yet, so **Cerca nella chat** searches the loaded messages only.
+- Low, focus after a touch long press: with a real touch gesture, the browser's own long-press handling moved the
+  focus to `main` after the selection bar took it, so Esc did nothing. `ConversationScreen.select` now gets the
+  gesture, and while the finger is still down it calls the header's new `focusSelection()` once the pointer is released
+  (`afterRelease`), which puts the focus back on **Chiudi la selezione** if it left the header.
+- Low, the details route: `/chats/:id` and `/chats/:id/details` are two routes, so opening or closing the phone details
+  builds the screen again and reloads the chat. It stays for now; `frontend.md` (context panel) and the roadmap's P13.9
+  item record that P13.9 must keep the chat mounted.
+- Low: the P02.6b paragraph of `frontend.md` says the tools were always shown without hover only until P13.8, and is
+  reflowed; `conversation-screen.html` is re-indented inside its new wrappers.
+
+| Check after the fixes | Result |
+| --- | --- |
+| `npx ng test --watch=false --include src/app/features/conversation/conversation-composer.spec.ts` | 1 file, 2 tests, 2 passed |
+| `npx ng test --watch=false --include src/app/features/conversation` | 9 files, 43 tests, 43 passed |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 439.01 kB; lazy `conversation-screen` chunk 77.18 kB |
+| Style sizes (a copy of `frontend/` outside the repository, built with the component style warning at 0.5 kB) | `conversation-screen.scss` 7.56 kB, `conversation-header.scss` 2.04 kB, `conversation-composer.scss` 1.77 kB, `chat-find.scss` 939 B |
+| `npx ng test --watch=false` | 62 files, 368 tests, 368 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| The ten e2e specs on the `lyrveil-test` stack, rebuilt with the fixes | 104 passed (1.3m) |
+| `performance.spec.mjs` again, with the JSON reporter for its timings | 2 passed; 10,000 messages: open 249 ms, 199 pages with a mean of 68 ms and a maximum of 134 ms, at most 54 rows drawn, scroll frames 17 ms on average and 19 ms at most, newest in 52 ms; gallery of 1,000 images: first page 156 ms, all pages 1979 ms |
+| `personas.spec.mjs` on the same stack | 2 passed |
+| Visual and behavior check on the same stack, before it went down | A Playwright script outside the repository made a chat with text, an image reply and the find bar at 1440 x 900, 1024 x 768, 768 x 1024 and 390 x 844, compared with the prototype's `conversation/final-w1024.png`: no sideways scroll, the find bar counted **2 di 2** at every size, and `#composer-count` was empty with `display: none` (no pill). With Pixel 7 emulation and a CDP touch press of 800 ms, the selection bar opened with the focus on **Chiudi la selezione**, Esc closed it and the focus went to **Cerca nella chat**; a second press and **Chiudi la selezione** did the same. At 7000 characters the pill read "7000 / 8000"; at 8001 it read the refusal with `.over` and **Invia** was disabled. **Dettagli di ‹nome›** opened `/chats/:id/details` and closing returned to `/chats/:id`; the menu listed its five items and Esc returned the focus to **Altre azioni**. Phone targets: 44 x 44 px, **Invia** 48 x 48 px. No console error |
+| `scripts\lyrveil.cmd test lint` | Passed (exit 0): 142 Markdown files, 1701 links and anchors with 0 broken, 195 requirements and 24 acceptance criteria traced, 171 catalog tests named by an exit, 57 ADRs with 0 incomplete, 11 Dockerfiles pinned, PSScriptAnalyzer (55 scripts, 0 findings), ruff, ruff format and `mypy --strict` for the backend and the orchestrator, `npm run lint`, and `npm run build` with 0 problems (initial total 439.01 kB). It ran before this cell held its own result; only the cell's text changed after it |
+
+### What has not run
+
+The other e2e specs and the `unit` and `integration` levels of the backend did not run for this step: it changes the
+frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. `personas.spec.mjs` ran only in
+review round 1. The long press was checked with a mouse hold and with Chrome's touch emulation, not on a real touch
+screen.

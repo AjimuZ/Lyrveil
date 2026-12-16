@@ -1,6 +1,6 @@
 // Long press: opens an element's menu after a 500 ms press that does not move, on a right click, or with the
 // context-menu key. iOS has no long-press event, so a pointer timer does the work everywhere.
-import { DestroyRef, Directive, ElementRef, inject, output } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, booleanAttribute, inject, input, output } from '@angular/core';
 
 /** How long a press must last, in milliseconds. */
 export const LONG_PRESS_MS = 500;
@@ -50,11 +50,15 @@ export function afterRelease(run: () => void, target: Pick<EventTarget, 'addEven
  * The gesture is a shortcut, never the only way: the element must also keep a visible, focusable button that opens the
  * same menu. The host gets the `ob-long-press` class, which turns off the touch callout and text selection on touch
  * screens (styles/components/_layout.scss).
+ *
+ * `[obLongPress]="false"` switches the gesture off without removing the directive: no timer runs, a right click keeps
+ * the browser's own menu, and the class goes. The conversation uses it to keep the long press to phones and touch
+ * screens, where it opens the selection bar.
  */
 @Directive({
   selector: '[obLongPress]',
   host: {
-    class: 'ob-long-press',
+    '[class.ob-long-press]': 'obLongPress()',
     '(pointerdown)': 'onPointerDown($event)',
     '(pointermove)': 'onPointerMove($event)',
     '(pointerup)': 'cancel()',
@@ -64,6 +68,8 @@ export function afterRelease(run: () => void, target: Pick<EventTarget, 'addEven
   },
 })
 export class ObLongPress {
+  /** Whether the gesture is on; the bare attribute means on. */
+  readonly obLongPress = input(true, { transform: booleanAttribute });
   readonly longPress = output<LongPressEvent>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -106,6 +112,9 @@ export class ObLongPress {
   }
 
   protected onPointerDown(event: PointerEvent): void {
+    if (!this.obLongPress()) {
+      return;
+    }
     if (!this.pressing) {
       this.pressing = true;
       this.pressFired = false;
@@ -135,6 +144,9 @@ export class ObLongPress {
   }
 
   protected onContextMenu(event: MouseEvent): void {
+    if (!this.obLongPress()) {
+      return;
+    }
     event.preventDefault();
     this.cancel();
     if (performance.now() - this.firedAt < SAME_GESTURE_MS) {

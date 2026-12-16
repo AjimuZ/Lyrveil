@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Translator } from '../../core/i18n/translator';
+import { ObIcon } from '../../shared/ui/icon';
 
 /**
  * Returns `text` folded for comparison: lower case for `locale` and without accents, so "perche" finds "perché".
@@ -16,35 +17,44 @@ export function foldText(text: string, locale: string): string {
  * The bar is purely presentational: the conversation screen owns the query and the matches. `position` is the 1-based
  * place of the current match, 0 when there is none. Enter goes to the next match and Shift+Enter to the previous
  * one; Esc closes the bar. The count is a polite live region, so every step is read out as "2 di 5".
+ *
+ * It looks like the prototype's find bar: under the header on wide layouts; under 640 px the header's bar steps aside
+ * (`lyr-conversation-header`, `finding`) and **Chiudi la ricerca** becomes a back arrow at the start, as in WhatsApp.
  */
 @Component({
   selector: 'lyr-chat-find',
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, ObIcon],
   template: `
     <div class="find" role="search" [attr.aria-label]="'conv.find.label' | t">
-      <label class="ob-sr-only" for="chat-find-field">{{ 'conv.find.label' | t }}</label>
-      <input
-        #field
-        id="chat-find-field"
-        class="field"
-        type="search"
-        autocomplete="off"
-        [placeholder]="'conv.find.placeholder' | t"
-        [value]="query()"
-        (input)="queryChange.emit($any($event.target).value)"
-        (keydown.enter)="$event.preventDefault(); step.emit(1)"
-        (keydown.shift.enter)="$event.preventDefault(); step.emit(-1)"
-        (keydown.escape)="$event.stopPropagation(); closed.emit()"
-      />
+      <div class="ob-searchbox box">
+        <ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
+        <input
+          #field
+          id="chat-find-field"
+          class="ob-searchbox__input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          [attr.aria-label]="'conv.find.label' | t"
+          [placeholder]="'conv.find.placeholder' | t"
+          [value]="query()"
+          (input)="queryChange.emit($any($event.target).value)"
+          (keydown.enter)="$event.preventDefault(); step.emit(1)"
+          (keydown.shift.enter)="$event.preventDefault(); step.emit(-1)"
+          (keydown.escape)="$event.stopPropagation(); closed.emit()"
+        />
+      </div>
       <span class="count" role="status" data-testid="find-count">{{ countText() }}</span>
-      <button type="button" class="button" [attr.aria-label]="'conv.find.previous' | t" [disabled]="count() === 0" (click)="step.emit(-1)">
-        <span aria-hidden="true">↑</span>
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--md" [attr.aria-label]="'conv.find.previous' | t" [disabled]="count() === 0" (click)="step.emit(-1)">
+        <ob-icon name="chevron-up" />
       </button>
-      <button type="button" class="button" [attr.aria-label]="'conv.find.next' | t" [disabled]="count() === 0" (click)="step.emit(1)">
-        <span aria-hidden="true">↓</span>
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--md" [attr.aria-label]="'conv.find.next' | t" [disabled]="count() === 0" (click)="step.emit(1)">
+        <ob-icon name="chevron-down" />
       </button>
-      <button type="button" class="button" [attr.aria-label]="'conv.find.close' | t" (click)="closed.emit()">
-        <span aria-hidden="true">✕</span>
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--md close" [attr.aria-label]="'conv.find.close' | t" (click)="closed.emit()">
+        <ob-icon class="x" name="x" />
+        <ob-icon class="back" name="arrow-left" />
       </button>
     </div>
   `,

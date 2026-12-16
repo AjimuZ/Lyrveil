@@ -1,0 +1,172 @@
+// The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, and
+// the day separators say "Oggi" and "Ieri".
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+
+import { provideApi } from '../../core/api/providers';
+import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
+import { Conversation } from '../chats/chats.model';
+import { ConversationScreen } from './conversation-screen';
+import { Message } from './conversation.model';
+
+const chat: Conversation = {
+  id: 'c1',
+  character_id: 'ch1',
+  character_name: 'Alba',
+  title: 'Alba',
+  language: null,
+  effective_language: 'it',
+  status: 'active',
+  pinned: false,
+  pinned_at: null,
+  shares_memory: false,
+  unread_count: 0,
+  last_message_at: null,
+  created_at: '2026-12-01T10:00:00.000Z',
+  updated_at: '2026-12-01T10:00:00.000Z',
+};
+
+function message(id: string, seq: number, createdAt: string, overrides: Partial<Message> = {}): Message {
+  return {
+    id,
+    conversation_id: 'c1',
+    seq,
+    author: 'character',
+    kind: 'text',
+    status: 'complete',
+    read_state: null,
+    active_variant_id: `v-${id}`,
+    content: `Testo ${id}`,
+    variant_count: 1,
+    edited_at: null,
+    created_at: createdAt,
+    ...overrides,
+  };
+}
+
+const idleSocket: SocketLike = {
+  onopen: null,
+  onmessage: null,
+  onclose: null,
+  onerror: null,
+  send: () => undefined,
+  close: () => undefined,
+};
+
+describe('ConversationScreen', () => {
+  let harness: RouterTestingHarness;
+  let backend: HttpTestingController;
+
+  const root = (): HTMLElement => harness.routeNativeElement as HTMLElement;
+  const settle = async (): Promise<void> => {
+    // The store applies an answer once its promise settles, in a later task than the flush.
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+  };
+  const findBar = (): Element | null => root().querySelector('lyr-chat-find');
+  const escape = (target: Element): void => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  };
+
+  async function open(messages: Message[]): Promise<void> {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'chats/:conversationId', component: ConversationScreen }], withComponentInputBinding()),
+        provideApi(),
+        provideHttpClientTesting(),
+        { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create('/chats/c1');
+    backend.expectOne((request) => request.url === '/api/v1/conversations/c1').flush(chat);
+    backend.expectOne((request) => request.url === '/api/v1/conversations/c1/messages').flush({
+      items: messages,
+      next_before_seq: null,
+    });
+    await settle();
+    // The read mark answers with the chat; the lore links of the details answer empty.
+    for (const request of backend.match(() => true)) {
+      request.flush(request.request.url.endsWith('/read') ? chat : { items: [] });
+    }
+    await settle();
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('opens the find bar from the header and closes it with Esc, unless a popover menu is open', async () => {
+    await open([message('m1', 1, new Date().toISOString())]);
+    expect(root().querySelector('h1')?.textContent?.trim()).toBe('Alba');
+
+    const search = root().querySelector<HTMLButtonElement>('button[aria-label="Cerca nella chat"]');
+    expect(search?.getAttribute('aria-expanded')).toBe('false');
+    search?.click();
+    await settle();
+    expect(findBar()).not.toBeNull();
+    expect(search?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.id).toBe('chat-find-field');
+
+    // An open popover closes itself on Esc, so the screen leaves the find bar alone.
+    const query = document.querySelector.bind(document);
+    const withPopover = (selector: string): Element | null => (selector === ':popover-open' ? document.body : query(selector));
+    const spy = vi.spyOn(document, 'querySelector').mockImplementation(withPopover as typeof document.querySelector);
+    escape(root().querySelector('.scroller') as Element);
+    await settle();
+    expect(findBar()).not.toBeNull();
+
+    spy.mockRestore();
+    escape(root().querySelector('.scroller') as Element);
+    await settle();
+    expect(findBar()).toBeNull();
+  });
+
+  it('names the separators of today and yesterday, and dates the older ones', async () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    await open([
+      message('m1', 1, new Date(now - 9 * day).toISOString()),
+      message('m2', 2, new Date(now - day).toISOString()),
+      message('m3', 3, new Date(now).toISOString(), { author: 'user' }),
+    ]);
+    const labels = Array.from(root().querySelectorAll('li.day')).map((item) => item.textContent?.trim());
+    expect(labels).toHaveLength(3);
+    expect(labels[0]).not.toMatch(/^(Oggi|Ieri)$/);
+    expect(labels.slice(1)).toEqual(['Ieri', 'Oggi']);
+    // Every message here opens a run, so each bubble has its tail.
+    expect(root().querySelectorAll('li.message.start')).toHaveLength(3);
+  });
+
+  it('marks only the first bubble of a run by one author', async () => {
+    const now = new Date().toISOString();
+    await open([
+      message('m1', 1, now),
+      message('m2', 2, now),
+      message('m3', 3, now, { author: 'user' }),
+      message('m4', 4, now, { author: 'user' }),
+    ]);
+    const starts = Array.from(root().querySelectorAll('li.message')).map((item) => item.classList.contains('start'));
+    expect(starts).toEqual([true, false, true, false]);
+  });
+
+  it('pins the chat from the header menu, which then offers to unpin it', async () => {
+    await open([message('m1', 1, new Date().toISOString())]);
+    const item = (): HTMLButtonElement | undefined =>
+      Array.from(root().querySelectorAll<HTMLButtonElement>('#conversation-menu button[role="menuitem"]'))[0];
+    expect(item()?.textContent?.trim()).toBe('Fissa in alto');
+
+    item()?.click();
+    const patch = backend.expectOne((request) => request.method === 'PATCH' && request.url === '/api/v1/conversations/c1');
+    expect(patch.request.body).toEqual({ pinned: true });
+    patch.flush({ ...chat, pinned: true });
+    await settle();
+    for (const request of backend.match(() => true)) {
+      request.flush({ items: [] });
+    }
+    await settle();
+    expect(item()?.textContent?.trim()).toBe('Rimuovi dalla cima');
+  });
+});

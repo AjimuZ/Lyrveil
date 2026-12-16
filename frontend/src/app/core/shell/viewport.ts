@@ -3,9 +3,6 @@
 // The breakpoints of ADR 0057: phone < 640 <= rail < 1280 <= sidebar, with the chat list beside the conversation from
 // 900 px and the details docked from 1440 px. The media queries of the stylesheets use the same widths.
 
-/** The context panel docks from here until P13.9 moves it to DOCK_QUERY; below it the panel opens as a dialog. */
-export const WIDE_QUERY = '(min-width: 1024px)';
-
 /** Below this width the phone layout applies: bottom navigation, and the conversation takes the whole screen. */
 export const NARROW_QUERY = '(max-width: 639.98px)';
 
@@ -18,7 +15,7 @@ export const LIST_QUERY = '(min-width: 900px)';
 /** From here the navigation is the 190 px sidebar with labels and the full status block. */
 export const SIDEBAR_QUERY = '(min-width: 1280px)';
 
-/** From here the conversation's details are docked on the right instead of opening as a drawer (P13.9). */
+/** From here the conversation's details are docked on the right instead of opening as a drawer (P13.8). */
 export const DOCK_QUERY = '(min-width: 1440px)';
 
 /** The CSS custom property that carries the visible height; `app.scss` sizes the shell with it. */

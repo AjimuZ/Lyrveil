@@ -17,7 +17,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
-| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.7 done; P13.8 to P13.12 pending |
+| P13 | Obsidian Bloom 2 redesign of the interface | In progress: P13.1 to P13.8 done; P13.9 to P13.12 pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -318,9 +318,11 @@ are left out and listed in ADR 0057. Until P13.12, the old token names stay as a
   total ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p136-shell)).
 - [x] P13.7 The chats layout: the list beside the conversation from 900 px, the placeholder pane, the row menu and the
   phone app bar ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p137-chats-layout-and-chat-list)).
-- [ ] P13.8 The conversation: header, wallpaper, bubbles, day separators, the phone selection bar and the composer,
-  with the conversation's stylesheet under 8 kB.
-- [ ] P13.9 The details: docked from 1440 px, a drawer from 640 to 1439 px and a page on phones.
+- [x] P13.8 The conversation: header, wallpaper, bubbles, day separators, the phone selection bar and the composer,
+  with the conversation's stylesheet under 8 kB
+  ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p138-conversation)).
+- [ ] P13.9 The details: docked from 1440 px, a drawer from 640 to 1439 px and a page on phones, with the chat kept
+  mounted when the details open and close (since P13.8 the switch to `/chats/:id/details` reloads the chat).
 - [ ] P13.10 `avatar_url` and `occupation` in the character list response, the regenerated API types, and the
   **Personaggi** screen.
 - [ ] P13.11 The other screens: gallery, scenarios, worlds, lore, Modelli AI, Risorse AI, personas, Creator and
@@ -346,7 +348,10 @@ Evidence:
   `scenarios` on the test stack passed on 2026-12-15. P13.7: the `lint` level, the strict build within the budgets,
   the frontend unit suite, the tool tests, and twelve e2e specs (`chat-list`, `read-state`, `smoke`, `empty-loading`,
   `avatar`, `accessibility`, `conversation`, `conversation-stream`, `reply-stream`, `image-request`, `responsive`,
-  `notifications`) on the test stack passed on 2026-12-16.
+  `notifications`) on the test stack passed on 2026-12-16. P13.8: the `lint` level, the strict build within the budgets
+  (the conversation's stylesheet 7.56 kB, the header's 2.04 kB), the frontend unit suite, the tool tests, and ten e2e
+  specs (`conversation`, `conversation-stream`, `reply-stream`, `image-request`, `performance`, `zz-diagnose`,
+  `read-state`, `chat-list`, `accessibility`, `responsive`) on the test stack passed on 2026-12-16.
 
 ## After 1.0
 
