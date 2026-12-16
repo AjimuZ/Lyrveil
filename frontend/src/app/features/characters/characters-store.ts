@@ -1,10 +1,11 @@
-// Server access of the Character Creator and the profile: the tag vocabulary, one character's card, create and save,
-// the assisted draft and its job, versions with diff and restore, and duplicate, archive and purge.
+// Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
+// character's card, create and save, the assisted draft and its job, versions with diff and restore, and duplicate,
+// archive and purge.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
-import { Character, Conversation, ConversationList } from '../chats/chats.model';
+import { Character, CharacterList, Conversation, ConversationList } from '../chats/chats.model';
 import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
   DraftResult,
@@ -56,6 +57,15 @@ export class CharactersStore {
       },
     );
     return this.vocabularyRequest;
+  }
+
+  /**
+   * Lists the characters in `status`, newest update first, each with its job and the thumbnail of its primary avatar
+   * when it has them (`GET /characters`).
+   */
+  async list(status: Character['status'] = 'active'): Promise<readonly Character[]> {
+    const list = await firstValueFrom(this.api.get<CharacterList>('/characters', { status }));
+    return list.items;
   }
 
   load(id: string): Promise<StoredCharacter> {

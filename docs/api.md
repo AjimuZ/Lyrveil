@@ -167,6 +167,12 @@ that contain it, ignoring case; newest update first), `POST /characters` and `GE
   `PUT`, duplicate, restore and import answer the same.
 - `GET /characters/{id}` answers the summary fields plus `card`, the whole card as stored, or `404 NOT_FOUND`. A character
   made before the card existed reads with the default sections.
+- The summary of a character, as `GET /characters` lists it and as create, duplicate, archive, unarchive, the native
+  import (`character`) and the demo load answer it, holds `id`, `first_name`, `last_name`, `full_name`, `age`,
+  `grammatical_gender`, `primary_language`, `status`, `created_at` and `updated_at`. Since P13.10 it also holds
+  `occupation`, the card's `identity.occupation`, null when the card has none, and `avatar_url`, the thumbnail route of
+  the character's primary avatar (`/media/assets/{asset_id}/thumbnail`, the same one a conversation row gives), null
+  while it has none. Both fields are additive: nothing new is stored.
 
 Delivered in P03.1b: `PUT /characters/{id}` and the four version routes.
 

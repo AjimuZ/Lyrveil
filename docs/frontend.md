@@ -1,6 +1,6 @@
 # Frontend
 
-Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). P13.7 delivered the chats layout: the list beside the conversation from 900 px, a placeholder pane while no chat is open, and the redrawn list rows (see [Routes](#routes) and screen 1). P13.8 delivered the redrawn conversation: its header and phone app bar, the wallpaper, the bubbles, the phone selection bar and the composer (screen 2). P13.9 delivered the conversation's details, docked, as a drawer and as a phone page (screen 2). The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `responsive` and `accessibility` ran again in P13.7 and P13.8, and `performance` in P13.8 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
+Status: accepted (2026-11-01). Implementation: partial. P01.5a delivered the zoneless shell, the route table with placeholder screens, the tokens, the bundled fonts, the text catalog with `Translator`, the lint and build gates, and the `Dockerfile` and `nginx.conf` ([evidence](verification/2026-11-06-frontend-shell.md)). P01.5b added the generated API types, the HTTP providers with error mapping and the WebSocket client ([evidence](verification/2026-11-06-api-types-and-socket.md)). P02.6a delivered screen 1, the conversation list, with the minimal character form (`features/chats/`); it uses the HTTP layer. P02.6b delivered screen 2, the conversation (`features/conversation/`), which calls `EventsSocket.connect()` when it opens a chat; the shell does not show connection state yet. P03.2a delivered the Character Creator, screen 3 (`features/characters/`), on Signal Forms. P03.2b delivered the Character Profile, screen 4; the characters list is still a placeholder. Later phases delivered the Memory Studio (P04.9), the Gallery and the image dialog (P05), the Scenarios, **Modelli** and **Risorse AI** screens (P03.7, P06.6), the notification center (P07.5) and the P08 polish (responsive layouts, shortcuts and live regions, the windowed message list). Reconciled on 2026-11-09: every screen listed under [Screens](#screens) is delivered except the general settings (screen 8) and the characters list, which still show the placeholder, and each screen's "Not delivered" note below names what it still lacks. P13.5 delivered screen 8 as the settings hub; the characters list is still the placeholder. P13.6 delivered the new shell: the main navigation as a bottom bar, an icon rail or a labelled sidebar, the brand mark, the status block and the unread total on **Chat** (see [Shell](#shell)). P13.7 delivered the chats layout: the list beside the conversation from 900 px, a placeholder pane while no chat is open, and the redrawn list rows (see [Routes](#routes) and screen 1). P13.8 delivered the redrawn conversation: its header and phone app bar, the wallpaper, the bubbles, the phone selection bar and the composer (screen 2). P13.9 delivered the conversation's details, docked, as a drawer and as a phone page (screen 2). P13.10 delivered the characters list, **Personaggi** (see [Characters list](#characters-list)); since then only `/settings/data` shows the placeholder. The end-to-end specs of P08 (`responsive`, `accessibility`, `performance`) and the unit spec `virtual-window.spec.ts` passed in the P08 exit ([evidence](verification/2026-11-10-p08-exit.md)); `responsive` and `accessibility` ran again in P13.7 and P13.8, and `performance` in P13.8 ([evidence](verification/2026-12-15-p13-obsidian-bloom-2-port.md)).
 
 Angular 22 with standalone components, signals, zoneless change detection, SCSS and client-side rendering. The style is [Obsidian Bloom](design-system.md). See
 [ADR 0015](decisions/0015-angular-22-zoneless-signal-forms.md).
@@ -40,7 +40,8 @@ frontend/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
                               list store, unread-total.ts (the navigation's unread total)
         conversation/         Messages, composer, variants, lightbox; details/ holds the details (P13.9)
-        characters/           Creator, profile, versions, avatar tools
+        characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
+                              card import (card-import.ts)
         memory-studio/        Memories, events, relationship, summaries, diagnostics
         gallery/
         scenarios/
@@ -57,7 +58,7 @@ All feature routes load lazily.
 | `/chats` | 1. Conversation list, in the chats layout; from 900 px beside an empty pane |
 | `/chats/:conversationId` | 2. Conversation, beside the list from 900 px |
 | `/chats/:conversationId/details` | 2. Conversation with its details: the page under 640 px, the drawer or the docked column wider (P13.9) |
-| `/characters` | Character list |
+| `/characters` | Characters list, **Personaggi** (P13.10) |
 | `/characters/new` | 3. Character Creator |
 | `/characters/:id` | 4. Character Profile |
 | `/characters/:id/edit` | 3. Character Creator |
@@ -90,8 +91,8 @@ redirects to `/chats`.
 
 Until a phase delivers a screen, its route loads `core/shell/unavailable-screen.ts`, which shows the screen's title from
 the route's `data.screen` key and says that the screen is not available yet. Delivering a screen replaces only the
-route's `loadComponent`. Since P13.5 two routes still load it: `/characters` and `/settings/data`. Every other route in
-the table loads its screen.
+route's `loadComponent`. Since P13.10 one route still loads it: `/settings/data`. Every other route in the table loads
+its screen.
 
 ## State
 
@@ -162,7 +163,7 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   and the pointer can move onto a tooltip without losing it. A shown tooltip is placed again when the column scrolls
   (P13.7). **Chat** shows the unread total as a badge (digits hidden from assistive technology, "99+" above 99); the
   count in words ("3 messaggi non letti") is the link's description, so its name stays **Chat**. **Personaggi** opens
-  `/characters`, still the placeholder until P13.10.
+  `/characters`, the characters list since P13.10.
 - **Unread total** (`features/chats/unread-total.ts`, root): the sum of `unread_count` over `GET /conversations` (the
   active chats). The navigation starts it; it reads again 300 ms after a burst of message or image events or a resync,
   and after a view reports a change (the conversation marking a chat read, the list archiving, deleting or restoring
@@ -366,9 +367,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
     is open the menu takes it.
   - **Not delivered, so no control is drawn:** **Ricorda questo** (no route remembers a chosen message), cancelling
-    an image and the per-bubble avatar. The server search route
-    `GET /conversations/{id}/search` exists ([API](api.md)), but the frontend does not call it yet, so **Cerca nella
-    chat** searches only the loaded messages.
+    an image and the per-bubble avatar. The server search route `GET /conversations/{id}/search` exists
+    ([API](api.md)), but the frontend does not call it yet, so **Cerca nella chat** searches only the loaded messages.
 - **Details (P13.9)** (`details/`, [ADR 0057](decisions/0057-obsidian-bloom-2.md), after the prototype's details,
   adapted). One view, `lyr-conversation-details`, driven by `ConversationDetailsStore` (provided by the screen: open
   state, the chat and the section). It has three forms, by width:
@@ -431,6 +431,42 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
   Studio and the gallery, and the page's Back.
 
+### Characters list
+
+Delivered in P13.10 (`features/characters/characters-screen.*`, route `/characters`, [ADR
+0057](decisions/0057-obsidian-bloom-2.md); the prototype's Personaggi screen, adapted). The **Personaggi** link of the
+main navigation opens it.
+
+- **Data.** `CharactersStore.list(status)` reads `GET /characters` with `status` `active` or `archived`; each item
+  carries `occupation` and `avatar_url` since P13.10 ([API](api.md#characters)). Nothing else is requested until an
+  action runs.
+- **Cards.** A grid of cards (three columns in the 1100 px content, narrower columns below 1280 px, two columns on
+  phones). Each card has a band of the avatar's own colors (the thumbnail blurred under a violet veil, or the plain
+  band when there is no picture), `ob-avatar` with a ring (88 px, 72 on phones) showing the primary avatar or the
+  initial, the name as an `h2` whose link opens the profile and covers the card ("‹nome›, apri il profilo"), the age
+  ("29 anni") and the job when the card has one, and **Chatta** ("Chatta con ‹nome›"). The ring of the focused link is
+  drawn around the whole card; hover raises the card only where a pointer hovers and motion is allowed.
+- **Chatta** opens the character's newest active chat (the first of `GET /conversations?character_id=`, in the chat
+  list's order) or, when it has none, starts one with the character's language and opens it. One runs at a time; a
+  refusal shows the server's reason above the cards.
+- **Attivi** and **Archiviati** (`aria-pressed` chips) switch the list. An archived character has no **Chatta**, as on
+  its profile, where **Rimuovi dall'archivio** brings it back.
+- **Search.** "Cerca un personaggio…" (label **Cerca tra i personaggi**) filters the loaded cards by name, age and job,
+  ignoring case and accents; 400 ms after the last key the shell's live region says how many match ("1 personaggio"),
+  or "Nessun personaggio corrisponde alla ricerca.". Esc clears a search that holds text.
+- **Nuovo personaggio** opens the Creator. **Importa una card** opens the file picker and sends the file to
+  `importCharacterFile` (`card-import.ts`), as the Creator and the phone menu do: a card opens the import preview, a
+  `lyrveil.character` file creates the character and opens it in the Creator. While it runs a status line says so; a
+  refusal stays on screen with the server's reason until **Chiudi**. On phones the header is the sticky app bar with
+  an icon button **Importa una card**, and a floating **Nuovo personaggio** replaces the labelled link, so exactly
+  one of each shows; the cards' **Chatta** is 44 px tall.
+- **States.** `ob-skeleton` while the list loads; a failed read with **Riprova**; `ob-empty-state` for no character
+  (with **Nuovo personaggio**), no archived character, and a search that matches nothing.
+- **Not drawn:** a cover picture other than the avatar (characters have no such image), and the prototype's phone
+  **Altre azioni** menu with its single item, whose action is the app bar's icon button.
+- **Tests:** `characters-screen.spec.ts` and `app.routes.spec.ts` (unit); `tests/e2e/specs/characters.spec.mjs`, and
+  `/characters` in `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
+
 ### 3. Character Creator
 
 Tabs **Identità**, **Personalità**, **Comunicazione**, **Aspetto**. An assist panel at the top takes a natural-language description and shows queue state. A draft fills all the fields and marks them "proposto". Inline validation covers the required fields, including the age rule. Import and export actions are in the header. The primary action is **Salva personaggio**, and leaving with unsaved changes asks for confirmation.
@@ -482,8 +518,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   polling, because the backend does not publish `job.updated` yet.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags), and
-  the locks' effect on a tag translation (there is no such job yet). The characters list is still a
-  placeholder; the new-chat dialog links to the Creator.
+  the locks' effect on a tag translation (there is no such job yet). The new-chat dialog and, since P13.10, the
+  characters list link to the Creator.
 - **Tests:** `card-rules.spec.ts`, `card-form.spec.ts` and `character-creator-screen.spec.ts` (unit, with the assist panel
   since P03.3), and
   `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13); see [Testing](testing.md#character-creator). The E2E spec
@@ -521,9 +557,9 @@ Character cards, P10 ([Character cards](character-system.md#character-cards)). *
   `character-creator-import.spec.ts` (unit), and `tests/e2e/specs/card-import.spec.mjs` (T-CRD-09); see
   [Testing](testing.md#character-cards). The E2E spec was written but not run in this change.
 
-Still planned: **Importa una card** on the characters list (the list is a placeholder), and **Esporta come card**,
-**Esporta** and **Scarica la card originale** on the profile. The conversion's queue place is not shown, because the
-import answer carries only the job's status.
+Since P13.10 the characters list has **Importa una card** too, through the same `importCharacterFile`. Still planned:
+**Esporta come card**, **Esporta** and **Scarica la card originale** on the profile. The conversion's queue place is not
+shown, because the import answer carries only the job's status.
 
 ### 4. Character Profile
 
@@ -901,5 +937,5 @@ Multi-stage `frontend/Dockerfile`:
 
 - Unit and component: Vitest through `ng test`, with `TestBed` and component harnesses, in jsdom. `npm run test` also runs the Node tests of `tools/`, T-SEC-09 and the API types check among them. The socket tests replace the browser's `WebSocket` through the `EVENTS_SOCKET_FACTORY` token and drive the timers with Vitest's fake timers. `scripts\lyrveil.cmd test unit` runs both.
 - End-to-end: Playwright against the fake runtimes. See [Testing](testing.md).
-- Accessibility: `@axe-core/playwright` on all ten screens.
+- Accessibility: `@axe-core/playwright` on the ten screens and, since P13.10, the characters list.
 - `ng build` must pass with no warnings before any commit that touches `frontend/`. `scripts\lyrveil.cmd test lint` runs `npm run lint` (ESLint with no warnings allowed, then the style check of `tools/check-styles.mjs`, then the icons check, then the API types check) and `npm run build` (`tools/build-strict.mjs`). The build fails on any line with `WARNING`, on a `url()`, `@import`, `src` or `href` that names another origin, and when a font the CSS names is missing from the output.

@@ -14,9 +14,10 @@ content guard on every card that is stored and on every draft ([Security](securi
 P05.3b: the translation and its merge, which keeps locked slots. Planned: the translation job on save. Reconciled on
 2026-11-09: the Creator, the profile and the exchange routes are delivered; the Creator's import and export actions, the
 characters list and the counter of examples are not drawn in the interface, as the notes in
-[Frontend](frontend.md#3-character-creator) say. Planned for version 1.1 and not built: Character Card import and
-export ([Character cards](#character-cards), P10), and each character's own lore book (P12,
-[ADR 0049](decisions/0049-worlds-and-lore-entries.md)).
+[Frontend](frontend.md#3-character-creator) say. Since then the Creator imports and exports Character Cards (P10,
+[Character cards](#character-cards)), each character has its own lore book (P12,
+[ADR 0049](decisions/0049-worlds-and-lore-entries.md)), and since P13.10 the characters list is drawn
+([Frontend](frontend.md#characters-list)).
 
 The Character Creator is a central feature. It creates, edits, duplicates, imports, exports and deletes characters, and
 it uses the same text and image infrastructure as conversations.

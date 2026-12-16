@@ -1,0 +1,295 @@
+// The Personaggi screen (ADR 0057; the prototype's partials/characters.html and styles/screens.css, adapted). The page,
+// buttons, chips, search box and FAB are the global `ob-` primitives; this file draws the grid of cards and the states.
+// A card: a band of the avatar's own colors (the picture blurred under a violet veil), the avatar overlapping it with a
+// ring of the card's color, the name, whose link covers the card, the age and job, and **Chatta** above that link.
+:host {
+  display: block;
+}
+
+.body {
+  gap: var(--ob-sp-5);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-3) var(--ob-sp-4);
+}
+
+.search {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+// Room for the chips' focus ring inside the sideways scroller, which clips both axes.
+.chips {
+  gap: var(--ob-sp-2-5);
+  margin: -6px;
+  padding: 6px;
+}
+
+.note,
+.error,
+.failure p {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+}
+
+.note {
+  color: var(--ob-text-muted);
+}
+
+.error {
+  color: var(--ob-danger);
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+}
+
+.state {
+  margin-top: var(--ob-sp-4);
+}
+
+// Three generous columns in the 1100 px content area, never four; below 1280 px the columns narrow so the rail
+// layouts keep two or three.
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--ob-sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 1279.98px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+    gap: var(--ob-sp-4);
+  }
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 0 var(--ob-sp-5) var(--ob-sp-5);
+  overflow: hidden;
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-xl);
+  background-color: var(--ob-surface);
+  text-align: center;
+  transition:
+    border-color var(--ob-dur-fast) var(--ob-ease-standard),
+    transform var(--ob-dur-base) var(--ob-ease-out),
+    box-shadow var(--ob-dur-base) var(--ob-ease-out);
+}
+
+// Hover only where a pointer can hover: a tapped card on a touch screen keeps no raised look.
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--ob-line-strong);
+    box-shadow: var(--ob-shadow-md);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .card:hover {
+    transform: translateY(-2px);
+  }
+}
+
+// The profile link covers the card, so its focus ring is drawn around the whole card.
+.card:has(.open:focus-visible) {
+  outline: 2px solid var(--ob-focus);
+  outline-offset: 2px;
+}
+
+.cover {
+  position: relative;
+  align-self: stretch;
+  height: 92px;
+  margin-inline: calc(var(--ob-sp-5) * -1);
+  overflow: hidden;
+  background: var(--ob-surface-2);
+}
+
+.cover-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(18px) saturate(1.6) brightness(0.95);
+  transform: scale(2.1);
+}
+
+// A violet veil ties every band to the palette, and the band fades into the card.
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      color-mix(in srgb, var(--ob-surface) 45%, transparent) 55%,
+      var(--ob-surface) 100%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--ob-primary) 34%, transparent) 0%,
+      color-mix(in srgb, var(--ob-bubble-user) 18%, transparent) 100%
+    );
+}
+
+// The ring takes the card's color, so the circle seems cut out of the band.
+.card > .avatar {
+  position: relative;
+  margin-top: -50px;
+  background: var(--ob-surface);
+  box-shadow: var(--ob-shadow-sm);
+}
+
+.name {
+  max-width: 100%;
+  margin: var(--ob-sp-3) 0 0;
+  font-size: var(--ob-fs-title);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.open {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ob-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: var(--ob-z-raised);
+    border-radius: inherit;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.desc {
+  max-width: 100%;
+  margin: var(--ob-sp-1) 0 0;
+  overflow: hidden;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// **Chatta** is pinned to the foot of the card, so cards in one row align it whether or not they show a job; the space
+// above it is the description's, because its own top margin is `auto`.
+.desc:has(+ .chat) {
+  margin-bottom: var(--ob-sp-4);
+}
+
+.chat {
+  --btn-bg: color-mix(in srgb, var(--ob-primary) 24%, transparent);
+  --btn-line: color-mix(in srgb, var(--ob-lavender) 16%, transparent);
+
+  z-index: calc(var(--ob-z-raised) + 1);
+  align-self: stretch;
+  margin-top: auto;
+
+  > ob-icon {
+    color: var(--ob-lavender);
+  }
+
+  &[aria-disabled="true"] {
+    cursor: progress;
+  }
+}
+
+.fab {
+  position: fixed;
+  right: calc(var(--ob-sp-4) + var(--ob-safe-right));
+  bottom: calc(var(--ob-bottomnav-h) + var(--ob-safe-bottom) + var(--ob-sp-4));
+  z-index: var(--ob-z-fab);
+}
+
+// ---- Phones: two columns, the import in the app bar and the FAB for a new character --------------------------------
+@media (max-width: 639.98px) {
+  // The last cards stay above the FAB.
+  .page {
+    padding-bottom: calc(56px + var(--ob-sp-8) + var(--ob-sp-2));
+  }
+
+  .body {
+    gap: var(--ob-sp-4);
+    padding-top: var(--ob-sp-1);
+  }
+
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ob-sp-3);
+  }
+
+  .card {
+    padding: 0 var(--ob-sp-3) var(--ob-sp-3);
+  }
+
+  .cover {
+    height: 64px;
+    margin-inline: calc(var(--ob-sp-3) * -1);
+  }
+
+  .card > .avatar {
+    margin-top: -40px;
+  }
+
+  .name {
+    margin-top: var(--ob-sp-2);
+    font-size: var(--ob-fs-phone-name);
+  }
+
+  // Age and job on two lines, each cut with an ellipsis when too long.
+  .desc {
+    display: grid;
+    font-size: var(--ob-fs-phone-caption);
+  }
+
+  .part {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sep {
+    display: none;
+  }
+
+  .desc:has(+ .chat) {
+    margin-bottom: var(--ob-sp-3);
+  }
+
+  .chat {
+    min-height: var(--ob-target);
+    padding-inline: var(--ob-sp-2);
+  }
+}

@@ -24,6 +24,7 @@ const screens = [
   '/chats',
   '/gallery',
   '/scenarios',
+  '/characters',
   '/characters/new',
   '/settings',
   '/settings/models',

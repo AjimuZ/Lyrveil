@@ -193,15 +193,16 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
 ];
 
 /**
- * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>` and `?tab=`). **Ricordi**
- * lists the memories with search and filters; each card shows its text, origin, importance, confidence and state, and
- * can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it contradicts and
- * its history. A memory in an unresolved contradiction is labeled "Incerto" with a note. **Eventi**, **Rapporto** and
- * **Riassunti** show the episodes, the relationship (in words first, numbers only in an advanced section) and the
- * summary checkpoints, each with the messages it rests on. **Diagnostica** exists only while diagnostic mode is on: for
- * a chosen reply it shows the stored prompt assembly (budgets, tokens per block, the memories with their score parts,
- * the summaries and the full prompt when it was kept). Rapporto, Riassunti and Diagnostica need one chosen
- * conversation. The server is the source of truth: every action goes through the store, which reads again.
+ * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>` and `?tab=`).
+ * **Ricordi** lists the memories with search and filters; each card shows its text, origin, importance, confidence and
+ * state, and can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it
+ * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note. **Eventi**,
+ * **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only in an advanced
+ * section) and the summary checkpoints, each with the messages it rests on. **Diagnostica** exists only while
+ * diagnostic mode is on: for a chosen reply it shows the stored prompt assembly (budgets, tokens per block, the
+ * memories with their score parts, the summaries and the full prompt when it was kept). Rapporto, Riassunti and
+ * Diagnostica need one chosen conversation. The server is the source of truth: every action goes through the store,
+ * which reads again.
  */
 @Component({
   selector: 'lyr-memory-studio',

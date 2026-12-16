@@ -12,7 +12,13 @@ from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
 from lyrveil.domain.identifiers import new_id
 
-_COLUMNS = "id, first_name, last_name, age, grammatical_gender, primary_language, status, created_at, updated_at"
+# The summary columns, read from `characters` without an alias. The primary avatar is the same live asset the
+# conversation list reads (lyrveil.persistence.conversations).
+_COLUMNS = (
+    "id, first_name, last_name, age, grammatical_gender, primary_language, status, created_at, updated_at, occupation, "
+    "(SELECT a.id FROM character_assets AS a WHERE a.character_id = characters.id AND a.kind = 'avatar' "
+    "AND a.is_primary = 1 AND a.deleted_at IS NULL LIMIT 1) AS avatar_asset_id"
+)
 
 
 def _summary(row: RowMapping) -> CharacterSummary:
@@ -26,6 +32,8 @@ def _summary(row: RowMapping) -> CharacterSummary:
         status=row["status"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        occupation=row["occupation"],
+        avatar_asset_id=row["avatar_asset_id"],
     )
 
 

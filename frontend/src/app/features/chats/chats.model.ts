@@ -64,6 +64,10 @@ export interface Character {
   readonly status: 'active' | 'archived';
   readonly created_at: string;
   readonly updated_at: string;
+  /** The card's job; null (or absent, before P13.10) when the card has none. */
+  readonly occupation?: string | null;
+  /** The thumbnail route of the primary avatar, the same as a chat row's; null (or absent) while there is none. */
+  readonly avatar_url?: string | null;
 }
 
 export interface CharacterList {

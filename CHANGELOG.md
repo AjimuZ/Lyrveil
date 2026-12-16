@@ -15,7 +15,7 @@ an entry says "not yet run", the test was written and has not run.
   ([ADR 0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13): the mockup's night palette, Inter for all
   text, Lucide icons, softer radii, a list beside the conversation on wide screens and WhatsApp's structure on phones.
   The port is in progress: the screens already show the new palette, radii, type, motion and icons, with their old
-  layout. Delivered so far, P13.1 to P13.9. The frontend style check has two new rules: every `var(--ob-*)` in a
+  layout. Delivered so far, P13.1 to P13.10. The frontend style check has two new rules: every `var(--ob-*)` in a
   stylesheet must be declared in `tokens.scss`, and no template, in a `.html` file or inline in a component, may hold a
   color literal in an SVG `fill`, `stroke` or `stop-color` attribute. `tokens.scss` now holds the prototype's tokens
   with the `--ob-` prefix, and the old names stay as aliases of the new values until P13.12. Text on violet fills is
@@ -26,7 +26,7 @@ an entry says "not yet run", the test was written and has not run.
   instead of `steps()`. The margin around a screen is 32 px, 16 px on phones, instead of 24 and 12. The strict frontend
   build now also catches a warning that the builder prints in terminal colors; before, such a warning passed unseen. The
   icons are Lucide 1.92.0 (ISC, with its Feather part under MIT) from the exactly pinned `lucide-static` package instead
-  of the original pixel icons, whose 32 ASCII grids are gone: `tools/build-icons.mjs` copies only the 57 icons the app
+  of the original pixel icons, whose 32 ASCII grids are gone: `tools/build-icons.mjs` copies only the 58 icons the app
   and the later port steps use into the static sprite, with the package's license text, and its lint check also fails on
   a missing icon, a color other than `currentColor` or another installed version; no icon JavaScript ships. `ob-icon`
   takes a `size` in pixels (20 by default) instead of a whole-number `scale`. The composer shows `image-plus` and
@@ -93,7 +93,17 @@ an entry says "not yet run", the test was written and has not run.
   **Chat** (scenario, language, the persona and its note **Cosa sa di te**, the linked worlds, pin, archive and delete).
   Their **Vedi tutti** links open the Memory Studio on the Eventi or Rapporto tab, and **Vedi tutte** the gallery on
   the character; the phone page adds **Profilo**, **Memoria**, **Immagini** and **Cerca**. The details read again after
-  each reply.
+  each reply. **Personaggi** (`/characters`) is no longer a "not available" placeholder but the characters list: a
+  grid of cards (three columns on wide screens, two on phones) with the character's avatar, or its initial, ringed over
+  a band of the picture's own colors, the name, which opens the profile, the age and the job when the card has one,
+  and **Chatta**, which opens the character's newest chat or starts one when there is none. **Attivi** and
+  **Archiviati** switch the list, and an archived character has no **Chatta**. The search filters by name, age and
+  job, ignoring case and accents, says how many characters match, and Esc clears it. **Nuovo personaggio** opens the
+  Creator and **Importa una card** sends the file to the same import as the Creator; on phones the import is an icon
+  button in the app bar and **Nuovo personaggio** a floating button. For this, `GET /characters` and the other
+  answers that carry a character summary gain `occupation` (the card's job, or null) and `avatar_url` (the thumbnail
+  of the primary avatar, the same as a chat row's, or null); nothing new is stored. The details' **Relazione** tab
+  now shows a heart instead of the activity line.
 - Prompts follow the format of the text profile that the runtime loads (ADR 0055). Before, every prompt used the
   `mistral_v3_tekken` format of Rocinante, so a custom Gemma 4 profile got a format it was not trained on. The backend
   now reads the launch file's `MODEL_PROFILE` for each job; Rocinante's prompts do not change.

@@ -7,7 +7,8 @@ removed, the standard easing and the regenerated notices; P13.3, the Lucide icon
 pixels; P13.4, the global primitives, the reworked `ob-*` components and the popover and long-press helpers; and
 P13.5, the settings hub, the reference-counted resources store and the runtime status in words; P13.6, the shell with
 its navigation, brand mark, status block and unread total; P13.7, the chats layout with the list beside the
-conversation and the redrawn list; and P13.8, the redrawn conversation. Since P13.3 the screens show the new palette, radii,
+conversation and the redrawn list; P13.8, the redrawn conversation; P13.9, the details; and P13.10, the **Personaggi**
+screen with `avatar_url` and `occupation` in the character summary. Since P13.3 the screens show the new palette, radii,
 type, motion and icons with their old layout.
 
 ## P13.1: style check rules
@@ -883,3 +884,124 @@ The other e2e specs and the `unit` and `integration` levels of the backend did n
 frontend only, and the owner's test-focus note of 2026-12-09 asks for targeted runs. The details were not checked with
 a real relationship, memories or images from the language model: the test stack's fake runtimes do not write them, so
 those cards were checked by `details.spec.ts` with fixed answers.
+
+## P13.10: Personaggi
+
+Machine: Windows 11 Pro with Docker Desktop and Node.js 24. Branch `main`, from `eacdaed`, with the change in the
+working tree. Run on 2026-12-16.
+
+### What changed
+
+- Backend: `CharacterSummary` (`domain/characters.py`) gains `occupation` (the stored `characters.occupation`, empty
+  when the card has none) and `avatar_asset_id` (the live primary avatar, read with the same subquery as the
+  conversation list). `persistence/characters.py` reads both in `get` and `list_all`. In `api/characters.py`,
+  `CharacterOut` gains `occupation` (null when empty) and `avatar_url` (`/media/assets/{id}/thumbnail`, null without an
+  avatar), so the list, create, duplicate, archive, unarchive, the native import and the demo load answer them. No
+  migration, no new storage. The character routes are still outside `backend/openapi.json`, so `npm run api:generate`
+  changes nothing.
+- Backend tests: `test_the_list_carries_the_occupation_of_the_card_or_null` (`test_characters.py`) and
+  `test_the_character_list_carries_the_thumbnail_of_the_primary_avatar` (`test_avatars.py`).
+- Frontend: `features/characters/characters-screen.*` (new) on route `/characters`, replacing the placeholder;
+  `CharactersStore.list(status)`; `Character` gains the optional `occupation` and `avatar_url`; the `characters.*`
+  texts in `it.json`. **Chatta** opens the newest active chat or starts one; **Attivi** and **Archiviati**; a search on
+  the loaded cards (name, age, job; no case or accents), announced after 400 ms; **Nuovo personaggio**; **Importa una
+  card** through `importCharacterFile`; on phones an icon button in the app bar and a FAB above the bottom bar.
+- Notes left from P13.9: the unused `conversationId` of `ConversationDetailsStore` is removed; the import of
+  `shared/ui/dialog.ts` and the Memory Studio's class comment are wrapped; the Conversation bullet of
+  `design-system.md` and the "Not delivered" bullet of the conversation in `frontend.md` are reflowed. `heart` joins
+  the sprite (58 icons; `node tools/build-icons.mjs build`, then `check` with 0 problems) and marks the details'
+  **Relazione** tab instead of `activity`.
+- Specs: `characters-screen.spec.ts` (new, 11 tests), `app.routes.spec.ts` (the screen at `/characters`). E2E:
+  `characters.spec.mjs` (new, 5 tests); `/characters` added to `responsive.spec.mjs` and to the `axe` screens of
+  `accessibility.spec.mjs`, whose test is now named "the eleven screens".
+- Docs: `api.md` (the summary fields), `frontend.md` (status, Structure, Routes, the placeholder note, Shell, the new
+  [Characters list](../frontend.md#characters-list) section, screen 3, Tests), `design-system.md` (Personaggi,
+  T-QLT-04), `character-system.md`, `testing.md` (T-CHR-11, T-QLT-03, T-QLT-04 and the P13.10 paragraph), ADR 0057
+  (Deviations), the roadmap and the changelog.
+
+### Left out
+
+- The prototype's phone **Altre azioni** menu with its one item, **Importa una card**: the app bar shows that action as
+  an icon button instead.
+- A cover picture other than the avatar: characters have no such image; the band is the avatar blurred, or plain.
+- Nothing else of the prototype's screen lacks a backend: every drawn control works today.
+
+### What ran
+
+```text
+scripts\lyrveil.cmd test unit tests/integration/test_characters.py tests/integration/test_avatars.py tests/integration/test_card_save.py tests/integration/test_character_exchange.py tests/integration/test_demo_characters.py
+cd frontend
+npx ng test --watch=false --include "src/app/features/characters/characters-screen.spec.ts" --include "src/app/app.routes.spec.ts"
+npm run api:generate
+npm run lint
+npm run build
+npx ng test --watch=false
+node --test tools/*.test.mjs
+cd ..
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/characters.spec.mjs
+npx playwright test specs/characters.spec.mjs specs/card-import specs/character-creator specs/character-profile specs/avatar specs/smoke specs/accessibility specs/responsive specs/chat-list specs/scenarios specs/personas specs/gallery specs/lore specs/details specs/empty-loading
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+scripts\lyrveil.cmd test unit
+scripts\lyrveil.cmd test lint
+```
+
+| Check | Result |
+| --- | --- |
+| Backend, the five character files through `test unit` with paths | 98 passed (1 warning: Starlette's `httpx` deprecation) |
+| `characters-screen.spec.ts` and `app.routes.spec.ts`, first run | 11 failed, 6 passed: the pure search test had no component, and the shared `afterEach` destroyed a fixture that did not exist, which broke the tests after it. The search test moved to its own `describe`. Then: 11 passed |
+| `npm run api:generate` | Nothing changed in `src/app/core/api/generated` |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 439.81 kB (438.93 kB at P13.9); the lazy chunk `characters-screen` 15.19 kB; `characters-screen.scss` compiled alone with `sass`, compressed: 3.92 kB |
+| `npx ng test --watch=false` | 64 files, 394 tests, 394 passed |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `characters.spec.mjs` on the `lyrveil-test` stack, first runs | 4 passed, 1 failed twice: the profile link's accessible name is "‹nome› , apri il profilo" in Chromium (the hidden suffix is its own box), and the profile's `h1` is "Profilo del personaggio", not the name. The spec now allows the space and checks that heading. Then: 5 passed |
+| Fifteen e2e specs on the `lyrveil-test` stack (`characters`, `card-import`, `character-creator`, `character-profile`, `avatar`, `smoke`, `accessibility`, `responsive`, `chat-list`, `scenarios`, `personas`, `gallery`, `lore`, `details`, `empty-loading`) | 121 passed (1.2m) |
+| Visual check on the same stack, before it went down | A Playwright script outside the repository made six characters (five with a generated avatar, one with no job and no avatar), kept only them in the list, and took `/characters` at 1440 x 900, 1024 x 768, 768 x 1024 and 390 x 844 beside the prototype (served read-only from its folder) at the same sizes. Three columns at 1440 and 1024 px, two at 768 and 390 px; the 88 px ringed avatar (72 px on the phone) over the blurred band, the name, "21 anni · Studentessa d'arte", **Chatta**, the header buttons and the search match the prototype's structure; the app adds the **Attivi** / **Archiviati** chips, the import's `upload` icon (the prototype draws `download`) and, on the phone, the app bar's import button instead of the menu, and its **Chatta** is 44 px tall instead of 32. One visible `h1` and no sideways scroll at each size; the keyboard focus on a card's name draws the ring around the whole card |
+| `scripts\lyrveil.cmd test unit`, first run | Started; it had not finished when the first draft of this note was written. The review then ran it and the level passed; the run after the review's fixes is below |
+| `scripts\lyrveil.cmd test lint`, first run | Not run before the review; the review ran it and the level passed; the run after the review's fixes is below |
+
+### After the review
+
+An independent review found the evidence above unfinished and a few lines over 120 columns. Fixed: the rows above and
+the roadmap; the reflowed paragraphs of `CHANGELOG.md` (the sprite count now says 58), `character-system.md` (its
+stale "planned, not built" clause for card import and export and the own lore book, both delivered, is gone),
+`frontend.md`, `design-system.md` (also "58 today") and this note; three template lines of `characters-screen.html`
+and five lines and a stray blank line of its spec, wrapped. **Chatta** is now pinned to the foot of its card
+(`margin-top: auto`, the space above it on the description), so the buttons of one row line up when one card has no
+job; before, on phones, they did not.
+
+```text
+cd frontend
+npm run lint
+npx ng test --watch=false
+npm run build
+node --test tools/*.test.mjs
+cd ..
+scripts\lyrveil.cmd test lint
+scripts\lyrveil.cmd test unit
+docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait lyrveil-frontend lyrveil-orchestrator lyrveil-llm lyrveil-image
+cd tests\e2e
+npx playwright test specs/characters.spec.mjs specs/card-import.spec.mjs specs/character-creator.spec.mjs specs/character-profile.spec.mjs specs/avatar.spec.mjs specs/smoke.spec.mjs specs/accessibility.spec.mjs specs/responsive.spec.mjs specs/chat-list.spec.mjs specs/empty-loading.spec.mjs specs/details.spec.mjs specs/personas.spec.mjs specs/scenarios.spec.mjs specs/lore.spec.mjs specs/memory-studio.spec.mjs specs/image-request.spec.mjs specs/gallery.spec.mjs specs/reply-stream.spec.mjs
+cd ..\..
+docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans
+```
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` | ESLint clean; style check 0 problems; icons 0 problems; API types 0 differences |
+| `npx ng test --watch=false` | 64 files, 394 tests, 394 passed |
+| `npm run build` | Strict build 0 problems, no budget warning; initial total 439.81 kB; the lazy chunk `characters-screen` 15.32 kB |
+| `node --test tools/*.test.mjs` | 24 tests, 24 passed |
+| `scripts\lyrveil.cmd test lint` | Passed: Markdown 142 files, 1711 links and anchors, 0 broken; 57 ADRs complete; ruff, ruff format and mypy `--strict` exit 0 for the backend and the orchestrator; `npm run lint` and `npm run build` exit 0 |
+| `scripts\lyrveil.cmd test unit` | Passed: Pester 271 passed, 0 failed; backend pytest 1289 passed, 1 warning; orchestrator pytest 592 passed; frontend Vitest 64 files, 394 passed; the tools' node tests (`tools/**`) 26 passed |
+| Eighteen e2e specs on the `lyrveil-test` stack (the fifteen above plus `memory-studio`, `image-request` and `reply-stream`) | 128 passed (1.4m) |
+| Visual check on the same stack, before it went down | The same script with four characters (three with a generated avatar and a job, one with neither), at 1440 x 900, 1024 x 768, 768 x 1024 and 390 x 844 beside the prototype: one visible `h1` and no sideways scroll at each size; three columns at 1440 and 1024 px, two at 768 and 390 px; the cards of a row are equally tall and their **Chatta** buttons start at the same height at every size, at 390 px too where one card of the first row has no job |
+
+### What has not run
+
+The `integration` level in full and the other e2e specs did not run for this step; the owner's test-focus note of
+2026-12-09 asks for targeted runs. The backend's character, avatar, card save, exchange and demo integration files ran
+through `test unit` with their paths, as listed above.

@@ -110,7 +110,6 @@ export class ConversationDetailsStore {
   /** The URL is the details page and the screen is narrow: the chat is hidden and the details fill the screen. */
   readonly page = computed(() => this.mode() === 'page' && this.pageState());
   readonly section = this.sectionState.asReadonly();
-  readonly conversationId = this.conversationState.asReadonly();
   /** The chat and its character once both are known, as one key: what `load` reads for. Null before. */
   readonly subject = computed(() => {
     const conversation = this.conversationState();

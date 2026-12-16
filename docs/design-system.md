@@ -155,7 +155,7 @@ every weight, so 600 and 700 are real faces and `font-synthesis-weight: none` fo
   an icon takes the color of its text and scales to any size. The sprite opens with the package's license text in a
   comment, so the license travels with it. No icon JavaScript reaches the bundle.
 - `frontend/tools/build-icons.mjs` lists in `REQUIRED_ICONS` the Lucide names the app draws now or in the later P13
-  steps, as the approved prototype uses them; only those reach the sprite, 57 today. An icon for a control Lyrveil
+  steps, as the approved prototype uses them; only those reach the sprite, 58 today. An icon for a control Lyrveil
   does not have stays out (for example `bookmark` for "Ricorda questo", `bell-ring` for spontaneous messages and
   `camera` for photo detection).
 - `node tools/build-icons.mjs build` (in `frontend/`) writes the sprite and `src/app/shared/ui/icon-names.ts`, the
@@ -317,16 +317,21 @@ Sidebar and conversation. The context panel opens as a dialog.
   (`flush`) that traps focus and returns it to **Dettagli**; under 640 px a page at `/chats/:id/details` with the
   character's name as its `h1`, while the chat stays mounted and hidden. The tabs are `ob-tabs` with the new `sticky`
   option, which keeps the track under the details' bar (`--tabs-top`). Under 640 px the header is the phone app bar
-  with a 40 px avatar, whose avatar and name link to the details, and the composer is one row with icon buttons for the photo and send (their words remain the accessible names). See
-  [Frontend](frontend.md#2-conversation).
+  with a 40 px avatar, whose avatar and name link to the details, and the composer is one row with icon buttons for
+  the photo and send (their words remain the accessible names). See [Frontend](frontend.md#2-conversation).
+- **Personaggi** (`characters-screen.*`, since P13.10): an `.ob-page` with a grid of cards, three columns in the
+  1100 px content, narrower columns below 1280 px and two on phones. A card has a band of the avatar's colors, a
+  ringed `ob-avatar` (88 px, 72 on phones) and **Chatta**, pinned to the foot so a row's buttons line up; its name link
+  covers the card, so the focus ring is drawn around the card. On phones the page header is the sticky app bar and a FAB
+  sits above the bottom bar. See [Frontend](frontend.md#characters-list).
 - **Margins:** `--ob-gutter` (`styles/tokens.scss`) is 32 px, and 16 px under 640 px (24 and 12 px before P13.2);
   every screen and dialog pads with it. `body` sets `overflow-wrap: anywhere`, so no long word or identifier widens a screen.
 - **Tested by** `core/shell/viewport.spec.ts` and `context-panel-storage.spec.ts` (unit), and
-  `tests/e2e/specs/responsive.spec.mjs` (T-QLT-04: seven screens and the conversation at 320, 640, 1024 and 1440 px
-  and at 200 % zoom, emulated as a viewport of half the size). Passed in the P08 exit, with the other `e2e` specs
-  ([evidence](verification/2026-11-10-p08-exit.md)). Since P13.5 only `/settings/data` is still the placeholder
-  screen, so the check on it covers the placeholder only. Since P13.6 the spec also runs at 390 and 1280 px and checks
-  the bottom bar, the 72 px rail and the 190 px sidebar.
+  `tests/e2e/specs/responsive.spec.mjs` (T-QLT-04: seven screens, eight since P13.10, and the conversation at 320, 640,
+  1024 and 1440 px and at 200 % zoom, emulated as a viewport of half the size). Passed in the P08 exit, with the other
+  `e2e` specs ([evidence](verification/2026-11-10-p08-exit.md)). Since P13.5 only `/settings/data` is still the
+  placeholder screen, so the check on it covers the placeholder only. Since P13.6 the spec also runs at 390 and 1280 px
+  and checks the bottom bar, the 72 px rail and the 190 px sidebar.
 
 ## Accessibility
 

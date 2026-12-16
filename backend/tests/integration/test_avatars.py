@@ -215,6 +215,20 @@ def test_the_conversation_list_carries_the_thumbnail_of_the_primary_avatar(
     assert [item["avatar_url"] for item in listed if item["id"] == chat["id"]] == [second["thumbnail_url"]]
 
 
+def test_the_character_list_carries_the_thumbnail_of_the_primary_avatar(client: TestClient, character_id: str) -> None:
+    def listed_avatar() -> list[str | None]:
+        return [item["avatar_url"] for item in client.get(CHARACTERS).json()["items"] if item["id"] == character_id]
+
+    assert listed_avatar() == [None]
+    first = upload(client, character_id, png_with_metadata()).json()
+    second = upload(client, character_id, png_with_metadata(40, 40)).json()
+    assert listed_avatar() == [first["thumbnail_url"]]
+
+    client.post(f"{CHARACTERS}/{character_id}/assets/{second['id']}/primary")
+    assert listed_avatar() == [second["thumbnail_url"]]
+    assert client.get(second["thumbnail_url"]).status_code == 200
+
+
 def test_assets_of_another_character_are_not_found(client: TestClient, character_id: str) -> None:
     asset = upload(client, character_id, png_with_metadata()).json()
     other = client.post(CHARACTERS, json={"first_name": "Bruno", "age": 40}).json()["id"]

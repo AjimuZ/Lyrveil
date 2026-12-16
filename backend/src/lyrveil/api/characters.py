@@ -39,6 +39,10 @@ _CARD_SECTIONS = ("traits", "communication", "visual")
 
 
 class CharacterOut(BaseModel):
+    """A character as the lists show it. `occupation` is the card's job, null when the card has none. `avatar_url` is
+    the thumbnail route of the character's primary avatar, the same one the conversation list gives, null while it has
+    none."""
+
     id: str
     first_name: str
     last_name: str | None
@@ -49,6 +53,8 @@ class CharacterOut(BaseModel):
     status: str
     created_at: str
     updated_at: str
+    occupation: str | None = None
+    avatar_url: str | None = None
 
 
 class CharacterList(BaseModel):
@@ -210,6 +216,10 @@ def _out(character: CharacterSummary) -> CharacterOut:
         status=character.status,
         created_at=character.created_at,
         updated_at=character.updated_at,
+        occupation=character.occupation or None,
+        avatar_url=(
+            None if character.avatar_asset_id is None else f"/media/assets/{character.avatar_asset_id}/thumbnail"
+        ),
     )
 
 

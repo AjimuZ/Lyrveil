@@ -1,5 +1,14 @@
 // ob-dialog: a modal dialog or a right-hand drawer on the native <dialog> element.
-import { ChangeDetectionStrategy, Component, ElementRef, booleanAttribute, effect, input, model, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  booleanAttribute,
+  effect,
+  input,
+  model,
+  viewChild,
+} from '@angular/core';
 
 /** The elements Tab can reach: links, enabled form controls and anything with a tabindex of 0 or more. */
 const TABBABLE =

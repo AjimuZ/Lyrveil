@@ -1,7 +1,8 @@
-// T-QLT-03: accessibility of the ten screens of docs/frontend.md. `axe` runs on each screen, and keyboard walkthroughs
-// check every shortcut of docs/frontend.md (Keyboard), the focus rules of docs/design-system.md (Accessibility: a
-// visible ring, focus moved to the heading on a route change, dialogs that trap and return focus) and the live regions
-// (the finished reply is announced once, the message log is not live itself).
+// T-QLT-03: accessibility of the screens of docs/frontend.md (the ten, and the characters list since P13.10). `axe`
+// runs on each screen, and keyboard walkthroughs check every shortcut of docs/frontend.md (Keyboard), the focus rules
+// of docs/design-system.md (Accessibility: a visible ring, focus moved to the heading on a route change, dialogs that
+// trap and return focus) and the live regions (the finished reply is announced once, the message log is not live
+// itself).
 //
 // The characters and chats are set up through the API; the gallery runs over fake image routes (the same approach as
 // gallery.spec.mjs), because how many real images exist depends on the specs that ran before.
@@ -73,7 +74,7 @@ async function screenReady(page) {
   await expect(page.locator('ob-skeleton')).toHaveCount(0);
 }
 
-test('axe finds no violation on the ten screens', async ({ page }) => {
+test('axe finds no violation on the eleven screens', async ({ page }) => {
   const name = uniqueName('Axe');
   const { characterId, chatId } = await createChat(page, name);
   await fakeImages(page);
@@ -81,6 +82,7 @@ test('axe finds no violation on the ten screens', async ({ page }) => {
   const screens = [
     ['the conversation list', '/chats'],
     ['the conversation', `/chats/${chatId}`],
+    ['the characters list', '/characters'],
     ['the Character Creator', '/characters/new'],
     ['the character profile', `/characters/${characterId}`],
     ['the Memory Studio', `/characters/${characterId}/memory`],

@@ -119,6 +119,12 @@ Where the port departs from the prototype, on purpose:
   Tipo filter keeps the real image purposes. Worlds show their number of entries, which the data has, not a count of
   books.
 - The Chat tab of the details keeps the persona note and the links to worlds, which the prototype does not show.
+- Personaggi (P13.10): **Chatta** opens the character's newest active chat and starts one only when there is none,
+  because starting a new chat on every press would pile up empty chats; the profile's **Nuova conversazione** still
+  starts a new one. The screen adds the chips **Attivi** and **Archiviati**, which the list route already serves, so
+  an archived character can be found again (without **Chatta**). On phones the app bar shows **Importa una card** as
+  an icon button instead of an **Altre azioni** menu with that single item. The name that opens the profile is a link,
+  not a button. A character with no avatar shows the initial on a plain band.
 - The details (P13.9): the **Chat** tab shows the scenario, the language and the persona as read-only rows, because
   they are chosen when a chat starts, with a note that says so; the prototype's **Messaggi spontanei** row and its
   frequency are left out (no per-chat route). The phone hero draws no **Altre azioni** menu, because its items (pin,

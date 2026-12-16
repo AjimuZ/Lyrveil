@@ -124,4 +124,18 @@ describe('routes', () => {
     expect(harness.routeNativeElement?.querySelector('lyr-settings-screen, .ob-page')).not.toBeNull();
     expect(harness.routeNativeElement?.textContent).not.toContain('Questa schermata non è ancora disponibile.');
   });
+
+  it('renders the Personaggi screen at /characters instead of the placeholder', async () => {
+    // The screen requests the characters on entry; the request stays unanswered, so the loading state shows.
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes, withComponentInputBinding()), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const harness = await RouterTestingHarness.create();
+
+    await harness.navigateByUrl('/characters');
+    const heading = harness.routeNativeElement?.querySelector('h1');
+    expect(heading?.textContent?.trim()).toBe('Personaggi');
+    expect(harness.routeNativeElement?.querySelector('ob-skeleton')).not.toBeNull();
+    expect(harness.routeNativeElement?.textContent).not.toContain('Questa schermata non è ancora disponibile.');
+  });
 });

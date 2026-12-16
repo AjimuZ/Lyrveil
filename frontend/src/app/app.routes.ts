@@ -60,7 +60,11 @@ export const routes: Routes = [
       },
     ],
   },
-  unavailable('characters', 'screen.characters'),
+  {
+    path: 'characters',
+    loadComponent: () => import('./features/characters/characters-screen').then((module) => module.CharactersScreen),
+    data: { screen: 'screen.characters' satisfies TextKey },
+  },
   creator('characters/new', 'screen.characterNew'),
   creator('characters/import/:importId', 'screen.characterImport'),
   {

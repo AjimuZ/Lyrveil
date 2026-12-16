@@ -457,6 +457,21 @@ def test_the_list_filters_by_name_and_status(client: TestClient) -> None:
     assert client.get(URL, params={"status": "deleted"}).status_code == 422
 
 
+def test_the_list_carries_the_occupation_of_the_card_or_null(client: TestClient) -> None:
+    with_job = client.post(URL, json={"identity": {"first_name": "Nerea", "age": 29, "occupation": "Fotografa"}})
+    assert (with_job.json()["occupation"], with_job.json()["avatar_url"]) == ("Fotografa", None)
+    client.post(URL, json={"first_name": "Marco", "age": 30})
+
+    listed = {item["full_name"]: item["occupation"] for item in client.get(URL).json()["items"]}
+    assert listed == {"Nerea": "Fotografa", "Marco": None}
+
+    card = client.get(f"{URL}/{with_job.json()['id']}").json()["card"]
+    card["identity"]["occupation"] = "Fotografa di matrimoni"
+    assert client.put(f"{URL}/{with_job.json()['id']}", json=card).status_code == 200
+    listed = {item["full_name"]: item["occupation"] for item in client.get(URL).json()["items"]}
+    assert listed["Nerea"] == "Fotografa di matrimoni"
+
+
 def test_the_vocabulary_route_lists_every_tag_with_its_italian_aliases(client: TestClient) -> None:
     response = client.get(f"{URL}/vocabulary")
     assert response.status_code == 200, response.text

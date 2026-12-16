@@ -34,7 +34,7 @@ export const REQUIRED_ICONS = [
   'arrow-left', 'user-round', 'brain', 'chevron-up', 'chevron-left', 'chevron-right', 'copy', 'pencil', 'refresh-cw',
   'triangle-alert', 'image-plus', 'send-horizontal', 'check-check',
   // Details panel.
-  'maximize-2', 'smile', 'target', 'clock', 'lock', 'languages', 'users-round', 'activity',
+  'maximize-2', 'smile', 'target', 'clock', 'lock', 'languages', 'users-round', 'activity', 'heart',
   // Toasts.
   'circle-alert', 'circle-check',
   // Settings, Modelli AI, Risorse AI and Le tue persone.

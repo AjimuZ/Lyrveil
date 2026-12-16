@@ -82,7 +82,7 @@ export class ConversationDetails {
   protected readonly tabs = computed<readonly TabItem[]>(() => [
     { id: 'profile', label: this.translator.t('conv.details.tab.profile'), icon: 'user-round' },
     { id: 'memory', label: this.translator.t('conv.details.tab.memory'), icon: 'brain' },
-    { id: 'relationship', label: this.translator.t('conv.details.tab.relationship'), icon: 'activity' },
+    { id: 'relationship', label: this.translator.t('conv.details.tab.relationship'), icon: 'heart' },
     { id: 'chat', label: this.translator.t('conv.details.tab.chat'), icon: 'message-square-more' },
   ]);
   /** The selected tab's label: the hidden `h2` of the phone page. */

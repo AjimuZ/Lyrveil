@@ -895,7 +895,7 @@ Delivered in P01.8b. Their tests run in the orchestrator's test stage with the `
 | T-CHR-08 | Version list, diff and restore. Restore creates a new version | Integration | P03 |
 | T-CHR-09 | A locked trait survives a draft and a proposal | Unit | P03 |
 | T-CHR-10 | Assisted draft: valid output, repaired output, repeated failure | Integration | P03 |
-| T-CHR-11 | Upload: valid, wrong bytes, too large. Metadata removed, crop, single primary avatar. Delivered: `backend/tests/integration/test_avatars.py` (PNG text and EXIF, JPEG EXIF, thumbnail, crop inside and outside the image, primary switch, primary delete refused, purge removes the files, `avatar_url` on the conversation list) and, in the browser, `tests/e2e/specs/avatar.spec.mjs` (refused file with the Italian message, upload with preview, crop, primary choice, avatar in the chat list; written in P03.4b and not run yet) and `asset.model.spec.ts` | Integration, E2E | P03 |
+| T-CHR-11 | Upload: valid, wrong bytes, too large. Metadata removed, crop, single primary avatar. Delivered: `backend/tests/integration/test_avatars.py` (PNG text and EXIF, JPEG EXIF, thumbnail, crop inside and outside the image, primary switch, primary delete refused, purge removes the files, `avatar_url` on the conversation list and, since P13.10, on the character list) and, in the browser, `tests/e2e/specs/avatar.spec.mjs` (refused file with the Italian message, upload with preview, crop, primary choice, avatar in the chat list; written in P03.4b and not run yet) and `asset.model.spec.ts` | Integration, E2E | P03 |
 | T-CHR-12 | Avatar generation through the shared image job. Delivered (P05.5a, P05.5b): in `backend/tests/integration/test_image_modes.py`, a generated avatar and scene join the assets (the avatar as primary) and keep their files after the asset is deleted, and an avatar request runs the `image_request` job through its three stages, publishes `image.progress` for the prompt, loading, first pass, second pass and saving, and ends as the character's primary avatar. In the browser, the third test of `tests/e2e/specs/image-request.spec.mjs` presses **Genera un avatar**, sends the real request to the backend and follows the job to a primary avatar; the drawing is played by routes, so the steps do not depend on the timing of the mode switch that runs the real job since P05.7. It passed in the P05 exit on 2026-11-07 after one fix in the spec itself ([evidence](verification/2026-11-07-p05-exit.md)). The GPU part is still open: it needs a run on the reference machine | Integration, E2E, GPU | P05 |
 | T-CHR-13 | Full creation flow in the browser | E2E | P03 |
 | T-CHR-14 | Voice and wardrobe fields: `grammatical_gender` with its CHECK, `address_form`, `narration`, `emoji`, example exchanges, `avoid`, identity slots against the vocabulary, outfits with reserved keys refused. Round trip through export and import | Unit, integration | P03 |
@@ -929,6 +929,15 @@ test checks every table, the search index and the jobs; another character stays 
 (`character-profile-screen.spec.ts`, `version-diff.spec.ts`) and the end-to-end spec
 `tests/e2e/specs/character-profile.spec.mjs`, which covers compare, restore (T-CHR-08), duplicate, archive and purge
 through the browser. The end-to-end spec was written but not run in this change.
+
+Delivered in P13.10: the characters list. `backend/tests/integration/test_characters.py`
+(`test_the_list_carries_the_occupation_of_the_card_or_null`) checks `occupation` in the list and after a save, and
+`test_avatars.py` (`test_the_character_list_carries_the_thumbnail_of_the_primary_avatar`) checks `avatar_url` as the
+primary avatar changes. The screen has the unit spec `characters-screen.spec.ts` and the end-to-end spec
+`tests/e2e/specs/characters.spec.mjs` (the avatar, the job and the search, **Chatta** opening the same chat twice, the
+archived list, the Creator link and **Importa una card**, and the phone layout); `/characters` joins the screens of
+`responsive.spec.mjs` and `accessibility.spec.mjs`. Their runs are recorded in the
+[P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1310-personaggi).
 
 Delivered in P03.3: T-CHR-10 is `backend/tests/integration/test_character_drafts.py`. It queues a draft with
 `POST /characters/drafts`, runs it with the real `JobScheduler` under a granted llm lease, `CharacterCreatorService` and
@@ -1356,8 +1365,8 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | --- | --- | --- |
 | T-QLT-01 | [Italian quality protocol](prompting.md#italian-quality-protocol) | P04, P08 |
 | T-QLT-02 | [Image default grid](image-generation.md#default-parameters) for each image profile, with the owner's blind review | P05 |
-| T-QLT-03 | Accessibility: `axe` on ten screens, keyboard walkthrough | P08 |
-| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar) | P08 |
+| T-QLT-03 | Accessibility: `axe` on ten screens (eleven since P13.10, with the characters list), keyboard walkthrough | P08 |
+| T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar; since P13.10 also `/characters`) | P08 |
 | T-QLT-05 | [Consistency protocol](consistency-engine.md#consistency-protocol) on every catalog text profile, with the SWA padding and SmartCache measurements | P04, P08 |
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |

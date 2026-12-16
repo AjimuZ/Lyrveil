@@ -26,6 +26,7 @@ export type IconName =
   | 'globe'
   | 'gpu'
   | 'hard-drive'
+  | 'heart'
   | 'hourglass'
   | 'image'
   | 'image-plus'

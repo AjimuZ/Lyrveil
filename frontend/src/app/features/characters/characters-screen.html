@@ -1,0 +1,144 @@
+<div class="ob-page page">
+  <header class="ob-page__header">
+    <h1 class="ob-page__title">{{ 'screen.characters' | t }}</h1>
+    <div class="ob-page__actions">
+      <button
+        type="button"
+        class="ob-btn ob-btn--secondary ob-hide-phone"
+        [attr.aria-disabled]="importing() ? 'true' : null"
+        (click)="pickCard()"
+      >
+        <ob-icon name="upload" [size]="18" />{{ 'card.import' | t }}
+      </button>
+      <a class="ob-btn ob-btn--primary ob-hide-phone" routerLink="/characters/new">
+        <ob-icon name="user-plus" [size]="18" />{{ 'characters.new' | t }}
+      </a>
+      <button
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost ob-only-phone"
+        [attr.aria-label]="'card.import' | t"
+        [attr.aria-disabled]="importing() ? 'true' : null"
+        (click)="pickCard()"
+      >
+        <ob-icon name="upload" />
+      </button>
+    </div>
+  </header>
+
+  <input #file type="file" accept=".json,.png,application/json,image/png" hidden (change)="picked($event)" />
+
+  <div class="ob-page__body body">
+    @if (importing()) {
+      <p class="note" role="status">{{ 'characters.importing' | t }}</p>
+    }
+    @if (importError(); as failure) {
+      <div class="failure">
+        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="importError.set(null)">
+          {{ 'chats.dismiss' | t }}
+        </button>
+      </div>
+    }
+
+    <div class="tools">
+      <label class="ob-sr-only" for="character-search">{{ 'characters.search.label' | t }}</label>
+      <div class="ob-searchbox search">
+        <ob-icon class="ob-searchbox__icon" name="search" [size]="18" />
+        <input
+          id="character-search"
+          class="ob-searchbox__input"
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          [placeholder]="'characters.search.placeholder' | t"
+          [value]="query()"
+          (input)="search($event)"
+          (keydown.escape)="clearSearch($event)"
+        />
+      </div>
+      <div class="ob-chip-row chips" role="group" [attr.aria-label]="'characters.tabs.label' | t">
+        @for (item of tabs; track item.status) {
+          <button
+            type="button"
+            class="ob-chip chip"
+            [attr.aria-pressed]="tab() === item.status"
+            (click)="showTab(item.status)"
+          >
+            {{ item.label | t }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+
+    @if (loading()) {
+      <ob-skeleton class="state" [lines]="4" [label]="'characters.loading' | t" />
+    } @else if (error(); as failure) {
+      <div class="state failure" role="alert">
+        <p>{{ failure.textKey | t }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="load()">
+          {{ 'chats.retry' | t }}
+        </button>
+      </div>
+    } @else if (shown().length === 0) {
+      <ob-empty-state class="state" [icon]="searching() ? 'search' : 'users'" [message]="emptyText() | t">
+        @if (!searching() && tab() === 'active') {
+          <a class="ob-btn ob-btn--primary ob-btn--sm" routerLink="/characters/new">
+            <ob-icon name="user-plus" [size]="16" />{{ 'characters.new' | t }}
+          </a>
+        }
+      </ob-empty-state>
+    } @else {
+      <ul class="grid" role="list" [attr.aria-label]="'characters.list.label' | t">
+        @for (character of shown(); track character.id) {
+          <li class="card">
+            <div class="cover" aria-hidden="true">
+              @if (character.avatar_url; as picture) {
+                <img class="cover-image" [src]="picture" alt="" decoding="async" loading="lazy" />
+              }
+            </div>
+            <ob-avatar
+              class="avatar"
+              [name]="character.full_name"
+              [src]="character.avatar_url ?? null"
+              [size]="avatarSize()"
+              ring
+            />
+            <h2 class="name">
+              <a class="open" [routerLink]="['/characters', character.id]">
+                {{ character.full_name }}<span class="ob-sr-only">, {{ 'characters.openProfile' | t }}</span>
+              </a>
+            </h2>
+            <p class="desc">
+              <span class="part">{{ ageText(character) }}</span>
+              @if (character.occupation; as job) {
+                <span class="sep" aria-hidden="true"> · </span><span class="ob-sr-only">, </span>
+                <span class="part">{{ job }}</span>
+              }
+            </p>
+            @if (tab() === 'active') {
+              <button
+                type="button"
+                class="ob-btn ob-btn--tonal chat"
+                [attr.aria-disabled]="opening() !== null ? 'true' : null"
+                [attr.aria-busy]="opening() === character.id ? 'true' : null"
+                (click)="chat(character)"
+              >
+                <ob-icon name="message-square-more" [size]="18" />{{ 'characters.chat' | t }}
+                <span class="ob-sr-only">{{ 'characters.chatWith' | t: { name: character.full_name } }}</span>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <a class="ob-fab fab ob-only-phone" routerLink="/characters/new" [attr.aria-label]="'characters.new' | t">
+    <ob-icon name="user-plus" [size]="24" />
+  </a>
+</div>

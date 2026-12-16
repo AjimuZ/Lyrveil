@@ -72,7 +72,11 @@ class PurgeCounts:
 
 @dataclass(frozen=True)
 class CharacterSummary:
-    """A character as the list and the new-chat picker show it. `status` is `active` or `archived`."""
+    """A character as the list and the new-chat picker show it. `status` is `active` or `archived`.
+
+    `occupation` is the card's `identity.occupation`, empty when the card has none. `avatar_asset_id` is the live
+    primary avatar among the character's assets, None while it has none.
+    """
 
     id: str
     first_name: str
@@ -83,6 +87,8 @@ class CharacterSummary:
     status: str
     created_at: str
     updated_at: str
+    occupation: str = ""
+    avatar_asset_id: str | None = None
 
     @property
     def full_name(self) -> str:

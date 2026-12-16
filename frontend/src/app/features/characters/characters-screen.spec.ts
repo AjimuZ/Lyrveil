@@ -1,0 +1,311 @@
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+
+import { provideApi } from '../../core/api/providers';
+import { Announcer } from '../../core/shell/announcer';
+import { Character, Conversation } from '../chats/chats.model';
+import { cardImportFixture } from './card-import.fixtures';
+import { CharactersScreen, foldForSearch, matchesCharacter } from './characters-screen';
+
+function character(id: string, overrides: Partial<Character> = {}): Character {
+  return {
+    id,
+    first_name: `Nome ${id}`,
+    last_name: null,
+    full_name: `Nome ${id}`,
+    age: 30,
+    grammatical_gender: 'femminile',
+    primary_language: 'it',
+    status: 'active',
+    created_at: '2026-12-16T10:00:00.000Z',
+    updated_at: '2026-12-16T10:00:00.000Z',
+    occupation: null,
+    avatar_url: null,
+    ...overrides,
+  };
+}
+
+function conversation(id: string, characterId: string): Partial<Conversation> {
+  return { id, character_id: characterId, character_name: 'Nerea', title: 'Nerea', status: 'active' };
+}
+
+const NEREA = character('c1', {
+  first_name: 'Nerea',
+  full_name: 'Nerea',
+  age: 29,
+  occupation: 'Fotografa',
+  avatar_url: '/media/assets/a1/thumbnail',
+});
+const MARCO = character('c2', { first_name: 'Marco', full_name: 'Marco Bellè', age: 41 });
+
+const LIST_URL = '/api/v1/characters';
+const isList = (request: { url: string; method: string }) => request.method === 'GET' && request.url === LIST_URL;
+
+describe('character search', () => {
+  it('folds case and accents for the search', () => {
+    expect(foldForSearch('  Bellè Studentessa D’Arte ')).toBe('belle studentessa d’arte');
+    expect(matchesCharacter(MARCO, foldForSearch('belle'))).toBe(true);
+    expect(matchesCharacter(NEREA, foldForSearch('29 anni'))).toBe(true);
+    expect(matchesCharacter(NEREA, foldForSearch('FOTO'))).toBe(true);
+    expect(matchesCharacter(MARCO, foldForSearch('foto'))).toBe(false);
+    expect(matchesCharacter(MARCO, '')).toBe(true);
+  });
+});
+
+describe('CharactersScreen', () => {
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<CharactersScreen>;
+  let root: HTMLElement;
+  let router: Router;
+
+  async function settle(): Promise<void> {
+    for (let round = 0; round < 3; round++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  }
+
+  const text = (): string => (root.textContent ?? '').replace(/\s+/g, ' ');
+  const cards = (): HTMLLIElement[] => [...root.querySelectorAll<HTMLLIElement>('ul[aria-label="Personaggi"] > li')];
+  const names = (): string[] =>
+    cards().map((card) => card.querySelector('.open')?.firstChild?.textContent?.trim() ?? '');
+
+  function button(label: string, scope: ParentNode = root): HTMLButtonElement {
+    const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find((item) =>
+      (item.textContent ?? '').replace(/\s+/g, ' ').includes(label),
+    );
+    if (found === undefined) {
+      throw new Error(`no button says ${label}`);
+    }
+    return found;
+  }
+
+  function searchField(): HTMLInputElement {
+    const field = root.querySelector<HTMLInputElement>('#character-search');
+    if (field === null) {
+      throw new Error('no search field');
+    }
+    return field;
+  }
+
+  /** Starts the screen and answers its first read with `items`, or with `answer` when given. */
+  async function open(items: readonly Character[], answer?: (request: TestRequest) => void): Promise<void> {
+    fixture = TestBed.createComponent(CharactersScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    const request = backend.expectOne(isList);
+    expect(request.request.params.get('status')).toBe('active');
+    (answer ?? ((pending) => pending.flush({ items })))(request);
+    await settle();
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideRouter([])] });
+    backend = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    backend.verify();
+  });
+
+  it('shows a skeleton while the list loads', () => {
+    fixture = TestBed.createComponent(CharactersScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(root.querySelector('ob-skeleton')?.textContent).toContain('Caricamento dei personaggi…');
+    backend.expectOne(isList).flush({ items: [] });
+  });
+
+  it('draws a card per character with the avatar or the initial, the age and the job when it has one', async () => {
+    await open([NEREA, MARCO]);
+    expect(root.querySelector('h1')?.textContent?.trim()).toBe('Personaggi');
+    expect(names()).toEqual(['Nerea', 'Marco Bellè']);
+
+    const [nerea, marco] = cards();
+    expect(nerea?.querySelector('ob-avatar img')?.getAttribute('src')).toBe('/media/assets/a1/thumbnail');
+    expect(nerea?.querySelector('.cover img')?.getAttribute('alt')).toBe('');
+    expect(nerea?.querySelector('.desc')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('29 anni · , Fotografa');
+    expect(marco?.querySelector('ob-avatar img')).toBeNull();
+    expect(marco?.querySelector('ob-avatar')?.textContent?.trim()).toBe('M');
+    expect(marco?.querySelector('.cover img')).toBeNull();
+    expect(marco?.querySelector('.desc')?.textContent?.trim()).toBe('41 anni');
+
+    const profile = nerea?.querySelector<HTMLAnchorElement>('h2 a.open');
+    expect(profile?.getAttribute('href')).toBe('/characters/c1');
+    expect(profile?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Nerea, apri il profilo');
+    expect(button('Chatta', nerea).textContent?.replace(/\s+/g, ' ').trim()).toBe('Chatta con Nerea');
+  });
+
+  it('links Nuovo personaggio to the Creator and offers Importa una card, once per width', async () => {
+    await open([NEREA]);
+    const creators = [...root.querySelectorAll<HTMLAnchorElement>('a[href="/characters/new"]')];
+    expect(creators.map((link) => link.classList.contains('ob-only-phone'))).toEqual([false, true]);
+    expect(creators[1]?.getAttribute('aria-label')).toBe('Nuovo personaggio');
+    const imports = [...root.querySelectorAll('button')].filter(
+      (item) =>
+        item.textContent?.includes('Importa una card') || item.getAttribute('aria-label') === 'Importa una card',
+    );
+    expect(imports.map((item) => item.classList.contains('ob-only-phone'))).toEqual([false, true]);
+  });
+
+  it('opens the newest active chat of the character with Chatta', async () => {
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await open([NEREA]);
+    button('Chatta').click();
+    const read = await vi.waitFor(() => backend.expectOne((request) => request.url === '/api/v1/conversations'));
+    expect(read.request.method).toBe('GET');
+    expect(read.request.params.get('character_id')).toBe('c1');
+    read.flush({ items: [conversation('k2', 'c1'), conversation('k1', 'c1')] });
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/chats', 'k2']));
+    backend.expectNone((request) => request.method === 'POST');
+  });
+
+  it('starts a chat with Chatta when the character has none, and shows a refusal', async () => {
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await open([NEREA]);
+    button('Chatta').click();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/conversations?character_id=c1'))).flush({ items: [] });
+    const start = await vi.waitFor(() =>
+      backend.expectOne((request) => request.method === 'POST' && request.url === '/api/v1/conversations'),
+    );
+    expect(start.request.body).toEqual({ character_id: 'c1', language: null });
+    start.flush(conversation('k9', 'c1'));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/chats', 'k9']));
+
+    button('Chatta').click();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/conversations?character_id=c1'))).flush(
+      { code: 'NOT_FOUND', detail: 'Il personaggio non esiste.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il personaggio non esiste.');
+  });
+
+  it('filters by name, age and job ignoring case and accents, says when none match, and clears with Esc', async () => {
+    const announcer = TestBed.inject(Announcer);
+    const announce = vi.spyOn(announcer, 'announce');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fixture = TestBed.createComponent(CharactersScreen);
+      root = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      backend.expectOne(isList).flush({ items: [NEREA, MARCO] });
+      await vi.runAllTimersAsync();
+      fixture.detectChanges();
+
+      const field = searchField();
+      expect(field.placeholder).toBe('Cerca un personaggio…');
+      expect(root.querySelector('label[for="character-search"]')?.textContent).toBe('Cerca tra i personaggi');
+
+      field.value = 'BELLE';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Marco Bellè']);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(announce).toHaveBeenLastCalledWith('1 personaggio');
+
+      field.value = 'fotografa';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(names()).toEqual(['Nerea']);
+
+      field.value = 'astronauta';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(cards()).toHaveLength(0);
+      const empty = root.querySelector('ob-empty-state')?.textContent;
+      expect(empty).toContain('Nessun personaggio corrisponde alla ricerca.');
+      await vi.advanceTimersByTimeAsync(400);
+      expect(announce).toHaveBeenLastCalledWith('Nessun personaggio corrisponde alla ricerca.');
+
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      field.dispatchEvent(escape);
+      fixture.detectChanges();
+      expect(escape.defaultPrevented).toBe(true);
+      expect(field.value).toBe('');
+      expect(names()).toEqual(['Nerea', 'Marco Bellè']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lists the archived characters without Chatta', async () => {
+    await open([NEREA]);
+    const archived = button('Archiviati');
+    expect(archived.getAttribute('aria-pressed')).toBe('false');
+    archived.click();
+    fixture.detectChanges();
+    const request = backend.expectOne(isList);
+    expect(request.request.params.get('status')).toBe('archived');
+    request.flush({ items: [character('c3', { full_name: 'Livia', status: 'archived' })] });
+    await settle();
+    expect(archived.getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Livia']);
+    expect(text()).not.toContain('Chatta');
+  });
+
+  it('shows the empty list with a link to the Creator, and the archived one without', async () => {
+    await open([]);
+    const empty = root.querySelector('ob-empty-state');
+    expect(empty?.textContent).toContain('Nessun personaggio. Creane uno o importa una card.');
+    expect(empty?.querySelector('a[href="/characters/new"]')?.textContent).toContain('Nuovo personaggio');
+
+    button('Archiviati').click();
+    fixture.detectChanges();
+    backend.expectOne(isList).flush({ items: [] });
+    await settle();
+    expect(root.querySelector('ob-empty-state')?.textContent).toContain('Nessun personaggio archiviato.');
+    expect(root.querySelector('ob-empty-state a')).toBeNull();
+  });
+
+  it('shows a failed read with Riprova, which reads again', async () => {
+    await open([], (request) => request.flush(null, { status: 503, statusText: 'Service Unavailable' }));
+    const failure = root.querySelector('.failure[role="alert"]');
+    expect(failure).not.toBeNull();
+    button('Riprova').click();
+    fixture.detectChanges();
+    backend.expectOne(isList).flush({ items: [NEREA] });
+    await settle();
+    expect(names()).toEqual(['Nerea']);
+  });
+
+  it('imports a picked card and opens its preview, and shows a refusal until it is closed', async () => {
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    await open([NEREA]);
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('no file input');
+    }
+    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    button('Importa una card').click();
+    expect(click).toHaveBeenCalledTimes(1);
+
+    const pick = (name: string): void => {
+      const file = new File(['PNG'], name, { type: 'image/png' });
+      Object.defineProperty(input, 'files', { configurable: true, value: { length: 1, item: () => file } });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+
+    pick('mara.png');
+    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'));
+    fixture.detectChanges();
+    expect(root.querySelector('p.note[role="status"]')?.textContent).toContain('Importazione della card in corso…');
+    request.flush(cardImportFixture());
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters/import', 'imp1']));
+
+    pick('mara.png');
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'))).flush(
+      { code: 'VALIDATION_ERROR', detail: 'Il file non è una card valida.' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il file non è una card valida.');
+    button('Chiudi').click();
+    fixture.detectChanges();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+});
