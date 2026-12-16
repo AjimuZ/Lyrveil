@@ -83,6 +83,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-LNG-06 | Image requests can be written in Italian. When the image model works better with English prompts, the active text model prepares them automatically before leaving the GPU. No external translation service is used. |
 | R-LNG-07 | Italian quality is verified with sufficiently long conversations. |
 | R-LNG-08 | Italian gender agreement is explicit: each character states how it speaks of itself, and the user states how characters address them. Neither is guessed from a name. |
+| R-LNG-09 | The interface is available in Italian and English. Italian is the default; the user picks the language of a browser in the settings. The characters' language stays a separate setting (R-LNG-05). |
 
 ## 6. Messaging
 

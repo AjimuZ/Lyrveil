@@ -199,7 +199,7 @@ export class GalleryScreen implements OnInit {
 
   /** When the image was made: **Oggi, 22:13**, **Ieri, 22:13** or the weekday and date, with the time. */
   protected dateText(image: GalleryImage): string {
-    const clock = formatClock(image.created_at, 'it-IT');
+    const clock = formatClock(image.created_at, this.translator.locale());
     if (clock === '') {
       return '';
     }
@@ -207,7 +207,7 @@ export class GalleryScreen implements OnInit {
     const near = relativeDay(image.created_at, now);
     const day =
       near === null
-        ? formatDayLabel(image.created_at, now, 'it-IT')
+        ? formatDayLabel(image.created_at, now, this.translator.locale())
         : this.translator.t(near === 'today' ? 'conv.day.today' : 'conv.day.yesterday');
     return this.translator.t('gallery.meta.when', { day, time: clock });
   }

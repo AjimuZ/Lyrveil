@@ -1,0 +1,5 @@
+# Points the "lyrveil-data" volume of compose.yaml at the separate volume "lyrveil-data-demo", so the showcase
+# screenshots (ADR 0058, docs/screenshots.md) run the real runtimes on data that holds only the showcase characters and
+# never on the installation's own data. Use it only as a second -f after compose.yaml.
+volumes:
+  lyrveil-data: {external: true, name: lyrveil-data-demo}

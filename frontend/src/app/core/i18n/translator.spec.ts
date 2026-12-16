@@ -14,6 +14,20 @@ describe('Translator', () => {
     expect(translator.t('nav.settings')).toBe('Impostazioni');
   });
 
+  it('switches to English: catalog, plural rules, number format and the document language together', async () => {
+    await translator.use('en');
+    expect(translator.language()).toBe('en');
+    expect(translator.locale()).toBe('en-US');
+    expect(document.documentElement.lang).toBe('en');
+    expect(translator.t('nav.settings')).toBe('Settings');
+    expect(translator.plural('chats.unread', 1)).not.toBe(translator.plural('chats.unread', 2));
+    expect(translator.plural('chats.unread', 12000)).toContain('12,000');
+    await translator.use('it');
+    expect(translator.t('nav.settings')).toBe('Impostazioni');
+    expect(translator.locale()).toBe('it-IT');
+    expect(document.documentElement.lang).toBe('it');
+  });
+
   it('selects the plural form with Intl rules and formats the count for it-IT', () => {
     expect(translator.plural('chats.unread', 1)).toBe('1 messaggio non letto');
     expect(translator.plural('chats.unread', 0)).toBe('0 messaggi non letti');

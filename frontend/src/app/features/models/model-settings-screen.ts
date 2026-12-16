@@ -71,8 +71,8 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected readonly store = inject(ModelSettingsStore);
   private readonly resources = inject(ResourcesStore);
   private readonly translator = inject(Translator);
-  private readonly sizes = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 });
-  private readonly counts = new Intl.NumberFormat('it-IT');
+  private readonly sizes = new Intl.NumberFormat(this.translator.locale(), { maximumFractionDigits: 1 });
+  private readonly counts = new Intl.NumberFormat(this.translator.locale());
 
   protected readonly templates = CUSTOM_TEMPLATES.map((value) => ({ value, label: TEMPLATE_TEXT[value] }));
   protected readonly busy = signal(false);

@@ -1397,6 +1397,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-05 | [Consistency protocol](consistency-engine.md#consistency-protocol) on every catalog text profile, with the SWA padding and SmartCache measurements | P04, P08 |
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |
+| T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
 
 ### Character cards
 

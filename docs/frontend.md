@@ -20,7 +20,7 @@ frontend/
   src/
     assets/icons/             The built Lucide sprite.svg (design-system.md, Icons)
     assets/images/            wallpaper-wide.webp, the chat wallpaper (licensing.md, Graphic assets)
-    i18n/it.json              Interface text
+    i18n/it.json, en.json     Interface text, Italian and English
     styles/                   tokens.scss, reset.scss, typography.scss, global.scss; components/ holds the global ob-* classes (P13.4)
     app/
       app.ts  app.routes.ts  app.config.ts
@@ -731,7 +731,9 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   `ob-avatar`, its name, **Predefinita**, and how the characters address the user ("Si rivolgono a te al maschile",
   "al femminile", or "Come rivolgersi a te: non indicato"). Below it, **Le tue persone** links to `/settings/personas`.
   A failed read says so with **Riprova**.
-- **Generali**: **Lingua dell'interfaccia**, "Italiano", as text only, because 1.0 ships one language; and the
+- **Generali**: **Lingua dell'interfaccia**, a menu with **Italiano** and **English** for this browser (since P14.1,
+  [ADR 0059](decisions/0059-italian-and-english-interface.md)): a change stores it and reloads the app in it, and a
+  browser that refuses to store it leaves the language as it was with an alert; and the
   **Modalità diagnostica** switch, `app.diagnostic_mode`, the one key `PATCH /settings` accepts. `AppSettingsStore`
   (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
@@ -958,7 +960,9 @@ Not matched to the table: the chat list is a plain list of links, not a `listbox
 
 ## Text and translation
 
-`Translator` is a small signal-based service. It bundles `i18n/it.json` through a JSON import, so the text works offline and needs no request. The compiler derives the key types `TextKey` and `PluralKey` from the catalog, so an unknown key fails the build, and the `t` pipe checks keys in templates the same way. Keys are flat, such as `nav.settings`. An entry is a string or an object of plural forms by `Intl.PluralRules` category, with `other` required. `{name}` placeholders take parameters, numbers are formatted for the locale, and `{count}` receives the count of a plural. Dates and numbers use `Intl` with locale `it-IT`. All interface strings are in the catalog. Adding a language means adding a catalog.
+`Translator` is a small signal-based service. It bundles `i18n/it.json` through a JSON import, so the text works offline and needs no request. The compiler derives the key types `TextKey` and `PluralKey` from the catalog, so an unknown key fails the build, and the `t` pipe checks keys in templates the same way. Keys are flat, such as `nav.settings`. An entry is a string or an object of plural forms by `Intl.PluralRules` category, with `other` required. `{name}` placeholders take parameters, numbers are formatted for the locale, and `{count}` receives the count of a plural. All interface strings are in the catalog.
+
+Since P14.1 the interface ships in Italian and English ([ADR 0059](decisions/0059-italian-and-english-interface.md)). `it.json` is the reference; `en.json` has the same keys in the same order, with the same placeholders and kinds of entry, which `tools/check-i18n.mjs` checks in `npm run lint`. English is a lazy chunk (about 57 kB, 13 kB compressed), loaded only when chosen. `core/i18n/language.ts` reads and writes the browser's choice, `lyrveil.language` in `localStorage` (`it` or `en`; anything else means Italian). An app initializer in `app.config.ts` calls `Translator.use` before the first screen draws; it sets the catalog, `Translator.language`, `Translator.locale` (`it-IT` or `en-US`) and the document's `lang`, and a catalog that fails to load leaves Italian. Dates, numbers and plurals use `Translator.locale`. `LanguageSwitch.change` stores a new choice and reloads the page, so the whole app starts again in it. Text the server writes stays Italian: the `detail` that some errors carry and the card import report.
 
 Conversation language is a separate setting and affects only the characters' text.
 

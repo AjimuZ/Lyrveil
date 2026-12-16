@@ -1,14 +1,18 @@
 // Application providers: zoneless change detection, the router with route data bound to component inputs, HTTP.
 import {
   ApplicationConfig,
+  inject,
+  provideAppInitializer,
   provideBrowserGlobalErrorListeners,
   provideZonelessChangeDetection,
 } from '@angular/core';
-import { APP_BASE_HREF } from '@angular/common';
+import { APP_BASE_HREF, DOCUMENT } from '@angular/common';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 
 import { routes } from './app.routes';
 import { provideApi } from './core/api/providers';
+import { readLanguagePreference } from './core/i18n/language';
+import { Translator } from './core/i18n/translator';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -21,5 +25,13 @@ export const appConfig: ApplicationConfig = {
     { provide: APP_BASE_HREF, useValue: '/' },
     provideRouter(routes, withComponentInputBinding()),
     provideApi(),
+    // The interface language of this browser (ADR 0059), loaded before the first screen draws. A catalog that fails to
+    // load leaves the default Italian rather than stopping the app.
+    provideAppInitializer(() => {
+      const storage = inject(DOCUMENT).defaultView?.localStorage;
+      return inject(Translator)
+        .use(readLanguagePreference(storage))
+        .catch(() => undefined);
+    }),
   ],
 };

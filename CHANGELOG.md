@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- The README and docs screenshots come from the real models (ADR 0058, P14.2): five original adult characters on anime
+  archetypes, with avatars from NoobAI-XL 1.1, short English chats answered by Rocinante X 12B and one picture sent in
+  a chat, in the English interface. `npm run screenshots:showcase` in `tests/e2e` takes them on the separate data volume
+  `lyrveil-data-demo`, and never names a model file outside the catalog.
 - The interface is redesigned as Obsidian Bloom 2, from a prototype whose look the owner approved on 2026-12-15 ([ADR
   0057](docs/decisions/0057-obsidian-bloom-2.md), roadmap phase P13, delivered in twelve steps, P13.1 to P13.12): the
   mockup's night palette, Inter for all text, Lucide icons, softer radii, a list beside the conversation on wide
@@ -320,6 +324,13 @@ an entry says "not yet run", the test was written and has not run.
   [docs/verification/2026-11-25-gpu-mode-switches.md](docs/verification/2026-11-25-gpu-mode-switches.md).
 
 ### Added
+
+- The interface in English as well as Italian ([ADR 0059](docs/decisions/0059-italian-and-english-interface.md), P14.1).
+  **Impostazioni**, **Lingua dell'interfaccia** is now a menu with **Italiano** and **English**; the choice belongs to
+  the browser, and a change reloads the app in the new language. Italian stays the default. Dates, numbers and plurals
+  follow the language, the English text loads only when chosen, and `npm run lint` checks that both catalogs have the
+  same keys and placeholders. Characters still reply in the language of the chat; error details written by the server
+  stay Italian.
 
 - Opt-in access from a phone or tablet on the home network (ADR 0053). With `LYRVEIL_LAN_ADDRESS` and `LYRVEIL_LAN_KEY`
   set in `.env` and the port published on `0.0.0.0`, a device opens the pairing link `http://<LAN

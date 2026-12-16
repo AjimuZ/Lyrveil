@@ -122,3 +122,9 @@
     padding: var(--ob-sp-4);
   }
 }
+
+// The language menu sits at the row's end, as wide as its longest option.
+.language {
+  flex: none;
+  inline-size: 9.5rem;
+}

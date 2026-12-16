@@ -53,10 +53,28 @@
             <div class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--blue"><ob-icon name="languages" /></span>
               <span class="ob-list-row__body">
-                <span class="ob-list-row__label">{{ 'settings.language.label' | t }}</span>
-                <span class="ob-list-row__sublabel">{{ 'settings.language.value' | t }}</span>
+                <label class="ob-list-row__label" for="settings-language">{{ 'settings.language.label' | t }}</label>
+                <span class="ob-list-row__sublabel" id="settings-language-hint">{{ 'settings.language.hint' | t }}</span>
+              </span>
+              <span class="ob-select language">
+                <select
+                  id="settings-language"
+                  aria-describedby="settings-language-hint"
+                  [value]="language()"
+                  (change)="changeLanguage($event)"
+                >
+                  @for (option of languages; track option) {
+                    <option [value]="option" [attr.lang]="option" [selected]="option === language()">
+                      {{ languageNames[option] | t }}
+                    </option>
+                  }
+                </select>
+                <ob-icon name="chevron-down" [size]="18" />
               </span>
             </div>
+            @if (languageRefused()) {
+              <p class="error action-error" role="alert">{{ 'settings.language.refused' | t }}</p>
+            }
           </li>
           <li>
             <label class="ob-list-row">

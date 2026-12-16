@@ -241,8 +241,13 @@
   &::after {
     content: "";
     display: inline-block;
-    width: var(--meta-w);
+    width: calc(var(--meta-w) + var(--meta-lang, 0px));
   }
+}
+
+// An English clock reads "07:35 PM", about 24 px wider than "19:35" (ADR 0059).
+:host-context(:lang(en)) .bubble {
+  --meta-lang: 24px;
 }
 
 .meta {

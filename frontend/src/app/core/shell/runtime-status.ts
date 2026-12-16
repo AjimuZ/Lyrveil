@@ -61,11 +61,17 @@ export function runtimeStatus(gpuState: string | null): RuntimeStatus {
   return known === undefined ? UNKNOWN : RUNTIMES[known];
 }
 
-/** The card's memory in use and in total, in GB (1024 MiB) with at most one decimal in Italian, or null if unknown. */
-export function vramInGigabytes(vram: VramInfo | null | undefined): { readonly used: string; readonly total: string } | null {
+/**
+ * The card's memory in use and in total, in GB (1024 MiB) with at most one decimal in `locale` (Italian by default),
+ * or null if unknown.
+ */
+export function vramInGigabytes(
+  vram: VramInfo | null | undefined,
+  locale = 'it-IT',
+): { readonly used: string; readonly total: string } | null {
   if (vram === null || vram === undefined || !(vram.total_mib > 0)) {
     return null;
   }
-  const format = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 });
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
   return { used: format.format(vram.used_mib / 1024), total: format.format(vram.total_mib / 1024) };
 }

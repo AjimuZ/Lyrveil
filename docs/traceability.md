@@ -17,6 +17,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-LNG-01 to R-LNG-05 | Italian | [Prompting](prompting.md), [Design text](design-system.md#interface-text), [Frontend](frontend.md#text-and-translation) | P02, P04, P08 | T-QLT-01 |
 | R-LNG-06 | Italian image requests | [Image generation](image-generation.md#visual-promptbuilder) | P05 | T-IMG-01, T-IMG-03, T-GPU-06 |
 | R-LNG-07 | Long conversation checks | [Quality protocol](prompting.md#italian-quality-protocol), [Consistency protocol](consistency-engine.md#consistency-protocol) | P04, P08 | T-QLT-01, T-QLT-05 |
+| R-LNG-09 | Interface in Italian and English | [ADR 0059](decisions/0059-italian-and-english-interface.md), [Frontend](frontend.md#text-and-translation) | P14 | T-QLT-08 |
 | R-LNG-08 | Grammatical gender | [Card schema](character-system.md#card-schema), [Corrected checks](consistency-engine.md#corrected), [ADR 0033](decisions/0033-card-fields-for-a-model-independent-voice.md) | P03, P04 | T-CHR-14, T-CON-08, T-QLT-05 |
 | R-MSG-01 to R-MSG-03 | Chat list | [Frontend screen 1](frontend.md#1-conversation-list), [API](api.md#conversations) | P02, P07 | T-MSG-01, T-MSG-10, T-MSG-11 |
 | R-MSG-04 to R-MSG-07 | Conversation | [Frontend screen 2](frontend.md#2-conversation), [API](api.md#messages), [Data model](data-model.md#messages) | P02, P05, P07 | T-MSG-02 to T-MSG-09, T-MSG-13 |

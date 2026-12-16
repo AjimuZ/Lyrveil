@@ -4,8 +4,10 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { INTERFACE_LANGUAGES, InterfaceLanguage, isInterfaceLanguage } from '../../core/i18n/language';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { TextKey } from '../../core/i18n/translator';
+import { TextKey, Translator } from '../../core/i18n/translator';
 import { vramInGigabytes } from '../../core/shell/runtime-status';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
@@ -23,10 +25,16 @@ const GENDER_TEXT = {
   non_indicato: 'settings.persona.gender.non_indicato',
 } as const satisfies Record<GrammaticalGender, TextKey>;
 
+/** Each language's name, written in that language, so it is found whatever the interface shows. */
+const LANGUAGE_NAMES = {
+  it: 'settings.language.it',
+  en: 'settings.language.en',
+} as const satisfies Record<InterfaceLanguage, TextKey>;
+
 /**
  * The hub of `/settings`, laid out as a settings list. A card shows the default persona (from `GET /personas`; there is
- * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language, read-only because
- * 1.0 ships Italian only, and the **Modalità diagnostica** switch, the one key `PATCH /settings` accepts.
+ * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language of this browser (Italian
+ * or English, ADR 0059; a change reloads the app in it) and the **Modalità diagnostica** switch, the one key `PATCH /settings` accepts.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to its placeholder screen. The settings of docs/frontend.md that have no API yet (time zone, the characters'
@@ -45,6 +53,8 @@ export class SettingsScreen implements OnInit, OnDestroy {
   private readonly personas = inject(PersonasStore);
   private readonly models = inject(ModelSettingsStore);
   private readonly resources = inject(ResourcesStore);
+  private readonly translator = inject(Translator);
+  private readonly languageSwitch = inject(LanguageSwitch);
   private latestPersonaRead = 0;
 
   protected readonly persona = signal<Persona | null>(null);
@@ -65,7 +75,14 @@ export class SettingsScreen implements OnInit, OnDestroy {
   });
 
   /** The card's memory in use and in total, in GB, or null while it is unknown. */
-  protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram));
+  protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram, this.translator.locale()));
+
+  protected readonly languages = INTERFACE_LANGUAGES;
+  protected readonly languageNames = LANGUAGE_NAMES;
+  /** The interface language in use. */
+  protected readonly language = computed(() => this.translator.language());
+  /** True after the browser refused to store a new language, which then did not change. */
+  protected readonly languageRefused = signal(false);
 
   ngOnInit(): void {
     void this.settings.load();
@@ -101,6 +118,23 @@ export class SettingsScreen implements OnInit, OnDestroy {
 
   protected genderText(persona: Persona): TextKey {
     return GENDER_TEXT[persona.grammatical_gender];
+  }
+
+  /**
+   * Applies the chosen interface language: stores it and reloads the app in it. When the browser refuses to store it
+   * the menu goes back to the language in use and an alert says so.
+   */
+  protected changeLanguage(event: Event): void {
+    const select = event.target as HTMLSelectElement;
+    const chosen = select.value;
+    if (!isInterfaceLanguage(chosen) || chosen === this.language()) {
+      return;
+    }
+    const changed = this.languageSwitch.change(chosen);
+    this.languageRefused.set(!changed);
+    if (!changed) {
+      select.value = this.language();
+    }
   }
 
   /**

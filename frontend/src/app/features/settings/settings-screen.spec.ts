@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { ModelProfile, ModelSettings } from '../models/model-settings.model';
 import { Persona } from '../personas/persona.model';
@@ -154,15 +155,51 @@ describe('SettingsScreen', () => {
     expect(link('/settings/data')?.textContent).toContain('Non ancora disponibile');
   });
 
-  it('shows the interface language as read-only text and draws no setting the API lacks', async () => {
+  it('offers Italiano and English for the interface language and draws no setting the API lacks', async () => {
     await open();
-    const language = [...root.querySelectorAll('.ob-list-row')].find((row) => row.textContent?.includes("Lingua dell'interfaccia"));
-    expect(language?.tagName).toBe('DIV');
-    expect(language?.querySelector('.ob-list-row__sublabel')?.textContent?.trim()).toBe('Italiano');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(1);
+    const menu = root.querySelector<HTMLSelectElement>('select#settings-language');
+    expect(root.querySelector('label[for="settings-language"]')?.textContent?.trim()).toBe("Lingua dell'interfaccia");
+    expect(menu?.getAttribute('aria-describedby')).toBe('settings-language-hint');
+    expect([...(menu?.options ?? [])].map((option) => [option.value, option.lang, option.textContent?.trim()])).toEqual([
+      ['it', 'it', 'Italiano'],
+      ['en', 'en', 'English'],
+    ]);
+    expect(menu?.value).toBe('it');
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(2);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Messaggi spontanei', 'Info']) {
       expect(text()).not.toContain(missing);
     }
+  });
+
+  it('hands a new language to LanguageSwitch, and ignores choosing the language in use', async () => {
+    const change = vi.spyOn(TestBed.inject(LanguageSwitch), 'change').mockReturnValue(true);
+    await open();
+    const menu = root.querySelector<HTMLSelectElement>('select#settings-language');
+    if (menu === null) {
+      throw new Error('no language menu');
+    }
+    menu.value = 'it';
+    menu.dispatchEvent(new Event('change'));
+    expect(change).not.toHaveBeenCalled();
+    menu.value = 'en';
+    menu.dispatchEvent(new Event('change'));
+    expect(change).toHaveBeenCalledWith('en');
+    await settle();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('puts the menu back and says so when the browser refuses to store the language', async () => {
+    vi.spyOn(TestBed.inject(LanguageSwitch), 'change').mockReturnValue(false);
+    await open();
+    const menu = root.querySelector<HTMLSelectElement>('select#settings-language');
+    if (menu === null) {
+      throw new Error('no language menu');
+    }
+    menu.value = 'en';
+    menu.dispatchEvent(new Event('change'));
+    await settle();
+    expect(menu.value).toBe('it');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il browser non ha salvato la scelta');
   });
 
   it('turns the diagnostic mode on with PATCH /settings', async () => {

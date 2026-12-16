@@ -10,7 +10,8 @@
   },
   "scripts": {
     "test": "playwright test",
-    "screenshots": "node screenshots/capture.mjs"
+    "screenshots": "node screenshots/capture.mjs",
+    "screenshots:showcase": "node screenshots/showcase.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

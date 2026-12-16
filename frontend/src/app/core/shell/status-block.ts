@@ -50,7 +50,7 @@ export class StatusBlock {
 
   protected readonly infoOpen = signal(false);
   protected readonly status = computed(() => runtimeStatus(this.resources.gpuState()));
-  protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram));
+  protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram, this.translator.locale()));
   /** The fill of the memory bar, a percentage the stylesheet hands to `.ob-bar` as `--value`; 0 % while unknown. */
   protected readonly vramPercent = computed(() => {
     const vram = this.resources.snapshot()?.vram;

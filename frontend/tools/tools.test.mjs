@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { cssReferences, findWarnings, htmlReferences, isNetworkReference } from './build-strict.mjs';
+import { checkCatalogs, compareCatalogs } from './check-i18n.mjs';
 import {
   RETIRED_TOKENS,
   TOKEN_FILE,
@@ -215,5 +216,29 @@ test('CSS and HTML references are extracted from url(), @import and attributes',
   assert.deepEqual(htmlReferences('<link rel="stylesheet" href="styles-ABC.css"><script src="https://x/y.js"></script>'), [
     'styles-ABC.css',
     'https://x/y.js',
+  ]);
+});
+
+test('the English catalog has the keys, kinds and placeholders of the Italian one', () => {
+  assert.deepEqual(checkCatalogs(fileURLToPath(new URL('..', import.meta.url))), []);
+});
+
+test('the catalog check reports missing and extra keys, order, kinds, placeholders and empty values', () => {
+  const it = { a: 'Ciao {name}', b: { one: '{count} chat', other: '{count} chat' }, c: 'Sì' };
+  assert.deepEqual(compareCatalogs(it, { a: 'Hi {name}', b: { one: '{count} chat', other: '{count} chats' }, c: 'Yes' }), []);
+  assert.deepEqual(compareCatalogs(it, { a: 'Hi {name}', b: { one: '{count} chat', other: '{count} chats' } }), [
+    'c: missing from en',
+  ]);
+  assert.deepEqual(compareCatalogs(it, { c: 'Yes', a: 'Hi {name}', b: { one: 'x {count}', other: '{count}' } }), [
+    'en: the keys are not in the order of it',
+  ]);
+  assert.deepEqual(compareCatalogs(it, { a: 'Hi', b: 'chats', c: ' ', d: 'x' }), [
+    'd: in en but not in it',
+    'a: placeholders {name} in it but {} in en',
+    'b: plain text in one catalog and plural forms in the other',
+    'c: an empty value in en',
+  ]);
+  assert.deepEqual(compareCatalogs({ b: { other: '{count}' } }, { b: { one: '{count}' } }), [
+    'b: the plural forms in en have no "other"',
   ]);
 });

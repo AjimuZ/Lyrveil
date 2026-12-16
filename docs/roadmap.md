@@ -371,6 +371,24 @@ Evidence:
   the strict build within the budgets, the notices check and the grep for the old token names passed on 2026-12-16,
   and the screenshots were taken again and looked at.
 
+## P14: English interface and showcase screenshots
+
+**Depends on:** P13. **Areas:** frontend, documentation. Design: [ADR 0059](decisions/0059-italian-and-english-interface.md)
+and [ADR 0058](decisions/0058-showcase-screenshots-from-real-models.md).
+
+The owner asked on 2026-12-16 for the interface in Italian and English, and for README screenshots in English made from
+the real models with five new characters.
+
+- [x] P14.1 The English catalog `en.json`, the language menu in **Impostazioni**, the browser preference loaded before
+  the first screen, `Intl` formatting in the chosen locale, and `tools/check-i18n.mjs` in `npm run lint` (R-LNG-09,
+  T-QLT-08) ([evidence](verification/2026-12-16-p14-english-interface-and-showcase.md#p141-english-interface)).
+- [x] P14.2 `tests/e2e/screenshots/showcase.mjs` with the five showcase characters on the separate volume
+  `lyrveil-data-demo`, and the README and docs screenshots taken again in English from the real models
+  ([evidence](verification/2026-12-16-p14-english-interface-and-showcase.md#p142-showcase-screenshots)).
+
+Exit: T-QLT-08 passes, and T-QLT-03 and T-QLT-04 still pass with the language spec. The eleven showcase shots are
+reviewed: original adult characters, no private file name, path or address.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:

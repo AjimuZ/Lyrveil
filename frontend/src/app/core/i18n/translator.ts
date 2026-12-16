@@ -1,7 +1,10 @@
-// Resolves interface text from the bundled catalog, with typed keys, placeholders and Intl plural rules.
-import { Injectable, computed, signal } from '@angular/core';
+// Resolves interface text from the catalog of the interface language, with typed keys, placeholders and Intl plural
+// rules. Italian is bundled; English is a lazy chunk loaded only when chosen (ADR 0059).
+import { DOCUMENT } from '@angular/common';
+import { Injectable, computed, inject, signal } from '@angular/core';
 
 import italian from '../../../i18n/it.json';
+import { DEFAULT_LANGUAGE, InterfaceLanguage, LANGUAGE_LOCALES } from './language';
 
 /** The shape of every catalog: the Italian one is the reference, so another language must provide the same keys. */
 export type Catalog = typeof italian;
@@ -20,16 +23,37 @@ export type TextParams = Readonly<Record<string, string | number>>;
 
 type CatalogEntries = Readonly<Record<string, string | PluralForms>>;
 
+/** Loads the English catalog. Its own chunk, so the Italian interface never downloads it. */
+async function loadEnglish(): Promise<CatalogEntries> {
+  return (await import('../../../i18n/en.json')).default;
+}
+
 const PLACEHOLDER = /\{(\w+)\}/g;
 
 @Injectable({ providedIn: 'root' })
 export class Translator {
-  // Signals so that templates reading text re-render if the catalog or locale ever changes; 1.0 ships only Italian.
+  private readonly document = inject(DOCUMENT);
+  // Signals, so that templates reading text re-render when the catalog or the locale changes.
   private readonly entries = signal<CatalogEntries>(italian);
-  readonly locale = signal('it-IT');
+  /** The interface language in use. */
+  readonly language = signal<InterfaceLanguage>(DEFAULT_LANGUAGE);
+  /** The BCP 47 locale of the language in use, for Intl formatting. */
+  readonly locale = computed(() => LANGUAGE_LOCALES[this.language()]);
 
   private readonly pluralRules = computed(() => new Intl.PluralRules(this.locale()));
   private readonly numbers = computed(() => new Intl.NumberFormat(this.locale()));
+
+  /**
+   * Switches the interface to language: loads its catalog when needed, then sets the catalog, the locale and the
+   * document's `lang` together. When the English chunk cannot load it keeps Italian and rejects, so the caller can
+   * say so; the app's start catches that and starts in Italian.
+   */
+  async use(language: InterfaceLanguage): Promise<void> {
+    const entries = language === 'en' ? await loadEnglish() : italian;
+    this.entries.set(entries);
+    this.language.set(language);
+    this.document.documentElement.lang = language;
+  }
 
   /**
    * Returns the text for key with its placeholders filled from params. A placeholder without a value stays as
