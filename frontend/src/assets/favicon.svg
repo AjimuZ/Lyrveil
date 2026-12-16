@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -4 44 44">
   <!-- The butterfly of lyr-brand-mark (core/shell/brand-mark.html). A favicon cannot read the CSS tokens, so the colors
-       are the values of --ob-brand-1, --ob-brand-2, --ob-brand-3 and --ob-brand-rim in styles/tokens.scss. -->
+       are the values of the brand tokens ob-brand-1, ob-brand-2, ob-brand-3 and ob-brand-rim in styles/tokens.scss.
+       XML forbids two hyphens in a row inside a comment, so the token names are written here without their prefix. -->
   <defs>
     <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="3" y1="2" x2="17" y2="19">
       <stop offset="0" stop-color="#D191F1"/>

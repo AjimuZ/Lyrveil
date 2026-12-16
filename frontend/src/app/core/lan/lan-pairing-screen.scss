@@ -1,0 +1,79 @@
+// The pairing screen fills the visible viewport and centers one card, as narrow as a phone and no wider than 440 px.
+:host {
+  display: block;
+  height: var(--ob-viewport-height, 100dvh);
+  overflow-y: auto;
+  background: var(--ob-bg);
+}
+
+.screen {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: var(--ob-gutter);
+  padding-top: max(var(--ob-gutter), env(safe-area-inset-top));
+  padding-bottom: max(var(--ob-gutter), env(safe-area-inset-bottom));
+}
+
+.card {
+  display: grid;
+  justify-items: start;
+  gap: var(--ob-sp-3);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--ob-gutter);
+  background: var(--ob-surface);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+}
+
+.brand {
+  --brand-size: 28px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  margin: 0 0 var(--ob-sp-2);
+}
+
+.brand-name {
+  font-size: var(--ob-fs-phone-appbar);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-tight);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ob-fs-display);
+  font-weight: var(--ob-fw-bold);
+  line-height: var(--ob-lh-tight);
+
+  &:focus {
+    outline: none;
+  }
+}
+
+.intro,
+.note {
+  margin: 0;
+  color: var(--ob-text-2);
+  line-height: var(--ob-lh-normal);
+}
+
+.note {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.form {
+  display: grid;
+  gap: var(--ob-sp-3);
+  width: 100%;
+}
+
+// iOS zooms into a field whose text is under 16 px; the link is pasted on phones, so the field keeps 16 px there.
+@media (max-width: 639.98px) {
+  .ob-input {
+    font-size: 16px;
+  }
+}

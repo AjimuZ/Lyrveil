@@ -18,8 +18,17 @@ export const SIDEBAR_QUERY = '(min-width: 1280px)';
 /** From here the conversation's details are docked on the right instead of opening as a drawer (P13.8). */
 export const DOCK_QUERY = '(min-width: 1440px)';
 
+/**
+ * A phone or tablet driven by touch, with an on-screen keyboard: no hover and a coarse pointer. A laptop with a touch
+ * screen keeps its mouse and does not match, so its keyboard behavior stays the desktop one.
+ */
+export const TOUCH_QUERY = '(hover: none) and (pointer: coarse)';
+
 /** The CSS custom property that carries the visible height; `app.scss` sizes the shell with it. */
 export const VIEWPORT_HEIGHT_PROPERTY = '--ob-viewport-height';
+
+/** The CSS custom property that carries how far the visible area is scrolled down; `app.scss` places the shell there. */
+export const VIEWPORT_TOP_PROPERTY = '--ob-viewport-top';
 
 /** The slice of `MediaQueryList` the helpers use. */
 export interface MediaListLike {
@@ -33,6 +42,7 @@ export interface ViewportHost {
   matchMedia?: (query: string) => MediaListLike;
   visualViewport?: {
     height: number;
+    offsetTop?: number;
     addEventListener(type: string, listener: () => void): void;
     removeEventListener(type: string, listener: () => void): void;
   } | null;
@@ -61,17 +71,24 @@ export function watchMedia(query: string, onChange: (matches: boolean) => void, 
 }
 
 /**
- * Keeps `--ob-viewport-height` on `root` equal to the height the user can see. On a phone the on-screen keyboard
- * shrinks the visual viewport but not always the layout viewport, so `100dvh` alone would leave the composer under the
- * keyboard; the shell uses this value first and `100dvh` when it is absent (docs/design-system.md, Mobile).
- * Returns the function that stops tracking and removes the property. Without `visualViewport` nothing is set.
+ * Keeps `--ob-viewport-height` on `root` equal to the height the user can see, and `--ob-viewport-top` equal to how far
+ * that visible area is scrolled down the page. On a phone the on-screen keyboard shrinks the visual viewport but not
+ * always the layout viewport, so `100dvh` alone would leave the composer under the keyboard; iOS also scrolls the
+ * visible area down to the focused field, which would push the shell's header off the top. The shell is fixed at
+ * `--ob-viewport-top` with `--ob-viewport-height`, and falls back to 0 and `100dvh` when they are absent
+ * (docs/design-system.md, Mobile). Returns the function that stops tracking and removes both properties. Without
+ * `visualViewport` nothing is set.
  */
 export function followVisualViewport(root: HTMLElement, host: ViewportHost = window): () => void {
   const viewport = host.visualViewport;
   if (viewport === undefined || viewport === null) {
     return () => undefined;
   }
-  const update = (): void => root.style.setProperty(VIEWPORT_HEIGHT_PROPERTY, `${Math.round(viewport.height)}px`);
+  const update = (): void => {
+    root.style.setProperty(VIEWPORT_HEIGHT_PROPERTY, `${Math.round(viewport.height)}px`);
+    // A rubber-band overscroll can report a negative offset for a moment; the shell never moves above the page.
+    root.style.setProperty(VIEWPORT_TOP_PROPERTY, `${Math.max(0, Math.round(viewport.offsetTop ?? 0))}px`);
+  };
   update();
   viewport.addEventListener('resize', update);
   viewport.addEventListener('scroll', update);
@@ -79,6 +96,7 @@ export function followVisualViewport(root: HTMLElement, host: ViewportHost = win
     viewport.removeEventListener('resize', update);
     viewport.removeEventListener('scroll', update);
     root.style.removeProperty(VIEWPORT_HEIGHT_PROPERTY);
+    root.style.removeProperty(VIEWPORT_TOP_PROPERTY);
   };
 }
 

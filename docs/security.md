@@ -65,11 +65,16 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
 - A device is paired once by opening `http://<LAN address>:<port>/api/v1/lan/pair/<LAN key>`. `LocalOnlyMiddleware`
   answers that link before any route: the right key, on the LAN host, gets the cookie `lyrveil_lan` (an HMAC of the
   key, `HttpOnly`, `SameSite=Strict`, one year) and a redirect to `/`; anything else gets `403 FORBIDDEN_ORIGIN`.
+- An app added to a phone's Home Screen keeps its own cookies and has no address bar. Opened unpaired on a name other
+  than the local ones, the app shows only a pairing screen, where the link or the key alone is pasted; the page sends
+  the same pairing request to its own origin, so the cookie lands in that app, then reloads. The frontend never stores
+  the key.
 - Every request and WebSocket handshake to the LAN host without that cookie gets `403 FORBIDDEN_ORIGIN`. Static
   files carry no user data and are served without it.
 - The link is never logged: nginx has no access log for `/api/v1/lan/`, and uvicorn has none at all.
 - A new key unpairs every device. The traffic is plain HTTP, so the home network must be trusted.
-- The Windows firewall must admit TCP 4200 from the local subnet; that rule is the owner's to add.
+- The Windows firewall must admit TCP 4200 from the local subnet. Docker Desktop's own inbound rule for
+  `com.docker.backend.exe` may already do so; otherwise that rule is the owner's to add.
 
 With the two values empty, any other name, a LAN address included, is refused as before.
 

@@ -324,16 +324,23 @@ screens are an `.ob-page` up to 1100 px wide, padded by `--ob-gutter` (32 px, 16
   selection bar (copy, edit, regenerate, delete as the message allows). Both are shortcuts: the row keeps its
   **Azioni per…** button and the message its tools.
 - The composer is one row with icon buttons for the photo and send (48 px) and follows the on-screen keyboard through
-  `--ob-viewport-height` and `visualViewport`.
+  `--ob-viewport-height`, `--ob-viewport-top` and `visualViewport`. On a touch screen (`TOUCH_QUERY`, no hover and a
+  coarse pointer) sending closes the keyboard, as the caret leaves the composer; a tap on the field opens it again.
+- The page never scrolls or bounces (`overflow: hidden` and `overscroll-behavior: none` on `html`); every screen
+  scrolls inside the fixed shell. Taps show no browser highlight. Fields on a touch screen have text of at least 16 px,
+  in any orientation, so iOS does not zoom into a focused field.
+- Installed from the browser to the Home Screen, the app is standalone (`manifest.webmanifest`) and draws under the
+  status bar, which the phone layout already pads with `--ob-safe-top` ([Frontend](frontend.md#installed-web-app)).
 - Touch targets of at least 44 x 44 px. No horizontal scrolling at 320 px, or at 200 % zoom.
 
 ### Implementation notes (P08.2)
 
 The heading keeps its P08.2 name, which other documents link to; the notes describe the layout as delivered in P13.
 
-- **Shell** (`app.html`, `app.scss`): the left column and the screen. It is as tall as the visible viewport
-  (`--ob-viewport-height`, set by `followVisualViewport` in `core/shell/viewport.ts` from `visualViewport`, with
-  `100dvh` from `styles/tokens.scss` as the fallback), and each screen scrolls inside it. The column holds the brand
+- **Shell** (`app.html`, `app.scss`): the left column and the screen. It is fixed over the visible viewport: as tall as
+  it (`--ob-viewport-height`) and as far down the page as iOS scrolled it for the keyboard (`--ob-viewport-top`), both
+  set by `followVisualViewport` in `core/shell/viewport.ts` from `visualViewport`, with `100dvh` and `0px` from
+  `styles/tokens.scss` as the fallbacks; each screen scrolls inside it (P14.4). The column holds the brand
   row (butterfly, "Lyrveil", bell), `lyr-main-nav` and `lyr-status-block`; under 640 px its parts are placed on their
   own: the app bar on top of the chat list only, the navigation at the bottom. There is one bell at every size. See
   [Frontend](frontend.md#shell) and [Routes](frontend.md#routes).

@@ -6,6 +6,7 @@ import {
   RAIL_QUERY,
   SIDEBAR_QUERY,
   VIEWPORT_HEIGHT_PROPERTY,
+  VIEWPORT_TOP_PROPERTY,
   ViewportHost,
   followVisualViewport,
   isChatListUrl,
@@ -75,6 +76,34 @@ describe('viewport helpers', () => {
     stop();
     expect(root.style.getPropertyValue(VIEWPORT_HEIGHT_PROPERTY)).toBe('');
     expect(handlers.size).toBe(0);
+  });
+
+  it('places the shell where iOS scrolled the visible area for the keyboard, never above the page', () => {
+    const handlers = new Map<string, () => void>();
+    const viewport = {
+      height: 812,
+      offsetTop: 0,
+      addEventListener: (type: string, listener: () => void) => handlers.set(type, listener),
+      removeEventListener: (type: string) => handlers.delete(type),
+    };
+    const root = document.createElement('div');
+    const stop = followVisualViewport(root, { visualViewport: viewport });
+    expect(root.style.getPropertyValue(VIEWPORT_TOP_PROPERTY)).toBe('0px');
+
+    // The keyboard opens: the visible area shrinks and iOS scrolls it down to the focused field.
+    viewport.height = 470;
+    viewport.offsetTop = 341.6;
+    handlers.get('scroll')?.();
+    expect(root.style.getPropertyValue(VIEWPORT_HEIGHT_PROPERTY)).toBe('470px');
+    expect(root.style.getPropertyValue(VIEWPORT_TOP_PROPERTY)).toBe('342px');
+
+    // A rubber-band overscroll reports a negative offset for a moment.
+    viewport.offsetTop = -12;
+    handlers.get('scroll')?.();
+    expect(root.style.getPropertyValue(VIEWPORT_TOP_PROPERTY)).toBe('0px');
+
+    stop();
+    expect(root.style.getPropertyValue(VIEWPORT_TOP_PROPERTY)).toBe('');
   });
 
   it('sets nothing without a visual viewport', () => {

@@ -1,11 +1,12 @@
-// The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, and
-// the day separators say "Oggi" and "Ieri".
+// The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, the
+// day separators say "Oggi" and "Ieri", and a sent message keeps the caret on a desktop but closes a phone's keyboard.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideApi } from '../../core/api/providers';
+import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
 import { ConversationScreen } from './conversation-screen';
@@ -168,5 +169,53 @@ describe('ConversationScreen', () => {
     }
     await settle();
     expect(item()?.textContent?.trim()).toBe('Rimuovi dalla cima');
+  });
+
+  describe('after a message is sent', () => {
+    const originalMatchMedia = window.matchMedia;
+    let touch = false;
+
+    beforeEach(() => {
+      const matchMedia = (query: string) => ({
+        matches: touch && query === TOUCH_QUERY,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      });
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: matchMedia });
+    });
+
+    afterEach(() => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+    });
+
+    async function sendFromComposer(): Promise<HTMLTextAreaElement> {
+      await open([message('m1', 1, new Date().toISOString())]);
+      const field = root().querySelector<HTMLTextAreaElement>('#composer') as HTMLTextAreaElement;
+      field.focus();
+      field.value = 'Ciao';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      for (const request of backend.match(() => true)) {
+        request.flush({ items: [] });
+      }
+      await settle();
+      return field;
+    }
+
+    it('keeps the caret in the composer with a mouse and keyboard', async () => {
+      touch = false;
+      const field = await sendFromComposer();
+      expect(field.value).toBe('');
+      expect(document.activeElement).toBe(field);
+    });
+
+    it('lets go of the composer on a touch screen, so the on-screen keyboard closes', async () => {
+      touch = true;
+      const field = await sendFromComposer();
+      expect(field.value).toBe('');
+      expect(document.activeElement).not.toBe(field);
+    });
   });
 });

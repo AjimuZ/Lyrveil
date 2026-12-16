@@ -28,7 +28,7 @@ import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
-import { LIST_QUERY, NARROW_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind, foldText } from './chat-find';
 import { ConversationComposer } from './conversation-composer';
@@ -360,6 +360,47 @@ export class ConversationScreen {
     });
     // Drawn rows are measured after every render, so a virtual list knows the real height of what it has drawn.
     afterEveryRender(() => this.measure());
+    // Two changes reach the scroller without a render, so the measuring above does not see them:
+    //   - the on-screen keyboard, a rotation or a resized window changes its height: the virtual list gets the new
+    //     height, and a reader at the bottom stays at the newest message instead of seeing it slide under the composer;
+    //   - a photo that finishes loading grows its bubble: the rows are measured again, and a reader at the bottom stays
+    //     there. On a phone the photos arrive after the chat has opened, and would otherwise leave it halfway up.
+    effect((onCleanup) => {
+      const element = this.scroller()?.nativeElement;
+      if (element === undefined) {
+        return;
+      }
+      const keepAtBottom = (): void => {
+        if (this.follow()) {
+          this.scrollToBottom();
+        }
+      };
+      // `load` does not bubble, so the scroller listens in the capture phase for every image inside it.
+      const imageLoaded = (event: Event): void => {
+        if (event.target instanceof HTMLImageElement) {
+          this.measure();
+          keepAtBottom();
+        }
+      };
+      element.addEventListener('load', imageLoaded, true);
+      let observer: ResizeObserver | undefined;
+      if (typeof ResizeObserver !== 'undefined') {
+        let height = element.clientHeight;
+        observer = new ResizeObserver(() => {
+          if (element.clientHeight === height) {
+            return;
+          }
+          height = element.clientHeight;
+          this.viewport.set(height);
+          keepAtBottom();
+        });
+        observer.observe(element);
+      }
+      onCleanup(() => {
+        element.removeEventListener('load', imageLoaded, true);
+        observer?.disconnect();
+      });
+    });
     // Opening the editor puts the caret at the end of the text; closing it returns focus to the composer.
     let wasEditing = false;
     effect(() => {
@@ -375,7 +416,7 @@ export class ConversationScreen {
             { injector: this.injector },
           );
         } else if (wasEditing) {
-          this.composer()?.focus();
+          this.returnToComposer();
         }
         wasEditing = editing;
       });
@@ -526,7 +567,7 @@ export class ConversationScreen {
     saveDraft(this.conversationId(), '');
     this.follow.set(true);
     void this.store.send(text);
-    this.composer()?.focus();
+    this.returnToComposer();
   }
 
   /**
@@ -624,7 +665,7 @@ export class ConversationScreen {
     this.findQuery.set('');
     this.findPosition.set(null);
     if (refocus) {
-      this.composer()?.focus();
+      this.returnToComposer();
     }
   }
 
@@ -727,6 +768,19 @@ export class ConversationScreen {
 
   protected typingLabel(): string {
     return this.translator.t('conv.typing', { name: this.name() });
+  }
+
+  /**
+   * After a send, an edit or the find bar, the next message is typed in the composer. With a mouse and keyboard the
+   * caret goes back into it. On a touch screen the composer lets go of the caret instead, so the on-screen keyboard
+   * closes and the reply has the whole screen; a tap on the field opens it again (docs/frontend.md, screen 2).
+   */
+  private returnToComposer(): void {
+    if (matchesMedia(TOUCH_QUERY)) {
+      this.composer()?.release();
+    } else {
+      this.composer()?.focus();
+    }
   }
 
   private scrollToBottom(): void {

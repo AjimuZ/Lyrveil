@@ -5,6 +5,8 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 
+import { LanPairing } from './core/lan/lan-pairing';
+import { LanPairingScreen } from './core/lan/lan-pairing-screen';
 import { Announcer } from './core/shell/announcer';
 import { AppMenu } from './core/shell/app-menu';
 import { BrandMark } from './core/shell/brand-mark';
@@ -28,11 +30,22 @@ import { ShortcutService } from './features/shortcuts/shortcut-service';
  *
  * It also owns what is shared by every screen for keyboard and assistive technology use: a skip link, the global
  * shortcuts (`ShortcutService`) with their help dialog, the polite live region that `Announcer` feeds, and the move of
- * focus to the main heading when the path changes.
+ * focus to the main heading when the path changes. On the home network an unpaired device gets the pairing screen
+ * (`lyr-lan-pairing-screen`) in place of all of this (ADR 0053).
  */
 @Component({
   selector: 'lyr-root',
-  imports: [RouterOutlet, TranslatePipe, AppMenu, BrandMark, MainNav, NotificationCenter, StatusBlock, ShortcutHelp],
+  imports: [
+    RouterOutlet,
+    TranslatePipe,
+    AppMenu,
+    BrandMark,
+    MainNav,
+    NotificationCenter,
+    StatusBlock,
+    ShortcutHelp,
+    LanPairingScreen,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '(document:keydown)': 'shortcuts.handle($event)' },
@@ -43,6 +56,7 @@ export class App {
   private readonly injector = inject(Injector);
   protected readonly shortcuts = inject(ShortcutService);
   protected readonly announcer = inject(Announcer);
+  protected readonly lanPairing = inject(LanPairing);
 
   protected readonly url = toSignal(
     this.router.events.pipe(

@@ -3,10 +3,17 @@
 //     (brand, bell, menu); other screens bring their own header; a conversation hides both bars.
 //   - 640 to 1279 px: a 72 px icon rail on the left: the butterfly, the bell, the navigation and the status cluster.
 //   - from 1280 px: a 190 px sidebar with the brand and the bell, the labelled navigation and the full status block.
-// The shell is as tall as the visible viewport (`--ob-viewport-height` follows the on-screen keyboard, 100dvh is the
-// fallback) and the screens scroll inside it, so a fixed composer never moves under the keyboard. The left column draws
-// its divider as an inset shadow, so the column, and the `nav` inside it, keep exactly the rail or sidebar width.
+// The shell is fixed over the visible viewport: `--ob-viewport-height` follows the on-screen keyboard (100dvh is the
+// fallback) and `--ob-viewport-top` follows the scroll iOS applies to bring a focused field into view, so the header
+// stays at the top, the composer sits on the keyboard and the screens scroll inside the shell, never the page. `top`
+// rather than a transform, so the shell is no containing block for the `position: fixed` menus and tooltips inside it.
+// The left column draws its divider as an inset shadow, so the column, and the `nav` inside it, keep exactly the rail or
+// sidebar width.
 :host {
+  position: fixed;
+  top: var(--ob-viewport-top);
+  right: 0;
+  left: 0;
   display: block;
   height: var(--ob-viewport-height, 100dvh);
 }

@@ -1,26 +1,34 @@
-<a class="skip" href="#content" (click)="skipToContent($event)">{{ 'shell.skip' | t }}</a>
-<div class="shell" [class.immersive]="immersive()" [class.chat-list]="chatList()">
-  <!-- The left column from 640 px: brand row, navigation and status block. Under 640 px its parts are placed on
-       their own: the app bar on top (chat list only), the navigation at the bottom. -->
-  <div class="side">
-    <header class="bar">
-      <p class="brand">
-        <lyr-brand-mark class="brand-mark" />
-        <span class="brand-name">{{ 'app.brand' | t }}</span>
-      </p>
-      <div class="bar-actions">
-        <lyr-notification-center class="bell" />
-        <lyr-app-menu class="app-menu" />
-      </div>
-    </header>
-    <lyr-main-nav class="nav" [url]="url()" />
-    <lyr-status-block class="status" />
+<!-- A device on the home network that is not paired sees only the pairing screen (ADR 0053): every API call would
+     be refused, so the shell would only show errors. -->
+@if (lanPairing.needed()) {
+  <lyr-lan-pairing-screen />
+} @else {
+  <a class="skip" href="#content" (click)="skipToContent($event)">{{ 'shell.skip' | t }}</a>
+  <div class="shell" [class.immersive]="immersive()" [class.chat-list]="chatList()">
+    <!-- The left column from 640 px: brand row, navigation and status block. Under 640 px its parts are placed on
+         their own: the app bar on top (chat list only), the navigation at the bottom. -->
+    <div class="side">
+      <header class="bar">
+        <p class="brand">
+          <lyr-brand-mark class="brand-mark" />
+          <span class="brand-name">{{ 'app.brand' | t }}</span>
+        </p>
+        <div class="bar-actions">
+          <lyr-notification-center class="bell" />
+          <lyr-app-menu class="app-menu" />
+        </div>
+      </header>
+      <lyr-main-nav class="nav" [url]="url()" />
+      <lyr-status-block class="status" />
+    </div>
+    <main class="content" id="content" tabindex="0">
+      <router-outlet />
+    </main>
   </div>
-  <main class="content" id="content" tabindex="0">
-    <router-outlet />
-  </main>
-</div>
+}
 
 <div class="ob-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="announcer">{{ announcer.message() }}</div>
 
-<lyr-shortcut-help />
+@if (!lanPairing.needed()) {
+  <lyr-shortcut-help />
+}

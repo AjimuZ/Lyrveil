@@ -1212,5 +1212,14 @@
   "conv.announce.reply": "{name} replied: {text}",
   "gallery.lightbox.position": "Image {index} of {total}",
   "gallery.lightbox.previous": "Previous image",
-  "gallery.lightbox.next": "Next image"
+  "gallery.lightbox.next": "Next image",
+  "lan.title": "Pair this device",
+  "lan.intro": "Lyrveil is open from the home network and this device is not paired yet. The pairing link keeps your chats and images private.",
+  "lan.field": "Pairing link",
+  "lan.hint": "Copy it from the computer that runs Lyrveil and paste it here. The 64-character key alone works too.",
+  "lan.submit": "Pair",
+  "lan.pairing": "Pairing…",
+  "lan.invalid": "Paste the whole pairing link or the 64-character key.",
+  "lan.refused": "Pairing refused: the link is not valid, or you are using an address other than the configured one.",
+  "lan.note": "Pairing lasts a year, for this browser or for this app on the Home Screen."
 }

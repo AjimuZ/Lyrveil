@@ -60,6 +60,11 @@ export class ConversationComposer {
     }
   }
 
+  /** Takes the caret out of the field, which closes a phone's on-screen keyboard. */
+  release(): void {
+    this.field().nativeElement.blur();
+  }
+
   protected typed(event: Event): void {
     this.draftChange.emit((event.target as HTMLTextAreaElement).value);
   }

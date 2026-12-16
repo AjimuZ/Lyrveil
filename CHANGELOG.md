@@ -273,6 +273,16 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- Phones (P14.4): the keyboard no longer pushes the whole app up. iOS scrolls the visible area down to the focused
+  field; the shell now stays fixed over the visible area (`--ob-viewport-top` with `--ob-viewport-height`), so the
+  chat's header stays at the top and the composer sits on the keyboard. On a touch screen a sent message, a closed
+  edit or a closed find bar takes the caret out of the composer, so the keyboard closes and the reply has the whole
+  screen; with a mouse and keyboard the caret stays in the composer as before. A chat stays at its newest message when
+  the keyboard opens or closes, on a rotation, and when a photo finishes loading after the chat has opened, which on a
+  phone used to leave it halfway up. The page itself no longer bounces or scrolls behind the app, a tap shows no grey
+  flash, and every field on a touch screen has text of at least 16 px, so iOS does not zoom into it in landscape either.
+- The favicon shows again: a comment in `favicon.svg` held two hyphens in a row, which XML forbids, so browsers refused
+  the whole file.
 - `start.cmd` starts the orchestrator with the backend and the frontend, and waits for the three to be healthy ([ADR
   0056](docs/decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). Before, it left the
   orchestrator stopped with a warning that blamed P02, so no reply and no image was generated until someone started it
@@ -325,6 +335,18 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Lyrveil installs as a standalone app from a phone's browser (P14.4): a web app manifest (`manifest.webmanifest`,
+  `display: standalone`), PNG icons drawn from the favicon's butterfly (`tools/build-app-icons.mjs`, committed as
+  `src/assets/app-icons/`), and the Apple web app tags. Added to an iPhone's Home Screen, from Safari or Chrome, it opens
+  full screen under the status bar, with no browser bar or back arrow when moving between screens. An icon added
+  before this change keeps the browser's controls: remove it and add it again, then pair it once on **Abbina questo
+  dispositivo**. nginx serves the manifest as `application/manifest+json`.
+- Pairing from inside the app on the home network ([ADR 0053](docs/decisions/0053-lan-access-with-a-pairing-key.md),
+  amended 2026-12-16, P14.3). Lyrveil added to an iPhone's Home Screen keeps its own cookies, apart from Safari's, so a
+  paired Safari left the icon refused with **Richiesta rifiutata: l'indirizzo di origine non è consentito.** An
+  unpaired device on the home network now sees **Abbina questo dispositivo**, with one field for the pairing link or
+  the 64-character key alone; the right one pairs that browser or app and opens the chats, a wrong one is refused
+  under the field. `localhost` never shows the screen.
 - The interface in English as well as Italian ([ADR 0059](docs/decisions/0059-italian-and-english-interface.md), P14.1).
   **Impostazioni**, **Lingua dell'interfaccia** is now a menu with **Italiano** and **English**; the choice belongs to
   the browser, and a change reloads the app in the new language. Italian stays the default. Dates, numbers and plurals

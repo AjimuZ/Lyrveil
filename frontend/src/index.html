@@ -3,12 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <title>Lyrveil</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- interactive-widget: Android Chrome shrinks the page for the on-screen keyboard, as iOS does through the visual
+         viewport that core/shell/viewport.ts follows. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="dark" />
     <!-- The app background, --ob-bg of styles/tokens.scss: the browser's own bars on phones match the shell. -->
     <meta name="theme-color" content="#10101B" />
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Added to a phone's Home Screen, Lyrveil opens as a standalone app: no browser bar or back button, the shell under
+         the status bar with its own safe-area padding (docs/frontend.md, Installed web app). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/app-icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Lyrveil" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   </head>
   <body>
     <lyr-root></lyr-root>

@@ -1212,5 +1212,14 @@
   "conv.announce.reply": "{name} ha risposto: {text}",
   "gallery.lightbox.position": "Immagine {index} di {total}",
   "gallery.lightbox.previous": "Immagine precedente",
-  "gallery.lightbox.next": "Immagine successiva"
+  "gallery.lightbox.next": "Immagine successiva",
+  "lan.title": "Abbina questo dispositivo",
+  "lan.intro": "Lyrveil è aperto dalla rete di casa e questo dispositivo non è ancora abbinato. Per proteggere chat e immagini serve il link di abbinamento.",
+  "lan.field": "Link di abbinamento",
+  "lan.hint": "Copialo dal computer su cui gira Lyrveil e incollalo qui. Va bene anche la sola chiave di 64 caratteri.",
+  "lan.submit": "Abbina",
+  "lan.pairing": "Abbinamento in corso…",
+  "lan.invalid": "Incolla il link di abbinamento completo o la chiave di 64 caratteri.",
+  "lan.refused": "Abbinamento rifiutato: il link non è valido, oppure stai usando un indirizzo diverso da quello configurato.",
+  "lan.note": "L'abbinamento vale per un anno, per questo browser o per questa app sulla schermata Home."
 }

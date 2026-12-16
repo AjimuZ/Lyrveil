@@ -14,12 +14,30 @@ html {
   background: var(--ob-bg);
   color: var(--ob-text);
   color-scheme: dark;
+  // The page itself never scrolls or bounces: the shell is fixed over the visible viewport and every screen scrolls
+  // inside it (app.scss). Without this, a phone drags the whole app with an overscroll and shows the page behind it.
+  overflow: hidden;
+  overscroll-behavior: none;
+  // A tap shows the app's own pressed state, not the browser's grey flash.
+  -webkit-tap-highlight-color: transparent;
 }
 
 // Long words, URLs and identifiers wrap instead of widening a screen (docs/design-system.md, Layout: no horizontal
 // scrolling at 320 px or at 200 % zoom).
 body {
   overflow-wrap: anywhere;
+  overscroll-behavior: none;
+}
+
+// iOS zooms the page into any focused field whose text is under 16 px and leaves it zoomed. Phones in portrait already
+// give the composer 16 px; this covers every field on a touch screen, landscape included. `!important` because the
+// fields' own component styles are more specific than an element selector, and this floor must win over all of them.
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
 }
 
 // Lavender, not the primary fill color: --ob-primary on the background is 3.31:1, too low for body text.

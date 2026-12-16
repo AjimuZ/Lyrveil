@@ -235,6 +235,9 @@
   /* The visible viewport height. followVisualViewport (core/shell/viewport.ts) overrides it on <html> while a
      visualViewport exists, so the on-screen keyboard never covers the composer; this is the value without one. */
   --ob-viewport-height: 100dvh;
+  /* How far the visible viewport is scrolled down the page: iOS scrolls it to a focused field when the keyboard opens.
+     followVisualViewport overrides it the same way, and the fixed shell sits there (app.scss); 0 without one. */
+  --ob-viewport-top: 0px;
   /* The state layers as images: `background-image: var(--ob-layer-hover)` lays the hover tint over any fill, so a
      filled control keeps its color and still shows the hover, as the prototype's primitives do. A fill and a layer
      together: `background: var(--ob-layer-hover) var(--ob-primary)`. */

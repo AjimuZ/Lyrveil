@@ -386,6 +386,17 @@ the real models with five new characters.
   `lyrveil-data-demo`, and the README and docs screenshots taken again in English from the real models
   ([evidence](verification/2026-12-16-p14-english-interface-and-showcase.md#p142-showcase-screenshots)).
 
+- [ ] P14.3 Pairing from inside the app on the home network, for a Home Screen app that keeps its own cookies (ADR
+  0053, amended 2026-12-16; `core/lan/`, `lan-pairing.spec.mjs`). Unit tests and lint passed on 2026-12-16, and the
+  owner paired a Home Screen app on their iPhone with it the same day; waiting on the `e2e` level.
+- [ ] P14.4 Phone polish: the shell fixed over the visible viewport so the keyboard no longer pushes the app up, the
+  keyboard closed after a send on touch screens, a chat kept at its newest message through keyboard, rotation and late
+  photos, no page bounce or tap flash, 16 px fields on touch screens, the web app manifest and PNG icons for a
+  standalone Home Screen app, and the favicon's XML fixed (`core/shell/viewport.ts`, `app.scss`, `global.scss`,
+  `conversation-screen.ts`, `manifest.webmanifest`, `tools/build-app-icons.mjs`). Lint, the unit tests (423) and the
+  strict Docker build passed on 2026-12-16, with a 375 x 812 and 375 x 450 check in a desktop browser, and the owner
+  confirmed it the same day on their iPhone 16, as a Home Screen app added again from Chrome; waiting on the `e2e` level.
+
 Exit: T-QLT-08 passes, and T-QLT-03 and T-QLT-04 still pass with the language spec. The eleven showcase shots are
 reviewed: original adult characters, no private file name, path or address.
 

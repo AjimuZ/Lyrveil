@@ -120,6 +120,8 @@ The server is the source of truth. A store applies events optimistically and rel
 
 `toApiError` maps what a request throws to an `ApiError` with `code`, `status`, the server's `detail`, `fieldErrors` and `textKey`, the catalog key of the Italian message (`translator.t(error.textKey)`). The body's `code` wins when it is one of the REST codes of [APIs](api.md#errors). Without one, the status decides: 404, 409, 413, 415 and 422 map to their code; no response and the proxy's 502, 503 and 504 map to `NETWORK`, "Lyrveil non risponde. Controlla che sia avviato e riprova."; any other 5xx is `INTERNAL`, and the rest is `UNKNOWN`. The server's `detail` is kept for the screen to show, such as the download command of `MODEL_PROFILE_UNAVAILABLE`. The error's `message` never holds server text.
 
+The error interceptor of `provideApi` also reports every failure's code to `LanPairing` (`core/lan/lan-pairing.ts`, [ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)). A `FORBIDDEN_ORIGIN` on a name other than `localhost`, `127.0.0.1` or `[::1]` means a device on the home network that is not paired, and the root component then shows only `lyr-lan-pairing-screen` in place of the shell: **Abbina questo dispositivo**, one field for the pairing link or the 64-character key alone, and **Abbina**. The screen sends `GET /api/v1/lan/pair/<key>` to its own origin, so the cookie lands in the browser or Home Screen app that asked, then reloads at `/`; a wrong link stays in the field with the reason under it. The key is never stored.
+
 ### Realtime handling
 
 `EventsSocket` implements the protocol of [APIs](api.md#event-websocket). A store calls `on('message.created')` for an event type and subscribes to `resync$` to reload through REST. `state` is a signal for the connection notice.
@@ -198,6 +200,24 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   block and the way through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`,
   `accessibility.spec.mjs` and `smoke.spec.mjs` (e2e).
 
+### Installed web app
+
+Delivered in P14.4. Added to a phone's Home Screen, Lyrveil opens as a standalone app, without the browser's bar.
+
+- `src/manifest.webmanifest`: name, `start_url` and `scope` `/`, `display: standalone`, the `--ob-bg` background and
+  theme, and the icons `app-icons/icon-192.png` and `icon-512.png` (the latter also `maskable`). nginx serves it with
+  `application/manifest+json`, because the image's `mime.types` has no entry for it and `nosniff` would let a browser
+  refuse it. The CSP already allows it (`manifest-src 'self'`).
+- `index.html` links the manifest and `app-icons/apple-touch-icon.png` (180 px; iOS reads no SVG icon), and sets the
+  Apple web app tags with the status bar `black-translucent`: the app draws under the status bar, and the phone layout
+  pads its app bars with `--ob-safe-top`. The viewport adds `interactive-widget=resizes-content`, so Android Chrome
+  shrinks the page for the keyboard as iOS does through `visualViewport`.
+- The icons are drawn from `favicon.svg` by `node tools/build-app-icons.mjs`, with the Chromium of `tests/e2e`, and
+  committed; run it again only when the favicon changes. The butterfly fills 62 % of the square, inside the maskable
+  safe zone.
+- A Home Screen app keeps its own cookies, so a new icon is paired once on **Abbina questo dispositivo** (ADR 0053). An
+  icon added before the manifest existed keeps the browser's controls until it is removed and added again.
+
 ## Screens
 
 Every screen has loading, empty and error states. Every control has real behavior.
@@ -261,7 +281,10 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), delete, "Ricorda questo", copy.
 - Images: thumbnail in the bubble. A lightbox shows the original full screen, with metadata in a collapsible section and regenerate. Arrow keys move between images.
 - Placeholders: typing indicator, queued state, image progress with phase text and cancel.
-- Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. Since [ADR 0054](decisions/0054-photos-asked-for-in-words.md) the button writes **Mi mandi una foto?** into an empty composer, and photos are asked for in words; there is no image form. Character counter near the 8000 limit.
+- Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. After a send, a closed edit or a
+  closed find bar the caret returns to the composer; on a touch screen it leaves the composer instead, so the
+  on-screen keyboard closes (P14.4). The chat stays at its newest message when the scroller's height changes (keyboard,
+  rotation) and when a photo finishes loading. Since [ADR 0054](decisions/0054-photos-asked-for-in-words.md) the button writes **Mi mandi una foto?** into an empty composer, and photos are asked for in words; there is no image form. Character counter near the 8000 limit.
 - Search: a bar with next and previous match, using `GET /conversations/{id}/search`.
 - Editing an older message warns: "I ricordi collegati verranno rivalutati."
 - Details (the former context panel): profile summary, relationship in words, recent events, images, scenario, proactive settings and a link to the Memory Studio. Diagnostic mode adds a link per reply, and only when it is on.

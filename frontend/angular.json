@@ -37,6 +37,16 @@
                 "glob": "favicon.svg",
                 "input": "src/assets",
                 "output": "/"
+              },
+              {
+                "glob": "*.png",
+                "input": "src/assets/app-icons",
+                "output": "app-icons"
+              },
+              {
+                "glob": "manifest.webmanifest",
+                "input": "src",
+                "output": "/"
               }
             ],
             "styles": [

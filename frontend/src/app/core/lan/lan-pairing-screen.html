@@ -1,0 +1,42 @@
+<main class="screen" id="content">
+  <section class="card" aria-labelledby="lan-title">
+    <p class="brand">
+      <lyr-brand-mark class="brand-mark" />
+      <span class="brand-name">{{ 'app.brand' | t }}</span>
+    </p>
+    <span class="ob-icon-tile ob-icon-tile--lg tile"><ob-icon name="lock" /></span>
+    <h1 class="title" id="lan-title" tabindex="-1">{{ 'lan.title' | t }}</h1>
+    <p class="intro">{{ 'lan.intro' | t }}</p>
+
+    <form class="form" (submit)="submit($event)" novalidate>
+      <div class="ob-field">
+        <label class="ob-field__label" for="lan-link">{{ 'lan.field' | t }}</label>
+        <input
+          class="ob-input"
+          id="lan-link"
+          name="lan-link"
+          type="text"
+          inputmode="url"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-describedby="lan-hint"
+          [attr.aria-invalid]="failure() ? 'true' : null"
+          [attr.aria-errormessage]="failure() ? 'lan-error' : null"
+          [value]="text()"
+          [disabled]="busy()"
+          (input)="edit($event)"
+        />
+        <p class="ob-field__hint" id="lan-hint">{{ 'lan.hint' | t }}</p>
+        @if (failure(); as key) {
+          <p class="ob-field__error" id="lan-error" role="alert">{{ key | t }}</p>
+        }
+      </div>
+      <button type="submit" class="ob-btn ob-btn--primary ob-btn--block" [disabled]="busy() || text().trim() === ''">
+        {{ (busy() ? 'lan.pairing' : 'lan.submit') | t }}
+      </button>
+    </form>
+
+    <p class="note">{{ 'lan.note' | t }}</p>
+  </section>
+</main>

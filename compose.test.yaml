@@ -33,6 +33,10 @@ x-common: &common
 x-settings: &settings
   LYRVEIL_HTTP_PORT: "${LYRVEIL_TEST_HTTP_PORT:-14200}"
   LYRVEIL_CONTROL_TOKEN: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  # Home-network access of ADR 0053 on a test name, which tests/e2e/specs/lan-pairing.spec.mjs maps to 127.0.0.1. The
+  # key is a public test value; requests to 127.0.0.1 and localhost do not change.
+  LYRVEIL_LAN_ADDRESS: lan-device.test
+  LYRVEIL_LAN_KEY: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
   LYRVEIL_TZ: Europe/Rome
   LYRVEIL_LOG_LEVEL: DEBUG
 
