@@ -35,7 +35,9 @@ Cards goes, "non sta funzionando", for a format of Lyrveil's own.
   no network, driven with `docker exec`), draws the portrait and removes the container. The prompt and graph come from
   `lyrveil.images.portrait`: a fixed avatar scene (a smiling close-up looking at the viewer, usual clothes, soft light),
   the same builder, house style and safety negative as every image of Lyrveil, square, at the **Alta** settings of the
-  default image profile. No text model is needed for the scene. The app saves `<Nome Cognome>.lyrveil.png` instead of
+  default image profile, with the graph of `ImageSettings.workflow_spec`, through which the `image_request` job builds
+  every image too: the portrait has the rules and the quality of an avatar drawn by **Genera**, and only its scene
+  differs. No text model is needed for the scene. The app saves `<Nome Cognome>.lyrveil.png` instead of
   the JSON, and can draw the portrait again with another seed.
 - **Removed:** the import of Character Cards in every container, their preview, the `card_conversion` job and its
   prompt, the view of the original card, the export as Character Card, and the routes `POST /characters/imports`,

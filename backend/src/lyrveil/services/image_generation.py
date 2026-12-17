@@ -41,7 +41,6 @@ from lyrveil.images.workflows import (
     QualityPreset,
     RequestedAspect,
     WorkflowError,
-    WorkflowSpec,
     build_workflow,
 )
 from lyrveil.jobs.handlers import (
@@ -338,28 +337,20 @@ class ImageGenerationService:
         payload = job.payload
         quality: QualityPreset = payload["quality"]
         aspect: Aspect = payload["aspect"]
-        settings = self._settings
-        steps, cfg = _sampling(payload, settings)
         # The second attempt follows an out-of-memory failure or a stall, so it decodes in tiles (docs/backend.md,
         # Retry policy), and so does the Rapida try after a second out of memory on Alta (render_retry), since the
         # card has already run out twice. The preset used is the one stored with the image.
         tiled = job.attempt > 1 or payload.get("fallback_from") is not None
         workflow = build_workflow(
-            WorkflowSpec(
-                preset=quality,
+            self._settings.workflow_spec(
+                quality=quality,
                 aspect=aspect,
-                ckpt_name=settings.checkpoint_file,
                 positive=payload["positive"],
                 negative=payload["negative"],
                 seed=payload["seed"],
                 tiled=tiled,
-                steps=steps,
-                cfg=cfg,
-                sampler=settings.sampler,
-                scheduler=settings.scheduler,
-                clip_skip=settings.clip_skip,
-                refine_steps=settings.refine_steps,
-                refine_denoise=settings.refine_denoise,
+                steps=payload.get("steps"),
+                cfg=payload.get("cfg"),
             )
         )
         version = (await self._images.info()).version

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Self
 
 from lyrveil.catalog import ImagePreset, ImageProfile
-from lyrveil.images.workflows import QualityPreset
+from lyrveil.images.workflows import Aspect, QualityPreset, WorkflowSpec
 
 
 @dataclass(frozen=True)
@@ -31,6 +31,38 @@ class ImageSettings:
     clip_skip: int = 2
     refine_steps: int = 14
     refine_denoise: float = 0.45
+
+    def workflow_spec(
+        self,
+        *,
+        quality: QualityPreset,
+        aspect: Aspect,
+        positive: str,
+        negative: str,
+        seed: int,
+        tiled: bool = False,
+        steps: int | None = None,
+        cfg: float | None = None,
+    ) -> WorkflowSpec:
+        """Returns the graph of one image drawn with these settings: their checkpoint and sampler values, with `steps`
+        and `cfg` when a request gave its own. Every image of the backend and the portrait of the Forgia personaggi app
+        are built through it, so the app draws with the same graph and quality as an avatar job (ADR 0073)."""
+        return WorkflowSpec(
+            preset=quality,
+            aspect=aspect,
+            ckpt_name=self.checkpoint_file,
+            positive=positive,
+            negative=negative,
+            seed=seed,
+            tiled=tiled,
+            steps=self.steps if steps is None else steps,
+            cfg=self.cfg if cfg is None else cfg,
+            sampler=self.sampler,
+            scheduler=self.scheduler,
+            clip_skip=self.clip_skip,
+            refine_steps=self.refine_steps,
+            refine_denoise=self.refine_denoise,
+        )
 
     @classmethod
     def for_profile(cls, profile: ImageProfile, quality: QualityPreset = "alta") -> Self:

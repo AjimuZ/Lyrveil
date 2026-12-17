@@ -81,9 +81,11 @@ the same job and pipeline, with `purpose` set accordingly. The result is linked 
 [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md). `lyrveil.images.portrait.portrait(card,
 seed, settings)` returns the prompts, the seed and the ComfyUI graph of a new character's portrait, with no text model
 and no database. The scene is fixed (`PORTRAIT_SCENE`): a close-up, `smile` and `looking at viewer`, the usual
-outfit, `soft lighting`, no place. It goes through the same builder, house style and safety negative as every image of
-Lyrveil, square, at the quality and sampler values of `settings`, by default those of the default image profile, at
-**Alta**. A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
+outfit, `soft lighting`, no place. It goes through the same builder, tag vocabulary, house style and safety negative
+as every image of Lyrveil, square, at the quality and sampler values of `settings`, by default those of the default
+image profile, at **Alta**. Its graph comes from `ImageSettings.workflow_spec`, the method the `image_request` job
+renders every image with, so a portrait and an avatar job of the same card and seed submit the same graph but for the
+positive prompt, whose scene the text model writes for the avatar. A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
 `ContentPolicyBlockedError`.
 
 `settings` is a `lyrveil.images.settings.ImageSettings`, which moved out of `services/image_generation.py` so that code
@@ -94,7 +96,10 @@ written: it stops its own text model, starts a throwaway ComfyUI container of `l
 and the `lyrveil-models` volume read-only, draws the portrait, removes the container, and writes the
 [character picture](character-system.md#the-character-picture). Lyrveil itself still draws avatars from a scene the text
 model writes, through `POST /characters/{id}/assets/generate` (**Genera**). The portrait's prompt is checked by
-T-CHR-15 (`backend/tests/unit/test_character_picture.py`).
+T-CHR-15 (`backend/tests/unit/test_character_picture.py`), and its graph against an avatar job's by
+`backend/tests/integration/test_image_job.py`. On 2026-12-17 the five avatars of the demo characters had the
+portrait's graph node by node for their card and seed
+([verification](verification/2026-12-17-p20-character-picture.md)).
 
 ### Delivered in P05.5a
 

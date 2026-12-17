@@ -18,7 +18,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
-| P20 | Lyrveil's own character format: the character picture instead of the Character Cards | In progress: built and checked without a real portrait of the Forgia app |
+| P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -535,7 +535,7 @@ character inside, drawn by the app, that becomes the character's profile picture
 more avatars; and that the compatibility with Character Cards, which "non sta funzionando", give way to a format of
 Lyrveil's own ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)).
 
-- [ ] P20.1 The character picture and the end of Character Cards
+- [x] P20.1 The character picture and the end of Character Cards
   ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): the `lyrveil.character` document
   in a `.lyrveil.png` (`media/character_picture.py`), its import and its export with `format=png`
   (`services/character_exchange.py`, `api/characters.py`); the portrait without a text model and `ImageSettings` out
@@ -546,14 +546,19 @@ Lyrveil's own ([ADR 0073](decisions/0073-the-character-picture-replaces-characte
   ([verification](verification/2026-12-17-p20-character-picture.md)): lint, type checks, the backend suite and the
   end-to-end level passed; on the demo data volume the upgrade to `0025` ran, a picture written as the Forgia app writes
   it imported through **Importa un personaggio** with its image as the only, primary avatar and no drawing queued, and
-  exported again with the same pixels. Waiting on a real portrait of the Forgia app.
-- [ ] P20.2 The Forgia personaggi app draws the portrait and writes the picture (outside this repository): once the
+  exported again with the same pixels. The same evening a real portrait of the Forgia app did the same, and its export
+  imported again; the portrait and the `image_request` job now build their graph through
+  `ImageSettings.workflow_spec`, and `tests/integration/test_image_job.py` checks that an avatar job submits the
+  portrait's graph.
+- [x] P20.2 The Forgia personaggi app draws the portrait and writes the picture (outside this repository): once the
   character file is valid, it stops its own text model, draws the portrait from `lyrveil.images.portrait` in a
   throwaway ComfyUI container of `lyrveil/image:local` (no network, the `lyrveil-models` volume read-only), removes the
   container and saves `<Nome Cognome>.lyrveil.png` instead of the JSON; it can draw the portrait again with another
   seed. Checked on 2026-12-17 without the GPU, which another model held: the container on ComfyUI's CPU with a tiny
-  graph, the refusal of a busy GPU, and whole runs with a fake text model and a fake or failing drawing. No real
-  portrait yet.
+  graph, the refusal of a busy GPU, and whole runs with a fake text model and a fake or failing drawing. Then, with
+  the GPU free, a real portrait: drawn in 43 s (ComfyUI ready in 10 s), container removed, imported in the real app
+  on the demo data as above; its graph matched, node by node, the five avatars Lyrveil drew for the demo
+  characters. The app can also move a character to the Windows Recycle Bin («Elimina»).
 
 Exit: T-CHR-15 passes. In the real app, a `.lyrveil.png` made by the Forgia personaggi app imports with its picture as
 the primary avatar and nothing is drawn, and **Esporta come immagine** gives a picture that imports again.

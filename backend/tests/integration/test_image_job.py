@@ -19,6 +19,7 @@ from integration.test_reply_streaming import Leases
 from lyrveil.domain.errors import ValidationFailedError
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import MessageStatus
+from lyrveil.images.portrait import portrait
 from lyrveil.jobs.handlers import JobFailedError, RunContext
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
@@ -222,6 +223,34 @@ async def test_the_image_appears_as_a_message_with_its_metadata(harness: Harness
     completed = next(data for kind, data in harness.events.sent if kind == "image.completed")
     assert (completed["message_id"], completed["image"]["id"]) == (reply.id, reply.image_id)
     assert harness.media.read_staged(done.id) is None
+
+
+def without_prompts(graph: dict[str, Any]) -> dict[str, Any]:
+    """`graph` with the text of each CLIPTextEncode node replaced by a mark: what a render varies but the prompts."""
+    return {
+        key: {**node, "inputs": {**node["inputs"], "text": "<prompt>"}}
+        if node["class_type"] == "CLIPTextEncode"
+        else node
+        for key, node in graph.items()
+    }
+
+
+@pytest.mark.anyio
+async def test_an_avatar_job_renders_the_graph_of_the_forgia_portrait(harness: Harness) -> None:
+    """ADR 0073: the Forgia personaggi app draws with the rules and the quality of an avatar job. For the same card and
+    seed, the graph the job submits is the portrait's but for the positive prompt, whose scene the text model writes
+    here and PORTRAIT_SCENE fixes there; the negative prompt, with the safety terms, is the same."""
+    character_id = new_id()
+    write(harness.engine, lambda c: character_repository.insert(c, character_id=character_id, card=CARD, now=STAMP))
+    harness.images.request_asset(character_id, "avatar", seed=4321)
+
+    done = await harness.run_all()
+    assert done.status == JobStatus.COMPLETED
+    submitted = harness.comfy.workflows[0]
+    drawn = portrait(CARD, 4321)
+    assert without_prompts(submitted) == without_prompts(drawn.workflow)
+    assert submitted["4"]["inputs"]["text"] == drawn.negative
+    assert submitted["3"]["inputs"]["text"] != drawn.positive
 
 
 def scene_prompts(harness: Harness) -> list[str]:

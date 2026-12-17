@@ -1,9 +1,10 @@
 # P20: the character picture and the end of Character Cards, 2026-12-17
 
 Status: recorded 2026-12-17, for [ADR 0073](../decisions/0073-the-character-picture-replaces-character-cards.md).
-Checks of the code, plus one import in the real app on the separate demo data volume, so no chat or character of the
-owner was read or touched. No real portrait was drawn: an Inkling started outside Lyrveil and the Forgia app held 11 GB
-of the RTX 4070 the whole time, and it is not Lyrveil's to stop.
+Checks of the code, plus imports in the real app on the separate demo data volume, so no chat or character of the
+owner was read or touched. During the day an Inkling started outside Lyrveil and the Forgia app held 11 GB of the RTX
+4070, so the first import used a picture written as the app writes it; in the evening the owner had it closed, and a
+real portrait of the app was drawn and imported ([The real portrait](#the-real-portrait)).
 
 ## Checks of the code
 
@@ -48,9 +49,43 @@ Outside this repository; its README records the same checks:
   drawing the character stayed saved and the job offered «Disegna il ritratto».
 - The portrait's prompt and graph built on the host Python for a character of 2026-12-16.
 
+## The real portrait
+
+In the evening, with the outside Inkling closed at the owner's request (the GPU then had 0.9 GB in use):
+
+1. A test instance of the Forgia app (port 7871, a copy of «Viola Bellini», made 2026-12-16, in a scratch folder)
+   drew the portrait with «Disegna il ritratto»: ComfyUI ready in 10 s, drawn in 33 s, 43 s in all, seed 2608547144,
+   1536x1536 with one `lyrveil.character` chunk. The container was removed and the GPU went back to 0.8 GB.
+2. The demo started as above. **Importa un personaggio** with that `Viola Bellini.lyrveil.png` opened the Creator with
+   "Personaggio creato."; the character had one asset, the primary avatar, no job was queued, and
+   `export?format=png` gave the same pixels. That export, imported again through `POST /characters/import`, made a
+   second character with one primary avatar and again no job.
+3. Both characters were purged. After: five characters, five chats, six images, five assets, no open job. The
+   containers were recreated on `lyrveil-data`, stopped.
+
+The owner then asked that the app draw with the rules and quality of Lyrveil. For each of the five avatars Lyrveil drew
+for the demo characters on 2026-12-16, `lyrveil.images.portrait` was built with the same card and seed in the backend
+image and compared with the stored row:
+
+| What | Result |
+| --- | --- |
+| ComfyUI graph, prompt texts aside | identical, node by node, for all five (`sdxl_hires.v1.json`, 28 steps, CFG 5.5, `euler_ancestral`, clip skip 2, refine x1.5 with 14 steps at 0.45, NoobAI XL 1.1) |
+| Negative prompt | the portrait's has every stored term, plus `bad feet` and the anime house style's terms, which Lyrveil's builder added after those avatars were drawn: today's builder on the stored scenes gives them too |
+| Positive prompt | differs by the scene only: the text model chose `selfie`, `head tilt`, `outdoors` or `day` for the avatars, the portrait has its fixed close-up with `looking at viewer`, plus the house style added since |
+
+To keep it so, the portrait and the `image_request` job now build their graph through one method,
+`ImageSettings.workflow_spec`, and `backend/tests/integration/test_image_job.py` checks that an avatar job submits the
+portrait's graph and negative prompt for the same card and seed. The backend checks were run again on that change:
+ruff and formatting clean, `mypy --strict` clean on 311 files, 1989 passed (the new test included); the documentation
+check found nothing. The end-to-end level was not run again: no frontend file changed.
+
+The app's own changes of the evening, recorded in its README: «Elimina» moves a character's folder to the Windows
+Recycle Bin (tried on a throwaway copy, refused outside the characters folder and during a redraw); a cancelled redraw
+now ends «annullato» instead of «fallito» and keeps the saved picture.
+
 ## Not done
 
-- A real portrait drawn by the Forgia app on the GPU, and its import in the owner's own Lyrveil.
+- A picture of the Forgia app imported in the owner's own Lyrveil.
 - The owner's data volume is not migrated yet: revision `0025` runs at the next start of Lyrveil and deletes the stored
   copies of the Character Cards imported earlier (the characters stay); the seven newest daily backups in the data
   volume still hold them until newer backups replace them.

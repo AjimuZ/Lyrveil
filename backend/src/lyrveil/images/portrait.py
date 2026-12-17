@@ -8,7 +8,7 @@ from typing import Any
 from lyrveil.domain.card import CharacterCard
 from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import ImageScene, VisualConsistencyService
-from lyrveil.images.workflows import MAX_SEED, Aspect, WorkflowSpec, build_workflow
+from lyrveil.images.workflows import MAX_SEED, Aspect, build_workflow
 
 # The scene the text model writes for an avatar, "ritratto del personaggio, primo piano del viso, sguardo verso chi
 # guarda, sfondo semplice", as the avatars of the showcase characters hold it: a smiling close-up in the usual clothes
@@ -43,9 +43,10 @@ class Portrait:
 
 
 def portrait(card: CharacterCard, seed: int, settings: ImageSettings | None = None) -> Portrait:
-    """Returns the portrait of `card` with `seed`: PORTRAIT_SCENE through the same builder, house style and safety
-    negative as every image of the backend, at the settings' quality, square. `settings` defaults to the catalog's
-    default image profile.
+    """Returns the portrait of `card` with `seed`: PORTRAIT_SCENE through the same builder, vocabulary, house style and
+    safety negative as every image of the backend, and the graph of ImageSettings.workflow_spec at the settings'
+    quality, square, as an avatar job renders it. `settings` defaults to the catalog's default image profile, the one
+    the backend draws with.
 
     Raises ValueError for a seed outside 0 to MAX_SEED, and what the builder raises: ContentPolicyBlockedError when a
     tag of the card's look is blocked.
@@ -55,20 +56,8 @@ def portrait(card: CharacterCard, seed: int, settings: ImageSettings | None = No
     chosen = settings or ImageSettings()
     built = VisualConsistencyService().build(card.visual, card.identity.age, PORTRAIT_SCENE, chosen.preset)
     workflow = build_workflow(
-        WorkflowSpec(
-            preset=chosen.quality,
-            aspect=PORTRAIT_ASPECT,
-            ckpt_name=chosen.checkpoint_file,
-            positive=built.positive,
-            negative=built.negative,
-            seed=seed,
-            steps=chosen.steps,
-            cfg=chosen.cfg,
-            sampler=chosen.sampler,
-            scheduler=chosen.scheduler,
-            clip_skip=chosen.clip_skip,
-            refine_steps=chosen.refine_steps,
-            refine_denoise=chosen.refine_denoise,
+        chosen.workflow_spec(
+            quality=chosen.quality, aspect=PORTRAIT_ASPECT, positive=built.positive, negative=built.negative, seed=seed
         )
     )
     return Portrait(built.positive, built.negative, seed, workflow)

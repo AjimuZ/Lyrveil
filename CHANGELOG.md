@@ -17,8 +17,10 @@ an entry says "not yet run", the test was written and has not run.
   **Esporta come immagine** for the picture and **Esporta come file JSON** for the file; a character without a main
   avatar can only be saved as the file. An imported picture becomes the character's main avatar, so nothing is drawn
   after the import. The Forgia personaggi app now draws the portrait itself and writes such a picture, so its
-  characters arrive with their profile picture. **Genera** still draws more avatars. Tried in the real app on the demo
-  data with a picture written as the app writes it; no real portrait of the app has been drawn yet.
+  characters arrive with their profile picture. **Genera** still draws more avatars. The portrait is drawn with
+  Lyrveil's own prompt rules and the same ComfyUI graph as an avatar; only its scene is fixed, where Lyrveil asks its
+  text model. Tried in the real app on the demo data with a real portrait of the app (drawn in 43 s), which imported as
+  the main avatar, exported with the same pixels and imported again.
 - A photo shows what was asked ([ADR 0071](docs/decisions/0071-a-photo-shows-what-was-asked.md)): "una foto delle tue
   mani", "fammi vedere i piedi" or "gli occhi" now draw that detail, "una foto di Giulia" or "fammi vedere tuo fratello"
   draw that person without the character, "un selfie con Giulia" draws the two together, and "la torta" or "il panorama"
