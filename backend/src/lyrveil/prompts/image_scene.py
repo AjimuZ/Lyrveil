@@ -24,7 +24,7 @@ from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.gbnf import json_schema_to_gbnf
 from lyrveil.prompts.structured import Repair
 
-TEMPLATE_VERSION = "image_scene.v4"
+TEMPLATE_VERSION = "image_scene.v5"
 # docs/prompting.md (Structured tasks): the `max_length` of the image scene.
 MAX_LENGTH = 400
 # docs/prompting.md (Sampler presets): the structured temperature.
@@ -47,10 +47,10 @@ PREVIOUS_PHOTO_MAX_MINUTES = 6 * 60
 # ImageScene's schema, read only. The item bound of each list comes from it, so the grammar and the fallback cannot
 # drift from the model.
 _SCENE_PROPERTIES: dict[str, Any] = ImageScene.model_json_schema()["properties"]
-_BOUNDED_LISTS = (*VOCABULARY_LISTS, "scene_clothing")
+_BOUNDED_LISTS = (*VOCABULARY_LISTS, "scene_clothing", "others_look")
 _LIST_LIMITS: dict[str, int] = {name: _SCENE_PROPERTIES[name]["maxItems"] for name in _BOUNDED_LISTS}
 # The closed fields the prompt lists with their values.
-_CLOSED_FIELDS = ("framing", "angle", "time_of_day")
+_CLOSED_FIELDS = ("subject", "focus", "framing", "angle", "time_of_day")
 
 
 @dataclass(frozen=True)
@@ -203,7 +203,8 @@ Regole:
    dove si trova il personaggio, cosa indossa, cosa fa e con chi è devono essere quelli che dicono. Se il messaggio
    che accompagna l'immagine rifiuta o smentisce la richiesta (un altro luogo, altri vestiti), vale il messaggio.
    Non inventare altro.
-2. "framing" e "angle": l'inquadratura e il punto di vista; "angle" può essere null.
+2. "framing" e "angle": l'inquadratura e il punto di vista; "angle" può essere null. Per mostrare come è vestito il
+   personaggio usa "full body" o "cowboy shot".
 3. "expression", "pose" e "lighting": solo tag dell'elenco, al massimo 3, 4 e 3.
 4. "outfit": una delle chiavi ammesse. "usual" è l'abito abituale; "scene" vuol dire abiti descritti in
    "scene_clothing", al massimo 6 tag. Con un altro abito "scene_clothing" resta vuoto. Se i messaggi o il messaggio
@@ -221,13 +222,31 @@ Regole:
    "upper body" o "portrait", sguardo "looking at viewer".
 11. Se c'è "Ultima foto", la nuova foto è scattata dopo quella: copia "outfit" e "scene_clothing" dell'ultima foto
    così come sono, anche quando "outfit" è "scene", e tieni lo stesso luogo. Cambiali solo se la richiesta, i
-   messaggi o il messaggio che accompagna l'immagine dicono che il personaggio si è cambiato o spostato."""
+   messaggi o il messaggio che accompagna l'immagine dicono che il personaggio si è cambiato o spostato.
+12. "subject": chi o cosa mostra la foto. "self" è il personaggio da solo: il caso normale, anche per un selfie e
+   anche con un animale, che va in "objects" ("una foto di te con il cane"). "self with people" è il personaggio
+   insieme ad altre persone della chat, solo quando la richiesta li vuole insieme ("una foto di voi due", "un selfie
+   con Giulia", "tu e Marco"). "other people" sono solo altre persone, senza il personaggio: è la scelta quando la
+   richiesta chiede di vedere qualcun altro ("mandami una foto di Giulia", "fammi vedere tuo fratello"). "no people"
+   è una foto senza persone: un luogo, un panorama, un animale, un cibo o un oggetto ("fammi vedere il gatto", "la
+   torta").
+13. "others": con "self with people" e con "other people", una voce per ogni altra persona della foto, mai per un
+   animale: "1girl" per una donna, "1boy" per un uomo; al massimo 3. Con "self" e "no people" resta vuoto.
+   "others_look": con "self with people" e con "other people", l'aspetto di quelle persone che dicono la richiesta o i
+   messaggi (capelli, vestiti), al massimo 6 tag inglesi; vuoto se non lo dicono. Le persone della foto sono sempre
+   adulte.
+14. "focus": la foto di un dettaglio del personaggio, solo con "self": "hands" per le mani o le unghie, "feet" per i
+   piedi, "eyes" per gli occhi. Per ogni altra foto è null."""
 
 # The worked example: an original scene. A unit test checks it against the grammar of its outfits.
 EXAMPLE_REQUEST = "mandami una foto di te seduta al porto, al tramonto"
 EXAMPLE_OUTFITS = (USUAL_OUTFIT, "festa", SCENE_OUTFIT)
 EXAMPLE_RESULT: dict[str, Any] = {
     "schema_version": 1,
+    "subject": "self",
+    "others": [],
+    "others_look": [],
+    "focus": None,
     "framing": "upper body",
     "angle": None,
     "expression": ["smile"],

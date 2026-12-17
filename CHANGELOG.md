@@ -11,6 +11,14 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A photo shows what was asked ([ADR 0071](docs/decisions/0071-a-photo-shows-what-was-asked.md)): "una foto delle tue
+  mani", "fammi vedere i piedi" or "gli occhi" now draw that detail, "una foto di Giulia" or "fammi vedere tuo fratello"
+  draw that person without the character, "un selfie con Giulia" draws the two together, and "la torta" or "il panorama"
+  draw no person. The scene says who or what the photo shows, and the prompt follows it; a plain photo of the character
+  is unchanged. Every prompt still says `adult`, other people are drawn as adults, and a minor term in their description
+  fails the photo. Measured on the scene step with the owner's text model: from 4 of 36 prompts that match the request
+  to 36 of 36 on the cases used to write the rules, and 32 of 36 on cases written afterwards. A photo of the character
+  with a dog still often adds a person.
 - Photos keep the place and clothes of the chat ([ADR 0070](docs/decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)):
   the scene of a photo now reads the message that goes with it and the chat's previous photo, so a second photo stays
   where the first was and in the same clothes, unless the chat says the character moved or changed. Clothes the

@@ -17,6 +17,10 @@ Images:
 
 - Every positive tag Lyrveil adds on its own: the preset's quality and rating tags, CHARACTER_TAGS, the age band and
   the house style, in that order after the subject tag, before the card's identity slots.
+- What a photo shows (ADR 0071): a detail of the character adds its FOCUS_TAGS; a photo with other people of the chat
+  counts everyone with PEOPLE_COUNT_TAGS, keeps `adult` (GROUP_TAGS) and draws each other person in OTHER_PERSON_BAND;
+  a photo without people opens with NO_PEOPLE_TAGS. Every photo carries `adult`, and every photo that shows a person
+  an adult age band.
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks and
 lyrveil.images.visual_consistency read them from here.
@@ -106,3 +110,34 @@ OLDEST_BAND: Mapping[str, tuple[str, ...]] = MappingProxyType(
 # lyrveil.policy.forbidden.HOUSE_STYLE_NEGATIVE. `anime coloring` is what holds it: without it, men and mature women
 # drifted back to semi-realistic.
 HOUSE_STYLE = ("official art", "anime coloring", "shiny hair", "depth of field", "blurry background")
+# The house style of a photo that shows no hair: a detail such as the hands, or no people. `shiny hair` would ask for a
+# head.
+HOUSE_STYLE_WITHOUT_HAIR = tuple(tag for tag in HOUSE_STYLE if tag != "shiny hair")
+
+# ADR 0071: what a photo shows.
+#
+# A photo of a detail of the character: these tags replace its framing and follow the house style. The hands and the
+# feet are shot without the head, which keeps the hair, eyes and face of the identity out of the prompt.
+FOCUS_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "hands": ("close-up", "hand focus", "head out of frame"),
+        "feet": ("close-up", "foot focus", "head out of frame"),
+        "eyes": ("close-up", "eye focus"),
+    }
+)
+# How many people of each subject tag a photo shows, the character included: the tag for one, two, three and four.
+PEOPLE_COUNT_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "1girl": ("1girl", "2girls", "3girls", "4girls"),
+        "1boy": ("1boy", "2boys", "3boys", "4boys"),
+        "1other": ("1other", "2others", "3others", "4others"),
+    }
+)
+# A photo of more than one person follows the count with these instead of CHARACTER_TAGS: no `solo`, and every person
+# an adult.
+GROUP_TAGS = ("adult",)
+# Another person of the chat has no card and no age: it is drawn in the youngest adult band, never younger.
+OTHER_PERSON_BAND: Mapping[str, tuple[str, ...]] = AGE_BANDS[0][1]
+# A photo of a place, an animal, a dish or an object: it opens with these tags after the rating. `adult` stays even
+# here, so that every prompt Lyrveil writes carries it, should the image model draw someone anyway.
+NO_PEOPLE_TAGS = ("no humans", "adult")

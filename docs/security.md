@@ -252,8 +252,8 @@ The remaining effect is limited to the text of one conversation, which belongs t
 | --- | --- |
 | Character create, edit, import, draft | Age at least 18 in schema and database. Text describing a minor is refused |
 | Draft request | Text check before the model runs |
-| Image request, scene tags, advanced prompts | Blocked term list, in Italian and English |
-| Final image prompt | `adult` in the positive prompt, safety negative always appended |
+| Image request, scene tags, advanced prompts | Blocked term list, in Italian and English; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
+| Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn; safety negative always appended |
 | Generated text | Sentence-level check during streaming for minor terms next to sexual terms. Aborts and replaces the text |
 
 These checks are best-effort filters over models that can produce unwanted content. They reduce risk. They are not a guarantee, and the [licenses](licensing.md#models) still bind the user.

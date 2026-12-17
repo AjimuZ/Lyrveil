@@ -73,3 +73,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted |
 | [0069](0069-asking-to-see-is-asking-for-a-photo.md) | Asking to see is asking for a photo: the view rule of the image request detector | Accepted |
 | [0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md) | A photo keeps the place and clothes of the chat: the scene reads the caption and the previous photo | Accepted |
+| [0071](0071-a-photo-shows-what-was-asked.md) | A photo shows what was asked: its subject (the character, with others, others, no people) and its detail | Accepted |

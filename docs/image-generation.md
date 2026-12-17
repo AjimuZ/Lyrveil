@@ -212,6 +212,10 @@ caption that goes with the image, the chat's previous photo, the user's request 
 ```python
 class ImageScene(BaseModel):
     schema_version: Literal[1]
+    subject: Literal["self", "self with people", "other people", "no people"] = "self"  # ADR 0071
+    others: Annotated[list[Literal["1girl", "1boy"]], Field(max_length=3)] = []          # Other people in the photo
+    others_look: Annotated[list[str], Field(max_length=6)] = []                          # Their look, from the chat
+    focus: Literal["hands", "feet", "eyes"] | None = None                                # A detail, only with "self"
     framing: Literal["close-up", "portrait", "upper body", "cowboy shot", "full body", "wide shot"]
     angle: Literal["straight-on", "from side", "from behind", "from above", "from below", "pov", "dutch angle"] | None
     expression: Annotated[list[str], Field(max_length=3)]      # Vocabulary tags
@@ -230,7 +234,9 @@ Rules:
 - A grammar built for each request limits `outfit` to `usual`, the character's outfit keys and `scene`. When `clothing` is locked,
   `scene` is not offered. When the user picks an outfit in the form, the grammar allows only that one.
 - `expression`, `pose` and `lighting` accept vocabulary tags only. The other lists accept free tags of at most 4 words.
-- The template is `image_scene.v4.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md), `image_scene.v3` until [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)), with one worked example.
+- The template is `image_scene.v5.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md), `image_scene.v3` until [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md), `image_scene.v4` until [ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)), with one worked example.
+- The four fields `subject`, `others`, `others_look` and `focus` have defaults, so a scene stored before them still
+  validates and builds as before ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)).
 
 Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.image_prompt`
 ([Backend](backend.md#image-prompt-stage)):
@@ -239,9 +245,9 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
   picked in the form must be one of them, and is then the only value. `scene_grammar` narrows `ImageScene`'s schema to
   these values, puts the vocabulary's tags in `expression`, `pose` and `lighting`, and allows only an empty
   `scene_clothing` when `scene` is not offered.
-- The prompt is Python, `image_scene.v4` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
-  three vocabulary lists with their Italian words, the values of `framing`, `angle` and `time_of_day`, and the worked
-  example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, while
+- The prompt is Python, `image_scene.v5` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
+  three vocabulary lists with their Italian words, the values of `subject`, `focus`, `framing`, `angle` and
+  `time_of_day`, and the worked example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, while
   real time is on the chat's `Adesso è …` line as `Momento attuale` ([ADR 0061](decisions/0061-real-time-on-by-default.md)),
   the last 6 messages of the chat (each cut at 300 characters), the caption as `Messaggio che accompagna l'immagine`
   (cut at 300), the previous photo as `Ultima foto`, the request (cut at 300) and the conversation's language. Rule 7
@@ -259,6 +265,12 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
     they changed. A photo older than 6 hours, a deleted one, or one of another chat is not shown.
   - The fallback scene keeps the recent previous photo's `location` and `time_of_day`, its outfit when the form picked
     none and the grammar allows it, and its `scene_clothing` with it.
+- What the photo shows ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)): rule 2 asks for `full body` or
+  `cowboy shot` to show the clothes; rule 12 explains `subject` with examples, an animal with the character staying
+  `self` with the animal in `objects`; rule 13 asks for one `1girl` or `1boy` in `others` per other person, never an
+  animal, and for `others_look` only when the request or the messages describe them, the people always adults; rule
+  14 allows `focus` only with `self`. `1other` is not a value of `others`: given it, the model counted a dog as a
+  person.
 - An output must validate as `ImageScene` and name an allowed outfit. Its tags then pass the [scene filter](#scene-filter).
 - The fallback scene's request words are the tags of `expression`, `pose` and `lighting` whose English tag or Italian
   alias appears in the request as whole words, a longer phrase winning over one it contains, each list within its
@@ -322,8 +334,30 @@ freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sittin
 warm lighting, old map, table, soft colors, brass compass pendant
 ```
 
-Every image shows one character, so `solo` follows the subject tag. Without it, `noobai-xl-1.1` drew a character
-twice in some full-body scenes ([ADR 0050](decisions/0050-solo-after-the-subject-tag.md)).
+A photo of the character alone has `solo` after the subject tag. Without it, `noobai-xl-1.1` drew a character twice in
+some full-body scenes ([ADR 0050](decisions/0050-solo-after-the-subject-tag.md)).
+
+#### What the photo shows
+
+The scene's `subject` and `focus` decide the head of the positive prompt
+([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)). The order above is the one for `self` without a focus,
+byte-identical to the order before ADR 0071. The tags the builder adds come from `policy/allowed.py`: `FOCUS_TAGS`,
+`PEOPLE_COUNT_TAGS`, `GROUP_TAGS`, `OTHER_PERSON_BAND`, `NO_PEOPLE_TAGS` and `HOUSE_STYLE_WITHOUT_HAIR`.
+
+| Photo | Head of the positive prompt | Then |
+| --- | --- | --- |
+| `self`, `focus` `hands` or `feet` | subject tag, `solo`, `adult`, age band, house style without `shiny hair`, `close-up, hand focus, head out of frame` (`foot focus` for the feet), skin | angle, location, time of day, lighting, objects; for the feet first the scene's clothes when the outfit is `scene` |
+| `self`, `focus` `eyes` | subject tag, `solo`, `adult`, age band, house style, `close-up, eye focus`, the identity | accessories, expression, location, time of day, lighting, objects, extra tags |
+| `self with people` | the count of everyone (`2girls`, `1girl, 1boy`, at most 4 of a kind), `adult`, the character's age band and the band of each other subject tag (`woman`, `man`), house style, the identity | the outfit, `others_look`, the scene, style and extra tags |
+| `other people` | the count of the others, `solo` for one person, `adult`, `woman`, `man` or `person` for each subject tag, house style, `others_look` | the scene, style tags; no identity, outfit or extra tag of the card |
+| `no people` | `no humans, adult`, house style without `shiny hair` | a framing that shows no person (`close-up` or `wide shot`), angle, location, time of day, lighting, objects |
+
+- The card's style tags close every prompt.
+- `self with people` without any other person builds as `self`; `other people` without any builds one `1other`.
+- Another person of the chat has no card and no age, so it is drawn in the youngest adult band (`OTHER_PERSON_BAND`),
+  never younger. Every prompt says `adult`, and the safety negative is appended to every one.
+- The outfit key of a photo without the character's clothes (`focus`, `other people`, `no people`) is `none`, except
+  the feet with a `scene` outfit.
 
 Quality tags, rating tag and base negative come from the image profile's preset:
 
@@ -477,6 +511,10 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 
 - Lists are read in prompt order: `scene_clothing` (only when the scene picks `scene` and `clothing` is not locked),
   then `expression`, `pose`, `location`, `lighting` and `objects`. The first step that drops a tag is recorded.
+- Since [ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md) `others_look` is read first, only for
+  `self with people` and `other people`. It goes through steps 1, 2, 3 and 6, so a minor term in it fails the job;
+  steps 4 and 5 guard the character's identity and do not apply. For a photo without the character (`other people`,
+  `no people`) "already in the identity" means the house style only, and `scene_clothing` is not read.
 - "Already in the identity" means the house style, the identity slots, the stored outfit the scene picks, accessories,
   style and extra.
 - A blocked term is a tag the content guard refuses (`find_violation`, the lists of
