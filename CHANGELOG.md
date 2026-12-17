@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Asking to see is asking for a photo ([ADR 0069](docs/decisions/0069-asking-to-see-is-asking-for-a-photo.md)): "fammi
+  vedere!", "voglio vederti", "fatti vedere", "fammi vedere come sei vestita", "mostrami le mani" and the like now start
+  a picture without naming one, while "voglio vederti stasera", "fatti vedere dal medico" or "fammi vedere se ho
+  capito" still get a text reply. Measured on everyday phrases: from 1 of 45 such requests recognized to 45 of 45, and
+  24 of 25 on phrases written afterwards, with no false positive.
 - Characters write as on the phone ([ADR 0068](docs/decisions/0068-the-character-writes-from-the-phone.md)): the
   reply prompt now says that the two are not in the same place and write from their phones, so a hug, a hand or a walk
   is answered as by message, and a meeting is set for outside the chat. It holds also for an imported card or a

@@ -71,3 +71,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |
 | [0067](0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md) | Keep the CUDA kernel cache of the text runtime, and SmartCache for a gemma4 custom profile | Accepted |
 | [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted |
+| [0069](0069-asking-to-see-is-asking-for-a-photo.md) | Asking to see is asking for a photo: the view rule of the image request detector | Accepted |

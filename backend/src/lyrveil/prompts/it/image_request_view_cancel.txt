@@ -1,0 +1,45 @@
+# Phrases that make a view phrase a wish to meet or to see something of the user's, for the image request detector
+# (ADR 0069): "voglio vederti stasera", "vorrei vederti di persona", "vorrei vedere la tua città con te", "voglio vedere
+# con i miei occhi". One among the words after the view phrase, in its clause, cancels the view rule.
+stasera
+stanotte
+domani
+dopodomani
+presto
+dopo
+poi
+prima
+sabato
+domenica
+lunedi
+martedi
+mercoledi
+giovedi
+venerdi
+settimana
+weekend
+di persona
+dal vivo
+con te
+insieme
+assieme
+giorno
+giorni
+mio
+mia
+miei
+mie
+spesso
+appena
+quando
+centro
+piazza
+stazione
+bar
+ristorante
+pizzeria
+cinema
+appuntamento
+uscire
+tra
+fra

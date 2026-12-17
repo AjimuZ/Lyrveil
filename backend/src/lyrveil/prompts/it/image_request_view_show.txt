@@ -1,0 +1,21 @@
+# Phrases that ask to be shown something, for the view rule of the image request detector (docs/image-generation.md,
+# Manual mode; ADR 0069). The two write from their phones (ADR 0068), so to show is to send a picture: "fammi vedere
+# come sei vestita" asks for one without naming it. One phrase per line; matching ignores case and accents.
+fammi vedere
+mostrami
+mi fai vedere
+mi faresti vedere
+fai vedere
+fammelo vedere
+fammela vedere
+fammeli vedere
+fammele vedere
+me lo fai vedere
+me la fai vedere
+me li fai vedere
+me le fai vedere
+voglio vedere
+vorrei vedere
+posso vedere
+fammi dare un occhiata
+fammi guardare

@@ -485,9 +485,15 @@ another person), and better hands and bare feet. The request is split into six p
   on 2026-12-17 with Melody 26B-A4B on the demo data volume
   ([verification](verification/2026-12-17-p19-2-phone-chat.md)): in-person replies from 18 of 20 to 0 of 20. Lint,
   type checks and the backend suite passed; waiting on the owner's own chats.
+- [ ] P19.3 Asking to see ([ADR 0069](decisions/0069-asking-to-see-is-asking-for-a-photo.md)): the view rule of the
+  image request detector, with seven Italian lists in `prompts/it/image_request_view_*.txt` (`request_detector.py`).
+  Measured on 2026-12-17 ([verification](verification/2026-12-17-p19-3-asking-to-see.md)): 45 of 45 everyday requests
+  and 24 of 25 held-out ones recognized, no false positive; three requests with Kaede on Melody each made a picture.
+  Lint, type checks and the backend suite passed; waiting on the owner's own chats.
 
 Exit: in the real app, a reply sent right after a photo arrives within about 25 s of the photo, and the startup reaches
-a ready text model in under 30 s. The owner's characters answer a hug or a walk as by message.
+a ready text model in under 30 s. The owner's characters answer a hug or a walk as by message, and "fammi vedere" brings
+a picture.
 
 ## After 1.0
 

@@ -1,0 +1,6 @@
+# More openings for the phrases of image_request_view_you.txt (ADR 0069): "voglio vederti in pigiama", "vorrei vederti con
+# quel vestito", "fatti vedere mentre ti prepari".
+in
+con
+mentre
+come

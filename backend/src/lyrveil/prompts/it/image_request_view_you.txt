@@ -1,0 +1,15 @@
+# Phrases that ask to see the character, for the view rule of the image request detector (ADR 0069): "voglio vederti",
+# "fatti vedere". They also take the leads of image_request_view_you_leads.txt ("in pigiama", "con quel vestito").
+voglio vederti
+vorrei vederti
+voglio proprio vederti
+vorrei proprio vederti
+ti voglio vedere
+ti vorrei vedere
+fatti vedere
+fammiti vedere
+mostrati
+posso vederti
+fatti guardare
+voglio guardarti
+vorrei guardarti

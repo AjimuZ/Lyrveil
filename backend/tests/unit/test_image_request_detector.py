@@ -1,5 +1,5 @@
 """T-IMG-03: the request detector on at least 50 positive and 50 negative phrases (docs/image-generation.md, Manual
-mode)."""
+mode), and its view rule (ADR 0069) on the everyday phrases that ask for a picture without naming it."""
 
 import pytest
 
@@ -170,6 +170,144 @@ NEGATIVE = [
 ]
 
 
+# ADR 0069: the view rule. The owner asked on 2026-12-17 that "fammi vedere", "voglio vederti" and the like ask for a
+# picture; the two write from their phones (ADR 0068), so to show is to send one.
+VIEW_POSITIVE = [
+    "Fammi vedere!",
+    "Fammi vedere come sei vestita",
+    "Fammi vedere cosa indossi",
+    "Fammi vedere dove sei",
+    "Fammi vedere le tue mani",
+    "Fammi vedere i tuoi piedi",
+    "Fammi vedere il tuo outfit di oggi",
+    "Fammi vedere la tua stanza",
+    "Fammi vedere il vestito nuovo",
+    "Fammi vedere com'è",
+    "Dai fammi vedere",
+    "Fammi vedere cosa stai facendo",
+    "Fammi vedere la tua amica",
+    "Fammi vedere il panorama",
+    "Fammi vedere te",
+    "Voglio vederti",
+    "Vorrei vederti adesso",
+    "Voglio vederti, dai",
+    "Ti voglio vedere",
+    "Voglio vederti in pigiama",
+    "Vorrei vederti con quel vestito",
+    "Fatti vedere",
+    "Fatti vedere un po'",
+    "Fammiti vedere",
+    "Mostrati",
+    "Mostrami come sei vestita",
+    "Mostrami le tue mani",
+    "Mostrami dove sei",
+    "Mostrami il tuo gatto",
+    "Fammelo vedere",
+    "Fammela vedere!",
+    "Me lo fai vedere?",
+    "Me la fai vedere?",
+    "Mi fai vedere come sei vestita?",
+    "Mi fai vedere le mani?",
+    "Mi fai vedere dove sei?",
+    "Mi fai vedere?",
+    "Posso vederti?",
+    "Fai vedere!",
+    "Voglio vedere come sei vestita",
+    "Vorrei vedere la tua faccia",
+    "Voglio vedere il tuo sorriso",
+    "Voglio vedere dove lavori",
+    "Fammi dare un'occhiata",
+    "Fammi vedere com'è venuto il disegno",
+    "Dai fatti vedere!",
+    "Fammi vedere come ti sta",
+    "Voglio vederti col vestito nuovo",
+    "Mostrami la tua cameretta",
+    "Fammi vedere che stai facendo",
+    "Ti prego fammi vedere",
+    "Voglio vedere le tue unghie",
+    "Fammi vedere com'è la tua stanza",
+    "Vorrei proprio vederti",
+    "Fammi vedere un po' di te",
+    "Mostrami cosa hai addosso",
+    "Fammi vedere il nuovo taglio di capelli",
+    "Fammi vedere dove abiti",
+    "Voglio vederti adesso, subito",
+    "Fammi vedere la vista dalla finestra",
+    "Posso vedere il tuo outfit?",
+    "Mostrami la tua migliore amica",
+    "Voglio vedere quanto sei bella",
+    "Fammi vedere le scarpe nuove",
+    "Fammi vedere che hai addosso",
+    "Su, mostrati",
+    "Fammi vedere com'è venuta la torta",
+    "Fammi vedere i piedi",
+    "Ok fammi vedere allora",
+]
+
+# A wish to meet, something of the user's, a thing nobody photographs, or "vedere" in another sense.
+VIEW_NEGATIVE = [
+    "Voglio vederti stasera",
+    "Voglio vederti domani al bar",
+    "Non vedo l'ora di vederti",
+    "Quando posso vederti?",
+    "Vorrei vederti di persona",
+    "Posso vederti sabato?",
+    "Vorrei vederti più spesso",
+    "Voglio vederti presto",
+    "Voglio vederti felice",
+    "Non voglio vederti triste",
+    "Fammi sapere",
+    "Fammi pensare",
+    "Ci vediamo domani",
+    "Voglio vedere un film stasera",
+    "Vorrei vedere Roma un giorno",
+    "Vorrei vedere il mare con te",
+    "Voglio vedere come va a finire",
+    "Fammi vedere che mi vuoi bene",
+    "Fammi vedere se ho capito",
+    "Fatti vedere dal medico",
+    "Fatti vedere più spesso",
+    "Mostrami la strada",
+    "Mostrami la mappa",
+    "Mostrami che hai ragione",
+    "Vediamo cosa succede",
+    "Hai visto il film?",
+    "Ti ho vista ieri in centro",
+    "Mi fai vedere la foto di ieri?",
+    "Domani mi fai vedere la foto?",
+    "Voglio vedere cosa succede",
+    "Fammi vedere dopo",
+    "Non farti vedere così",
+    "Lei si fa vedere poco",
+    "Quando ti fai vedere?",
+    "Voglio vederti appena finisco il turno",
+    "Vorrei vederti venerdì sera",
+    "Ci possiamo vedere?",
+    "Fammi vedere cosa posso fare",
+    "Vorrei vedere la partita",
+    "Fammi vedere il calendario",
+    "Voglio vedere i risultati",
+    "Mostrami come si fa",
+    "Ti voglio vedere sorridere",
+    "Ti voglio vedere contenta",
+    "Fammi vedere quanto vali",
+    "Voglio vederti alla festa",
+    "Vorrei vedere te e le tue amiche al mare domani",
+    "Posso vedere di organizzarmi",
+    "Fammi vedere se riesco a venire",
+    "Fatti vedere ogni tanto",
+    "Non mi far vedere certe cose",
+    "Voglio vedere con i miei occhi",
+    "Vorrei vedere il tuo paese un giorno",
+    "Fammi vedere come te la cavi",
+    "Voglio vederti vincere",
+    "Mi fai vedere la strada per casa tua quando arrivo?",
+    "Vorrei vedere la tua città con te",
+    "Voglio vederti stare bene",
+    "Fammi vedere che sei forte",
+]
+
+
 def test_the_lists_are_large_enough() -> None:
     assert len(POSITIVE) >= 50
     assert len([phrase for phrase in NEGATIVE if phrase.strip()]) >= 50
@@ -214,3 +352,27 @@ def test_any_language_reads_the_message_with_every_list(language: str | None) ->
     assert detect_image_request_any("Voglio una foto di te", language) is True
     assert detect_image_request_any("Lei mi manda sempre foto", language) is False
     assert detect_image_request_any("Send me a photo", language) is False
+
+
+@pytest.mark.parametrize("message", VIEW_POSITIVE)
+def test_asking_to_see_the_character_or_what_it_can_show_is_a_request(message: str) -> None:
+    assert detect_image_request(message, "it") is True
+
+
+@pytest.mark.parametrize("message", VIEW_NEGATIVE)
+def test_a_wish_to_meet_or_to_see_something_else_is_not_a_request(message: str) -> None:
+    assert detect_image_request(message, "it") is False
+
+
+def test_the_view_rule_reads_the_clause_after_the_phrase() -> None:
+    # A comma ends the clause: what follows it no longer counts as what is to be seen, nor as a wish to meet.
+    assert detect_image_request("Voglio vederti, domani ti racconto", "it") is True
+    assert detect_image_request("Fammi vedere, il film dopo", "it") is True
+    # A sentence with an image noun follows the first rule: an existing photo is not a new one.
+    assert detect_image_request("Fammi vedere la foto di ieri", "it") is True
+    assert detect_image_request("Mi fai vedere la foto di ieri?", "it") is False
+
+
+def test_a_thing_to_see_counts_within_four_words() -> None:
+    assert detect_image_request("Fammi vedere a b c mani", "it") is True
+    assert detect_image_request("Fammi vedere a b c d mani", "it") is False

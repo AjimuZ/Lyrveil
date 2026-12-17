@@ -1,0 +1,42 @@
+# Openings that make what follows a view phrase something to see, for the image request detector (ADR 0069): "fammi
+# vedere come sei vestita", "dove sei", "cosa indossi", "la tua stanza". Read after the fillers.
+come sei
+come e
+com e
+come ti
+come stai
+come hai
+come sono
+dove
+cosa indossi
+cosa hai
+cos hai
+cosa porti
+cosa stai
+cosa ti
+cosa fai
+# The colloquial "che" for "cosa", only before what can be seen: "che hai addosso", not "che hai ragione".
+che hai addosso
+che hai indosso
+che hai comprato
+che hai cucinato
+che hai preparato
+che hai disegnato
+che stai facendo
+che stai disegnando
+che stai mangiando
+che stai cucinando
+che stai indossando
+che indossi
+che porti
+quanto sei
+te
+di te
+tuo
+tua
+tuoi
+tue
+il tuo
+la tua
+i tuoi
+le tue

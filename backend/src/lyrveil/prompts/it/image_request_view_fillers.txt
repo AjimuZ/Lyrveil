@@ -1,0 +1,26 @@
+# Words that may follow a view phrase without changing it, for the image request detector (ADR 0069): "fatti vedere un
+# po'", "vorrei vederti adesso". A view phrase followed by fillers only, or by nothing, asks for a picture.
+dai
+su
+ti prego
+per favore
+perfavore
+per piacere
+adesso
+ora
+subito
+pure
+un po
+almeno
+allora
+ancora
+anche
+ok
+ehi
+eh
+amore
+tesoro
+please
+un attimo
+un secondo
+una buona volta

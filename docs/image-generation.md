@@ -17,11 +17,31 @@ The user asks for an image in two ways:
    default), the outfit (**Abituale**, a named outfit or **Della scena**), the quality (**Alta** or **Rapida**) and an
    optional seed, steps and CFG. It calls `POST /conversations/{id}/images`.
 2. **Message text.** With `intent: auto`, a deterministic detector reads the message. It needs a request phrase (an
-   imperative, a polite question or a wish) and an image noun within 6 words. Lists are stored per language.
+   imperative, a polite question or a wish) and an image noun within 6 words, or, in a sentence without an image noun,
+   a request to see (the view rule below). Lists are stored per language.
 
 | Language | Request phrases | Nouns |
 | --- | --- | --- |
 | Italian | `mandami`, `inviami`, `mostrami`, `fammi vedere`, `fammi`, `disegna`, `disegnami`, `genera`, `generami`, `crea`, `creami`, `scatta`, `scattati`, `manda`, `mandi`, `invia`, `invii`, `mi mandi`, `mi manderesti`, `mi invii`, `mi invieresti`, `mi mostri`, `mandarmi`, `inviarmi`, `mostrarmi`; `fai`, `fatti`, `farti`, `mi fai`, `mi faresti`, `mi fai vedere` and `mi faresti vedere` before `una`, `un` or `uno`; `voglio` and `vorrei` before `una`, `un`, `uno` or `vedere`; `voglio che mi mandi`, `vorrei che mi mandassi`, `voglio che mi fai`, `vorrei che mi facessi`, `voglio che ti fai`, `vorrei che ti facessi` | `foto`, `fotina`, `fotografia`, `immagine`, `disegno`, `ritratto`, `selfie`, `illustrazione`, `schizzo`, `scatto`, `autoscatto`, and their plurals |
+
+**View rule** ([ADR 0069](decisions/0069-asking-to-see-is-asking-for-a-photo.md)). The two write from their phones
+([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)), so to show is to send a picture. A sentence without
+an image noun is a request when it holds a view phrase, not negated and not a statement, and the rest of its clause
+holds no cancel phrase and, once the fillers at its start are dropped, is empty, opens with a lead, or holds a noun of
+something to see among its first 4 words:
+
+| List (Italian, `prompts/it/`) | Examples |
+| --- | --- |
+| `image_request_view_show.txt`: to be shown something | `fammi vedere`, `mostrami`, `mi fai vedere`, `fammelo vedere`, `me la fai vedere`, `voglio vedere`, `vorrei vedere`, `posso vedere`, `fammi dare un'occhiata` |
+| `image_request_view_you.txt`: to see the character | `voglio vederti`, `vorrei vederti`, `ti voglio vedere`, `fatti vedere`, `fammiti vedere`, `mostrati`, `posso vederti` |
+| `image_request_view_fillers.txt` | `dai`, `adesso`, `subito`, `un po'`, `per favore`, `allora` |
+| `image_request_view_leads.txt` | `come sei`, `com'è`, `dove`, `cosa indossi`, `cosa hai`, `cosa stai`, `che hai addosso`, `quanto sei`, `te`, `di te`, `il tuo`, `la tua` |
+| `image_request_view_you_leads.txt`, for the character only | `in` (pigiama), `con` (quel vestito), `mentre`, `come` |
+| `image_request_view_nouns.txt` | body (`mani`, `piedi`, `capelli`), clothes (`vestito`, `outfit`, `pigiama`), places (`stanza`, `panorama`), people and things (`amica`, `gatto`, `torta`) |
+| `image_request_view_cancel.txt` | a wish to meet (`stasera`, `domani`, `di persona`, `quando`, `con te`), the user's own things (`mio`, `miei`) |
+
+So `fammi vedere!`, `voglio vederti`, `fammi vedere come sei vestita` and `mostrami le mani` ask for a picture, while
+`voglio vederti stasera`, `fatti vedere dal medico`, `fammi vedere se ho capito` and `vorrei vedere un film` do not.
 
 The detector ignores negated requests such as `non mandarmi`, and statements such as `ti ho mandato una foto`. When it matches, the
 message is saved and an `image_request` job replaces the `chat_reply` job. The pending bubble has a cancel action, so a false
