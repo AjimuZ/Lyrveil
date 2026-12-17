@@ -60,6 +60,11 @@ _CUSTOM_FALLBACK = LaunchValues(
     swa_padding=0,
     smart_cache=0,
 )
+# On the target tier the fallback keeps two SmartCache slots: measured with a gemma4 custom model on the reference
+# machine, the first reply after a structured task reread 58 % fewer tokens at the median (32 to 83 % over three
+# replies), and the runtime's peak RAM stayed 11 GiB
+# below the memory Docker sees (ADR 0067, rule of docs/gpu-orchestration.md). The reduced tier keeps 0.
+_CUSTOM_FALLBACK_TARGET_SMART_CACHE = 2
 _TEMPLATES: tuple[str, ...] = get_args(TextTemplate)
 
 FileState = Literal["verified", "size_mismatch", "missing"]
@@ -336,7 +341,10 @@ class ModelProfiles:
             None,
         )
         if base is None:
-            return replace(_CUSTOM_FALLBACK, profile_id=custom.id, model_file=custom.file)
+            fallback = replace(_CUSTOM_FALLBACK, profile_id=custom.id, model_file=custom.file)
+            if self._tier == "target":
+                return replace(fallback, smart_cache=_CUSTOM_FALLBACK_TARGET_SMART_CACHE)
+            return fallback
         return catalog_values(base, profile_id=custom.id, model_file=custom.file)
 
     def _check_available(self, connection: Connection, profile_id: str) -> None:

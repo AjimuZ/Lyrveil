@@ -539,7 +539,8 @@ function Write-GpuTestLaunchFile {
             return $false
         }
     }
-    $shellScript = "set -eu; umask 022; mkdir -p /data/runtime; printf '%s\n' `$@ > /data/runtime/llm-launch.env"
+    # cache/cuda-llm is a volume subpath of the text runtime (ADR 0067): Docker refuses to start it when missing.
+    $shellScript = "set -eu; umask 022; mkdir -p /data/runtime /data/cache/cuda-llm; printf '%s\n' `$@ > /data/runtime/llm-launch.env"
     if ($WithImage) { $shellScript += "; printf '%s\n' RESERVE_VRAM_GB=1.5 > /data/runtime/image-launch.env" }
     $user = if ($AsBackendUser) { '10001:10001' } else { '0:0' }
     $write = Invoke-GpuNative -Directory $Root -Command 'docker' -Argument (@(
@@ -1231,7 +1232,7 @@ function Set-GpuTestDataOwner {
 
     if (-not $PSCmdlet.ShouldProcess($script:DataVolume, 'Give the volume root to 10001:10001')) { return $true }
     $paths = @('/data')
-    if ($WithRuntime) { $paths += @('/data/runtime', '/data/runtime/llm-launch.env', '/data/runtime/image-launch.env') }
+    if ($WithRuntime) { $paths += @('/data/runtime', '/data/runtime/llm-launch.env', '/data/runtime/image-launch.env', '/data/cache', '/data/cache/cuda-llm') }
     $change = Invoke-GpuNative -Directory $Root -Command 'docker' -Argument (@(
             'run', '--rm', '--network', 'none', '--user', '0:0', '--cap-drop', 'ALL', '--cap-add', 'CHOWN',
             '--security-opt', 'no-new-privileges:true', '--volume', "$($script:DataVolume):/data",

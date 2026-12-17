@@ -11,6 +11,12 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- The text model loads in about 17 s instead of about 75 s, also after every photo, and the first reply after a load
+  takes under a second instead of 14 s ([ADR 0067](docs/decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)):
+  the CUDA kernels KoboldCpp compiles on its first load are now kept in `cache/cuda-llm` of the data volume, where
+  before they were lost with `/tmp` at every stop. A custom `gemma4` text profile on the target tier also keeps two
+  SmartCache slots, so a reply after a memory extraction or a photo no longer reads the whole chat again. Measured by
+  hand on the reference machine; an installation gets the new mount with `setup.cmd -Rebuild`.
 - An imported character without an avatar gets one drawn by itself ([ADR
   0066](docs/decisions/0066-an-avatar-drawn-for-every-import-without-one.md), P18.1): a `.lyrveil-character.json`
   without images, such as the files of the Forgia personaggi app, and a Character Card without its picture queue the

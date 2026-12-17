@@ -196,7 +196,7 @@ These rules hold for every service of `compose.yaml` ([ADR 0003](decisions/0003-
 | Networks | The backend, the orchestrator and the runtimes join only `internal: true` networks, so they have no default route and no way out. Only the frontend, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
 | Published port | Only the frontend publishes a port, `127.0.0.1:4200` by default. No service uses the host network. |
 | User | Every service runs as UID and GID 10001, set both in Compose (`user: "10001:10001"`) and in each image (`USER 10001:10001`). The frontend overrides the user 101 of its nginx base image. The orchestrator adds only group 0, for the Docker socket. |
-| Hardening | `cap_drop: ALL`, `no-new-privileges`, a read-only root and a tmpfs `/tmp`. |
+| Hardening | `cap_drop: ALL`, `no-new-privileges`, a read-only root and a tmpfs `/tmp`. The text runtime also writes one folder, `cache/cuda-llm` of the data volume, which holds only the CUDA kernels the driver compiles ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). |
 | Image content | `.dockerignore` keeps `.env`, weights, databases, `data/`, `models/` and `backups/` out of every build context, and runtime stages copy no tests and no fakes. |
 
 `tests/docker/Security.Tests.ps1` checks these rules (T-DCK-08 to T-DCK-10): the resolved `compose.yaml`, and a

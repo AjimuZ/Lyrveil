@@ -440,6 +440,42 @@ async def test_the_hash_job_refuses_a_file_replaced_by_a_link_and_stores_nothing
     assert read(engine, lambda connection: get_value(connection, MODELS_CUSTOM)) is None
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(("tier", "smart_cache"), [("target", "2"), ("reduced", "0")])
+async def test_a_gemma4_custom_profile_keeps_two_smart_cache_slots_on_the_target_tier_only(
+    engine: Engine,
+    settings: Settings,
+    catalog: Catalog,
+    models: Path,
+    launch_file: Path,
+    tier: Tier,
+    smart_cache: str,
+) -> None:
+    # No catalog profile is of the gemma4 family (ADR 0045), so the custom profile takes the fallback (ADR 0067).
+    place(models, catalog, "rocinante-x-12b")
+    profiles = profiles_for(engine, catalog, models, launch_file, tier)
+    profiles.ensure_launch_file()
+    client = client_for(settings, engine, profiles)
+    text_bytes = b"custom gemma model" * 100
+    (models / "llm" / CUSTOM_TEXT).write_bytes(text_bytes)
+    text_id = "custom-" + hashlib.sha256(text_bytes).hexdigest()[:12]
+    body = {"kind": "text", "file": CUSTOM_TEXT, "template": "gemma4"}
+    assert client.post(f"{API}/settings/models/custom", json=body).status_code == 202
+    hashed = await scheduler_for(engine, profiles, Orchestrator(launch_file)).run_once()
+    assert hashed is not None
+    assert hashed.status == JobStatus.COMPLETED
+
+    assert client.patch(f"{API}/settings/models", json={"llm_profile_id": text_id}).status_code == 200
+    launch = values(launch_file)
+    assert (launch["MODEL_PROFILE"], launch["CONTEXT_SIZE"], launch["BATCH_SIZE"], launch["KV_QUANT"]) == (
+        text_id,
+        "8192",
+        "512",
+        "f16",
+    )
+    assert (launch["USE_MMAP"], launch["SWA_PADDING"], launch["SMART_CACHE"]) == ("0", "0", smart_cache)
+
+
 def test_the_tier_follows_the_memory_docker_sees(tmp_path: Path) -> None:
     meminfo = tmp_path / "meminfo"
     meminfo.write_text("MemTotal:       24608388 kB\nMemFree:        1000 kB\n", encoding="ascii")

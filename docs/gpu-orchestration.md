@@ -151,6 +151,13 @@ first 768 x 768 render of 8 steps, checkpoint included. A whole round trip with 
 53.5 to 55.8 s as the test saw it. The planning target holds with a wide margin; the text model's load is three
 quarters of each switch.
 
+Measured by hand on 2026-12-17 with the owner's custom Melody 26B-A4B (16.4 GiB, 9.1 GiB of it in RAM): a load took
+72 to 79 s, about 55 s of it compiling CUDA kernels that the runtime lost with `/tmp` at every stop, and the first
+generation after it took 14 s more. With the kernel cache kept in `cache/cuda-llm` of the data volume, a load took
+17.3 s and the first generation 0.7 s
+([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). T-GPU-07 has not been rerun with the
+cache.
+
 With 32 GB of RAM, the page cache usually still holds the text model's file when it reloads, so step 17 reads from memory
 rather than from disk. Both catalog text profiles are 12B models of about 7.5 GB, and P06 records the reload.
 

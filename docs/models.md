@@ -192,8 +192,10 @@ The backend side of the two sections above, in `backend/src/lyrveil/services/mod
   entry unless that one is active. A custom text profile takes the context, batch and cache type of the reduced-tier
   catalog profile of its family (`rocinante-x-12b` for `mistral_v3_tekken`, `rocinante-12b-v1.1` for `chatml`), with
   `USE_MMAP`, `SWA_PADDING` and `SMART_CACHE` at 0. A `gemma4` custom profile has no catalog profile of its family
-  since ADR 0045, so it takes the fixed fallback of `services/model_profiles.py`: context 8192, batch 512, `f16`.
-  Launch levels never change a custom profile's file.
+  since ADR 0045, so it takes the fixed fallback of `services/model_profiles.py`: context 8192, batch 512, `f16`,
+  and on the target tier `SMART_CACHE` 2, measured with a gemma4 model of 26B
+  ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Launch levels never change a custom
+  profile's file.
 - **Not delivered.** Choosing the image profile and the quality preset (`images.profile_id` and `images.quality` are
   not read or written). Replies, drafts, memories and summaries use the `mistral_v3_tekken` template and the `nemo`
   sampler preset of the default profile whatever the active profile (ADR 0045), so a `chatml` profile, or a custom

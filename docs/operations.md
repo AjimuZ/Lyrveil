@@ -635,9 +635,13 @@ services:
     gpus: all
     read_only: true
     tmpfs: [/tmp]
+    environment:
+      CUDA_CACHE_PATH: /var/cache/lyrveil-cuda
+      CUDA_CACHE_MAXSIZE: "1073741824"
     volumes:
       - {type: volume, source: lyrveil-models, target: /models/llm, read_only: true, volume: {subpath: llm}}
       - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: runtime}}
+      - {type: volume, source: lyrveil-data, target: /var/cache/lyrveil-cuda, volume: {subpath: cache/cuda-llm}}
     networks: [lyrveil-runtime]
     stop_grace_period: 20s
     healthcheck:
@@ -711,8 +715,15 @@ Notes:
   runtime needs only `/tmp/comfy` in CPU mode (P05.1): its image points `HOME` and `TMPDIR` there, and `/tmp` itself
   stays read-only. Its first GPU generations (T-GPU-06, GPU.5, 2026-11-25) confirmed that with a GPU: 18 renders,
   with each catalog checkpoint, needed no other writable path.
-- The volume subpaths `llm/`, `image/checkpoints/` and `runtime/` must exist when a runtime container starts. Setup
-  builds the runtime images and creates their containers without starting them.
+- The text runtime has one writable folder besides `/tmp`: `cache/cuda-llm/` of the data volume, where the CUDA driver
+  keeps the kernels it compiles on the first model load. With the cache in `/tmp` (its `HOME`) every load compiled
+  them again, about 55 s of a 74 s load; with the folder a load takes about 17 s and the first reply after it 0.7 s
+  instead of 14 s ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Deleting the folder
+  costs one slow load and nothing else.
+- The volume subpaths `llm/`, `image/checkpoints/`, `runtime/` and `cache/cuda-llm/` must exist when a runtime
+  container starts. Setup creates `cache/cuda-llm/` owned by 10001:10001, builds the runtime images and creates their
+  containers without starting them. An installation from before ADR 0067 gets the folder and the new container with
+  `setup.cmd -Rebuild`.
 - `compose.test.yaml` (delivered in P01.8b) replaces the runtimes with the fakes of `tests/fakes/` and has no `gpus`
   and no Docker socket. It is a separate project, `lyrveil-test`, with its own port (`LYRVEIL_TEST_HTTP_PORT`, default
   14200), volumes, image tags and settings, so it never touches `lyrveil-data`, `lyrveil-models` or the backup folder.

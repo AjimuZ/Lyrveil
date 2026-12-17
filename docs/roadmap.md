@@ -468,6 +468,22 @@ app, get its avatar drawn by itself ([ADR 0066](decisions/0066-an-avatar-drawn-f
 Exit: in the real app, importing a Forgia file without images shows the drawing in the Images tab, and the character
 has a primary avatar in the house style when it ends.
 
+## P19: Speed, coherence and photo requests
+
+The owner asked on 2026-12-17 for faster text replies and photos, characters that stay coherent between photos and
+text and write as on a phone, photo requests understood in everyday words, photos of what was asked (a detail,
+another person), and better hands and bare feet. The request is split into six points, worked one at a time.
+
+- [ ] P19.1 Speed ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)): the text runtime's
+  CUDA kernel cache in `cache/cuda-llm` of the data volume, made by setup, by the backend at start and by the gpu
+  level; `SMART_CACHE` 2 for a custom profile without a catalog family on the target tier (`compose.yaml`,
+  `Setup.psm1`, `GpuLevel.psm1`, `main.py`, `launch_file.py`, `model_profiles.py`). Measured by hand on 2026-12-17: a
+  load from 74 to 17 s, the first reply from 14 to 0.7 s, 58 % less prompt processing after a structured task. Lint,
+  type checks and the targeted tests passed; waiting on a photo in the real app followed by a reply.
+
+Exit: in the real app, a reply sent right after a photo arrives within about 25 s of the photo, and the startup reaches
+a ready text model in under 30 s.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:

@@ -157,6 +157,16 @@ def write_image_launch_file(path: Path) -> None:
     _replace_file(path, [header, f"RESERVE_VRAM_GB={DEFAULT_RESERVE_VRAM_GB}"])
 
 
+def ensure_cache_folder(path: Path) -> bool:
+    """Makes the folder at `path` exist and returns whether it made it. Docker refuses to start a container whose
+    volume subpath is missing, so the text runtime's CUDA kernel cache (cache/cuda-llm, ADR 0067) must exist before
+    the orchestrator loads it. Files already inside are kept. Raises OSError when the folder cannot be made."""
+    if path.is_dir():
+        return False
+    path.mkdir(parents=True, exist_ok=True)
+    return True
+
+
 def ensure_image_launch_file(path: Path) -> bool:
     """Writes the image runtime's file at `path` when it is missing or unreadable, and returns whether it wrote one. A
     readable file is kept as it is, also one the user edited: the image runtime reports an invalid one at its start

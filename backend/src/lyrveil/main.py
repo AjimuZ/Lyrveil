@@ -59,7 +59,7 @@ from lyrveil.model_files import DEFAULT_MODELS_ROOT, ModelFiles
 from lyrveil.orchestration.client import GpuStatus, OrchestratorClient
 from lyrveil.orchestration.gpu_state import GpuStateFollower, GpuStateSource
 from lyrveil.orchestration.health import probe_control_api
-from lyrveil.orchestration.launch_file import ensure_image_launch_file
+from lyrveil.orchestration.launch_file import ensure_cache_folder, ensure_image_launch_file
 from lyrveil.orchestration.launch_levels import LaunchLevels
 from lyrveil.orchestration.lifecycle_events import EventSource, LifecycleEventRecorder, each
 from lyrveil.persistence.database import (
@@ -113,6 +113,8 @@ DATA_ROOT = Path("/data")
 # The runtimes' launch files in that volume (docs/configuration.md), and the model catalog the image ships.
 LAUNCH_FILE = DATA_ROOT / "runtime" / "llm-launch.env"
 IMAGE_LAUNCH_FILE = DATA_ROOT / "runtime" / "image-launch.env"
+# The text runtime's CUDA kernel cache, a volume subpath that must exist before it starts (ADR 0067).
+CUDA_CACHE_FOLDER = DATA_ROOT / "cache" / "cuda-llm"
 CATALOG_PATH = Path("/app/config/model-catalog.json")
 
 
@@ -474,6 +476,13 @@ def main() -> int:
             logger.info("image_launch_file_written")
     except OSError:
         logger.warning("image_launch_file_not_written", exc_info=True)
+    # Docker refuses to start the text runtime without this folder, which setup also makes. A failure is logged, and
+    # the text model then cannot load until the folder exists.
+    try:
+        if ensure_cache_folder(CUDA_CACHE_FOLDER):
+            logger.info("cuda_cache_folder_created")
+    except OSError:
+        logger.warning("cuda_cache_folder_not_created", exc_info=True)
     worker = Worker(
         text_runtime=KoboldCppRuntime,
         leases=orchestrator,

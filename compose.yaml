@@ -105,9 +105,15 @@ services:
     gpus: all
     read_only: true
     tmpfs: [/tmp]
+    # The CUDA driver compiles KoboldCpp's kernels on the first load and keeps them in this cache. In /tmp it was lost at
+    # every stop, and each load spent about 55 s compiling again (ADR 0067). The folder holds only compiled kernels.
+    environment:
+      CUDA_CACHE_PATH: /var/cache/lyrveil-cuda
+      CUDA_CACHE_MAXSIZE: "1073741824"
     volumes:
       - {type: volume, source: lyrveil-models, target: /models/llm, read_only: true, volume: {subpath: llm}}
       - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: runtime}}
+      - {type: volume, source: lyrveil-data, target: /var/cache/lyrveil-cuda, volume: {subpath: cache/cuda-llm}}
     networks: [lyrveil-runtime]
     stop_grace_period: 20s
     healthcheck:

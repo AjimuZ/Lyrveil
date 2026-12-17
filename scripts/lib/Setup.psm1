@@ -22,7 +22,8 @@ $script:ServiceUser = '10001:10001'
 # The folders of each volume, by label, that compose.yaml mounts as a volume subpath, parents first. Docker creates a
 # missing subpath as root when it creates a runtime container, and the models command, which runs as ServiceUser, then
 # cannot write into it, so setup creates them as ServiceUser before the runtime containers and repairs their owner.
-$script:VolumeFolders = @{ 'models' = @('llm', 'image', 'image/checkpoints') }
+# cache/cuda-llm is the text runtime's only writable folder: the CUDA kernel cache of ADR 0067.
+$script:VolumeFolders = @{ 'models' = @('llm', 'image', 'image/checkpoints'); 'data' = @('cache', 'cache/cuda-llm') }
 # The runtime services, created and never started by setup. lyrveil-llm is in compose.yaml since P02.1 and
 # lyrveil-image since P05.1.
 $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')

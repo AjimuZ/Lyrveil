@@ -1,6 +1,7 @@
 """Tests the image runtime's launch file of lyrveil.orchestration.launch_file (ADR 0056): what the backend writes is
 the example file's setting and a value the image runtime's entrypoint accepts, a missing or unreadable file is
-written, and a readable one is never replaced."""
+written, and a readable one is never replaced. Also the text runtime's CUDA cache folder (ADR 0067), which is made once
+and keeps its files."""
 
 import re
 import stat
@@ -12,6 +13,7 @@ from lyrveil.orchestration.launch_file import (
     DEFAULT_RESERVE_VRAM_GB,
     IMAGE_LAUNCH_KEYS,
     NEW_FILE_MODE,
+    ensure_cache_folder,
     ensure_image_launch_file,
     read_launch_settings,
     write_image_launch_file,
@@ -77,6 +79,21 @@ def test_ensure_replaces_an_unreadable_file_and_keeps_its_permissions(tmp_path: 
     assert ensure_image_launch_file(path) is True
     assert settings_of(path.read_text(encoding="utf-8")) == {"RESERVE_VRAM_GB": DEFAULT_RESERVE_VRAM_GB}
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_the_cache_folder_is_made_once_with_its_parents_and_keeps_its_files(tmp_path: Path) -> None:
+    folder = tmp_path / "cache" / "cuda-llm"
+    assert ensure_cache_folder(folder) is True
+    assert folder.is_dir()
+    (folder / "kernels").write_bytes(b"compiled")
+    assert ensure_cache_folder(folder) is False
+    assert (folder / "kernels").read_bytes() == b"compiled"
+
+
+def test_the_cache_folder_raises_when_a_file_is_in_its_place(tmp_path: Path) -> None:
+    (tmp_path / "cache").write_text("a file where the folder should be", encoding="utf-8")
+    with pytest.raises(NotADirectoryError):
+        ensure_cache_folder(tmp_path / "cache" / "cuda-llm")
 
 
 def test_ensure_raises_and_leaves_nothing_when_the_folder_cannot_be_made(tmp_path: Path) -> None:
