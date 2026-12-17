@@ -490,10 +490,18 @@ another person), and better hands and bare feet. The request is split into six p
   Measured on 2026-12-17 ([verification](verification/2026-12-17-p19-3-asking-to-see.md)): 45 of 45 everyday requests
   and 24 of 25 held-out ones recognized, no false positive; three requests with Kaede on Melody each made a picture.
   Lint, type checks and the backend suite passed; waiting on the owner's own chats.
+- [ ] P19.4 Scene coherence ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)): the
+  scene prompt `image_scene.v4` with the caption and the chat's previous photo (rules 1, 4 and 11), the fallback that
+  keeps the previous photo's place and clothes, and `images.previous_chat_image` (`image_scene.py`,
+  `image_prompt.py`, `image_generation.py`, `persistence/images.py`). Measured on 2026-12-17 with Melody 26B-A4B on
+  the demo data volume ([verification](verification/2026-12-17-p19-4-scene-coherence.md)): coherent scenes from 10 to
+  30 of 30 on the design set and from 10 to 25 of 30 on a held-out set run once, 40 of 40 after its fix; two chats
+  with Kaede and Yuki kept place and clothes from one photo to the next. Lint, type checks and the backend suite
+  passed; waiting on the owner's own chats.
 
 Exit: in the real app, a reply sent right after a photo arrives within about 25 s of the photo, and the startup reaches
 a ready text model in under 30 s. The owner's characters answer a hug or a walk as by message, and "fammi vedere" brings
-a picture.
+a picture. Two photos in a row keep the place and clothes the chat gives.
 
 ## After 1.0
 

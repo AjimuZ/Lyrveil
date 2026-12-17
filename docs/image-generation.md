@@ -205,8 +205,9 @@ weights or prompt syntax, so the identity part of the prompt is identical whiche
 
 ### Input to the model
 
-The model receives the visual profile's Italian descriptions, the wardrobe labels, the setting, recent messages, the user's request
-and the conversation language. It returns English values:
+The model receives the visual profile's Italian descriptions, the wardrobe labels, the setting, recent messages, the
+caption that goes with the image, the chat's previous photo, the user's request and the conversation language
+([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It returns English values:
 
 ```python
 class ImageScene(BaseModel):
@@ -229,7 +230,7 @@ Rules:
 - A grammar built for each request limits `outfit` to `usual`, the character's outfit keys and `scene`. When `clothing` is locked,
   `scene` is not offered. When the user picks an outfit in the form, the grammar allows only that one.
 - `expression`, `pose` and `lighting` accept vocabulary tags only. The other lists accept free tags of at most 4 words.
-- The template is `image_scene.v3.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md)), with one worked example.
+- The template is `image_scene.v4.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md), `image_scene.v3` until [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)), with one worked example.
 
 Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.image_prompt`
 ([Backend](backend.md#image-prompt-stage)):
@@ -238,17 +239,31 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
   picked in the form must be one of them, and is then the only value. `scene_grammar` narrows `ImageScene`'s schema to
   these values, puts the vocabulary's tags in `expression`, `pose` and `lighting`, and allows only an empty
   `scene_clothing` when `scene` is not offered.
-- The prompt is Python, `image_scene.v3` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
+- The prompt is Python, `image_scene.v4` at temperature 0.3 and `max_length` 400. It holds the rules, the tags of the
   three vocabulary lists with their Italian words, the values of `framing`, `angle` and `time_of_day`, and the worked
   example. Then come the data: the visual descriptions, the allowed outfits with their meaning, the setting, while
   real time is on the chat's `Adesso è …` line as `Momento attuale` ([ADR 0061](decisions/0061-real-time-on-by-default.md)),
-  the last 6 messages of the chat (each cut at 300 characters), the request (cut at 300) and the conversation's
-  language. Rule 7 asks for the `time_of_day` of that moment when the request and the messages do not say when the
-  scene is, `night` for `di notte` and `in tarda serata`.
+  the last 6 messages of the chat (each cut at 300 characters), the caption as `Messaggio che accompagna l'immagine`
+  (cut at 300), the previous photo as `Ultima foto`, the request (cut at 300) and the conversation's language. Rule 7
+  asks for the `time_of_day` of that moment when the request and the messages do not say when the scene is, `night`
+  for `di notte` and `in tarda serata`.
+- Scene coherence ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)):
+  - The caption is written first, so the scene reads it: rule 1 asks that the place, the clothes, what the character
+    is doing and who is with them be those the messages and the caption say. When they contradict the request, the
+    text wins.
+  - Rule 4 puts clothes the chat names, when they are neither the usual outfit nor a named one, in `scene` and
+    `scene_clothing`; clothes never go in `objects`.
+  - `Ultima foto` is the newest earlier live image that a live message of the same chat shows
+    (`previous_chat_image`): its stored scene's `outfit`, `scene_clothing`, `location` and `time_of_day`, and how long
+    ago it was sent. Rule 11 keeps that place and those clothes unless the request, the messages or the caption say
+    they changed. A photo older than 6 hours, a deleted one, or one of another chat is not shown.
+  - The fallback scene keeps the recent previous photo's `location` and `time_of_day`, its outfit when the form picked
+    none and the grammar allows it, and its `scene_clothing` with it.
 - An output must validate as `ImageScene` and name an allowed outfit. Its tags then pass the [scene filter](#scene-filter).
 - The fallback scene's request words are the tags of `expression`, `pose` and `lighting` whose English tag or Italian
   alias appears in the request as whole words, a longer phrase winning over one it contains, each list within its
-  bound. It keeps the outfit picked in the form, if any, instead of the usual one.
+  bound. It keeps the outfit picked in the form, if any, instead of the usual one, else the recent previous photo's
+  (ADR 0070).
 
 ### Caption
 

@@ -502,7 +502,7 @@ Retention: the newest 200 per conversation.
 | `width`, `height`, `byte_size` | INTEGER | |
 | `sha256` | TEXT | Of the original file |
 | `user_request` | TEXT | Original request text |
-| `scene_json` | TEXT | The validated `ImageScene`, or the fallback scene |
+| `scene_json` | TEXT | The validated `ImageScene`, or the fallback scene; the chat's next photo starts from it (ADR 0070) |
 | `aspect` | TEXT | `square`, `portrait`, `landscape`, `tall`, `wide`. The size actually used, after `auto` |
 | `outfit_key` | TEXT | `usual`, a named outfit key, or `scene` |
 | `prompt_positive`, `prompt_negative` | TEXT | Final prompts |

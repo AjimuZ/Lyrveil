@@ -224,6 +224,38 @@ async def test_the_image_appears_as_a_message_with_its_metadata(harness: Harness
     assert harness.media.read_staged(done.id) is None
 
 
+def scene_prompts(harness: Harness) -> list[str]:
+    """The scene prompt of each image so far, in order: the prompt of every `generate` call of the text runtime."""
+    return [request.prompt for kind, request in harness.text.calls if kind == "generate"]
+
+
+@pytest.mark.anyio
+async def test_the_next_scene_reads_the_caption_and_the_chat_previous_live_photo(harness: Harness) -> None:
+    """ADR 0070: the scene of a photo reads its caption and the newest earlier photo of the chat that still shows."""
+    conversation_id = conversation_of(harness.engine)
+    harness.images.request(conversation_id, REQUEST)
+    first = await harness.run_all()
+    harness.images.request(conversation_id, "un'altra foto")
+    second = await harness.run_all()
+
+    before, after = scene_prompts(harness)
+    assert f"Messaggio che accompagna l'immagine: {CAPTION}" in before
+    assert "Ultima foto di questa chat" not in before
+    previous = (
+        'Ultima foto di questa chat, mandata adesso:\n{"outfit":"usual","scene_clothing":[],'
+        '"location":["harbor","pier"],"time_of_day":"sunset"}'
+    )
+    assert previous in after
+
+    assert first.result is not None
+    assert second.result is not None
+    harness.images.delete(first.result["image_id"])
+    harness.images.delete(second.result["image_id"])
+    harness.images.request(conversation_id, "una foto nuova")
+    await harness.run_all()
+    assert "Ultima foto di questa chat" not in scene_prompts(harness)[2]
+
+
 @pytest.mark.anyio
 async def test_persistence_is_idempotent_for_a_job_that_restarts(harness: Harness, media_root: Path) -> None:
     conversation_id = conversation_of(harness.engine)

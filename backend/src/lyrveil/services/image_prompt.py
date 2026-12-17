@@ -41,7 +41,7 @@ from lyrveil.ports.memory_retriever import MemoryRetriever
 from lyrveil.ports.text_runtime import FinishReason, RuntimeStreamDroppedError, TextRuntime
 from lyrveil.prompts import image_scene
 from lyrveil.prompts.formatter import formatter_for
-from lyrveil.prompts.image_scene import RecentMessage, fallback_scene, outfit_choices, scene_grammar
+from lyrveil.prompts.image_scene import PreviousPhoto, RecentMessage, fallback_scene, outfit_choices, scene_grammar
 from lyrveil.prompts.structured import (
     MAX_ATTEMPTS,
     OutputRejectedError,
@@ -91,7 +91,8 @@ class GeneratedScene:
 @dataclass(frozen=True)
 class ImagePromptRequest:
     """What one image asks for: the character's card, the user's request as written, the image profile's prompt
-    preset, the quality preset, the aspect (`auto` by default) and the outfit the user picked in the form, if any."""
+    preset, the quality preset, the aspect (`auto` by default), the outfit the user picked in the form, if any, and the
+    chat's previous photo, if any (ADR 0070)."""
 
     card: CharacterCard
     request: str
@@ -99,6 +100,7 @@ class ImagePromptRequest:
     quality: QualityPreset
     aspect: RequestedAspect = "auto"
     outfit: str | None = None
+    previous: PreviousPhoto | None = None
 
 
 @dataclass(frozen=True)
@@ -153,7 +155,9 @@ class ImagePromptStage:
 
         `chat` is the reply context of the image's message (load_context_request at its seq), or None for an image
         outside a chat or a chat with no user message, which then gets no caption. The caption is generated first
-        (write_caption), the scene second (generate_scene), then VisualConsistencyService.build gives the prompts,
+        (write_caption), the scene second (generate_scene), with the caption and `image.previous` so the photo shows
+        what the caption says and keeps the previous photo's place and clothes (ADR 0070), then
+        VisualConsistencyService.build gives the prompts,
         and the aspect `auto` follows the scene's framing. Raises ValueError when `image.outfit` is not one the card
         offers, before any generation; ContentPolicyBlockedError when a scene tag is a blocked term; and lets a
         TextRuntimeError through for the scheduler to retry the stage.
@@ -165,7 +169,9 @@ class ImagePromptStage:
             caption = await self.write_caption(chat, image.request, genkey)
         language = chat.language if chat is not None else image.card.identity.primary_language
         moment = chat.time[0] if chat is not None and chat.time else ""
-        scene = await self.generate_scene(image, _recent(chat), language, outfits, genkey, moment=moment)
+        scene = await self.generate_scene(
+            image, _recent(chat), language, outfits, genkey, moment=moment, caption=caption.text or ""
+        )
         prompt = self._visual.build(image.card.visual, image.card.identity.age, scene.scene, image.preset)
         aspect = resolve_aspect(image.aspect, scene.scene.framing)
         width, height = final_size(image.quality, aspect)
@@ -245,15 +251,18 @@ class ImagePromptStage:
         genkey: str,
         *,
         moment: str = "",
+        caption: str = "",
     ) -> GeneratedScene:
         """Generates the ImageScene of `image` under scene_grammar for `outfits` (outfit_choices), with the one repair
         of generate_structured. `moment` is the chat's `Adesso è …` time line while real time is on (ADR 0061), and
-        empty otherwise.
+        empty otherwise. `caption` is the text that goes with the image, and `image.previous` the chat's previous
+        photo (ADR 0070).
 
         The output must validate as ImageScene and name one of `outfits`; the grammar already allows nothing else, and
         the scene filter checks the tags later. When the output and its repair are both refused, the scene is
-        fallback_scene of the request, with the user's outfit when the form picked one and the usual outfit
-        otherwise. Lets a TextRuntimeError through.
+        fallback_scene of the request, with the user's outfit when the form picked one, else the recent previous
+        photo's when `outfits` allows it, else the usual outfit, and the previous photo's place. Lets a
+        TextRuntimeError through.
         """
         template: TextTemplate = self._settings.template
         vocabulary = self._vocabulary
@@ -281,6 +290,8 @@ class ImagePromptStage:
                     vocabulary=vocabulary,
                     repair=repair,
                     moment=moment,
+                    caption=caption,
+                    previous=image.previous,
                 ),
                 grammar=scene_grammar(vocabulary, outfits),
                 validate=validate,
@@ -290,6 +301,10 @@ class ImagePromptStage:
             )
         except StructuredOutputInvalidError:
             logger.info("image_scene_fallback", attempt_count=MAX_ATTEMPTS)
+            previous = image.previous
             outfit = image.outfit if image.outfit is not None else image_scene.USUAL_OUTFIT
-            return GeneratedScene(fallback_scene(image.request, vocabulary, outfit), MAX_ATTEMPTS, fallback=True)
+            if image.outfit is None and previous is not None and previous.recent and previous.outfit in outfits:
+                outfit = previous.outfit
+            scene = fallback_scene(image.request, vocabulary, outfit, previous)
+            return GeneratedScene(scene, MAX_ATTEMPTS, fallback=True)
         return GeneratedScene(generated.value, generated.attempts, fallback=False)

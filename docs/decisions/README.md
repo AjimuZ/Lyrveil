@@ -72,3 +72,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0067](0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md) | Keep the CUDA kernel cache of the text runtime, and SmartCache for a gemma4 custom profile | Accepted |
 | [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted |
 | [0069](0069-asking-to-see-is-asking-for-a-photo.md) | Asking to see is asking for a photo: the view rule of the image request detector | Accepted |
+| [0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md) | A photo keeps the place and clothes of the chat: the scene reads the caption and the previous photo | Accepted |

@@ -269,15 +269,18 @@ translated slots. The builder is called by the `prompt` stage of `image_request`
 
 Delivered in P05.4a: `services/image_prompt.py` holds `ImagePromptStage`, the work of the `prompt` stage of
 [Job stages](image-generation.md#job-stages). `run(image, chat, genkey)` takes an `ImagePromptRequest` (card, request,
-image preset, quality, requested aspect, the outfit picked in the form) and the image message's reply context, loaded
-with `load_context_request` at the message's seq, or None outside a chat. It returns `PreparedImage`:
+image preset, quality, requested aspect, the outfit picked in the form, the chat's previous photo) and the image
+message's reply context, loaded with `load_context_request` at the message's seq, or None outside a chat. The job
+reads the previous photo with `images.previous_chat_image` and turns its stored scene into a `PreviousPhoto`
+([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It returns `PreparedImage`:
 
 - `caption`: `write_caption` builds the chat's reply prompt with `ContextRequest.extra_line` set to
   `image_caption_line` and the band capped at 120, samples it with `reply_request` (the reply settings, shared with
   `ChatInferenceService`), and streams one generation through `TurnCutoff`, `ReplyNormalizer` and the reply checks,
   publishing nothing. `Caption.text` is None when the caption failed, and `failure` says why.
-- `scene`: `generate_scene` runs `generate_structured` under `scene_grammar` (`prompts/image_scene.py`) and falls back
-  to `fallback_scene` when the output and its repair are refused. `GeneratedScene.fallback` records it.
+- `scene`: `generate_scene` runs `generate_structured` under `scene_grammar` (`prompts/image_scene.py`), with the
+  caption and the previous photo in the prompt, and falls back to `fallback_scene` when the output and its repair are
+  refused. `GeneratedScene.fallback` records it.
 - `prompt`: `VisualConsistencyService.build` on the scene.
 - `aspect`, `width`, `height`: `resolve_aspect` and `final_size` of `images/workflows.py`.
 

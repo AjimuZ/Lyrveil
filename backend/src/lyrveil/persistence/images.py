@@ -204,6 +204,23 @@ def image_of_message(connection: Connection, message_id: str) -> RowMapping | No
     )
 
 
+def previous_chat_image(connection: Connection, conversation_id: str, before_seq: int) -> RowMapping | None:
+    """Returns the live image that the newest live message of the conversation before `before_seq` shows, or None.
+    The scene of a new photo starts from it (ADR 0070)."""
+    return (
+        connection.execute(
+            text(
+                "SELECT g.* FROM generated_images AS g JOIN message_variants AS v ON v.image_id = g.id "
+                "JOIN messages AS m ON m.active_variant_id = v.id WHERE m.conversation_id = :conversation "
+                "AND m.seq < :seq AND m.deleted_at IS NULL AND g.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1"
+            ),
+            {"conversation": conversation_id, "seq": before_seq},
+        )
+        .mappings()
+        .first()
+    )
+
+
 def file_paths(connection: Connection, character_id: str) -> list[str]:
     """Returns the file and thumbnail paths of every image of the character, deleted ones included, for a purge."""
     rows = connection.execute(

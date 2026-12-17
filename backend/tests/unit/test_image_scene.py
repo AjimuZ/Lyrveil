@@ -1,8 +1,10 @@
 """T-IMG-17 without a model: the ImageScene grammar of each request limits `outfit` to the wardrobe and drops `scene`
 when `clothing` is locked, aspect `auto` maps each framing to its size with Alta sizes in multiples of 8, and an
-output still invalid after the repair gives the fallback scene."""
+output still invalid after the repair gives the fallback scene. ADR 0070: the prompt carries the caption and the chat's
+recent previous photo, and the fallback keeps that photo's place and clothes."""
 
 import json
+from dataclasses import replace
 from typing import Any, get_args
 
 import pytest
@@ -15,6 +17,9 @@ from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
 from lyrveil.prompts.image_scene import (
     EXAMPLE_OUTFITS,
     EXAMPLE_RESULT,
+    PREVIOUS_PHOTO_MAX_MINUTES,
+    PreviousPhoto,
+    RecentMessage,
     fallback_scene,
     outfit_choices,
     render_prompt,
@@ -202,3 +207,96 @@ def test_the_prompt_carries_the_current_moment_only_while_real_time_gives_one() 
     assert late.index("Ambientazione:") < late.index("Momento attuale:") < late.index("Richiesta: mandami un selfie")
     assert 'di notte e in tarda serata è "night"' in late
     assert "Momento attuale:" not in prompt("")
+
+
+def previous_photo(minutes_ago: int = 20, outfit: str = "scene") -> PreviousPhoto:
+    return PreviousPhoto(
+        outfit=outfit,
+        scene_clothing=("oversized sweater", "shorts"),
+        location=("bedroom", "indoors"),
+        time_of_day="sunset",
+        minutes_ago=minutes_ago,
+    )
+
+
+def scene_prompt(caption: str = "", previous: PreviousPhoto | None = None) -> str:
+    return render_prompt(
+        "gemma4",
+        visual=card().visual,
+        setting="Genova",
+        recent=[RecentMessage("user", "Dove sei?")],
+        request="mandami una foto",
+        language="it",
+        outfits=EXAMPLE_OUTFITS,
+        vocabulary=VOCABULARY,
+        repair=None,
+        caption=caption,
+        previous=previous,
+    )
+
+
+def test_the_prompt_carries_the_caption_and_a_recent_previous_photo_before_the_request() -> None:
+    """ADR 0070: the photo shows what its caption says and starts from the chat's previous photo."""
+    prompt = scene_prompt("Sono in camera con il maglione largo!", previous_photo(minutes_ago=20))
+    caption = "Messaggio che accompagna l'immagine: Sono in camera con il maglione largo!"
+    previous = (
+        "Ultima foto di questa chat, mandata 20 minuti fa:\n"
+        '{"outfit":"scene","scene_clothing":["oversized sweater","shorts"],"location":["bedroom","indoors"],'
+        '"time_of_day":"sunset"}'
+    )
+    assert caption in prompt
+    assert previous in prompt
+    assert prompt.index("Messaggi recenti:") < prompt.index(caption) < prompt.index(previous)
+    assert prompt.index(previous) < prompt.index("Richiesta: mandami una foto\n")
+    assert (
+        '11. Se c\'è "Ultima foto", la nuova foto è scattata dopo quella: copia "outfit" e "scene_clothing"' in prompt
+    )
+    assert "rifiuta o smentisce la richiesta (un altro luogo, altri vestiti), vale il messaggio." in prompt
+    assert 'I vestiti non vanno mai in "objects".' in prompt
+
+
+def test_the_prompt_leaves_out_an_empty_caption_and_an_old_or_missing_previous_photo() -> None:
+    assert PREVIOUS_PHOTO_MAX_MINUTES == 360
+    for prompt in (
+        scene_prompt(),
+        scene_prompt("  ", previous_photo(minutes_ago=PREVIOUS_PHOTO_MAX_MINUTES + 1)),
+        scene_prompt(previous=previous_photo(minutes_ago=-5)),
+    ):
+        assert "Messaggio che accompagna l'immagine" not in prompt
+        assert "Ultima foto di questa chat" not in prompt
+    assert "mandata 6 ore fa" in scene_prompt(previous=previous_photo(minutes_ago=PREVIOUS_PHOTO_MAX_MINUTES))
+    assert "mandata adesso" in scene_prompt(previous=previous_photo(minutes_ago=1))
+    assert "mandata un'ora fa" in scene_prompt(previous=previous_photo(minutes_ago=75))
+
+
+def test_the_fallback_scene_keeps_a_recent_previous_photo_place_time_and_its_own_clothes() -> None:
+    kept = fallback_scene("mandami una foto", VOCABULARY, "scene", previous_photo())
+    assert (kept.outfit, kept.scene_clothing) == ("scene", ["oversized sweater", "shorts"])
+    assert (kept.location, kept.time_of_day) == (["bedroom", "indoors"], "sunset")
+    other_outfit = fallback_scene("mandami una foto", VOCABULARY, "festa", previous_photo())
+    assert (other_outfit.scene_clothing, other_outfit.location) == ([], ["bedroom", "indoors"])
+    old = fallback_scene("mandami una foto", VOCABULARY, "scene", previous_photo(minutes_ago=400))
+    assert (old.scene_clothing, old.location, old.time_of_day) == ([], [], None)
+
+
+@pytest.mark.anyio
+async def test_the_stage_shows_the_caption_and_the_fallback_follows_the_previous_photo() -> None:
+    image = ImagePromptRequest(
+        card=card(), request="un'altra foto", preset="noobai", quality="rapida", previous=previous_photo()
+    )
+    runtime = ScriptedRuntime("{}", "{}")
+    stage = ImagePromptStage(runtime, NoMemories())
+    generated = await stage.generate_scene(image, [], "it", EXAMPLE_OUTFITS, "job-4", caption="Sempre qui in camera")
+    assert "Messaggio che accompagna l'immagine: Sempre qui in camera" in runtime.requests[0].prompt
+    assert "Ultima foto di questa chat, mandata 20 minuti fa" in runtime.requests[0].prompt
+    assert (generated.fallback, generated.scene.outfit) == (True, "scene")
+    assert generated.scene.location == ["bedroom", "indoors"]
+    picked = replace(image, outfit="festa")
+    form = await ImagePromptStage(ScriptedRuntime("{}", "{}"), NoMemories()).generate_scene(
+        picked, [], "it", ("festa",), "job-5"
+    )
+    assert form.scene.outfit == "festa"  # The form's outfit wins over the previous photo's.
+    locked = await ImagePromptStage(ScriptedRuntime("{}", "{}"), NoMemories()).generate_scene(
+        image, [], "it", ("usual", "festa"), "job-6"
+    )
+    assert (locked.scene.outfit, locked.scene.scene_clothing) == ("usual", [])

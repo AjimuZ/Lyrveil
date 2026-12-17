@@ -31,7 +31,7 @@ from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
-from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
 from lyrveil.images.workflows import (
     ALTA_SCALE,
@@ -77,6 +77,7 @@ from lyrveil.ports.image_runtime import (
 )
 from lyrveil.ports.memory_retriever import MemoryRetriever
 from lyrveil.ports.text_runtime import TextRuntime, TextRuntimeError
+from lyrveil.prompts.image_scene import PreviousPhoto
 from lyrveil.services.chat_inference import ReplySource, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
 from lyrveil.services.job_control import Announcement, remove_placeholder
@@ -146,10 +147,12 @@ class ImageSettings:
 
 @dataclass(frozen=True)
 class _Target:
-    """What the `prompt` stage reads once: the card, and the reply context of the image's message, if it has one."""
+    """What the `prompt` stage reads once: the card, the reply context of the image's message, if it has one, and the
+    chat's previous photo before that message, if any (ADR 0070)."""
 
     card: CharacterCard
     chat: ContextRequest | None
+    previous: PreviousPhoto | None = None
 
 
 def _sampling(payload: Mapping[str, Any], settings: ImageSettings) -> tuple[int, float]:
@@ -303,6 +306,7 @@ class ImageGenerationService:
             quality=quality,
             aspect=aspect,
             outfit=payload.get("outfit"),
+            previous=target.previous,
         )
         prepared = await self._stage.run(request, target.chat, context.genkey)
         seed = payload.get("seed")
@@ -343,13 +347,27 @@ class ImageGenerationService:
                     connection, message.conversation_id, message.seq, now=self._clock(), zone=self._zone
                 )
                 if chat is not None:
-                    return _Target(chat.card, chat)
+                    previous = image_repository.previous_chat_image(connection, message.conversation_id, message.seq)
+                    return _Target(chat.card, chat, None if previous is None else self._previous(previous))
             assert job.character_id is not None, "an image job names its character"
             stored = character_repository.get_card(connection, job.character_id)
             assert stored is not None, "a character with a job cannot be removed"
             return _Target(stored.card, None)
 
         return read(self._engine, load)
+
+    def _previous(self, row: RowMapping) -> PreviousPhoto:
+        """The previous photo of ADR 0070 from its image row: the stored scene's outfit, clothes, location and time of
+        day, and the whole minutes since the row was made, by this service's clock."""
+        scene = json.loads(row["scene_json"])
+        elapsed = self._clock() - from_utc_text(row["created_at"])
+        return PreviousPhoto(
+            outfit=str(scene.get("outfit") or ""),
+            scene_clothing=tuple(scene.get("scene_clothing") or ()),
+            location=tuple(scene.get("location") or ()),
+            time_of_day=scene.get("time_of_day"),
+            minutes_ago=int(elapsed.total_seconds() // 60),
+        )
 
     async def _render(self, job: Job) -> JobOutcome:
         payload = job.payload

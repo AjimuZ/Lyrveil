@@ -11,6 +11,13 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Photos keep the place and clothes of the chat ([ADR 0070](docs/decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)):
+  the scene of a photo now reads the message that goes with it and the chat's previous photo, so a second photo stays
+  where the first was and in the same clothes, unless the chat says the character moved or changed. Clothes the
+  character names are drawn, and when its message refuses the request ("non posso, sono al lavoro") the photo shows
+  what the message says. Measured on the scene step with the owner's text model: from 10 of 30 coherent scenes to 30
+  of 30 on the cases used to write the rules, and from 10 of 30 to 25 of 30 on cases written afterwards, 40 of 40
+  after the one fix they showed.
 - Asking to see is asking for a photo ([ADR 0069](docs/decisions/0069-asking-to-see-is-asking-for-a-photo.md)): "fammi
   vedere!", "voglio vederti", "fatti vedere", "fammi vedere come sei vestita", "mostrami le mani" and the like now start
   a picture without naming one, while "voglio vederti stasera", "fatti vedere dal medico" or "fammi vedere se ho
