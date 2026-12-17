@@ -117,11 +117,13 @@ HOUSE_STYLE_WITHOUT_HAIR = tuple(tag for tag in HOUSE_STYLE if tag != "shiny hai
 # ADR 0071: what a photo shows.
 #
 # A photo of a detail of the character: these tags replace its framing and follow the house style. The hands and the
-# feet are shot without the head, which keeps the hair, eyes and face of the identity out of the prompt.
+# feet are shot without the head, which keeps the hair, eyes and face of the identity out of the prompt. ADR 0072:
+# the hands as the character sees them (`pov hands`), since `close-up` and `head out of frame` gave an unreadable
+# close-up of skin in half the photos; the feet with `feet, toes`, which made the toes drawn and countable.
 FOCUS_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
-        "hands": ("close-up", "hand focus", "head out of frame"),
-        "feet": ("close-up", "foot focus", "head out of frame"),
+        "hands": ("pov hands", "hand focus", "fingernails"),
+        "feet": ("close-up", "foot focus", "feet", "toes", "head out of frame"),
         "eyes": ("close-up", "eye focus"),
     }
 )

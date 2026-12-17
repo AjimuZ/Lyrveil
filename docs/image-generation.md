@@ -346,7 +346,7 @@ byte-identical to the order before ADR 0071. The tags the builder adds come from
 
 | Photo | Head of the positive prompt | Then |
 | --- | --- | --- |
-| `self`, `focus` `hands` or `feet` | subject tag, `solo`, `adult`, age band, house style without `shiny hair`, `close-up, hand focus, head out of frame` (`foot focus` for the feet), skin | angle, location, time of day, lighting, objects; for the feet first the scene's clothes when the outfit is `scene` |
+| `self`, `focus` `hands` or `feet` | subject tag, `solo`, `adult`, age band, house style without `shiny hair`, `pov hands, hand focus, fingernails` for the hands or `close-up, foot focus, feet, toes, head out of frame` for the feet ([ADR 0072](decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)), skin | angle, location, time of day, lighting, objects; for the feet first the scene's clothes when the outfit is `scene` |
 | `self`, `focus` `eyes` | subject tag, `solo`, `adult`, age band, house style, `close-up, eye focus`, the identity | accessories, expression, location, time of day, lighting, objects, extra tags |
 | `self with people` | the count of everyone (`2girls`, `1girl, 1boy`, at most 4 of a kind), `adult`, the character's age band and the band of each other subject tag (`woman`, `man`), house style, the identity | the outfit, `others_look`, the scene, style and extra tags |
 | `other people` | the count of the others, `solo` for one person, `adult`, `woman`, `man` or `person` for each subject tag, house style, `others_look` | the scene, style tags; no identity, outfit or extra tag of the card |
@@ -365,11 +365,12 @@ Quality tags, rating tag and base negative come from the image profile's preset:
 | --- | --- | --- |
 | Quality tags | `masterpiece, best quality, amazing quality, absurdres` | `masterpiece, best quality, newest, absurdres, highres` |
 | Rating tag | `general` | `safe` |
-| Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
+| Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
 
 The NoobAI values come from its model card. `nsfw` is removed from the card's negative because the safety negative
 always holds it. `extra digits, fewer digits`, the Danbooru tags for hands with too many or too few fingers, follow the
-card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)). The `illustrious` negative
+card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)), and `bad feet` follows them
+([ADR 0072](decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)). The `illustrious` negative
 already holds `missing fingers, extra digits`. The card orders caption tags as subject count, character, series, artists, special tags, general tags,
 then other tags. Lyrveil's order keeps the subject first and puts the character's identity where named characters would go.
 

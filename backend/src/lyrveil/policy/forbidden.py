@@ -146,10 +146,10 @@ BASE_NEGATIVE: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "extra digits, jpeg artifacts, signature, watermark, text, username"
         ),
         # From the NoobAI-XL card, without `nsfw`, which SAFETY_NEGATIVE always holds, and with the Danbooru tags
-        # for too many or too few fingers after the card's hand tags (ADR 0052).
+        # for too many or too few fingers after the card's hand tags (ADR 0052) and for badly drawn feet (ADR 0072).
         "noobai": word_list(
             "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, "
-            "extra digits, fewer digits, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
+            "extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
         ),
     }
 )

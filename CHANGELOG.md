@@ -77,6 +77,12 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Better hands and bare feet in photos of a detail
+  ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
+  shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;
+  "fammi vedere i piedi" draws the toes in view, and the NoobAI negative names badly drawn feet. Judged blind on 60
+  photos: a readable hand in nearly every photo, and the toes countable on almost twice as many feet. About half of the
+  hands are still drawn with a wrong finger; fixing those needs a hand detailer, not added.
 - Every new image is drawn in one anime style ([ADR 0060](docs/decisions/0060-one-anime-house-style.md), P17.1):
   glossy, polished anime with a soft background, the style the owner chose on 2026-12-16 from renders on the same
   seeds. Before, the look of one character changed from image to image, from semi-realistic to a western comic. The

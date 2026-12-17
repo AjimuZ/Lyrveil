@@ -1,7 +1,8 @@
-"""T-IMG-19 without a runtime: what a photo shows (ADR 0071). A detail of the character, the character with other
-people of the chat, only those people, or no people each give the documented prompt; a scene stored before the fields
-existed still validates and builds as before; every prompt says `adult` and keeps the safety negative; a blocked term
-in the others' look fails the scene; and the scene grammar offers the new fields."""
+"""T-IMG-19 without a runtime: what a photo shows (ADR 0071) and the tags of hands and feet (ADR 0072). A detail of
+the character, the character with other people of the chat, only those people, or no people each give the documented
+prompt; a scene stored before the fields existed still validates and builds as before; every prompt says `adult` and
+keeps the safety negative; a blocked term in the others' look fails the scene; and the scene grammar offers the new
+fields."""
 
 import json
 from typing import Any
@@ -53,11 +54,22 @@ def test_hands_and_feet_are_shot_without_the_head_hair_eyes_outfit_or_expression
     )
     bare = scene(focus="feet", outfit="scene", scene_clothing=["barefoot"])
     feet = SERVICE.build(visual, 27, bare, "illustrious")
-    assert "foot focus, head out of frame, tan, barefoot, harbor" in feet.positive
+    assert "foot focus, feet, toes, head out of frame, tan, barefoot, harbor" in feet.positive
     assert feet.outfit_key == "scene"
     shod = SERVICE.build(visual, 27, scene(focus="feet"), "illustrious")
     assert "canvas jacket" not in shod.positive
     assert shod.outfit_key == NO_OUTFIT
+
+
+def test_the_hands_are_seen_by_the_character_and_the_feet_show_their_toes() -> None:
+    """ADR 0072: the tags that made the hands readable and the toes countable, and `bad feet` in NoobAI's negative."""
+    hands = SERVICE.build(nerea(), 27, scene(focus="hands"), "noobai")
+    assert "pov hands, hand focus, fingernails" in hands.positive
+    assert not {"close-up", "head out of frame"} & set(tags(hands.positive))
+    feet = SERVICE.build(nerea(), 27, scene(focus="feet"), "noobai")
+    assert "close-up, foot focus, feet, toes, head out of frame" in feet.positive
+    assert "fewer digits, bad feet" in feet.negative
+    assert "bad feet" not in SERVICE.build(nerea(), 27, scene(focus="feet"), "illustrious").negative
 
 
 def test_the_eyes_keep_the_whole_identity_and_the_accessories_but_no_outfit_or_pose() -> None:

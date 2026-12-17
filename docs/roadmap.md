@@ -507,84 +507,18 @@ another person), and better hands and bare feet. The request is split into six p
   niece aged 6 failed the scene each time; nine photos through the real job showed the hands, a foot, a cake, a view, a
   friend, a brother, the eyes and the character with a friend. Lint, type checks and the backend suite passed; waiting
   on the owner's own chats.
-
-Exit: in the real app, deleting a chat with its photos leaves none of its messages, memories or pictures in the
-database, the media folder or a backup written after it, and the character's X with one confirmation deletes it the
-same way; with **Modalità debug** on, the character agrees at once to a request it would refuse with the mode off,
-and the limits that always apply still hold.
-
-## P17: One anime house style
-
-The owner asked on 2026-12-16 for one fixed anime style for every image, like the pictures of Natsumi Harada, and chose
-it from renders on the same seeds ([ADR 0060](decisions/0060-one-anime-house-style.md)).
-
-- [ ] P17.1 The house style and its negative in every prompt, after the age band and the base negative; the hair and
-  eye colour weighted 1.1; card style mediums and scene tags against the style left out (scene filter step 6); the five
-  tags in the vocabulary's `house_style` category for their token counts; `character_draft.v2`
-  (`visual_consistency.py`, `images/tags.py`, `tags.v1.json`, `character_draft.py`, the image quality probe). Lint and
-  unit tests passed on 2026-12-16, and the renders on a playground ComfyUI are in
-  [the verification note](verification/2026-12-16-house-style.md); waiting on new images in the real app.
-
-Exit: in the real app, new images of a man and of a woman, in different scenes, are drawn in the same glossy anime
-style, each with the hair and eye colour of the card.
-
-## P18: An avatar for every import
-
-The owner asked on 2026-12-17 that a character imported without a picture, such as a file of the Forgia personaggi
-app, get its avatar drawn by itself ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)).
-
-- [ ] P18.1 `queue_missing_avatar` after the native import and the save of a card import, `avatar_job` in both
-  answers; the store remembers each character's drawing and the avatar tools follow it as soon as they open
-  (`services/import_avatar.py`, `api/characters.py`, `characters-store.ts`, `avatar-tools.ts`). The targeted
-  integration tests and the frontend tests passed on 2026-12-17; waiting on an import in the real app.
-
-Exit: in the real app, importing a Forgia file without images shows the drawing in the Images tab, and the character
-has a primary avatar in the house style when it ends.
-
-## P19: Speed, coherence and photo requests
-
-The owner asked on 2026-12-17 for faster text replies and photos, characters that stay coherent between photos and
-text and write as on a phone, photo requests understood in everyday words, photos of what was asked (a detail,
-another person), and better hands and bare feet. The request is split into six points, worked one at a time.
-
-- [ ] P19.1 Speed ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)): the text runtime's
-  CUDA kernel cache in `cache/cuda-llm` of the data volume, made by setup, by the backend at start and by the gpu
-  level; `SMART_CACHE` 2 for a custom profile without a catalog family on the target tier (`compose.yaml`,
-  `Setup.psm1`, `GpuLevel.psm1`, `main.py`, `launch_file.py`, `model_profiles.py`). Measured by hand on 2026-12-17: a
-  load from 74 to 17 s, the first reply from 14 to 0.7 s, 58 % less prompt processing after a structured task. Lint,
-  type checks and the targeted tests passed; waiting on a photo in the real app followed by a reply.
-- [ ] P19.2 Phone chat ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)): block 1 version 3 with
-  `Dove siete:`, anchor version 2 with the phone line, narration texts with the gestures' owner (`blocks.py`). Measured
-  on 2026-12-17 with Melody 26B-A4B on the demo data volume
-  ([verification](verification/2026-12-17-p19-2-phone-chat.md)): in-person replies from 18 of 20 to 0 of 20. Lint,
-  type checks and the backend suite passed; waiting on the owner's own chats.
-- [ ] P19.3 Asking to see ([ADR 0069](decisions/0069-asking-to-see-is-asking-for-a-photo.md)): the view rule of the
-  image request detector, with seven Italian lists in `prompts/it/image_request_view_*.txt` (`request_detector.py`).
-  Measured on 2026-12-17 ([verification](verification/2026-12-17-p19-3-asking-to-see.md)): 45 of 45 everyday requests
-  and 24 of 25 held-out ones recognized, no false positive; three requests with Kaede on Melody each made a picture.
-  Lint, type checks and the backend suite passed; waiting on the owner's own chats.
-- [ ] P19.4 Scene coherence ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)): the
-  scene prompt `image_scene.v4` with the caption and the chat's previous photo (rules 1, 4 and 11), the fallback that
-  keeps the previous photo's place and clothes, and `images.previous_chat_image` (`image_scene.py`,
-  `image_prompt.py`, `image_generation.py`, `persistence/images.py`). Measured on 2026-12-17 with Melody 26B-A4B on
-  the demo data volume ([verification](verification/2026-12-17-p19-4-scene-coherence.md)): coherent scenes from 10 to
-  30 of 30 on the design set and from 10 to 25 of 30 on a held-out set run once, 40 of 40 after its fix; two chats
-  with Kaede and Yuki kept place and clothes from one photo to the next. Lint, type checks and the backend suite
-  passed; waiting on the owner's own chats.
-- [ ] P19.5 What a photo shows ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)): `ImageScene` with
-  `subject`, `others`, `others_look` and `focus`, the scene prompt `image_scene.v5` (rules 2, 12, 13 and 14), the
-  builder's head for each subject and detail, and the policy tags in `policy/allowed.py` (`visual_consistency.py`,
-  `image_scene.py`, `allowed.py`). Measured on 2026-12-17 with Melody 26B-A4B on the demo data volume
-  ([verification](verification/2026-12-17-p19-5-photo-subject.md)): prompts that match the request from 4 to 36 of 36 on
-  the design set, 30 of 36 on a held-out set at its first run and 35 of 36 after its fixes; a niece aged 6 failed the
-  scene each time; nine photos through the real job showed the hands, a foot, a cake, a view, a friend, a brother, the
-  eyes and the character with a friend. Lint, type checks and the backend suite passed; waiting on the owner's own
-  chats.
+- [ ] P19.6 Hands and bare feet ([ADR 0072](decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): the
+  hands as `pov hands, hand focus, fingernails`, the feet with `feet, toes`, and `bad feet` in the `noobai` negative
+  (`allowed.py`, `forbidden.py`). Measured on 2026-12-17 on the demo data volume with NoobAI-XL 1.1, judged blind by two
+  agents ([verification](verification/2026-12-17-p19-6-hands-and-feet.md)): a readable hand in 12 and 11 of 12 photos
+  instead of 6, clean photos of the hands from 1 and 3 to 3 and 4 of 12, countable correct feet from 8 and 9 to 15;
+  about half of the hands that can be judged are still drawn wrong, and a hand detailer needs the owner's approval
+  (ADR 0052). Lint, type checks and the backend suite passed; waiting on the owner's own photos.
 
 Exit: T-IMG-19 passes. In the real app, a reply sent right after a photo arrives within about 25 s of the photo, and the
 startup reaches a ready text model in under 30 s. The owner's characters answer a hug or a walk as by message, and
 "fammi vedere" brings a picture. Two photos in a row keep the place and clothes the chat gives, and a photo of the
-hands, of a friend or of a cake shows them.
+hands, of a friend or of a cake shows them; a photo of the hands shows a hand, and one of the feet shows the toes.
 
 ## After 1.0
 
