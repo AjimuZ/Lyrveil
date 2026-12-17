@@ -142,7 +142,8 @@ test('diagnostic mode is off by default and then shows the stored prompt assembl
   const setMode = (on) => page.request.patch('/api/v1/settings', { data: { 'app.diagnostic_mode': on } });
   try {
     // Off by default: no tab, and the API answers as if the records did not exist.
-    expect(await setMode(false).then((response) => response.json())).toEqual({ 'app.diagnostic_mode': false });
+    // The answer holds every application setting (chat.real_time too); only this one is the test's.
+    expect(await setMode(false).then((response) => response.json())).toMatchObject({ 'app.diagnostic_mode': false });
     await page.goto(`/characters/${id}/memory?conversation=${chatId}`);
     await expect(page.getByTestId('memory-card')).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Diagnostica' })).toHaveCount(0);
