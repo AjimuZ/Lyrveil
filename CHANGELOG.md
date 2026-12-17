@@ -11,6 +11,14 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
+  P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
+  again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has
+  **Esporta come immagine** for the picture and **Esporta come file JSON** for the file; a character without a main
+  avatar can only be saved as the file. An imported picture becomes the character's main avatar, so nothing is drawn
+  after the import. The Forgia personaggi app now draws the portrait itself and writes such a picture, so its
+  characters arrive with their profile picture. **Genera** still draws more avatars. Tried in the real app on the demo
+  data with a picture written as the app writes it; no real portrait of the app has been drawn yet.
 - A photo shows what was asked ([ADR 0071](docs/decisions/0071-a-photo-shows-what-was-asked.md)): "una foto delle tue
   mani", "fammi vedere i piedi" or "gli occhi" now draw that detail, "una foto di Giulia" or "fammi vedere tuo fratello"
   draw that person without the character, "un selfie con Giulia" draws the two together, and "la torta" or "il panorama"
@@ -358,6 +366,15 @@ an entry says "not yet run", the test was written and has not run.
   routes, Jinja2 and `PromptTemplateService` are not in the code, and the Memory Studio has no **Conflitti** or
   **Proposte** tab. The check is recorded in
   [docs/verification/2026-11-09-documentation-reconciliation.md](docs/verification/2026-11-09-documentation-reconciliation.md).
+
+### Removed
+
+- Character Cards ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md), P20.1): Lyrveil
+  no longer imports or exports the character files of SillyTavern and similar apps (Character Card V1, V2 and V3, as
+  JSON or PNG). The card preview, **Struttura con il modello**, **Scarica la card originale** and the card export panel
+  are gone. A character made from such a card has to be written again, for example with the Forgia personaggi app from
+  its text. Characters imported from a card earlier stay, with their own lore book, but the upgrade deletes the stored
+  copy of their original card, so they can be saved only in Lyrveil's own format.
 
 ### Fixed
 

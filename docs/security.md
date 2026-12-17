@@ -104,7 +104,7 @@ Error responses are generic. An unexpected exception answers `500` with the code
 | Message | 8000 characters |
 | Character fields | Lengths in the schema |
 | Upload | PNG, JPEG, WebP. 15 MB. Magic bytes checked, decoded by Pillow, re-encoded without metadata, maximum 8192 x 8192, `Image.MAX_IMAGE_PIXELS` set |
-| Character file | 64 MB. Strict schema, version check |
+| Character file | 64 MB. Strict schema, version check. A character picture also gets the checks of its row in [Version 1.1 inputs](#version-11-inputs-planned) |
 | Image parameters | Ranges and allowlists from [Configuration](configuration.md#images) |
 | Search text | Tokenized and quoted, so FTS5 query syntax cannot be injected |
 | Database | Parameterized through SQLAlchemy. Raw SQL only for FTS5 and migrations, with bound values |
@@ -316,16 +316,18 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
 
 ## Version 1.1 inputs (planned)
 
-Planned for P10 to P12 and not built. Each new input adds a row to the [content safeguards](#content-safeguards) with the
-same lists and the same `422 CONTENT_POLICY_BLOCKED`:
+Planned for P10 to P12, which built them ([Roadmap](roadmap.md)). On 2026-12-17
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) removed the Character Card input of P10
+and added the character picture (P20). Each new input adds a row to the [content safeguards](#content-safeguards) with
+the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 
 | Input | Checks |
 | --- | --- |
-| Character Card file, P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)) | 64 MB limit. JSON nesting at most 64 levels deep. PNG `tEXt` chunks read by Lyrveil's own reader, with length and CRC checks and the 64 MB limit; the image is decoded by Pillow with the upload limits and re-encoded without metadata. Every string of the card, lorebook included, passes the content guard before anything is stored. Remote `uri` values are never fetched. CHARX is refused. P10.1 delivered the parser's checks in `lyrveil.domain.tavern_card`: the size, the depth, the chunk reader, CHARX and the content guard, which skips only base64 data URIs. The Pillow decode and the re-encode come with the avatar step. |
-| Card text in prompts, P10 | Card text is data: block 1 precedes it and it cannot replace it. `system_prompt`, `post_history_instructions` and `creator_notes` never reach a model. Macros are resolved on import, so no card text runs at prompt time except `{{char}}` and `{{user}}`. |
-| Card export, P10 | Holds the card, the chosen scenarios, the own lore book and the primary avatar. Never conversations, memories, personas or the user's name. |
+| Character picture, P20 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)) | 64 MB limit on the file. Lyrveil's own reader (`lyrveil.media.character_picture`) reads the whole PNG up to `IEND` and checks each chunk's length and CRC. Exactly one `iTXt` chunk `lyrveil.character` is allowed, and its text is inflated to at most 64 MB. The image, without its text chunks, is decoded by Pillow with the upload limits and re-encoded without metadata. The document is then validated like a JSON character file: format and version, the card rules, the content guard, unknown fields, and each listed image; it may flag no primary avatar. A refusal stores nothing. Written in P20.1 and tested by T-CHR-15, whose checks are recorded in the [roadmap](roadmap.md#p20-lyrveils-own-character-format). Replaces the Character Card file of P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)), which is no longer read. |
+| Card text in prompts | Card text is data: block 1 precedes it and it cannot replace it. No card text runs at prompt time except `{{char}}` and `{{user}}`, which the prompt builder renders with the first name and the user's display name. |
+| Character export, P20 | The JSON file and the character picture hold the card and the character's images, the picture's own image being the primary avatar. Never conversations, memories, personas, lore or the user's name. Replaces the Character Card export of P10. |
 | Persona, P11 ([ADR 0048](decisions/0048-user-personas.md)) | Age NULL or 18 to 120 in schema and database. Name, appearance, about and the conversation note pass the content guard. |
-| Lore entries and books, P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)) | Titles, contents and names pass the content guard with the card rules. Keys are plain words: regular expressions are not supported, so an imported pattern cannot stall the worker. A book holds at most 500 entries. A `lorebook_v3` import (P12.4) has the card import's limits: 64 MB, 64 nesting levels, and every string of the file passes the guard before anything is stored. |
+| Lore entries and books, P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)) | Titles, contents and names pass the content guard with the card rules. Keys are plain words: regular expressions are not supported, so an imported pattern cannot stall the worker. A book holds at most 500 entries. A `lorebook_v3` import (P12.4) is limited to 64 MB and 64 nesting levels, and every string of the file passes the guard before anything is stored. |
 
 ## Secrets
 

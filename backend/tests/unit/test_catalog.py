@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog
-from lyrveil.services.image_generation import ImageSettings
+from lyrveil.images.settings import ImageSettings
 
 CATALOG_NAME = "model-catalog.json"
 MODELS_PAGE = "models.md"

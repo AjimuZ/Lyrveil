@@ -16,7 +16,6 @@ const DOCUMENTED_PATHS = [
   'chats/:conversationId/details',
   'characters',
   'characters/new',
-  'characters/import/:importId',
   'characters/:id',
   'characters/:id/edit',
   'characters/:id/memory',

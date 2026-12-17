@@ -280,8 +280,8 @@ def check_card(card: CharacterCard) -> None:
 
 
 def check_texts(texts: Iterable[tuple[str, str]]) -> None:
-    """Returns when no text of `texts`, pairs of a field path and its text, describes a minor; the Character Card
-    parser (lyrveil.domain.tavern_card) passes every string of an imported card with its source path.
+    """Returns when no text of `texts`, pairs of a field path and its text, describes a minor; the lorebook import
+    (lyrveil.services.lorebook) passes every string of a file with its source path.
 
     Raises ContentPolicyBlockedError whose Italian detail names the path of the first offending text, and never
     quotes the text.

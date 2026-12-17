@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any, Final
 
 from lyrveil.catalog import Catalog, ImageProfile, Tier, load_catalog
+from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import PROMPT_PRESETS
 from lyrveil.images.workflows import TEMPLATES, Aspect, QualityPreset, WorkflowSpec, build_workflow, final_size
 from lyrveil.policy.forbidden import SAFETY_NEGATIVE
-from lyrveil.services.image_generation import ImageSettings
 
 USAGE = "usage: image_presets.py workflow|rule < request.json"
 

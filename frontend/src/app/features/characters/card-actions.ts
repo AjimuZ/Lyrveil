@@ -1,29 +1,20 @@
-// The import and export actions of the Creator's header: a card file or a native file in, V3 JSON, V2 JSON, PNG, the
-// native format and the original card out.
+// The import and export actions of the Creator's header: a character file in, the character picture or the JSON file
+// out (ADR 0073).
 import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { TextKey } from '../../core/i18n/translator';
-import { importCharacterFile } from './card-import';
-import { CardFormat } from './card-import.model';
-import { CharactersStore, DownloadedFile, ScenarioChoice } from './characters-store';
+import { importCharacterFile } from './character-import';
+import { CharactersStore, DownloadedFile } from './characters-store';
 import { saveFile } from './save-file';
 
-/** The export buttons of the card formats, in the order they are drawn. */
-const CARD_FORMATS: readonly { readonly format: CardFormat; readonly label: TextKey }[] = [
-  { format: 'v3json', label: 'card.export.v3' },
-  { format: 'v2json', label: 'card.export.v2' },
-  { format: 'png', label: 'card.export.png' },
-];
-
 /**
- * **Importa una card** takes a Character Card (JSON or PNG) or a `lyrveil.character` file. A card opens the import
- * preview in the Creator (`/characters/import/:importId`) and writes nothing; a native file creates the character at
- * once, as the native import always did, and opens it. With `characterId` the **Esporta** panel adds the three card
- * formats with the scenarios to include as greetings, the native format and, for an imported character, **Scarica la
- * card originale**. A refusal shows the server's Italian reason, which names the card path of a refused text.
+ * **Importa un personaggio** takes a `.lyrveil-character.json` file or a `.lyrveil.png` character picture, creates the
+ * character at once and opens it in the Creator. With `characterId` two exports follow: **Esporta come immagine**, the
+ * character picture (the PNG of the primary avatar with the character inside), and **Esporta come file JSON**, the
+ * character with all its images. A refusal shows the server's Italian reason, such as the 409 of a picture for a
+ * character with no primary avatar.
  */
 @Component({
   selector: 'lyr-card-actions',
@@ -39,30 +30,18 @@ export class CardActions {
   /** The stored character whose export is offered; absent on a screen with no stored character. */
   readonly characterId = input<string>();
 
-  protected readonly formats = CARD_FORMATS;
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
-  protected readonly noAvatar = signal(false);
-  protected readonly open = signal(false);
-  protected readonly scenarios = signal<readonly ScenarioChoice[]>([]);
-  protected readonly chosen = signal<ReadonlySet<string>>(new Set());
-  /** The stored source of an imported character; null for one that was not imported. */
-  protected readonly original = signal<DownloadedFile | null>(null);
 
   constructor() {
-    // External sync: another character closes the panel and forgets what it read of the previous one.
+    // External sync: another character forgets the refusal shown for the previous one.
     effect(() => {
       this.characterId();
-      untracked(() => {
-        this.open.set(false);
-        this.scenarios.set([]);
-        this.chosen.set(new Set());
-        this.original.set(null);
-      });
+      untracked(() => this.error.set(null));
     });
   }
 
-  /** Reads the picked file: a card goes to the preview, a native file creates the character. */
+  /** Imports the picked file as a new character and opens it. */
   protected async pick(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
@@ -75,89 +54,34 @@ export class CardActions {
     });
   }
 
-  /** Opens or closes the export panel; opening reads the scenarios to choose and whether a source card is stored. */
-  protected async toggle(): Promise<void> {
-    if (this.open()) {
-      this.open.set(false);
-      return;
-    }
-    const id = this.characterId();
-    if (id === undefined) {
-      return;
-    }
-    this.open.set(true);
-    this.error.set(null);
-    this.noAvatar.set(false);
-    try {
-      this.scenarios.set(await this.store.scenariosOf(id));
-    } catch (failure) {
-      this.error.set(toApiError(failure));
-    }
-    try {
-      this.original.set(await this.store.originalCard(id));
-    } catch {
-      // A 404 means the character was not imported, so there is no original to offer.
-      this.original.set(null);
-    }
+  /** **Esporta come immagine**: saves the character picture. */
+  protected async exportPicture(): Promise<void> {
+    await this.save((id) => this.store.exportPicture(id));
   }
 
-  protected isChosen(id: string): boolean {
-    return this.chosen().has(id);
+  /** **Esporta come file JSON**: saves the character file with all its images. */
+  protected async exportJson(): Promise<void> {
+    await this.save((id) => this.store.exportNative(id));
   }
 
-  protected choose(id: string, event: Event): void {
-    const next = new Set(this.chosen());
-    if ((event.target as HTMLInputElement).checked) {
-      next.add(id);
-    } else {
-      next.delete(id);
-    }
-    this.chosen.set(next);
-  }
-
-  /** Exports in the order the scenarios are listed, so the first one chosen gives the first message. */
-  protected async exportCard(format: CardFormat): Promise<void> {
-    const id = this.characterId();
-    if (id === undefined) {
-      return;
-    }
-    const ids = this.scenarios()
-      .map((scenario) => scenario.id)
-      .filter((scenarioId) => this.chosen().has(scenarioId));
-    await this.run(async () => saveFile(await this.store.exportCard(id, format, ids)), format === 'png');
-  }
-
-  protected async exportNative(): Promise<void> {
+  private async save(read: (id: string) => Promise<DownloadedFile>): Promise<void> {
     const id = this.characterId();
     if (id !== undefined) {
-      await this.run(async () => saveFile(await this.store.exportNative(id)));
+      await this.run(async () => saveFile(await read(id)));
     }
   }
 
-  protected saveOriginal(): void {
-    const file = this.original();
-    if (file !== null) {
-      saveFile(file);
-    }
-  }
-
-  /** Runs `work` once at a time. A failure becomes `error`; a 409 on a PNG means the character has no avatar. */
-  private async run(work: () => Promise<void>, png = false): Promise<void> {
+  /** Runs `work` once at a time; a failure becomes `error`. */
+  private async run(work: () => Promise<void>): Promise<void> {
     if (this.busy()) {
       return;
     }
     this.busy.set(true);
     this.error.set(null);
-    this.noAvatar.set(false);
     try {
       await work();
     } catch (failure) {
-      const problem = toApiError(failure);
-      if (png && problem.code === 'CONFLICT') {
-        this.noAvatar.set(true);
-      } else {
-        this.error.set(problem);
-      }
+      this.error.set(toApiError(failure));
     } finally {
       this.busy.set(false);
     }

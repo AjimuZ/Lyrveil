@@ -4,6 +4,7 @@ write and delete accepts only a path that really resolves below the root (docs/s
 import contextlib
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -13,9 +14,8 @@ from lyrveil.logs import get_logger
 DEFAULT_MEDIA_ROOT = Path("/data/media")
 # Unfinished writes live here; it sits on the same file system as their targets, so the final move is atomic.
 STAGING = ".staging"
-# The avatars of card imports wait in `.staging/imports/<import id>/avatar.png` until the import is saved or expires.
-IMPORT_STAGING = "imports"
-IMPORT_AVATAR = "avatar.png"
+# Where the card imports of ADR 0047 staged their avatars; ADR 0073 removed them, and a start removes what they left.
+LEGACY_IMPORT_STAGING = "imports"
 # A media file sits in a category folder at least: `assets/<character id>/<asset id>.png`, never at the root itself.
 _MIN_DEPTH = 2
 # A job identifier is a generated UUID; nothing else names a folder of the staging area.
@@ -130,47 +130,6 @@ class MediaStore:
         with contextlib.suppress(OSError):
             target.parent.rmdir()
 
-    def stage_import_avatar(self, import_id: str, data: bytes) -> str:
-        """Writes `data`, the re-encoded avatar of a card import, as `.staging/imports/<import id>/avatar.png` and
-        returns that path relative to the media root, which the `card_imports` row keeps. An earlier file of the same
-        import is replaced. Raises MediaPathError for an id that is not a plain identifier, and OSError when the disk
-        fails, after removing the partial file. The folder survives clear_staging, which removes loose files only."""
-        target = self._import_avatar_path(import_id)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        partial = target.parent / f"{uuid.uuid4().hex}.part"
-        try:
-            with partial.open("xb") as handle:
-                handle.write(data)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(partial, target)
-        except BaseException:
-            partial.unlink(missing_ok=True)
-            raise
-        return f"{STAGING}/{IMPORT_STAGING}/{import_id}/{IMPORT_AVATAR}"
-
-    def read_import_avatar(self, import_id: str) -> bytes | None:
-        """Returns the staged avatar of the import, or None when it has none. Raises MediaPathError as
-        stage_import_avatar."""
-        try:
-            return self._import_avatar_path(import_id).read_bytes()
-        except FileNotFoundError:
-            return None
-
-    def discard_import_avatar(self, import_id: str) -> None:
-        """Removes the staged avatar of the import and its folder; nothing staged is no error."""
-        target = self._import_avatar_path(import_id)
-        target.unlink(missing_ok=True)
-        for leftover in target.parent.glob("*.part"):
-            leftover.unlink(missing_ok=True)
-        with contextlib.suppress(OSError):
-            target.parent.rmdir()
-
-    def _import_avatar_path(self, import_id: str) -> Path:
-        if not _JOB_ID.fullmatch(import_id):
-            raise MediaPathError("the import id is not a plain identifier")
-        return self._root.resolve() / STAGING / IMPORT_STAGING / import_id / IMPORT_AVATAR
-
     def _staged_path(self, job_id: str) -> Path:
         if not _JOB_ID.fullmatch(job_id):
             raise MediaPathError("the job id is not a plain identifier")
@@ -189,3 +148,21 @@ class MediaStore:
                 entry.unlink(missing_ok=True)
                 removed += 1
         return removed
+
+    def remove_legacy_import_staging(self) -> bool:
+        """Removes `.staging/imports`, where the card imports of ADR 0047 staged the avatars of imports nobody saved,
+        and returns whether there was one. Startup calls it once; the card imports are gone (ADR 0073), so nothing
+        writes there any more. A link is removed, never followed. Best effort: a file system error is not raised but
+        logged as `legacy_import_staging_cleanup_failed`, answers False and is tried again at the next start."""
+        try:
+            folder = self._root.resolve() / STAGING / LEGACY_IMPORT_STAGING
+            if folder.is_symlink():
+                folder.unlink()
+            elif folder.is_dir():
+                shutil.rmtree(folder)
+            else:
+                return False
+        except OSError:
+            logger.warning("legacy_import_staging_cleanup_failed", exc_info=True)
+            return False
+        return True

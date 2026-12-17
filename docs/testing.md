@@ -899,6 +899,12 @@ Delivered in P01.8b. Their tests run in the orchestrator's test stage with the `
 | T-CHR-12 | Avatar generation through the shared image job. Delivered (P05.5a, P05.5b): in `backend/tests/integration/test_image_modes.py`, a generated avatar and scene join the assets (the avatar as primary) and keep their files after the asset is deleted, and an avatar request runs the `image_request` job through its three stages, publishes `image.progress` for the prompt, loading, first pass, second pass and saving, and ends as the character's primary avatar. In the browser, the third test of `tests/e2e/specs/image-request.spec.mjs` presses **Genera un avatar**, sends the real request to the backend and follows the job to a primary avatar; the drawing is played by routes, so the steps do not depend on the timing of the mode switch that runs the real job since P05.7. It passed in the P05 exit on 2026-11-07 after one fix in the spec itself ([evidence](verification/2026-11-07-p05-exit.md)). The GPU part is still open: it needs a run on the reference machine | Integration, E2E, GPU | P05 |
 | T-CHR-13 | Full creation flow in the browser | E2E | P03 |
 | T-CHR-14 | Voice and wardrobe fields: `grammatical_gender` with its CHECK, `address_form`, `narration`, `emoji`, example exchanges, `avoid`, identity slots against the vocabulary, outfits with reserved keys refused. Round trip through export and import | Unit, integration | P03 |
+| T-CHR-15 | The character picture ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). `backend/tests/unit/test_character_picture.py`: a picture holds the image and the document in one compressed `iTXt` chunk and reads back; other text chunks and bytes after `IEND` are ignored; an uncompressed chunk is read; a broken or foreign PNG, a wrong CRC, a PNG with no chunk or with two, and a document over 64 MB once inflated are refused; the portrait is a square close-up in the house style, with `adult` and the safety negative, and refuses a seed outside the ComfyUI range. `backend/tests/integration/test_character_picture.py`: the export with `format=png` imports again as a new character with the same card, whose primary avatar is the picture and for which no drawing is queued; a picture written outside Lyrveil imports; a character without a primary avatar answers `409`; a picture that flags a primary avatar, holds a minor, holds no character or is a broken PNG is refused and writes nothing. `backend/tests/integration/test_migrations.py`: revision `0025` deletes the `card_conversion` jobs, drops the two card tables and refuses the kind again, keeps the characters, their own books and the other jobs, and its downgrade recreates the tables empty. In the browser, `tests/e2e/specs/character-file.spec.mjs`: the Creator exports a character as a picture (PNG signature and `lyrveil.character` chunk) and as a JSON file, **Importa un personaggio** imports the picture again as a new character with one primary avatar, the picture of a character without a primary avatar shows the server's `409` reason, and a file that is not a character of Lyrveil shows its Italian reason and stores nothing | Unit, integration, E2E | P20 |
+
+Written in P20.1 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): T-CHR-15, in the four
+files its row names, and `tests/e2e/specs/characters.spec.mjs`, which now imports a native JSON file through **Importa
+un personaggio** and expects the new character's edit address. Their runs are recorded with P20.1 in the
+[roadmap](roadmap.md#p20-lyrveils-own-character-format).
 
 Delivered in P03.6a: T-CHR-02 at the draft entry point is
 `test_a_description_of_a_minor_is_refused_before_the_model_runs` in `backend/tests/integration/test_character_drafts.py`
@@ -935,7 +941,8 @@ Delivered in P13.10: the characters list. `backend/tests/integration/test_charac
 `test_avatars.py` (`test_the_character_list_carries_the_thumbnail_of_the_primary_avatar`) checks `avatar_url` as the
 primary avatar changes. The screen has the unit spec `characters-screen.spec.ts` and the end-to-end spec
 `tests/e2e/specs/characters.spec.mjs` (the avatar, the job and the search, **Chatta** opening the same chat twice, the
-archived list, the Creator link and **Importa una card**, and the phone layout); `/characters` joins the screens of
+archived list, the Creator link and **Importa una card**, called **Importa un personaggio** since ADR 0073, and the
+phone layout); `/characters` joins the screens of
 `responsive.spec.mjs` and `accessibility.spec.mjs`. Their runs are recorded in the
 [P13 verification note](verification/2026-12-15-p13-obsidian-bloom-2-port.md#p1310-personaggi).
 
@@ -1402,41 +1409,38 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 
 ### Character cards
 
-Planned for version 1.1 ([ADR 0047](decisions/0047-character-card-import-and-export.md)). T-CRD-01 and the unit part
-of T-CRD-04 are written, in `backend/tests/unit/test_tavern_card.py` (P10.1), and T-CRD-02 is written in
-`backend/tests/integration/test_card_imports.py` (P10.2a). T-CRD-03, the age part of T-CRD-04 and T-CRD-06 are written
-in `backend/tests/unit/test_card_mapping.py` (P10.2b). That file also covers T-MOD-05 with an imported card. T-CRD-05
-and the conversion-model part of T-CRD-04 are written in `backend/tests/integration/test_card_conversion.py` (P10.3),
-which also checks the delimited card text in the prompt, and the downgrade of revision `0019` is in
-`backend/tests/integration/test_migrations.py`. The API part of T-CRD-04 (a missing or under-18 age refused when
-saving an import) is written in `backend/tests/integration/test_card_save.py` (P10.4), with the avatar, the scenarios
-from greetings and the one-save rule. T-CRD-07 is written in `backend/tests/integration/test_card_export.py` (P10.5a):
-the V3 and V2 envelopes, the required fields, both PNG chunks, the native card and its hash, the source fields and
-unknown `extensions` keys of an imported character, and the error for `png` without an avatar. T-CRD-08 is written in `backend/tests/integration/test_card_roundtrip.py`
-(P10.5b): Lyrveil, then a V3 PNG, then Lyrveil gives an equal card; an edited card names its changed fields; and a
-tampered embedded card with a matching hash is refused. Its last clause, a card then Lyrveil then a card keeping every
-unknown field, is checked in `test_card_export.py`. T-CRD-09 is written in `tests/e2e/specs/card-import.spec.mjs`
-(P10.6): a V2 PNG card is imported, the preview is read, the age is entered, the character is saved with the scenarios
-of its greetings, and it is exported as PNG, in the native format and as the original card; a second test checks that a
-refused file shows its error. The E2E spec was not run when it was written. The browser's own parts are unit specs:
-`card-import.model.spec.ts`, `card-import-preview.spec.ts`, `card-actions.spec.ts` and
-`character-creator-import.spec.ts`. The structured conversion needs the text model, so the E2E does not run it; the unit
-spec follows it with a mocked job. The other tests are not written yet. The
-fixtures are original synthetic cards written for the tests. No community card is committed
-([R-PUB-06](requirements.md#17-publication)). The V1, V2 and V3 JSON cards are in `backend/tests/fixtures/tavern_cards`.
-The PNG and APNG cards are built from them, chunk by chunk, by the test module.
+Retired on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), which removed the
+Character Card support of P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)). The tests of T-CRD-01 to
+T-CRD-05 and T-CRD-07 to T-CRD-09 were deleted with the code they checked: `backend/tests/unit/test_tavern_card.py` and
+`test_card_mapping.py`, `backend/tests/integration/test_card_imports.py`, `test_card_conversion.py`,
+`test_card_save.py`, `test_card_export.py` and `test_card_roundtrip.py`, the browser's `card-import.model.spec.ts`,
+`card-import-preview.spec.ts`, `card-import.spec.ts` and `character-creator-import.spec.ts`,
+`tests/e2e/specs/card-import.spec.mjs`, and the synthetic cards of `backend/tests/fixtures/tavern_cards`. Their rows
+stay below, marked retired, because the changelog, the P10 verification note and the roadmap's P10 exit name them. They
+passed in the P10 automated exit on 2026-11-27 ([evidence](verification/2026-11-27-p10-exit.md)).
+
+What remains:
+
+- **T-CRD-06** stays active, because the prompt builder still renders the `{{char}}` and `{{user}}` placeholders of a
+  card's texts. Since ADR 0073 it is `backend/tests/unit/test_card_placeholders.py`, which also runs T-MOD-05 with
+  placeholders in the card. Its clause on `system_prompt`, `post_history_instructions` and `creator_notes` went with
+  the card import, which was the only way in for those fields.
+- `card-actions.spec.ts` and `character-import.spec.ts` now check the import and export of Lyrveil's own format, and
+  T-CHR-15 the character picture, in the browser too (`character-file.spec.mjs`), and migration `0025`, which drops
+  the card tables.
+- T-LOR-05 keeps its migration half ([Lore](#lore)).
 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
-| T-CRD-01 | Parsing: V1, V2 and V3 JSON, and PNG and APNG with `chara`, `ccv3` or both (`ccv3` wins). Refused: a bad chunk length or CRC, bad base64, bad JSON, nesting over 64 levels, a file over 64 MB, an unknown `spec`, a CHARX archive (`415`) | Unit | P10 |
-| T-CRD-02 | An import stores the parsed card unchanged with the file hash, `GET .../source` returns it, any refusal stores nothing, and an unsaved import expires with its staged avatar | Integration | P10 |
-| T-CRD-03 | Direct mapping as in the table: traits by paragraph, examples from `<START>` blocks, pairs over the limits left out and reported, macros replaced and listed, greetings turned into scenarios only when asked | Unit | P10 |
-| T-CRD-04 | Age: empty without an explicit adult age, filled with one, the conversion model's age never used. A minor in any string, the lorebook included, answers `422 CONTENT_POLICY_BLOCKED` with the source path | Unit, integration | P10 |
-| T-CRD-05 | `card_conversion` with the fake runtime: a valid draft, a repaired one, two refusals, and `CARD_TOO_LONG` before any generation | Integration | P10 |
-| T-CRD-06 | `{{char}}` and `{{user}}` render at prompt time with the first name and the user's name. `system_prompt`, `post_history_instructions` and `creator_notes` never reach a reply, draft, extraction or proactive prompt | Unit | P10 |
-| T-CRD-07 | Export as V3 JSON, V2 JSON and PNG: envelope values, every required field, both PNG chunks, `extensions.lyrveil`, the kept source fields and unknown `extensions` keys, and no conversation, memory, persona or user name | Unit, integration | P10 |
-| T-CRD-08 | Round trips: Lyrveil, then a V3 PNG, then Lyrveil gives an equal card; a card edited elsewhere names its changed fields; a card, then Lyrveil, then a card keeps every unknown field | Integration | P10 |
-| T-CRD-09 | In the browser: import a PNG card, read the preview, enter the age, save with scenarios, export as PNG | E2E | P10 |
+| T-CRD-01 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: Parsing: V1, V2 and V3 JSON, and PNG and APNG with `chara`, `ccv3` or both (`ccv3` wins). Refused: a bad chunk length or CRC, bad base64, bad JSON, nesting over 64 levels, a file over 64 MB, an unknown `spec`, a CHARX archive (`415`) | Unit | P10 |
+| T-CRD-02 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: An import stores the parsed card unchanged with the file hash, `GET .../source` returns it, any refusal stores nothing, and an unsaved import expires with its staged avatar | Integration | P10 |
+| T-CRD-03 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: Direct mapping as in the table: traits by paragraph, examples from `<START>` blocks, pairs over the limits left out and reported, macros replaced and listed, greetings turned into scenarios only when asked | Unit | P10 |
+| T-CRD-04 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: Age: empty without an explicit adult age, filled with one, the conversion model's age never used. A minor in any string, the lorebook included, answers `422 CONTENT_POLICY_BLOCKED` with the source path | Unit, integration | P10 |
+| T-CRD-05 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: `card_conversion` with the fake runtime: a valid draft, a repaired one, two refusals, and `CARD_TOO_LONG` before any generation | Integration | P10 |
+| T-CRD-06 | `{{char}}` and `{{user}}` render at prompt time with the first name and the user's name, in the reply and proactive prompts, and the stored card keeps them. Active after ADR 0073, in `backend/tests/unit/test_card_placeholders.py`; its clause on `system_prompt`, `post_history_instructions` and `creator_notes` was retired with the card import | Unit | P10 |
+| T-CRD-07 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: Export as V3 JSON, V2 JSON and PNG: envelope values, every required field, both PNG chunks, `extensions.lyrveil`, the kept source fields and unknown `extensions` keys, and no conversation, memory, persona or user name | Unit, integration | P10 |
+| T-CRD-08 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: Round trips: Lyrveil, then a V3 PNG, then Lyrveil gives an equal card; a card edited elsewhere names its changed fields; a card, then Lyrveil, then a card keeps every unknown field | Integration | P10 |
+| T-CRD-09 | **Retired** by ADR 0073 on 2026-12-17; the test was deleted. Was: In the browser: import a PNG card, read the preview, enter the age, save with scenarios, export as PNG | E2E | P10 |
 
 ### Personas
 
@@ -1527,11 +1531,10 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 - **T-LOR-05.** `tests/unit/test_lorebook.py` (P12.4) holds the converter: the field mapping, the four applied
   decorators and the kept ones with their `@@@` fallbacks, `secondary_keys` only with `selective`, the `use_regex` and
   keyless entries disabled and reported, the unknown fields in `source_json`, the entries left out for their content
-  and the book values out of range. `tests/integration/test_lorebook.py` saves a card import whose `character_book`
-  has one entry per rule and reads the own book, its entries and their kept sources back, checks `report.lore`, and
-  checks that the V3 and V2 card exports carry the book as `character_book` and that a character with an empty own
-  book exports none. `tests/integration/test_migrations.py` checks that migration 0023 converts a source stored at
-  revision 0022, skips a card without a book, and converts nothing more on a second run.
+  and the book values out of range. `tests/integration/test_migrations.py` checks that migration 0023 converts a
+  source stored at revision 0022, skips a card without a book, and converts nothing more on a second run. Until
+  ADR 0073, `tests/integration/test_lorebook.py` also saved a card import whose `character_book` had one entry per
+  rule and checked the card exports; that half was deleted with the card import.
 - **T-LOR-08.** `tests/unit/test_lorebook.py` and `tests/integration/test_lorebook.py` import a `lorebook_v3` file
   with kept decorators, a regex entry, a keyless entry, unapplied secondary keys, an out-of-range `token_budget` and
   unknown book and entry fields, export it, and find every field of the file again; a second import and export gives
@@ -1546,7 +1549,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 | T-LOR-02 | A reply reads the own book, the character's worlds and the conversation's worlds. A scenario's links are copied at the start, and no link of another conversation applies | Integration | P12 |
 | T-LOR-03 | Selection and placement: priority, own book first, insertion order, block and book budgets, the new reduction order, block 11 in the stable text and block 12 in the dynamic context. The prefix stays byte-identical over twelve replies while the activated entries change | Unit | P12 |
 | T-LOR-04 | Validation: the field limits, the content guard on titles, contents and names, the 500-entry limit, and an entry over its block's maximum stored and never inserted | Unit, integration | P12 |
-| T-LOR-05 | A card's `character_book` becomes the own book. The decorators are applied or kept, `use_regex` entries are disabled and reported, unknown fields are kept, and the migration converts the sources stored by P10 | Integration | P12 |
+| T-LOR-05 | Migration `0023` turned the `character_book` of the cards imported before it into own books: the decorators applied or kept, `use_regex` entries disabled and reported, unknown fields kept, a card without a book skipped, and nothing converted on a second run. The half on a card import, its book saved with it and exported with the card, was retired by ADR 0073 | Unit, integration | P12 |
 | T-LOR-06 | Each assembly stores `lore_refs`, diagnostic mode shows them apart from the memories, and extraction never reads lore | Integration | P12 |
 | T-LOR-07 | In the browser: create a world, add entries, link it to two characters, use **Prova le parole chiave**, and see an entry under **Voci di lore** | E2E | P12 |
 | T-LOR-08 | `lorebook_v3` import and export: a round trip keeps every field, and the decorators that were not applied come back as lines | Unit, integration | P12 |
@@ -1555,7 +1558,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 
 P09 walks through [AC-01 to AC-20](requirements.md#21-acceptance-criteria) on a clean clone with the real hardware. It records each result in `docs/verification/`.
 
-P10 to P12 add [AC-21 to AC-24](requirements.md#acceptance-criteria-for-version-11) for version 1.1. Each phase records its criteria in a manual run, and the 1.1 release runs AC-01 to AC-24 again on a clean clone.
+P10 to P12 add [AC-21 to AC-24](requirements.md#acceptance-criteria-for-version-11) for version 1.1. AC-21 and AC-22, the Character Cards of P10, were retired on 2026-12-17 by ADR 0073. Each phase records its criteria in a manual run, and the 1.1 release runs AC-01 to AC-20, AC-23 and AC-24 again on a clean clone.
 
 ## Evidence
 

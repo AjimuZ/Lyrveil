@@ -34,8 +34,7 @@ def test_a_character_is_created_trimmed_and_listed(client: TestClient) -> None:
         "it",
         "active",
     )
-    # A character made in the Creator queues no avatar (ADR 0066); the list carries no `avatar_job`.
-    assert created.pop("avatar_job") is None
+    # A character made in the Creator queues no avatar (ADR 0066): the create answers it as the list shows it.
     assert client.get(URL).json()["items"] == [created]
 
 

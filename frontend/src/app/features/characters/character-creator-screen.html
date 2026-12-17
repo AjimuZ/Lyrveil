@@ -4,14 +4,7 @@
   <header class="header">
     <div>
       <h1 class="title">
-        {{
-          (id() !== undefined
-            ? 'screen.characterEdit'
-            : importId() !== undefined
-              ? 'screen.characterImport'
-              : 'screen.characterNew'
-          ) | t
-        }}
+        {{ (id() !== undefined ? 'screen.characterEdit' : 'screen.characterNew') | t }}
       </h1>
       @if (fullName() !== '') {
         <p class="subtitle">{{ fullName() }}</p>
@@ -21,7 +14,7 @@
   </header>
 
   @if (phase() === 'loading') {
-    <p class="note" role="status">{{ (importId() === undefined ? 'creator.loading' : 'card.import.loading') | t }}</p>
+    <p class="note" role="status">{{ 'creator.loading' | t }}</p>
   } @else if (phase() === 'failed') {
     <div class="banner error" role="alert">
       @if (loadError(); as failure) {
@@ -31,22 +24,6 @@
     </div>
   } @else {
     <lyr-card-actions [characterId]="id()" />
-
-    @if (cardImport(); as imported) {
-      <lyr-card-import-preview
-        [cardImport]="imported"
-        [source]="importSource()"
-        [tokens]="tokenEstimate()"
-        [createScenarios]="createScenarios()"
-        [cardFields]="cardFields()"
-        [proposed]="proposed()"
-        [converting]="converting()"
-        [conversionFailure]="conversionFailure()"
-        (sourceChange)="useSource($event)"
-        (convert)="convert()"
-        (createScenariosChange)="createScenarios.set($event)"
-      />
-    }
 
     @switch (notice()) {
       @case ('created') {
@@ -219,8 +196,8 @@
       <!-- Personalità -->
       <div class="panel" id="creator-panel-personality" [hidden]="tab() !== 'personality'">
         <p class="note">
-          @if (mark('traits'); as shown) {
-            <span class="mark">{{ (shown === 'card' ? 'creator.mark.card' : 'creator.mark.proposed') | t }}</span>
+          @if (mark('traits')) {
+            <span class="mark">{{ 'creator.mark.proposed' | t }}</span>
           }
           {{ 'creator.traits.note' | t }}
         </p>
@@ -379,8 +356,8 @@
         <fieldset class="group">
           <legend>{{ 'creator.examples' | t }}</legend>
           <p class="note">
-            @if (mark('communication.examples'); as shown) {
-              <span class="mark">{{ (shown === 'card' ? 'creator.mark.card' : 'creator.mark.proposed') | t }}</span>
+            @if (mark('communication.examples')) {
+              <span class="mark">{{ 'creator.mark.proposed' | t }}</span>
             }
             {{ 'creator.examples.note' | t }}
           </p>

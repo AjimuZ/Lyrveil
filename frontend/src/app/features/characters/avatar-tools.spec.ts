@@ -149,12 +149,4 @@ describe('AvatarTools and the avatar drawing an import queued (ADR 0066)', () =>
     expect(status(root)).toBeNull();
     backend.expectNone('/api/v1/jobs/j1');
   });
-
-  it('remembers the drawing queued by the save of a card import', async () => {
-    const saved = store.createFromImport({ identity: {} }, 'i4', true);
-    backend.expectOne('/api/v1/characters').flush({ ...CHARACTER, avatar_job: QUEUED });
-    await saved;
-
-    expect(store.avatarJob('c9')).toBe('j1');
-  });
 });

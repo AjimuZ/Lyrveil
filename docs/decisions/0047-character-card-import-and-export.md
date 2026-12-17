@@ -1,6 +1,6 @@
 # ADR 0047: Character Card V1, V2 and V3 import and export
 
-Status: accepted (2026-11-27). Supersedes: the Character Card V2 part of [ADR 0021](0021-character-format-and-card-v2.md). The `lyrveil.character` format of ADR 0021 stays the native exchange format. Planned for version 1.1, phase P10.
+Status: superseded by [ADR 0073](0073-the-character-picture-replaces-character-cards.md) on 2026-12-17: the import, preview, conversion, original-card view and export of Character Cards were removed, and migration `0025` dropped their tables. Accepted 2026-11-27. Supersedes: the Character Card V2 part of [ADR 0021](0021-character-format-and-card-v2.md). The `lyrveil.character` format of ADR 0021 stays the native exchange format. Planned for version 1.1, phase P10.
 
 ## Context
 - ADR 0021 deferred Character Card V2 to after 1.0, as a one-way JSON import with no PNG and no export. On 2026-11-27 the owner asked for import of V2 and V3 cards, as JSON and as PNG, and for export too, without losing the original information.

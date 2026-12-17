@@ -207,8 +207,9 @@ def test_an_export_without_assets_lists_hashes_and_imports_without_images(client
 
 def test_an_import_without_an_avatar_queues_the_drawing_of_one(client: TestClient, engine: Engine) -> None:
     created = client.post(CHARACTERS, json=CARD)
-    # A character made in the Creator draws nothing by itself.
-    assert created.json()["avatar_job"] is None
+    # A character made in the Creator draws nothing by itself, and its answer has no `avatar_job`.
+    assert created.status_code == 201, created.text
+    assert "avatar_job" not in created.json()
     assert queued_jobs(engine) == []
     document = exported(client, created.json()["id"])
     assert document["assets"] == []

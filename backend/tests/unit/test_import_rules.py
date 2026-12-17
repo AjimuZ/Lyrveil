@@ -19,14 +19,9 @@ class ImportRule:
 
 
 RULES = (
-    # The exceptions: the Character Card parser runs the content guard of ADR 0037 on every string it reads, and the
-    # guard is pure text rules over domain types, with no I/O and no state (P10.1); the card and persona models read
-    # the age floor of the content policy, which is data only (ADR 0062).
-    ImportRule(
-        "lyrveil.domain",
-        forbidden=("lyrveil",),
-        allowed=("lyrveil.domain", "lyrveil.consistency.content_guard", "lyrveil.policy"),
-    ),
+    # The exception: the card and persona models read the age floor of the content policy, which is data only (ADR
+    # 0062).
+    ImportRule("lyrveil.domain", forbidden=("lyrveil",), allowed=("lyrveil.domain", "lyrveil.policy")),
     # The content policy is data that every layer reads, so it imports nothing else of the package (ADR 0062).
     ImportRule("lyrveil.policy", forbidden=("lyrveil",), allowed=("lyrveil.policy",)),
     ImportRule("lyrveil.services", forbidden=("lyrveil.persistence.models", "lyrveil.runtimes")),
@@ -117,11 +112,11 @@ def test_allowed_imports_are_not_reported(tmp_path: Path) -> None:
     write_module(tmp_path, "lyrveil/domain/enums.py", "from lyrveil.domain.entities import Character\n")
     write_module(tmp_path, "lyrveil/services/chat.py", "from lyrveil.persistence import repositories\n")
     write_module(tmp_path, "lyrveil/api/routes.py", "from lyrveil.services import chat\n")
-    write_module(tmp_path, "lyrveil/domain/parser.py", "from lyrveil.consistency.content_guard import check_texts\n")
+    write_module(tmp_path, "lyrveil/domain/card.py", "from lyrveil.policy.forbidden import MIN_AGE\n")
     assert find_violations(tmp_path) == []
 
 
-def test_the_content_guard_is_the_only_layer_the_domain_may_reach_out_to(tmp_path: Path) -> None:
-    write_module(tmp_path, "lyrveil/domain/parser.py", "from lyrveil.consistency.checks import run\n")
+def test_the_content_policy_is_the_only_layer_the_domain_may_reach_out_to(tmp_path: Path) -> None:
+    write_module(tmp_path, "lyrveil/domain/parser.py", "from lyrveil.consistency.content_guard import check_texts\n")
     (violation,) = find_violations(tmp_path)
-    assert violation.endswith("imports lyrveil.consistency.checks.run")
+    assert violation.endswith("imports lyrveil.consistency.content_guard.check_texts")

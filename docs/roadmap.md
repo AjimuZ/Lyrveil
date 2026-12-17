@@ -14,14 +14,15 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P07 | Proactive messages and messaging details | Done |
 | P08 | Obsidian Bloom polish, responsive layout, accessibility | In progress: automated exit passed; hardware and quality part (P08.EXIT-HW) pending |
 | P09 | Audit and public release | Planned |
-| P10 | Version 1.1: Character Card import and export | In progress: automated exit passed; manual part (P10.EXIT-HW) pending |
+| P10 | Version 1.1: Character Card import and export | Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); replaced by P20 |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
+| P20 | Lyrveil's own character format: the character picture instead of the Character Cards | In progress: built and checked without a real portrait of the Forgia app |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
-P10 to P12 make version 1.1. They were planned on 2026-11-27 at the owner's request, in this order ([ADRs 0047 to 0049](decisions/README.md)). Work on them can start before P09 ends, but `v1.1.0` is tagged only after `v1.0.0`.
+P10 to P12 make version 1.1. They were planned on 2026-11-27 at the owner's request, in this order ([ADRs 0047 to 0049](decisions/README.md)). Work on them can start before P09 ends, but `v1.1.0` is tagged only after `v1.0.0`. On 2026-12-17 [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) removed the Character Cards of P10, and P20 replaced them with the character picture.
 
 ## P00: Documentation
 
@@ -229,6 +230,11 @@ Evidence:
 Exit: every acceptance criterion has dated evidence. The audit is clean.
 
 ## P10: Character cards
+
+Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md):
+the Character Card import, preview, conversion, original-card view and export are gone, and P20 replaces them with
+Lyrveil's own character picture. AC-21 and AC-22 are retired, so the manual part (P10.EXIT-HW) no longer applies. The
+items, exit and evidence below stay as the record of what P10 built.
 
 **Depends on:** P03 (exchange format, Creator, assisted creation). **Areas:** import, export, Creator, data.
 Design: [ADR 0047](decisions/0047-character-card-import-and-export.md), [Character cards](character-system.md#character-cards).
@@ -460,8 +466,10 @@ style, each with the hair and eye colour of the card.
 The owner asked on 2026-12-17 that a character imported without a picture, such as a file of the Forgia personaggi
 app, get its avatar drawn by itself ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)).
 
-- [ ] P18.1 `queue_missing_avatar` after the native import and the save of a card import, `avatar_job` in both
-  answers; the store remembers each character's drawing and the avatar tools follow it as soon as they open
+- [ ] P18.1 `queue_missing_avatar` after the native import and, until
+  [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) removed it, the save of a card import,
+  with `avatar_job` in the answer; a character picture brings its avatar, so nothing is drawn after it; the store
+  remembers each character's drawing and the avatar tools follow it as soon as they open
   (`services/import_avatar.py`, `api/characters.py`, `characters-store.ts`, `avatar-tools.ts`). The targeted
   integration tests and the frontend tests passed on 2026-12-17; waiting on an import in the real app.
 
@@ -520,6 +528,36 @@ startup reaches a ready text model in under 30 s. The owner's characters answer 
 "fammi vedere" brings a picture. Two photos in a row keep the place and clothes the chat gives, and a photo of the
 hands, of a friend or of a cake shows them; a photo of the hands shows a hand, and one of the feet shows the toes.
 
+## P20: Lyrveil's own character format
+
+The owner asked on 2026-12-17, in point 8 of their list, that the Forgia personaggi app write a picture with the
+character inside, drawn by the app, that becomes the character's profile picture, while Lyrveil keeps **Genera** for
+more avatars; and that the compatibility with Character Cards, which "non sta funzionando", give way to a format of
+Lyrveil's own ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)).
+
+- [ ] P20.1 The character picture and the end of Character Cards
+  ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): the `lyrveil.character` document
+  in a `.lyrveil.png` (`media/character_picture.py`), its import and its export with `format=png`
+  (`services/character_exchange.py`, `api/characters.py`); the portrait without a text model and `ImageSettings` out
+  of the image job (`images/portrait.py`, `images/settings.py`); migration `0025` and the removal of the card import,
+  preview, `card_conversion` job, original-card view and card export with their routes and tests; **Importa un
+  personaggio**, **Esporta come immagine** and **Esporta come file JSON** in the Creator, the characters list and the
+  phone menu (`card-actions.ts`, `character-import.ts`). Checked on 2026-12-17
+  ([verification](verification/2026-12-17-p20-character-picture.md)): lint, type checks, the backend suite and the
+  end-to-end level passed; on the demo data volume the upgrade to `0025` ran, a picture written as the Forgia app writes
+  it imported through **Importa un personaggio** with its image as the only, primary avatar and no drawing queued, and
+  exported again with the same pixels. Waiting on a real portrait of the Forgia app.
+- [ ] P20.2 The Forgia personaggi app draws the portrait and writes the picture (outside this repository): once the
+  character file is valid, it stops its own text model, draws the portrait from `lyrveil.images.portrait` in a
+  throwaway ComfyUI container of `lyrveil/image:local` (no network, the `lyrveil-models` volume read-only), removes the
+  container and saves `<Nome Cognome>.lyrveil.png` instead of the JSON; it can draw the portrait again with another
+  seed. Checked on 2026-12-17 without the GPU, which another model held: the container on ComfyUI's CPU with a tiny
+  graph, the refusal of a busy GPU, and whole runs with a fake text model and a fake or failing drawing. No real
+  portrait yet.
+
+Exit: T-CHR-15 passes. In the real app, a `.lyrveil.png` made by the Forgia personaggi app imports with its picture as
+the primary avatar and nothing is drawn, and **Esporta come immagine** gives a picture that imports again.
+
 ## After 1.0
 
 Candidates, not commitments, in this order for images:
@@ -528,9 +566,10 @@ Candidates, not commitments, in this order for images:
 2. IP-Adapter or a LoRA per character. Both need extra models, so R-MOD-06 and the non-goals must change first.
 3. A face detailer.
 
-Other candidates: semantic memory search behind `MemoryRetriever`, group conversations, CHARX cards and SillyTavern
-world-info files, an interface in other languages. Character Card import and export, personas and lore are planned as
-P10 to P12 above.
+Other candidates: semantic memory search behind `MemoryRetriever`, group conversations, SillyTavern world-info files,
+an interface in other languages. Personas and lore are planned as P11 and P12 above. The Character Card import and
+export of P10 were removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), so CHARX cards are no
+longer a candidate.
 
 Group conversations need their own ADR and a measurement before any code. Each member has its own stable prefix, so
 KoboldCpp reprocesses the prompt at every change of speaker unless SmartCache keeps one slot per member

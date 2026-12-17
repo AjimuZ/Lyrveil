@@ -1,5 +1,5 @@
 // The characters list of docs/frontend.md (Personaggi): a grid of character cards with search, the active and archived
-// lists, and the ways to add a character (the Creator and a card import).
+// lists, and the ways to add a character (the Creator and the import of a character file).
 import {
   ChangeDetectionStrategy,
   Component,
@@ -24,7 +24,7 @@ import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Character } from '../chats/chats.model';
-import { importCharacterFile } from './card-import';
+import { importCharacterFile } from './character-import';
 import { CharactersStore } from './characters-store';
 import { CharacterToDelete, DeleteCharacterDialog } from './delete-character-dialog';
 
@@ -60,7 +60,8 @@ export function matchesCharacter(character: Character, query: string, ageText: s
  * and once the character is deleted for good its card leaves the grid. **Attivi** and **Archiviati** switch the list;
  * an archived character has no **Chatta**, as on its profile. The search filters the loaded cards by name, age and job,
  * ignoring case and accents, and announces the number of matches; Esc clears it. **Nuovo personaggio** opens the
- * Creator and **Importa una card** sends the picked file to the same import as the Creator's (`importCharacterFile`).
+ * Creator and **Importa un personaggio** sends the picked `.lyrveil-character.json` file or `.lyrveil.png` picture to
+ * the same import as the Creator's (`importCharacterFile`), which opens the new character in the Creator.
  * On phones the header is the sticky app bar with an icon button for the import, and a floating button with the same
  * name replaces **Nuovo personaggio**, so exactly one of each is shown.
  */
@@ -207,14 +208,14 @@ export class CharactersScreen implements OnInit, OnDestroy {
     this.items.update((items) => items.filter((item) => item.id !== character.id));
   }
 
-  /** **Importa una card**: opens the file picker, unless an import is still running. */
-  protected pickCard(): void {
+  /** **Importa un personaggio**: opens the file picker, unless an import is still running. */
+  protected pickFile(): void {
     if (!this.importing()) {
       this.file().nativeElement.click();
     }
   }
 
-  /** Imports the picked file and opens the screen that follows it; a refusal stays on screen with its reason. */
+  /** Imports the picked file and opens the new character; a refusal stays on screen with its reason. */
   protected async picked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;

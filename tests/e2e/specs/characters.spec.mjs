@@ -1,6 +1,6 @@
 // The Personaggi screen of P13.10 in the browser through nginx and the real backend: a card per character with the
 // primary avatar and the job from `GET /characters`, the search, the profile link, **Chatta** (the newest chat, or a
-// new one), the archived list, the Creator link and **Importa una card**.
+// new one), the archived list, the Creator link and **Importa un personaggio**.
 import { crc32, deflateSync } from 'node:zlib';
 
 import { expect, test } from '@playwright/test';
@@ -125,23 +125,29 @@ test('an archived character is listed under Archiviati, without Chatta', async (
   await expect(card(page, name).getByRole('button', { name: /^Chatta/ })).toHaveCount(0);
 });
 
-test('Nuovo personaggio opens the Creator and Importa una card opens the preview of a card', async ({ page }) => {
+test('Nuovo personaggio opens the Creator and Importa un personaggio opens the character of a file', async ({ page }) => {
   await page.goto('/characters');
   await page.getByRole('link', { name: 'Nuovo personaggio' }).click();
   await expect(page).toHaveURL(/\/characters\/new$/);
 
+  // A .lyrveil-character.json file, written by the server's own export and given a new name.
+  const source = await createCharacter(page, { first_name: uniqueName('Fonte'), age: 33 });
+  const exported = await page.request.get(`/api/v1/characters/${source}/export`);
+  expect(exported.status()).toBe(200);
+  const file = await exported.json();
   const name = uniqueName('Brina');
-  const v2 = {
-    spec: 'chara_card_v2',
-    spec_version: '2.0',
-    data: { name, description: `${name} ripara orologi.`, first_mes: 'Ciao.', tags: [], extensions: {} },
-  };
+  file.character.identity.first_name = name;
+
   await page.goto('/characters');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Importa una card' }).click();
-  await (await chooser).setFiles({ name: `${name}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(v2)) });
-  await expect(page).toHaveURL(/\/characters\/import\/[^/]+$/);
-  await expect(page.getByTestId('card-import-preview')).toBeVisible();
+  await page.getByRole('button', { name: 'Importa un personaggio' }).click();
+  await (await chooser).setFiles({
+    name: `${name}.lyrveil-character.json`,
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+  await expect(page).toHaveURL(/\/characters\/[^/]+\/edit$/);
+  expect(page.url().split('/').at(-2)).not.toBe(source);
   await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name);
 });
 
@@ -155,10 +161,10 @@ test('on a phone the app bar imports, the floating button creates, and the cards
   await page.goto('/characters');
   await expect(page.getByRole('heading', { level: 1, name: 'Personaggi' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nuovo personaggio' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Importa una card' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Importa un personaggio' })).toHaveCount(1);
   for (const control of [
     page.getByRole('link', { name: 'Nuovo personaggio' }),
-    page.getByRole('button', { name: 'Importa una card' }),
+    page.getByRole('button', { name: 'Importa un personaggio' }),
   ]) {
     const box = await control.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(44);

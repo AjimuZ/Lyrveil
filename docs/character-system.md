@@ -14,10 +14,12 @@ content guard on every card that is stored and on every draft ([Security](securi
 P05.3b: the translation and its merge, which keeps locked slots. Planned: the translation job on save. Reconciled on
 2026-11-09: the Creator, the profile and the exchange routes are delivered; the Creator's import and export actions, the
 characters list and the counter of examples are not drawn in the interface, as the notes in
-[Frontend](frontend.md#3-character-creator) say. Since then the Creator imports and exports Character Cards (P10,
-[Character cards](#character-cards)), each character has its own lore book (P12,
-[ADR 0049](decisions/0049-worlds-and-lore-entries.md)), and since P13.10 the characters list is drawn
-([Frontend](frontend.md#characters-list)).
+[Frontend](frontend.md#3-character-creator) say. Since then the Creator imports and exports characters (P10.6), each
+character has its own lore book (P12, [ADR 0049](decisions/0049-worlds-and-lore-entries.md)), and since P13.10 the
+characters list is drawn ([Frontend](frontend.md#characters-list)). On 2026-12-17
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) replaced the Character Cards of P10 with
+the [character picture](#the-character-picture), a second container of the exchange format
+([Character cards](#character-cards)).
 
 The Character Creator is a central feature. It creates, edits, duplicates, imports, exports and deletes characters, and
 it uses the same text and image infrastructure as conversations.
@@ -286,8 +288,10 @@ that the roadmap line P03.7 also names.
 
 ## Exchange format
 
-A plain JSON file with extension `.lyrveil-character.json`. It never holds conversations or memories, because those are
-private. A complete copy of the data is a [backup](operations.md#backup-and-restore).
+The `lyrveil.character` document, format version 1, in one of two containers: a plain JSON file with extension
+`.lyrveil-character.json`, or since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) the
+[character picture](#the-character-picture), a PNG ending in `.lyrveil.png`. It never holds conversations or
+memories, because those are private. A complete copy of the data is a [backup](operations.md#backup-and-restore).
 
 ```json
 {
@@ -400,8 +404,9 @@ The format has a JSON Schema generated from the model and published at `/api/v1/
 
 Lyrveil never requires this format to run. Any field can be entered by hand.
 
-Delivered in P03.5 (backend only; the Creator has no import or export button yet). The model is
-`lyrveil.domain.exchange.ExchangeFile`, and the import runs in `lyrveil.services.character_exchange`.
+Delivered in P03.5 in the backend. The Creator's import and export actions came with P10.6
+([Frontend](frontend.md#3-character-creator)). The model is `lyrveil.domain.exchange.ExchangeFile`, and the import runs
+in `lyrveil.services.character_exchange`.
 
 - The export lists every live asset, the primary avatar first. `sha256` is the hash of the bytes the export read. Without
   `include_assets` the assets carry no `data_base64`; such a file imports the card only, and the response counts them in
@@ -422,183 +427,75 @@ Delivered in P03.5 (backend only; the Creator has no import or export button yet
   import only.
 - Since P03.6a the content guard checks the imported card after the card rules; a text that describes a minor answers
   `422 CONTENT_POLICY_BLOCKED` rather than `IMPORT_INVALID`, and nothing is imported.
-- Not delivered: the Creator's import and export buttons.
+
+### The character picture
+
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), phase P20. The second container of the
+format: a PNG whose image is the character's primary avatar, with one compressed `iTXt` chunk, keyword
+`lyrveil.character`, holding the document above as UTF-8 JSON. The file ends in `.lyrveil.png`. The document is the
+same as in a JSON file, with one rule more: its `assets` never hold a primary avatar, because the picture is it. Other
+assets may be listed, with or without their bytes. The Forgia personaggi app, a local tool outside this repository,
+writes such a picture with a portrait it draws itself
+([Image generation](image-generation.md#the-portrait-without-a-text-model)).
+
+`lyrveil.media.character_picture` reads and writes the container and imports no database code, so the Forgia app
+uses the same code.
+
+- **Write.** `write_picture(image, document)` decodes the image (PNG, JPEG or WebP) with the upload limits, saves it as
+  a PNG without metadata of its own, and adds the chunk with the document as compact JSON, its keys in their order.
+- **Read.** `read_picture(data)` reads the PNG chunk by chunk up to `IEND` and checks each chunk's length and CRC.
+  Bytes after `IEND` are ignored, and so are the image's other text chunks. It answers the image without any text chunk
+  and the document's text. A compressed chunk is inflated to at most 64 MB.
+- **Refusals.** Bytes that are not a whole PNG, a PNG with no `lyrveil.character` chunk ("L'immagine non contiene un
+  personaggio di Lyrveil.") or with two, and a chunk that does not inflate or inflates past 64 MB are
+  `422 IMPORT_INVALID`.
+
+`POST /characters/import` takes either container and tells them apart by the PNG signature
+([API](api.md#characters)). For a picture:
+
+- The image passes the upload checks and is re-encoded without its chunks; an image they refuse is
+  `422 IMPORT_INVALID`. The document then goes through every check of a JSON file, in the same order.
+- A document that flags a primary avatar is `422 IMPORT_INVALID`, and a text that describes a minor is
+  `422 CONTENT_POLICY_BLOCKED`. Nothing is written in any refusal.
+- The image becomes the primary avatar, and `assets_imported` counts it. The character then has an avatar, so no
+  drawing is queued after the import ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)
+  applies only to an import that brings none).
+
+`GET /characters/{id}/export?format=png` writes the picture of the character's primary avatar, named
+`<first name>.lyrveil.png`. Its document is the JSON export without the primary avatar: the other live assets are
+listed oldest first, with their bytes when `include_assets` is true. A character with no primary avatar answers
+`409 CONFLICT`, and the JSON file stays its export. `format=json` is the default and gives the JSON file as before.
 
 ### Character cards
 
-Planned for version 1.1, phase P10. The rules and their reasons are in
-[ADR 0047](decisions/0047-character-card-import-and-export.md), which replaces the Character Card part of ADR 0021.
-Built so far, backend only: step 1 and the check of step 2 (P10.1), and the part of step 3 that stores the parsed card
-and stages the avatar, with the routes to read, discard and expire an import (P10.2a, `lyrveil.services.card_import`).
-P10.2b added the direct mapping and its report (`lyrveil.domain.card_mapping`), the macros and the placeholders
-rendered in the reply prompt (`lyrveil.domain.card_placeholders`). The conversion (P10.3) and the save (P10.4) are
-delivered in the backend, and so is the export (P10.5a) and the import of an exported card, the round trip (P10.5b).
+Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), which
+supersedes [ADR 0047](decisions/0047-character-card-import-and-export.md). Lyrveil no longer reads or writes Character
+Cards V1, V2 or V3, as JSON, PNG or APNG: the import, its preview, the `card_conversion` job, the view of the original
+card and the export as a card are gone, and so are their routes ([API](api.md#character-cards-removed)). Files of
+SillyTavern and similar applications no longer import; their characters have to be written again, for example with the
+Forgia personaggi app from their text. Migration `0025` dropped `card_imports` and `character_sources`
+([Data model](data-model.md#version-11-tables-planned)). The characters that came from a card stay as they are; only
+the stored copy of their original card is deleted, so they export only in Lyrveil's format.
 
-**Parser (delivered in P10.1).** `lyrveil.domain.tavern_card.parse_card` takes the bytes of a file and returns the
-card. The card comes with its spec (V1, V2 or V3), its container (JSON, PNG or APNG), the chunk it was read from, the
-JSON exactly as read, a typed view and the file's SHA-256.
+What stays from P10:
 
-- **Format.** The format comes from the content. A PNG signature means PNG. A zip signature means CHARX, which is
-  refused. A UTF-8 text that starts with `{` or `[` means JSON. Anything else is refused as not a card file.
-- **PNG chunks.** The PNG is read chunk by chunk up to `IEND`, and each chunk's length and CRC are checked. An `acTL`
-  chunk makes it an APNG. The first `ccv3` `tEXt` chunk is used, otherwise the first `chara` one. A broken `ccv3`
-  is refused, not skipped for `chara`. The image is not decoded here: the avatar step does that with the upload
-  limits.
-- **Spec.** `spec` `chara_card_v2` or `chara_card_v3` needs a `data` object. An object without `spec` is a V1 card
-  when it has a text `name` and at least one other V1 text. Unknown fields are kept, and a null field reads as empty.
-- **Content guard.** Every string of the JSON passes the content guard after the structure checks, envelope, unused
-  fields, `extensions` and lorebook entries included. Only a string that is a whole base64 data URI is skipped. A
-  string that merely starts with `data:` is still checked.
-- **Errors.** Each refusal carries a `CardFailure` reason. A file over 64 MB is `413`, and a file that is neither JSON
-  nor PNG, CHARX included, is `415`. A broken PNG, chunk length, CRC, base64 or JSON, nesting over 64 levels, a
-  missing or unknown `spec`, and a field of the wrong type (named by its path) are `422 IMPORT_INVALID`.
-
-**Import flow.**
-
-1. **Read.** `POST /characters/imports` reads a V1, V2 or V3 card from JSON, or from the `ccv3` or `chara` chunk of a
-   PNG or APNG ([API](api.md#character-cards-planned)).
-2. **Check.** The parser applies the limits of [Security](security.md#version-11-inputs-planned), and the content guard
-   checks every string. A refusal stores nothing.
-3. **Store.** A `card_imports` row stores the parsed card, the direct mapping and the import report
-   ([Data model](data-model.md#version-11-tables-planned)).
-4. **Preview.** The preview shows the source fields that the mapping does not use, the report, and the avatar. Its
-   two actions are **Apri nel Creator** with the direct mapping, and **Struttura con il modello**, which starts
-   `card_conversion` and opens the Creator when the job ends.
-5. **Save.** In the Creator the age is empty and required unless the card states an adult age explicitly.
-   **Salva personaggio** sends `POST /characters` with `import_id`. That one transaction stores the character as
-   version 1, actor `import`, the `character_sources` row, the avatar, and the scenarios from the greetings when
-   **Crea gli scenari dai saluti** is on, which is the default. The backend route is delivered in P10.4 ([API](api.md#character-cards-planned));
-   the screen is delivered in P10.6 ([Frontend](frontend.md#3-character-creator)). There the preview and the form are one
-   screen, `/characters/import/:importId`: the form is already filled when the preview shows, so **Apri nel Creator** has no
-   button of its own.
-6. **Expiry.** An unsaved import expires after 7 days.
-
-**Direct mapping.** It is deterministic, and the text stays in its source language:
-
-| Card field | Lyrveil field | Rule |
-| --- | --- | --- |
-| `name` | `identity.first_name` | The whole name, trimmed. The Creator splits a last name if the user wants. |
-| `description` | `identity.biography` | As it is |
-| `personality` | `traits`, category `main_trait` | One trait per paragraph. A paragraph over 500 characters is split at sentence ends |
-| `mes_example` | `communication.examples` | One pair per `<START>` block: the first `{{user}}:` line, then the `{{char}}:` lines joined. A block with no user line gives `user` null. Up to 8 pairs. A pair over the field limits is left out and reported |
-| `scenario`, `first_mes` | A scenario titled with the name | Description and opening message. A text over the scenario limit of 2,000 characters is left out and reported |
-| `alternate_greetings` | One more scenario each | Same description, titled `<name> (saluto 2)`, `(saluto 3)` and so on |
-| `character_book` | The character's own lore book, and kept in the source | Written when the import is saved (P12.4, [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [Lorebooks](#lorebooks)) |
-| `system_prompt`, `post_history_instructions`, `creator_notes`, `creator_notes_multilingual`, `tags`, `creator`, `character_version`, `nickname`, `source`, `group_only_greetings`, the dates, `extensions`, other `assets` | Kept in the source | Shown in the preview and the profile, and never sent to a model |
-| None | `identity.age` | Empty unless the text states an adult age as `N years old`, `N anni` or `age: N` |
-| None | `identity.grammatical_gender` | `non_indicato`, chosen by the user ([R-LNG-08](requirements.md#5-language)) |
-| None | `identity.primary_language` | The setting for new characters |
-
-The communication profile keeps its defaults, and the visual profile stays empty. The structured conversion fills
-every field of `CharacterDraft` in the character's language instead. It does not translate the scenarios.
-
-**Placeholders.** `{{char}}` and `{{user}}`, in any case, stay in the stored text, and the prompt renderer replaces them
-with the first name and the user's display name. The legacy `<BOT>`, `<USER>` and `<char>` become these two on import.
-The other macros are removed or replaced as ADR 0047 lists, and each one is named in the report.
-
-**Delivered in P10.2b.** `map_card` runs on every import, needs no model, and the import stores its result
-([API](api.md#character-cards-planned)). These rules are not in the table above:
-
-- **The draft.** The draft is a `CharacterDraft` whose `identity.first_name` may be empty and whose `identity.age` may
-  be null. `card_fields` names the fields it took from the card, which the Creator marks **dalla card**. A blank name
-  or one over 80 characters is left empty and reported.
-- **Traits.** Paragraphs are separated by a blank line. A paragraph over 500 characters is cut into runs of whole
-  sentences that fit. A sentence over 500 characters is cut at spaces, so no text is lost.
-- **Examples.** A text without `<START>` is one block. A line without a speaker continues the turn above it, and
-  later `{{user}}:` turns of a block are not used. The `{{char}}:` turns are joined with line breaks. A block with no
-  `{{char}}:` line is left out and reported.
-- **Age.** The age is read from `description`, `personality` and `scenario` after the macros. `27-year-old` counts as
-  `27 years old`. `N anni` after `da`, `per`, `dopo`, `tra` or `fra`, or before `fa`, states a time span, not an age.
-  The age is filled only when every explicit age agrees and is between 18 and 120. The report says `stated`,
-  `not_stated`, `conflicting` or `not_adult`.
-- **Scenarios.** The first scenario needs a description or an opening message. An alternate greeting over 2,000
-  characters gives no scenario. The title is `<name> (saluto N)`, where N is the greeting's place (2 for the first
-  alternate). The import offers the scenarios, and `scenarios_to_create` returns them only when the save asks.
-- **Macros.** `random` and `pick` split their options at `::` when there is one, else at `,`. Inner macros run first.
-  A macro nested over 16 levels deep is removed whole, and a brace without its pair stays as text.
-- **Placeholders at prompt time.** The context builder renders `{{char}}` and `{{user}}` in the card and in the
-  conversation's scenario copy, for replies, proactive messages and image captions. The stored texts keep the
-  placeholders. The assisted creation's draft prompt shows the stored text, so a rewrite keeps them. Extraction,
-  summary and the proactive decision read no card text. `system_prompt`, `post_history_instructions`,
-  `creator_notes` and the other kept fields are not in the card, so no prompt can carry them.
-- **Not yet.** The opening message of a scenario becomes a stored chat message when a conversation starts, so its
-  placeholders are not rendered there yet, and the save step (P10.4) does not change them. The `characters.default_language`
-  setting does not exist yet, so `primary_language` is `it`. The Creator and the new chat dialog start a character in
-  the interface language instead ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
-
-**Delivered in P10.3.** `POST /characters/imports/{id}/conversion` queues the `card_conversion` job
-([API](api.md#character-cards-planned)). These are its rules:
-
-- **What the model reads.** The card's `name`, `description`, `personality`, `scenario`, `first_mes` and `mes_example`,
-  after the macros of the import, with `{{char}}` and `{{user}}` kept. Nothing else of the card is read. The text sits
-  between `<<<CARD` and `CARD>>>` lines after the rules, a delimiter inside it is broken (`< < <`, `> > >`), and the
-  rules say that it is data.
-- **Grammar and repair.** It is the assisted creation's: the same `CharacterDraft` grammar, validation (card rules and
-  content guard) and single repair, with a lower temperature (0.2) and rules that tell the model to use only what the
-  card says. Two refusals fail the job with `STRUCTURED_OUTPUT_INVALID`, or `CONTENT_POLICY_BLOCKED` when the guard
-  refused the last one.
-- **Language.** The draft is written in Italian, and `identity.primary_language` is `it`: the setting for new characters
-  does not exist yet. Proper names are kept.
-- **Age.** The model must write an age to satisfy the grammar and the card rules, so an age under 18 is refused and
-  repaired like in the assisted creation. The result never carries it: `identity.age` is the age of the direct mapping,
-  null unless the card states an adult age, and `proposed_fields` never lists it.
-- **`CARD_TOO_LONG`.** The handler counts the whole first prompt, rules, example and card, with the runtime's tokenizer
-  and compares it with the context size that the runtime reports, leaving room for `max_length` (1500). When it does
-  not fit, the job fails at once, before any generation, and is not retried. The count needs the loaded model, which
-  only the job holds, so this is a job error and not an HTTP answer. The repair prompt also carries the refused output,
-  so a card that barely fits can still fail its repair with a runtime error: the check does not reserve room for it.
-- **State.** The import's `status` stays `ready`. `conversion_job_id` and `conversion` show the job.
-
-**Export.** `GET /characters/{id}/card` writes V3 JSON (the default), V2 JSON or a PNG of the primary avatar with a
-`ccv3` and a `chara` chunk:
-
-- **Rendered text.** The free text is rendered from the current card with the texts of blocks 2 and 3
-  ([Prompting](prompting.md#system-blocks)). The examples become `<START>` blocks.
-  - **Delivered in P10.5a** (backend only, `lyrveil.services.card_export`, [API](api.md#character-cards-planned)).
-    `description` is block 2 without its traits, followed by an `Aspetto:` list of the Italian visual fields (face,
-    hair, eyes, body, clothing, accessories, distinctive marks). `personality` is the trait lines of block 2, one per
-    category. `mes_example` has one `<START>` block per example, with a `{{user}}:` line when the example has a user
-    message and a `{{char}}:` line. The placeholders are written as they are.
-  - **The hash.** `text_sha256` is the SHA-256 of the compact JSON, with sorted keys and ASCII escapes, of these three
-    texts. It leaves out `scenario`, `first_mes` and `alternate_greetings`, because they come from the scenarios the user
-    picks and cannot be rendered again from the embedded card. `text_sha256(render_texts(card))` is what the import
-    must compare (P10.5b).
-  - **Dates and defaults.** `creation_date` is the source's when it has one, else the character's `created_at`.
-    `modification_date` is the export time, so it is the only field that differs between two exports of an unchanged
-    card. `character_version` is the source's, or the version number of a character without a source.
-  - **Not exported.** `nickname`, `creator_notes_multilingual` and `group_only_greetings` of the source are not
-    written back: only the fields listed below are kept. The source's own `character_book` is not written back either:
-    since P12.4 the export writes the character's own lore book instead ([Lorebooks](#lorebooks)).
-- **Scenarios.** The scenarios the user picks become `scenario`, `first_mes` and `alternate_greetings`.
-- **Embedded card.** `extensions.lyrveil` holds the complete card and the hash of the rendered text.
-- **Imported characters.** An imported character keeps its source's unknown `extensions` keys, `tags`, `creator`,
-  `creator_notes`, `source`, `character_version` and `creation_date`.
-- **On the way back.** A card whose hash matches imports from the embedded card. A card whose text changed elsewhere
-  shows the changed fields and offers **Usa i testi modificati**.
-  - **Delivered in P10.5b** (backend only, `lyrveil.services.card_roundtrip`, [API](api.md#character-cards-planned)).
-    The import hashes the file's own `description`, `personality` and `mes_example` with `text_sha256` and compares
-    the result with `extensions.lyrveil.text_sha256`. The hash of the embedded card's rendering would always match,
-    so it is not the comparison. A mismatch lists, as `changed_fields`, the texts that differ from what the embedded
-    card renders. The scenario and greetings are outside the hash, so an edit there is not reported.
-  - **Same rules.** The embedded card goes through `validate_card` (card rules and content guard) whatever the hash
-    says. When the hash matches and a rule refuses it, the whole import is refused. When the text was edited, an
-    embedded card that fails is dropped, and the import offers the direct mapping alone.
-  - **Not covered.** The embedded `format_version` must be an integer from 1 to the one this build reads; any other
-    block is ignored. The screen with the two choices is delivered in P10.6: the Creator starts from the embedded card and
-    **Usa i testi modificati** switches the form to the direct mapping.
-
-**Scarica la card originale** on the profile returns the stored source as it was imported.
+- **Placeholders.** `{{char}}` and `{{user}}`, in any case, stay in the stored texts of a card and of a scenario, and
+  the context builder renders them with the first name and the user's display name for replies, proactive messages and
+  image captions (`lyrveil.domain.card_placeholders`, [Prompting](prompting.md#blocks-10-to-12)). The assisted
+  creation's draft prompt shows the stored text, so a rewrite keeps them.
+- **Own books.** The lore books that migration `0023` made from the cards imported before it stay as the own books of
+  their characters ([Lorebooks](#lorebooks)).
 
 ### Lorebooks
 
 Delivered in P12.4 (backend only, `lyrveil.services.lorebook`, [ADR 0049](decisions/0049-worlds-and-lore-entries.md)).
-A card's `character_book` and a standalone `lorebook_v3` file are read and written by the same pure converter.
+A standalone `lorebook_v3` file is read and written by a pure converter. Until
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) the same converter also read the
+`character_book` of a Character Card and wrote it into a card export; since then no book comes with a character or
+goes out with one.
 
-- **Where books go.** Saving a card import writes the card's `character_book` as the character's own book, in the
-  save's transaction, with the keys stemmed in the card's primary language. The import answer already carries
-  `report.lore`, made with the draft's language. `POST /lore/worlds/import` makes a world, with Italian stems. A world
-  or an own book exports as `lorebook_v3` (`GET /lore/books/{id}/export`), and the card export writes the own book as
-  `character_book` when it has at least one entry ([API](api.md#lore-planned)).
+- **Where books go.** `POST /lore/worlds/import` makes a world, with Italian stems. A world or an own book exports as
+  `lorebook_v3` (`GET /lore/books/{id}/export`, [API](api.md#lore-planned)).
 - **Field mapping.** `name` becomes `title`, `comment` becomes `note`, and `keys`, `content`, `enabled`,
   `insertion_order`, `priority`, `case_sensitive` and `constant` keep their names. `secondary_keys` apply only when
   `selective` is `true`; otherwise they are kept for the export only.
@@ -612,7 +509,8 @@ A card's `character_book` and a standalone `lorebook_v3` file are read and writt
   listed (`keys_left_out`). A title over 80 characters or a note over 500 is cut. An entry with no content, or over
   8,000 characters of it, is not imported. At most 500 entries are imported. A book `scan_depth` outside 1 to 20 takes
   4, a `token_budget` outside 50 to 900 leaves the book without one, a name over 120 characters and a description over
-  2,000 are cut, and a blank name takes the character's first name, or `Lorebook importato` for a world.
+  2,000 are cut, and a blank name takes `Lorebook importato` (migration `0023` named a book with a blank name after its
+  character).
 - **Kept fields.** `source_json` keeps every field Lyrveil does not map (`id`, `position`, `extensions`, `use_regex`,
   `recursive_scanning` and unknown ones), the kept decorators, and the file's values that Lyrveil changed: the
   left-out keys, the full title, note, name and description, an unusable number, and the reason an entry was disabled.
@@ -620,12 +518,13 @@ A card's `character_book` and a standalone `lorebook_v3` file are read and writt
   then `@@exclude_keys` for the exclude keys, which the format has no field for. Left-out keys return to their lists,
   an entry disabled by the import is exported enabled as the file had it, and a value cut or replaced on import comes
   back while Lyrveil's value is unedited. Applied decorators come back as fields: `@@activate` as `constant: true`.
-  Entries are written by `insertion_order`, imported ones in file order. A V2 card carries the same object.
+  Entries are written by `insertion_order`, imported ones in file order.
 - **The report.** `{"entries", "disabled", "items"}`: each item has the entry's `index` in the file, `title`,
   `reason` (`use_regex`, `no_usable_key`, `keys_left_out`, `title_cut`, `note_cut`, `empty_content`,
   `content_too_long`, `refused`, `too_many_entries`), `keys` and an Italian `detail`.
-- **Earlier imports.** Migration 0023 converts the `character_book` of every `character_sources` row with the same
-  converter, in the character's primary language. A character whose own book has entries is left as it is.
+- **Earlier imports.** Migration 0023 converted the `character_book` of every `character_sources` row with the same
+  converter, in the character's primary language, and left a character whose own book had entries as it was. Those
+  own books stay after migration `0025` dropped `character_sources`.
 
 ## Demo characters
 

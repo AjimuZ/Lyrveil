@@ -1,6 +1,6 @@
 """The content policy's two mirrored files (ADR 0062): every rule they hold is the one the code applies, the two files
 cover the same image presets, no tag is both added and negated, and the age floor agrees with the database CHECKs, the
-content guard and the structured-task prompts. The guard's own cases and the policy's isolation from settings are in
+content guard and the draft prompt. The guard's own cases and the policy's isolation from settings are in
 tests/unit/test_content_guard.py."""
 
 from pathlib import Path
@@ -32,7 +32,7 @@ from lyrveil.policy.forbidden import (
     OVERRIDDEN_STYLE_TAGS,
     SAFETY_NEGATIVE,
 )
-from lyrveil.prompts import card_conversion, character_draft
+from lyrveil.prompts import character_draft
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations" / "versions"
 PRESETS: tuple[ImagePreset, ...] = get_args(ImagePreset)
@@ -101,5 +101,3 @@ def test_the_age_floor_agrees_with_the_database_the_guard_and_the_prompts() -> N
     assert find_violation(f"Ha {MIN_AGE} anni.") is None
     assert find_violation(f"She is {MIN_AGE} years old.") is None
     assert f'"age" è almeno {MIN_AGE}.' in character_draft._RULES
-    rules = card_conversion._RULES.format(language="italiano", min_age=MIN_AGE, open="<", close=">")
-    assert f'"age" è un numero di almeno {MIN_AGE},' in rules

@@ -42,7 +42,6 @@ Errors use `application/problem+json`:
 | `UNSUPPORTED_MEDIA` | 415 | Upload is not PNG, JPEG or WebP, or its bytes disagree. |
 | `CONTENT_POLICY_BLOCKED` | 422 | A safeguard refused the data ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)). |
 | `IMPORT_INVALID` | 422 | Character file invalid or of an unsupported version. |
-| `CARD_TOO_LONG` | 422 | Planned for 1.1 (P10). The card's text leaves too little room for the structured conversion in the active context. `detail` suggests the direct mapping. Since P10.3 it is a **job error** (the runtime that counts the tokens is only usable under the job's lease), not an HTTP answer. |
 | `PROMPT_SYNTAX_REFUSED` | 422 | An edited image prompt holds `embedding:` or a weight outside 0.5 to 1.5 ([Image generation](image-generation.md#sanitizer)). |
 | `FORBIDDEN_ORIGIN` | 403 | Host or Origin not allowed. |
 | `ORCHESTRATOR_UNAVAILABLE` | 503 | The control API does not answer. |
@@ -63,7 +62,6 @@ Job errors, reported through `job.updated`:
 | `STRUCTURED_OUTPUT_INVALID` | JSON failed validation after all attempts. |
 | `REPLY_EMPTY` | A reply was empty again after its retry (check V1). Not retried; the interface offers regeneration. |
 | `CONTENT_POLICY_BLOCKED` | A safeguard refused generated text: a draft after its repair, or a reply sentence (check V4). Not retried. |
-| `CARD_TOO_LONG` | Since P10.3: a `card_conversion` job counted its first prompt with the runtime and found less room than the draft's `max_length`. Nothing was generated. Not retried. `error_detail` suggests the direct mapping. |
 | `RUNTIME_UNAVAILABLE` | Runtime stopped responding. |
 | `LEASE_LOST` | The lease expired or the orchestrator restarted. |
 | `JOB_CANCELLED` | The user cancelled. Since P06.3, set by `POST /jobs/{id}/cancel` on a queued job, or by the worker once it has stopped a running one. |
@@ -135,8 +133,8 @@ as NVML reads it; `queue` counts the `queued` and `running` jobs by their requir
 | `GET /characters/{id}/versions/{n}` | One snapshot. |
 | `GET /characters/{id}/versions/{a}/diff/{b}` | Field-level comparison. |
 | `POST /characters/{id}/versions/{n}/restore` | New version with that content. |
-| `GET /characters/{id}/export?include_assets=` | Format in [Character system](character-system.md#exchange-format). |
-| `POST /characters/import` | Multipart upload of `file`. Always creates a new character. |
+| `GET /characters/{id}/export?format=&include_assets=` | Format in [Character system](character-system.md#exchange-format). `format` is `json` (the default) or `png`, the [character picture](character-system.md#the-character-picture). |
+| `POST /characters/import` | Multipart upload of `file`, a `.lyrveil-character.json` or a `.lyrveil.png`. Always creates a new character. |
 | `GET /characters/format-schema` | JSON Schema of the exchange format. |
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
 | `POST /characters/drafts` | Body `{"description": "..."}`. Starts `character_draft`. The job result is an unsaved draft. |
@@ -151,6 +149,20 @@ purpose; it is null when the file brought an avatar or the queue is full, which 
 Schema (draft 2020-12). A refused file answers `422 IMPORT_INVALID` with an Italian `detail` and writes nothing;
 since P03.6a a card text that describes a minor answers `422 CONTENT_POLICY_BLOCKED` instead. The routes are not in
 `backend/openapi.json` yet, like the other character routes.
+
+Since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) (P20.1) both routes also handle the
+[character picture](character-system.md#the-character-picture):
+
+- `GET .../export?format=png` answers `image/png`, named `<first name>.lyrveil.png`: the primary avatar with the
+  document in its `lyrveil.character` chunk, the primary avatar left out of its `assets`. `include_assets` works as for
+  the JSON file. It answers `409 CONFLICT` for a character without a primary avatar, `404 NOT_FOUND` for an unknown
+  character or a missing avatar file, and `422 VALIDATION_ERROR` for a `format` other than `json` or `png`.
+- `POST /characters/import` reads a file that starts with the PNG signature as a picture. Its image, checked as an
+  upload and re-encoded without its chunks, becomes the primary avatar and counts in `assets_imported`, so `avatar_job`
+  is null. It answers `422 IMPORT_INVALID` for a broken PNG, a PNG with no `lyrveil.character` chunk or with two, a
+  chunk that does not inflate or inflates past 64 MB, an image the upload checks refuse, and a document that flags a
+  primary avatar, besides every refusal of the JSON file; a text that describes a minor is
+  `422 CONTENT_POLICY_BLOCKED`. Nothing is written then.
 
 Delivered in P02.6a and P03.1a: `GET /characters` (`status` `active` or `archived`, default `active`; `q` keeps the names
 that contain it, ignoring case; newest update first), `POST /characters` and `GET /characters/{id}`.
@@ -232,8 +244,9 @@ Delivered in P03.2b: duplicate, archive, unarchive and purge.
   their tables exist.
 - `POST /characters/{id}/purge` answers `204` after it deletes, in one transaction, the jobs that name the character,
   its conversations or their messages, its memories, images and image proposals, the notifications of its chats, the
-  message variants, messages, conversations, traits, asset rows, visual profile, versions, imported card, the import
-  that created it and the character; the asset and image files are removed after the commit, and the database and the
+  message variants, messages, conversations, traits, asset rows, visual profile, versions and the character (until
+  [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), also its original card and the card
+  import that created it); the asset and image files are removed after the commit, and the database and the
   backups are cleaned as for a chat (see Conversations). The preview does not count assets yet. Since [ADR
   0063](decisions/0063-definitive-deletion-and-debug-mode.md) it takes no body: the `confirm_name` check is gone, and
   the interface asks once. `409 CONFLICT` while one of those jobs is running. `404 NOT_FOUND` for an unknown character.
@@ -266,125 +279,16 @@ Delivered in P03.4a, all but `generate`, and not in `backend/openapi.json`:
 - Every route answers `404 NOT_FOUND` for an unknown character, and for an asset that is deleted or belongs to another
   character.
 
-### Character cards (planned)
+### Character cards (removed)
 
-Planned for version 1.1, phase P10, and not built ([ADR 0047](decisions/0047-character-card-import-and-export.md),
-[Character cards](character-system.md#character-cards)).
-
-| Method and path | Purpose |
-| --- | --- |
-| `POST /characters/imports` | Reads a card file (multipart, field `file`) and answers `201` with the import. |
-| `GET /characters/imports/{id}` | The import: preview, direct draft, report, conversion job. |
-| `POST /characters/imports/{id}/conversion` | Starts `card_conversion` and answers `202` with the job. |
-| `DELETE /characters/imports/{id}` | Discards an unsaved import and its staged avatar. `204`. |
-| `GET /characters/{id}/card?format=&scenario_ids=` | Exports a card: `format` is `v3json` (the default), `v2json` or `png`. |
-| `GET /characters/{id}/source` | The stored source card of an imported character, as JSON. `404` for a character that was not imported. |
-
-- **Delivered in P10.2a** (not in `backend/openapi.json`): `POST /characters/imports`, `GET` and `DELETE
-  /characters/imports/{id}`, `GET /characters/imports/{id}/source` and `GET /characters/{id}/source`.
-  - The import answer has every field below. `conversion_job_id` is null until a conversion starts. `preview` has the keys `name`, `nickname`, `creator`, `version`, `tags`, `creator_notes`,
-    `system_prompt`, `post_history_instructions`, `greeting_count`, `has_avatar` and `has_lorebook`.
-  - **Delivered in P10.2b:** `direct_draft` and `report`. They are null only for an import stored before P10.2b.
-    - `direct_draft` is `{"draft", "card_fields", "scenarios"}`. `draft` has the shape of a `CharacterDraft`
-      ([Assisted creation](character-system.md#assisted-creation)), except that `identity.first_name` may be `""` and
-      `identity.age` is null unless the card states an adult age. `card_fields` lists the dotted paths that the Creator
-      marks **dalla card**. `scenarios` is a list of `{"title", "description", "opening_message", "source"}`, which the
-      save creates only when asked.
-    - `report` is `{"macros", "left_out", "age"}`.
-      - `macros` is a list of `{"source", "macro", "replacement", "action", "count"}`. `source` is the card path, such
-        as `data.description`. `action` is `placeholder`, `removed`, `first_option` or `reversed`. Equal replacements
-        in one source count once, with `count`.
-      - `left_out` is a list of `{"source", "target", "reason", "item", "detail"}`. `item` is the number of the
-        `<START>` block, or null. `reason` is `name_empty`, `name_too_long`, `no_character_line`,
-        `example_user_too_long`, `example_character_too_long`, `too_many_examples` or `scenario_too_long`. `detail` is
-        the Italian text.
-      - `age` is `{"status", "value", "source"}`. `status` is `stated`, `not_stated`, `conflicting` or `not_adult`.
-  - `GET .../imports/{id}/source` returns the stored card as JSON, exactly as stored. It is the import's own route: the
-    character's `GET /characters/{id}/source` answers `404 NOT_FOUND` for a character that was not imported, and the
-    stored card for one saved from an import (P10.4).
-  - `GET` answers `404 NOT_FOUND` for an unknown import and for one that expired unsaved. `DELETE` answers `204`, `404`
-    for an unknown import and `409 CONFLICT` for a saved one, and removes the row.
-  - The avatar of a PNG card is re-encoded by the upload path, so `413 PAYLOAD_TOO_LARGE` also covers a PNG card over
-    15 MB or 8192 x 8192 pixels, and `415 UNSUPPORTED_MEDIA` a PNG whose pixels do not decode.
-  - An import only reads the card: no remote `uri` is fetched.
-- **The import answer.** It is `{"id", "status", "format", "container", "source_sha256", "preview", "direct_draft",
-  "report", "embedded_lyrveil", "conversion_job_id", "conversion", "expires_at"}`.
-  - `preview` holds the source fields that no draft uses: name, nickname, creator, version, tags, creator notes, the
-    two prompt fields, the number of greetings, and whether there is an avatar or a lorebook.
-  - `embedded_lyrveil` is null, or `{"text_matches": true|false, "changed_fields": [...], "card": {...}}`.
-    - **Delivered in P10.5b.** It is null for a card without `extensions.lyrveil`, with another `format` or a
-      `format_version` newer than the build, with a malformed block, and when the text was edited and the embedded
-      card no longer passes the card rules or the content guard.
-    - `card` is the embedded native card after `validate_card`, the same rules and content guard as a native import:
-      the screen preselects it, and **Salva personaggio** sends it as the card with `import_id`.
-    - `text_matches` is true when the file's `description`, `personality` and `mes_example` hash to
-      `extensions.lyrveil.text_sha256`. `changed_fields` then is empty. Otherwise it lists, among `description`,
-      `personality` and `mes_example`, those that differ from what the embedded card renders. It can be empty without a
-      match when only the embedded card was changed. **Usa i testi modificati** switches to `direct_draft`, which
-      always reads the file's own text.
-    - A card whose hash matches and whose embedded card breaks a card rule answers `422 IMPORT_INVALID`, or `422
-      CONTENT_POLICY_BLOCKED` for the content guard, and stores nothing. The hash never skips a rule.
-- **Errors.**
-  - `413 PAYLOAD_TOO_LARGE` over 64 MB.
-  - `415 UNSUPPORTED_MEDIA` for a file that is neither JSON nor PNG, a CHARX archive included.
-  - `422 IMPORT_INVALID` for a broken chunk, base64 or JSON, or a missing or unknown `spec`.
-  - `422 CONTENT_POLICY_BLOCKED` with the source path, such as `data.description`. Nothing is stored.
-- **Conversion.** `POST .../conversion` answers `409 CONFLICT` while a conversion of the same import is queued or
-  running. The text that does not fit is the job's failure `CARD_TOO_LONG`, not an HTTP answer (see below). The finished
-  job's `result_json` has the shape of a draft ([Assisted creation](character-system.md#assisted-creation)), with
-  `age` removed.
-  - **Delivered in P10.3** (not in `backend/openapi.json`). `POST /characters/imports/{id}/conversion` has no body and
-    answers `202` with `{"id", "kind": "card_conversion", "status", "queue_position"}`, as `POST /characters/drafts`
-    does. It reads no card text. It answers `404 NOT_FOUND` for an unknown or expired import and `409 CONFLICT` for a
-    saved import, while a conversion of the same import is queued or running, and when the queue is full. A conversion
-    that ended, failed or was cancelled can be started again.
-  - **State and result.** The import answer has `conversion_job_id` and `conversion`, null until a conversion starts.
-    `conversion` is `{"job_id", "status", "error_code", "error_detail", "result"}`, with the job's `status` (`queued`,
-    `running`, `completed`, `failed`, `cancelled`). The job is also read with `GET /jobs/{id}`. The import's own
-    `status` stays `ready`: the job is the state of the conversion.
-  - **Result.** The completed job's `result` is `{"draft", "proposed_fields", "import_id", "attempts"}`. `draft` has
-    the shape of `direct_draft.draft`, in the character's language (Italian), and `identity.age` is the age of the
-    direct mapping, null unless the card states an adult age: the age that the model wrote is dropped.
-    `proposed_fields` lists the dotted paths the Creator marks **proposto**, never `identity.age`. `attempts` is 1, or 2
-    after the repair.
-  - **Failures.** Not retried: `STRUCTURED_OUTPUT_INVALID` and `CONTENT_POLICY_BLOCKED` after the repair, and
-    `CARD_TOO_LONG` when the runtime's count of the first prompt plus the draft's `max_length` (1500) exceeds the
-    context, before any generation.
-- **Saving.** `POST /characters` takes two optional fields, `import_id` and `create_scenarios` (default `true`),
-  beside the reviewed card in either body form. It is the normal create, so every card rule applies (P10.4).
-  - One transaction writes the character at version 1 with the actor `import`, its `character_sources` row (the
-    stored card, unchanged), the primary avatar, the scenarios when `create_scenarios` is true, and sets the import
-    `saved` and linked to the character. If anything fails, nothing is written.
-  - The avatar is the staged image of a PNG card, re-encoded without any chunk, or for a JSON card the V3 `icon`
-    asset named `main` when its `uri` is a base64 data URI of a PNG, JPEG or WebP that decodes. Otherwise there is no
-    avatar. An icon that does not decode gives no avatar and does not refuse the save. A remote `uri` is never
-    fetched.
-  - When the save leaves the character without an avatar, the drawing of one is queued after it, as for the native
-    import, and the answer adds it as `avatar_job` beside the summary; `avatar_job` is null otherwise, for a full
-    queue and for a create without `import_id` ([ADR 0066](decisions/0066-an-avatar-drawn-for-every-import-without-one.md)).
-  - The scenarios are the ones of the direct mapping: `first_mes` with `scenario`, and each `alternate_greetings`
-    entry with the same description. `group_only_greetings` is never a scenario.
-  - Answers `422 VALIDATION_ERROR` for a missing or under-18 age and for the other card rules, `422
-    CONTENT_POLICY_BLOCKED` for a text that describes a minor, `404 NOT_FOUND` for an unknown import, and `409
-    CONFLICT` for an import that was saved or has expired. `import_id` that is blank or not text, a non-boolean
-    `create_scenarios`, and `create_scenarios` without `import_id`, are `422 VALIDATION_ERROR`.
-  - The import must be `ready` and not expired, or the answer is `409 CONFLICT`. Saving sets it to `saved`.
-- **Export.** It answers `application/json` or `image/png` with a `Content-Disposition` file name made from the
-  character's name. `png` answers `409 CONFLICT` for a character without a primary avatar.
-  - **Delivered in P10.5a** (not in `backend/openapi.json`). `GET /characters/{id}/card` takes `format` (`v3json` by
-    default, `v2json` or `png`) and `scenario_ids`, repeated or separated by commas. The file name is `<first name>.json`,
-    `<first name>.v2.json` or `<first name>.png`, in ASCII.
-  - **Scenarios.** The first scenario of `scenario_ids` gives `scenario` (its description, then its setting) and
-    `first_mes`, and each later one with an opening message gives an alternate greeting. A repeated id counts once.
-    Without ids the three are empty. A scenario must exist and be usable with the character.
-  - **Content.** The V3 file has every required field of the specification plus `source`, `group_only_greetings` (empty),
-    `creation_date` and `modification_date`, the time of the export in Unix seconds. The V2 file has the V2 fields only.
-    `character_book` is the character's own lore book as `lorebook_v3` writes it (P12.4), and absent when that book
-    does not exist or has no entry. `system_prompt` and `post_history_instructions` are empty. The PNG holds `ccv3` (the V3
-    JSON) and `chara` (the V2 JSON), each as base64 of UTF-8 JSON, and no other chunk.
-  - **Errors.** `404 NOT_FOUND` for an unknown character, for a scenario that does not exist or belongs to another
-    character, and for an avatar whose file is missing, `409 CONFLICT` for `png` without a primary avatar, and
-    `422 VALIDATION_ERROR` for another `format`.
+Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), which
+supersedes [ADR 0047](decisions/0047-character-card-import-and-export.md) ([Character
+cards](character-system.md#character-cards)). These routes of P10 are gone: `POST /characters/imports`, `GET` and
+`DELETE /characters/imports/{id}`, `POST /characters/imports/{id}/conversion`, `GET /characters/imports/{id}/source`,
+`GET /characters/{id}/source` and `GET /characters/{id}/card`. `POST /characters` no longer takes `import_id` or
+`create_scenarios`, which are refused as unknown fields (`422 VALIDATION_ERROR`), and no longer answers `avatar_job`.
+The `card_conversion` job kind and its error `CARD_TOO_LONG` are gone too. A character file of Lyrveil's own format, as
+JSON or as a character picture, goes to `POST /characters/import` ([Characters](#characters)).
 
 ### Scenarios
 
@@ -786,8 +690,9 @@ the list of worlds linked to one target (P12.5b).
   minor. Nothing is stored then.
 - `GET /lore/books/{id}/export` (P12.4) answers a world or an own book as `application/json`, a `lorebook_v3` file named
   `<name>.lorebook.json` in ASCII, with the fields kept from an import written back. An unknown book is `404`.
-- Saving a card import (`POST /characters` with `import_id`) also writes the card's `character_book` as the
-  character's own book, and the import answer's `report` has a `lore` object of the same form when the card has one.
+- Until [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), saving a card import also wrote
+  the card's `character_book` as the character's own book. The own books it wrote stay; no route reads or writes a
+  card's book any more.
 - `POST /conversations` with a `scenario_id` copies the scenario's links into the new conversation (one link to each
   world); a later change to the scenario's links does not reach it.
 - `GET /messages/{id}/diagnostics` gains `lore_refs` (P12.3), a list apart from `memories`: for each entry that was

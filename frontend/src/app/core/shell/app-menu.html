@@ -30,9 +30,9 @@
     type="button"
     tabindex="-1"
     [attr.aria-disabled]="busy() ? 'true' : null"
-    (click)="pickCard()"
+    (click)="pickFile()"
   >
-    <ob-icon name="upload" />{{ 'card.import' | t }}
+    <ob-icon name="upload" />{{ 'character.import' | t }}
   </button>
   <div class="ob-menu__sep" role="separator"></div>
   <a class="ob-menu__item" role="menuitem" tabindex="-1" routerLink="/settings" (click)="close(false)">

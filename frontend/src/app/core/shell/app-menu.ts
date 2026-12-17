@@ -17,12 +17,12 @@ import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 
 /**
  * The WAI-ARIA menu of the phone app bar (ADR 0057; the prototype's menu of the chat list): **Nuovo personaggio** opens
- * the Creator, **Importa una card** opens the file picker and sends the file to the same import as the Creator's
- * (`importCharacterFile`: a card opens the import preview, a `lyrveil.character` file creates the character and opens
- * it), and **Impostazioni** opens the settings hub. The menu is a native `popover` placed under its button; opening it
- * focuses the first item, the arrows, Home and End move between the items, Esc and a press outside close it (and Esc
- * then belongs to the menu, see `hasOpenPopover`), and Tab closes it. The import code loads on first use, so it stays
- * out of the initial bundle. A refused import shows the server's reason under the app bar until it is closed.
+ * the Creator, **Importa un personaggio** opens the file picker and sends the file to the same import as the
+ * Creator's (`importCharacterFile`: a `.lyrveil-character.json` file or a `.lyrveil.png` picture creates the character
+ * and opens it), and **Impostazioni** opens the settings hub. The menu is a native `popover` placed under its button;
+ * opening it focuses the first item, the arrows, Home and End move between the items, Esc and a press outside close it
+ * (and Esc then belongs to the menu, see `hasOpenPopover`), and Tab closes it. The import code loads on first use, so it
+ * stays out of the initial bundle. A refused import shows the server's reason under the app bar until it is closed.
  */
 @Component({
   selector: 'lyr-app-menu',
@@ -77,8 +77,8 @@ export class AppMenu {
     }
   }
 
-  /** **Importa una card**: closes the menu and opens the file picker inside the same click. */
-  protected pickCard(): void {
+  /** **Importa un personaggio**: closes the menu and opens the file picker inside the same click. */
+  protected pickFile(): void {
     if (this.busy()) {
       return;
     }
@@ -86,7 +86,7 @@ export class AppMenu {
     this.file().nativeElement.click();
   }
 
-  /** Imports the picked file and opens the screen that follows it; a refusal stays on screen with its reason. */
+  /** Imports the picked file and opens the new character; a refusal stays on screen with its reason. */
   protected async picked(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.item(0) ?? null;
@@ -98,7 +98,7 @@ export class AppMenu {
     this.error.set(null);
     try {
       const [{ importCharacterFile }, { CharactersStore }] = await Promise.all([
-        import('../../features/characters/card-import'),
+        import('../../features/characters/character-import'),
         import('../../features/characters/characters-store'),
       ]);
       const commands = await importCharacterFile(this.injector.get(CharactersStore), file);

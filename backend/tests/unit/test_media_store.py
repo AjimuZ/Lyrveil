@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lyrveil.media.store import STAGING, MediaPathError, MediaStore
+from lyrveil.media.store import LEGACY_IMPORT_STAGING, STAGING, MediaPathError, MediaStore
 
 
 @pytest.fixture
@@ -112,3 +112,32 @@ def test_only_a_plain_job_identifier_names_a_staged_file(root: Path, job_id: str
         store.stage_job_file(job_id, b"x")
     with pytest.raises(MediaPathError):
         store.read_staged(job_id)
+
+
+def test_the_avatars_the_card_imports_staged_are_removed_and_the_job_files_kept(root: Path) -> None:
+    """ADR 0073: a start removes `.staging/imports`, where the card imports kept their avatars, and nothing else."""
+    store = MediaStore(root)
+    assert store.remove_legacy_import_staging() is False
+    avatar = root / STAGING / LEGACY_IMPORT_STAGING / JOB / "avatar.png"
+    avatar.parent.mkdir(parents=True)
+    avatar.write_bytes(b"x")
+    store.stage_job_file(JOB, b"render")
+
+    assert store.remove_legacy_import_staging() is True
+
+    assert not (root / STAGING / LEGACY_IMPORT_STAGING).exists()
+    assert store.read_staged(JOB) == b"render"
+    assert store.remove_legacy_import_staging() is False
+
+
+def test_a_link_in_place_of_the_card_import_folder_is_removed_and_not_followed(root: Path, tmp_path: Path) -> None:
+    target = tmp_path / "elsewhere"
+    target.mkdir()
+    (target / "keep.txt").write_text("keep", encoding="utf-8")
+    (root / STAGING).mkdir(parents=True)
+    (root / STAGING / LEGACY_IMPORT_STAGING).symlink_to(target, target_is_directory=True)
+
+    assert MediaStore(root).remove_legacy_import_staging() is True
+
+    assert not (root / STAGING / LEGACY_IMPORT_STAGING).is_symlink()
+    assert (target / "keep.txt").read_text(encoding="utf-8") == "keep"

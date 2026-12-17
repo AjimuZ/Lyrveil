@@ -20,19 +20,19 @@ import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 import anyio
 from anyio import to_thread
 from sqlalchemy import Connection, Engine, RowMapping
 
-from lyrveil.catalog import ImagePreset, ImageProfile
 from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
+from lyrveil.images.settings import ImageSettings
 from lyrveil.images.workflows import (
     ALTA_SCALE,
     MAX_SEED,
@@ -108,41 +108,6 @@ def _utc_now() -> datetime:
 def random_seed() -> int:
     """Returns a seed drawn from the operating system's randomness, in the range ComfyUI accepts."""
     return secrets.randbelow(MAX_SEED + 1)
-
-
-@dataclass(frozen=True)
-class ImageSettings:
-    """What an image takes besides its request: the image profile's checkpoint, its prompt preset, the default quality
-    and the sampler values of docs/image-generation.md (Default parameters).
-
-    P05 has no settings store yet, so the defaults are the documented ones of `noobai-xl-1.1`, the catalog's default
-    image profile on every tier (ADR 0051); a unit test keeps the two the same. `checkpoint_file` always comes from the
-    catalog or a registered custom profile, never from user text.
-    """
-
-    profile_id: str = "noobai-xl-1.1"
-    checkpoint_file: str = "NoobAI-XL-v1.1.safetensors"
-    checkpoint_sha256: str | None = None
-    preset: ImagePreset = "noobai"
-    quality: QualityPreset = "alta"
-    steps: int = 28
-    cfg: float = 5.5
-    sampler: str = "euler_ancestral"
-    scheduler: str = "normal"
-    clip_skip: int = 2
-    refine_steps: int = 14
-    refine_denoise: float = 0.45
-
-    @classmethod
-    def for_profile(cls, profile: ImageProfile, quality: QualityPreset = "alta") -> Self:
-        """Returns the settings of a catalog image profile, with the documented sampler values."""
-        return cls(
-            profile_id=profile.id,
-            checkpoint_file=profile.file,
-            checkpoint_sha256=profile.sha256,
-            preset=profile.defaults,
-            quality=quality,
-        )
 
 
 @dataclass(frozen=True)

@@ -76,6 +76,26 @@ When enabled:
 `POST /characters/{id}/assets/generate` covers avatars, profile images, set illustrations, contextual scenes and variants. It uses
 the same job and pipeline, with `purpose` set accordingly. The result is linked as a `character_assets` row and appears in the gallery.
 
+### The portrait without a text model
+
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md). `lyrveil.images.portrait.portrait(card,
+seed, settings)` returns the prompts, the seed and the ComfyUI graph of a new character's portrait, with no text model
+and no database. The scene is fixed (`PORTRAIT_SCENE`): a close-up, `smile` and `looking at viewer`, the usual
+outfit, `soft lighting`, no place. It goes through the same builder, house style and safety negative as every image of
+Lyrveil, square, at the quality and sampler values of `settings`, by default those of the default image profile, at
+**Alta**. A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
+`ContentPolicyBlockedError`.
+
+`settings` is a `lyrveil.images.settings.ImageSettings`, which moved out of `services/image_generation.py` so that code
+without the database can import it; the `image_request` job uses the same class.
+
+The Forgia personaggi app, a local tool outside this repository, uses it to draw the portrait of the character it has
+written: it stops its own text model, starts a throwaway ComfyUI container of `lyrveil/image:local` with no network
+and the `lyrveil-models` volume read-only, draws the portrait, removes the container, and writes the
+[character picture](character-system.md#the-character-picture). Lyrveil itself still draws avatars from a scene the text
+model writes, through `POST /characters/{id}/assets/generate` (**Genera**). The portrait's prompt is checked by
+T-CHR-15 (`backend/tests/unit/test_character_picture.py`).
+
 ### Delivered in P05.5a
 
 Backend only; the image button and the avatar button followed in [P05.5b](#delivered-in-p055b). The proposal card and

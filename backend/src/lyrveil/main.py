@@ -46,6 +46,7 @@ from lyrveil.cli import BACKUP_FOLDER
 from lyrveil.context.builder import ContextSettings
 from lyrveil.domain.errors import DomainError
 from lyrveil.events.hub import EventHub
+from lyrveil.images.settings import ImageSettings
 from lyrveil.jobs.drain import resume_queue
 from lyrveil.jobs.handlers import JobHandler
 from lyrveil.jobs.policy import JobKind, RequiredMode
@@ -76,8 +77,6 @@ from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
 from lyrveil.scheduling.service import SchedulerService
 from lyrveil.services.active_prompting import ActivePrompting
 from lyrveil.services.ai_resources import AiResources
-from lyrveil.services.card_conversion import CardConversionService
-from lyrveil.services.card_import import CardImportService
 from lyrveil.services.character_creator import CharacterCreatorService
 from lyrveil.services.chat_inference import (
     ChatInferenceService,
@@ -88,7 +87,7 @@ from lyrveil.services.chat_inference import (
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.daily_backup import DailyBackup
 from lyrveil.services.erasure import Erasure
-from lyrveil.services.image_generation import ImageGenerationService, ImageSettings
+from lyrveil.services.image_generation import ImageGenerationService
 from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
@@ -184,15 +183,14 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     """Runs the job worker while the context is open (startup step 7), when the app has a database and a Worker.
 
     The worker runs `chat_reply` and `chat_regenerate` with ChatInferenceService, `proactive_message` with
-    ProactiveMessageService, `character_draft` with CharacterCreatorService, `card_conversion` with
-    CardConversionService, `memory_extraction` and `memory_reevaluation` with MemoryExtractionService,
-    `summary_checkpoint` with SummaryService, `image_request` with ImageGenerationService when the Worker has an
-    image runtime, and is kept in `app.state.scheduler` meanwhile. The scheduler aborts a stopped run's work through
-    the same runtimes (preemption and cancellation). When the Worker has `gpu_states`, the
-    GpuStateFollower runs beside it and reports the depth of the same queue, and with `lifecycle_events` it also has
-    LifecycleEventRecorder store the orchestrator's events. On shutdown the running reply keeps its flushed text and
-    stays `streaming` for the next start to mark `interrupted`; since P06.5 the scheduler aborts the run's generation
-    and releases its lease first.
+    ProactiveMessageService, `character_draft` with CharacterCreatorService, `memory_extraction` and
+    `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
+    ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
+    scheduler aborts a stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
+    `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
+    `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. On shutdown the running
+    reply keeps its flushed text and stays `streaming` for the next start to mark `interrupted`; since P06.5 the
+    scheduler aborts the run's generation and releases its lease first.
     """
     worker: Worker | None = app.state.worker
     engine: Engine | None = app.state.engine
@@ -220,7 +218,6 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             zone=app.state.settings.zone,
         )
         drafts = CharacterCreatorService(engine, runtime, template=template_source)
-        conversions = CardConversionService(engine, runtime, template=template_source)
         memories = MemoryExtractionService(
             engine,
             runtime,
@@ -238,7 +235,6 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             JobKind.CHAT_REGENERATE: replies,
             JobKind.PROACTIVE_MESSAGE: proactive_messages,
             JobKind.CHARACTER_DRAFT: drafts,
-            JobKind.CARD_CONVERSION: conversions,
             JobKind.MEMORY_EXTRACTION: memories,
             JobKind.MEMORY_REEVALUATION: memories,
             JobKind.SUMMARY_CHECKPOINT: summaries,
@@ -393,10 +389,10 @@ def main() -> int:
     (recover_interrupted_replies), requeues or fails the other jobs it interrupted (JobQueue.recover_interrupted), and
     resumes a queue that a drain paused before the last stop;
     if that fails it logs `DB_CAPABILITY_MISSING` or `database_unavailable` and returns 69, so the backend never
-    becomes ready on a database it cannot trust. Otherwise empties the media staging folder, writes the launch file of
-    the active text profile when none exists (a failure is logged and does not stop the start), and serves on port 8000
-    with a single worker, which the in-process WebSocket hub and job worker require, until the server stops, and
-    returns 0. The job worker streams
+    becomes ready on a database it cannot trust. Otherwise empties the media staging folder, removes the avatars that
+    the card imports of ADR 0047 left staged (ADR 0073), writes the launch file of the active text profile when none
+    exists (a failure is logged and does not stop the start), and serves on port 8000 with a single worker, which the
+    in-process WebSocket hub and job worker require, until the server stops, and returns 0. The job worker streams
     replies from KoboldCpp and draws images with ComfyUI under leases of the control API, asking it for the GPU mode
     its queue needs, publishing each GPU state it reports and storing the orchestrator's events, and DailyBackup
     writes one backup of /data a day while
@@ -437,12 +433,9 @@ def main() -> int:
         media_store.clear_staging()
     except OSError:
         logger.warning("media_staging_cleanup_failed", exc_info=True)
-    # Imports nobody saved expire after 7 days (ADR 0047); a failure only leaves them for the daily backup to remove.
-    card_imports = CardImportService(engine, media_store)
-    try:
-        card_imports.expire()
-    except (SQLAlchemyError, OSError):
-        logger.warning("card_import_expiry_failed", exc_info=True)
+    # ADR 0073: the card imports are gone, and so go the avatars their unsaved imports staged. Best effort, logged.
+    if media_store.remove_legacy_import_staging():
+        logger.info("legacy_import_staging_removed")
     # ADR 0063: a delete is definitive now; the chats the old soft delete left are purged before the worker starts. A
     # failure is logged and tried again at the next start.
     try:
@@ -496,7 +489,7 @@ def main() -> int:
         if model_profiles is None
         else ActivePrompting(ReplySettings(), model_profiles.launch_settings, model_profiles.template_of),
     )
-    daily_backup = DailyBackup(DATA_ROOT, settings.zone, housekeeping=card_imports.expire)
+    daily_backup = DailyBackup(DATA_ROOT, settings.zone)
     uvicorn.run(
         create_app(
             settings,

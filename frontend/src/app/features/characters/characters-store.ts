@@ -1,6 +1,6 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
 // character's card, create and save, the assisted draft and its job, versions with diff and restore, duplicate,
-// archive and purge, and the avatar drawings still running.
+// archive and purge, the import and export of a character file, and the avatar drawings still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -18,16 +18,15 @@ import {
   Vocabulary,
   VocabularyList,
 } from './card.model';
-import { CardFormat, CardImport, fileNameFrom } from './card-import.model';
 
-/** `POST /characters/import`: the new character and the avatar drawing queued when the file brought none (ADR 0066). */
+/**
+ * `POST /characters/import`: the new character and the avatar drawing queued when the file brought none (ADR 0066). A
+ * character picture is its own primary avatar (ADR 0073), so after one `avatar_job` is null.
+ */
 interface NativeImport {
   readonly character: Character;
   readonly avatar_job: QueuedJob | null;
 }
-
-/** `POST /characters` with `import_id`: the new character and the avatar drawing queued when the card brought none. */
-type SavedImport = Character & { readonly avatar_job: QueuedJob | null };
 
 /** A file the server answered: its bytes and the name it proposed. */
 export interface DownloadedFile {
@@ -35,11 +34,10 @@ export interface DownloadedFile {
   readonly name: string;
 }
 
-/** The part of a scenario that the export's choice shows. */
-export interface ScenarioChoice {
-  readonly id: string;
-  readonly title: string;
-  readonly opening_message: string;
+/** Returns the file name from a `Content-Disposition` header, or `fallback` without one. */
+export function fileNameFrom(disposition: string | null, fallback: string): string {
+  const match = /filename="?([^";]+)"?/i.exec(disposition ?? '');
+  return match?.[1] ?? fallback;
 }
 
 /**
@@ -215,43 +213,12 @@ export class CharactersStore {
     return firstValueFrom(this.api.get<JobDetail>(`/jobs/${encodeURIComponent(jobId)}`));
   }
 
-  // Character cards (P10): the import and its preview, saving it, and the export files.
-
-  /** Sends a card file (JSON or PNG) to be read. Nothing becomes a character until `createFromImport`. */
-  importCard(file: File): Promise<CardImport> {
-    const body = new FormData();
-    body.append('file', file, file.name);
-    return firstValueFrom(this.api.post<CardImport>('/characters/imports', body));
-  }
-
-  /** Reads a stored import again, with the state of its conversion. */
-  cardImport(importId: string): Promise<CardImport> {
-    return firstValueFrom(this.api.get<CardImport>(`/characters/imports/${encodeURIComponent(importId)}`));
-  }
-
-  /** Queues the structured conversion of an import; follow it with `cardImport`. */
-  startConversion(importId: string): Promise<QueuedJob> {
-    return firstValueFrom(
-      this.api.post<QueuedJob>(`/characters/imports/${encodeURIComponent(importId)}/conversion`),
-    );
-  }
+  // The character file (ADR 0073): a `.lyrveil-character.json` file or a `.lyrveil.png` character picture.
 
   /**
-   * Saves the reviewed card of an import as a new character in one transaction (avatar, source and, with
-   * `createScenarios`, the scenarios of the greetings). It remembers the id in `justCreated`, like `create`, and the
-   * avatar drawing the server queued when the card brought no avatar, which `avatarJob` then returns.
-   */
-  async createFromImport(card: Record<string, unknown>, importId: string, createScenarios: boolean): Promise<Character> {
-    const body = { ...card, import_id: importId, create_scenarios: createScenarios };
-    const created = await firstValueFrom(this.api.post<SavedImport>('/characters', body));
-    this.createdState.set(created.id);
-    this.rememberAvatarJob(created.id, created.avatar_job);
-    return created;
-  }
-
-  /**
-   * Imports a `lyrveil.character` file as a new character. When the file brought no avatar the server has queued the
-   * drawing of one, which `avatarJob` then returns.
+   * Imports a character file, JSON or picture, as a new character and remembers its id in `justCreated`. When the
+   * file brought no avatar the server has queued the drawing of one, which `avatarJob` then returns. It rejects with
+   * the server's `IMPORT_INVALID` and its Italian reason for any other file.
    */
   async importNative(file: File): Promise<Character> {
     const body = new FormData();
@@ -268,30 +235,23 @@ export class CharactersStore {
     }
   }
 
-  /** Reads the card of `format` for a character, with the scenarios that become its greetings. */
-  exportCard(id: string, format: CardFormat, scenarioIds: readonly string[]): Promise<DownloadedFile> {
-    return this.file(this.api.download(`${this.path(id)}/card`, { format, scenario_ids: scenarioIds }), 'card');
-  }
-
-  /** Reads the character as a `lyrveil.character` file. */
+  /** Reads the character as a `.lyrveil-character.json` file with all its images. */
   exportNative(id: string): Promise<DownloadedFile> {
-    return this.file(this.api.download(`${this.path(id)}/export`), 'personaggio.lyrveil-character.json');
+    return this.file(
+      this.api.download(`${this.path(id)}/export`, { include_assets: true, format: 'json' }),
+      'personaggio.lyrveil-character.json',
+    );
   }
 
   /**
-   * Reads the card an imported character came from, exactly as stored. It rejects with a 404 `ApiError` for a character
-   * that was not imported.
+   * Reads the character picture: the PNG of the primary avatar with the character and its other images inside. It
+   * rejects with a 409 `ApiError`, whose `detail` says why, when the character has no primary avatar.
    */
-  originalCard(id: string): Promise<DownloadedFile> {
-    return this.file(this.api.download(`${this.path(id)}/source`), 'card-originale.json');
-  }
-
-  /** Lists the active scenarios usable with the character: its own and those for any character. */
-  async scenariosOf(id: string): Promise<readonly ScenarioChoice[]> {
-    const list = await firstValueFrom(
-      this.api.get<{ readonly items: readonly ScenarioChoice[] }>('/scenarios', { character_id: id, status: 'active' }),
+  exportPicture(id: string): Promise<DownloadedFile> {
+    return this.file(
+      this.api.download(`${this.path(id)}/export`, { include_assets: true, format: 'png' }),
+      'personaggio.lyrveil.png',
     );
-    return list.items;
   }
 
   private async file(request: ReturnType<ApiClient['download']>, fallbackName: string): Promise<DownloadedFile> {

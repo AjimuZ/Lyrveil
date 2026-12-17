@@ -1,6 +1,6 @@
-"""Converts between Lyrveil lore books and the books of Character Cards: a card's `character_book` and a standalone
-`lorebook_v3` file (ADR 0049, Import and export). Pure: it reads no database, so the save of a card import, the world
-import, both exports and migration 0023 share it.
+"""Converts between Lyrveil lore books and `lorebook_v3` files (ADR 0049, Import and export). Pure: it reads no
+database, so the world import, the book export and migration 0023, which turned the `character_book` of the cards
+imported before it into own books, share it.
 
 Import maps `name` to `title`, `comment` to `note`, and applies `secondary_keys` only when `selective` is true. The
 decorators `@@activate`, `@@dont_activate`, `@@additional_keys` and `@@exclude_keys` are applied and leave the content;
@@ -45,7 +45,7 @@ from lyrveil.domain.lore import (
     LoreBook,
     LoreEntry,
 )
-from lyrveil.domain.tavern_card import MAX_JSON_DEPTH, CharacterBook, _card_texts, _depth_over, _join_path
+from lyrveil.domain.lorebook_format import MAX_JSON_DEPTH, LorebookData, depth_over, join_path, texts_of
 from lyrveil.memory.text import stems
 from lyrveil.services.lore_rules import checked_entry
 
@@ -233,7 +233,7 @@ def convert_entry(
 ) -> tuple[ImportedEntry | None, list[ReportItem]]:
     """Returns the entry that the file's entry `raw` becomes, or None when it is not imported, with its report items.
 
-    `raw` passed the CharacterBook model, so its key lists and texts are lists of text and text, or None. The keys are
+    `raw` passed the LorebookData model, so its key lists and texts are lists of text and text, or None. The keys are
     stemmed for `language`. An entry with no content, or more than 8,000 characters of it after the decorators, is not
     imported, and neither is one that `checked_entry` still refuses. Never raises.
     """
@@ -321,9 +321,9 @@ def convert_entry(
 
 
 def convert_book(raw: Mapping[str, Any], language: str | None, fallback_name: str) -> ImportedBook:
-    """Returns the Lyrveil book that a `character_book`, or the `data` of a `lorebook_v3` file, becomes.
+    """Returns the Lyrveil book that the `data` of a `lorebook_v3` file becomes.
 
-    `raw` passed the CharacterBook model. `language` stems every key. `fallback_name` names the book when its own name
+    `raw` passed the LorebookData model. `language` stems every key. `fallback_name` names the book when its own name
     is blank or fails the content guard. A name over 120 characters and a description over 2,000 are cut; a
     `scan_depth` outside 1 to 20 takes 4 and a `token_budget` outside 50 to 900 leaves the book without one, the file's
     values kept in `source_json`. At most 500 entries are imported, in file order. Never raises.
@@ -366,14 +366,6 @@ def convert_book(raw: Mapping[str, Any], language: str | None, fallback_name: st
     return ImportedBook(columns, source, entries, report)
 
 
-def character_book_of(source: Mapping[str, Any]) -> dict[str, Any] | None:
-    """Returns the raw `character_book` of a stored card `source`, which passed the card parser, or None when the card
-    has none (a V1 card never has one)."""
-    data = source.get("data") if "spec" in source else None
-    book = data.get("character_book") if isinstance(data, dict) else None
-    return book if isinstance(book, dict) else None
-
-
 def _refuse_constant(name: str) -> object:
     raise ValueError(name)
 
@@ -383,7 +375,8 @@ def parse_lorebook(content: bytes) -> dict[str, Any]:
 
     Raises PayloadTooLargeError over 64 MB; ImportInvalidError for text that is not UTF-8 JSON, nests more than 64
     levels, has another `spec` or no `data` object, or has a known field of the wrong type (the detail names its path);
-    and ContentPolicyBlockedError naming the path of the first string that describes a minor, as a card import does.
+    and ContentPolicyBlockedError naming the path of the first string that describes a minor, such as
+    `data.entries[1].content`.
     """
     if len(content) > MAX_IMPORT_BYTES:
         raise PayloadTooLargeError("Il file supera il limite di 64 MB.")
@@ -391,7 +384,7 @@ def parse_lorebook(content: bytes) -> dict[str, Any]:
         value = json.loads(content.decode("utf-8-sig"), parse_constant=_refuse_constant)
     except (UnicodeDecodeError, ValueError, RecursionError) as error:
         raise ImportInvalidError("Il file non è JSON valido.") from error
-    if _depth_over(value, MAX_JSON_DEPTH):
+    if depth_over(value, MAX_JSON_DEPTH):
         raise ImportInvalidError(f"Il file ha più di {MAX_JSON_DEPTH} livelli annidati.")
     if not isinstance(value, dict) or value.get("spec") != SPEC_LOREBOOK_V3 or not isinstance(value.get("data"), dict):
         raise ImportInvalidError(
@@ -399,11 +392,11 @@ def parse_lorebook(content: bytes) -> dict[str, Any]:
         )
     data: dict[str, Any] = value["data"]
     try:
-        CharacterBook.model_validate(data)
+        LorebookData.model_validate(data)
     except ValidationError as error:
-        path = _join_path("data", error.errors()[0]["loc"])
+        path = join_path("data", error.errors()[0]["loc"])
         raise ImportInvalidError(f"Il campo «{path}» del lorebook non è valido.") from error
-    check_texts(_card_texts(data, "data"))
+    check_texts(texts_of(data, "data"))
     return data
 
 
@@ -475,9 +468,9 @@ def _export_order(entry: LoreEntry) -> tuple[int, float, str]:
 
 
 def export_book(book: LoreBook, entries: Sequence[LoreEntry]) -> dict[str, Any]:
-    """Returns the book as a `lorebook_v3` `data` object, which is also a card's `character_book`: the kept book fields,
-    the name, description, scan depth, token budget (absent when the book has none and the file had none) and the
-    entries in export order. A value the import could not use returns while the book still has its default."""
+    """Returns the book as a `lorebook_v3` `data` object: the kept book fields, the name, description, scan depth, token
+    budget (absent when the book has none and the file had none) and the entries in export order. A value the import
+    could not use returns while the book still has its default."""
     source = book.source
     fields = dict(source.get("fields", {}))
     data: dict[str, Any] = {

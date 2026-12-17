@@ -3,7 +3,9 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { ReadonlyFieldTree } from '@angular/forms/signals';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { FieldMark } from './card-import.model';
+
+/** How the Creator marks a field beside its label: **proposto**, written by the model in an assisted draft. */
+export type FieldMark = 'proposed';
 
 /**
  * Wraps a control of the Creator. `fid` is the id of the control inside, which the `<label>` points to. The message of
@@ -22,7 +24,7 @@ export class FieldShell {
   readonly fid = input.required<string>();
   readonly field = input.required<ReadonlyFieldTree<unknown>>();
   readonly hint = input('');
-  /** Where an imported value came from, shown beside the label: **dalla card** or **proposto**. */
+  /** Where the value came from, shown beside the label: **proposto** when the model wrote it. */
   readonly mark = input<FieldMark | null>(null);
 
   protected readonly message = computed(() => {

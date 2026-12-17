@@ -42,8 +42,9 @@ export class ApiClient {
   }
 
   /**
-   * Reads a file answer as a blob, with the response so the caller can read `Content-Disposition`. A failure has no
-   * JSON body to read (it is a blob), so its `ApiError` carries the code of the status and no server `detail`.
+   * Reads a file answer as a blob, with the response so the caller can read `Content-Disposition`. The problem body of
+   * a failure arrives as a blob too; the interceptor of `provideApi` reads it, so its `ApiError` carries the server's
+   * `code` and `detail` as for any other request.
    */
   download(path: string, query?: ApiQuery): Observable<HttpResponse<Blob>> {
     return this.http.get(API_BASE_PATH + path, { params: toParams(query), observe: 'response', responseType: 'blob' });

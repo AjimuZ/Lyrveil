@@ -32,10 +32,10 @@ from typing import Any, Final
 
 from lyrveil.catalog import Catalog, ImageProfile, Tier, load_catalog
 from lyrveil.domain.card import VisualProfile
+from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import ImageScene, VisualConsistencyService, age_band
 from lyrveil.images.workflows import Aspect, WorkflowSpec, build_workflow, final_size, resolve_aspect
 from lyrveil.services.demo_characters import DEMO_CARDS
-from lyrveil.services.image_generation import ImageSettings
 
 USAGE = "usage: image_quality.py plan < request.json"
 

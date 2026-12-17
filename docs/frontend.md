@@ -41,7 +41,7 @@ frontend/
                               list store, unread-total.ts (the navigation's unread total)
         conversation/         Messages, composer, variants, lightbox; details/ holds the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
-                              card import (card-import.ts)
+                              the import of a character file or picture (character-import.ts, ADR 0073)
         memory-studio/        Memories, events, relationship, summaries, diagnostics
         gallery/
         scenarios/
@@ -69,7 +69,6 @@ All feature routes load lazily.
 | `/settings/models` | 9. Model settings |
 | `/settings/resources` | 10. AI resource monitoring |
 | `/settings/data` | Backup and export (placeholder) |
-| `/characters/import/:importId` | The Creator with the import preview of a Character Card (P10.6) |
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
 | `/settings/personas` | 12. Personas (P11.4) |
@@ -183,10 +182,10 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   card's names are only `title` tooltips. The block holds `ResourcesStore` only while the viewport is at least 640 px
   wide. It reuses no region or meter name of the Risorse AI screen.
 - **App menu** (`lyr-app-menu`, phones, chat list): **Altre azioni** opens a menu with **Nuovo personaggio** (the
-  Creator), **Importa una card** (the file picker; the file goes to the Creator's import through
-  `features/characters/card-import.ts`: a card opens the import preview, a `lyrveil.character` file creates the
-  character and opens it, and a refusal shows the server's reason under the app bar) and **Impostazioni**. The menu is
-  a native popover with the WAI-ARIA menu keys; the import code loads on first use.
+  Creator), **Importa un personaggio** (the file picker; a `.lyrveil-character.json` file or a `.lyrveil.png`
+  character picture goes through `features/characters/character-import.ts` to `POST /characters/import`, the new
+  character opens in the Creator, and a refusal shows the server's reason under the app bar) and **Impostazioni**.
+  The menu is a native popover with the WAI-ARIA menu keys; the import code loads on first use.
 - **Bell:** one `lyr-notification-center`, in the sidebar's brand row, the rail, or the phone app bar of the chat list.
   On the other phone screens the bell is not shown, but its toasts still are. In the rail (640 to 1279 px) its list
   opens to the right of the rail, level with the bell, so it never covers the rail's icons (P13.7).
@@ -194,11 +193,11 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   conversation's phone app bar (see screen 2). Delivered in P13.9: the details docked, as a drawer and as a page (see
   screen 2). After a route change the focus goes to the first `main h1` that is not inside a `[hidden]` or `[inert]`
   part (`focusMainHeading`), so the details page's `h1` takes it and not the hidden chat's.
-- **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`,
-  `unread-total.spec.ts` and `card-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and
-  link counts at eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status
-  block and the way through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`,
-  `accessibility.spec.mjs` and `smoke.spec.mjs` (e2e).
+- **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`, `unread-total.spec.ts`
+  and `character-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and link counts at
+  eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way
+  through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`, `accessibility.spec.mjs` and
+  `smoke.spec.mjs` (e2e).
 
 ### Installed web app
 
@@ -510,12 +509,12 @@ main navigation opens it.
 - **Search.** "Cerca un personaggio…" (label **Cerca tra i personaggi**) filters the loaded cards by name, age and job,
   ignoring case and accents; 400 ms after the last key the shell's live region says how many match ("1 personaggio"),
   or "Nessun personaggio corrisponde alla ricerca.". Esc clears a search that holds text.
-- **Nuovo personaggio** opens the Creator. **Importa una card** opens the file picker and sends the file to
-  `importCharacterFile` (`card-import.ts`), as the Creator and the phone menu do: a card opens the import preview, a
-  `lyrveil.character` file creates the character and opens it in the Creator. While it runs a status line says so; a
-  refusal stays on screen with the server's reason until **Chiudi**. On phones the header is the sticky app bar with
-  an icon button **Importa una card**, and a floating **Nuovo personaggio** replaces the labelled link, so exactly
-  one of each shows; the cards' **Chatta** is 44 px tall.
+- **Nuovo personaggio** opens the Creator. **Importa un personaggio** opens the file picker and sends the file to
+  `importCharacterFile` (`character-import.ts`), as the Creator and the phone menu do: a `.lyrveil-character.json` file
+  or a `.lyrveil.png` character picture creates the character and opens it in the Creator. While it runs a status line
+  says so; a refusal stays on screen with the server's reason until **Chiudi**. On phones the header is the sticky app
+  bar with an icon button **Importa un personaggio**, and a floating **Nuovo personaggio** replaces the labelled link,
+  so exactly one of each shows; the cards' **Chatta** is 44 px tall.
 - **States.** `ob-skeleton` while the list loads; a failed read with **Riprova**; `ob-empty-state` for no character
   (with **Nuovo personaggio**), no archived character, and a search that matches nothing.
 - **Not drawn:** a cover picture other than the avatar (characters have no such image), and the prototype's phone
@@ -584,41 +583,36 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13); see [Testing](testing.md#character-creator). The E2E spec
   was written but not run in this change.
 
-Character cards, P10 ([Character cards](character-system.md#character-cards)). **Delivered in P10.6, in the Creator:**
+Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
+reduced to Lyrveil's own format on 2026-12-17 by
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) (P20.1,
+[Exchange format](character-system.md#exchange-format)):
 
-- **Importa una card** (`card-actions.ts`, under the Creator's header) takes a JSON or PNG file. A card is sent to
-  `POST /characters/imports` and the screen opens `/characters/import/:importId`; nothing becomes a character yet. A file
-  of the native format (`format: "lyrveil.character"`) goes to `POST /characters/import` instead and opens the new
-  character, so the native import is reached from the same action. A refusal shows the server's Italian `detail`, which
-  names the card path of a refused text (`data.description`), or the catalog text of its code.
-- **The preview** (`card-import-preview.ts`) sits above the form and reads `GET /characters/imports/{id}`, so a reload
-  keeps it for the 7 days the import lives. It shows the name, creator, version, tags, whether there is an avatar, the
-  number of greetings, the notes and prompt fields that no model reads, the report (macros and the texts left out, each
-  with its card path) and the age finding. The form is filled at once: from the embedded Lyrveil card when the file has
-  one, otherwise from the direct mapping. When the text was edited outside Lyrveil the preview names the edited
-  texts and offers **Usa i testi modificati**, and a way back to the Lyrveil card.
-- **Marks.** Identity fields, traits and examples read from the file are marked **dalla card**, those the model wrote
-  **proposto** (`lyr-field` takes a `mark`); the preview also lists them by label. The age is empty and required unless the
-  card stated an adult one, and then it is marked **dalla card**.
-- **Token figure.** The preview shows **Stima: circa N token**, 4 characters per token over the text of the form, and a
-  warning above 1500. It is labelled as an estimate: no route gives the browser the runtime's own count (the count that
-  `CARD_TOO_LONG` uses lives in the job), so the runtime figure is not delivered.
-- **Struttura con il modello** starts `POST /characters/imports/{id}/conversion`, reads the import every second until the
-  conversion ends, then fills the form from its draft with the fields it wrote marked **proposto**. A failed
-  conversion shows its Italian reason, `CARD_TOO_LONG` included, and leaves the form as it was.
-- **Crea gli scenari dai saluti** is a checkbox, on by default, over the list of scenarios the greetings offer.
-  **Salva personaggio** sends the form with `import_id` and `create_scenarios` to `POST /characters`.
-- **Esporta** (when a character is stored) opens a panel with the scenarios to include and **Esporta come card V3
-  (JSON)**, **V2 (JSON)**, **PNG**, **Esporta in formato Lyrveil** (`lyrveil.character`) and, for an imported character,
-  **Scarica la card originale**. The first scenario ticked in list order gives the first message. A PNG for a character
-  with no primary avatar says so. The files are read as blobs and saved with the browser's own download.
-- **Tests:** `card-import.model.spec.ts`, `card-import-preview.spec.ts`, `card-actions.spec.ts` and
-  `character-creator-import.spec.ts` (unit), and `tests/e2e/specs/card-import.spec.mjs` (T-CRD-09); see
-  [Testing](testing.md#character-cards). The E2E spec was written but not run in this change.
+- **Importa un personaggio** (the file input `character-import-file`) takes a `.lyrveil-character.json` file or a
+  `.lyrveil.png` [character picture](character-system.md#the-character-picture) through `importCharacterFile`
+  (`character-import.ts`). The browser does not check the file type: every file goes to `POST /characters/import`,
+  which tells the two apart by the PNG signature, so a renamed picture still imports. The new character opens in the
+  Creator at once, at `/characters/<id>/edit`. A refusal shows the server's Italian `detail`, or the catalog text of
+  its code.
+- **Reload on a new id.** Angular reuses the Creator between `/characters/a/edit` and `/characters/b/edit`, and an
+  import from an edit screen lands on that pattern, so the Creator loads again whenever its `id` route input changes.
+- **Esporta come immagine** (when a character is stored) saves the character picture, the PNG of the primary avatar
+  with the character and its other images inside (`format=png`, `include_assets=true`). A character with no primary
+  avatar gets the server's `409` reason: the error interceptor of `core/api/providers.ts` reads the body of a failed
+  download, so a download error carries the server's `detail` too.
+- **Esporta come file JSON** saves the `.lyrveil-character.json` file with all its images.
+- The files are read as blobs and saved with the browser's own download (`save-file.ts`).
+- **Removed** with the Character Cards: the import preview, the `/characters/import/:importId` screen, the **dalla
+  card** marks, **Struttura con il modello**, **Crea gli scenari dai saluti**, the export panel with its scenarios and
+  card formats, and **Scarica la card originale**.
+- **Tests:** `card-actions.spec.ts` and `character-import.spec.ts` (unit), and `tests/e2e/specs/character-file.spec.mjs`
+  (T-CHR-15: both exports, the picture imported again with one primary avatar, the `409` reason, a foreign file
+  refused) and `characters.spec.mjs` (a JSON file through **Importa un personaggio**); see
+  [Testing](testing.md#character-creator). The browser spec of the card import, `tests/e2e/specs/card-import.spec.mjs`
+  (T-CRD-09), was deleted with it.
 
-Since P13.10 the characters list has **Importa una card** too, through the same `importCharacterFile`. Still planned:
-**Esporta come card**, **Esporta** and **Scarica la card originale** on the profile. The conversion's queue place is not
-shown, because the import answer carries only the job's status.
+Since P13.10 the characters list has **Importa un personaggio** too, through the same `importCharacterFile`. The
+profile has no export action of its own: the Creator's are the way out.
 
 ### 4. Character Profile
 
@@ -1019,7 +1013,7 @@ Not matched to the table: the chat list is a plain list of links, not a `listbox
 
 `Translator` is a small signal-based service. It bundles `i18n/it.json` through a JSON import, so the text works offline and needs no request. The compiler derives the key types `TextKey` and `PluralKey` from the catalog, so an unknown key fails the build, and the `t` pipe checks keys in templates the same way. Keys are flat, such as `nav.settings`. An entry is a string or an object of plural forms by `Intl.PluralRules` category, with `other` required. `{name}` placeholders take parameters, numbers are formatted for the locale, and `{count}` receives the count of a plural. All interface strings are in the catalog.
 
-Since P14.1 the interface ships in Italian and English ([ADR 0059](decisions/0059-italian-and-english-interface.md)). `it.json` is the reference; `en.json` has the same keys in the same order, with the same placeholders and kinds of entry, which `tools/check-i18n.mjs` checks in `npm run lint`. English is a lazy chunk (about 57 kB, 13 kB compressed), loaded only when chosen. `core/i18n/language.ts` reads and writes the browser's choice, `lyrveil.language` in `localStorage` (`it` or `en`; anything else means Italian). An app initializer in `app.config.ts` calls `Translator.use` before the first screen draws; it sets the catalog, `Translator.language`, `Translator.locale` (`it-IT` or `en-US`) and the document's `lang`, and a catalog that fails to load leaves Italian. Dates, numbers and plurals use `Translator.locale`. `LanguageSwitch.change` stores a new choice and reloads the page, so the whole app starts again in it. Text the server writes stays Italian: the `detail` that some errors carry and the card import report.
+Since P14.1 the interface ships in Italian and English ([ADR 0059](decisions/0059-italian-and-english-interface.md)). `it.json` is the reference; `en.json` has the same keys in the same order, with the same placeholders and kinds of entry, which `tools/check-i18n.mjs` checks in `npm run lint`. English is a lazy chunk (about 57 kB, 13 kB compressed), loaded only when chosen. `core/i18n/language.ts` reads and writes the browser's choice, `lyrveil.language` in `localStorage` (`it` or `en`; anything else means Italian). An app initializer in `app.config.ts` calls `Translator.use` before the first screen draws; it sets the catalog, `Translator.language`, `Translator.locale` (`it-IT` or `en-US`) and the document's `lang`, and a catalog that fails to load leaves Italian. Dates, numbers and plurals use `Translator.locale`. `LanguageSwitch.change` stores a new choice and reloads the page, so the whole app starts again in it. Text the server writes stays Italian: the `detail` that some errors carry.
 
 Conversation language is a separate setting and affects only the characters' text.
 

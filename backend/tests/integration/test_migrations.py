@@ -42,7 +42,8 @@ PERSONAS = "0020"
 LORE = "0021"
 LORE_REFS = "0022"
 CHARACTER_BOOKS = "0023"
-HEAD = "0024"
+DEFINITIVE_DELETION = "0024"
+HEAD = "0025"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -80,7 +81,9 @@ TABLES_WITH_SCHEDULING = {*TABLES_WITH_LIFECYCLE, "scheduled_events"}
 TABLES_WITH_NOTIFICATIONS = {*TABLES_WITH_SCHEDULING, "notifications"}
 TABLES_WITH_CARD_IMPORTS = {*TABLES_WITH_NOTIFICATIONS, "card_imports", "character_sources"}
 TABLES_WITH_PERSONAS = {*TABLES_WITH_CARD_IMPORTS, "user_personas"}
-TABLES = {*TABLES_WITH_PERSONAS, "lore_books", "lore_entries", "lore_links"}
+TABLES_WITH_LORE = {*TABLES_WITH_PERSONAS, "lore_books", "lore_entries", "lore_links"}
+# Revision 0025 drops the two tables of the Character Cards (ADR 0073).
+TABLES = TABLES_WITH_LORE - {"card_imports", "character_sources"}
 
 
 def alembic(database_path: Path, *command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -127,6 +130,7 @@ def test_the_revisions_follow_one_another() -> None:
         LORE,
         LORE_REFS,
         CHARACTER_BOOKS,
+        DEFINITIVE_DELETION,
         HEAD,
     }
 
@@ -161,6 +165,8 @@ def test_upgrading_twice_changes_nothing_and_downgrading_removes_the_tables(
     assert user_tables(database_path) == TABLES
     with sqlite3.connect(database_path) as connection:
         assert "lore_refs_json" in [row[1] for row in connection.execute("PRAGMA table_info(prompt_assemblies)")]
+    assert alembic(database_path, "downgrade", DEFINITIVE_DELETION, cwd=tmp_path).returncode == 0
+    assert user_tables(database_path) == TABLES_WITH_LORE
     assert alembic(database_path, "downgrade", LORE, cwd=tmp_path).returncode == 0
     with sqlite3.connect(database_path) as connection:
         assert "lore_refs_json" not in [row[1] for row in connection.execute("PRAGMA table_info(prompt_assemblies)")]
@@ -264,7 +270,7 @@ def test_the_card_conversion_kind_is_accepted_and_a_downgrade_drops_its_jobs_wit
 ) -> None:
     """Revision 0019 edits the CHECK list in place. Its downgrade deletes the new kind's jobs: an import that pointed at
     one loses only that pointer, and the rows that reference other jobs keep theirs."""
-    assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
+    assert alembic(database_path, "upgrade", CARD_CONVERSION, cwd=tmp_path).returncode == 0
     columns = "id, kind, status, stage, required_mode, priority, payload_json, attempt, max_attempts, created_at"
     insert = f"INSERT INTO generation_jobs ({columns}) VALUES (?, ?, 'queued', 'run', 'llm', 20, '{{}}', 0, 2, ?)"
     insert_import = (
@@ -293,7 +299,7 @@ def test_the_card_conversion_kind_is_accepted_and_a_downgrade_drops_its_jobs_wit
             connection.execute(insert, ("job-again", "card_conversion", NOW))
     finally:
         connection.close()
-    assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
+    assert alembic(database_path, "upgrade", CARD_CONVERSION, cwd=tmp_path).returncode == 0
     connection = open_database(database_path)
     try:
         connection.execute(insert, ("job-again", "card_conversion", NOW))
@@ -859,7 +865,62 @@ def test_a_book_holds_at_most_500_entries_in_the_database(database_path: Path, t
         connection.close()
 
 
-CARD_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "tavern_cards"
+# A V2 Character Card as revision 0018 stored it, trimmed to its name and its `character_book`.
+CARD_WITH_BOOK: dict[str, Any] = {
+    "spec": "chara_card_v2",
+    "spec_version": "2.0",
+    "data": {
+        "name": "Livia Sarno",
+        "description": "{{char}} is a lighthouse keeper on a windy island.",
+        "character_book": {
+            "name": "Lighthouse notes",
+            "description": "Places and people around the island.",
+            "scan_depth": 4,
+            "token_budget": 512,
+            "recursive_scanning": False,
+            "extensions": {},
+            "entries": [
+                {
+                    "keys": ["lamp", "light"],
+                    "content": "The lamp is a Fresnel lens from 1891, turned by a weighted clockwork.",
+                    "extensions": {},
+                    "enabled": True,
+                    "insertion_order": 100,
+                    "case_sensitive": False,
+                    "name": "The lamp",
+                    "priority": 10,
+                    "id": 1,
+                    "comment": "Core fact",
+                    "selective": False,
+                    "secondary_keys": [],
+                    "constant": False,
+                    "position": "before_char",
+                },
+                {
+                    "keys": ["ferry"],
+                    "content": "The ferry runs twice a week, weather permitting.",
+                    "extensions": {},
+                    "enabled": True,
+                    "insertion_order": 100,
+                },
+                {
+                    "keys": ["logbook"],
+                    "content": "Livia's logbook lists ship names, flags and the hour each one passed.",
+                    "extensions": {},
+                    "enabled": True,
+                    "insertion_order": 100,
+                },
+                {
+                    "keys": ["harbour", "village"],
+                    "content": "The village across the strait has one inn and a stubborn harbour master.",
+                    "extensions": {},
+                    "enabled": True,
+                    "insertion_order": 100,
+                },
+            ],
+        },
+    },
+}
 SOURCE_INSERT = (
     "INSERT INTO character_sources (id, character_id, format, container, source_json, source_sha256, imported_at) "
     "VALUES (?, ?, 'chara_card_v2', 'json', ?, 'h', ?)"
@@ -871,7 +932,7 @@ def test_the_character_books_stored_by_earlier_imports_become_own_books(database
     character's own book, keeps the fields it does not use, skips a card without a book, and converts nothing more
     when run again."""
     assert alembic(database_path, "upgrade", LORE_REFS, cwd=tmp_path).returncode == 0
-    with_book = (CARD_FIXTURES / "v2.json").read_text(encoding="utf-8")
+    with_book = json.dumps(CARD_WITH_BOOK)
     without_book = json.dumps({"spec": "chara_card_v2", "spec_version": "2.0", "data": {"name": "Bruno"}})
     connection = open_database(database_path)
     try:
@@ -885,7 +946,7 @@ def test_the_character_books_stored_by_earlier_imports_become_own_books(database
     finally:
         connection.close()
 
-    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    result = alembic(database_path, "upgrade", CHARACTER_BOOKS, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
 
     connection = open_database(database_path)
@@ -913,13 +974,75 @@ def test_the_character_books_stored_by_earlier_imports_become_own_books(database
         connection.close()
 
     assert alembic(database_path, "downgrade", LORE_REFS, cwd=tmp_path).returncode == 0
-    assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
+    assert alembic(database_path, "upgrade", CHARACTER_BOOKS, cwd=tmp_path).returncode == 0
     connection = open_database(database_path)
     try:
         assert connection.execute("SELECT count(*) FROM lore_books").fetchone() == (1,)
         assert connection.execute("SELECT count(*) FROM lore_entries").fetchone() == (4,)
     finally:
         connection.close()
+
+
+JOB_INSERT = (
+    "INSERT INTO generation_jobs (id, kind, status, stage, required_mode, priority, payload_json, attempt, "
+    "max_attempts, created_at) VALUES (?, ?, ?, 'run', 'llm', 20, '{}', 0, 2, ?)"
+)
+
+
+def test_the_character_cards_leave_the_database_and_their_jobs_with_them(database_path: Path, tmp_path: Path) -> None:
+    """T-CHR-15, migration half (ADR 0073): revision 0025 deletes the `card_conversion` jobs, queued or finished, drops
+    `card_imports` and `character_sources`, and the kind CHECK refuses `card_conversion` again, while the characters,
+    their own books and the other jobs stay. The downgrade recreates both tables empty and accepts the kind again."""
+    assert alembic(database_path, "upgrade", DEFINITIVE_DELETION, cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        insert_book(connection, "own-c", kind="character", character_id="c", name="Alba")
+        connection.execute(JOB_INSERT, ("job-queued", "card_conversion", "queued", NOW))
+        connection.execute(JOB_INSERT, ("job-done", "card_conversion", "completed", NOW))
+        connection.execute(JOB_INSERT, ("job-reply", "chat_reply", "queued", NOW))
+        connection.execute(
+            "INSERT INTO card_imports (id, status, format, container, source_json, source_sha256, conversion_job_id, "
+            "character_id, created_at, expires_at) VALUES ('import', 'saved', 'chara_card_v2', 'json', ?, 'h', "
+            "'job-done', 'c', ?, ?)",
+            (json.dumps(CARD_WITH_BOOK), NOW, NOW),
+        )
+        connection.execute(SOURCE_INSERT, ("source-c", "c", json.dumps(CARD_WITH_BOOK), NOW))
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+    assert user_tables(database_path) == TABLES
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT id, kind FROM generation_jobs").fetchall() == [("job-reply", "chat_reply")]
+        assert connection.execute("SELECT id FROM characters").fetchall() == [("c",)]
+        assert connection.execute("SELECT id FROM lore_books").fetchall() == [("own-c",)]
+        indexes = connection.execute("SELECT name FROM sqlite_master WHERE type = 'index'").fetchall()
+        assert not [name for (name,) in indexes if "card_imports" in name or "character_sources" in name]
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(JOB_INSERT, ("job-again", "card_conversion", "queued", NOW))
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    finally:
+        connection.close()
+
+    assert alembic(database_path, "downgrade", DEFINITIVE_DELETION, cwd=tmp_path).returncode == 0
+
+    assert user_tables(database_path) == TABLES_WITH_LORE
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT count(*) FROM card_imports").fetchone() == (0,)
+        assert connection.execute("SELECT count(*) FROM character_sources").fetchone() == (0,)
+        connection.execute(JOB_INSERT, ("job-again", "card_conversion", "queued", NOW))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(SOURCE_INSERT.replace("'chara_card_v2'", "'chara_card_v9'"), ("s", "c", "{}", NOW))
+        connection.execute(SOURCE_INSERT, ("source-again", "c", json.dumps(CARD_WITH_BOOK), NOW))
+    finally:
+        connection.close()
+    assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
+    assert user_tables(database_path) == TABLES
 
 
 def test_a_link_names_one_target_and_only_a_world_can_be_linked(database_path: Path, tmp_path: Path) -> None:

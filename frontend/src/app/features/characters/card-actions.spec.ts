@@ -6,7 +6,7 @@ import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { CardActions } from './card-actions';
-import { cardImportFixture } from './card-import.fixtures';
+import { fileNameFrom } from './characters-store';
 
 @Component({ selector: 'lyr-stub', template: '' })
 class Stub {}
@@ -27,27 +27,37 @@ describe('CardActions', () => {
 
   /**
    * Picks `file` as a browser does: the input holds it, then `change` fires. A request it starts is still pending
-   * afterwards, so the caller answers it before it settles. The text is given here because jsdom's `File` may lack it.
+   * afterwards, so the caller answers it before it settles.
    */
-  function pick(name: string, type: string, text: string): void {
-    const input = root.querySelector<HTMLInputElement>('#card-import-file');
+  function pick(name: string, type: string, content: string): void {
+    const input = root.querySelector<HTMLInputElement>('#character-import-file');
     if (input === null) {
       throw new Error('no import input');
     }
-    const file = new File([text], name, { type });
-    Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) });
+    const file = new File([content], name, { type });
     Object.defineProperty(input, 'files', { configurable: true, value: { length: 1, item: () => file } });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
   function button(label: string): HTMLButtonElement {
-    const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find((item) =>
-      (item.textContent ?? '').includes(label),
+    const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+      (item) => (item.textContent ?? '').trim() === label,
     );
     if (found === undefined) {
       throw new Error(`no button says ${label}`);
     }
     return found;
+  }
+
+  /** Replaces the browser's save step, since jsdom has no object URLs and would only log a refused navigation. */
+  function catchSaves(): { names: string[] } {
+    const saved = { names: [] as string[] };
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:test') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.names.push(this.download);
+    });
+    return saved;
   }
 
   beforeEach(() => {
@@ -56,10 +66,7 @@ describe('CardActions', () => {
         provideApi(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([
-          { path: 'characters/import/:importId', component: Stub },
-          { path: 'characters/:id/edit', component: Stub },
-        ]),
+        provideRouter([{ path: 'characters/:id/edit', component: Stub }]),
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -69,105 +76,94 @@ describe('CardActions', () => {
     fixture.detectChanges();
   });
 
-  afterEach(() => backend.verify());
-
-  it('sends a card file as multipart and opens its preview, creating nothing', async () => {
-    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    pick('mara.png', 'image/png', 'PNG');
-    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'));
-    expect(request.request.method).toBe('POST');
-    expect((request.request.body as FormData).get('file')).toBeInstanceOf(File);
-    request.flush(cardImportFixture());
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters/import', 'imp1']));
-    backend.expectNone('/api/v1/characters');
+  afterEach(() => {
+    backend.verify();
+    vi.restoreAllMocks();
   });
 
-  it('imports a native file through the native route and opens the character', async () => {
+  it('imports a JSON file through the native route as multipart and opens the character', async () => {
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     pick('mara.lyrveil-character.json', 'application/json', '{"format":"lyrveil.character","format_version":1}');
     const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
-    request.flush({ character: { id: 'c9' }, assets_imported: 0, assets_without_data: 0 });
+    expect(request.request.method).toBe('POST');
+    expect((request.request.body as FormData).get('file')).toBeInstanceOf(File);
+    request.flush({ character: { id: 'c9' }, assets_imported: 0, assets_without_data: 0, avatar_job: null });
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c9', 'edit']));
   });
 
-  it('sends a JSON card that is not native to the card import', async () => {
+  it('imports a character picture through the same route and opens the character', async () => {
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    pick('mara.json', 'application/json', '{"spec":"chara_card_v2","data":{}}');
-    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'));
-    request.flush(cardImportFixture());
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters/import', 'imp1']));
+    pick('Mara.lyrveil.png', 'image/png', 'PNG');
+    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
+    expect(((request.request.body as FormData).get('file') as File).name).toBe('Mara.lyrveil.png');
+    request.flush({ character: { id: 'c7' }, assets_imported: 1, assets_without_data: 0, avatar_job: null });
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c7', 'edit']));
   });
 
-  it('shows the refusal of a card with its Italian text and the source path', async () => {
-    pick('mara.png', 'image/png', 'PNG');
-    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'));
+  it('shows the Italian reason of a refused file and opens nothing', async () => {
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    pick('altra-app.png', 'image/png', 'PNG');
+    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
     request.flush(
-      { code: 'CONTENT_POLICY_BLOCKED', detail: 'Il testo in «data.description» non è consentito.' },
+      { code: 'IMPORT_INVALID', detail: "L'immagine non contiene un personaggio di Lyrveil." },
       { status: 422, statusText: 'Unprocessable Entity' },
     );
     await settle();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('«data.description»');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'immagine non contiene un personaggio di Lyrveil.");
+    expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('offers no export for a screen without a stored character', () => {
-    expect(root.textContent).toContain('Importa una card');
+  it('offers the import and no export for a screen without a stored character', () => {
+    expect(root.querySelector('label[for="character-import-file"]')?.textContent?.trim()).toBe('Importa un personaggio');
     expect(root.textContent).not.toContain('Esporta');
   });
 
-  it('exports with the scenarios chosen and offers the original card of an imported character', async () => {
+  it('exports the character picture and the JSON file with all the images, under the names the server gives', async () => {
     fixture.componentRef.setInput('characterId', 'c1');
     fixture.detectChanges();
-    button('Esporta').click();
-    const scenarios = await vi.waitFor(() =>
-      backend.expectOne((item) => item.url === '/api/v1/scenarios' && item.params.get('character_id') === 'c1'),
-    );
-    scenarios.flush({
-      items: [
-        { id: 's1', title: 'Il porto', opening_message: 'Ehi.' },
-        { id: 's2', title: 'La sera', opening_message: 'Salve.' },
-      ],
+    const saved = catchSaves();
+
+    button('Esporta come immagine').click();
+    const picture = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/characters/c1/export'));
+    expect(picture.request.params.get('format')).toBe('png');
+    expect(picture.request.params.get('include_assets')).toBe('true');
+    picture.flush(new Blob([new Uint8Array([1])], { type: 'image/png' }), {
+      headers: { 'Content-Disposition': 'attachment; filename="mara.lyrveil.png"' },
     });
-    const source = await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1/source'));
-    source.flush(new Blob(['{}']), { headers: { 'Content-Disposition': 'attachment; filename="x.json"' } });
+    await vi.waitFor(() => expect(saved.names).toEqual(['mara.lyrveil.png']));
     await settle();
 
-    expect(root.textContent).toContain('Scarica la card originale');
-    const boxes = root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
-    boxes[1]?.click();
-    boxes[0]?.click();
-    await settle();
-
-    // jsdom has no object URLs and would only log a refused navigation, so the browser's save step is replaced.
-    const saved = vi.fn(() => 'blob:test');
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: saved });
-    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
-    button('Esporta come card PNG').click();
-    const request = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/characters/c1/card'));
-    expect(request.request.params.get('format')).toBe('png');
-    // Scenarios go in the order the list shows them, whichever was ticked first.
-    expect(request.request.params.getAll('scenario_ids')).toEqual(['s1', 's2']);
-    request.flush(new Blob([new Uint8Array([1])]), {
-      headers: { 'Content-Disposition': 'attachment; filename="Mara.png"' },
-    });
-    await vi.waitFor(() => expect(saved).toHaveBeenCalled());
+    button('Esporta come file JSON').click();
+    const json = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/characters/c1/export'));
+    expect(json.request.params.get('format')).toBe('json');
+    expect(json.request.params.get('include_assets')).toBe('true');
+    json.flush(new Blob(['{}'], { type: 'application/json' }));
+    await vi.waitFor(() => expect(saved.names).toEqual(['mara.lyrveil.png', 'personaggio.lyrveil-character.json']));
   });
 
-  it('says a PNG needs an avatar when the server answers 409', async () => {
+  it('shows the reason the server gives when the character has no primary avatar for the picture', async () => {
     fixture.componentRef.setInput('characterId', 'c1');
     fixture.detectChanges();
-    button('Esporta').click();
-    const scenarios = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/scenarios'));
-    scenarios.flush({ items: [] });
-    const source = await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1/source'));
-    source.flush(new Blob([]), { status: 404, statusText: 'Not Found' });
-    await settle();
+    const saved = catchSaves();
+    const reason = 'Il personaggio non ha un avatar principale: scegline uno, oppure esporta il file JSON.';
 
-    expect(root.textContent).not.toContain('Scarica la card originale');
-    button('Esporta come card PNG').click();
-    const request = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/characters/c1/card'));
-    request.flush(new Blob([]), { status: 409, statusText: 'Conflict' });
-    await settle();
-    expect(root.textContent).toContain('Per esportare un PNG serve un avatar principale.');
+    button('Esporta come immagine').click();
+    const request = await vi.waitFor(() => backend.expectOne((item) => item.url === '/api/v1/characters/c1/export'));
+    request.flush(new Blob([JSON.stringify({ code: 'CONFLICT', detail: reason })], { type: 'application/problem+json' }), {
+      status: 409,
+      statusText: 'Conflict',
+    });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain(reason);
+    });
+    expect(saved.names).toEqual([]);
+  });
+});
+
+describe('fileNameFrom', () => {
+  it('reads a quoted name and falls back without a header', () => {
+    expect(fileNameFrom('attachment; filename="mara.lyrveil.png"', 'x.png')).toBe('mara.lyrveil.png');
+    expect(fileNameFrom(null, 'x.json')).toBe('x.json');
   });
 });

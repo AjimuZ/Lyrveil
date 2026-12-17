@@ -482,8 +482,10 @@ The last sentence was added in P12.2b, so that the line states the whole precede
 `[sicuro]` memory, then the lore, then an `[incerto]` memory.
 
 **Placeholders.** `{{char}}` and `{{user}}` inside card and lore text are replaced with the first name and the user's
-display name before a block is counted ([Character cards](character-system.md#character-cards)). The frame-marker
-escape of `PromptFormatter` applies to persona and lore text as it does to card text.
+display name before a block is counted (`lyrveil.domain.card_placeholders`). They came with the Character Card import
+of P10 and stay after [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) removed it
+([Character cards](character-system.md#character-cards)). The frame-marker escape of `PromptFormatter` applies to
+persona and lore text as it does to card text.
 
 Delivered in P12.2b:
 
@@ -548,7 +550,6 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Memory extraction | `extraction.v5.j2` | `ExtractionResult` | 1200 |
 | Summary checkpoint | `summary.v1.j2` (Python, `lyrveil/prompts/summary.py`, since P04.4) | `SummaryResult` | 700 |
 | Character draft | `character_draft.v2` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060) | `CharacterDraft` | 1500 |
-| Card conversion | `card_conversion.v1` (Python, `lyrveil/prompts/card_conversion.py`, since P10.3) | `CharacterDraft` | 1500 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v5.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a; ADR 0070, ADR 0071) | `ImageScene` | 400 |
 | Image proposal | `image_proposal.v1.j2` | `ImageProposalResult` | 200 |

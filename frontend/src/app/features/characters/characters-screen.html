@@ -6,9 +6,9 @@
         type="button"
         class="ob-btn ob-btn--secondary ob-hide-phone"
         [attr.aria-disabled]="importing() ? 'true' : null"
-        (click)="pickCard()"
+        (click)="pickFile()"
       >
-        <ob-icon name="upload" [size]="18" />{{ 'card.import' | t }}
+        <ob-icon name="upload" [size]="18" />{{ 'character.import' | t }}
       </button>
       <a class="ob-btn ob-btn--primary ob-hide-phone" routerLink="/characters/new">
         <ob-icon name="user-plus" [size]="18" />{{ 'characters.new' | t }}
@@ -16,9 +16,9 @@
       <button
         type="button"
         class="ob-icon-btn ob-icon-btn--ghost ob-only-phone"
-        [attr.aria-label]="'card.import' | t"
+        [attr.aria-label]="'character.import' | t"
         [attr.aria-disabled]="importing() ? 'true' : null"
-        (click)="pickCard()"
+        (click)="pickFile()"
       >
         <ob-icon name="upload" />
       </button>

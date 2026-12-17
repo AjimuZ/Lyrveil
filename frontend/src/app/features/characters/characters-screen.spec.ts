@@ -5,7 +5,6 @@ import { Router, provideRouter } from '@angular/router';
 import { provideApi } from '../../core/api/providers';
 import { Announcer } from '../../core/shell/announcer';
 import { Character, Conversation } from '../chats/chats.model';
-import { cardImportFixture } from './card-import.fixtures';
 import { CharactersScreen, foldForSearch, matchesCharacter } from './characters-screen';
 
 function character(id: string, overrides: Partial<Character> = {}): Character {
@@ -160,14 +159,14 @@ describe('CharactersScreen', () => {
     expect(button('Chatta', nerea).textContent?.replace(/\s+/g, ' ').trim()).toBe('Chatta con Nerea');
   });
 
-  it('links Nuovo personaggio to the Creator and offers Importa una card, once per width', async () => {
+  it('links Nuovo personaggio to the Creator and offers Importa un personaggio, once per width', async () => {
     await open([NEREA]);
     const creators = [...root.querySelectorAll<HTMLAnchorElement>('a[href="/characters/new"]')];
     expect(creators.map((link) => link.classList.contains('ob-only-phone'))).toEqual([false, true]);
     expect(creators[1]?.getAttribute('aria-label')).toBe('Nuovo personaggio');
     const imports = [...root.querySelectorAll('button')].filter(
       (item) =>
-        item.textContent?.includes('Importa una card') || item.getAttribute('aria-label') === 'Importa una card',
+        item.textContent?.includes('Importa un personaggio') || item.getAttribute('aria-label') === 'Importa un personaggio',
     );
     expect(imports.map((item) => item.classList.contains('ob-only-phone'))).toEqual([false, true]);
   });
@@ -338,7 +337,7 @@ describe('CharactersScreen', () => {
   it('shows the empty list with a link to the Creator, and the archived one without', async () => {
     await open([]);
     const empty = root.querySelector('ob-empty-state');
-    expect(empty?.textContent).toContain('Nessun personaggio. Creane uno o importa una card.');
+    expect(empty?.textContent).toContain('Nessun personaggio. Creane uno o importa un personaggio.');
     expect(empty?.querySelector('a[href="/characters/new"]')?.textContent).toContain('Nuovo personaggio');
 
     button('Archiviati').click();
@@ -360,7 +359,7 @@ describe('CharactersScreen', () => {
     expect(names()).toEqual(['Nerea']);
   });
 
-  it('imports a picked card and opens its preview, and shows a refusal until it is closed', async () => {
+  it('imports a picked JSON file or picture and opens the new character, and shows a refusal until it is closed', async () => {
     const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     await open([NEREA]);
     const input = root.querySelector<HTMLInputElement>('input[type="file"]');
@@ -368,29 +367,43 @@ describe('CharactersScreen', () => {
       throw new Error('no file input');
     }
     const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    button('Importa una card').click();
+    button('Importa un personaggio').click();
     expect(click).toHaveBeenCalledTimes(1);
 
-    const pick = (name: string): void => {
-      const file = new File(['PNG'], name, { type: 'image/png' });
+    const pick = (name: string, type: string): void => {
+      const file = new File(['{}'], name, { type });
       Object.defineProperty(input, 'files', { configurable: true, value: { length: 1, item: () => file } });
       input.dispatchEvent(new Event('change', { bubbles: true }));
     };
+    const imported = (id: string) => ({
+      character: { ...NEREA, id },
+      assets_imported: 0,
+      assets_without_data: 0,
+      avatar_job: null,
+    });
 
-    pick('mara.png');
-    const request = await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'));
+    pick('Mara.lyrveil-character.json', 'application/json');
+    const json = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
     fixture.detectChanges();
-    expect(root.querySelector('p.note[role="status"]')?.textContent).toContain('Importazione della card in corso…');
-    request.flush(cardImportFixture());
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters/import', 'imp1']));
+    expect(root.querySelector('p.note[role="status"]')?.textContent).toContain('Importazione del personaggio in corso…');
+    expect(((json.request.body as FormData).get('file') as File).name).toBe('Mara.lyrveil-character.json');
+    json.flush(imported('c8'));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c8', 'edit']));
 
-    pick('mara.png');
-    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/imports'))).flush(
-      { code: 'VALIDATION_ERROR', detail: 'Il file non è una card valida.' },
+    pick('Mara.lyrveil.png', 'image/png');
+    const picture = await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'));
+    expect(((picture.request.body as FormData).get('file') as File).name).toBe('Mara.lyrveil.png');
+    picture.flush(imported('c9'));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/characters', 'c9', 'edit']));
+
+    pick('altra-app.png', 'image/png');
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/import'))).flush(
+      { code: 'IMPORT_INVALID', detail: "L'immagine non contiene un personaggio di Lyrveil." },
       { status: 422, statusText: 'Unprocessable Entity' },
     );
     await settle();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il file non è una card valida.');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'immagine non contiene un personaggio di Lyrveil.");
+    expect(navigate).toHaveBeenCalledTimes(2);
     button('Chiudi').click();
     fixture.detectChanges();
     expect(root.querySelector('[role="alert"]')).toBeNull();

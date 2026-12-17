@@ -4,7 +4,6 @@
 import hashlib
 import io
 import warnings
-from collections.abc import Mapping
 from dataclasses import dataclass
 
 from PIL import Image, ImageOps, PngImagePlugin
@@ -144,21 +143,18 @@ def prepare_upload(data: bytes, declared_type: str | None) -> EncodedImage:
     return _encode(_open_clean(data, image_format), image_format)
 
 
-def to_png_with_text(data: bytes, text: Mapping[str, str]) -> bytes:
-    """Returns the PNG of the stored image `data`, whatever its format, whose only metadata is one `tEXt` chunk per item
-    of `text` (keyword and value, in order). The value must be Latin-1, which base64 is: another one would become an
-    `iTXt` chunk. The image is decoded with the upload limits and keeps no metadata of its own, so a card PNG never
-    carries more than the card.
+def to_png_with_itxt(data: bytes, keyword: str, text: str) -> bytes:
+    """Returns the PNG of the image `data`, whatever its format, whose only metadata is one compressed `iTXt` chunk
+    `keyword` holding the UTF-8 `text`. The image is decoded with the upload limits and keeps no metadata of its own.
 
     Raises UnsupportedMediaError for bytes that are not PNG, JPEG or WebP or do not decode, and PayloadTooLargeError
-    over the pixel limits.
+    over the upload limits.
     """
     image_format = sniff(data)
     if image_format is None:
         raise UnsupportedMediaError(_UNSUPPORTED)
     info = PngImagePlugin.PngInfo()
-    for keyword, value in text.items():
-        info.add_text(keyword, value)
+    info.add_itxt(keyword, text, zip=True)
     buffer = io.BytesIO()
     _open_clean(data, image_format).save(buffer, "PNG", pnginfo=info)
     return buffer.getvalue()

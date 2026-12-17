@@ -1,5 +1,5 @@
-"""Checks the pure conversion between lore books and `character_book` or `lorebook_v3` (P12.4): T-LOR-05 and T-LOR-08,
-unit halves."""
+"""Checks the pure conversion between lore books and `lorebook_v3` files, which migration 0023 also ran on the
+`character_book` of the cards imported before it (P12.4): T-LOR-05 and T-LOR-08, unit halves."""
 
 import json
 from typing import Any
@@ -8,6 +8,7 @@ import pytest
 
 from lyrveil.domain.errors import ContentPolicyBlockedError, ImportInvalidError
 from lyrveil.domain.lore import BookKind, BookStatus, KeyStems, LoreBook, LoreEntry
+from lyrveil.domain.lorebook_format import MAX_JSON_DEPTH, depth_over, texts_of
 from lyrveil.services.lorebook import (
     ImportedBook,
     convert_book,
@@ -224,3 +225,32 @@ def test_a_file_that_is_not_a_lorebook_is_refused() -> None:
     with pytest.raises(ContentPolicyBlockedError, match=r"data\.entries\[0\]\.content"):
         parse_lorebook(lorebook_bytes({"entries": [raw_entry(content="Una bambina di sette anni abita al faro.")]}))
     assert parse_lorebook(lorebook_bytes({"name": "Aldara", "entries": []})) == {"name": "Aldara", "entries": []}
+
+
+def nested(levels: int) -> object:
+    """Returns `levels` lists, one inside the other, around an empty one."""
+    value: object = []
+    for _ in range(levels - 1):
+        value = [value]
+    return value
+
+
+def test_a_lorebook_nested_too_deep_is_refused() -> None:
+    # The file object is level 1 and `data` level 2, so `x` may nest 62 more levels and not 63.
+    assert parse_lorebook(lorebook_bytes({"entries": [], "x": nested(MAX_JSON_DEPTH - 2)}))
+    with pytest.raises(ImportInvalidError, match=f"più di {MAX_JSON_DEPTH} livelli"):
+        parse_lorebook(lorebook_bytes({"entries": [], "x": nested(MAX_JSON_DEPTH - 1)}))
+    assert not depth_over([[1]], 2)
+    assert depth_over([[[1]]], 2)
+
+
+def test_the_content_guard_reads_every_string_of_a_lorebook_but_a_data_uri() -> None:
+    blocked = {"entries": [], "extensions": {"tool": {"note": "Una bambina di sette anni."}}}
+    with pytest.raises(ContentPolicyBlockedError, match=r"data\.extensions\.tool\.note"):
+        parse_lorebook(lorebook_bytes(blocked))
+    embedded = {"entries": [], "extensions": {"tool": {"icon": "data:text/plain;base64,bambina"}}}
+    assert parse_lorebook(lorebook_bytes(embedded)) == embedded
+    assert list(texts_of({"a": ["x", {"b": "data:image/png;base64,AAAA"}], "c": "y"}, "data")) == [
+        ("data.a[0]", "x"),
+        ("data.c", "y"),
+    ]

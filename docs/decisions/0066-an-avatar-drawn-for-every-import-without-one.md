@@ -2,6 +2,8 @@
 
 Status: accepted (2026-12-17). Amends: the native import of P03.5 and the save of a card import of P10.4
 ([API](../api.md#characters), [ADR 0047](0047-character-card-import-and-export.md)). Owner request of 2026-12-17.
+Amended by [ADR 0073](0073-the-character-picture-replaces-character-cards.md) (2026-12-17): a character picture
+brings its avatar, so nothing is drawn after it, and the card import, with its save, was removed.
 
 ## Context
 - The owner makes characters with the local Forgia personaggi app, which writes a `.lyrveil-character.json` with

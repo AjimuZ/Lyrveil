@@ -247,6 +247,9 @@ describe('CharacterCreatorScreen', () => {
     expect(input('#creator-first-name').value).toBe('Dario');
     expect(input('#creator-age').value).toBe('34');
     expect(root.textContent).toContain('Campi proposti dal modello: Nome, Età, Personalità.');
+    // Each field the model filled is marked beside its label; the others are not.
+    expect(input('#creator-first-name').closest('lyr-field')?.textContent).toContain('proposto');
+    expect(input('#creator-occupation').closest('lyr-field')?.textContent).not.toContain('proposto');
     expect(root.textContent).toContain('Modifiche non salvate');
     backend.expectNone((r) => r.url === '/api/v1/characters');
   });
@@ -276,6 +279,37 @@ describe('CharacterCreatorScreen', () => {
 
     expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'età deve essere almeno 18.");
     expect(input('#creator-first-name').value).toBe('');
+  });
+
+  it('shows the character of a new address in place of the one on show, as after an import from its header', async () => {
+    const stored = (id: string, name: string) => ({
+      id,
+      full_name: name,
+      status: 'active',
+      is_demo: false,
+      current_version_no: 1,
+      created_at: '2026-12-17T10:00:00Z',
+      updated_at: '2026-12-17T10:00:00Z',
+      card: { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: name } },
+    });
+    fixture.destroy();
+    fixture = TestBed.createComponent(CharacterCreatorScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario'));
+    await settle();
+    expect(input('#creator-first-name').value).toBe('Dario');
+
+    fixture.componentRef.setInput('id', 'c2');
+    await settle();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c2'))).flush(stored('c2', 'Nerea'));
+    await settle();
+    expect(input('#creator-first-name').value).toBe('Nerea');
+    expect(root.querySelector('.subtitle')?.textContent).toContain('Nerea');
+    expect(root.textContent).not.toContain('Modifiche non salvate');
+    // The avatar tools of each character read its avatars.
+    backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
   });
 
   it('keeps a local draft of a new character until it is saved', async () => {

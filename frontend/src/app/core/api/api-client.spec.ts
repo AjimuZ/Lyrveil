@@ -69,6 +69,32 @@ describe('ApiClient with provideApi', () => {
     expect((failure as ApiError).textKey).toBe('error.notFound');
   });
 
+  it('reads the problem body of a failed download, so its ApiError carries the server detail', async () => {
+    let failure: unknown;
+    client.download('/characters/c1/export', { format: 'png' }).subscribe({ error: (error: unknown) => (failure = error) });
+    const problem = { code: 'CONFLICT', detail: 'Il personaggio non ha un avatar principale.', status: 409 };
+    backend
+      .expectOne((candidate) => candidate.url === '/api/v1/characters/c1/export')
+      .flush(new Blob([JSON.stringify(problem)], { type: 'application/problem+json' }), {
+        status: 409,
+        statusText: 'Conflict',
+      });
+    await vi.waitFor(() => expect(failure).toBeInstanceOf(ApiError));
+    expect((failure as ApiError).code).toBe('CONFLICT');
+    expect((failure as ApiError).detail).toBe('Il personaggio non ha un avatar principale.');
+  });
+
+  it('keeps the code of the status for a failed download whose body is not JSON', async () => {
+    let failure: unknown;
+    client.download('/characters/c1/export').subscribe({ error: (error: unknown) => (failure = error) });
+    backend
+      .expectOne((candidate) => candidate.url === '/api/v1/characters/c1/export')
+      .flush(new Blob(['Not Found']), { status: 404, statusText: 'Not Found' });
+    await vi.waitFor(() => expect(failure).toBeInstanceOf(ApiError));
+    expect((failure as ApiError).code).toBe('NOT_FOUND');
+    expect((failure as ApiError).detail).toBeNull();
+  });
+
   it('fails with NETWORK when the connection breaks', () => {
     let failure: unknown;
     client.get<LiveReport>('/health/live').subscribe({ error: (error: unknown) => (failure = error) });

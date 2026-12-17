@@ -1,6 +1,6 @@
 # Requirements
 
-Status: accepted (2026-11-01), revised 2026-11-05 for the model and hardware changes requested by the owner, 2026-11-06 for consistency across models and anime image quality, and 2026-11-27 for the version 1.1 requirements of [section 22](#22-version-11). Implementation (2026-11-09): phases P01 to P07 are built and their automated exits passed, and P08 is in progress. The hardware and quality checks of P02 to P06 and the audit of P09 have not run, so a requirement that needs the real GPU or a model's measured quality is not shown to hold yet. [Traceability](traceability.md) and the [roadmap](roadmap.md) give the state per phase.
+Status: accepted (2026-11-01), revised 2026-11-05 for the model and hardware changes requested by the owner, 2026-11-06 for consistency across models and anime image quality, 2026-11-27 for the version 1.1 requirements of [section 22](#22-version-11), and 2026-12-17 for the character picture that replaces the Character Cards ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). Implementation (2026-11-09): phases P01 to P07 are built and their automated exits passed, and P08 is in progress. The hardware and quality checks of P02 to P06 and the audit of P09 have not run, so a requirement that needs the real GPU or a model's measured quality is not shown to hold yet. [Traceability](traceability.md) and the [roadmap](roadmap.md) give the state per phase.
 
 This document is the normative statement of what Lyrveil must do. Each requirement
 has a stable identifier. [Traceability](traceability.md) maps every group to its
@@ -22,7 +22,7 @@ receives generated messages and images.
 | R-PRD-03 | Each character has its own identity, personality, memory, communication style, look and narrative continuity. |
 | R-PRD-04 | Characters can evolve through conversations and stay coherent and independent. |
 | R-PRD-05 | The application really works, runs fully in Docker and needs no external AI service. |
-| R-PRD-06 | The application does not use SillyTavern as a base. Its architecture and interface are independent. Any reused code respects its license. |
+| R-PRD-06 | The application does not use SillyTavern as a base. Its architecture, interface and character format are its own: since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) it reads no Character Card. Any reused code respects its license. |
 
 ### Non-goals for version 1.0
 
@@ -30,7 +30,7 @@ receives generated messages and images.
 - Group conversations with several characters in one chat.
 - Additional AI models for embeddings, summaries, translation, speech or vision.
 - Active LoRA, ControlNet or reference-image workflows (prepared).
-- Character Card import and export, user personas and lore. They are planned for version 1.1 ([section 22](#22-version-11)).
+- User personas and lore. They are planned for version 1.1 ([section 22](#22-version-11)). Character Card import and export were planned for 1.1 too, then removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md).
 - Native mobile apps. Mobile use means a responsive layout.
 - An explicit-content mode ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)).
 
@@ -115,8 +115,9 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-CHR-08 | The user can edit any generated field before saving. |
 | R-CHR-09 | Avatars: upload a local image, generate with the active image model, regenerate, choose a crop, save several variants, set a primary image. |
 | R-CHR-10 | The Creator uses the same image infrastructure as conversations. |
-| R-CHR-11 | Import and export use a documented, versioned JSON format. The proprietary format is never a mandatory dependency. |
-| R-CHR-12 | Character Card V2 compatibility is evaluated later ([ADR 0021](decisions/0021-character-format-and-card-v2.md)). Evaluated on 2026-11-27: import and export of V1, V2 and V3 cards are planned for version 1.1, as R-CRD-01 to R-CRD-06 ([ADR 0047](decisions/0047-character-card-import-and-export.md)). |
+| R-CHR-11 | Import and export use Lyrveil's own documented, versioned format, `lyrveil.character`, as a JSON file or as a character picture. No other application's format is needed. |
+| R-CHR-12 | Character Card V2 compatibility is evaluated later ([ADR 0021](decisions/0021-character-format-and-card-v2.md)). Evaluated on 2026-11-27: import and export of V1, V2 and V3 cards are planned for version 1.1, as R-CRD-01 to R-CRD-06 ([ADR 0047](decisions/0047-character-card-import-and-export.md)). Removed on 2026-12-17 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): Lyrveil reads and writes no Character Card, and R-CRD-01 to R-CRD-06 are retired. |
+| R-CHR-13 | A character can be exported and imported as a character picture: a PNG whose image is the primary avatar and which holds the whole character file. Importing it makes that image the primary avatar, so no avatar is drawn ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). |
 
 ## 8. Memory: Lyrveil Memory Engine
 
@@ -343,20 +344,24 @@ dated evidence in `docs/verification/`:
 ## 22. Version 1.1
 
 Added on 2026-11-27 at the owner's request. These requirements are mandatory for version 1.1 and not for 1.0. Phases
-P10 to P12 of the [roadmap](roadmap.md) build them. Group conversations stay a non-goal of 1.1.
+P10 to P12 of the [roadmap](roadmap.md) build them. Group conversations stay a non-goal of 1.1. On 2026-12-17
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) retired R-CRD-01 to R-CRD-06, AC-21 and
+AC-22 with the Character Cards; their identifiers stay so that older records still resolve, and none of them is a
+requirement any more.
 
 ### Character cards
 
-Design: [ADR 0047](decisions/0047-character-card-import-and-export.md).
+Design: [ADR 0047](decisions/0047-character-card-import-and-export.md), superseded by
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md).
 
 | ID | Requirement |
 | --- | --- |
-| R-CRD-01 | Import reads Character Card V1, V2 and V3 as JSON, and V2 and V3 embedded in PNG or APNG. It never fetches a remote address. |
-| R-CRD-02 | The imported card is stored unchanged with the new character, and the user can download it as it was imported. |
-| R-CRD-03 | An import always becomes a draft that the user reviews in the Creator. The user enters or confirms the age, which is never defaulted. Every text of the card passes the content guard. |
-| R-CRD-04 | Text from a card never replaces the global instructions. A card's system prompt and post-history instructions are kept and shown, and never sent to the model. |
-| R-CRD-05 | Export writes V3 JSON, V2 JSON and PNG. It keeps the unknown fields of an imported card, and it embeds the complete Lyrveil card, so that exporting and importing again in Lyrveil loses nothing. |
-| R-CRD-06 | A card's greetings can become scenarios of the character, and its lorebook becomes the character's own lore book. |
+| R-CRD-01 | **Retired** on 2026-12-17 by ADR 0073. Was: Import reads Character Card V1, V2 and V3 as JSON, and V2 and V3 embedded in PNG or APNG. It never fetches a remote address. |
+| R-CRD-02 | **Retired** on 2026-12-17 by ADR 0073. Was: The imported card is stored unchanged with the new character, and the user can download it as it was imported. |
+| R-CRD-03 | **Retired** on 2026-12-17 by ADR 0073. Was: An import always becomes a draft that the user reviews in the Creator. The user enters or confirms the age, which is never defaulted. Every text of the card passes the content guard. |
+| R-CRD-04 | **Retired** on 2026-12-17 by ADR 0073. Was: Text from a card never replaces the global instructions. A card's system prompt and post-history instructions are kept and shown, and never sent to the model. |
+| R-CRD-05 | **Retired** on 2026-12-17 by ADR 0073. Was: Export writes V3 JSON, V2 JSON and PNG. It keeps the unknown fields of an imported card, and it embeds the complete Lyrveil card, so that exporting and importing again in Lyrveil loses nothing. |
+| R-CRD-06 | **Retired** on 2026-12-17 by ADR 0073. Was: A card's greetings can become scenarios of the character, and its lorebook becomes the character's own lore book. |
 
 ### User personas
 
@@ -379,16 +384,17 @@ Design: [ADR 0049](decisions/0049-worlds-and-lore-entries.md).
 | R-LOR-02 | Entries belong to a character's own book or to a world. A world can be linked to characters, scenarios and single conversations, and a reply reads only the books its conversation is linked to. |
 | R-LOR-03 | Before each reply, the entries whose keywords appear in the recent messages enter the prompt within a token budget, and the always-active entries enter within their own budget. Activation needs no model. |
 | R-LOR-04 | Lore never changes the card or the memories, keeps the stable prompt prefix unchanged while the conversation moves, and is shown in diagnostic mode with the keyword that activated it. |
-| R-LOR-05 | Lore books import and export as V3 lorebooks and as the lorebook of a card, without losing unknown fields. |
+| R-LOR-05 | A V3 lorebook imports as a world, and a world or an own book exports as one, without losing unknown fields. The lorebooks of the cards imported before [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) became the own books of their characters; no book comes with a character file or goes out with one. |
 
 ### Acceptance criteria for version 1.1
 
 Version 1.1 is accepted when AC-01 to AC-20 still hold and a user can also do the following, each with dated evidence
-in `docs/verification/`:
+in `docs/verification/`. AC-21 and AC-22 were retired with the Character Cards on 2026-12-17
+([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)):
 
 | ID | Criterion |
 | --- | --- |
-| AC-21 | Import a community character card from a PNG, review it in the Creator and chat with the character. |
-| AC-22 | Export a character as a PNG card and import it again with no change to the card. |
+| AC-21 | **Retired** on 2026-12-17 by ADR 0073. Was: Import a community character card from a PNG, review it in the Creator and chat with the character. |
+| AC-22 | **Retired** on 2026-12-17 by ADR 0073. Was: Export a character as a PNG card and import it again with no change to the card. |
 | AC-23 | Start conversations with two different personas, and see that neither character knows the other persona. |
 | AC-24 | Link a world to two characters and see one of its entries reach a reply in diagnostic mode. |

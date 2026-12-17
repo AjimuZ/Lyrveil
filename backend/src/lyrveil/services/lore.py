@@ -145,8 +145,9 @@ class LoreService:
     @staticmethod
     def store_own_book_in(connection: Any, character_id: str, imported: ImportedBook, now: str) -> str | None:
         """Writes `imported` as the character's own book inside the caller's transaction and returns its id, or None
-        when the character's own book already has entries, which an import never replaces. An empty own book, made by
-        opening the editor, takes the imported settings and entries."""
+        when the character's own book already has entries, which it never replaces. An empty own book, made by opening
+        the editor, takes the imported settings and entries. Migration 0023 calls it for the `character_book` of each
+        card imported before it."""
         existing = repository.get_character_book(connection, character_id)
         source_json = _source_json(imported.source)
         if existing is None:

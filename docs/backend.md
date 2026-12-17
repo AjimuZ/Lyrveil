@@ -36,13 +36,15 @@ backend/
                          negative image tags) and its mirror allowed.py (fiction frame, guard exceptions, positive
                          image tags)
     prompts/             Prompt modules, pattern lists by language, structured schemas (no PromptTemplateService)
-    images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader
+    images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader;
+                         settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073)
     jobs/                JobScheduler, job handlers, retry policy
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService
     runtimes/            KoboldCppRuntime, ComfyUiRuntime
     orchestration/       OrchestratorClient, GpuStateFollower
-    media/               MediaStore: staging, atomic moves, checked paths; Pillow checks, crops, thumbnails
+    media/               MediaStore: staging, atomic moves, checked paths; Pillow checks, crops, thumbnails;
+                         character_picture.py (the character picture, ADR 0073)
     events/              EventHub: event ids, replay buffer, one bounded queue per WebSocket connection
   tests/
 
@@ -289,7 +291,8 @@ The caption call always comes before the scene call.
 #### Image job
 
 Delivered in P05.4b: `services/image_generation.py` holds `ImageGenerationService`, the `JobHandler` of `image_request`
-(`Worker.image_runtime` and `Worker.images` give it its runtime and `ImageSettings`; without an image runtime the
+(`Worker.image_runtime` and `Worker.images` give it its runtime and `ImageSettings`, which lives in `images/settings.py`
+since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); without an image runtime the
 worker registers no handler and such jobs wait). Each stage hands the next one the whole payload:
 
 - `prompt` (llm): runs `ImagePromptStage` on the reply context of the job's message (`load_context_request` at its
@@ -465,7 +468,9 @@ T-CON-10 with the V1 and V4 endings.
 1. Load settings, configure logging.
 2. Open the database and verify capabilities.
 3. Back up if migrations are pending, then migrate.
-4. Remove unfinished files from `data/media/.staging` and orphan media.
+4. Remove unfinished files from `data/media/.staging` and orphan media. Since
+   [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) this includes the staged avatars that
+   unfinished Character Card imports left in `.staging/imports`.
 5. Requeue `running` jobs, mark streaming variants `interrupted`.
 6. Fetch missed lifecycle events, start the state long poll.
 7. Start the WebSocket hub, job worker and proactive evaluator.
@@ -575,7 +580,6 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 | --- | --- |
 | `chat_reply`, `chat_regenerate` | Lease, `ContextBuilder`, stream through `ReplyNormalizer`, reply checks, at most one corrective regeneration, commit, release, then extraction trigger. |
 | `character_draft` | Lease, structured generation, safety check, store draft in `result_json`. |
-| `card_conversion` | Lease, count the first prompt with the runtime (`CARD_TOO_LONG` before any generation), structured generation of `CharacterDraft` under the draft's grammar with one repair, drop the model's age, store the draft in `result_json`. Since P10.3. |
 | `image_request` | Stages in [Image generation](image-generation.md#job-stages). |
 | `visual_profile_translate` | Lease, structured generation of `VisualIdentityResult` under a vocabulary grammar, sanitizer, store the identity slots and wardrobe tags that are not locked. The generation and the merge exist since P05.3b ([Visual consistency](#visual-consistency)); the handler does not. |
 | `image_proposal` | Lease, structured generation, store a proposal when valid. |
@@ -605,9 +609,11 @@ repair; a repair the guard refuses too fails the job with `CONTENT_POLICY_BLOCKE
 the description with the same guard before it queues the job, and the handler checks it again before it generates, for
 a job queued before a list entry existed.
 
-Delivered in P10.3: `card_conversion`, run by `CardConversionService` (`services/card_conversion.py`) and registered in
-the lifespan beside `character_draft`, with the same priority 20, foreground class and two attempts. Revision `0019`
-adds the kind to the `CHECK` list of `generation_jobs`. See [Character cards](character-system.md#character-cards).
+Delivered in P10.3 and removed on 2026-12-17 by
+[ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md): `card_conversion`, run by
+`CardConversionService`, had the text model rewrite an imported Character Card. Revision `0025` deletes its jobs and
+takes the kind out of the `CHECK` list of `generation_jobs` that revision `0019` had added it to. See
+[Character cards](character-system.md#character-cards).
 
 Delivered in P04.2a: `memory_extraction`, run by `MemoryExtractionService` (`services/memory_extraction.py`) and
 registered in the lifespan beside the others. `ChatInferenceService` runs the extraction trigger after a reply is
@@ -715,7 +721,7 @@ Choices the documents did not fix:
 
 - `stage` names the step that runs next, from which `required_mode` derives. [Job stages](image-generation.md#job-stages)
   says it records the last finished step; the two agree once a stage writes its results before the job moves on.
-- Backoffs the retry table does not give: 5 s for `character_draft`, `card_conversion`, `visual_profile_translate` and
+- Backoffs the retry table does not give: 5 s for `character_draft`, `visual_profile_translate` and
   `proactive_message`, like a reply. `image_proposal` and `maintenance` have one attempt and no backoff.
 - Extraction and summaries list three waits, 1, 5 and 30 min, but have 3 attempts, so only the first two are used.
   The third applies if the maximum is raised.
@@ -781,11 +787,12 @@ settings are in `backend/pyproject.toml`; mypy uses the Pydantic plugin.
 An import-rule test, `tests/unit/test_import_rules.py`, fails when `domain` imports another
 layer, when `services` imports `persistence.models` or `runtimes`, or when `api` imports
 `runtimes`. It reads imports with `ast`, resolves relative imports, and its own cases show
-that each rule reports a violation. The exceptions are `consistency.content_guard`, which the
-Character Card parser (`domain.tavern_card`) imports to check every string of a card (the guard is
-pure text rules over domain types and holds no state), and `policy`, whose age floor the card and
+that each rule reports a violation. The one exception is `policy`, whose age floor the card and
 persona models read. `policy` itself imports nothing else of the package, since every layer reads it
-([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)).
+([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)). Until ADR 0073 removed the
+Character Card parser (`domain.tavern_card`), `domain` could also import `consistency.content_guard`;
+the lorebook format it left (`domain.lorebook_format`) imports nothing else of the package, and the
+lorebook import runs the guard from `services.lorebook`.
 
 `tests/unit/test_docker_socket.py` fails when a module of `src/` or `migrations/` could open
 the Docker socket, which only the orchestrator's container gate uses

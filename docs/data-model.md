@@ -555,7 +555,10 @@ Index: `(status, required_mode, priority, created_at)`.
 Delivered in revision `0002` (P02.4), with `CHECK` lists on `kind`, `status` and `required_mode`, `json_valid` on both
 JSON columns, and a partial unique index on `idempotency_key`. The three foreign keys are plain columns until the
 revision that creates `conversations`, `characters` and `messages` adds them. `stage` names the step that runs next,
-and `attempt` counts the runs of that stage ([Job queue](backend.md#job-queue)).
+and `attempt` counts the runs of that stage ([Job queue](backend.md#job-queue)). Revision `0019` added
+`card_conversion` to the `kind` `CHECK`, and revision `0025` took it out again
+([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)), so `kind` holds the kinds of
+[Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities).
 
 ### `model_lifecycle_events`
 
@@ -659,14 +662,22 @@ service (`services/notifications.py`), the routes and the `notification.created`
 
 ## Version 1.1 tables (planned)
 
-Not built, except the P10 tables of revision `0018` and the P11 persona table and columns of revision `0020`. Each phase adds its tables in a new Alembic revision after `0017`. Columns added to `conversations`,
-`scenarios` and `memories` stay plain columns, with no foreign key: SQLite cannot add one without rebuilding the table,
-which would drop its search triggers (see [`scenarios`](#scenarios)). The services enforce them, as they do for
-`scenario_id`, and revision `0020` adds triggers for the persona rules.
+Not built, except the P10 tables of revision `0018`, which revision `0025` dropped, the P11 persona table and columns
+of revision `0020`, and the P12 lore tables of revision `0021`. Each phase adds its tables in a new Alembic revision
+after `0017`. Columns added to `conversations`, `scenarios` and `memories` stay plain columns, with no foreign key:
+SQLite cannot add one without rebuilding the table, which would drop its search triggers (see
+[`scenarios`](#scenarios)). The services enforce them, as they do for `scenario_id`, and revision `0020` adds triggers
+for the persona rules.
 
 ### P10: character cards
 
-[ADR 0047](decisions/0047-character-card-import-and-export.md).
+[ADR 0047](decisions/0047-character-card-import-and-export.md). Dropped by revision `0025`
+([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): it deletes the queued and finished
+`card_conversion` jobs, drops `card_imports` and `character_sources`, and puts back the `kind` `CHECK` of
+`generation_jobs` as it was before revision `0019`. The characters saved from a card stay; only the stored copy of
+their original card goes. Its downgrade recreates the two tables empty. At start the backend removes the staged
+avatars that unfinished imports left in `.staging/imports`. The tables below are kept as the record of what
+`0018` and `0019` built and what `0025` removes.
 
 `card_imports`, an import waiting for review:
 
@@ -867,7 +878,7 @@ Imports fill `source_json` (P12.4, [Lorebooks](character-system.md#lorebooks)), 
 Migration 0023 (P12.4) changes no schema. For every `character_sources` row whose card has a `character_book`, it writes
 the character's own book with `lyrveil.services.lorebook`, the converter of the card save, so the revision imports the
 application. A character whose own book already has entries is skipped, and an empty own book is filled, so a second
-run converts nothing. The downgrade keeps the books.
+run converts nothing. The downgrade keeps the books, and so does revision `0025`, which drops `character_sources`.
 
 ## Full-text search
 
@@ -1054,19 +1065,19 @@ explicit order. Files are removed after the commit. A startup job removes orphan
 files.
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): deleting a conversation and
-purging a character are definitive and leave no copy on the machine. The two rows above replace the soft delete with
-its 30-day restore and the typed name. `lyrveil.persistence.conversations.purge` deletes, children first, the chat's
-jobs, `relationship_states` and `character_state_history`, its own memories and the shared memories that only its
-messages support (with their index rows, sources and revisions), the revisions its extraction runs wrote on the shared
-memories that stay, the sources its messages gave them, its tombstones, episodes with their sources, links and index
-rows, `memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`, `scheduled_events`,
+purging a character are definitive and leave no copy on the machine. The two rows above replace the soft delete with its
+30-day restore and the typed name. `lyrveil.persistence.conversations.purge` deletes, children first, the chat's jobs,
+`relationship_states` and `character_state_history`, its own memories and the shared memories that only its messages
+support (with their index rows, sources and revisions), the revisions its extraction runs wrote on the shared memories
+that stay, the sources its messages gave them, its tombstones, episodes with their sources, links and index rows,
+`memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`, `scheduled_events`,
 `notifications`, the image rows the delete takes (with the deleted asset rows that shared their files), the message
 variants, messages and the conversation (the triggers clear `message_fts` and `conversation_fts`, and `lore_links`
 cascade). The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
-deleted, whose files are gone, never stays. The character purge also deletes the notifications of its chats and its
-`card_imports` row. After the commit `lyrveil.services.erasure.Erasure` removes the files, runs the FTS5 `optimize`
-of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log and writes the
-backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets
+deleted, whose files are gone, never stays. The character purge also deletes the notifications of its chats (and, before
+revision `0025`, its `card_imports` row). After the commit `lyrveil.services.erasure.Erasure` removes the files, runs
+the FTS5 `optimize` of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log
+and writes the backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets
 `PRAGMA secure_delete = ON`, so the freed pages are zeroed. Revision `0024` adds `conversations.debug_mode` (`INTEGER
 NOT NULL DEFAULT 0`, `CHECK` 0 or 1) and keeps `deleted` in the status `CHECK`; the backend purges the chats still in
 that status at its next start, keeping their images, and a delete answers `404` for them until then.
@@ -1091,5 +1102,8 @@ delivered.
 - Migrations run at backend startup, after a pre-migration backup when any is pending.
 - SQLite needs `render_as_batch=True` for table rebuilds.
 - Downgrades are not supported. Restoring the pre-migration backup is the rollback.
+- Revision `0025` ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)) drops the Character
+  Card tables of P10 ([P10: character cards](#p10-character-cards)) with the original cards stored in them, which
+  cannot come back: its downgrade recreates the tables empty.
 - A test applies all migrations on an empty database and compares the result with the
   models.
