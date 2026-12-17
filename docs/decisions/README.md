@@ -70,3 +70,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |
 | [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |
 | [0067](0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md) | Keep the CUDA kernel cache of the text runtime, and SmartCache for a gemma4 custom profile | Accepted |
+| [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted |

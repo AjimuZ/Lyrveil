@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Characters write as on the phone ([ADR 0068](docs/decisions/0068-the-character-writes-from-the-phone.md)): the
+  reply prompt now says that the two are not in the same place and write from their phones, so a hug, a hand or a walk
+  is answered as by message, and a meeting is set for outside the chat. It holds also for an imported card or a
+  scenario written as an in-person scene. Gestures between asterisks are the character's own, where it is. Measured on
+  the owner's text model with two invented characters: in-person replies to five contact lines from 18 of 20 to 0 of 20.
 - The text model loads in about 17 s instead of about 75 s, also after every photo, and the first reply after a load
   takes under a second instead of 14 s ([ADR 0067](docs/decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)):
   the CUDA kernels KoboldCpp compiles on its first load are now kept in `cache/cuda-llm` of the data volume, where

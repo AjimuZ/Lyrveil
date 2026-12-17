@@ -480,9 +480,14 @@ another person), and better hands and bare feet. The request is split into six p
   `Setup.psm1`, `GpuLevel.psm1`, `main.py`, `launch_file.py`, `model_profiles.py`). Measured by hand on 2026-12-17: a
   load from 74 to 17 s, the first reply from 14 to 0.7 s, 58 % less prompt processing after a structured task. Lint,
   type checks and the targeted tests passed; waiting on a photo in the real app followed by a reply.
+- [ ] P19.2 Phone chat ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)): block 1 version 3 with
+  `Dove siete:`, anchor version 2 with the phone line, narration texts with the gestures' owner (`blocks.py`). Measured
+  on 2026-12-17 with Melody 26B-A4B on the demo data volume
+  ([verification](verification/2026-12-17-p19-2-phone-chat.md)): in-person replies from 18 of 20 to 0 of 20. Lint,
+  type checks and the backend suite passed; waiting on the owner's own chats.
 
 Exit: in the real app, a reply sent right after a photo arrives within about 25 s of the photo, and the startup reaches
-a ready text model in under 30 s.
+a ready text model in under 30 s. The owner's characters answer a hug or a walk as by message.
 
 ## After 1.0
 

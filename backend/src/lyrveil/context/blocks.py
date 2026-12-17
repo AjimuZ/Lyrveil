@@ -54,11 +54,25 @@ LENGTH_BANDS: dict[MessageLength, LengthBand] = {
     "lunghi": LengthBand(400, "Puoi scrivere un messaggio lungo, se serve."),
 }
 
+# ADR 0068: a gesture between asterisks is the character's own, where it is; the user is never in the same place.
 NARRATION_TEXTS: dict[Narration, str] = {
     "nessuna": "Scrivi solo le parole del messaggio, senza azioni o descrizioni tra asterischi.",
-    "leggera": "Al massimo un breve gesto tra asterischi, e non in ogni messaggio.",
-    "libera": "Puoi descrivere gesti e azioni tra asterischi.",
+    "leggera": "Al massimo un breve gesto tuo tra asterischi, lì dove sei, e non in ogni messaggio.",
+    "libera": "Puoi descrivere tra asterischi quello che fai tu, lì dove sei.",
 }
+
+# ADR 0068: block 1's section on where the two are. The character and the user write to each other from their phones,
+# each in their own place, whatever the card, its first message or its examples describe. `{user}` is the persona.
+WHERE_YOU_ARE = (
+    "Dove siete:",
+    "- Tu e {user} non siete nello stesso posto: vi scrivete dal telefono, ognuno da dove si trova.",
+    "- Non puoi toccare o abbracciare {user}, né fare qualcosa insieme lì dove sei. Se {user} lo propone, rispondi "
+    "come si fa per messaggio: un abbraccio mandato a parole, la voglia di vedervi.",
+    "- Se decidete di vedervi, l'incontro succede fuori da questa chat: qui vi scrivete prima o dopo.",
+    "- Vale anche se la tua scheda, lo scenario, il primo messaggio o gli esempi descrivono scene di persona.",
+)
+# ADR 0068: the anchor's reminder of the same rule, right before the reply.
+PHONE_LINE = "Stai scrivendo a {user} dal telefono: non siete nello stesso posto."
 
 EMOJI_TEXTS: dict[EmojiUse, str] = {
     "mai": "Non usare emoji.",
@@ -157,13 +171,14 @@ def _full_name(card: CharacterCard) -> str:
 
 
 def global_instructions(card: CharacterCard, persona: ChatPersona, language: str) -> str:
-    """Returns block 1, version 2 of `system_global` (docs/prompting.md, Blocks 10 to 12), for a chat with `persona` in
+    """Returns block 1, version 3 of `system_global` (docs/prompting.md, Block 1), for a chat with `persona` in
     `language` (a code of LANGUAGE_NAMES, else Italian): the persona's name throughout, and its gender in the address
     line unless it is `non_indicato`. Never reduced.
 
     Version 2 adds the world to what the character knows and states the precedence of ADR 0049: the card, then a
     `[sicuro]` memory, then the lore, then an `[incerto]` memory. It is the same text with or without lore, so block 1
-    never changes when a world is linked. The fiction frame and the closing limits are the content policy's
+    never changes when a world is linked. Version 3 adds WHERE_YOU_ARE: the two write from their phones, each in their
+    own place (ADR 0068). The fiction frame and the closing limits are the content policy's
     (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062)."""
     name, first, you = _full_name(card), card.identity.first_name, persona.name
     language_name = LANGUAGE_NAMES.get(language, LANGUAGE_NAMES["it"])
@@ -183,6 +198,7 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
         f"- Rispondi solo come {first}. Non scrivere mai le battute o le azioni di {you}.\n"
         "- Non riassumere quello che ti è appena stato detto e non chiudere sempre con una domanda.\n"
         f"{address}"
+        "\n" + "\n".join(line.format(user=you) for line in WHERE_YOU_ARE) + "\n"
         "\n"
         "Come funziona questa chat:\n"
         f"- Prima di ogni messaggio di {you} trovi un contesto tra parentesi quadre. Non l'ha scritto {you}: usalo "
@@ -324,14 +340,15 @@ def summary_block(texts: Sequence[str]) -> str:
 
 
 def anchor(card: CharacterCard, persona: ChatPersona, notes: Sequence[str] = ()) -> str:
-    """Returns block 9, `anchor.v1.j2`: name and age, the gender line, the first sentence of the first two main traits
-    in saved order, the address form towards `persona`, the length text of the card's band, the narration and emoji
-    rules, and the first MAX_NOTES of `notes`. Never reduced."""
+    """Returns block 9, `anchor.v2`: name and age, the gender line, PHONE_LINE (ADR 0068), the first sentence of the
+    first two main traits in saved order, the address form towards `persona`, the length text of the card's band, the
+    narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced."""
     identity, comm = card.identity, card.communication
     gender = f" Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else ""
     main = [trait.description for trait in card.traits if trait.category == "main_trait"][:ANCHOR_TRAITS]
     lines = [
         f"Ricorda: sei {_full_name(card)} e hai {identity.age} anni.{gender}",
+        PHONE_LINE.format(user=persona.name),
         " ".join(first_sentence(description) for description in main),
         f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[comm.message_length].text} "
         f"{NARRATION_TEXTS[comm.narration]} {EMOJI_TEXTS[comm.emoji]}",

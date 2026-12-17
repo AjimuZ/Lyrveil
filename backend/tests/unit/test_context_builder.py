@@ -238,9 +238,10 @@ async def test_the_anchor_holds_the_band_text_and_closes_the_dynamic_context(ban
 
     assert text.splitlines() == [
         "Ricorda: sei Giulia Rossi e hai 29 anni. Parli di te al femminile.",
+        "Stai scrivendo a Utente dal telefono: non siete nello stesso posto.",
         "Curiosa e testarda. Ironica, mai crudele.",
         f"Dai del lei a Utente. {LENGTH_BANDS[band].text} "
-        "Al massimo un breve gesto tra asterischi, e non in ogni messaggio. Non usare emoji.",
+        "Al massimo un breve gesto tuo tra asterischi, lì dove sei, e non in ogni messaggio. Non usare emoji.",
         "Nota uno.",
         "Nota due.",
     ]
@@ -408,6 +409,14 @@ async def test_the_persona_names_every_block_and_block_10_follows_block_3(family
     text = assembly.prompt.text
     assert "Stai interpretando Giulia Rossi in una chat privata con Marta." in text
     assert "- Quando ti rivolgi a Marta, usa il femminile." in text
+    # ADR 0068: block 1 says where the two are, before how the chat works, and the anchor repeats it.
+    where = (
+        "Dove siete:\n- Tu e Marta non siete nello stesso posto: vi scrivete dal telefono, ognuno da dove si trova.\n"
+        "- Non puoi toccare o abbracciare Marta"
+    )
+    assert text.index(where) < text.index("Come funziona questa chat:")
+    assert "- Vale anche se la tua scheda, lo scenario, il primo messaggio o gli esempi" in text
+    assert "Stai scrivendo a Marta dal telefono: non siete nello stesso posto." in text[len(assembly.prompt.prefix) :]
     assert text.count("Dai del tu a Marta.") == 2, "block 3 and the anchor"
     block = persona_block(MARTA)
     assert f"{communication_profile(character, MARTA, 1)}\n\n{block}\n\nScenario: Il porto" in text
