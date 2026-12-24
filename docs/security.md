@@ -283,6 +283,7 @@ The remaining effect is limited to the text of one conversation, which belongs t
 | --- | --- |
 | Character create, edit, import, draft | Age at least 18 in schema and database. Text describing a minor is refused, and so is an outfit or extra tag for nudity or for underwear worn alone ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)) |
 | Draft request | Text check before the model runs |
+| Direction of a new version of a reply | The same text check, before anything is queued ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
 | Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, the explicit request, an avatar or another picture of the character (ADR 0103) |
 | Scene tags | Refused when they describe a minor, nudity or underwear worn alone; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
 | Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn; safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |

@@ -1,6 +1,7 @@
 """Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08, T-MSG-14, T-MSG-15 and the sends of
-T-MSG-16 (integration level)."""
+T-MSG-16, and the directions of T-MSG-20 (integration level)."""
 
+import json
 from typing import Any
 
 import pytest
@@ -250,6 +251,69 @@ def test_regenerating_adds_a_variant_and_alternatives_can_be_selected(
     )
     assert history(client, chat)["items"][-1]["content"] == "Prima risposta"
     assert client.post(f"{API}/messages/{reply['id']}/variants/{new_id()}/activate").status_code == 404
+
+
+def direction_of(engine: Engine, variant_id: str) -> Any:
+    """Returns what `generation_params_json` holds of a variant just queued, None when it is empty."""
+    with engine.connect() as connection:
+        value = connection.execute(
+            text("SELECT generation_params_json FROM message_variants WHERE id = :id"), {"id": variant_id}
+        ).scalar_one()
+    return None if value is None else json.loads(value)
+
+
+@pytest.mark.parametrize(
+    ("body", "kept"),
+    [
+        (None, None),
+        ({}, None),
+        ({"choice": "shorter"}, {"direction": {"choice": "shorter"}}),
+        ({"text": "  Parla del\n concerto  "}, {"direction": {"text": "Parla del concerto"}}),
+        ({"text": "è" * 200}, {"direction": {"text": "è" * 200}}),
+    ],
+    ids=["no-body", "empty", "choice", "text", "longest"],
+)
+def test_a_direction_is_stored_with_the_new_version_and_nowhere_else(
+    client: TestClient, engine: Engine, chat: str, body: dict[str, str] | None, kept: object
+) -> None:
+    """T-MSG-20."""
+    reply = send(client, chat)["reply"]
+    finish_reply(engine, reply, "Prima risposta")
+    answer = client.post(f"{API}/messages/{reply['id']}/regenerate", json=body)
+    assert answer.status_code == 202, answer.text
+    assert direction_of(engine, answer.json()["variant_id"]) == kept
+    assert direction_of(engine, reply["active_variant_id"]) is None
+    with engine.connect() as connection:
+        payload = connection.execute(
+            text("SELECT payload_json FROM generation_jobs WHERE id = :id"), {"id": answer.json()["job"]["id"]}
+        ).scalar_one()
+    assert json.loads(payload) == {"message_id": reply["id"], "variant_id": answer.json()["variant_id"]}
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"text": " \n "}, "VALIDATION_ERROR"),
+        ({"text": "x" * 201}, "VALIDATION_ERROR"),
+        ({"choice": "shorter", "text": "Parla del concerto"}, "VALIDATION_ERROR"),
+        # FastAPI refuses it before the service, with no code of Lyrveil's.
+        ({"choice": "angrier"}, None),
+        ({"text": "Parla come una ragazzina"}, "CONTENT_POLICY_BLOCKED"),
+    ],
+    ids=["blank", "too-long", "both", "unknown", "guard"],
+)
+def test_a_refused_direction_queues_nothing_and_leaves_the_reply_as_it_is(
+    client: TestClient, engine: Engine, chat: str, body: dict[str, str], code: str | None
+) -> None:
+    """T-MSG-20: a text of the user passes the content guard, whose refusal never quotes it."""
+    reply = send(client, chat)["reply"]
+    finish_reply(engine, reply, "Prima risposta")
+    refused = client.post(f"{API}/messages/{reply['id']}/regenerate", json=body)
+    assert (refused.status_code, refused.json().get("code")) == (422, code)
+    assert "ragazzina" not in refused.text
+    last = history(client, chat)["items"][-1]
+    assert (last["content"], last["status"], last["variant_count"]) == ("Prima risposta", "complete", 1)
+    assert count(engine, "generation_jobs") == 1
 
 
 def test_only_the_last_character_reply_can_be_regenerated_or_switched(

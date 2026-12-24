@@ -416,12 +416,17 @@ provides its own `ConversationStore` and opens the chat named by the route.
     corner. The typing dots are the prototype's (static text under reduced motion). The alternatives pill
     `‹ 2/3 ›` stays under the latest reply. The tools are icon buttons with the same names (**Copia**, **Modifica**,
     **Rigenera**, **Elimina**): on a small bar at the top of the row, on its empty side (right of the character's
-    bubbles, left of the user's), shown while the row is hovered or holds the keyboard focus. There is no avatar beside each bubble (the
-    prototype's): the header names the character, and a 760 px column keeps more room for text.
+    bubbles, left of the user's), shown while the row is hovered or holds the keyboard focus. Since P25.13
+    ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) **Rigenera con un'indicazione**
+    (`lyr-regenerate-menu`, `chevron-down`) stands beside **Rigenera**: a menu with **Più breve**, **Più lunga**, **Più
+    dolce**, **Più ironica**, **Cambia argomento** and **Scrivi un'indicazione…**, which opens a dialog with one line
+    (`lyr-direction-dialog`). A refused line stays in the dialog with the reason. There is no avatar beside each bubble
+    (the prototype's): the header names the character, and a 760 px column keeps more room for text.
   - **Selection (phones and touch screens, `SELECT_QUERY`):** a long press on a message (`ObLongPress`, 500 ms) selects
     it and its row lights up; the header gives way to a bar with **Chiudi la selezione**, "1" and the message's own
-    actions as icons. One message at a time: no batch action exists. An action, Esc or **Chiudi la selezione** ends
-    the selection. Elsewhere a right click keeps the browser's menu (`[obLongPress]` is
+    actions as icons, the menu of directions included. One message at a time: no batch action exists. An action, Esc or
+    **Chiudi la selezione** ends the selection; the dialog of a direction ends it once the version is asked for.
+    Elsewhere a right click keeps the browser's menu (`[obLongPress]` is
     off). On touch screens the floating tools answer only to focus, so a tap never hits an invisible button.
   - **Composer** (`lyr-conversation-composer`): a band on `--ob-bg-list` with a rounded top; the field (radius 14,
     3:1 boundary, focus ring) holds the textarea, which grows with its text up to 176 px, and **Chiedi una foto**

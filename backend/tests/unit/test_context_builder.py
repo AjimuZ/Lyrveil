@@ -1,7 +1,8 @@
 """Tests of lyrveil/context/blocks.py and lyrveil/context/builder.py without a database: T-CON-11 (length bands, the
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
-budget and its cut order), the messages one reply answers (T-MSG-16) and the day markers of the history (T-MSG-17).
+budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17) and the
+length and the line of a direction (T-MSG-20).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -299,6 +300,34 @@ async def test_the_debug_mode_adds_its_line_to_the_anchor_after_the_notes() -> N
     assert "[Messaggio di Marta]\nMessaggio numero 5 della chat.\n" + note in frame
     assert on.prompt.prefix == plain.prompt.prefix
     assert on.blocks["anchor"] > plain.blocks["anchor"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_a_direction_changes_the_anchor_and_the_reserve_and_no_stable_byte(family: TextTemplate) -> None:
+    """T-MSG-20: the line closes the anchor, after the notes and the debug line, and the length text and the reserve are
+    those of the other band, while block 3 keeps the card's words."""
+    character = card(message_length="medi")
+    plain = await build(character, chat(5), family=family, notes=("Nota uno.",), debug_mode=True)
+    directed = await build(
+        character,
+        chat(5),
+        family=family,
+        notes=("Nota uno.",),
+        debug_mode=True,
+        length="brevi",
+        extra_line="Questa volta scrivi un messaggio più breve del solito.",
+    )
+    reminder = anchor(character, USER, ["Nota uno."], "brevi")
+    assert reminder == anchor(card(message_length="brevi"), USER, ["Nota uno."])
+    closed = f"{reminder}\n{debug_line('Utente')}\nQuesta volta scrivi un messaggio più breve del solito.\n"
+    assert f"{FRAME}\n{closed}[Messaggio di Utente]\n" in directed.prompt.text
+    assert (plain.max_length, directed.max_length) == (240, 120)
+    assert directed.prompt.prefix == plain.prompt.prefix
+    assert directed.prompt.text.split(FRAME)[0] == plain.prompt.text.split(FRAME)[0]
+    assert {name: directed.blocks[name] for name in directed.blocks if name != "anchor"} == {
+        name: plain.blocks[name] for name in plain.blocks if name != "anchor"
+    }
 
 
 @pytest.mark.anyio

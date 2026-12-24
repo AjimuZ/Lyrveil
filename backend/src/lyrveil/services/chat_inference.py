@@ -21,6 +21,9 @@ A reply answers every message the user wrote since the character's last one (ADR
 shows any text joins it (lyrveil.services.messages.MessageService.send), and the run then generates again from a prompt
 that holds it.
 
+A new version asked with a direction (ADR 0101) reads it from its own variant and closes the anchor with it
+(lyrveil.context.direction), in every generation of the run. No other prompt reads it.
+
 Right after a finished reply is stored, its prompt assembly is recorded for the diagnostic view
 (lyrveil.services.diagnostics); a failure there is logged and never fails the reply. After the reply is announced, the
 use of its memories is recorded and the memory extraction trigger
@@ -65,6 +68,7 @@ from lyrveil.context.builder import (
     SummaryText,
     split_messages,
 )
+from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines
 from lyrveil.context.time_context import day_markers, time_lines
@@ -74,6 +78,7 @@ from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import (
     PENDING,
     Author,
+    Direction,
     Message,
     MessageStatus,
     VariantStatus,
@@ -124,7 +129,7 @@ from lyrveil.ports.text_runtime import (
 )
 from lyrveil.prompts.formatter import PromptFormatter, formatter_for
 from lyrveil.services.diagnostics import DiagnosticsService
-from lyrveil.services.generation_record import generation_record
+from lyrveil.services.generation_record import generation_record, recorded_direction
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
@@ -189,13 +194,15 @@ def current_settings(source: ReplySource | None) -> ReplySettings:
 
 @dataclass(frozen=True)
 class _Reply:
-    """The reply a run fills: the message, its variant, and the chat it belongs to."""
+    """The reply a run fills: the message, its variant, the chat it belongs to, and the `direction` its variant was
+    asked with, None for most."""
 
     message_id: str
     variant_id: str
     seq: int
     conversation_id: str
     character_id: str
+    direction: Direction | None = None
 
 
 @dataclass(frozen=True)
@@ -735,6 +742,7 @@ class ChatInferenceService:
                 seq=message.seq,
                 conversation_id=conversation.id,
                 character_id=conversation.character_id,
+                direction=recorded_direction(repository.generation_params(connection, variant_id)),
             )
             if conversation.status is ConversationStatus.DELETED:
                 # A deleted chat is hidden everywhere: its reply ends failed instead of taking the GPU.
@@ -830,6 +838,7 @@ class ChatInferenceService:
                 prompt_s=done.prompt_s,
                 writing_s=done.writing_s,
                 total_s=total_s,
+                direction=reply.direction,
             )
             return _Generated(
                 text=normalized.text,
@@ -959,10 +968,10 @@ class ChatInferenceService:
         return offset + _utf16_length(text)
 
     def _load_context(self, reply: _Reply) -> ContextRequest | None:
-        """Returns what the reply's prompt is built from (load_context_request), in one read transaction. Blocks: run
-        it in a thread."""
+        """Returns what the reply's prompt is built from (load_context_request), in one read transaction, with the line
+        and the length of its direction when it has one. Blocks: run it in a thread."""
         previous = self._previous_memories.get(reply.conversation_id, frozenset())
-        return read(
+        wanted = read(
             self._engine,
             lambda connection: load_context_request(
                 connection,
@@ -973,6 +982,14 @@ class ChatInferenceService:
                 zone=self._zone,
                 burst=True,
             ),
+        )
+        direction = reply.direction
+        if wanted is None or direction is None:
+            return wanted
+        return replace(
+            wanted,
+            extra_line=direction_line(direction, wanted.persona.name),
+            length=directed_length(wanted.card.communication.message_length, direction),
         )
 
     def _open_text(self, reply: _Reply, text: str) -> int | None:

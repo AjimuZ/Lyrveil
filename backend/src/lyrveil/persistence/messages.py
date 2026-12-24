@@ -4,6 +4,8 @@ Every function works on a connection the caller owns and never commits. Writers 
 option of lyrveil.persistence.database, so the service decides what one transaction holds.
 """
 
+import json
+
 from sqlalchemy import Connection, RowMapping, text
 
 from lyrveil.domain.messages import Author, Message, MessageStatus, Variant, VariantSource, VariantStatus
@@ -352,6 +354,16 @@ def get_variant(connection: Connection, variant_id: str) -> Variant | None:
     """Returns the variant, or None when no row has that id."""
     row = connection.execute(text(f"{_VARIANT_SELECT} WHERE id = :id"), {"id": variant_id}).mappings().first()
     return None if row is None else _variant(row)
+
+
+def generation_params(connection: Connection, variant_id: str) -> dict[str, object]:
+    """Returns the decoded `generation_params_json` of the variant (lyrveil.services.generation_record), empty when it
+    has none."""
+    stored = connection.execute(
+        text("SELECT generation_params_json FROM message_variants WHERE id = :id"), {"id": variant_id}
+    ).scalar_one_or_none()
+    params: dict[str, object] = {} if stored is None else json.loads(stored)
+    return params
 
 
 def list_variants(connection: Connection, message_id: str) -> list[Variant]:

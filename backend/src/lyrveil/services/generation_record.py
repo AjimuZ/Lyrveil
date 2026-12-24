@@ -2,10 +2,15 @@
 `message_variants`): the loaded model, the sampler values sent, the window, the tokens and the times.
 
 Names of settings and numbers only: never a word of a message, of the prompt or of a persona, so the stop sequences,
-which name the user, are left out. Pure: no database and no runtime.
+which name the user, are left out. The one exception is the direction the user gave a new version of the reply (ADR
+0101): it is written when the version is queued, the run reads it from there, and the finished record keeps it. Pure: no
+database and no runtime.
 """
 
+from collections.abc import Mapping
+
 from lyrveil.catalog import TextTemplate
+from lyrveil.domain.messages import Direction
 from lyrveil.ports.text_runtime import TextRequest
 
 # The sampler fields of a TextRequest whose value is a number.
@@ -21,10 +26,25 @@ SAMPLER_FIELDS = (
     "dry_allowed_length",
     "dry_penalty_last_n",
 )
+# The key of the direction, `{"choice": ...}` or `{"text": ...}`.
+DIRECTION = "direction"
 
 
 def _ms(seconds: float) -> int:
     return round(seconds * 1000)
+
+
+def direction_record(direction: Direction | None) -> dict[str, object]:
+    """Returns the part of the record that holds `direction`, empty when there is none."""
+    if direction is None:
+        return {}
+    return {DIRECTION: {"text": direction.text} if direction.choice is None else {"choice": direction.choice}}
+
+
+def recorded_direction(record: Mapping[str, object]) -> Direction | None:
+    """Returns the direction that `direction_record` wrote in `record`, or None when it holds none."""
+    kept = record.get(DIRECTION)
+    return Direction(**kept) if isinstance(kept, dict) else None
 
 
 def generation_record(
@@ -39,6 +59,7 @@ def generation_record(
     prompt_s: float,
     writing_s: float,
     total_s: float,
+    direction: Direction | None = None,
 ) -> dict[str, object]:
     """Returns the record of the delivered generation of `request`.
 
@@ -49,7 +70,7 @@ def generation_record(
     The times are written in milliseconds: `wait_s` from the job's queuing to the run, with the queue, the change of
     mode, the load of the model and any failed run; `prompt_s` from the request to the first token, in which the
     runtime reads the prompt; `writing_s` from there to the end; `total_s` the whole run, discarded generations
-    included. A sampler value that was not sent is left out.
+    included. A sampler value that was not sent is left out, and so is a `direction` that was not given.
     """
     sent = {name: getattr(request, name) for name in SAMPLER_FIELDS}
     return {
@@ -65,4 +86,5 @@ def generation_record(
         "prompt_ms": _ms(prompt_s),
         "writing_ms": _ms(writing_s),
         "total_ms": _ms(total_s),
+        **direction_record(direction),
     }

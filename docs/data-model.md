@@ -257,7 +257,7 @@ Every text or image version of a message. A user edit and a regeneration each ad
 | `image_id` | TEXT | FK `generated_images`, SET NULL |
 | `source` | TEXT | `user`, `generated`, `edited` |
 | `status` | TEXT | `streaming`, `complete`, `failed`, `interrupted` |
-| `generation_params_json` | TEXT | How a generated reply was made: loaded model, template family, sampler values, window, tokens and times. NULL for user text |
+| `generation_params_json` | TEXT | How a generated reply was made: loaded model, template family, sampler values, window, tokens, times and the direction it was asked with. NULL for user text |
 | `checks_json` | TEXT | Normalizer rules and reply checks that fired, with counts, and the number of corrective generations. NULL for user text |
 | `prompt_assembly_id` | TEXT | FK, SET NULL |
 | `created_at` | TEXT | |
@@ -292,10 +292,13 @@ Since P25.12 a finished run writes `generation_params_json` in the transaction t
 | `wait_ms` | From the queuing of the job to its run: the queue, a change of mode, the load of the model and any failed run |
 | `prompt_ms`, `writing_ms` | From the request to the first token, and from there to the end |
 | `total_ms` | The whole run, discarded generations included |
+| `direction` | Since P25.13, only for a version asked with a direction: `{"choice": "shorter"}` or `{"text": "..."}` ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
 
-It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. A
+It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. The
+text of a direction is the one exception. It is written with the variant when the version is asked for, because the run
+reads it there, so a version that did not finish has that key alone. Any other
 reply that did not finish, an edited text, a message the character writes first and the caption of a photo have none.
-**Diagnostica** shows it ([API](api.md#messages)).
+**Diagnostica** shows it without the direction ([API](api.md#messages)).
 
 Since P04.8a the stored text of a generated reply is the normalized one, and a finished run writes `checks_json` as
 `{"normalizer": {...}}`, the count of each normalizer rule that fired

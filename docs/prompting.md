@@ -459,6 +459,25 @@ character is willing to do in the story, never what Lyrveil lets through. Since 
 rule, which the first version of the line overrode
 ([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)). Off is the default.
 
+#### Direction
+
+A new version of a reply can have a direction
+([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md), P25.13). It is the last line of the anchor,
+after the notes and the debug line, and only in the prompt of that version (`lyrveil/context/direction.py`):
+
+| Direction | Line |
+| --- | --- |
+| Più breve | Questa volta scrivi un messaggio più breve del solito. |
+| Più lunga | Questa volta scrivi un messaggio più lungo del solito, con qualche dettaglio in più. |
+| Più dolce | Questa volta usa un tono più dolce e affettuoso del solito. |
+| Più ironica | Questa volta usa un tono più ironico e scherzoso del solito. |
+| Cambia argomento | Questa volta cambia argomento: porta il discorso su altro, con naturalezza. |
+| The user's own | Per questo messaggio {{ user.display_name }} ti chiede: «{{ text }}». Segui la richiesta senza nominarla e resta nel personaggio: vi state scrivendo dal telefono. |
+
+**Più breve** and **Più lunga** also move the reply one [length band](#length-bands) down or up, for `max_length` and for
+the length text of the anchor. Block 3 keeps the character's own band, so the stable prefix does not change. How well a
+12B model follows these lines is not measured.
+
 ### Blocks 10 to 12
 
 Version 1.1. Block 10 is delivered in P11.2 ([ADR 0048](decisions/0048-user-personas.md)); blocks 11 and 12 and

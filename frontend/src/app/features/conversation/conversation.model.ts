@@ -48,6 +48,15 @@ export interface SendResult {
 export const imageThumbnailUrl = (imageId: string): string => `/media/images/${encodeURIComponent(imageId)}/thumbnail`;
 export const imageOriginalUrl = (imageId: string): string => `/media/images/${encodeURIComponent(imageId)}/original`;
 
+/** The ready directions for a new version of a reply (ADR 0101), as the API names them. */
+export type DirectionChoice = 'shorter' | 'longer' | 'sweeter' | 'ironic' | 'new_topic';
+
+/** The body of `POST /messages/{id}/regenerate`: a ready direction, or one in the user's own words. */
+export type Direction = { readonly choice: DirectionChoice } | { readonly text: string };
+
+/** The longest direction the server takes from the user. */
+export const MAX_DIRECTION_CHARS = 200;
+
 /** The answer of `POST /messages/{id}/regenerate`. */
 export interface RegenerateResult {
   readonly message: Message;

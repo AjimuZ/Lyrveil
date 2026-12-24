@@ -40,11 +40,13 @@ import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.mo
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
+import { DirectionDialog } from './direction-dialog';
 import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { LanguageNotice } from './language-notice';
 import { startsGroup } from './message-group';
 import { ReplyMemories } from './reply-memories';
+import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
 
@@ -132,14 +134,15 @@ export interface DayRow {
  * The look is the prototype's (ADR 0057, P13.8): the header (`lyr-conversation-header`), the dimmed wallpaper in a
  * layer that stays put behind the scrolling messages, bubbles with the time inline and a tail on the first bubble of a
  * run, and the composer (`lyr-conversation-composer`). Bubble actions are copy, edit, regenerate (latest text reply),
- * alternatives (latest text reply), **Perché questa risposta** (`lyr-reply-memories`) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
+ * alone or with a direction (`lyr-regenerate-menu`, ADR 0101), alternatives (latest text reply), **Perché questa
+ * risposta** (`lyr-reply-memories`) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
  * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
  * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
- * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
- * messages show one check or two (the character started answering), and the newest finished reply is reported read to
- * the server. A thumbnail opens the photo full screen (`lyr-chat-photos`), where an image can also be regenerated.
- * "Ricorda questo" is planned (docs/frontend.md), so the screen draws no control for it.
+ * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's messages show one check or two (the
+ * character started answering), and the newest finished reply is reported read to the server. A thumbnail opens the
+ * photo full screen (`lyr-chat-photos`), where an image can also be regenerated. "Ricorda questo" is planned
+ * (docs/frontend.md), so the screen draws no control for it.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -171,6 +174,7 @@ export interface DayRow {
     ConversationComposer,
     ConversationDetails,
     ConversationHeader,
+    DirectionDialog,
     LanguageNotice,
     ObDialog,
     ObEmptyState,
@@ -178,6 +182,7 @@ export interface DayRow {
     ObLongPress,
     ObSkeleton,
     ReplyMemories,
+    RegenerateMenu,
     VirtualSpacer,
   ],
   providers: [ConversationStore, ConversationDetailsStore, ChatFindStore],
@@ -203,6 +208,7 @@ export class ConversationScreen {
   private readonly finder = viewChild(ChatFind);
   private readonly header = viewChild(ConversationHeader);
   private readonly why = viewChild.required(ReplyMemories);
+  private readonly directionDialog = viewChild(DirectionDialog);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
@@ -528,6 +534,7 @@ export class ConversationScreen {
         this.follow.set(true);
         this.closeFind(false);
         this.selected.set(null);
+        this.directionDialog()?.close();
         this.draft.set(loadDraft(id));
         this.followUrl(this.router.url);
         void this.store.open(id);
@@ -708,6 +715,39 @@ export class ConversationScreen {
   }
 
   /**
+   * A direction picked in the selection bar, for the selected reply. The selection ends, unless the user writes the
+   * direction: then it stays until the new version is asked for, so a dialog that is only closed returns to it.
+   */
+  protected directSelection(picked: PickedDirection): void {
+    const row = this.selectedRow();
+    if (picked !== 'own') {
+      this.selected.set(null);
+    }
+    if (row !== null) {
+      this.regenerateWith(row.message, picked);
+    }
+  }
+
+  /**
+   * Asks for a new version of `message` with a ready direction, or opens the line in which the user writes one. The menu
+   * leaves with the tools of a reply that is waited for, so the focus goes back to the composer at once.
+   */
+  protected regenerateWith(message: Message, picked: PickedDirection): void {
+    if (picked === 'own') {
+      this.directionDialog()?.open(message);
+      return;
+    }
+    this.returnToComposer();
+    void this.store.regenerate(message, { choice: picked });
+  }
+
+  /** The new version was asked for in the dialog: once it has closed, the focus goes to the composer. */
+  protected directionAsked(): void {
+    this.selected.set(null);
+    afterNextRender(() => this.returnToComposer(), { injector: this.injector });
+  }
+
+  /**
    * Esc leaves the selection, then the find bar, then the editor, then a delete confirmation. A dialog handles its own
    * Esc, and so does an open popover menu, which closes itself.
    */
@@ -855,9 +895,10 @@ export class ConversationScreen {
   }
 
   /**
-   * After a send, an edit, the find bar or the language notice, the next message is typed in the composer. With a mouse and keyboard the
-   * caret goes back into it. On a touch screen the composer lets go of the caret instead, so the on-screen keyboard
-   * closes and the reply has the whole screen; a tap on the field opens it again (docs/frontend.md, screen 2).
+   * After a send, an edit, the find bar, the language notice or a direction, the next message is typed in the composer.
+   * With a mouse and keyboard the caret goes back into it. On a touch screen the composer lets go of the caret instead,
+   * so the on-screen keyboard closes and the reply has the whole screen; a tap on the field opens it again
+   * (docs/frontend.md, screen 2).
    */
   protected returnToComposer(): void {
     if (matchesMedia(TOUCH_QUERY)) {

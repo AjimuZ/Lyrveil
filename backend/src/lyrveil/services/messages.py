@@ -9,21 +9,32 @@ An edit, a deletion, a regeneration and a variant switch invalidate the memories
 derived from the message in their own transaction (InvalidationService), and queue the jobs that rebuild them.
 """
 
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.consistency.content_guard import find_violation
 from lyrveil.domain.conversations import Conversation, ConversationStatus
-from lyrveil.domain.errors import ConflictError, NotFoundError, PayloadTooLargeError, ValidationFailedError
+from lyrveil.domain.errors import (
+    ConflictError,
+    ContentPolicyBlockedError,
+    NotFoundError,
+    PayloadTooLargeError,
+    ValidationFailedError,
+)
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import (
     DEFAULT_PAGE_SIZE,
+    MAX_DIRECTION_CHARS,
     MAX_MESSAGE_CHARS,
     MAX_PAGE_SIZE,
     PENDING,
     Author,
+    Direction,
+    DirectionChoice,
     JobRef,
     Message,
     MessageStatus,
@@ -44,6 +55,7 @@ from lyrveil.persistence import messages as repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.search import messages_containing
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
+from lyrveil.services.generation_record import direction_record
 from lyrveil.services.images import MAX_REQUEST_CHARS, ImageService
 from lyrveil.services.invalidation import InvalidationService
 
@@ -283,16 +295,23 @@ class MessageService:
 
         write(self._engine, work)
 
-    def regenerate(self, message_id: str) -> Regeneration:
+    def regenerate(
+        self, message_id: str, *, choice: DirectionChoice | None = None, text: str | None = None
+    ) -> Regeneration:
         """Adds a `generated` variant to the last character message, makes it the active one and queues a
         `chat_regenerate` job to fill it. The earlier variants stay as alternatives, selectable with
         `activate_variant`; the message is `queued` and its text empty until the job writes. What was derived from the
         variant shown before is invalidated in the same transaction; the stored reply queues its re-evaluation.
 
-        Raises NotFoundError, and ConflictError when the message is not the last visible message of an active
+        `choice` or `text`, never both, is a direction for this version only (ADR 0101). It is stored in the new
+        variant, where its run reads it, also when that run is tried again; the job and the logs never hold it.
+
+        Raises ValidationFailedError and ContentPolicyBlockedError for a direction that is refused (`_direction`),
+        NotFoundError, and ConflictError when the message is not the last visible message of an active
         conversation, is not a character's, is still being produced, or the queue is full (the new variant is then
         marked failed and the older ones stay selectable).
         """
+        direction = _direction(choice, text)
         moment = self._clock()
         now = to_utc_text(moment)
 
@@ -312,6 +331,9 @@ class MessageService:
                 status=VariantStatus.STREAMING,
                 now=now,
             )
+            if direction is not None:
+                kept = json.dumps(direction_record(direction), ensure_ascii=False)
+                repository.update_variant(connection, variant_id, generation_params_json=kept)
             repository.update_message(
                 connection, message.id, content="", active_variant_id=variant_id, status=MessageStatus.QUEUED.value
             )
@@ -438,6 +460,29 @@ def _check_text(content: str) -> None:
         raise ValidationFailedError("Il messaggio è vuoto.")
     if len(content) > MAX_MESSAGE_CHARS:
         raise PayloadTooLargeError(f"Il messaggio supera i {MAX_MESSAGE_CHARS} caratteri.")
+
+
+def _direction(choice: DirectionChoice | None, text: str | None) -> Direction | None:
+    """Returns the direction of a new version, its text on one line, or None when neither is given.
+
+    Raises ValidationFailedError for both at once, a blank text or one over MAX_DIRECTION_CHARS, and
+    ContentPolicyBlockedError, which never quotes it, for a text that the content guard refuses: it is an instruction
+    to the character, so the rules of a card apply to it (ADR 0018).
+    """
+    if text is None:
+        return None if choice is None else Direction(choice=choice)
+    if choice is not None:
+        raise ValidationFailedError("Scegli un'indicazione pronta oppure scrivine una.")
+    line = " ".join(text.split())
+    if not line:
+        raise ValidationFailedError("L'indicazione è vuota.")
+    if len(line) > MAX_DIRECTION_CHARS:
+        raise ValidationFailedError(f"L'indicazione supera i {MAX_DIRECTION_CHARS} caratteri.")
+    if find_violation(line) is not None:
+        raise ContentPolicyBlockedError(
+            "L'indicazione descrive un minore o un contenuto che l'app non consente. Modifica il testo."
+        )
+    return Direction(text=line)
 
 
 def _visible_conversation(connection: Connection, conversation_id: str) -> Conversation:

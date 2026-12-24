@@ -468,9 +468,10 @@ describe('ConversationStore', () => {
     expect(await store.stepAlternative(-1)).toBe(false);
 
     const regenerated = store.regenerate(store.latestReply() as Message);
-    backend
-      .expectOne((request) => request.method === 'POST' && request.url === '/api/v1/messages/r1/regenerate')
-      .flush({ message: message('r1', 2, { status: 'queued', content: '', variant_count: 3, active_variant_id: 'v3' }), variant_id: 'v3', job: {} });
+    const asked = backend.expectOne((request) => request.method === 'POST' && request.url === '/api/v1/messages/r1/regenerate');
+    // T-MSG-20: without a direction the request has no body.
+    expect(asked.request.body).toBeNull();
+    asked.flush({ message: message('r1', 2, { status: 'queued', content: '', variant_count: 3, active_variant_id: 'v3' }), variant_id: 'v3', job: {} });
     await regenerated;
     expect(store.messages().at(-1)?.status).toBe('queued');
     expect(store.alternatives()).toBeNull();

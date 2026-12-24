@@ -1,0 +1,37 @@
+<ob-dialog [label]="'conv.direction.title' | t" [open]="target() !== null" [dismissable]="!busy()" (openChange)="openChanged($event)">
+  @if (target() !== null) {
+    <form (submit)="send($event)">
+      <h2 class="title">{{ 'conv.direction.title' | t }}</h2>
+      <div class="ob-field">
+        <label class="ob-field__label" for="direction-text">{{ 'conv.direction.field' | t }}</label>
+        <input
+          id="direction-text"
+          class="ob-input"
+          type="text"
+          autocomplete="off"
+          aria-describedby="direction-hint"
+          [attr.maxlength]="max"
+          [placeholder]="'conv.direction.placeholder' | t"
+          [value]="text()"
+          (input)="typed($event)"
+        />
+        <p class="ob-field__hint" id="direction-hint">{{ 'conv.direction.hint' | t: { max } }}</p>
+      </div>
+      @if (error(); as failure) {
+        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+      }
+      <div class="actions">
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="close()">{{ 'conv.direction.cancel' | t }}</button>
+        <button
+          type="submit"
+          class="ob-btn ob-btn--primary"
+          [disabled]="text().trim() === ''"
+          [attr.aria-disabled]="busy() ? 'true' : null"
+          [attr.aria-busy]="busy() ? 'true' : null"
+        >
+          {{ 'conv.action.regenerate' | t }}
+        </button>
+      </div>
+    </form>
+  }
+</ob-dialog>

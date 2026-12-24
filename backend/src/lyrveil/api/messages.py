@@ -12,7 +12,15 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
-from lyrveil.domain.messages import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, JobRef, Message, Variant, message_document
+from lyrveil.domain.messages import (
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+    DirectionChoice,
+    JobRef,
+    Message,
+    Variant,
+    message_document,
+)
 from lyrveil.services.images import ImageService
 from lyrveil.services.messages import MessageService
 
@@ -100,6 +108,16 @@ class EditMessage(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
+
+
+class RegenerateMessage(BaseModel):
+    """A direction for the new version only (ADR 0101): a ready `choice`, or a `text` of the user's own. The service
+    checks the text, and refuses both at once."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    choice: DirectionChoice | None = None
+    text: str | None = None
 
 
 def _message(message: Message) -> MessageOut:
@@ -202,9 +220,14 @@ def delete_message(message_id: str, request: Request, service: MessageService = 
 
 
 @router.post("/messages/{message_id}/regenerate", response_model=RegenerateResult, status_code=202)
-def regenerate_message(message_id: str, request: Request, service: MessageService = Service) -> RegenerateResult:
-    """Adds a variant to the last character message and queues its generation. 409 for any other message."""
-    result = service.regenerate(message_id)
+def regenerate_message(
+    message_id: str, request: Request, body: RegenerateMessage | None = None, service: MessageService = Service
+) -> RegenerateResult:
+    """Adds a variant to the last character message and queues its generation, with a direction when the optional body
+    gives one. 409 for any other message, 422 for a direction that is blank, over 200 characters, given twice or
+    refused by the content guard."""
+    direction = body or RegenerateMessage()
+    result = service.regenerate(message_id, choice=direction.choice, text=direction.text)
     _wake_worker(request)
     return RegenerateResult(message=_message(result.message), variant_id=result.variant_id, job=_job(result.job))
 

@@ -37,7 +37,7 @@ from lyrveil.context.lore import LoreItem, ordered, select
 from lyrveil.context.minimal import scenario_block
 from lyrveil.context.time_context import history_start_line
 from lyrveil.context.tokens import TokenCounter
-from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card import CharacterCard, MessageLength
 from lyrveil.domain.card_placeholders import render_card, render_text
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.lore import ACTIVATED_BLOCK_MAX_TOKENS, CONSTANT_BLOCK_MAX_TOKENS, rendered_line
@@ -161,7 +161,11 @@ class ContextRequest:
     `current` is the user message the reply answers. `summaries` are the conversation's active checkpoints. `now` must
     be aware. `notes` are the corrective notes of the anchor (at most two are used); `previous_memory_ids` the memory
     selection of the previous reply, which keeps block 5 stable. `extra_line`, when not empty, is one more line of the
-    dynamic context after the anchor, never reduced: the image caption's request (image_caption_line).
+    dynamic context after the anchor, never reduced: the image caption's request (image_caption_line), or the direction
+    of a new version of a reply (lyrveil.context.direction, ADR 0101).
+
+    `length`, when not None, is the length band of this reply instead of the card's: the anchor's length text and the
+    reply's reserve follow it. Block 3 keeps the card's own words, so the stable text is the same bytes.
 
     A proactive message has no `current`: it is None, `instruction` closes the frame in place of block 8 (formatter
     `proactive`, with no message marker) and `hint`, the reason of the message, joins the retrieval query. The history
@@ -214,6 +218,7 @@ class ContextRequest:
     zone: tzinfo | None = None
     photo: Sequence[str] = ()
     day_markers: Mapping[str, str] = field(default_factory=dict)
+    length: MessageLength | None = None
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -404,15 +409,14 @@ class _Run:
         # is the debug line, which follows the anchor's own lines (ADR 0063).
         extra = " ".join(request.extra_line.split())
         debug = debug_line(user_name) if request.debug_mode else ""
-        self._anchor = "\n".join(
-            part for part in (anchor(request.card, request.persona, request.notes), debug, extra) if part
-        )
+        reminder = anchor(request.card, request.persona, request.notes, request.length)
+        self._anchor = "\n".join(part for part in (reminder, debug, extra) if part)
         # The debug note follows the current message and is counted with the anchor (ADR 0063).
         self._closing_note = debug_note(first_name, user_name) if request.debug_mode else ""
 
     async def assemble(self, limit: int, llm_max_length: int) -> Assembly:
         request, settings = self._request, self._settings
-        max_length = reply_length(request.card.communication.message_length, llm_max_length)
+        max_length = reply_length(request.length or request.card.communication.message_length, llm_max_length)
         available = limit - max_length - settings.safety_margin_tokens
         self._overhead = await self._turn_overhead()
         current, truncated = await self._current_text()

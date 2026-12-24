@@ -795,7 +795,12 @@ Chat:
   ([`message_variants`](data-model.md#message_variants)): `generation_params_json` holds the model the runtime had
   loaded, the values sent, the window, the tokens and the times, with no word of the chat, and **Diagnostica** shows
   them under **Come è stata scritta**. Only the static checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P25.13 Planned: a reply can be written again with a direction, such as "più breve".
+- [ ] P25.13 A reply can be written again with a direction
+  ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): beside **Rigenera** a menu offers **Più
+  breve**, **Più lunga**, **Più dolce**, **Più ironica**, **Cambia argomento** and one line of the user's own, which passes
+  the content guard. It is the last line of the anchor of that version, is stored with it, and no later prompt, memory or
+  summary reads it. Only the static checks ran; waiting on the `unit`, `integration` and `e2e` levels, and on a check with
+  the real model.
 
 Screens and data:
 

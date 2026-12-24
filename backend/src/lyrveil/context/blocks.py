@@ -378,10 +378,12 @@ def summary_block(texts: Sequence[str]) -> str:
     return "\n".join([SUMMARY_HEADER, *texts]) if texts else ""
 
 
-def anchor(card: CharacterCard, persona: ChatPersona, notes: Sequence[str] = ()) -> str:
+def anchor(
+    card: CharacterCard, persona: ChatPersona, notes: Sequence[str] = (), length: MessageLength | None = None
+) -> str:
     """Returns block 9, `anchor.v2`: name and age, the gender line, PHONE_LINE (ADR 0068), the first sentence of the
-    first two main traits in saved order, the address form towards `persona`, the length text of the card's band, the
-    narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced."""
+    first two main traits in saved order, the address form towards `persona`, the length text of the band `length`, the
+    card's when it is None, the narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced."""
     identity, comm = card.identity, card.communication
     gender = f" Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else ""
     main = [trait.description for trait in card.traits if trait.category == "main_trait"][:ANCHOR_TRAITS]
@@ -389,7 +391,7 @@ def anchor(card: CharacterCard, persona: ChatPersona, notes: Sequence[str] = ())
         f"Ricorda: sei {_full_name(card)} e hai {identity.age} anni.{gender}",
         PHONE_LINE.format(user=persona.name),
         " ".join(first_sentence(description) for description in main),
-        f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[comm.message_length].text} "
+        f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[length or comm.message_length].text} "
         f"{NARRATION_TEXTS[comm.narration]} {EMOJI_TEXTS[comm.emoji]}",
         *notes[:MAX_NOTES],
     ]

@@ -28,6 +28,7 @@ import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { DeleteChatDialog } from '../chats/delete-chat-dialog';
 import { DownloadChatDialog } from '../chats/download-chat-dialog';
 import { ConversationStore } from './conversation-store';
+import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 
 /** Which actions the selected message offers; the selection bar draws only those. */
 export interface SelectionTools {
@@ -59,13 +60,13 @@ export type SelectionAction = keyof SelectionTools;
  *
  * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
  * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,
- * **Modifica**, **Rigenera**, **Perché questa risposta**, **Elimina**). Opening it moves the focus to its close button,
- * and `focusSelection` moves it there again after a touch release. Under 640 px the bar also steps aside while the find
- * bar is open (`finding`), which then stands in the app bar's place.
+ * **Modifica**, **Rigenera** with its menu of directions, **Perché questa risposta**, **Elimina**). Opening it moves
+ * the focus to its close button, and `focusSelection` moves it there again after a touch release. Under 640 px the bar
+ * also steps aside while the find bar is open (`finding`), which then stands in the app bar's place.
  */
 @Component({
   selector: 'lyr-conversation-header',
-  imports: [RouterLink, TranslatePipe, DeleteChatDialog, DownloadChatDialog, ObAvatar, ObIcon, ObPill],
+  imports: [RouterLink, TranslatePipe, DeleteChatDialog, DownloadChatDialog, ObAvatar, ObIcon, ObPill, RegenerateMenu],
   templateUrl: './conversation-header.html',
   styleUrl: './conversation-header.scss',
   host: { '[class.finding]': 'finding()' },
@@ -82,6 +83,8 @@ export class ConversationHeader {
   readonly find = output();
   readonly togglePanel = output();
   readonly selectionAction = output<SelectionAction>();
+  /** A direction for a new version of the selected reply (`lyr-regenerate-menu`). */
+  readonly selectionDirection = output<PickedDirection>();
   readonly selectionClosed = output();
 
   protected readonly store = inject(ConversationStore);

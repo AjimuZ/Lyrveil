@@ -6,6 +6,7 @@
     (find)="openFind()"
     (togglePanel)="details.toggle()"
     (selectionAction)="runSelection($event)"
+    (selectionDirection)="directSelection($event)"
     (selectionClosed)="clearSelection()"
   />
 
@@ -203,6 +204,7 @@
                           <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.regenerate' | t" (click)="store.regenerate(row.message)">
                             <ob-icon name="refresh-cw" [size]="16" />
                           </button>
+                          <lyr-regenerate-menu compact (picked)="regenerateWith(row.message, $event)" />
                         }
                         @if (row.canExplain) {
                           <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.why.title' | t" (click)="why.open(row.message.id)">
@@ -271,6 +273,8 @@
 
 <lyr-chat-photos #chatPhotos (redrawn)="photoRedrawn()" />
 <lyr-reply-memories #why />
+
+<lyr-direction-dialog (asked)="directionAsked()" />
 
 @if (store.conversation() !== null) {
   @switch (details.mode()) {

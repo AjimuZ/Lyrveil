@@ -49,7 +49,7 @@ test('Rigenera adds an alternative that can be stepped through, and the choice s
   // One version only: no alternatives to choose from yet.
   await expect(page.getByRole('group', { name: /Alternativa \d di \d/ })).toHaveCount(0);
 
-  await replies(page).first().getByRole('button', { name: 'Rigenera' }).click();
+  await replies(page).first().getByRole('button', { name: 'Rigenera', exact: true }).click();
   const group = page.getByRole('group', { name: 'Alternativa 2 di 2' });
   await expect(group).toBeVisible({ timeout: 30_000 });
   await expect(replies(page).first()).toContainText(REPLY);

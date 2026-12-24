@@ -471,7 +471,7 @@ Written in P25.16, not yet run: the chats as files for reading
 | `POST /conversations/{id}/messages` | Send. See the example below. |
 | `PATCH /messages/{id}` | Edit. Adds a variant, invalidates derived data and triggers re-evaluation. |
 | `DELETE /messages/{id}` | Soft delete. Invalidates derived data and triggers re-evaluation. |
-| `POST /messages/{id}/regenerate` | Last character message only. Adds a variant. |
+| `POST /messages/{id}/regenerate` | Last character message only. Adds a variant, with a direction when the body gives one. |
 | `GET /messages/{id}/variants` | All versions. |
 | `POST /messages/{id}/variants/{variant_id}/activate` | Last character message only. |
 | `POST /messages/{id}/remember` | "Ricorda questo": runs extraction on this message. |
@@ -533,7 +533,11 @@ Delivered in P02.5b, all except `remember` and `diagnostics` (P04, P06):
   the last visible message of an active chat when a character wrote it and it is not queued or streaming (`409`
   otherwise). The new `generated` variant is active at once, so the message is `queued` with empty text and the older
   variants stay as alternatives. If the queue is full the new variant and the message are marked `failed` and the call
-  answers `409`; an older variant can then be activated.
+  answers `409`; an older variant can then be activated. Since P25.13 an optional body gives a direction for that version
+  only ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): `{"choice": "shorter"}`, or
+  `longer`, `sweeter`, `ironic` or `new_topic`, or else `{"text": "..."}` of at most 200 characters. It answers `422` for
+  a blank or longer text, for both fields at once, and with `CONTENT_POLICY_BLOCKED` for a text the content guard
+  refuses; nothing is queued then. No answer and no event holds the direction.
 - **Variants** lists every version in creation order. **Activate** has the same last-character-message rule, copies the
   variant's text and status to the message and refuses a variant that is still `streaming` (`409`).
 
@@ -551,7 +555,7 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   deleted). It is the assembly of the message's active variant, or the newest
   one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly. Since
   P25.12 `generation` tells how the reply was made, with the keys of
-  [`generation_params_json`](data-model.md#message_variants); it is null for a reply written before.
+  [`generation_params_json`](data-model.md#message_variants) except `direction`; it is null for a reply written before.
 - `GET /conversations/{id}/diagnostics` answers `{"items": []}`: the replies of the chat that have a stored assembly,
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the

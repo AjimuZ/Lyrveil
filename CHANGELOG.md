@@ -51,6 +51,11 @@ an entry says "not yet run", the test was written and has not run.
   downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
   picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
   default changes by itself. Written, not yet run.
+- A reply can be written again with a direction
+  ([ADR 0101](docs/decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md), P25.13): beside **Rigenera**, which
+  stays one tap, a menu offers **Più breve**, **Più lunga**, **Più dolce**, **Più ironica** and **Cambia argomento**, or a
+  line of at most 200 characters. It holds for that version only: later replies, memories and summaries never read it.
+  How closely the model follows it is not measured. Written, not yet run.
 - **Diagnostica** shows how each reply was written ([Data model](docs/data-model.md#message_variants), P25.12): the model
   that was loaded, its sampler values, the tokens, the speed, and how long the reply waited, read the prompt and wrote.
   It holds no word of the chat. Replies written before have no record. Written, not yet run.

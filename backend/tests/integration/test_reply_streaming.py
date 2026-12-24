@@ -1,8 +1,8 @@
 """Checks reply streaming on a real database: T-MSG-03, T-MSG-09, T-MSG-12, T-MSG-13, T-SEC-06 (integration level),
-the replies of T-MSG-16, the record of T-MSG-19, that the reply normalizer stands between the runtime and both the
-client and the database (P04.8a), and T-CON-10: the corrective generation after a V6, V10 or V11 hit, the adaptive
-notes, and the V1 and V4 endings (P04.8b). Since P06.1, also that the job worker publishes each GPU state the
-orchestrator reports as `gpu.state` on the same socket.
+the replies of T-MSG-16, the record of T-MSG-19, the direction of T-MSG-20, that the reply normalizer stands between
+the runtime and both the client and the database (P04.8a), and T-CON-10: the corrective generation after a V6, V10 or
+V11 hit, the adaptive notes, and the V1 and V4 endings (P04.8b). Since P06.1, also that the job worker publishes each
+GPU state the orchestrator reports as `gpu.state` on the same socket.
 Since P06.2, also that a reply whose text load the orchestrator holds back for VRAM fails after the wait (T-ORC-05).
 
 The text runtime is a fake that keeps the TextRuntime contract; the job worker, the event hub, the WebSocket
@@ -28,8 +28,9 @@ from sqlalchemy import Connection, Engine, text
 from starlette.types import Message as AsgiMessage
 
 import lyrveil.main as backend
+from lyrveil.context.direction import DIRECTION_LINES, direction_line
 from lyrveil.domain.identifiers import new_id
-from lyrveil.domain.messages import Message
+from lyrveil.domain.messages import Direction, Message
 from lyrveil.events.hub import EventHub
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
@@ -779,6 +780,71 @@ async def test_a_corrected_check_stops_the_stream_and_regenerates_once_with_its_
 
 
 @pytest.mark.anyio
+async def test_a_direction_is_read_by_every_generation_of_its_version_and_by_no_later_reply(migrated: Engine) -> None:
+    """T-MSG-20: the generation that failed, the one a check discarded and the delivered one all read it; the version
+    keeps it in its record, and the next reply reads only what was written."""
+    chat = new_chat(migrated)
+    clock = Clock()
+    queue = JobQueue(clock=clock)
+    service = MessageService(migrated, queue)
+    reply = service.send(chat, "Ciao").reply
+    wrong = "Ciao! Mi chiamo Luca. Come stai?"
+    runtime = FakeRuntime(answers("Prima risposta.", "Interrotta a metà", wrong, DELIVERED, "Ti racconto."))
+    _, scheduler = worker_for(migrated, runtime, EventHub("boot"), queue=queue)
+
+    async def run(expected: JobStatus) -> None:
+        finished = await scheduler.run_once()
+        assert finished is not None
+        assert finished.status is expected
+
+    await run(JobStatus.COMPLETED)
+    asked = "Parla del concerto di sabato"
+    service.regenerate(reply.id, text=asked)
+    runtime.failures.append(RuntimeUnavailableError("the stream broke"))
+    await run(JobStatus.QUEUED)
+    clock.advance(5)
+    await run(JobStatus.COMPLETED)
+
+    first, *directed = [request.prompt for request in runtime.requests]
+    assert asked not in first
+    assert len(directed) == 3
+    closing = f"\n{direction_line(Direction(text=asked), 'Utente')}\n{CURRENT_MESSAGE}Ciao"
+    assert all(closing in prompt for prompt in directed)
+    params = params_of(migrated, reply.id)
+    assert (params["direction"], params["generations"]) == ({"text": asked}, 2)
+    assert stored(migrated, reply.id)[1] == DELIVERED
+
+    later = service.send(chat, "E poi?").reply
+    await run(JobStatus.COMPLETED)
+    prompt = runtime.requests[-1].prompt
+    assert DELIVERED in prompt
+    assert asked not in prompt
+    assert "direction" not in params_of(migrated, later.id)
+
+
+@pytest.mark.anyio
+async def test_a_shorter_version_takes_the_shorter_band_and_a_plain_one_after_it_does_not(migrated: Engine) -> None:
+    """T-MSG-20: the direction belongs to one version, so **Rigenera** after it writes as the character always does."""
+    chat = new_chat(migrated)
+    service = MessageService(migrated)
+    reply = service.send(chat, "Ciao").reply
+    runtime = FakeRuntime()
+    _, scheduler = worker_for(migrated, runtime, EventHub("boot"))
+    for choice in ("shorter", None):
+        assert await scheduler.run_once() is not None
+        service.regenerate(reply.id, choice=choice)
+    assert await scheduler.run_once() is not None
+
+    line = DIRECTION_LINES["shorter"]
+    assert [(line in request.prompt, request.max_length) for request in runtime.requests] == [
+        (False, 120),
+        (True, 60),
+        (False, 120),
+    ]
+    assert params_of(migrated, reply.id)["max_length"] == 120
+
+
+@pytest.mark.anyio
 async def test_a_second_hit_is_delivered_and_recorded(migrated: Engine) -> None:
     """T-CON-10: the corrective generation is the last one, so its hit reaches the user and the record."""
     reply = MessageService(migrated).send(new_chat(migrated), "Ciao").reply
@@ -1089,7 +1155,11 @@ async def test_marker_strings_never_reach_the_logs(settings: Settings, migrated:
                 response = await client.post(f"{API}/conversations/{chat}/messages", json=body)
                 assert response.status_code == 202, response.text
                 endings.append((await socket.receive_until("message.completed", "message.failed"))[-1])
-    assert [frame["type"] for frame in endings] == ["message.completed", "message.failed"]
+            url = f"{API}/messages/{endings[1]['data']['message_id']}/regenerate"
+            for direction, status in ((f"Una bambina di nome {MARKER}", 422), (f"Parla di {MARKER}", 202)):
+                assert (await client.post(url, json={"text": direction})).status_code == status
+            endings.append((await socket.receive_until("message.completed", "message.failed"))[-1])
+    assert [frame["type"] for frame in endings] == ["message.completed", "message.failed", "message.failed"]
     assert endings[1]["data"]["error_code"] == "INTERNAL"
     output = buffer.getvalue()
     for event in ("job_started", "reply_finished", "reply_failed", "job_handler_failed"):

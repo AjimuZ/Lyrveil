@@ -3,12 +3,18 @@
 import hashlib
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 # docs/api.md (Messages): the longest text a user can send or save in an edit.
 MAX_MESSAGE_CHARS = 8000
 # docs/api.md (REST conventions, Pagination).
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
+# docs/api.md (Messages): the longest direction a user can write for a new version of a reply (ADR 0101).
+MAX_DIRECTION_CHARS = 200
+
+DirectionChoice = Literal["shorter", "longer", "sweeter", "ironic", "new_topic"]
+"""The directions the chat offers ready made (lyrveil.context.direction holds what each one tells the model)."""
 
 
 class Author(StrEnum):
@@ -58,6 +64,15 @@ class Variant:
     source: VariantSource
     status: VariantStatus
     created_at: str
+
+
+@dataclass(frozen=True)
+class Direction:
+    """What the user asks of one new version of a reply (ADR 0101): a ready `choice`, or else a `text` of the user's
+    own, on one line."""
+
+    choice: DirectionChoice | None = None
+    text: str = ""
 
 
 @dataclass(frozen=True)

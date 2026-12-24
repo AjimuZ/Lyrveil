@@ -30,6 +30,7 @@
       >
         <ob-icon name="refresh-cw" />
       </button>
+      <lyr-regenerate-menu (picked)="selectionDirection.emit($event)" />
     }
     @if (tools.why) {
       <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.why.title' | t" (click)="selectionAction.emit('why')">

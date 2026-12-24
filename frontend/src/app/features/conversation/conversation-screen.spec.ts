@@ -2,9 +2,10 @@
 // match that is not loaded is loaded, marked and scrolled to. The day separators say "Oggi" and "Ieri", and a sent
 // message keeps the caret on a desktop but closes a phone's keyboard.
 // The header's menu pins the chat, stops its spontaneous messages, opens the question of its download and deletes it
-// after one confirmation, and its pill tells that debug mode is on.
+// after one confirmation, and its pill tells that debug mode is on. The latest reply can be written again with a
+// direction, ready or in the user's words.
 import { Location } from '@angular/common';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -710,6 +711,116 @@ describe('ConversationScreen', () => {
         message('m5', 5, now, { status: 'streaming', job_id: 'j5' }),
       ]);
       expect(['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => asks(id) !== null)).toEqual([false, false, false, true, false]);
+    });
+  });
+
+  describe('a new version with a direction (T-MSG-20)', () => {
+    const now = new Date().toISOString();
+    const originalMatchMedia = window.matchMedia;
+    const queued = {
+      message: message('m3', 3, now, { status: 'queued', content: '', variant_count: 2, active_variant_id: 'v2' }),
+      variant_id: 'v2',
+      job: {},
+    };
+    const items = (place: string): HTMLButtonElement[] =>
+      Array.from(root().querySelectorAll<HTMLButtonElement>(`${place} lyr-regenerate-menu [role="menuitem"]`));
+    const dialog = (): HTMLDialogElement => root().querySelector('lyr-direction-dialog dialog') as HTMLDialogElement;
+    const openChat = (): Promise<void> =>
+      open([message('m1', 1, now), message('m2', 2, now, { author: 'user' }), message('m3', 3, now)]);
+    const asked = (): TestRequest => backend.expectOne('/api/v1/messages/m3/regenerate');
+
+    /** Types `text` in the dialog's line and sends it as Enter does. */
+    async function write(text: string): Promise<void> {
+      const field = dialog().querySelector('input') as HTMLInputElement;
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      dialog().querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await settle();
+    }
+
+    afterEach(() => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+    });
+
+    it('offers the directions beside Rigenera on the latest reply only, and sends a ready one at once', async () => {
+      await openChat();
+      expect(root().querySelectorAll('li.message lyr-regenerate-menu')).toHaveLength(1);
+      expect(items('#msg-m3').map((item) => item.textContent?.trim())).toEqual([
+        'Più breve',
+        'Più lunga',
+        'Più dolce',
+        'Più ironica',
+        'Cambia argomento',
+        "Scrivi un'indicazione…",
+      ]);
+
+      items('#msg-m3')[4]?.click();
+      const request = asked();
+      expect(request.request.body).toEqual({ choice: 'new_topic' });
+      request.flush(queued);
+      await settle();
+      expect(root().querySelector('lyr-regenerate-menu')).toBeNull();
+      expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('keeps a refused line and its reason in the dialog, and closes it once the version is asked for', async () => {
+      await openChat();
+      items('#msg-m3')[5]?.click();
+      await settle();
+      expect(dialog().open).toBe(true);
+      const submit = dialog().querySelector<HTMLButtonElement>('button[type="submit"]');
+      expect(submit?.disabled).toBe(true);
+      expect(dialog().querySelector('input')?.maxLength).toBe(200);
+
+      await write('  Parla del concerto ');
+      const refused = asked();
+      expect(refused.request.body).toEqual({ text: 'Parla del concerto' });
+      refused.flush(
+        { code: 'CONTENT_POLICY_BLOCKED', detail: 'Modifica il testo.' },
+        { status: 422, statusText: 'Unprocessable Content' },
+      );
+      await settle();
+      expect(dialog().open).toBe(true);
+      expect(dialog().querySelector('[role="alert"]')?.textContent?.trim()).toBe('Modifica il testo.');
+      expect(dialog().querySelector('input')?.value).toBe('  Parla del concerto ');
+      expect(root().querySelector('.banner.error')).toBeNull();
+
+      await write('Parla del mare');
+      asked().flush(queued);
+      await settle();
+      expect(dialog().open).toBe(false);
+      expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('offers them in the selection bar of a phone, which stays while the user writes one', async () => {
+      const matchMedia = (query: string) => ({
+        matches: query === SELECT_QUERY,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      });
+      Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: matchMedia });
+      await openChat();
+      const select = async (): Promise<void> => {
+        const press = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 10, clientY: 10 });
+        root().querySelector('#msg-m3')?.dispatchEvent(press);
+        await settle();
+      };
+      await select();
+      items('.selbar')[5]?.click();
+      await settle();
+      expect(dialog().open).toBe(true);
+      Array.from(dialog().querySelectorAll('button'))
+        .find((button) => button.textContent?.trim() === 'Annulla')
+        ?.click();
+      await settle();
+      expect(dialog().open).toBe(false);
+      expect(root().querySelector('.selbar')).not.toBeNull();
+
+      items('.selbar')[0]?.click();
+      await settle();
+      expect(root().querySelector('.selbar')).toBeNull();
+      expect(asked().request.body).toEqual({ choice: 'shorter' });
     });
   });
 

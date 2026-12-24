@@ -13,6 +13,7 @@ import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
 import {
+  Direction,
   Message,
   MessagePage,
   PendingSend,
@@ -557,10 +558,13 @@ export class ConversationStore {
     });
   }
 
-  /** Asks for another version of the latest reply; it streams in as the active variant. */
-  regenerate(message: Message): Promise<boolean> {
+  /**
+   * Asks for another version of the latest reply, with a `direction` for that version only (ADR 0101) when one is given.
+   * It streams in as the active variant.
+   */
+  regenerate(message: Message, direction?: Direction): Promise<boolean> {
     return this.act(async () => {
-      const result = await firstValueFrom(this.api.post<RegenerateResult>(`/messages/${message.id}/regenerate`));
+      const result = await firstValueFrom(this.api.post<RegenerateResult>(`/messages/${message.id}/regenerate`, direction));
       this.receive(result.message);
     });
   }

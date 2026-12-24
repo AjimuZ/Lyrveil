@@ -1,0 +1,26 @@
+// The line of a direction: an ob-dialog narrowed for one field, with the global ob-field and ob-btn primitives and the
+// title and buttons of the other short dialogs (delete-chat-dialog.scss).
+ob-dialog {
+  --dialog-w: 440px;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.error {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-5);
+}

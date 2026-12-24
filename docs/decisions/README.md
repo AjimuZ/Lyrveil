@@ -102,3 +102,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0106](0106-a-blind-comparison-decides-the-default-image-models.md) | A blind comparison of its two models decides the default image model of each style, by a rule fixed before anybody looks | Accepted |
 | [0099](0099-the-written-language-is-told-and-the-user-decides.md) | The chat tells that the user writes in another language than the one it is set to, and the user decides; English lists for photo requests | Accepted |
 | [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted |
+| [0101](0101-a-new-version-of-a-reply-can-have-a-direction.md) | A new version of a reply can have a direction, ready or in the user's words: one line of its anchor, stored with the version and read by no other prompt | Accepted |
