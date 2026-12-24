@@ -2,15 +2,20 @@
 
 import ast
 import email.message
+import errno
 import hashlib
 import io
+import itertools
 import json
 import os
+import ssl
 import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -30,6 +35,7 @@ from lyrveil.tools.models import (
     load_catalog,
     load_records,
     run,
+    volume_lock,
 )
 
 # Larger than two read chunks of 1 MiB, so a transfer needs several reads.
@@ -246,7 +252,7 @@ def test_a_size_or_hash_mismatch_keeps_nothing(tmp_path: Path, file: ModelFile) 
     assert list((tmp_path / "llm").iterdir()) == []
 
 
-def test_exhausted_retries_fail_and_delete_the_part_file(tmp_path: Path) -> None:
+def test_exhausted_retries_fail_and_keep_the_part_file(tmp_path: Path) -> None:
     calls: list[int] = []
 
     def fetch(_request: urllib.request.Request) -> FakeResponse:
@@ -260,7 +266,9 @@ def test_exhausted_retries_fail_and_delete_the_part_file(tmp_path: Path) -> None
         download_file(make_file(), tmp_path, fetch, sleep=delays.append)
     assert len(calls) == 6
     assert delays == [5.0] * 5
-    assert list((tmp_path / "llm").iterdir()) == []
+    # A home connection that goes away for a while must not cost the gigabytes that arrived.
+    (part,) = (tmp_path / "llm").iterdir()
+    assert (part.name, part.read_bytes()) == ("model.gguf.part", CONTENT[:10])
 
 
 def test_redirects_are_followed_only_to_https() -> None:
@@ -564,6 +572,254 @@ def test_an_unknown_profile_or_option_exits_1(context: Context) -> None:
     assert run(["plan", "--tier", "target", "--model", "nope"], context) == 1
     assert run(["download", "--tier", "target", "--model", "text-model", "--all"], context) == 1
     assert run(["download", "--tier", "target", "--speech", "--all"], context) == 1
+
+
+REQUEST_ID = "0b0b5f0e-9f5c-4a53-8a55-1a6f3f0d2c11"
+
+
+def asking(context: Context, *profiles: str, **fields: Any) -> Context:
+    """Returns context with a request of the app for profiles, beside the volume. fields replace parts of it."""
+    path = context.root.parent / "request.json"
+    document = {"schema_version": 1, "request_id": REQUEST_ID, "action": "download", "profiles": list(profiles)}
+    path.write_text(json.dumps(document | fields), encoding="utf-8")
+    return replace(context, request_path=path)
+
+
+def progress_of(context: Context) -> dict[str, Any]:
+    document = json.loads((context.root / ".download.json").read_text(encoding="utf-8"))
+    assert isinstance(document, dict)
+    return document
+
+
+def profile_progress(document: dict[str, Any]) -> list[tuple[str, str, int]]:
+    return [(item["id"], item["state"], item["done_bytes"]) for item in document["profiles"]]
+
+
+@pytest.mark.parametrize("seconds", [1.0, 0.0], ids=["slow", "within-a-second"])
+def test_the_request_of_the_app_is_downloaded_and_its_progress_written(context: Context, seconds: float) -> None:
+    files = {"text.gguf": CONTENT, "image.safetensors": OTHER}
+    seen: list[dict[str, Any]] = []
+
+    def fetch(request: urllib.request.Request) -> FakeResponse:
+        seen.append(progress_of(context))
+        content = files[request.full_url.rsplit("/", 1)[1]]
+        return FakeResponse(200, content, {"Content-Length": str(len(content))})
+
+    # Each look at the clock finds it `seconds` later.
+    ticks = itertools.count()
+    asked = asking(context, "text-model", "image-model", paused=False)
+    asked = replace(asked, fetch_factory=lambda: fetch, clock=lambda: next(ticks) * seconds)
+    assert run(["requested"], asked) == 0
+
+    assert {(item["request_id"], item["state"]) for item in seen} == {(REQUEST_ID, "running")}
+    waiting = [("text-model", "waiting", 0), ("image-model", "waiting", 0)]
+    if seconds:
+        assert [profile_progress(item) for item in seen] == [
+            [("text-model", "downloading", 0), ("image-model", "waiting", 0)],
+            [("text-model", "ready", len(CONTENT)), ("image-model", "downloading", 0)],
+        ]
+    else:
+        assert [profile_progress(item) for item in seen] == [waiting, waiting]
+    # The last state is written whatever the clock says.
+    last = progress_of(context)
+    assert (last["schema_version"], last["state"], last["error"]) == (1, "completed", None)
+    assert profile_progress(last) == [("text-model", "ready", len(CONTENT)), ("image-model", "ready", len(OTHER))]
+    assert [item["total_bytes"] for item in last["profiles"]] == [len(CONTENT), len(OTHER)]
+    assert set(load_records(context.root)) == {"llm/text.gguf", "image/checkpoints/image.safetensors"}
+
+    # Asked again, as after a stop between the last byte and the last state, it opens no connection.
+    assert run(["requested"], asking(context, "text-model", "image-model")) == 0
+    assert progress_of(context)["state"] == "completed"
+
+
+def leave_part(context: Context, relative_path: str, content: bytes) -> Path:
+    part = context.root / f"{relative_path}.part"
+    part.parent.mkdir(parents=True, exist_ok=True)
+    part.write_bytes(content)
+    return part
+
+
+def test_a_stopped_request_of_the_app_goes_on_from_its_part_file(context: Context) -> None:
+    leave_part(context, "llm/text.gguf", CONTENT[:1000])
+    seen: list[dict[str, Any]] = []
+
+    def fetch(request: urllib.request.Request) -> FakeResponse:
+        seen.append(progress_of(context))
+        assert request.get_header("Range") == "bytes=1000-"
+        headers = {"Content-Length": str(len(CONTENT) - 1000), "Content-Range": f"bytes 1000-{len(CONTENT) - 1}/*"}
+        return FakeResponse(206, CONTENT[1000:], headers)
+
+    ticks = itertools.count()
+    asked = replace(asking(context, "text-model"), fetch_factory=lambda: fetch, clock=lambda: float(next(ticks)))
+    assert run(["requested"], asked) == 0
+    assert [profile_progress(item) for item in seen] == [[("text-model", "downloading", 1000)]]
+    assert (context.root / "llm" / "text.gguf").read_bytes() == CONTENT
+
+
+def failing(error: Exception) -> Callable[[urllib.request.Request], Any]:
+    def fetch(_request: urllib.request.Request) -> Any:
+        raise error
+
+    return fetch
+
+
+def http_error(status: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://a.example/file", status, "", email.message.Message(), io.BytesIO(b""))
+
+
+def to_plain_http(request: urllib.request.Request) -> Any:
+    return follow_https_redirects(failing(redirect(request.full_url, "http://a.example/file")), request)
+
+
+@pytest.mark.parametrize(
+    ("fetch", "code", "kept"),
+    [
+        (failing(urllib.error.URLError(ConnectionRefusedError("refused"))), "NO_INTERNET", 1000),
+        (failing(http_error(503)), "SERVER_ERROR", 1000),
+        (failing(http_error(404)), "SERVER_ERROR", 0),
+        (to_plain_http, "REDIRECT_REFUSED", 0),
+        (failing(urllib.error.URLError(ssl.SSLCertVerificationError("unknown"))), "CERTIFICATE_REFUSED", 0),
+        (serve(bytes(reversed(CONTENT))), "WRONG_FILE", 0),
+    ],
+    ids=["no-internet", "busy-server", "no-such-file", "plain-http", "certificate", "wrong-content"],
+)
+def test_the_app_learns_why_a_download_failed(
+    context: Context, fetch: Callable[[urllib.request.Request], Any], code: str, kept: int
+) -> None:
+    part = leave_part(context, "llm/text.gguf", CONTENT[:1000])
+    asked = replace(
+        asking(context, "text-model", "image-model"), fetch_factory=lambda: fetch, sleep=lambda _seconds: None
+    )
+    assert run(["requested"], asked) in (1, EXIT_INVALID_FILE)
+    last = progress_of(context)
+    assert (last["state"], last["error"]) == ("failed", code)
+    # What is still there counts: a file that would fail again was deleted.
+    assert profile_progress(last) == [("text-model", "failed", kept), ("image-model", "waiting", 0)]
+    assert (part.stat().st_size if part.exists() else 0) == kept
+    assert not (context.root / "llm" / "text.gguf").exists()
+
+
+def test_the_app_learns_that_the_space_is_not_enough(context: Context, monkeypatch: pytest.MonkeyPatch) -> None:
+    leave_part(context, "llm/text.gguf", CONTENT[:1000])
+    monkeypatch.setattr("lyrveil.tools.models.shutil.disk_usage", lambda _path: SimpleNamespace(free=10))
+    assert run(["requested"], asking(context, "text-model")) == models_tool.EXIT_NO_SPACE
+    last = progress_of(context)
+    assert (last["state"], last["error"]) == ("failed", "NO_SPACE")
+    assert (last["required_bytes"], last["free_bytes"]) == (len(CONTENT) - 1000, 10)
+
+
+@pytest.mark.parametrize(("number", "code"), [(errno.ENOSPC, "NO_SPACE"), (errno.EIO, "DOWNLOAD_FAILED")])
+def test_a_volume_that_fails_ends_the_request(
+    context: Context, monkeypatch: pytest.MonkeyPatch, number: int, code: str
+) -> None:
+    def refuse(*_args: Any, **_options: Any) -> None:
+        raise OSError(number, os.strerror(number))
+
+    monkeypatch.setattr(models_tool, "download_file", refuse)
+    asked = replace(asking(context, "text-model"), fetch_factory=lambda: serve(CONTENT))
+    assert run(["requested"], asked) == 1
+    assert (progress_of(context)["state"], progress_of(context)["error"]) == ("failed", code)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"schema_version": 2},
+        {"request_id": "../../llm/text"},
+        {"request_id": None},
+        {"action": "remove"},
+        {"profiles": []},
+        {"profiles": "text-model"},
+        {"profiles": ["../../etc/passwd"]},
+        {"profiles": ["text-model"] * 17},
+        {"note": "x" * models_tool.MAX_REQUEST_BYTES},
+    ],
+)
+def test_an_invalid_request_of_the_app_changes_nothing(context: Context, fields: dict[str, Any]) -> None:
+    assert run(["requested"], asking(context, "text-model", **fields)) == 1
+    assert list(context.root.iterdir()) == []
+
+
+@pytest.mark.parametrize("content", [None, "", "[]", "{"])
+def test_a_request_file_that_cannot_be_read_changes_nothing(context: Context, content: str | None) -> None:
+    path = context.root.parent / "request.json"
+    if content is not None:
+        path.write_text(content, encoding="utf-8")
+    assert run(["requested"], replace(context, request_path=path)) == 1
+    assert list(context.root.iterdir()) == []
+
+
+def test_the_app_can_ask_only_for_profiles_of_the_catalog(context: Context) -> None:
+    assert run(["requested"], asking(context, "text-model", "nope")) == 1
+    last = progress_of(context)
+    assert (last["state"], last["error"], last["profiles"]) == ("failed", "UNKNOWN_PROFILE", [])
+
+
+def test_a_discarded_request_leaves_no_unfinished_file(split_context: Context) -> None:
+    context = split_context
+    text = leave_part(context, "llm/text.gguf", CONTENT[:1000])
+    image = context.root / "image" / "checkpoints" / "image.safetensors"
+    image.parent.mkdir(parents=True)
+    image.write_bytes(OTHER)
+    # Of the profile with several files one is finished and one is not: alone they are of no use.
+    folders = [context.root / folder / "split-model" for folder in models_tool.IMAGE_ROLE_FOLDERS.values()]
+    for folder in folders:
+        folder.mkdir(parents=True)
+    names = [name for name, _ in SPLIT_FILES.values()]
+    (folders[0] / names[0]).write_bytes(next(iter(SPLIT_FILES.values()))[1])
+    (folders[1] / f"{names[1]}.part").write_bytes(b"half")
+    assert run(["verify"], context) == 0
+
+    discarding = asking(context, "text-model", "image-model", "split-model", action="discard")
+    assert run(["requested"], discarding) == 0
+    assert progress_of(context)["state"] == "discarded"
+    assert not text.exists()
+    assert image.read_bytes() == OTHER
+    assert set(load_records(context.root)) == {"image/checkpoints/image.safetensors"}
+    assert all(folder.is_dir() and not list(folder.iterdir()) for folder in folders)
+
+
+def test_plan_reports_what_an_unfinished_download_left(context: Context, capsys: pytest.CaptureFixture[str]) -> None:
+    leave_part(context, "llm/text.gguf", CONTENT[:1000])
+    assert run(["plan", "--tier", "target"], context) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert [(item["id"], item["partial_bytes"]) for item in plan["profiles"]] == [
+        ("text-model", 1000),
+        ("image-model", 0),
+    ]
+    assert run(["list", "--tier", "target"], context) == 0
+    assert "of an unfinished download" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the lock is flock, and the tool runs only in Linux containers")
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["requested"],
+        ["download", "--tier", "target", "--accept-licenses"],
+        ["verify"],
+        ["remove", "text-model"],
+    ],
+    ids=lambda command: command[0],
+)
+def test_only_one_process_changes_the_volume(
+    context: Context, capsys: pytest.CaptureFixture[str], command: list[str]
+) -> None:
+    text = context.root / "llm" / "text.gguf"
+    text.parent.mkdir(parents=True)
+    text.write_bytes(CONTENT)
+    asked = asking(context, "text-model")
+    with volume_lock(context.root):
+        assert run(command, asked) == 1
+        assert "Another download, check or removal" in capsys.readouterr().err
+        assert run(["plan", "--tier", "target"], asked) == 0
+    assert text.read_bytes() == CONTENT
+    assert load_records(context.root) == {}
+    if command == ["requested"]:
+        assert (progress_of(context)["state"], progress_of(context)["error"]) == ("failed", "BUSY")
+    # The file of the lock stays, and stops nobody.
+    assert (context.root / ".lock").is_file()
+    assert run(["verify"], asked) == 0
 
 
 def test_the_tool_imports_only_the_standard_library() -> None:

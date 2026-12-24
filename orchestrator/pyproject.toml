@@ -4,7 +4,7 @@
 [project]
 name = "lyrveil-orchestrator"
 version = "0.0.0"
-description = "Lyrveil orchestrator: GPU state machine, leases and the two runtime containers."
+description = "Lyrveil orchestrator: GPU state machine, leases and the containers of the runtimes and the downloader."
 license = "Apache-2.0"
 requires-python = "==3.12.*"
 # The state machine needs no third-party package. HTTPX is the container gate's client for the Docker socket, FastAPI

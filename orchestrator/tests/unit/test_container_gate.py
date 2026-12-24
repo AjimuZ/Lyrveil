@@ -1,5 +1,5 @@
-"""T-ORC-07: the container gate acts only on the two runtime containers, after checking their Compose labels, and can
-build no request outside the documented Docker Engine calls."""
+"""T-ORC-07: the container gate acts only on the two runtimes and the model downloader, after checking their Compose
+labels, and can build no request outside the documented Docker Engine calls."""
 
 import ast
 import asyncio
@@ -49,7 +49,7 @@ RAW = "application/vnd.docker.raw-stream"
 # change this too.
 DOCUMENTED = {
     (method, f"/v1.44/containers/{name}/{action}")
-    for name in ("lyrveil-llm", "lyrveil-image")
+    for name in ("lyrveil-llm", "lyrveil-image", "lyrveil-downloader")
     for method, action in (("GET", "json"), ("POST", "start"), ("POST", "stop"), ("GET", "top"), ("GET", "logs"))
 }
 # What the gate must never reach: remove (DELETE), create, exec, images, volumes, networks, and the other endpoint
@@ -112,7 +112,7 @@ def relabeled(name: ContainerName, change: dict[str, str | None]) -> dict[str, A
 
 
 def other(name: ContainerName) -> ContainerName:
-    """The other runtime container."""
+    """Another container of the allowlist."""
     return IMAGE if name is LLM else LLM
 
 
@@ -193,7 +193,7 @@ FOREIGN: dict[str, Callable[[ContainerName], dict[str, Any]]] = {
     "another project": lambda name: relabeled(name, {PROJECT: "other-project"}),
     "the project in another case": lambda name: relabeled(name, {PROJECT: "Lyrveil"}),
     "no project label": lambda name: relabeled(name, {PROJECT: None}),
-    "the other runtime's service": lambda name: relabeled(name, {SERVICE: other(name).value}),
+    "the service of another allowed container": lambda name: relabeled(name, {SERVICE: other(name).value}),
     "another service": lambda name: relabeled(name, {SERVICE: "lyrveil-backend"}),
     "no service label": lambda name: relabeled(name, {SERVICE: None}),
     "no labels": lambda name: {**answer(name), "Config": {"Labels": None}},
@@ -201,8 +201,9 @@ FOREIGN: dict[str, Callable[[ContainerName], dict[str, Any]]] = {
 }
 
 
-def test_the_allowlist_holds_exactly_the_two_runtime_containers() -> None:
-    assert {name.value for name in ContainerName} == {"lyrveil-llm", "lyrveil-image"}
+def test_the_allowlist_holds_exactly_the_runtimes_and_the_downloader() -> None:
+    # Not lyrveil-models: the command of the scripts runs that one with "docker compose run".
+    assert {name.value for name in ContainerName} == {"lyrveil-llm", "lyrveil-image", "lyrveil-downloader"}
 
 
 def test_the_gate_offers_the_five_documented_calls_and_no_other_method() -> None:

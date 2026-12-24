@@ -22,6 +22,7 @@ from fakes.fake_docker import FakeContainerGate
 from fakes.fake_nvml import FakeGpuProbe
 from lyrveil_orchestrator.api import create_app
 from lyrveil_orchestrator.container_gate import ContainerName, ContainerState, HealthStatus
+from lyrveil_orchestrator.downloader import ModelDownloader
 from lyrveil_orchestrator.gpu_monitor import GPUResourceMonitor, VramReading
 from lyrveil_orchestrator.lifecycle import LeaseRefusedError, Mode, ModelLifecycleManager
 from lyrveil_orchestrator.state_machine import GpuState, is_legal
@@ -147,8 +148,8 @@ def manager(gate: WatchedGate, monitor: GPUResourceMonitor, clock: Clock) -> Mod
 
 
 @pytest.fixture
-def client(manager: ModelLifecycleManager, monitor: GPUResourceMonitor) -> Iterator[TestClient]:
-    with TestClient(create_app(TOKEN, monitor, manager)) as test_client:
+def client(manager: ModelLifecycleManager, monitor: GPUResourceMonitor, gate: WatchedGate) -> Iterator[TestClient]:
+    with TestClient(create_app(TOKEN, monitor, manager, ModelDownloader(gate))) as test_client:
         yield test_client
 
 
@@ -406,7 +407,7 @@ async def eighteen_steps(
 async def test_t_img_04_an_image_request_alternates_the_gpu_in_the_documented_order(
     manager: ModelLifecycleManager, gate: WatchedGate, monitor: GPUResourceMonitor
 ) -> None:
-    transport = httpx.ASGITransport(app=create_app(TOKEN, monitor, manager))
+    transport = httpx.ASGITransport(app=create_app(TOKEN, monitor, manager, ModelDownloader(gate)))
     async with httpx.AsyncClient(transport=transport, base_url="http://orchestrator", headers=AUTH) as api:
         trace, _ = await eighteen_steps(api, manager, gate)
         events = (await api.get("/v1/events")).json()["events"]
@@ -454,7 +455,7 @@ async def test_t_img_04_an_image_request_alternates_the_gpu_in_the_documented_or
 async def test_the_image_flow_and_a_lost_docker_reach_every_state_of_the_table(
     manager: ModelLifecycleManager, gate: WatchedGate, monitor: GPUResourceMonitor
 ) -> None:
-    transport = httpx.ASGITransport(app=create_app(TOKEN, monitor, manager))
+    transport = httpx.ASGITransport(app=create_app(TOKEN, monitor, manager, ModelDownloader(gate)))
     async with httpx.AsyncClient(transport=transport, base_url="http://orchestrator", headers=AUTH) as api:
         _, reply = await eighteen_steps(api, manager, gate)
         # The reply's runtime fails while Docker stops answering: recovery cannot read the containers and ends in

@@ -1,4 +1,4 @@
-"""Fake ContainerGate: the two runtime containers as scripted state, with failures, and no Docker socket.
+"""Fake ContainerGate: the runtimes and the downloader as scripted state, with failures, and no Docker socket.
 
 The fake keeps the real gate's promises that the orchestrator relies on: only a ContainerName member is accepted, a
 container that does not exist or is not Lyrveil's is refused, start and stop report whether anything changed, and a stop
@@ -29,7 +29,7 @@ _ONE_PROCESS = ProcessTable(("PID", "CMD"), (("1", "runtime"),))
 
 @dataclass
 class FakeContainer:
-    """The scripted state of one runtime container.
+    """The scripted state of one container.
 
     `exists` and `foreign` make the gate answer as for a missing or a foreign container. `health_after_start` is the
     health a start gives the container: None for no health check, STARTING to let a test move it to healthy later.

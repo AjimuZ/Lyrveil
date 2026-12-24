@@ -1228,6 +1228,13 @@ body, not in the status code. An example, with illustrative versions:
 | `POST /v1/resume` | Leaves drain | `202` |
 | `GET /v1/events?boot_id=&after=` | Buffered transitions, newest 5000 | Events |
 | `GET /v1/preflight` | GPU and Docker facts | Report |
+| `GET /v1/downloader` | Whether the container of the [app's downloads](operations.md#downloads-from-the-app) runs. Since P27.3, like the two routes below | `200` downloader, or `409 DOWNLOADER_MISSING` / `503 DOCKER_UNAVAILABLE` |
+| `POST /v1/downloader/start` | Starts it. No body: what to download is in the request file, which the backend writes first. Nothing happens when it runs | As above |
+| `POST /v1/downloader/stop` | Stops it, with 5 seconds to close its file. Nothing happens when it does not run | As above |
+
+The three downloader routes answer `{"running": true, "exit_code": null}`. `exit_code` is the status of the last run
+and `null` while the container runs or when it has never run. They change neither the GPU state nor `seq`: a download uses no GPU. `DOWNLOADER_MISSING`
+means that the container does not exist or is not this installation's, and that `.\setup.cmd` creates it.
 
 State document:
 

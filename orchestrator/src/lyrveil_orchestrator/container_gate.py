@@ -1,4 +1,5 @@
-"""Allowlisted Docker Engine calls on the two runtime containers: the only code that uses the Docker socket.
+"""Allowlisted Docker Engine calls on three containers, the two runtimes and the model downloader: the only code that
+uses the Docker socket.
 
 ADR 0006 and docs/security.md (Docker socket) set the rules, and docs/runtime-contracts.md (Docker Engine API) lists
 the calls. The gate sends five of them, pinned to API v1.44: inspect, start, stop, top and logs, for the containers of
@@ -33,7 +34,8 @@ PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
 # The log lines a logs call returns, counted from the end: enough to classify a load failure.
 LOG_TAIL = 200
-# The longest grace period a stop accepts. The documented ones are 20 s for the LLM runtime and 30 s for the image one.
+# The longest grace period a stop accepts. The documented ones are 20 s for the LLM runtime, 30 s for the image one and
+# 5 s for the downloader.
 MAX_STOP_GRACE_S = 120
 
 # Docker ignores the host name on its Unix socket, so any fixed name works.
@@ -52,11 +54,16 @@ class ContainerName(StrEnum):
 
     LLM = "lyrveil-llm"
     IMAGE = "lyrveil-image"
+    DOWNLOADER = "lyrveil-downloader"
 
 
 # The Compose service that the service label of each container must name.
 _SERVICES: Mapping[ContainerName, str] = MappingProxyType(
-    {ContainerName.LLM: "lyrveil-llm", ContainerName.IMAGE: "lyrveil-image"}
+    {
+        ContainerName.LLM: "lyrveil-llm",
+        ContainerName.IMAGE: "lyrveil-image",
+        ContainerName.DOWNLOADER: "lyrveil-downloader",
+    }
 )
 
 
@@ -86,7 +93,7 @@ class HealthStatus(StrEnum):
 
 @dataclass(frozen=True)
 class ContainerStatus:
-    """What an inspect answer says about one runtime container.
+    """What an inspect answer says about one container.
 
     `running` is State.Running, the flag that release verification trusts. `health` is None for a container without a
     health check. `exit_code` is set once the container has exited or died, and None before.
@@ -173,7 +180,8 @@ class ForeignContainerError(ContainerCallError):
 
 
 class ContainerMissingError(ContainerCallError):
-    """Docker has no container with the name. The recovery table maps it to RUNTIME_CONTAINER_MISSING."""
+    """Docker has no container with the name. The recovery table maps it to RUNTIME_CONTAINER_MISSING, and the control
+    API to DOWNLOADER_MISSING for the downloader."""
 
 
 class DockerUnavailableError(ContainerCallError):
@@ -190,13 +198,15 @@ class DockerResponseError(ContainerCallError):
 
 
 class ContainerGate:
-    """Inspects, starts, stops and reads the two runtime containers through the Docker socket, and does nothing else.
+    """Inspects, starts, stops and reads the containers of ContainerName through the Docker socket, and does nothing
+    else.
 
     Each of the five calls takes a ContainerName member and raises ContainerNotAllowedError for anything else before a
     request exists. Each then inspects the container and raises ForeignContainerError when it is not Lyrveil's,
     ContainerMissingError when it does not exist, DockerUnavailableError when Docker cannot be reached in time, and
-    DockerResponseError for an answer the call does not document. Calls may run concurrently; the caller, the process
-    supervisor, decides their order. Close the gate with aclose, or use it as an async context manager.
+    DockerResponseError for an answer the call does not document. Calls may run concurrently; the callers, the process
+    supervisor and the model downloader, decide their order. Close the gate with aclose, or use it as an async context
+    manager.
     """
 
     def __init__(self) -> None:

@@ -7,8 +7,10 @@
 #   - every image is tagged ":models-test", so no build replaces the ":local" images of an installation;
 #   - container_name and env_file are reset, so no container takes an installation's name or reads the repository's
 #     .env; the frontend would publish 127.0.0.1:14211, never 4200, but the test starts no core service;
-#   - lyrveil-models reads the test catalog and trusts only the test CA, both written by models-server into the
-#     project's own volume "test-shared", so every URL it opens points at models-server on the download network.
+#   - lyrveil-models and lyrveil-downloader, the same tool for the command and for the app, read the test catalog and
+#     trust only the test CA, both written by models-server into the project's own volume "test-shared", so every URL
+#     they open points at models-server on the download network. The test starts lyrveil-downloader by itself: the
+#     orchestrator acts on the containers of an installation only.
 services:
   lyrveil-frontend:
     image: lyrveil/frontend:models-test
@@ -27,6 +29,15 @@ services:
     env_file: !reset []
   lyrveil-models:
     image: lyrveil/backend:models-test
+    environment:
+      LYRVEIL_MODEL_CATALOG: /test/catalog.json
+      LYRVEIL_MODELS_CA_FILE: /test/ca.pem
+    volumes:
+      - test-shared:/test:ro
+  lyrveil-downloader:
+    profiles: !override [tools]
+    image: lyrveil/backend:models-test
+    container_name: !reset null
     environment:
       LYRVEIL_MODEL_CATALOG: /test/catalog.json
       LYRVEIL_MODELS_CA_FILE: /test/ca.pem

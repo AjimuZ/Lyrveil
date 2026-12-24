@@ -9,7 +9,9 @@
 #     compose.yaml's user, hardening and network, and loses its container_name, so the container never takes an
 #     installation's name, and its GPU request, volumes and health check, which the fake image and a GPU-less machine
 #     cannot serve.
-# Setup creates only runtime containers, so the container names of the core services are never used here.
+# Setup creates only the containers that the orchestrator starts, so the container names of the core services are never
+# used here. The downloader keeps everything but its name: it is created and never started, and it needs the folder
+# "downloads" that setup creates in the test data volume.
 services:
   lyrveil-frontend:
     image: lyrveil/frontend:setup-test
@@ -41,6 +43,10 @@ services:
     gpus: !reset null
     volumes: !reset []
     healthcheck: !reset null
+
+  lyrveil-downloader:
+    image: lyrveil/backend:setup-test
+    container_name: !reset null
 
 volumes:
   lyrveil-data: {external: true, name: lyrveil-setup-test-data}

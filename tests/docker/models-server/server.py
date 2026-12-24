@@ -5,7 +5,8 @@ At start it creates a test CA and a certificate for the host name "models-server
 serves on port 8443:
 
     /files/<name>     a generated file, with "Range: bytes=N-" support; resume.gguf closes the connection halfway
-                      through its first request without a range, so the client has to resume
+                      through its first request without a range, so the client has to resume; slow.gguf sends half and
+                      then nothing, so a test can stop the client in the middle of a file
     /redirect/https   302 to /files/redirected.gguf on this server
     /redirect/http    302 to an http:// URL, which the client must refuse; nothing listens there
 
@@ -20,6 +21,7 @@ import re
 import ssl
 import subprocess
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -71,9 +73,13 @@ FILES = {
     "words.gguf": generated("words", MIB + 7),
     "graph.onnx": generated("graph", MIB + 8),
     "voice.bin": generated("voice", 4096),
+    "slow.gguf": generated("slow", 4 * MIB + 9),
 }
 # Files whose first request without a range is cut halfway; the set records which ones were cut already.
 CUT_ONCE = {"resume.gguf"}
+# Files whose first request without a range gets half of the body, and then an open connection with nothing on it.
+HOLD_ONCE = {"slow.gguf"}
+HOLD_SECONDS = 300
 _cut: set[str] = set()
 _lock = threading.Lock()
 
@@ -137,6 +143,7 @@ def catalog() -> dict[str, object]:
                 FILES["bad-size.gguf"],
                 bytes=len(FILES["bad-size.gguf"]) + 1000,
             ),
+            entry("slow-model", "test-slow.gguf", "/files/slow.gguf", FILES["slow.gguf"]),
         ],
         "image": [
             entry(
@@ -221,13 +228,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Accept-Ranges", "bytes")
         self.end_headers()
         with _lock:
-            cut = name in CUT_ONCE and not range_header and name not in _cut
+            cut = name in CUT_ONCE | HOLD_ONCE and not range_header and name not in _cut
             if cut:
                 _cut.add(name)
         if cut:
             # Half of the announced body, then the connection closes: the client sees an early end of stream.
             self.wfile.write(body[: len(body) // 2])
             self.wfile.flush()
+            if name in HOLD_ONCE:
+                time.sleep(HOLD_SECONDS)
             self.close_connection = True
             return
         self.wfile.write(body[start:])

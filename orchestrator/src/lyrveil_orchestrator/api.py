@@ -6,8 +6,9 @@ request without the right token learns nothing about which routes are there. The
 hmac.compare_digest, in time that does not depend on where the two first differ.
 
 Every route of the table in docs/api.md is delivered. The lifecycle routes delegate to ModelLifecycleManager, whose
-run loop the application starts with its lifespan and cancels on shutdown. Requests carry only enums, identifiers and
-numbers: a job id is 1 to 64 letters, digits, `-` or `_`.
+run loop the application starts with its lifespan and cancels on shutdown. The routes of the downloader delegate to
+ModelDownloader and never reach the lifecycle. Requests carry only enums, identifiers and numbers: a job id is 1 to 64
+letters, digits, `-` or `_`.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from lyrveil_orchestrator import __version__
+from lyrveil_orchestrator.downloader import DownloaderError, DownloaderStatus, ModelDownloader
 from lyrveil_orchestrator.gpu_monitor import GPUResourceMonitor
 from lyrveil_orchestrator.lifecycle import (
     DEFAULT_LEASE_TTL_S,
@@ -100,12 +102,25 @@ def presented_token(authorization: str | None) -> bytes:
     return token.strip().encode("latin-1")
 
 
-def create_app(control_token: str, monitor: GPUResourceMonitor, lifecycle: ModelLifecycleManager) -> FastAPI:
+def _downloader_problem(error: DownloaderError) -> JSONResponse:
+    if error.code == "DOWNLOADER_MISSING":
+        return _problem(409, error.code, "The download container does not exist")
+    return _problem(503, error.code, "Docker did not answer")
+
+
+def _downloader_document(status: DownloaderStatus) -> dict[str, Any]:
+    return {"running": status.running, "exit_code": status.exit_code}
+
+
+def create_app(
+    control_token: str, monitor: GPUResourceMonitor, lifecycle: ModelLifecycleManager, downloader: ModelDownloader
+) -> FastAPI:
     """Returns the control API application, which requires `control_token` on every route but HEALTH_PATH.
 
     Raises ValueError, without the value, unless `control_token` is 64 hexadecimal characters: an empty or placeholder
-    token would make the check meaningless. `monitor` serves `/v1/preflight` and `lifecycle` every other route; the
-    caller keeps ownership of both. The lifespan runs `lifecycle.run()` while the application serves.
+    token would make the check meaningless. `monitor` serves `/v1/preflight`, `downloader` the routes under
+    `/v1/downloader` and `lifecycle` every other route; the caller keeps ownership of them. The lifespan runs
+    `lifecycle.run()` while the application serves.
     The OpenAPI document and its pages are off: the API is internal and its contract is docs/api.md.
     """
     if not _HEX_TOKEN.fullmatch(control_token):
@@ -224,6 +239,34 @@ def create_app(control_token: str, monitor: GPUResourceMonitor, lifecycle: Model
         """Leaves the drain."""
         lifecycle.resume()
         return {"draining": False, "state": lifecycle.state.value}
+
+    @app.get("/v1/downloader", response_model=None)
+    async def downloader_status() -> dict[str, Any] | JSONResponse:
+        """Answers whether the download container runs, and the exit code of its last run: 200, 409
+        DOWNLOADER_MISSING or 503 DOCKER_UNAVAILABLE, as the two routes below."""
+        try:
+            return _downloader_document(await downloader.status())
+        except DownloaderError as error:
+            return _downloader_problem(error)
+
+    @app.post("/v1/downloader/start", response_model=None)
+    async def start_downloader() -> dict[str, Any] | JSONResponse:
+        """Starts the download container, which reads the request of the backend by itself: 200 once it runs. It takes
+        no lease and changes no GPU state. The request names nothing, so nobody can start anything else."""
+        try:
+            await downloader.start()
+        except DownloaderError as error:
+            return _downloader_problem(error)
+        return _downloader_document(DownloaderStatus(running=True, exit_code=None))
+
+    @app.post("/v1/downloader/stop", response_model=None)
+    async def stop_downloader() -> dict[str, Any] | JSONResponse:
+        """Stops the download container: 200 once it has ended, also when it was not running."""
+        try:
+            await downloader.stop()
+            return _downloader_document(await downloader.status())
+        except DownloaderError as error:
+            return _downloader_problem(error)
 
     @app.get("/v1/events")
     async def events(boot_id: str | None = None, after: Annotated[int, Query(ge=0)] = 0) -> dict[str, Any]:

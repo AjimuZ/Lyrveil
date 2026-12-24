@@ -203,7 +203,8 @@ function Remove-ModelFile {
         Write-Host "FAILURE  $($item.id) is an active profile, so its file is kept. $script:ActivePending"
         return 1
     }
-    if ($item.state -eq 'missing') {
+    # An unfinished download leaves a file that only this command and the app know of.
+    if ($item.state -eq 'missing' -and [double](Get-ObjectProperty -Object $item -Name 'partial_bytes') -eq 0) {
         Write-Host "$($item.id): no file to delete."
         return 0
     }

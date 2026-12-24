@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from fakes.fake_docker import FakeContainerGate
 from lyrveil_orchestrator.api import create_app
+from lyrveil_orchestrator.downloader import ModelDownloader
 from lyrveil_orchestrator.gpu_monitor import CudaVersion, GpuFacts, GPUResourceMonitor, VramReading
 from lyrveil_orchestrator.lifecycle import ModelLifecycleManager
 from lyrveil_orchestrator.supervisor import ProcessSupervisor
@@ -28,6 +29,9 @@ GUARDED_ROUTES = [
     ("POST", "/v1/drain"),
     ("POST", "/v1/resume"),
     ("GET", "/v1/events?boot_id=x&after=0"),
+    ("GET", "/v1/downloader"),
+    ("POST", "/v1/downloader/start"),
+    ("POST", "/v1/downloader/stop"),
     ("GET", "/v1/preflight"),
     ("POST", "/v1/health"),
     ("GET", "/v1/health/"),
@@ -69,7 +73,7 @@ def lifecycle(monitor: GPUResourceMonitor) -> ModelLifecycleManager:
 @pytest.fixture
 def app() -> FastAPI:
     monitor = GPUResourceMonitor(FakeProbe())
-    return create_app(TOKEN, monitor, lifecycle(monitor))
+    return create_app(TOKEN, monitor, lifecycle(monitor), ModelDownloader(FakeContainerGate()))
 
 
 @pytest.fixture
@@ -141,5 +145,5 @@ def test_an_unusable_token_is_refused_without_its_value(token: str) -> None:
     monitor = GPUResourceMonitor(FakeProbe())
     manager = lifecycle(monitor)
     with pytest.raises(ValueError, match="64 hexadecimal characters") as raised:
-        create_app(token, monitor, manager)
+        create_app(token, monitor, manager, ModelDownloader(FakeContainerGate()))
     assert not token or token not in str(raised.value)

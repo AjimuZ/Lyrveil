@@ -844,7 +844,7 @@ pytest joins it when a Docker test needs Python. The files:
   stand-in facts, and checks that setup then prints the advice and `exit status 2` and creates no `.env`. With a
   stand-in `docker.cmd` that always fails, it runs the real probe, and it runs `setup.cmd` with an unknown and a planned
   option through `cmd.exe`. It runs setup twice against the project `lyrveil-setup-test` and compares `.env`, the
-  volume labels and owners and the runtime container. It checks the `.env` ACL and that both volumes survive
+  volume labels and owners and the containers that setup creates. It checks the `.env` ACL and that both volumes survive
   `docker compose down -v`, and runs PSScriptAnalyzer. It also checks that every root `.cmd` file holds only a comment,
   the call to `scripts\lyrveil.ps1` with its own command and `%*`, and the exit. Since P24.2 the first setup must also
   build the optional speech image, `lyrveil/speech:setup-test` (written, not yet run).
@@ -874,6 +874,10 @@ pytest joins it when a Docker test needs Python. The files:
   deletes nothing without an answer) and conflicting options. For T-VOC-03 it checks that no speech file is requested
   until `-Speech` is given and its license accepted, that every file then lands in the folder of its profile, and that
   a profile with one file missing is shown as such and fetches only that file. That part is written, not yet run.
+  For T-MOD-09 it writes the request of the app into the project's data volume and starts `lyrveil-downloader` as the
+  orchestrator does: the progress file ends as completed, a stop in the middle of a file leaves its part, the next
+  request goes on from there with one `Range` request, `-Verify` is refused meanwhile, an unknown profile and a wrong
+  hash are told by their codes, and `discard` deletes the part. That part is written, not yet run.
 - `tests/docker/Data.Tests.ps1` (P01.6d) covers `import-model`, `backup` and `restore` against the project
   `lyrveil-data-test`, started from nothing with setup. `import-model` copies a `.gguf` to `llm/` and a `.safetensors`
   to `image/checkpoints/` with the same SHA-256, and refuses an existing name, keeping the file, another extension and
@@ -893,7 +897,7 @@ pytest joins it when a Docker test needs Python. The files:
 - `tests/docker/Security.Tests.ps1` (P01.7b) holds T-DCK-08 to T-DCK-10. It resolves `compose.yaml` with all
   profiles and an empty env file, and checks that only the frontend, `127.0.0.1:4200` to 8080, and the HTTPS service of
   P24.1, `127.0.0.1:4243` to 8443, publish a port, that no
-  service uses the host network, that every service other than those two and `lyrveil-models` joins only internal
+  service uses the host network, that every service other than those two, `lyrveil-models` and, since P27.3, `lyrveil-downloader` joins only internal
   networks, and that every service sets `user: "10001:10001"`. It then starts `compose.test.yaml` as the project
   `lyrveil-security-test` on ports 14213 and 14214 and checks that the backend, the fakes and a one-off orchestrator
   container have no default route and cannot open a connection to `1.1.1.1:443`, while the frontend has a default
@@ -953,8 +957,8 @@ The setup tests never touch a real installation. They add `tests/docker/compose.
 which renames the two external volumes to `lyrveil-setup-test-data` and `lyrveil-setup-test-models`, tags every image
 `:setup-test`, and puts the fakes image in place of the KoboldCpp image of `lyrveil-llm` and the ComfyUI image of
 `lyrveil-image`, without their `container_name`, GPU request, volumes or health check, so setup creates the two
-runtime containers with no runtime download and no GPU. The lifecycle, data and models overrides give both runtimes a
-profile that no command enables, so those projects build and create no runtime, as before P02.1. The data and models
+runtime containers with no runtime download and no GPU. Since P27.3 it also creates `lyrveil-downloader`, which nothing starts there. The lifecycle, data and models overrides give both runtimes a
+profile that no command enables, so those projects build and create no runtime, as before P02.1. The lifecycle and data overrides do the same with the downloader. The data and models
 overrides do the same with the speech service, and the setup and lifecycle ones keep the real one. Every command names the
 project with `-p`, `--env-file` points at `.env.example` or at a `.env` in Pester's temporary drive, and setup refuses
 to start unless the resolved configuration names only the test volumes. The test removes the project and both volumes
@@ -1644,7 +1648,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-ORC-04 | Release verification with external memory use. No external process is touched. In `orchestrator/tests/unit/test_vram_guard.py` (P06.2): another program takes memory as the runtime stops, the release is verified with `drop_shortfall_mib` in its event, and the gate only ever names the two runtime containers | Unit | P06 |
 | T-ORC-05 | Low VRAM blocks with a reason and ends the job after the wait. Orchestrator side in `orchestrator/tests/unit/test_vram_guard.py` (P06.2): the hold in `IDLE` with `blocked_reason` and `blocked_vram`, the check every 5 s, the load once memory is free, and the end of the hold when no runtime is wanted. Backend side in `backend/tests/integration/test_image_mode_switch.py` and `test_reply_streaming.py`: the job fails with `GPU_INSUFFICIENT_VRAM` after 120 s, its message becomes `failed`, and the next job waits anew | Unit | P06 |
 | T-ORC-06 | Each row of the recovery table. In `orchestrator/tests/unit/test_recovery_table.py` (P06.4): from process start over the fakes, each row with the stops it makes and the state it ends in, a runtime found starting that turns healthy or not, the timed retry of `DOCKER_UNAVAILABLE` and its limit of three an hour, no timed retry for a missing container, and the restart after an `oom` release | Unit | P06 |
-| T-ORC-07 | Gate refuses other names and foreign labels. No forbidden call exists | Unit | P01 |
+| T-ORC-07 | Gate refuses other names and foreign labels. No forbidden call exists. Since P27.3 the third name is `lyrveil-downloader` (`orchestrator/tests/unit/test_container_gate.py`); written, not yet run | Unit | P01 |
 | T-ORC-08 | Fallback profiles: the launch levels after an out of memory. Orchestrator side in `orchestrator/tests/unit/test_recovery_table.py` (P06.4): a failed text load classified by exit status 3 or an allocation log line, and not for another failure or a refused launch file, its `load_failure`, three failures to `ERROR`, and three failed image loads back to text. Backend side in `backend/tests/unit/test_launch_levels.py` (the values of A, B and C, the lowering to C and no further, the files left alone, once per failure across a restart) and `backend/tests/integration/test_launch_levels.py`: a reply out of memory lowers the level before its lease is released, the follower lowers it for a classified load failure, and the image job named by a final image failure ends with `IMAGE_LOAD_FAILED`. Not run against the real runtime | Integration | P06 |
 | T-ORC-09 | Drain and shutdown. Orchestrator side in `orchestrator/tests/integration/test_drain.py` (P06.5): the drain waits for the current lease, then stops the runtime of either mode with its release verified, refuses new leases and modes and loads nothing; resume applies the mode asked before; a shutdown leaves the containers, and a new process keeps the healthy runtime without the old lease, or, after a drain, loads text again. Backend side in `backend/tests/integration/test_shutdown_drain.py`: the queue drain lets the running job finish and starts no other, also through `JobQueue.start`, a paused queue asks for no mode, a drain out of time followed by the shutdown aborts the generation and releases the lease, the next start requeues the job and resumes the queue, and the `drain`, `drain-gpu` and `resume` commands report each outcome. `stop.cmd` runs both drain steps in T-DCK-02 and T-DCK-03, which check that the stop succeeds, not the drain rows. Not run against the real runtimes or GPU | Integration | P06 |
 | T-ORC-10 | Control API refuses a missing or wrong token. Since P02.6c `tests/docker/Orchestrator.Tests.ps1` also checks it on the production image | Integration, Docker | P01 |
@@ -1715,7 +1719,7 @@ browser plays the notification routes and the event, because a silence is a reas
 | T-DCK-05 | Health checks reach healthy, and report failures | Docker | P01 |
 | T-DCK-06 | Scripts run twice with the same result | Docker | P01 |
 | T-DCK-07 | Preflight failures print the right advice | Docker | P01 |
-| T-DCK-08 | Backend and runtimes have no route to the Internet | Docker | P01 |
+| T-DCK-08 | Backend and runtimes have no route to the Internet. Since P27.3 also that the two services of the download tool, the only others with a route out, mount the models, the request folder read-only and nothing else, with no port, environment or GPU (`tests/docker/Security.Tests.ps1`); written, not yet run | Docker | P01 |
 | T-DCK-09 | Only `127.0.0.1:4200` is published, and `127.0.0.1:4243` with the HTTPS service | Docker | P01 |
 | T-DCK-10 | Images contain no data, weights, `.env` or fakes | Docker | P01 |
 | T-DCK-11 | Model download resumes, verifies and skips valid files, with a local test server | Docker | P01 |

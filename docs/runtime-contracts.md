@@ -361,13 +361,13 @@ minimum 1.40. All calls use the Unix socket.
 | Call | Use |
 | --- | --- |
 | `GET /v1.44/containers/{name}/json` | State, exit code, health, labels. |
-| `POST /v1.44/containers/{name}/start` | Start a pre-created runtime. |
+| `POST /v1.44/containers/{name}/start` | Start a pre-created container. |
 | `POST /v1.44/containers/{name}/stop?t=<seconds>` | SIGTERM, then SIGKILL after the grace period. |
 | `GET /v1.44/containers/{name}/top` | Processes in a running container. |
 | `GET /v1.44/containers/{name}/logs?stdout=1&stderr=1&tail=200` | Classify a load failure. Never stored verbatim. |
 
-`{name}` is always `lyrveil-llm` or `lyrveil-image`. See
-[Security](security.md#docker-socket).
+`{name}` is always `lyrveil-llm`, `lyrveil-image` or, since P27.3, `lyrveil-downloader`, for which the
+orchestrator uses the first three calls only. See [Security](security.md#docker-socket).
 
 `orchestrator/src/lyrveil_orchestrator/container_gate.py` implements these calls, delivered in P01.4b. Each method
 inspects the container first and checks its identity, then sends its own call. It reads the answers as follows:

@@ -2,7 +2,7 @@
 Docker.
 
 Its gate drives real runtimes through the host's Docker socket, so it must send only the documented calls, only to the
-test project's two runtime containers, and refuse an installation's lyrveil-llm and lyrveil-image.
+test project's containers, and refuse an installation's.
 """
 
 import importlib.util
@@ -66,10 +66,11 @@ def answer(name: str, project: str, service: str) -> dict[str, Any]:
     }
 
 
-def test_each_runtime_maps_to_the_test_project_container_of_its_service() -> None:
+def test_each_name_maps_to_the_test_project_container_of_its_service() -> None:
     assert dict(probe.TEST_CONTAINERS) == {
         ContainerName.LLM: "lyrveil-gpu-test-lyrveil-llm-1",
         ContainerName.IMAGE: "lyrveil-gpu-test-lyrveil-image-1",
+        ContainerName.DOWNLOADER: "lyrveil-gpu-test-lyrveil-downloader-1",
     }
 
 

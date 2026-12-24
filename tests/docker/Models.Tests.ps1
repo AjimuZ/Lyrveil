@@ -1,7 +1,9 @@
 # Docker-level test of the models command, T-DCK-11: a download resumes with a range request, a size or hash mismatch
 # keeps nothing and exits 4, a file recorded in .verified.json is skipped, only HTTPS is followed, and -List, -Verify
 # and -Remove behave as documented. Licenses come first: with no console input and no -AcceptModelLicenses nothing is
-# downloaded and the command exits 5. The speech profiles are downloaded only with -Speech (T-VOC-03).
+# downloaded and the command exits 5. The speech profiles are downloaded only with -Speech (T-VOC-03). The container of
+# the app's downloads does what its request file says, goes on after a stop and never works beside the command
+# (T-MOD-09); this test writes the request and starts the container in place of the backend and the orchestrator.
 # The command runs against the project "lyrveil-models-test" of tests/docker/compose.models-test.yaml, with its own
 # volumes and image tags, a test catalog and a local HTTPS server, models-server, on the download network. A real
 # installation, its volumes "lyrveil-data" and "lyrveil-models", its .env and its backup folder are never touched, and
@@ -17,10 +19,12 @@ BeforeAll {
     $script:ComposeFile = @('compose.yaml', 'tests/docker/compose.models-test.yaml')
     $script:VolumeLabels = [ordered]@{ 'lyrveil-models-test-data' = 'data'; 'lyrveil-models-test-models' = 'models' }
     $script:ModelsVolume = 'lyrveil-models-test-models'
+    $script:DataVolume = 'lyrveil-models-test-data'
     $script:BackendImage = 'lyrveil/backend:models-test'
     $script:Example = Join-Path $script:RepositoryRoot '.env.example'
-    # The volume's files once the defaults are downloaded: no .part file and no file of a failed download.
-    $script:DefaultListing = '.verified.json,image/checkpoints/test-image.safetensors,llm/test-resume.gguf'
+    # The volume's files once the defaults are downloaded: no .part file and no file of a failed download. The empty
+    # .lock is what the tool holds while it changes the volume.
+    $script:DefaultListing = '.lock,.verified.json,image/checkpoints/test-image.safetensors,llm/test-resume.gguf'
 
     function Invoke-Docker {
         # Runs Docker and returns its output lines. Throws when it exits with a status other than 0.
@@ -82,6 +86,28 @@ BeforeAll {
                 '--volume', "${script:ModelsVolume}:/models", $script:BackendImage, '-c', $Command))
     }
 
+    function Set-AppRequest {
+        # Writes the request of the app for the profile Model as the backend does, in the folder that the container of
+        # the downloads mounts. \042 is a double quote for printf (see Get-VolumeFile).
+        param([string]$Id, [string]$Model, [string]$Action = 'download')
+        $json = ConvertTo-Json -Compress -InputObject ([ordered]@{ schema_version = 1; request_id = $Id; action = $Action; profiles = [string[]]@($Model) })
+        $null = Invoke-Docker @('run', '--rm', '--pull', 'never', '--network', 'none', '--user', '10001:10001', '--entrypoint', 'sh',
+            '--volume', "${script:DataVolume}:/data", $script:BackendImage, '-c', "printf '$($json.Replace('"', '\042'))' > /data/downloads/request.json")
+    }
+
+    function Start-AppDownload {
+        # Starts the container of the app's downloads, created on the first call, and returns its identifier.
+        $null = Invoke-Docker ((Get-TestComposeArgument) + @('create', 'lyrveil-downloader'))
+        $id = @(Invoke-Docker ((Get-TestComposeArgument) + @('ps', '--all', '--quiet', 'lyrveil-downloader')) | Where-Object { $_ })[0]
+        $null = Invoke-Docker @('start', $id)
+        return $id
+    }
+
+    function Get-AppProgress {
+        # Returns what the container of the app's downloads wrote about how far it is.
+        return ((Invoke-ModelsVolume -Command 'cat /models/.download.json') -join "`n" | ConvertFrom-Json)
+    }
+
     function Get-VolumeFile {
         # Returns the relative paths of the files in the test models volume, sorted.
         # No double quote in the command: Windows PowerShell 5.1 drops them inside a native argument.
@@ -140,9 +166,13 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         foreach ($name in $script:VolumeLabels.Keys) {
             $null = Invoke-Docker @('volume', 'create', '--label', "io.lyrveil.volume=$($script:VolumeLabels[$name])", $name)
         }
-        # The owner setup.cmd gives the volume root, set the same way.
-        $null = Invoke-Docker @('run', '--rm', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--cap-add', 'CHOWN',
-            '--user', '0:0', '--entrypoint', 'chown', '--volume', "${script:ModelsVolume}:/volume", $script:BackendImage, '10001:10001', '/volume')
+        # The owner setup.cmd gives the volume roots, set the same way, and the folder of the app's request.
+        foreach ($name in $script:VolumeLabels.Keys) {
+            $null = Invoke-Docker @('run', '--rm', '--pull', 'never', '--network', 'none', '--read-only', '--cap-drop', 'ALL', '--cap-add', 'CHOWN',
+                '--user', '0:0', '--entrypoint', 'chown', '--volume', "${name}:/volume", $script:BackendImage, '10001:10001', '/volume')
+        }
+        $null = Invoke-Docker @('run', '--rm', '--pull', 'never', '--network', 'none', '--user', '10001:10001', '--entrypoint', 'mkdir',
+            '--volume', "${script:DataVolume}:/data", $script:BackendImage, '/data/downloads')
         $null = Invoke-Docker ((Get-TestComposeArgument) + @('up', '--detach', '--wait', '--wait-timeout', '60', 'models-server'))
         # A plain "docker run" attaches no standard input, unlike "docker compose exec".
         $catalogText = (Invoke-Docker @('run', '--rm', '--pull', 'never', '--network', 'none', '--entrypoint', 'cat',
@@ -295,6 +325,59 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         $run = Invoke-ModelsCommand -Arguments @('-Speech', '-AcceptModelLicenses')
         $run.Status | Should -Be 0 -Because $run.Text
         (@(Get-ServerRequest | Select-Object -Skip $before) -join ',') | Should -BeExactly 'REQUEST /files/voice.bin range=-'
+    }
+
+    It 'downloads in the container of the app what its request names, and says how far it is (T-MOD-09)' {
+        Set-AppRequest -Id '11111111-1111-4111-8111-111111111111' -Model 'redirect-model'
+        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        $progress = Get-AppProgress
+        "$($progress.request_id) $($progress.state)" | Should -Be '11111111-1111-4111-8111-111111111111 completed'
+        "$($progress.profiles[0].id) $($progress.profiles[0].state)" | Should -Be 'redirect-model ready'
+        $progress.profiles[0].done_bytes | Should -Be $script:Catalog['redirect-model'].bytes
+        Get-Sha256 -Path 'llm/test-redirect.gguf' | Should -Be $script:Catalog['redirect-model'].sha256
+        Get-VerifiedPath | Should -Contain 'llm/test-redirect.gguf'
+    }
+
+    It 'stops in the middle of a file, keeps the command out while it works, and goes on with the next request (T-MOD-09)' {
+        Set-AppRequest -Id '22222222-2222-4222-8222-222222222222' -Model 'slow-model'
+        $id = Start-AppDownload
+        $deadline = (Get-Date).AddSeconds(30)
+        do {
+            $size = [long]((Invoke-ModelsVolume -Command 'stat -c %s /models/llm/test-slow.gguf.part 2>/dev/null || echo 0') -join '')
+        } while ($size -lt 1MB -and (Get-Date) -lt $deadline)
+        $size | Should -BeGreaterOrEqual 1MB -Because 'the server sends half of the file'
+
+        $run = Invoke-ModelsCommand -Arguments @('-Verify')
+        $run.Status | Should -Be 1 -Because $run.Text
+        $run.Text | Should -Match 'Another download, check or removal is working on the models'
+
+        # What the orchestrator does for a pause. The container cannot say that it was stopped: its last word is running.
+        $null = Invoke-Docker @('stop', '-t', '5', $id)
+        (Get-AppProgress).state | Should -Be 'running'
+        (Invoke-ModelsCommand -Arguments @('-List')).Text | Should -Match 'slow-model\s+text\s+[\d.]+ GB\s+missing\s+Test-License-1\.0 \([\d.]+ GB of an unfinished download\)'
+
+        Set-AppRequest -Id '33333333-3333-4333-8333-333333333333' -Model 'slow-model'
+        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        (Get-AppProgress).state | Should -Be 'completed'
+        @(Get-ServerRequest | Where-Object { $_ -match '^REQUEST /files/slow\.gguf range=bytes=[1-9]\d*-$' }).Length | Should -Be 1
+        Get-Sha256 -Path 'llm/test-slow.gguf' | Should -Be $script:Catalog['slow-model'].sha256
+        Get-VolumeFile | Should -Not -Contain 'llm/test-slow.gguf.part'
+    }
+
+    It 'says why it failed, and deletes what a cancelled download left (T-MOD-09)' {
+        Set-AppRequest -Id '44444444-4444-4444-8444-444444444444' -Model 'no-such-model'
+        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '1'
+        "$((Get-AppProgress).state) $((Get-AppProgress).error)" | Should -Be 'failed UNKNOWN_PROFILE'
+
+        Set-AppRequest -Id '55555555-5555-4555-8555-555555555555' -Model 'bad-hash-model'
+        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '4'
+        "$((Get-AppProgress).state) $((Get-AppProgress).error)" | Should -Be 'failed WRONG_FILE'
+
+        $null = Invoke-ModelsVolume -Command 'head -c 1000 /dev/zero > /models/llm/test-bad-hash.gguf.part'
+        Set-AppRequest -Id '66666666-6666-4666-8666-666666666666' -Model 'bad-hash-model' -Action 'discard'
+        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        (Get-AppProgress).state | Should -Be 'discarded'
+        Get-VolumeFile | Should -Not -Contain 'llm/test-bad-hash.gguf.part'
     }
 
     It 'refuses conflicting options with exit status 1 before any Docker call' {

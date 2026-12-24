@@ -1,8 +1,9 @@
 """Downloads, verifies, lists and removes the model files of the catalog in the models volume.
 
 `scripts\\lyrveil.cmd models` runs this module in the one-shot `lyrveil-models` service (docs/operations.md, Model
-downloads). That service is the only container with a route out and mounts only the models volume, so the module
-imports the standard library only: none of the backend's dependencies runs next to an Internet connection.
+downloads), and the app runs it in the `lyrveil-downloader` container, with the command `requested` (ADR 0107). No other
+container has a route out for a download, and both mount nothing private, so the module imports the standard library
+only: none of the backend's dependencies runs next to an Internet connection.
 
 Commands, each returning an exit status of docs/operations.md (Scripts):
 
@@ -11,6 +12,7 @@ Commands, each returning an exit status of docs/operations.md (Scripts):
     list --tier TIER                              the catalog with sizes, licenses and local state
     verify                                        recomputes the SHA-256 of every present file
     remove ID                                     deletes the files of one profile
+    requested                                     does what the app's request file asks, and writes how far it is
 
 Without --model, --all or --speech, the chosen profiles are the default text and image profiles of TIER: the speech
 profiles are optional and come only with one of these options (ADR 0092). A speech profile can have several files, in
@@ -18,10 +20,14 @@ the folder `speech/<id>/` of the volume; each one is downloaded, checked and rec
 1 any other failure, 2 not enough free space, 4 a file whose size or SHA-256 differs from the catalog, 5 licenses
 not accepted. Human-readable lines go to standard output, failures to standard error; `plan` prints only its JSON to
 standard output, so the caller can parse it.
+
+`download`, `verify`, `remove` and `requested` hold one lock on the volume, so the command and the app never work on the
+files at the same time. The kernel ends it with the process, so a crash leaves nothing to clean.
 """
 
 import argparse
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -33,11 +39,14 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any, NoReturn
+
+if sys.platform != "win32":
+    import fcntl
 
 EXIT_OK = 0
 EXIT_FAILURE = 1
@@ -53,6 +62,19 @@ CATALOG_ENV = "LYRVEIL_MODEL_CATALOG"
 CA_FILE_ENV = "LYRVEIL_MODELS_CA_FILE"
 
 VERIFIED_FILE = ".verified.json"
+# Held with flock while a command changes the volume. The empty file stays: deleting it would let two processes lock two
+# files of the same name.
+LOCK_FILE = ".lock"
+# How far the app's download is, replaced as a whole while it runs. Only `requested` writes it, and only the backend
+# (lyrveil.services.model_downloads), which mounts the volume read-only, reads it.
+PROGRESS_FILE = ".download.json"
+PROGRESS_INTERVAL_SECONDS = 1.0
+# The app's request, in the only folder of the data volume that the download container sees.
+DEFAULT_REQUEST = Path("/run/lyrveil/request.json")
+MAX_REQUEST_BYTES = 16 * 1024
+MAX_REQUEST_PROFILES = 16
+ACTION_DOWNLOAD = "download"
+ACTION_DISCARD = "discard"
 PART_SUFFIX = ".part"
 KIND_FOLDERS = {"text": "llm", "image": "image/checkpoints"}
 KIND_EXTENSIONS = {"text": ".gguf", "image": ".safetensors"}
@@ -93,6 +115,25 @@ STATE_TEXT = {
     STATE_WRONG_SIZE: "present, wrong size",
 }
 
+# What the progress file says of a file, and of a profile.
+WAITING = "waiting"
+DOWNLOADING = "downloading"
+CHECKING = "checking"
+READY = "ready"
+FAILED = "failed"
+
+# Why the app's download ended without the files. The backend has a text for each one.
+CODE_NO_INTERNET = "NO_INTERNET"
+CODE_SERVER_ERROR = "SERVER_ERROR"
+CODE_REDIRECT_REFUSED = "REDIRECT_REFUSED"
+CODE_CERTIFICATE_REFUSED = "CERTIFICATE_REFUSED"
+CODE_WRONG_FILE = "WRONG_FILE"
+CODE_NO_SPACE = "NO_SPACE"
+CODE_UNKNOWN_PROFILE = "UNKNOWN_PROFILE"
+CODE_BUSY = "BUSY"
+CODE_FAILED = "DOWNLOAD_FAILED"
+
+_REQUEST_ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 _ID = re.compile(r"^[a-z0-9][a-z0-9.-]{1,47}$")
 _FILE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$")
 _SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
@@ -102,27 +143,66 @@ _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+|\*)$")
 
 
 class ToolError(Exception):
-    """A failure reported with its message on standard error; `status` is the exit status it maps to."""
+    """A failure reported with its message on standard error; `status` is the exit status it maps to, and `code` what
+    the progress file says to the app."""
 
     status = EXIT_FAILURE
+    code = CODE_FAILED
 
 
 class CatalogError(ToolError):
     """The catalog is missing, unreadable or breaks a rule this tool depends on."""
 
 
+class UnknownProfileError(ToolError):
+    """An identifier is not in the catalog."""
+
+    code = CODE_UNKNOWN_PROFILE
+
+
+class BusyError(ToolError):
+    """Another process holds the lock of the models volume."""
+
+    code = CODE_BUSY
+
+
+class NoSpaceError(ToolError):
+    """The files to fetch need `required` bytes and the volume has `free`. Nothing was downloaded."""
+
+    status = EXIT_NO_SPACE
+    code = CODE_NO_SPACE
+
+    def __init__(self, required: int, free: int) -> None:
+        super().__init__(f"Not enough free space: {_gb(required - free)} more is needed. Nothing was downloaded.")
+        self.required = required
+        self.free = free
+
+
 class DownloadError(ToolError):
     """A download failed in a way that is not a mismatch: a refused redirect, an HTTP error, retries exhausted."""
+
+    def __init__(self, message: str, code: str = CODE_SERVER_ERROR) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class ConnectionLostError(DownloadError):
+    """Every retry ended before the whole file arrived. The `.part` file is kept, because a later run resumes it."""
 
 
 class MismatchError(ToolError):
     """A file's size or SHA-256 differs from the catalog."""
 
     status = EXIT_INVALID_FILE
+    code = CODE_WRONG_FILE
 
 
 class _InterruptedError(Exception):
     """A transfer stopped in a way that a later request can resume: a dropped connection, a timeout, a 5xx status."""
+
+    def __init__(self, message: str, code: str = CODE_NO_INTERNET) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -175,17 +255,26 @@ class Record:
 
 
 Fetch = Callable[[urllib.request.Request], Any]
+# Told what a download does: the file, WAITING, DOWNLOADING, CHECKING or READY, and the bytes of it that are there.
+Observe = Callable[[ModelFile, str, int], None]
+
+
+def _nobody(_file: ModelFile, _state: str, _done: int) -> None:
+    """The Observe of the command, which prints its own lines."""
 
 
 @dataclass(frozen=True)
 class Context:
-    """Where a command works: the volume root, the catalog, and how it opens URLs and waits between retries."""
+    """Where a command works: the volume root, the catalog, how it opens URLs and waits between retries, and the app's
+    request file with the clock that spaces the writes of the progress."""
 
     root: Path
     catalog_path: Path
     fetch_factory: Callable[[], Fetch]
     sleep: Callable[[float], None] = field(default=time.sleep)
     retry_delay: float = RETRY_DELAY_SECONDS
+    request_path: Path = DEFAULT_REQUEST
+    clock: Callable[[], float] = field(default=time.monotonic)
 
 
 def _out(message: str) -> None:
@@ -387,12 +476,13 @@ def select_profiles(
 ) -> list[Profile]:
     """Returns the profiles a command works on: model_ids in the given order without repeats, else every speech profile
     when speech is set, else every profile allowed on tier, the speech ones included, when every is set, else the
-    defaults of tier. Raises ToolError for an unknown identifier, and when speech finds no profile."""
+    defaults of tier. Raises UnknownProfileError for an unknown identifier, and ToolError when speech finds no
+    profile."""
     if model_ids:
         by_id = {profile.id: profile for profile in profiles}
         unknown = [model_id for model_id in model_ids if model_id not in by_id]
         if unknown:
-            raise ToolError(
+            raise UnknownProfileError(
                 f"Unknown profile {', '.join(unknown)}. scripts\\lyrveil.cmd models -List shows the catalog."
             )
         return [by_id[model_id] for model_id in dict.fromkeys(model_ids)]
@@ -477,10 +567,31 @@ def profile_state(root: Path, profile: Profile, records: dict[str, Record]) -> s
     return STATE_INCOMPLETE if STATE_MISSING in states else STATE_UNVERIFIED
 
 
-def sha256_of(path: Path) -> str:
-    """Returns the SHA-256 of the file at path as lowercase hexadecimal."""
+def sha256_of(path: Path, alive: Callable[[], None] = lambda: None) -> str:
+    """Returns the SHA-256 of the file at path as lowercase hexadecimal. Calls alive after each CHUNK_BYTES, because a
+    model takes many seconds."""
+    digest = hashlib.sha256()
     with path.open("rb") as source:
-        return hashlib.file_digest(source, "sha256").hexdigest()
+        while chunk := source.read(CHUNK_BYTES):
+            digest.update(chunk)
+            alive()
+    return digest.hexdigest()
+
+
+@contextlib.contextmanager
+def volume_lock(root: Path) -> Iterator[None]:
+    """Holds the lock of the models volume at root, or raises BusyError at once when another process has it. The
+    containers share one kernel, so it works between them, and the kernel releases it when a process dies."""
+    with (root / LOCK_FILE).open("a") as handle:
+        if sys.platform != "win32":
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise BusyError(
+                    "Another download, check or removal is working on the models, from the app or from this command."
+                    " Wait for it, or pause it in the app, then try again."
+                ) from None
+        yield
 
 
 def follow_https_redirects(open_once: Fetch, request: urllib.request.Request) -> Any:
@@ -494,7 +605,7 @@ def follow_https_redirects(open_once: Fetch, request: urllib.request.Request) ->
     headers = dict(request.header_items())
     for _ in range(MAX_REDIRECTS + 1):
         if urllib.parse.urlsplit(url).scheme.lower() != "https":
-            raise DownloadError(f"Refused {url}: only HTTPS is allowed, also after a redirect.")
+            raise DownloadError(f"Refused {url}: only HTTPS is allowed, also after a redirect.", CODE_REDIRECT_REFUSED)
         try:
             return open_once(urllib.request.Request(url, headers=headers))
         except urllib.error.HTTPError as error:
@@ -503,7 +614,7 @@ def follow_https_redirects(open_once: Fetch, request: urllib.request.Request) ->
                 raise
             error.close()
             url = urllib.parse.urljoin(url, str(location))
-    raise DownloadError(f"More than {MAX_REDIRECTS} redirects for {request.full_url}.")
+    raise DownloadError(f"More than {MAX_REDIRECTS} redirects for {request.full_url}.", CODE_REDIRECT_REFUSED)
 
 
 def build_fetch(ca_file: str | None) -> Fetch:
@@ -566,19 +677,23 @@ def _open(file: ModelFile, request: urllib.request.Request, fetch: Fetch, part: 
         error.close()
         if error.code == 416 and offset > 0:
             part.unlink(missing_ok=True)
-            raise _InterruptedError(f"the server refused to resume at byte {offset}, so it starts again") from error
+            raise _InterruptedError(
+                f"the server refused to resume at byte {offset}, so it starts again", CODE_SERVER_ERROR
+            ) from error
         if error.code in RETRY_STATUSES:
-            raise _InterruptedError(f"HTTP {error.code}") from error
+            raise _InterruptedError(f"HTTP {error.code}", CODE_SERVER_ERROR) from error
         raise DownloadError(f"{file.label}: the server answered HTTP {error.code} for {file.url}.") from error
     except urllib.error.URLError as error:
         if isinstance(error.reason, ssl.SSLCertVerificationError):
-            raise DownloadError(f"{file.label}: the TLS certificate could not be verified: {error.reason}.") from error
+            raise DownloadError(
+                f"{file.label}: the TLS certificate could not be verified: {error.reason}.", CODE_CERTIFICATE_REFUSED
+            ) from error
         raise _InterruptedError(str(error.reason)) from error
     except (HTTPException, OSError) as error:
         raise _InterruptedError(str(error) or type(error).__name__) from error
 
 
-def _transfer_once(file: ModelFile, part: Path, fetch: Fetch) -> None:
+def _transfer_once(file: ModelFile, part: Path, fetch: Fetch, observe: Observe) -> None:
     """Appends the rest of file to part with one request, resuming at part's size with a Range header.
 
     Returns when the server sent the whole body it announced. Raises _InterruptedError when a retry can resume,
@@ -623,9 +738,15 @@ def _transfer_once(file: ModelFile, part: Path, fetch: Fetch) -> None:
                 sink.write(chunk)
                 received += len(chunk)
                 progress.update(offset + received)
+                observe(file, DOWNLOADING, offset + received)
     # http.client returns an empty read when the connection closes early, so the announced length is checked here.
     if announced is not None and received < announced:
         raise _InterruptedError(f"the connection closed at byte {offset + received} of {file.size}")
+
+
+def _digest(path: Path, file: ModelFile, observe: Observe) -> str:
+    # The SHA-256 of path, which holds the content of file, while observe hears that it is being checked.
+    return sha256_of(path, lambda: observe(file, CHECKING, file.size))
 
 
 def download_file(
@@ -636,14 +757,15 @@ def download_file(
     sleep: Callable[[float], None] = time.sleep,
     retries: int = RETRIES,
     retry_delay: float = RETRY_DELAY_SECONDS,
+    observe: Observe = _nobody,
 ) -> None:
-    """Downloads file into `<file>.part` under root, checks it, and moves it to its final name.
+    """Downloads file into `<file>.part` under root, checks it, and moves it to its final name, telling observe.
 
     On return the file is at its final path with the catalog's size and SHA-256; an older file there is replaced in one
     rename. An interrupted transfer is resumed with a Range request up to `retries` times, `retry_delay` seconds apart.
-    Raises MismatchError (status 4) when the size or SHA-256 differ, and DownloadError or OSError for other failures.
-    Every failure deletes the `.part` file first, so nothing unverified is kept. Only a signal or KeyboardInterrupt
-    leaves it, and the next run resumes from it.
+    Raises MismatchError (status 4) when the size or SHA-256 differ, ConnectionLostError when the retries are over, and
+    DownloadError or OSError for other failures. ConnectionLostError, a signal and KeyboardInterrupt leave the `.part`
+    file, and the next run resumes from it; every other failure deletes it, because it would fail again.
     """
     final = root / file.relative_path
     part = final.with_name(final.name + PART_SUFFIX)
@@ -652,11 +774,15 @@ def download_file(
         attempt = 0
         while True:
             try:
-                _transfer_once(file, part, fetch)
+                _transfer_once(file, part, fetch, observe)
                 break
             except _InterruptedError as error:
                 if attempt >= retries:
-                    raise DownloadError(f"{file.label}: {error}. Gave up after {retries} retries.") from error
+                    raise ConnectionLostError(
+                        f"{file.label}: {error}. Gave up after {retries} retries. The next download goes on from byte"
+                        f" {_part_size(part)}.",
+                        error.code,
+                    ) from error
                 attempt += 1
                 _out(
                     f"  {file.label}: {error}. Retry {attempt} of {retries} in {retry_delay:g} s,"
@@ -667,16 +793,30 @@ def download_file(
         if size != file.size:
             raise MismatchError(f"{file.label}: the file has {size} bytes, the catalog says {file.size}.")
         _out(f"  {file.label}: checking SHA-256")
-        digest = sha256_of(part)
+        digest = _digest(part, file, observe)
         if digest != file.sha256:
             raise MismatchError(f"{file.label}: SHA-256 {digest} differs from the catalog's {file.sha256}.")
+        # The final name says that the content was checked, so it must not reach the disk before the content.
+        with part.open("r+b") as written:
+            os.fsync(written.fileno())
         os.replace(part, final)
+    except ConnectionLostError:
+        raise
     except Exception:
         part.unlink(missing_ok=True)
         raise
 
 
-def _profile_json(profile: Profile, tier: str, state: str) -> dict[str, Any]:
+def _part_path(root: Path, file: ModelFile) -> Path:
+    return root / f"{file.relative_path}{PART_SUFFIX}"
+
+
+def _partial_bytes(root: Path, profile: Profile) -> int:
+    # What unfinished downloads left of the profile's files.
+    return sum(_part_size(_part_path(root, file)) for file in profile.files)
+
+
+def _profile_json(profile: Profile, tier: str, state: str, partial_bytes: int) -> dict[str, Any]:
     return {
         "id": profile.id,
         "kind": profile.kind,
@@ -688,6 +828,7 @@ def _profile_json(profile: Profile, tier: str, state: str) -> dict[str, Any]:
         "min_tier": profile.min_tier,
         "above_tier": TIERS.index(profile.min_tier) > TIERS.index(tier),
         "state": state,
+        "partial_bytes": partial_bytes,
     }
 
 
@@ -701,24 +842,36 @@ def command_plan(args: argparse.Namespace, context: Context) -> int:
     document = {
         "tier": args.tier,
         "defaults": [profile.id for profile in default_profiles(profiles, args.tier)],
-        "profiles": [_profile_json(profile, args.tier, state) for profile, state in zip(chosen, states, strict=True)],
+        "profiles": [
+            _profile_json(profile, args.tier, state, _partial_bytes(context.root, profile))
+            for profile, state in zip(chosen, states, strict=True)
+        ],
     }
     print(json.dumps(document), flush=True)
     return EXIT_OK
 
 
 def command_download(args: argparse.Namespace, context: Context) -> int:
-    """Downloads the files of the chosen profiles that are not verified yet, after the licenses were accepted.
-
-    A present file of the right size is hashed first and kept when it matches. Stops before any download when the
-    files to fetch need more space than the volume has free (status 2), and at the first file that fails (status 4
-    for a mismatch). Each verified file is recorded in `.verified.json` at once, so a later run skips it.
-    """
+    """Downloads the files of the chosen profiles that are not verified yet, after the licenses were accepted, as
+    download_profiles does. Returns 5, changing nothing, when they were not."""
     if not args.accept_licenses:
         _err("No model was downloaded: the licenses of the chosen profiles were not accepted (docs/licensing.md).")
         return EXIT_DECLINED
     profiles = load_catalog(context.catalog_path)
     chosen = select_profiles(profiles, args.tier, args.model, args.all, args.speech)
+    with volume_lock(context.root):
+        download_profiles(chosen, context)
+    return EXIT_OK
+
+
+def download_profiles(chosen: Sequence[Profile], context: Context, observe: Observe = _nobody) -> None:
+    """Downloads the files of the chosen profiles that are not verified yet, in order, telling observe. The caller
+    holds the lock of the volume.
+
+    A present file of the right size is hashed first and kept when it matches. Raises NoSpaceError, before any
+    download, when the files to fetch need more space than the volume has free, and what download_file raises at the
+    first file that fails. Each verified file is recorded in `.verified.json` at once, so a later run skips it.
+    """
     root = context.root
     records = load_records(root)
     pending: list[ModelFile] = []
@@ -726,38 +879,39 @@ def command_download(args: argparse.Namespace, context: Context) -> int:
         state = file_state(root, file, records)
         if state == STATE_VERIFIED:
             _out(f"  {file.label}: present and verified, skipped")
+            observe(file, READY, file.size)
             continue
         if state == STATE_UNVERIFIED:
             _out(f"  {file.label}: present, checking SHA-256")
-            if sha256_of(root / file.relative_path) == file.sha256:
+            if _digest(root / file.relative_path, file, observe) == file.sha256:
                 _remember(root, file, records)
                 save_records(root, records)
                 _out(f"  {file.label}: verified, skipped")
+                observe(file, READY, file.size)
                 continue
             _out(f"  {file.label}: SHA-256 differs from the catalog, downloading it again")
+        observe(file, WAITING, min(_part_size(_part_path(root, file)), file.size))
         pending.append(file)
     if not pending:
         _out("Every chosen model file is present and verified.")
-        return EXIT_OK
+        return
 
-    required = sum(
-        file.size - min(_part_size(root / f"{file.relative_path}{PART_SUFFIX}"), file.size) for file in pending
-    )
+    required = sum(file.size - min(_part_size(_part_path(root, file)), file.size) for file in pending)
     free = shutil.disk_usage(root).free
     _out(f"Space required: {_gb(required)}. Free in the models volume: {_gb(free)}.")
     if required > free:
-        _err(f"FAILURE  Not enough free space: {_gb(required - free)} more is needed. Nothing was downloaded.")
-        return EXIT_NO_SPACE
+        raise NoSpaceError(required, free)
 
     fetch = context.fetch_factory()
     for file in pending:
         _out(f"Downloading {file.label} ({_gb(file.size)}) to {file.relative_path}")
-        download_file(file, root, fetch, sleep=context.sleep, retry_delay=context.retry_delay)
+        observe(file, DOWNLOADING, min(_part_size(_part_path(root, file)), file.size))
+        download_file(file, root, fetch, sleep=context.sleep, retry_delay=context.retry_delay, observe=observe)
         _remember(root, file, records)
         save_records(root, records)
         _out(f"  {file.label}: downloaded and verified")
+        observe(file, READY, file.size)
     _out("Downloads complete.")
-    return EXIT_OK
 
 
 def command_list(args: argparse.Namespace, context: Context) -> int:
@@ -774,6 +928,8 @@ def command_list(args: argparse.Namespace, context: Context) -> int:
             notes.append(f"needs the {profile.min_tier} tier")
         if profile.kind == SPEECH:
             notes.append("optional")
+        if partial := _partial_bytes(context.root, profile):
+            notes.append(f"{_gb(partial)} of an unfinished download")
         state = STATE_TEXT[profile_state(context.root, profile, records)]
         note = f" ({', '.join(notes)})" if notes else ""
         _out(f"  {profile.id:<26} {profile.kind:<6} {_gb(profile.size):>9}  {state:<22} {profile.license}{note}")
@@ -787,7 +943,11 @@ def command_verify(_args: argparse.Namespace, context: Context) -> int:
     replace. Missing files are reported and lose their records, but are no failure.
     """
     profiles = load_catalog(context.catalog_path)
-    root = context.root
+    with volume_lock(context.root):
+        return _verify(profiles, context.root)
+
+
+def _verify(profiles: Sequence[Profile], root: Path) -> int:
     records = load_records(root)
     failures = 0
     present = 0
@@ -820,12 +980,19 @@ def command_remove(args: argparse.Namespace, context: Context) -> int:
     the profile may be removed; this command does not ask. A profile with no file succeeds and changes nothing."""
     profiles = load_catalog(context.catalog_path)
     (profile,) = select_profiles(profiles, TIERS[-1], [args.profile], every=False)
-    root = context.root
+    with volume_lock(context.root):
+        removed = _delete_files(context.root, profile)
+    _out(f"{profile.id}: {profile.location} deleted" if removed else f"{profile.id}: no file to delete")
+    return EXIT_OK
+
+
+def _delete_files(root: Path, profile: Profile) -> bool:
+    """Deletes the files of profile, finished or not, forgets their records, and returns whether there was one. The
+    caller holds the lock of the volume."""
     records = load_records(root)
     removed = False
     for file in profile.files:
-        final = root / file.relative_path
-        for path in (final, final.with_name(final.name + PART_SUFFIX)):
+        for path in (root / file.relative_path, _part_path(root, file)):
             if path.is_file():
                 path.unlink()
                 removed = True
@@ -836,8 +1003,156 @@ def command_remove(args: argparse.Namespace, context: Context) -> int:
         # image profile always stay: ComfyUI cannot list its models again when a folder that it has read is gone.
         with contextlib.suppress(OSError):
             (root / SPEECH / profile.id).rmdir()
-    _out(f"{profile.id}: {profile.location} deleted" if removed else f"{profile.id}: no file to delete")
+    return removed
+
+
+@dataclass(frozen=True)
+class AppRequest:
+    """What the app asks: ACTION_DOWNLOAD, or ACTION_DISCARD for what an unfinished download left, of some profiles of
+    the catalog. `id` names the request in the progress file."""
+
+    id: str
+    action: str
+    profile_ids: tuple[str, ...]
+
+
+def read_request(path: Path) -> AppRequest:
+    """Returns the app's request at path. Raises ToolError when it is missing, unreadable, longer than
+    MAX_REQUEST_BYTES or not of the documented form (ADR 0107). It can carry nothing but identifiers: every address,
+    path, size and hash comes from the catalog of the image."""
+    try:
+        with path.open("rb") as source:
+            raw = source.read(MAX_REQUEST_BYTES + 1)
+        document = json.loads(raw) if len(raw) <= MAX_REQUEST_BYTES else None
+    except (OSError, ValueError, RecursionError):
+        document = None
+    if not isinstance(document, dict) or document.get("schema_version") != 1:
+        raise ToolError("There is no valid request of the app.")
+    request_id, action, listed = (document.get(name) for name in ("request_id", "action", "profiles"))
+    if (
+        not isinstance(request_id, str)
+        or not _REQUEST_ID.fullmatch(request_id)
+        or action not in (ACTION_DOWNLOAD, ACTION_DISCARD)
+        or not isinstance(listed, list)
+        or not 1 <= len(listed) <= MAX_REQUEST_PROFILES
+        or not all(isinstance(item, str) and _ID.fullmatch(item) for item in listed)
+    ):
+        raise ToolError("The request of the app is not valid.")
+    return AppRequest(id=request_id, action=action, profile_ids=tuple(listed))
+
+
+class ProgressFile:
+    """How far the request request_id is, in PROGRESS_FILE under root: written whole at the start, then at most once in
+    PROGRESS_INTERVAL_SECONDS of clock, and at the end. It holds identifiers, byte counts and codes, nothing else."""
+
+    def __init__(self, root: Path, request_id: str, clock: Callable[[], float]) -> None:
+        self._root = root
+        self._request_id = request_id
+        self._clock = clock
+        self._profiles: tuple[Profile, ...] = ()
+        # The state and the bytes of each file, by path.
+        self._files: dict[str, tuple[str, int]] = {}
+        self._written_at = 0.0
+
+    def start(self, profiles: Sequence[Profile]) -> None:
+        """Says that the work on profiles began."""
+        self._profiles = tuple(profiles)
+        self._files = {file.relative_path: (WAITING, 0) for profile in profiles for file in profile.files}
+        self._write("running")
+
+    def observe(self, file: ModelFile, state: str, done: int) -> None:
+        """Notes the state of file: an Observe."""
+        self._files[file.relative_path] = (state, done)
+        if self._clock() - self._written_at >= PROGRESS_INTERVAL_SECONDS:
+            self._write("running")
+
+    def finish(self, state: str, error: ToolError | None = None) -> None:
+        """Writes the last state of the request, with the code of error."""
+        if error is not None:
+            # A file that was not the right one is deleted, so what is there counts, not what arrived.
+            for file in (file for profile in self._profiles for file in profile.files):
+                last, _ = self._files[file.relative_path]
+                if last != READY:
+                    self._files[file.relative_path] = (last, _part_size(_part_path(self._root, file)))
+        self._write(state, error)
+
+    def _profile(self, profile: Profile, failed: bool) -> dict[str, Any]:
+        files = [self._files[file.relative_path] for file in profile.files]
+        states = {state for state, _ in files}
+        if states == {READY}:
+            state = READY
+        elif CHECKING in states:
+            state = CHECKING
+        else:
+            state = WAITING if states == {WAITING} else DOWNLOADING
+        if failed and state in (CHECKING, DOWNLOADING):
+            state = FAILED
+        return {
+            "id": profile.id,
+            "state": state,
+            "done_bytes": sum(done for _, done in files),
+            "total_bytes": profile.size,
+        }
+
+    def _write(self, state: str, error: ToolError | None = None) -> None:
+        document: dict[str, Any] = {
+            "schema_version": 1,
+            "request_id": self._request_id,
+            "state": state,
+            "error": None if error is None else error.code,
+            "profiles": [self._profile(profile, error is not None) for profile in self._profiles],
+        }
+        if isinstance(error, NoSpaceError):
+            document |= {"required_bytes": error.required, "free_bytes": error.free}
+        temporary = self._root / f"{PROGRESS_FILE}.tmp"
+        temporary.write_text(json.dumps(document) + "\n", encoding="utf-8")
+        os.replace(temporary, self._root / PROGRESS_FILE)
+        self._written_at = self._clock()
+
+
+def discard_profile(root: Path, profile: Profile) -> None:
+    """Deletes what an unfinished download of profile left: the `.part` files, and of a profile with several files that
+    is not whole also the finished ones, which are of no use alone. A whole profile stays. The caller holds the lock."""
+    for file in profile.files:
+        _part_path(root, file).unlink(missing_ok=True)
+    whole = {STATE_VERIFIED, STATE_UNVERIFIED}
+    if len(profile.files) > 1 and profile_state(root, profile, load_records(root)) not in whole:
+        _delete_files(root, profile)
+
+
+def command_requested(_args: argparse.Namespace, context: Context) -> int:
+    """Does what the app's request file asks, and writes how far it is in the progress file (ADR 0107).
+
+    The app accepted the licenses with the user before it wrote the request. A stop of the container can come at any
+    moment: the `.part` file stays, and the next request resumes it. Every other end is in the progress file, with the
+    code of the failure, except a request that cannot be read, which has no identifier to answer to.
+    """
+    request = read_request(context.request_path)
+    progress = ProgressFile(context.root, request.id, context.clock)
+    try:
+        chosen = select_profiles(load_catalog(context.catalog_path), TIERS[-1], request.profile_ids, every=False)
+        with volume_lock(context.root):
+            progress.start(chosen)
+            if request.action == ACTION_DISCARD:
+                for profile in chosen:
+                    discard_profile(context.root, profile)
+            else:
+                download_profiles(chosen, context, progress.observe)
+    except (ToolError, OSError) as error:
+        failure = error if isinstance(error, ToolError) else _storage_failure(error)
+        # Without room for this small file the app sees a container that ended early, and offers to go on.
+        with contextlib.suppress(OSError):
+            progress.finish(FAILED, failure)
+        raise failure from None
+    progress.finish("discarded" if request.action == ACTION_DISCARD else "completed")
     return EXIT_OK
+
+
+def _storage_failure(error: OSError) -> ToolError:
+    failure = ToolError(f"The models volume could not be used: {error.strerror or type(error).__name__}.")
+    if error.errno == errno.ENOSPC:
+        failure.code = CODE_NO_SPACE
+    return failure
 
 
 class _Parser(argparse.ArgumentParser):
@@ -866,6 +1181,7 @@ def _parser() -> _Parser:
     removal = commands.add_parser("remove")
     removal.add_argument("profile", metavar="ID")
     removal.set_defaults(handler=command_remove)
+    commands.add_parser("requested").set_defaults(handler=command_requested)
     return parser
 
 

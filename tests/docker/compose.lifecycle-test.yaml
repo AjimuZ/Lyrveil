@@ -56,6 +56,11 @@ services:
     profiles: !override [not-in-lifecycle-test]
     image: lyrveil/image:lifecycle-test
     container_name: !reset null
+  # The app downloads nothing here: the orchestrator of this project acts on fakes.
+  lyrveil-downloader:
+    profiles: !override [not-in-lifecycle-test]
+    image: lyrveil/backend:lifecycle-test
+    container_name: !reset null
 
 volumes:
   lyrveil-data: {external: true, name: lyrveil-lifecycle-test-data}

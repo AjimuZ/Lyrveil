@@ -1,5 +1,5 @@
-"""Composition root: reads the settings, builds the GPU monitor, the container gate, the process supervisor and the
-lifecycle manager, and serves the control API of docs/api.md with Uvicorn on port 8100.
+"""Composition root: reads the settings, builds the GPU monitor, the container gate, the process supervisor, the
+lifecycle manager and the model downloader, and serves the control API of docs/api.md with Uvicorn on port 8100.
 
 `python -m lyrveil_orchestrator.main` is the command of the `runtime` image. It always drives the real ContainerGate
 and NvmlProbe: no setting or argument selects anything else. The fakes of tests/fakes reach `run` only through
@@ -18,6 +18,7 @@ import uvicorn
 
 from lyrveil_orchestrator.api import create_app
 from lyrveil_orchestrator.container_gate import ContainerGate
+from lyrveil_orchestrator.downloader import ModelDownloader
 from lyrveil_orchestrator.gpu_monitor import GpuProbe, GPUResourceMonitor, NvmlProbe
 from lyrveil_orchestrator.lifecycle import ModelLifecycleManager
 from lyrveil_orchestrator.supervisor import ProcessSupervisor
@@ -80,7 +81,7 @@ async def serve(settings: Settings, gate: ContainerGate, probe: GpuProbe) -> Non
     monitor = GPUResourceMonitor(probe)
     try:
         lifecycle = ModelLifecycleManager(ProcessSupervisor(gate, monitor))
-        app = create_app(settings.control_token, monitor, lifecycle)
+        app = create_app(settings.control_token, monitor, lifecycle, ModelDownloader(gate))
         # One worker: the lifecycle manager and its single lease live in this process. The access log is off, like
         # the backend's, so every log line comes from code that decides what it writes.
         config = uvicorn.Config(

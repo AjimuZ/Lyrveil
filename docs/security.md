@@ -160,9 +160,8 @@ runtime's container.
 
 - Catalog files are pinned by revision, size and SHA-256 ([Model catalog](models.md#catalog-file)). The catalog is
   reviewed like code, and every URL must point to a fixed Hugging Face revision.
-- Downloads happen only in the one-shot `lyrveil-models` container, at the user's command. It is the only container with
-  a route out, and it mounts only the models volume. Runtimes run on an internal network and ComfyUI runs with
-  `--offline`.
+- Downloads happen only in the two containers of the [download tool](#the-download-tool), at the user's command. Runtimes
+  run on an internal network and ComfyUI runs with `--offline`.
 - Custom files enter the models volume only through `scripts\lyrveil.cmd import-model`, with no network. The backend
   lists `/models/llm/` and `/models/image/checkpoints/`, accepts a file name, never a path, checks it against `^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$`, resolves it and verifies that it stays in
   that folder.
@@ -181,6 +180,23 @@ a model folder replaced by a link is refused too. The hash job resolves the name
 size change during the read fails it. The backend mounts the volume read-only and never writes to it. Tested by
 T-MOD-04 in `backend/tests/integration/test_model_profiles.py`.
 
+### The download tool
+
+`lyrveil.tools.models` runs in two containers: `lyrveil-models`, once for each `scripts\lyrveil.cmd models`, and
+`lyrveil-downloader`, for the app ([ADR 0107](decisions/0107-download-models-from-the-app.md), written, not yet run). Both join only `lyrveil-download`, which has a route
+out, and have no `.env`, database, socket, port or GPU. They mount the models volume; the second also sees the one folder
+of the data volume that holds the request, read-only. The tool imports the standard library only.
+
+| Who is compromised | What it can do | What stops it |
+| --- | --- | --- |
+| The backend | Fetch models of the catalog, fill the disk with them, delete unfinished files | The request holds identifiers, an action and nothing else. Addresses, paths, sizes and hashes come from the catalog in the image, and an unknown identifier ends the run. The backend gets no answer from outside and no way to send anything out |
+| A server, or someone on the way to it | Refuse, slow down or cut a download | HTTPS only, also after a redirect, with the certificate checked. A file counts only when its size and SHA-256 are those of the catalog |
+| The download container | Read and replace model files, read the names in the request, send them out | It reaches no other container and no chat. A replaced weight file meets the [isolation](#runtime-isolation) of the runtimes, and `models -Verify` finds it. This was true of `lyrveil-models` before |
+| A paired phone | Start, pause and cancel a download | Nothing: it is a setting like the others ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)) |
+
+The backend reads the progress file of that container as input from outside: at most 64 KB, with strict types, and only
+identifiers of the open request, numbers and known codes reach the screen.
+
 ## Docker socket
 
 The socket is equivalent to root on the Docker VM. The orchestrator is the only service that mounts it, and it acts as the reduced-authority controller. See [ADR 0006](decisions/0006-docker-socket-confined-to-orchestrator.md).
@@ -192,7 +208,7 @@ The socket is equivalent to root on the Docker VM. The orchestrator is the only 
 | Control | Detail |
 | --- | --- |
 | Allowlist | `ContainerGate` has only `inspect`, `start`, `stop`, `top` and `logs`, with no generic request method. One builder makes every request, and it refuses a call, or a query parameter, that [Runtime contracts](runtime-contracts.md#docker-engine-api) does not list. |
-| Names | The only accepted names are `lyrveil-llm` and `lyrveil-image`, as an enum. Anything else, including a plain string that spells one of them, is refused before a request exists. |
+| Names | The only accepted names are `lyrveil-llm`, `lyrveil-image` and, since P27.3, `lyrveil-downloader`, as an enum. Anything else, including a plain string that spells one of them, is refused before a request exists. |
 | Identity | Before acting it inspects the container and verifies the name Docker reports and the labels `com.docker.compose.project = lyrveil` and `com.docker.compose.service`, which must name the matching service. A foreign container with the same name is refused, and nothing else is sent to it. |
 | Forbidden | No create, exec, attach, pull, build, image, volume, network, system or prune call exists in the code. Tests build every request the gate can build and scan the module, and a scan of the orchestrator and of the backend fails when any module other than the gate could open the socket. |
 | Surface | The control API accepts only enums, identifiers and numbers, with no user text. It is reachable only from the backend on `lyrveil-control`, with a bearer token compared in constant time. |
@@ -218,7 +234,7 @@ These rules hold for every service of `compose.yaml` ([ADR 0003](decisions/0003-
 
 | Rule | Detail |
 | --- | --- |
-| Networks | The backend, the orchestrator, the runtimes and the speech service join only `internal: true` networks, so they have no default route and no way out. Only the frontend and `lyrveil-https`, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
+| Networks | The backend, the orchestrator, the runtimes and the speech service join only `internal: true` networks, so they have no default route and no way out. Only the frontend and `lyrveil-https`, on `lyrveil-edge`, and the two containers of the [download tool](#the-download-tool), on `lyrveil-download`, join a bridge with a route out. |
 | Published port | The frontend publishes one port, `127.0.0.1:4200` by default. `lyrveil-https`, which runs only when `LYRVEIL_HTTPS_PORT` is set, publishes that one. No service uses the host network. |
 | User | Every service runs as UID and GID 10001, set both in Compose (`user: "10001:10001"`) and in each image (`USER 10001:10001`). The frontend overrides the user 101 of its nginx base image. The orchestrator adds only group 0, for the Docker socket. |
 | Hardening | `cap_drop: ALL`, `no-new-privileges`, a read-only root and a tmpfs `/tmp`. The text runtime also writes one folder, `cache/cuda-llm` of the data volume, which holds only the CUDA kernels the driver compiles ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). |
@@ -230,7 +246,8 @@ running test project with the fake runtimes. The real KoboldCpp image arrived in
 P05.1, and `tests/docker/ImageRuntime.Tests.ps1` checks its user, read-only root, content and a start in CPU mode with
 no network. Since P24.2 `Security.Tests.ps1` also covers the speech service: no port, no GPU, no `.env`, no data volume,
 only the models volume to read, limits on the processor and the memory, and the user and content of its image
-(T-VOC-03). That part is written, not yet run. The `--gpus` case of assumption A-11 in [Risks](risks.md) needs the real runtimes and stays
+(T-VOC-03). Since P27.3 it covers the two containers of the download tool in the same way: their one network, their
+mounts and their command. These parts are written, not yet run. The `--gpus` case of assumption A-11 in [Risks](risks.md) needs the real runtimes and stays
 open until T-GPU-01.
 
 ## Runtime isolation

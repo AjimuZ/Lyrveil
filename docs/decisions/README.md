@@ -9,7 +9,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0003](0003-service-topology-and-networks.md) | Five services and segmented internal networks | Accepted |
 | [0004](0004-single-sqlite-writer.md) | Backend is the only SQLite writer | Accepted |
 | [0005](0005-exclusive-gpu-by-container-lifecycle.md) | GPU exclusivity through container stop and start | Accepted |
-| [0006](0006-docker-socket-confined-to-orchestrator.md) | Docker socket only in the orchestrator, behind an allowlist | Accepted |
+| [0006](0006-docker-socket-confined-to-orchestrator.md) | Docker socket only in the orchestrator, behind an allowlist | Accepted; its allowlist amended by [0107](0107-download-models-from-the-app.md) |
 | [0007](0007-own-runtime-images-pinned.md) | Locally built runtime images from pinned versions | Superseded by [0028](0028-koboldcpp-pin-v1-124-2.md) |
 | [0008](0008-persistence-on-wsl2-ext4-bind-mounts.md) | Bind mounts on the WSL2 Linux filesystem | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
 | [0009](0009-synchronous-sqlalchemy.md) | Synchronous SQLAlchemy behind a thread boundary | Accepted |
@@ -20,7 +20,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0014](0014-chatml-plain-text-template.md) | ChatML as plain text over the native generate API | Superseded by [0025](0025-prompt-templates-per-model-family.md) |
 | [0015](0015-angular-22-zoneless-signal-forms.md) | Angular 22, zoneless, Signal Forms, Angular Aria | Accepted |
 | [0016](0016-realtime-websocket-channel.md) | One event WebSocket, with REST as the source of truth | Accepted |
-| [0017](0017-local-only-security-model.md) | Local-only security model without authentication | Accepted |
+| [0017](0017-local-only-security-model.md) | Local-only security model without authentication | Accepted; amended by [0107](0107-download-models-from-the-app.md) (model downloads) |
 | [0018](0018-adult-only-characters-and-content-safeguards.md) | Adult-only characters and deterministic content safeguards | Accepted; its image safeguards amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0019](0019-hardware-tiers.md) | Target and reduced hardware tiers | Superseded by [0027](0027-hardware-tiers-after-ram-upgrade.md) |
 | [0020](0020-proactive-messages-default-off.md) | Proactive messages off by default, missed events skipped | Accepted; a switch-off forgets what waits since [0086](0086-proactive-settings-in-the-api-and-the-screens.md) |
@@ -28,11 +28,13 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0022](0022-root-scripts-and-repository-layout.md) | Thin root scripts, implementations in `scripts/` | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
 | [0023](0023-obsidian-bloom-accessibility-extensions.md) | Control border and semantic tokens added to the palette | Accepted; its palette and pixel-font rule superseded by [0057](0057-obsidian-bloom-2.md) |
 | [0024](0024-selectable-model-profiles.md) | Selectable model profiles with tier defaults | Accepted; its Gemma 4 profiles and defaults superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md), its default image profile by [0051](0051-noobai-default-image-profile.md); its image profiles amended by [0104](0104-the-style-of-a-character-and-its-image-model.md) |
+| [0024](0024-selectable-model-profiles.md) | Selectable model profiles with tier defaults | Accepted; its Gemma 4 profiles and defaults superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md), its default image profile by [0051](0051-noobai-default-image-profile.md); its rule that the app downloads nothing amended by [0107](0107-download-models-from-the-app.md) |
 | [0025](0025-prompt-templates-per-model-family.md) | Prompt templates per model family over the native generate API | Accepted |
 | [0026](0026-two-pass-image-rendering.md) | Two-pass image rendering with core ComfyUI nodes | Accepted |
 | [0027](0027-hardware-tiers-after-ram-upgrade.md) | Hardware tiers after the reference machine's RAM upgrade | Accepted; its default text profiles superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md) |
 | [0028](0028-koboldcpp-pin-v1-124-2.md) | Locally built runtime images, with KoboldCpp pinned to v1.124.2 | Accepted |
 | [0029](0029-windows-operation-with-docker-volumes.md) | Operation from Windows, with live data and models in Docker volumes | Accepted; its export, which kept every copy, amended by [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) |
+| [0029](0029-windows-operation-with-docker-volumes.md) | Operation from Windows, with live data and models in Docker volumes | Accepted; its download service amended by [0107](0107-download-models-from-the-app.md) |
 | [0030](0030-koboldcpp-efficiency-levers.md) | KoboldCpp efficiency levers measured in P02 | Accepted |
 | [0031](0031-stable-prefix-dynamic-context-and-anchor.md) | Stable prompt prefix, dynamic context and a per-reply anchor | Accepted |
 | [0032](0032-model-independent-reply-normalization.md) | Reply normalization, length bands and identity checks independent of the model | Accepted; its checks extended by [0076](0076-a-recorded-check-for-replies-in-person.md) |
@@ -111,3 +113,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0096](0096-no-message-is-forgotten-in-silence.md) | A chat that goes quiet is read after 15 minutes; a message that the last prompt left out gets a summary at once | Accepted |
 | [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values | Accepted |
 | [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values; the likeness of a real person is refused | Accepted |
+| [0107](0107-download-models-from-the-app.md) | The app downloads a model through a container of its own, with one lock for the app and the command | Accepted |

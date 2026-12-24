@@ -315,7 +315,7 @@ Options: `-AcceptModelLicenses`, `-VerifyModels`, `-Rebuild`, `-SkipModels`.
    Show the licenses of the default profiles and ask for acceptance. See [Licensing](licensing.md#models).
 6. Download and verify the default profiles, as in [Model downloads](#model-downloads).
 7. Write default launch files into the data volume if missing, with the default text profile.
-8. Create the runtime containers without starting them: `docker compose --profile ai create lyrveil-llm lyrveil-image`.
+8. Create the containers that the orchestrator starts, without starting them: `docker compose --profile ai create lyrveil-llm lyrveil-image lyrveil-downloader`.
 
 Running it again repeats only what is missing.
 
@@ -342,9 +342,10 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
   which `compose.yaml` mounts as volume subpaths: a missing one is created by a container that runs as `10001:10001`
   with no capability, and one with another owner gets `10001:10001` from the `CAP_CHOWN` container. Docker creates a
   missing subpath as root when step 8 creates a runtime container, and the models command could then not write into it.
+  Since P27.3 the same holds for `downloads` of the data volume, which the backend writes into.
 - Step 8 creates the containers of `lyrveil-llm` and `lyrveil-image` with `docker compose create`, which are in
   `compose.yaml` since P02.1 and P05.1, and does not start them. Only a Compose file without them, such as a test
-  project's, makes it print that they are not in the Compose file.
+  project's, makes it print that they are not in the Compose file. Since P27.3 it creates `lyrveil-downloader` too.
 - Steps 5 to 7 are not delivered in setup, as of 2026-12-15: the models command does licenses and downloads (P01.6c),
   and the model catalog is in the backend image since P02.1a, but setup does not call either. Setup prints that nothing
   was downloaded and points at `scripts\lyrveil.cmd models`. `-AcceptModelLicenses` and `-VerifyModels` exit 1 with
@@ -354,8 +355,9 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 
 ### Model downloads
 
-`scripts\lyrveil.cmd models` runs the one-shot `lyrveil-models` service of the `tools` profile. It is the only
-container with a route out, and it mounts only the models volume. URLs, sizes and hashes come from
+`scripts\lyrveil.cmd models` runs the one-shot `lyrveil-models` service of the `tools` profile. Its container and the
+one of the [downloads from the app](#downloads-from-the-app) are the only ones that download, and it mounts only the
+models volume. URLs, sizes and hashes come from
 `config/model-catalog.json`, which is part of the backend image ([Model catalog](models.md#catalog-file)). Text files go
 to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each speech profile to a folder of its own,
 `speech/<profile>/`. The files of an [image profile that has several](models.md#image-profiles-with-several-files) go to
@@ -403,8 +405,12 @@ against the real catalog: the behavior below was verified only with a test catal
 - Only `https://` URLs are opened, with certificate and host name checks; the opener has no handler for other schemes,
   and the tool follows up to 10 redirects itself, each only to HTTPS, keeping the `Range` header. A server that
   ignores the range restarts the file. An HTTP status other than 408, 429 or 5xx, a refused redirect or a certificate
-  error fails at once with exit status 1. Any failure deletes the `.part` file; only an interrupted process leaves it,
-  and the next run resumes from it.
+  error fails at once with exit status 1. These failures, a wrong size or hash and a full disk delete the `.part` file.
+  An interrupted process leaves it, and so does a connection that is still lost after the last retry (P27.3): the next
+  run resumes from it, and `-List` says how much is there.
+- One command at a time changes the volume (P27.3). A download, `-Verify` and `-Remove` hold a lock on
+  `/models/.lock`, and so does a download from the app. The other one exits 1 and says so. The kernel ends the lock with
+  the process, so there is nothing to clean after a crash. Written, not yet run.
 - `-List` prints every catalog profile with kind, size, state (`missing`, `present, verified`, `present, not verified`
   or `present, wrong size`) and license, and marks the tier's defaults and the profiles above the tier. It reads the
   sizes and `.verified.json` only and hashes nothing. A speech profile is marked as optional, and one that has only
@@ -413,7 +419,8 @@ against the real catalog: the behavior below was verified only with a test catal
   kept for the user to replace, and makes the command exit 4.
 - `-Remove <id>` refuses the active profiles with exit status 1. Until the launch file (P02) and the image setting
   (P05) exist, the active profiles are the defaults of the tier. For any other profile with a file it asks, then
-  deletes the file, its `.part` file and its record; no answer exits 5 and deletes nothing.
+  deletes the file, its `.part` file and its record; no answer exits 5 and deletes nothing. Since P27.3 it also removes
+  what an unfinished download left of a profile that has no file yet.
 - `-List`, `-Verify`, `-Remove`, `-Model`, `-Speech` and `-All` exclude each other, except that `-Model` can be
   repeated. A conflict, an unknown option or an unknown profile exits 1.
 - `-Speech` (P24.3, [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) downloads each file of a
@@ -434,6 +441,49 @@ docker run --rm --network none -v lyrveil-models:/models --entrypoint rm lyrveil
 ```
 
 A file that is not there gives `No such file or directory`, and nothing else happens. The command has not been run.
+
+### Downloads from the app
+
+The app downloads a model of the catalog with the same tool, in the container `lyrveil-downloader` ([ADR 0107](decisions/0107-download-models-from-the-app.md)). Setup
+creates it and only the orchestrator starts it. Written with P27.3, not yet run.
+
+- The tool runs with the command `requested`. It reads `downloads/request.json` of the data volume, mounted read-only at
+  `/run/lyrveil`, and nothing else of the app:
+
+  ```json
+  {
+    "schema_version": 1,
+    "request_id": "0b0b5f0e-9f5c-4a53-8a55-1a6f3f0d2c11",
+    "action": "download",
+    "profiles": ["noobai-xl-1.1"]
+  }
+  ```
+
+  `action` is `download` or `discard`, and `profiles` has 1 to 16 identifiers. Other keys are for the backend, and the
+  tool ignores them. The addresses, paths, sizes and hashes come from the catalog of the image.
+- It writes how far it is in `/models/.download.json`, replaced as a whole at most once a second, and always at the end:
+
+  ```json
+  {
+    "schema_version": 1,
+    "request_id": "0b0b5f0e-9f5c-4a53-8a55-1a6f3f0d2c11",
+    "state": "running",
+    "error": null,
+    "profiles": [
+      {"id": "noobai-xl-1.1", "state": "downloading", "done_bytes": 2147483648, "total_bytes": 7105349958}
+    ]
+  }
+  ```
+
+  `state` is `running`, `completed`, `failed` or `discarded`. A profile is `waiting`, `downloading`, `checking`, `ready`
+  or `failed`. `error` is a code: `NO_INTERNET`, `SERVER_ERROR`, `REDIRECT_REFUSED`, `CERTIFICATE_REFUSED`,
+  `WRONG_FILE`, `NO_SPACE`, `UNKNOWN_PROFILE`, `BUSY` or `DOWNLOAD_FAILED`. With `NO_SPACE` found before the first byte,
+  `required_bytes` and `free_bytes` are there too. A container that is stopped writes nothing more, so its last state
+  stays `running`.
+- `discard` deletes the `.part` files of the profiles, and the finished files of a profile with several files that is
+  not whole. A profile that is whole stays.
+- `.\scripts\lyrveil.cmd logs lyrveil-downloader` shows the same lines as the command. They hold the names of the
+  models and nothing of the chats.
 
 ### `scripts\lyrveil.cmd import-model`
 
@@ -464,7 +514,7 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/to
 2. Verify Compose at least v2.30, and Engine API at least 1.45, which adds volume subpaths.
 3. Verify GPU support with `docker compose run --rm --no-deps lyrveil-orchestrator python -m lyrveil_orchestrator.preflight`, which reads NVML and Docker facts. On a first run the image does not exist yet, so step 5 runs first and this check follows it.
 4. Check that both volumes exist and carry the label.
-5. Run setup if `.env`, volumes, images or runtime containers are missing.
+5. Run setup if `.env`, volumes, images or a container that the orchestrator starts are missing.
 6. Check the files of the active profiles, presence and exact size, with `docker compose run --rm --no-deps lyrveil-backend python -m lyrveil.cli preflight` (not delivered: see below). A full hash only runs through `.\setup.cmd -VerifyModels`, which exits 1 today, and through `scripts\lyrveil.cmd models -Verify`.
 7. Start core services: `docker compose up -d --no-build lyrveil-backend lyrveil-orchestrator lyrveil-frontend`.
 8. Wait up to 120 s for health checks, and longer while the backend [backs up the data for a
@@ -480,8 +530,8 @@ option.
 
 - Steps 1 and 2 run the rows of [Preflight checks](#preflight-checks) that the scripts judge, except Git: Docker daemon,
   Compose, Engine API, memory seen by Docker and free disk. A failure exits 2.
-- Step 5 runs before step 4 so that a clean installation passes: when `.env`, a volume, an image or a runtime container
-  is missing, start lists what is missing and runs setup, and returns setup's status if setup fails. Step 4 then
+- Step 5 runs before step 4 so that a clean installation passes: when `.env`, a volume, an image or a container that
+  the orchestrator starts is missing, start lists what is missing and runs setup, and returns setup's status if setup fails. Step 4 then
   prints the data and models volume rows. A volume without the label exits 2 without running setup.
 - Step 3 runs the orchestrator's preflight in a one-off container with `docker compose run --rm --no-deps -T`. A failed
   row, or Docker failing to run the container, exits 2. This step has not run against a real GPU yet: the tests skip it.
@@ -580,7 +630,7 @@ Delivered in P01.6b: every service of the Compose file except the one-shot tools
 no container) and health, the URL and whether it answers, whether Lyrveil is ready (backend, orchestrator and frontend
 running and healthy, and the URL answering; the orchestrator counts since 2026-12-15), and the free space on the drive
 of `%LOCALAPPDATA%`. `started_by_start` is true for those three services, for the speech service and for `lyrveil-https`,
-and false for the runtimes, which the orchestrator starts when a job needs them; the text output marks the runtimes so.
+and false for the runtimes and the downloader, which the orchestrator starts when it needs them; the text output marks them so.
 `lyrveil-https` is in the list only while `LYRVEIL_HTTPS_PORT` is set. `optional` is true for the speech service and for
 `lyrveil-https`: Lyrveil is ready without them, and the text output marks them `(optional)` (P24.2). GPU state, VRAM, queue sizes, active
 model, launch level and model verification are not reported, as of 2026-12-15: the orchestrator, the job queue and the
@@ -708,7 +758,7 @@ The memory failure can be overridden with `LYRVEIL_ALLOW_LOW_MEMORY=true`. That 
 
 `compose.yaml` holds the three core services, the four networks of [ADR 0003](decisions/0003-service-topology-and-networks.md)
 that they use, and the two external volumes (P01.2), and, since P01.6c, the `lyrveil-models` service of the `tools`
-profile with the network `lyrveil-download`, as below, and, since P02.1, the text runtime `lyrveil-llm` of the `ai`
+profile with the network `lyrveil-download`, as below, and, since P27.3, `lyrveil-downloader`, as below and not yet run, and, since P02.1, the text runtime `lyrveil-llm` of the `ai`
 profile, exactly as below. `lyrveil-image` is still the specification for P05 and is not in `compose.yaml` yet. The
 `lyrveil-llm` image builds and its launcher runs without a GPU ([Runtime images](#runtime-images)); no container of
 the service has started with a GPU and a model yet. Images are built locally, and
@@ -918,6 +968,23 @@ services:
       start_period: 180s
       start_interval: 2s
 
+  lyrveil-downloader:
+    <<: *common
+    profiles: [ai]
+    container_name: lyrveil-downloader
+    image: lyrveil/backend:local
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python", "-m", "lyrveil.tools.models"]
+    command: ["requested"]
+    volumes:
+      - lyrveil-models:/models
+      - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: downloads}}
+    networks: [lyrveil-download]
+    stop_grace_period: 10s
+
   lyrveil-models:
     <<: *common
     profiles: [tools]
@@ -936,7 +1003,7 @@ networks:
   lyrveil-app: {internal: true}
   lyrveil-control: {internal: true}
   lyrveil-runtime: {internal: true}
-  lyrveil-download: {driver: bridge}   # Only the one-shot download tool joins it
+  lyrveil-download: {driver: bridge}   # Only the download tool joins it
 
 volumes:
   lyrveil-data: {external: true}       # Created by setup.cmd, so down -v cannot remove it
@@ -952,6 +1019,11 @@ Notes:
   It mounts the whole models volume and not its folder `speech/`, because a volume subpath must exist before the
   container starts, and that folder exists only after the models are downloaded. It gets no `.env`, only
   `LYRVEIL_LOG_LEVEL`. It keeps nothing: `/tmp` is its only writable path.
+- `lyrveil-downloader` downloads a model that the app asks for ([ADR 0107](decisions/0107-download-models-from-the-app.md)).
+  It is the tool of `lyrveil-models` with the command `requested`, in a container that setup creates and only the
+  orchestrator starts, as the runtimes. It needs no build of its own. It is not a runtime: it has no GPU, takes no lease
+  and joins only `lyrveil-download`. Of the data volume it sees the folder `downloads/`, read-only, which must exist
+  when it starts: setup creates it, and the backend too before a request.
 - When a runtime needs a writable path under read-only root, P02 and P05 add a tmpfs and record it here. The text
   runtime needs only `/tmp` without a GPU (P02.1); its first model load in P02 confirms that with a GPU. The image
   runtime needs only `/tmp/comfy` in CPU mode (P05.1): its image points `HOME` and `TMPDIR` there, and `/tmp` itself
@@ -968,8 +1040,8 @@ Notes:
   certificate only at the start, so a new certificate needs a new container. When it stops, the app on the HTTP port
   goes on.
 - The volume subpaths `llm/`, `image/checkpoints/`, `image/diffusion_models/`, `image/text_encoders/`, `image/vae/`,
-  `runtime/` and `cache/cuda-llm/` must exist when a runtime container starts. Setup creates `cache/cuda-llm/` owned by 10001:10001, builds the runtime images and creates their
-  containers without starting them. An installation from before ADR 0067 gets the folder and the new container with
+  `runtime/` and `cache/cuda-llm/` must exist when a runtime container starts, and `downloads/` when the downloader does. Setup creates `cache/cuda-llm/` and `downloads/` owned by 10001:10001, builds the runtime images and creates their
+  containers, and the downloader's, without starting them. An installation from before ADR 0067 gets the folder and the new container with
   `setup.cmd -Rebuild`.
 - `compose.test.yaml` (delivered in P01.8b) replaces the runtimes with the fakes of `tests/fakes/` and has no `gpus`
   and no Docker socket. It is a separate project, `lyrveil-test`, with its own ports (`LYRVEIL_TEST_HTTP_PORT`, default
@@ -1107,6 +1179,7 @@ Volume lyrveil-data, mounted at /data in the backend
   runtime/                   Launch files
   lan-tls/                   The HTTPS certificate of the home network: root.crt, which a phone installs, server.crt,
                              server.key and certificate.json. Not in the backups
+  downloads/request.json     The model download that the user asked for, while it is open. Not in the backups
   backups/                   The newest 7 backups
   pre-restore-<time>/        db, media and runtime as they were before a restore, kept until you delete them
 Volume lyrveil-models, mounted read-only at /models in the backend
@@ -1116,6 +1189,8 @@ Volume lyrveil-models, mounted read-only at /models in the backend
                              The files of an image profile that has several
   speech/<profile>/          The files of an optional speech profile, for example supertonic-3
   .verified.json             Size, modification time and hash of each verified file
+  .download.json, .lock      How far a download from the app is, and the lock of whoever changes the volume
+  <file>.part                What an unfinished download left. The next download of the profile goes on from it
 Windows
   <repository>\              Code, compose.yaml and .env
   %USERPROFILE%\Documents\Lyrveil\backups\   Exported backups, set by LYRVEIL_BACKUP_DIR; the newest 14
@@ -1250,7 +1325,8 @@ git pull
 ```
 
 An installation from before the speech service gets its image with this `setup.cmd`. Without it, `start.cmd` starts
-everything else and prints a warning.
+everything else and prints a warning. One from before the downloads of the app gets the container `lyrveil-downloader`
+with `setup.cmd` too, and `start.cmd` runs setup by itself when that container is missing.
 
 Data is preserved, and the backend makes a backup by itself before it changes the database. The first start can then take
 some minutes with many photos. Runtime upgrades change pinned versions in the repository and go through the GPU tests

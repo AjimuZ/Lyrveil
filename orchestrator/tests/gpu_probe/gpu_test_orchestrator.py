@@ -30,15 +30,16 @@ from lyrveil_orchestrator.main import run
 
 # The Compose project of the gpu level (scripts/lib/GpuLevel.psm1).
 TEST_PROJECT = "lyrveil-gpu-test"
-# The container of each runtime in that project. The override sets no container_name, so Compose names the single
-# container of each service "<project>-<service>-1", and the service is the production container's name.
+# The container of each name in that project. The override sets no container_name, so Compose names the single container
+# of each service "<project>-<service>-1", and the service is the production container's name. The project has no
+# downloader, so Docker finds none and nothing can be downloaded there.
 TEST_CONTAINERS: Mapping[ContainerName, str] = MappingProxyType(
     {name: f"{TEST_PROJECT}-{name.value}-1" for name in ContainerName}
 )
 
 
 class GpuTestContainerGate(ContainerGate):
-    """ContainerGate with the same five calls on the same two ContainerName members, each sent to the member's
+    """ContainerGate with the same five calls on the same ContainerName members, each sent to the member's
     container in TEST_CONTAINERS and accepted only when Docker reports the test project's labels for it.
 
     The parent's builder still checks the call, the member and the query before a request exists; only the
@@ -68,7 +69,7 @@ class GpuTestContainerGate(ContainerGate):
 
 def check_test_identity(container: ContainerName, operation: str, document: Mapping[str, object]) -> None:
     """Raises ForeignContainerError unless the inspect document describes the test project's container of
-    `container`: its name in TEST_CONTAINERS, the project label TEST_PROJECT and the service label of the runtime."""
+    `container`: its name in TEST_CONTAINERS, the project label TEST_PROJECT and the label of its service."""
     if document.get("Name") != f"/{TEST_CONTAINERS[container]}":
         raise ForeignContainerError(container, operation, "identity check failed on the name")
     config = document.get("Config")

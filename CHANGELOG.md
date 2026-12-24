@@ -296,6 +296,12 @@ an entry says "not yet run", the test was written and has not run.
   goals and the newest two changes reach every reply, after the talks left open. The topic of the last messages now helps
   to choose which memories come to mind, and the chat's details and the Memory Studio show it. All of this was read from
   the messages before, and no reply used it. Written, not yet run.
+- A download that loses its connection keeps what arrived
+  ([ADR 0107](docs/decisions/0107-download-models-from-the-app.md), P27.3): the next `scripts\lyrveil.cmd models` goes on
+  from there instead of starting the file again, and `-List` says how much of a model an unfinished download holds.
+  Only one download, check or removal works on the models at a time; a second one says so and stops. Setup creates a
+  third container, `lyrveil-downloader`, which stays stopped. An installation from before gets it with the next start,
+  which runs setup by itself. Written, not yet run.
 - Pictures keep their safeguards in every case
   ([ADR 0103](docs/decisions/0103-nothing-switches-off-an-image-safeguard.md), P26.2). An outfit or an extra tag for
   nudity, or for underwear worn alone, is refused when a character is saved, copied or imported, with the name of the

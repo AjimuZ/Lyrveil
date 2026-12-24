@@ -1,5 +1,6 @@
 # The core services, the optional speech service, networks and external volumes of Lyrveil, the HTTPS service of the
-# "https" profile, the text and image runtimes of the "ai" profile and the model download tool of the "tools" profile.
+# "https" profile, the text and image runtimes and the model downloader of the "ai" profile, and the model download tool
+# of the "tools" profile.
 # docs/operations.md (Reference Compose file) is the specification of this file: change both together.
 #
 # Images are built locally from the repository root and never pulled, so the runtime works offline:
@@ -212,8 +213,29 @@ services:
       start_period: 180s
       start_interval: 2s
 
-  # One-shot model downloader, run only by "scripts\lyrveil.cmd models" with "docker compose run". It reuses the
-  # backend image, is the only service with a route out, and mounts nothing but the models volume.
+  # The download of a model from the app (ADR 0107): the tool of lyrveil-models below, which reads what to fetch from the
+  # request file that the backend writes. The orchestrator starts and stops it, nothing else does, and it ends by itself.
+  # A stop at any moment is safe, because an unfinished file is resumed. It mounts the models and, read-only, the one
+  # folder of the data volume that holds the request: no .env, no database, no socket, no GPU. That folder must exist.
+  lyrveil-downloader:
+    <<: *common
+    profiles: [ai]
+    container_name: lyrveil-downloader
+    image: lyrveil/backend:local
+    restart: "no"
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["python", "-m", "lyrveil.tools.models"]
+    command: ["requested"]
+    volumes:
+      - lyrveil-models:/models
+      - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: downloads}}
+    networks: [lyrveil-download]
+    stop_grace_period: 10s
+
+  # The same tool for "scripts\lyrveil.cmd models", run once with "docker compose run". It reuses the backend image and
+  # mounts nothing but the models volume.
   lyrveil-models:
     <<: *common
     profiles: [tools]
@@ -227,15 +249,15 @@ services:
       - lyrveil-models:/models
     networks: [lyrveil-download]
 
-# Only lyrveil-edge and lyrveil-download have a route out. The frontend and the HTTPS service join the first, the one-shot
-# download tool the second. The backend, the orchestrator, the runtimes and the speech service see internal networks
-# only (ADR 0003, T-DCK-08).
+# Only lyrveil-edge and lyrveil-download have a route out. The frontend and the HTTPS service join the first, the two
+# services of the download tool the second. The backend, the orchestrator, the runtimes and the speech service see
+# internal networks only (ADR 0003, T-DCK-08).
 networks:
   lyrveil-edge: {driver: bridge}
   lyrveil-app: {internal: true}
   lyrveil-control: {internal: true}
   lyrveil-runtime: {internal: true}
-  lyrveil-download: {driver: bridge}   # Only the one-shot download tool joins it
+  lyrveil-download: {driver: bridge}   # Only the download tool joins it
 
 volumes:
   lyrveil-data: {external: true}       # Created by setup.cmd, so down -v cannot remove it

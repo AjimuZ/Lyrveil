@@ -12,8 +12,9 @@ Import-Module (Join-Path $PSScriptRoot 'HomeNetwork.psm1') -Force
 $script:CoreServices = @('lyrveil-backend', 'lyrveil-orchestrator', 'lyrveil-frontend')
 $script:FrontendService = 'lyrveil-frontend'
 $script:FrontendPort = '8080'
-# The runtime services, which setup creates and the orchestrator, never start.cmd, starts when a job needs them.
-$script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
+# The services whose containers setup creates and the orchestrator, never start.cmd, starts when it needs them: the two
+# runtimes and the downloader of the models that the app asks for (ADR 0107).
+$script:OrchestratedServices = @('lyrveil-llm', 'lyrveil-image', 'lyrveil-downloader')
 # The service that start.cmd starts after the core ones when LYRVEIL_HTTPS_PORT is set. Lyrveil is ready without it.
 $script:HttpsService = 'lyrveil-https'
 # The profiles of every service with a lasting container. Compose sees a service only when its profile is named.
@@ -245,9 +246,9 @@ function Get-ServiceContainer {
 
 function Get-InstallationState {
     <#
-    Returns what start needs from setup: Missing, the parts that are absent (.env, a volume, an image, a runtime
-    container), and Unlabelled, the volumes that exist without the label io.lyrveil.volume and so were not created by
-    setup. Volume holds the volumes of Project (see Get-ProjectVolume). The image of an optional service is never
+    Returns what start needs from setup: Missing, the parts that are absent (.env, a volume, an image, a container
+    that the orchestrator starts), and Unlabelled, the volumes that exist without the label io.lyrveil.volume and so
+    were not created by setup. Volume holds the volumes of Project (see Get-ProjectVolume). The image of an optional service is never
     missing here: Invoke-OptionalServiceStart reports it. Reads only. Throws when Docker fails.
     #>
     [CmdletBinding()]
@@ -275,9 +276,9 @@ function Get-InstallationState {
     }
 
     $services = Get-ObjectProperty -Object $Project -Name 'services'
-    foreach ($service in @($script:RuntimeServices | Where-Object { $null -ne (Get-ObjectProperty -Object $services -Name $_) })) {
+    foreach ($service in @($script:OrchestratedServices | Where-Object { $null -ne (Get-ObjectProperty -Object $services -Name $_) })) {
         $ps = Invoke-NativeCapture -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', 'ps', '--all', '--quiet', $service))
-        if ($ps.Status -ne 0 -or -not (($ps.Output -join '').Trim())) { $missing.Add("runtime container $service") }
+        if ($ps.Status -ne 0 -or -not (($ps.Output -join '').Trim())) { $missing.Add("container $service") }
     }
 
     return @{ Missing = [string[]]$missing.ToArray(); Unlabelled = [object[]]$unlabelled.ToArray(); Volume = $volumes }
@@ -389,7 +390,7 @@ function Invoke-LyrveilStart {
     preflight check fails or a volume exists without its label, 3 when a health check fails or times out, and the
     status of setup when setup is needed and fails. Steps:
       1. preflight: Docker daemon, Compose, Engine API, memory seen by Docker, free disk;
-      2. setup, when .env, a volume, an image or a runtime container is missing;
+      2. setup, when .env, a volume, an image or a container that the orchestrator starts is missing;
       3. the data and models volumes, which must carry the label;
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
       5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
@@ -455,7 +456,7 @@ function Invoke-LyrveilStart {
         $state = Get-InstallationState -Context $context -Project $project
     }
     elseif ($state.Missing.Length -eq 0) {
-        Write-Host '  .env, volumes, images and runtime containers: present'
+        Write-Host '  .env, volumes, images and orchestrated containers: present'
     }
 
     $failed = $false
@@ -688,8 +689,8 @@ function Get-LyrveilStatus {
     Returns the report of status.cmd as an ordered dictionary, the shape of "status.cmd -Json": project, url,
     app_answers, ready (every core service, the orchestrator included, running and healthy, and the app answering),
     services (name, state, health, started_by_start, true for the core and the optional services and false for the
-    runtimes, which the orchestrator starts when a job needs them, and optional, true for a service that ready does not
-    count), disk, warnings, and gpu, queues, active_model and model_verification, which are null until status.cmd reads
+    runtimes and the downloader, which the orchestrator starts when it needs them, and optional, true for a service that
+    ready does not count), disk, warnings, and gpu, queues, active_model and model_verification, which are null until status.cmd reads
     them. lyrveil-https, an optional service, is listed only while LYRVEIL_HTTPS_PORT is set, because start.cmd starts
     it only then. A service without a container has the state "missing". Reads only. Throws when Compose fails.
     #>
@@ -700,7 +701,7 @@ function Get-LyrveilStatus {
     $project = Get-ComposeProject -Context $Context
     $app = Get-AppUrl -Project $project
     $containers = Get-ServiceContainer -Context $Context
-    # One-shot tools such as the model downloader have no lasting state to report.
+    # One-shot tools such as the models command have no lasting state to report.
     $names = @((Get-ObjectProperty -Object $project -Name 'services').PSObject.Properties | Where-Object {
             @(Get-ObjectProperty -Object $_.Value -Name 'profiles') -notcontains 'tools'
         } | ForEach-Object { $_.Name })
@@ -783,7 +784,7 @@ function Invoke-LyrveilStatus {
         $detail = $service.state
         if ($service.health) { $detail += ", $($service.health)" }
         if ($service.optional) { $detail += ' (optional)' }
-        if (-not $service.started_by_start) { $detail += ' (started by the orchestrator when a job needs it)' }
+        if (-not $service.started_by_start) { $detail += ' (started by the orchestrator when it needs it)' }
         Write-Host ('  {0,-22} {1}' -f $service.name, $detail)
     }
     $answer = if ($report.app_answers) { 'answers' } else { 'does not answer' }

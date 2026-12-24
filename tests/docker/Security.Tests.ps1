@@ -1,5 +1,6 @@
 # Docker-level tests of the network and container rules of docs/security.md and ADR 0003: T-DCK-08 (the backend, the
-# orchestrator, the runtimes and the speech service have no route to the Internet), T-DCK-09 (the production Compose file
+# orchestrator, the runtimes and the speech service have no route to the Internet, and the download tool, which has one,
+# sees nothing private), T-DCK-09 (the production Compose file
 # publishes only 127.0.0.1:4200, and 127.0.0.1:4243 with the HTTPS service of ADR 0093) and T-DCK-10 (the images hold no
 # data, weights, keys, .env or fakes, and every service runs as 10001:10001).
 # T-SEC-06 for the frontend: the text of a search never reaches the log of its container.
@@ -208,7 +209,7 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
     It 'keeps the backend, the orchestrator, the runtimes and the speech service on internal networks only (T-DCK-08)' {
         $networks = $script:Production.networks
         foreach ($service in $script:Services) {
-            if ($service.Name -in @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-models')) { continue }
+            if ($service.Name -in @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-models', 'lyrveil-downloader')) { continue }
             $names = @($service.Value.networks.PSObject.Properties.Name)
             $names.Count | Should -BeGreaterThan 0
             foreach ($name in $names) {
@@ -217,6 +218,38 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
         }
         # The control: the frontend serves the published port from a bridge that is not internal.
         @(Get-ServiceSetting -Service $networks.'lyrveil-edge' -Name 'internal') | Should -BeNullOrEmpty
+    }
+
+    It 'gives <Service>, which has a route out, the models and nothing private (T-DCK-08, T-MOD-09)' -ForEach @(
+        @{ Service = 'lyrveil-downloader'; Command = 'requested'; Mounts = @(
+                'volume lyrveil-models  /models writable', 'volume lyrveil-data downloads /run/lyrveil read-only')
+        }
+        @{ Service = 'lyrveil-models'; Command = ''; Mounts = @('volume lyrveil-models  /models writable') }
+    ) {
+        $tool = $script:Production.services.$Service
+        foreach ($name in @('ports', 'gpus', 'deploy', 'devices', 'env_file', 'environment', 'group_add', 'depends_on')) {
+            @(Get-ServiceSetting -Service $tool -Name $name) | Should -BeNullOrEmpty -Because "$Service must have no $name"
+        }
+        $found = @(foreach ($mount in $tool.volumes) {
+                $subpath = @(foreach ($option in @(Get-ServiceSetting -Service $mount -Name 'volume')) {
+                        Get-ServiceSetting -Service $option -Name 'subpath'
+                    }) -join ''
+                $access = if (@(Get-ServiceSetting -Service $mount -Name 'read_only') -contains $true) { 'read-only' } else { 'writable' }
+                "$($mount.type) $($mount.source) $subpath $($mount.target) $access"
+            })
+        $found | Should -Be $Mounts
+        # The control: the network of the tool is the one that has a route out, and no service of the app joins it.
+        @($tool.networks.PSObject.Properties.Name) | Should -Be @('lyrveil-download')
+        @(Get-ServiceSetting -Service $script:Production.networks.'lyrveil-download' -Name 'internal') | Should -BeNullOrEmpty
+        @($script:Services | Where-Object { @($_.Value.networks.PSObject.Properties.Name) -contains 'lyrveil-download' } |
+                ForEach-Object { $_.Name } | Sort-Object) -join ',' | Should -Be 'lyrveil-downloader,lyrveil-models'
+        # What it runs is fixed here: only the request file says which models, and it can name nothing else.
+        @($tool.entrypoint) -join ' ' | Should -Be 'python -m lyrveil.tools.models'
+        @(Get-ServiceSetting -Service $tool -Name 'command') -join ' ' | Should -Be $Command
+        $tool.read_only | Should -BeTrue
+        @($tool.cap_drop) | Should -Be @('ALL')
+        @($tool.security_opt) | Should -Be @('no-new-privileges:true')
+        $tool.restart | Should -Be 'no'
     }
 
     It 'runs every service as 10001:10001 (T-DCK-10)' {

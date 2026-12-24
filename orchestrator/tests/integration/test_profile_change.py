@@ -16,6 +16,7 @@ from fakes.fake_docker import FakeContainerGate
 from fakes.fake_nvml import FakeGpuProbe
 from lyrveil_orchestrator.api import create_app
 from lyrveil_orchestrator.container_gate import ContainerName
+from lyrveil_orchestrator.downloader import ModelDownloader
 from lyrveil_orchestrator.gpu_monitor import GPUResourceMonitor
 from lyrveil_orchestrator.lifecycle import ModelLifecycleManager
 from lyrveil_orchestrator.supervisor import ProcessSupervisor, SupervisorTimings
@@ -34,7 +35,7 @@ def gate() -> FakeContainerGate:
 def client(gate: FakeContainerGate) -> Iterator[TestClient]:
     monitor = GPUResourceMonitor(FakeGpuProbe())
     manager = ModelLifecycleManager(ProcessSupervisor(gate, monitor, FAST), tick_s=0.05)
-    with TestClient(create_app(TOKEN, monitor, manager)) as test_client:
+    with TestClient(create_app(TOKEN, monitor, manager, ModelDownloader(gate))) as test_client:
         yield test_client
 
 

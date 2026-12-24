@@ -62,6 +62,7 @@ flowchart LR
 | `lyrveil-llm` | On demand | KoboldCpp with the active [text profile](models.md#text-profiles). Text generation and tokenizer. | runtime | None | None |
 | `lyrveil-image` | On demand | ComfyUI with the active [image profile](models.md#image-profiles). Runs one workflow at a time. | runtime | None | Temporary files in tmpfs |
 | `lyrveil-speech` | Always, optional | The two [speech profiles](models.md#speech-profiles) on the processor: a recording becomes text and a text becomes a WAV ([contract](runtime-contracts.md#speech-service)). Loads a model when a request needs it, and frees it after 5 minutes without one. | runtime | None | None |
+| `lyrveil-downloader` | On demand | Downloads the models that the user asks for in the app, and ends by itself ([Downloads from the app](operations.md#downloads-from-the-app)). Written, not yet run. | download | None | Writes `models/`, reads `downloads/` of `data/` |
 
 The speech service is started by `start.cmd` and not by the orchestrator, so the
 Docker allowlist and the exclusive use of the GPU do not know it. It is optional:
@@ -69,7 +70,10 @@ without its image, its container or its models, text and images work the same
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). No part of
 the backend calls it yet (P24.5, P24.7).
 
-Only `lyrveil-edge` can reach the outside. The backend, both runtimes and the speech
+The orchestrator also starts and stops the downloader, apart from the GPU: it takes no
+lease and no reply or picture waits for it.
+
+Only `lyrveil-edge` and `lyrveil-download` can reach the outside. The backend, both runtimes and the speech
 service sit on internal networks with no route to the Internet. This enforces offline operation
 and keeps private text inside the machine
 ([ADR 0003](decisions/0003-service-topology-and-networks.md)).
@@ -79,8 +83,8 @@ and keeps private text inside the machine
 These always hold. Tests check each one ([Testing](testing.md)).
 
 1. **Exclusive GPU.** At most one of `lyrveil-llm` and `lyrveil-image` runs at any time.
-2. **Single control point.** Only the orchestrator starts or stops the runtimes, and
-   only those two containers.
+2. **Single control point.** Only the orchestrator starts or stops the runtimes and the
+   downloader, and only those three containers.
 3. **Lease before work.** The backend calls a runtime only while holding a valid
    lease for that runtime's mode.
 4. **Single writer.** Only the backend process opens SQLite. It runs one process with
@@ -94,7 +98,9 @@ These always hold. Tests check each one ([Testing](testing.md)).
    repository method reads across conversations, except for the memories of the
    chats of the same character and persona that all opted in to shared memory
    ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)).
-9. **Local only.** No component calls a host outside the Docker networks at runtime.
+9. **Local only.** No component calls a host outside the Docker networks at runtime,
+   except the downloader, which fetches a model of the catalog when the user asks
+   and sees no private data ([ADR 0107](decisions/0107-download-models-from-the-app.md)).
 10. **No private text in logs.** Logs carry identifiers, sizes and codes, never message
     content, prompts or memory text.
 
@@ -203,7 +209,7 @@ lyrveil/
   tests/                 End-to-end (e2e/), Docker (docker/), GPU (gpu/), script (scripts/) and fakes (fakes/); the quality tests are planned
   docs/                  This documentation
   setup.cmd start.cmd stop.cmd restart.cmd status.cmd logs.cmd   Entry points
-  compose.yaml           Service definitions: the three core services, the optional speech service, the two runtimes and the one-shot download tool
+  compose.yaml           Service definitions: the three core services, the optional speech service, the two runtimes and the two services of the download tool
   compose.test.yaml      The same services with the fake runtimes, for the e2e level
   .env.example           Configuration template
   README.md LICENSE NOTICE CHANGELOG.md CONTRIBUTING.md SECURITY.md

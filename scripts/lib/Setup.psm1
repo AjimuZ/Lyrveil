@@ -1,4 +1,4 @@
-# Runs "setup.cmd": the preflight checks, .env, the two labelled volumes and their owner, the image builds and the runtime containers.
+# Runs "setup.cmd": the preflight checks, .env, the two labelled volumes and their owner, the image builds and the containers that the orchestrator starts.
 
 Set-StrictMode -Version Latest
 
@@ -20,16 +20,17 @@ $script:VolumeLabel = 'io.lyrveil.volume'
 $script:Volumes = [ordered]@{ 'lyrveil-data' = 'data'; 'lyrveil-models' = 'models' }
 $script:ServiceUser = '10001:10001'
 # The folders of each volume, by label, that compose.yaml mounts as a volume subpath, parents first. Docker creates a
-# missing subpath as root when it creates a runtime container, and the models command, which runs as ServiceUser, then
-# cannot write into it, so setup creates them as ServiceUser before the runtime containers and repairs their owner.
-# cache/cuda-llm is the text runtime's only writable folder: the CUDA kernel cache of ADR 0067.
+# missing subpath as root when it creates a container, and the models command and the backend, which run as ServiceUser,
+# then cannot write into it, so setup creates them as ServiceUser before the containers and repairs their owner.
+# cache/cuda-llm is the text runtime's only writable folder: the CUDA kernel cache of ADR 0067. downloads holds the
+# request of the app that the downloader reads (ADR 0107).
 $script:VolumeFolders = @{
     'models' = @('llm', 'image', 'image/checkpoints', 'image/diffusion_models', 'image/text_encoders', 'image/vae')
-    'data'   = @('cache', 'cache/cuda-llm')
+    'data'   = @('cache', 'cache/cuda-llm', 'downloads')
 }
-# The runtime services, created and never started by setup. lyrveil-llm is in compose.yaml since P02.1 and
-# lyrveil-image since P05.1.
-$script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
+# The services whose containers setup creates and only the orchestrator starts: the two runtimes and the downloader of
+# the models that the app asks for (ADR 0107).
+$script:OrchestratedServices = @('lyrveil-llm', 'lyrveil-image', 'lyrveil-downloader')
 # The services that Lyrveil works without (ADR 0092). Setup builds the image of each apart from the others and start.cmd
 # starts them last, so that a failure of either is a warning and never stops the rest.
 $script:OptionalServices = @('lyrveil-speech')
@@ -747,29 +748,28 @@ function Set-VolumeFolderOwner {
     return $true
 }
 
-function Install-RuntimeContainer {
+function Install-OrchestratedContainer {
     <#
-    Creates the runtime containers of the services lyrveil-llm and lyrveil-image that Project defines, with
-    "docker compose --profile ai create", which starts nothing and leaves an up-to-date container as it is. Returns
-    $true when that succeeded or Project defines neither service, as in a test project, and $false when Compose fails.
-    Not exported.
+    Creates the containers of the orchestrated services that Project defines, with "docker compose --profile ai
+    create", which starts nothing and leaves an up-to-date container as it is. Returns $true when that succeeded or
+    Project defines none of them, as in a test project, and $false when Compose fails. Not exported.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [hashtable]$Context, [Parameter(Mandatory = $true)] $Project)
 
     $services = Get-ObjectProperty -Object $Project -Name 'services'
-    $present = @($script:RuntimeServices | Where-Object { $null -ne (Get-ObjectProperty -Object $services -Name $_) })
+    $present = @($script:OrchestratedServices | Where-Object { $null -ne (Get-ObjectProperty -Object $services -Name $_) })
     if ($present.Length -eq 0) {
-        Write-Host "  Runtime containers: $($script:RuntimeServices -join ' and ') are not in the Compose file, so none was created"
+        Write-Host "  Orchestrated containers: $($script:OrchestratedServices -join ', ') are not in the Compose file, so none was created"
         return $true
     }
     $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', 'create') + $present)
     if ($status -ne 0) {
-        Write-Host "FAILURE  Runtime containers: docker compose create exited with $status (see the output above)"
+        Write-Host "FAILURE  Orchestrated containers: docker compose create exited with $status (see the output above)"
         return $false
     }
-    Write-Host "  Runtime containers: $($present -join ', ') created, not started"
+    Write-Host "  Orchestrated containers: $($present -join ', ') created, not started"
     return $true
 }
 
@@ -809,8 +809,8 @@ function Invoke-LyrveilSetup {
       4. the images of the ai and tools profiles and of the HTTPS service, built when one of the first two is missing
          or with -Rebuild, then the optional ones, which only warn when they cannot be built;
       5. the owner 10001:10001 of each volume root, set by a container with no network and only CAP_CHOWN;
-      6. the runtime containers, created and not started.
-    Model licenses and downloads are not part of it: scripts\lyrveil.cmd models downloads the models.
+      6. the containers that the orchestrator starts (the runtimes and the downloader), created and not started.
+    Model licenses and downloads are not part of it: the app or scripts\lyrveil.cmd models downloads the models.
 
     ProjectName, ComposeFile (relative to Root), EnvPath and ExamplePath default to the installation's own; tests
     pass their own so that no command reaches "lyrveil", its volumes or its .env. PreflightFact, for tests, replaces
@@ -876,8 +876,8 @@ function Invoke-LyrveilSetup {
     Write-Host 'Models'
     Write-Host '  Setup downloads no models. Run scripts\lyrveil.cmd models to accept the licenses and download them, or scripts\lyrveil.cmd models -List to see the catalog'
 
-    Write-Host 'Runtime containers'
-    if (-not (Install-RuntimeContainer -Context $context -Project $project)) { return 1 }
+    Write-Host 'Orchestrated containers'
+    if (-not (Install-OrchestratedContainer -Context $context -Project $project)) { return 1 }
 
     Write-Host 'Setup complete.'
     return 0

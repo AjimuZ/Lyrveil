@@ -1,9 +1,10 @@
 # Tests of scripts/lib/Lifecycle.psm1 and scripts/lib/Setup.psm1 that need no Docker: start starts the orchestrator
 # with the backend and the frontend and waits for the three, longer while the backend backs up the data for a migration,
 # then the optional speech service without waiting, stop stops every service of the project, status counts the
-# orchestrator as a core service and the runtimes as started by it, the HTTPS service of the phones counts only while it
-# is on (ADR 0093), setup builds the optional image apart (T-VOC-03), and no warning blames a phase that is delivered.
-# Every Docker call is a mock, so nothing reaches an installation.
+# orchestrator as a core service and the runtimes and the downloader as started by it, a missing downloader makes start
+# run setup (T-MOD-09), the HTTPS service of the phones counts only while it is on (ADR 0093), setup builds the optional
+# image apart (T-VOC-03), and no warning blames a phase that is delivered. Every Docker call is a mock, so nothing
+# reaches an installation.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -20,7 +21,7 @@ BeforeAll {
         return [pscustomobject]@{ Status = $status[-1]; Text = ($lines -join "`n") }
     }
 
-    # The resolved Compose project of an installation: the six lasting services and the one-shot download tool.
+    # The resolved Compose project of an installation: the seven lasting services and the one-shot download tool.
     $script:Project = [pscustomobject]@{
         services = [pscustomobject][ordered]@{
             'lyrveil-frontend'     = [pscustomobject]@{ ports = @([pscustomobject]@{ target = 8080; published = '4200' }) }
@@ -29,6 +30,7 @@ BeforeAll {
             'lyrveil-speech'       = [pscustomobject]@{ image = 'lyrveil/speech:local'; build = [pscustomobject]@{ context = '.' } }
             'lyrveil-llm'          = [pscustomobject]@{ profiles = @('ai') }
             'lyrveil-image'        = [pscustomobject]@{ profiles = @('ai') }
+            'lyrveil-downloader'   = [pscustomobject]@{ profiles = @('ai') }
             'lyrveil-models'       = [pscustomobject]@{ profiles = @('tools') }
         }
     }
@@ -296,6 +298,22 @@ Describe 'Invoke-LyrveilStop' {
     }
 }
 
+Describe 'Get-InstallationState' {
+    It 'misses the downloader of an installation from before ADR 0107, so that start.cmd runs setup (T-MOD-09)' {
+        $null = New-Item -ItemType File -Force -Path (Join-Path $TestDrive '.env')
+        Mock -ModuleName Lifecycle Get-ProjectVolume { @() }
+        Mock -ModuleName Lifecycle Get-ServiceImage { @() }
+        Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = [string[]]@('0123456789ab') } }
+        Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = [string[]]@() } } -ParameterFilter { $Argument -contains 'lyrveil-downloader' }
+        $context = Resolve-LifecycleContext -Root $TestDrive -ProjectName 'lyrveil' -ComposeFile @('compose.yaml')
+        $state = InModuleScope Lifecycle -Parameters @{ Context = $context; Project = $script:Project } {
+            param($Context, $Project)
+            Get-InstallationState -Context $Context -Project $Project
+        }
+        $state.Missing | Should -Be @('container lyrveil-downloader')
+    }
+}
+
 Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
     BeforeEach {
         Mock -ModuleName Lifecycle Get-ComposeProject { $script:Project }
@@ -308,18 +326,19 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
             'lyrveil-speech'       = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-llm'          = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-image'        = [pscustomobject]@{ State = 'exited'; Health = '' }
+            'lyrveil-downloader'   = [pscustomobject]@{ State = 'created'; Health = '' }
         }
     }
 
-    It 'reports the orchestrator as started by start.cmd, and the runtimes as started by the orchestrator' {
+    It 'reports the orchestrator as started by start.cmd, and the runtimes and the downloader as started by it' {
         Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
         $report = Get-LyrveilStatus -Context $script:Context
         $report.ready | Should -BeTrue
         $started = @{}
         foreach ($service in $report.services) { $started[$service.name] = $service.started_by_start }
-        $started.Keys | Sort-Object | Should -Be @('lyrveil-backend', 'lyrveil-frontend', 'lyrveil-image', 'lyrveil-llm', 'lyrveil-orchestrator', 'lyrveil-speech')
+        $started.Keys | Sort-Object | Should -Be @('lyrveil-backend', 'lyrveil-downloader', 'lyrveil-frontend', 'lyrveil-image', 'lyrveil-llm', 'lyrveil-orchestrator', 'lyrveil-speech')
         @('lyrveil-backend', 'lyrveil-orchestrator', 'lyrveil-frontend', 'lyrveil-speech' | ForEach-Object { $started[$_] }) | Should -Be @($true, $true, $true, $true)
-        @('lyrveil-llm', 'lyrveil-image' | ForEach-Object { $started[$_] }) | Should -Be @($false, $false)
+        @('lyrveil-llm', 'lyrveil-image', 'lyrveil-downloader' | ForEach-Object { $started[$_] }) | Should -Be @($false, $false, $false)
         @($report.warnings).Count | Should -Be 4
         $report.warnings | Should -Not -Match 'P02|comes with'
     }
@@ -358,7 +377,8 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $run = Invoke-Captured -Name 'Invoke-LyrveilStatus' -Parameters @{ Root = $TestDrive }
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match '(?m)^  lyrveil-orchestrator\s+running, healthy$'
-        $run.Text | Should -Match '(?m)^  lyrveil-image\s+exited \(started by the orchestrator when a job needs it\)$'
+        $run.Text | Should -Match '(?m)^  lyrveil-image\s+exited \(started by the orchestrator when it needs it\)$'
+        $run.Text | Should -Match '(?m)^  lyrveil-downloader\s+created \(started by the orchestrator when it needs it\)$'
         $run.Text | Should -Match '(?m)^  lyrveil-speech\s+running, healthy \(optional\)$'
         $run.Text | Should -Match 'Lyrveil: ready'
         $run.Text | Should -Not -Match 'P02|until P0'

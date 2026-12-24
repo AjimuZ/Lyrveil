@@ -52,6 +52,11 @@ services:
     profiles: !override [not-in-data-test]
     image: lyrveil/image:data-test
     container_name: !reset null
+  # The app downloads nothing here: the orchestrator of this project acts on fakes.
+  lyrveil-downloader:
+    profiles: !override [not-in-data-test]
+    image: lyrveil/backend:data-test
+    container_name: !reset null
   lyrveil-speech:
     profiles: !override [not-in-data-test]
     image: lyrveil/speech:data-test
