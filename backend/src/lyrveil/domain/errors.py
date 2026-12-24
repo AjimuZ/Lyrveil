@@ -73,8 +73,8 @@ class PayloadTooLargeError(DomainError):
 
 
 class UnsupportedMediaError(DomainError):
-    """An upload is not a PNG, JPEG or WebP image that decodes, or its declared type disagrees with its bytes (415
-    `UNSUPPORTED_MEDIA`)."""
+    """An upload is not a PNG, JPEG or WebP image that decodes, or its declared type disagrees with its bytes, or a
+    recording is not a WAV of the one accepted format (415 `UNSUPPORTED_MEDIA`)."""
 
     code = "UNSUPPORTED_MEDIA"
     status = 415

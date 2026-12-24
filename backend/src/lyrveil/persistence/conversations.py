@@ -306,14 +306,15 @@ def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -
     only from it (with their revisions, sources and index rows), the revisions its extraction runs wrote on the shared
     memories that stay, its tombstones and episodes, extraction runs, summary
     checkpoints, prompt assemblies, image proposals, scheduled events, notifications, the image rows in `images` (and
-    deleted asset rows that shared their files), its message variants and messages, and the conversation row. The
-    search triggers clear the index rows of messages and of the conversation, and its world links follow it (ADR 0049).
+    deleted asset rows that shared their files), its voice clips, message variants and messages, and the conversation
+    row. The search triggers clear the index rows of messages and of the conversation, and its world links follow it
+    (ADR 0049).
 
     A shared memory stays when a message of another conversation is also a source of it; it only loses this chat's
     sources. A prompt text that diagnostic mode stored for a reply of another chat goes when that prompt held a memory
     or episode of this one; the counts and scores of the reply stay. The images not in `images` stay in the gallery
     without a conversation (their keys are SET NULL). The caller owns the transaction, the running-job check and the
-    image files, which it removes after the commit."""
+    image and voice files, which it removes after the commit."""
     params = {"id": conversation_id}
     owned_episodes = "SELECT id FROM episodic_memories WHERE conversation_id = :id"
     doomed_memories = _ids(
@@ -363,6 +364,7 @@ def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -
         connection, "DELETE FROM character_assets WHERE deleted_at IS NOT NULL AND generated_image_id IN :ids", images
     )
     _delete_ids(connection, "DELETE FROM generated_images WHERE id IN :ids", images)
+    connection.execute(text("DELETE FROM voice_clips WHERE conversation_id = :id"), params)
     connection.execute(text(f"DELETE FROM message_variants WHERE message_id IN ({_OWNED_MESSAGES})"), params)
     connection.execute(text("DELETE FROM messages WHERE conversation_id = :id"), params)
     connection.execute(text("DELETE FROM conversations WHERE id = :id"), params)

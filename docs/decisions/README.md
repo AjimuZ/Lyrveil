@@ -13,7 +13,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0007](0007-own-runtime-images-pinned.md) | Locally built runtime images from pinned versions | Superseded by [0028](0028-koboldcpp-pin-v1-124-2.md) |
 | [0008](0008-persistence-on-wsl2-ext4-bind-mounts.md) | Bind mounts on the WSL2 Linux filesystem | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
 | [0009](0009-synchronous-sqlalchemy.md) | Synchronous SQLAlchemy behind a thread boundary | Accepted |
-| [0010](0010-job-queue-and-scheduling-policy.md) | Durable SQLite job queue with mode batching | Accepted |
+| [0010](0010-job-queue-and-scheduling-policy.md) | Durable SQLite job queue with mode batching | Accepted; its single worker amended by [0094](0094-voice-notes-in-the-chat.md) |
 | [0011](0011-memory-retrieval-fts5-without-embeddings.md) | FTS5 with Snowball stemming, no embeddings | Accepted |
 | [0012](0012-memory-provenance-and-history.md) | Memories with provenance, status and history | Accepted |
 | [0013](0013-structured-output-grammar-and-validation.md) | Structured output through grammar, schema and bounded repair | Accepted |
@@ -95,7 +95,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted; one image profile for each style since [0104](0104-the-style-of-a-character-and-its-image-model.md) |
 | [0089](0089-backups-from-the-data-page.md) | The **Dati** page lists the backups and starts one, behind one lock with the daily backup; restoring stays a command | Accepted |
 | [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
-| [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |
+| [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted; its rule for work without a GPU amended by [0094](0094-voice-notes-in-the-chat.md) |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
 | [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) | No migration without a backup of the same data; the Windows folder keeps the newest 14 copies | Accepted |
@@ -103,7 +103,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0106](0106-a-blind-comparison-decides-the-default-image-models.md) | A blind comparison of its two models decides the default image model of each style, by a rule fixed before anybody looks | Accepted |
 | [0099](0099-the-written-language-is-told-and-the-user-decides.md) | The chat tells that the user writes in another language than the one it is set to, and the user decides; English lists for photo requests | Accepted |
-| [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted |
+| [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted; amended by [0094](0094-voice-notes-in-the-chat.md) |
 | [0101](0101-a-new-version-of-a-reply-can-have-a-direction.md) | A new version of a reply can have a direction, ready or in the user's words: one line of its anchor, stored with the version and read by no other prompt | Accepted |
 | [0104](0104-the-style-of-a-character-and-its-image-model.md) | The user chooses the style of a character, anime or realistic, and each style has its image model | Accepted |
 | [0110](0110-tags-that-follow-the-written-look.md) | Tags that follow the written look: when the translation runs, what it leaves to the user, and how a save keeps it | Accepted; a portrait carries tags too since [0109](0109-a-portrait-before-the-character-is-saved.md) |
@@ -114,3 +114,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values | Accepted |
 | [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values; the likeness of a real person is refused | Accepted |
 | [0107](0107-download-models-from-the-app.md) | The app downloads a model through a container of its own, with one lock for the app and the command | Accepted |
+| [0094](0094-voice-notes-in-the-chat.md) | Voice notes in the chat: a text message with a sound, a reply that waits for the transcripts of its chat, and a second worker for speech | Accepted |

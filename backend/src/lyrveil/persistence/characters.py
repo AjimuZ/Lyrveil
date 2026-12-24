@@ -424,9 +424,10 @@ def purge(connection: Connection, character_id: str) -> None:
     """Hard-deletes the character with everything it owns, children first because every key is RESTRICT: the jobs that
     name it, its memory rows (state, memories with their revisions, sources and index rows, tombstones, episodes,
     extraction runs, summary checkpoints, prompt assemblies), its generated image rows and image proposals, the
-    notifications of its chats, its message variants, messages and conversations (the search triggers clear their
-    index rows), then its traits, asset rows, visual profile, versions and the character row; its own lore book follows
-    it (ADR 0049). The caller owns the transaction and the asset and image files, which it removes after the commit."""
+    notifications of its chats, its voice clips, message variants, messages and conversations (the search triggers clear
+    their index rows), then its traits, asset rows, voices, visual profile, versions and the character row; its own lore
+    book follows it (ADR 0049). The caller owns the transaction and the asset, image and voice files, which it removes
+    after the commit."""
     params = {"id": character_id}
     owned_conversations = "SELECT id FROM conversations WHERE character_id = :id"
     owned_messages = f"SELECT id FROM messages WHERE conversation_id IN ({owned_conversations})"
@@ -456,11 +457,13 @@ def purge(connection: Connection, character_id: str) -> None:
         # ADR 0063: a notification keeps its text after its chat is gone (its keys are SET NULL), so it goes too.
         f"DELETE FROM notifications WHERE conversation_id IN ({owned_conversations}) "
         f"OR message_id IN ({owned_messages})",
+        "DELETE FROM voice_clips WHERE character_id = :id",
         f"DELETE FROM message_variants WHERE message_id IN ({owned_messages})",
         f"DELETE FROM messages WHERE conversation_id IN ({owned_conversations})",
         "DELETE FROM conversations WHERE character_id = :id",
         "DELETE FROM character_traits WHERE character_id = :id",
         "DELETE FROM character_assets WHERE character_id = :id",
+        "DELETE FROM character_voices WHERE character_id = :id",
         "DELETE FROM character_visual_profiles WHERE character_id = :id",
         "DELETE FROM character_versions WHERE character_id = :id",
         "DELETE FROM characters WHERE id = :id",

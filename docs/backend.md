@@ -568,8 +568,9 @@ and step 7 for the WebSocket hub, built with the application, and the job worker
 lifespan runs the daily backup (P03.7b, `services/daily_backup.py`, [Backup and
 restore](operations.md#backup-and-restore)), which first removes what a backup cut by a stop left in `backups/`. Step 4
 is delivered for the staging folder only (P03.4a, `MediaStore.clear_staging`, run after step 5; a failure is logged as
-`media_staging_cleanup_failed` and does not stop startup); orphan media cleanup, step 6 and the proactive evaluator of
-step 7 are planned. Step 6 is not delivered as a long poll or an event replay. Since P05.7 the job worker reads
+`media_staging_cleanup_failed` and does not stop startup) and, since P24.4, for the sounds that no voice message names
+(`VoiceClipService.remove_orphans`, after the purges; a failure is logged as `orphan_voice_files_not_removed`); the
+cleanup of the other orphan media, step 6 and the proactive evaluator of step 7 are planned. Step 6 is not delivered as a long poll or an event replay. Since P05.7 the job worker reads
 `GET /v1/state` on each pass, except when nothing queued needs the GPU and it has already seen or asked for `llm`, and
 it asks for the mode its queue needs. A lease the orchestrator refuses
 (`NOT_READY`) keeps a job queued. In step 5 the replies are recovered before the other jobs,

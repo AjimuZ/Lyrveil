@@ -40,6 +40,7 @@ from lyrveil.media.store import MediaStore
 from lyrveil.persistence import assets as asset_repository
 from lyrveil.persistence import characters as repository
 from lyrveil.persistence import images as image_repository
+from lyrveil.persistence import voice as voice_repository
 from lyrveil.services.card_rules import validate_card
 from lyrveil.services.erasure import Erasure
 
@@ -218,13 +219,13 @@ class CharacterService:
         return found
 
     def purge(self, character_id: str) -> None:
-        """Hard-deletes the character with its conversations, messages, memories, versions, assets, images and
-        notifications in one transaction, then finishes the deletion with the Erasure (files, database scrub,
-        backup mark; ADR 0063). Nothing asks for the name any more: the interface confirms once.
+        """Hard-deletes the character with its conversations, messages, memories, versions, assets, images, voice
+        messages and notifications in one transaction, then finishes the deletion with the Erasure (files, database
+        scrub, backup mark; ADR 0063). Nothing asks for the name any more: the interface confirms once.
 
         Raises NotFoundError for an unknown character and ConflictError, deleting nothing, while a job of the
-        character is running. The asset and image paths are checked inside the transaction, so a path outside the
-        media root (MediaPathError) rolls the purge back.
+        character is running. The paths of its files are checked inside the transaction, so a path outside the media
+        root (MediaPathError) rolls the purge back.
         """
         erasure = self._erasure
 
@@ -237,6 +238,7 @@ class CharacterService:
             paths = [
                 *asset_repository.file_paths(connection, character_id),
                 *image_repository.file_paths(connection, character_id),
+                *voice_repository.character_files(connection, character_id),
             ]
             erasure.check(paths)
             repository.purge(connection, character_id)

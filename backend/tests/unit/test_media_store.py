@@ -141,3 +141,15 @@ def test_a_link_in_place_of_the_card_import_folder_is_removed_and_not_followed(r
 
     assert not (root / STAGING / LEGACY_IMPORT_STAGING).is_symlink()
     assert (target / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_the_listed_files_are_only_those_that_lyrveil_named(root: Path, outside: Path) -> None:
+    store = MediaStore(root)
+    assert store.named_files("voice") == []
+    store.save(f"voice/2026/12/{JOB}.wav", b"sound")
+    store.save("voice/2026/12/notes.wav", b"x")
+    store.save(f"images/{JOB}.png", b"x")
+    link = root / "voice" / "2026" / "11" / f"{JOB}.wav"
+    link.parent.mkdir()
+    link.symlink_to(outside)
+    assert store.named_files("voice") == [(f"voice/2026/12/{JOB}.wav", JOB)]

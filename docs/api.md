@@ -646,6 +646,31 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
 
 These routes are not in `backend/openapi.json` until it is next regenerated with Docker.
 
+### Voice messages
+
+[ADR 0094](decisions/0094-voice-notes-in-the-chat.md). A voice message is a text message with a `voice`:
+
+```json
+{
+  "id": "...", "source": "recorded", "status": "ready", "duration_ms": 4200,
+  "waveform": [0, 12, 55], "truncated": false, "error_code": null
+}
+```
+
+- `voice` is null for every other message. The `content` of the message is the transcript, empty until it is there.
+- `source` is `recorded` for a note of the user and `synthesized` for a character's message that is spoken (P24.7).
+- `status` is `queued`, `ready` or `failed`. A recorded clip can be played in every state: `queued` means that its
+  transcript is on its way, and `failed` that it has none. `error_code` says why.
+- `waveform` has 64 values from 0 to 100. `truncated` is true when the transcript lacks some of the recording.
+- An edited transcript (`PATCH /messages/{id}`) keeps the sound. Deleting the message removes the file at once.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /media/voice/{id}` | The sound, `audio/wav`, outside `/api/v1` like the images. `Range` gives a part of it with `206`. |
+
+`{id}` is the `id` of the `voice`. `404` for a clip that does not exist, is deleted, or has no sound yet. The answer has
+`Cache-Control: no-store`, like the photos. Delivered in P24.4 (`api/media.py`, `services/voice_clips.py`).
+
 ### Images
 
 | Method and path | Purpose |

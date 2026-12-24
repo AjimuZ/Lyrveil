@@ -24,6 +24,7 @@ from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import personas as persona_repository
 from lyrveil.persistence import scenarios as scenario_repository
+from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import match_query
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.personas import NO_PERSONA, guard_text
@@ -291,12 +292,13 @@ class ConversationService:
         """Deletes the conversation for good (ADR 0063): its messages, everything written from them (memories that
         came only from it, summaries, state, prompts, proposals, scheduled events, notifications, jobs) and, with
         `delete_images`, its images and their files. Without it, the images stay in the gallery with no conversation.
+        Its voice messages and their files always go (ADR 0094).
         An image that the user made a photo of the character stays in either case. Then `erasure` scrubs the database
         and marks the backups written before as stale.
 
         Raises NotFoundError when it does not exist or is in the old `deleted` status, and ConflictError, deleting
-        nothing, while a job of the conversation is running (a reply or an image being produced). Image paths are
-        checked inside the transaction, so one outside the media root (MediaPathError) rolls the delete back.
+        nothing, while a job of the conversation is running (a reply or an image being produced). The paths of the files
+        are checked inside the transaction, so one outside the media root (MediaPathError) rolls the delete back.
         """
         self._purge(conversation_id, delete_images=delete_images, leftover=False)
 
@@ -326,6 +328,7 @@ class ConversationService:
                 raise ConflictError(_JOB_RUNNING)
             images = repository.doomed_images(connection, conversation_id, delete_images=delete_images)
             paths = [path for row in images for path in (row["file_path"], row["thumb_path"])]
+            paths.extend(voice_repository.conversation_files(connection, conversation_id))
             if erasure is not None:
                 erasure.check(paths)
             repository.purge(connection, conversation_id, [row["id"] for row in images])

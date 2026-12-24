@@ -17,6 +17,7 @@ from lyrveil.services.backup_archive import (
     Manifest,
     check_backup,
     create_backup,
+    restore_backup,
     write_erasure_mark,
 )
 from lyrveil.services.backups import BackupFailure, BackupOverview, BackupRunningError, BackupService
@@ -66,6 +67,17 @@ def test_a_requested_backup_can_be_restored_and_removes_the_stale_ones(data_root
     assert overview.failure is None
     assert [(item.name, item.stale) for item in overview.backups] == [("lyrveil-20261107T120000Z.tar", False)]
     check_backup(service.folder / overview.backups[0].name)
+
+
+def test_the_sounds_of_the_voice_messages_are_in_a_backup_and_come_back_with_it(data_root: Path) -> None:
+    """T-VOC-07: a sound is a file of `media/` like an image, so nothing else has to know about it."""
+    sound = data_root / "media" / "voice" / "2026" / "11" / "0b8a8c0e-6d1b-4c3b-9a55-5d1c9c0f7a11.wav"
+    sound.parent.mkdir(parents=True)
+    sound.write_bytes(b"RIFF of a note")
+    path, _ = create_backup(data_root, NOW)
+    sound.unlink()
+    restore_backup(path, data_root, NOW + timedelta(hours=1))
+    assert sound.read_bytes() == b"RIFF of a note"
 
 
 def test_only_one_backup_is_written_at_a_time(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

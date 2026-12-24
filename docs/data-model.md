@@ -47,6 +47,8 @@ erDiagram
   scenarios |o--o{ conversations : "frames"
   conversations ||--o{ messages : "contains"
   messages ||--o{ message_variants : "has"
+  messages ||--o{ voice_clips : "sounds"
+  characters ||--o{ character_voices : "speaks with"
   characters ||--o{ memories : "remembers"
   conversations |o--o{ memories : "scopes"
   memories ||--o{ memory_revisions : "history"
@@ -191,6 +193,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `pinned_at` | TEXT | NULL when not pinned |
 | `shares_memory` | BOOLEAN | Default 0. When 1, this conversation and the others of the same character and persona that have 1 read each other's memories ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Nothing is written to the shared scope automatically |
 | `debug_mode` | INTEGER | Default 0, `CHECK` 0 or 1. Since revision `0024`: the character goes along with everything the user asks ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)) |
+| `voice_replies` | TEXT | Since revision `0031`: `default`, `never`, `mirror` or `sometimes`. `default` follows the setting `voice.replies`. Nothing writes it before P24.7 |
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |
@@ -309,6 +312,45 @@ delivered text with their counts, the check that discarded each earlier generati
 ([Delivered in P04.8b](consistency-engine.md#delivered-in-p048b)). A reply that a check ended `failed` (V1 twice, V4)
 records the same; any other failed run leaves it NULL. The `checks` of the last replies are what the adaptive notes
 are derived from.
+
+### `voice_clips`
+
+The sound of a voice message ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The message is a text message whose
+`content` is the transcript, or the reply as written.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | TEXT | PK. The sound is at `/media/voice/{id}` |
+| `job_id` | TEXT | FK, SET NULL. The job of a spoken clip. A recorded one has none: its message names the job |
+| `message_id`, `variant_id` | TEXT | FKs, RESTRICT. A recorded clip shows with every version of its message, a spoken one only with the version it speaks |
+| `conversation_id`, `character_id` | TEXT | FKs, RESTRICT |
+| `source` | TEXT | `recorded` by the user, or `synthesized` (P24.7) |
+| `status` | TEXT | `queued`, `ready`, `failed`: the state of the transcript of a recorded clip, or of the sound of a spoken one |
+| `file_path` | TEXT | `voice/YYYY/MM/<id>.wav` below the media root. `CHECK`: a recorded clip and a ready one always have it |
+| `byte_size`, `sha256`, `duration_ms` | INTEGER, TEXT, INTEGER | Of the file |
+| `waveform_json` | TEXT | 64 peaks from 0 to 100, each against the loudest of the recording |
+| `truncated` | INTEGER | 1 when the transcript lacks some of the recording |
+| `error_code` | TEXT | Why it failed ([Voice messages](api.md#voice-messages)). NULL otherwise |
+| `spoken_text`, `language`, `voice`, `engine`, `model_sha256`, `params_json` | TEXT | Only for a spoken clip (P24.7): the words said, and the voice and the model that said them |
+| `created_at`, `updated_at`, `deleted_at` | TEXT | |
+
+Unique: one recorded clip for each message, and one live spoken clip for each version. Indexes on `message_id`,
+`conversation_id` and `character_id`. Revision `0031` (P24.4).
+
+### `character_voices`
+
+The voice a character speaks with. Append-only, like `character_versions`: the current voice is the row with the highest
+`version_no`, and a trigger refuses every update. Revision `0031` creates it; P24.6 writes it.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | TEXT | PK |
+| `character_id` | TEXT | FK, RESTRICT |
+| `version_no` | INTEGER | Unique with `character_id`, from 1 |
+| `voice`, `engine`, `model_sha256` | TEXT | The voice and the model it belongs to |
+| `speed`, `steps`, `seed` | REAL, INTEGER, INTEGER | What the model is asked with |
+| `chosen_by` | TEXT | `rules` or `user` |
+| `created_at` | TEXT | |
 
 ## Memory tables
 
@@ -585,7 +627,8 @@ JSON columns, and a partial unique index on `idempotency_key`. The three foreign
 revision that creates `conversations`, `characters` and `messages` adds them. `stage` names the step that runs next,
 and `attempt` counts the runs of that stage ([Job queue](backend.md#job-queue)). Revision `0019` added
 `card_conversion` to the `kind` `CHECK`, and revision `0025` took it out again
-([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)), so `kind` holds the kinds of
+([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). Revision `0031` added
+`voice_transcription` and `voice_synthesis`, so `kind` holds the kinds of
 [Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities).
 
 The portrait of a card that is not saved yet is an `image_request` row with no `character_id` and `purpose: portrait` in its
@@ -1113,7 +1156,7 @@ have no meaning without their memory.
 
 | User action | Effect | Reversible |
 | --- | --- | --- |
-| Delete a message | Sets `deleted_at`. Removes it from context and search. Derived data is re-evaluated. The image stays in the gallery. | Yes, until purge |
+| Delete a message | Sets `deleted_at`. Removes it from context and search. Derived data is re-evaluated. The image stays in the gallery. The sound of a voice message is removed at once. | Yes, until purge, without the sound |
 | Archive a conversation | `status = archived`. Hidden from the main list. | Yes |
 | Delete a conversation | Hard delete of the chat and everything written from it, after one confirmation. Option, ticked in the interface: delete its images too, else they stay in the gallery. Images a character asset shares stay. | No |
 | Archive a character | `status = archived`. Conversations hidden, nothing deleted. | Yes |
@@ -1124,7 +1167,7 @@ have no meaning without their memory.
 
 Purges run in `PersistenceService` as one transaction that deletes children in an
 explicit order. Files are removed after the commit. A startup job removes orphan
-files.
+files (delivered for the sounds of `media/voice/` only, since P24.4).
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): deleting a conversation and
 purging a character are definitive and leave no copy on the machine. The two rows above replace the soft delete with its
@@ -1138,7 +1181,9 @@ variants, messages and the conversation (the triggers clear `message_fts` and `c
 cascade). Since P21.6 it also sets to NULL the `prompt_text` of every assembly of another chat whose
 `memory_refs_json` names this one, and `DiagnosticsService.record` keeps no text for a reply whose prompt used a chat
 deleted in the meantime. The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
-deleted, whose files are gone, never stays. The character purge also deletes the notifications of its chats (and, before
+deleted, whose files are gone, never stays. Since P24.4 both purges also delete the `voice_clips` rows, before the
+variants they point at, and all their files, also when the images stay; the character purge deletes `character_voices`
+too. The character purge also deletes the notifications of its chats (and, before
 revision `0025`, its `card_imports` row). After the commit `lyrveil.services.erasure.Erasure` removes the files, runs
 the FTS5 `optimize` of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log
 and writes the backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets
@@ -1172,5 +1217,8 @@ delivered.
 - Revision `0030` ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) adds `render_style`
   to `character_visual_profiles` and `generated_images`, with every stored row as `anime`. Its downgrade drops the columns,
   and with them the choice.
+- Revision `0031` ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)) adds `voice_clips`, `character_voices`,
+  `conversations.voice_replies` and the two job kinds of speech. Its downgrade drops them, and the next start after an
+  upgrade removes the sounds left in `media/voice/`.
 - A test applies all migrations on an empty database and compares the result with the
   models.

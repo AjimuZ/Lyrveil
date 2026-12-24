@@ -27,9 +27,23 @@ from lyrveil.services.messages import MessageService
 router = APIRouter(tags=["messages"], include_in_schema=False)
 
 
+class VoiceOut(BaseModel):
+    """The sound of a message, at `/media/voice/{id}`. For a `recorded` one, `status` tells about its transcript only:
+    the sound is there in every state. `waveform` has 64 values from 0 to 100, or none while there is no sound."""
+
+    id: str
+    source: str
+    status: str
+    duration_ms: int | None
+    waveform: list[int]
+    truncated: bool
+    error_code: str | None
+
+
 class MessageOut(BaseModel):
     """A message as the chat shows it. `content` is the active variant's text, empty while a reply is queued. `job_id`
-    names the job that still produces it, which `POST /jobs/{id}/cancel` stops; null once the message is final."""
+    names the job that still produces it, which `POST /jobs/{id}/cancel` stops; null once the message is final. `voice`
+    is the sound of a voice message (lyrveil.domain.voice), whose `content` is the transcript."""
 
     id: str
     conversation_id: str
@@ -43,6 +57,7 @@ class MessageOut(BaseModel):
     variant_count: int
     image_id: str | None = None
     job_id: str | None = None
+    voice: VoiceOut | None = None
     edited_at: str | None
     created_at: str
 
@@ -156,9 +171,8 @@ def get_service(request: Request) -> MessageService:
     engine: Engine | None = request.app.state.engine
     if engine is None:
         raise RuntimeError("the message routes need a database")
-    return MessageService(
-        engine, zone=request.app.state.settings.zone, images=ImageService(engine, request.app.state.media)
-    )
+    media = request.app.state.media
+    return MessageService(engine, zone=request.app.state.settings.zone, images=ImageService(engine, media), media=media)
 
 
 Service = Depends(get_service)

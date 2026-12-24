@@ -57,7 +57,7 @@ from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import JobScheduler, LeaseProvider, ModeSwitch, read, recover_interrupted_jobs
 from lyrveil.lan_certificate import DEFAULT_CERTIFICATE_FOLDER
 from lyrveil.logs import configure_logging, get_logger
-from lyrveil.media.store import DEFAULT_MEDIA_ROOT, MediaStore
+from lyrveil.media.store import DEFAULT_MEDIA_ROOT, MediaPathError, MediaStore
 from lyrveil.memory.summaries import SummarySettings
 from lyrveil.memory.window import ExtractionSettings
 from lyrveil.model_files import DEFAULT_MODELS_ROOT, ModelFiles
@@ -102,6 +102,7 @@ from lyrveil.services.portraits import PortraitService
 from lyrveil.services.proactive_messages import ProactiveMessageService
 from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
+from lyrveil.services.voice_clips import VoiceClipService
 from lyrveil.settings import Settings, SettingsError, load_settings
 
 API_PREFIX = "/api/v1"
@@ -434,8 +435,8 @@ def main() -> int:
     interrupted (JobQueue.recover_interrupted), and resumes a queue that a drain paused before the last stop; if that
     fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on stderr that says what to do) or
     `database_unavailable`, and returns 69, so the backend never becomes ready on a database it cannot trust. Otherwise
-    empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073),
-    writes the launch file of the active text profile when none
+    empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073) and
+    the sounds that no voice message names (ADR 0094), writes the launch file of the active text profile when none
     exists (a failure is logged and does not stop the start), and serves on port 8000 with a single worker, which the
     in-process WebSocket hub and job worker require, until the server stops, and returns 0. The job worker streams
     replies from KoboldCpp and draws images with ComfyUI under leases of the control API, asking it for the GPU mode
@@ -496,6 +497,14 @@ def main() -> int:
             logger.info("deleted_conversations_purged", conversation_count=purged)
     except (SQLAlchemyError, OSError):
         logger.warning("deleted_conversations_purge_failed", exc_info=True)
+    # ADR 0094: a stop between a sound and its row, or a backup made in that moment, leaves a file that nobody can play
+    # or delete. No upload is in flight yet. A failure is logged and tried again at the next start.
+    try:
+        orphans = VoiceClipService(engine, media_store).remove_orphans()
+        if orphans:
+            logger.info("orphan_voice_files_removed", file_count=orphans)
+    except (MediaPathError, SQLAlchemyError, OSError):
+        logger.warning("orphan_voice_files_not_removed", exc_info=True)
     orchestrator = OrchestratorClient(settings.control_token)
     launch_levels: LaunchLevels | None = None
     model_profiles: ModelProfiles | None = None

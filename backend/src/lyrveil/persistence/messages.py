@@ -9,12 +9,13 @@ import json
 from sqlalchemy import Connection, RowMapping, text
 
 from lyrveil.domain.messages import Author, Message, MessageStatus, Variant, VariantSource, VariantStatus
+from lyrveil.persistence.voice import MESSAGE_VOICE, voice_of
 
 # The simulated read state (docs/frontend.md, screen 2): a user message is `read` once the character has started
 # answering after it, that is when a later character message is streaming, complete or interrupted. Until then it
 # keeps the stored `sent`. Deriving it means an edit, a deletion or a regenerated reply never leaves a stale mark.
 # `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload.
-_MESSAGE_SELECT = """
+_MESSAGE_SELECT = f"""
 SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.status,
        CASE WHEN m.author = 'user' AND EXISTS (
               SELECT 1 FROM messages AS r WHERE r.conversation_id = m.conversation_id AND r.author = 'character'
@@ -26,7 +27,8 @@ SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.
          WHERE v.id = m.active_variant_id AND g.deleted_at IS NULL) AS image_id,
        CASE WHEN m.status IN ('queued', 'streaming') THEN
          (SELECT j.id FROM generation_jobs AS j WHERE j.message_id = m.id AND j.status IN ('queued', 'running')
-           ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END AS job_id
+           ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END AS job_id,
+       {MESSAGE_VOICE} AS voice_json
 FROM messages AS m
 """
 _VARIANT_SELECT = "SELECT id, message_id, variant_no, content, source, status, created_at FROM message_variants"
@@ -50,6 +52,7 @@ def _message(row: RowMapping) -> Message:
         created_at=row["created_at"],
         image_id=row["image_id"],
         job_id=row["job_id"],
+        voice=voice_of(row["voice_json"]),
     )
 
 

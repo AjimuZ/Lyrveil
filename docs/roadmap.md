@@ -737,7 +737,11 @@ The user records, also from the phone, and the character can answer with its own
   nothing else does unless they are named or `-All` is given. The backend has the port `SpeechRuntime`, its client and a
   fake service for the tests; nothing in the backend uses the port yet. Only the static checks ran; waiting on T-VOC-03
   and on a download of the real files.
-- [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.
+- [ ] P24.4 A recording is stored, shown and played, and deleted with its message
+  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: migration `0031`; the reader of the one WAV format, with
+  the length and the waveform; the `voice` of a message and `GET /media/voice/{id}` with parts of the sound; the sounds in
+  the purges, in the deletion of a message and in the backups; a start that removes the files no message names. Only the
+  static checks ran; waiting on T-VOC-04 and T-VOC-07.
 - [ ] P24.5 Planned: the recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
   repeated or typed.
 - [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.

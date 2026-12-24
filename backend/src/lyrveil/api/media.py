@@ -1,23 +1,26 @@
-"""Media routes of docs/api.md (Images): the files of character assets and generated images, and the portraits of cards
-that are not saved yet, served outside the JSON API under `/media`.
+"""Media routes of docs/api.md (Images, Voice messages): the files of character assets, generated images and voice
+messages, and the portraits of cards that are not saved yet, served outside the JSON API under `/media`.
 
 A route takes an identifier and looks the path up in the database; no part of the request path becomes a file path
 (docs/security.md, File safety). The image routes read the stored files only, so they work with ComfyUI off.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, Response
+from sqlalchemy import Engine
 
 from lyrveil.api.assets import Service
 from lyrveil.api.characters import Portraits
 from lyrveil.api.images import ImageApiService
+from lyrveil.media.wav import MEDIA_TYPE as VOICE_TYPE
 from lyrveil.services.assets import CharacterAssetService
 from lyrveil.services.images import ImageService
 from lyrveil.services.portraits import PortraitService
+from lyrveil.services.voice_clips import VoiceClipService
 
 router = APIRouter(prefix="/media", tags=["media"], include_in_schema=False)
 
-# ADR 0063: the browser keeps no copy of a picture on disk, so deleting a chat or a character leaves none on the PC.
+# ADR 0063: the browser keeps no copy of a file on disk, so deleting a chat or a character leaves none on the PC.
 # The files come from this machine or the LAN, so reading them again costs little.
 _CACHE_CONTROL = "no-store"
 
@@ -72,3 +75,22 @@ def read_portrait_thumbnail(job_id: str, portraits: PortraitService = Portraits)
     """Serves the WebP thumbnail of the same portrait, longest side at most 512 pixels. Answers as the route above."""
     picture = portraits.picture(job_id, small=True)
     return Response(picture, media_type="image/webp", headers={"Cache-Control": _CACHE_CONTROL})
+
+
+def get_voice_clips(request: Request) -> VoiceClipService:
+    """Returns the service on the application's engine and media store; startup always opens both before it serves
+    routes."""
+    engine: Engine | None = request.app.state.engine
+    if engine is None:
+        raise RuntimeError("the voice routes need a database")
+    return VoiceClipService(engine, request.app.state.media)
+
+
+VoiceClips = Depends(get_voice_clips)
+
+
+@router.get("/voice/{clip_id}")
+def read_voice_file(clip_id: str, service: VoiceClipService = VoiceClips) -> FileResponse:
+    """Serves the sound of a voice message as WAV. A `Range` header gets that part with 206, which a player needs to
+    jump ahead. Answers 404 `NOT_FOUND` for an id that names no live clip and for a clip without a sound yet."""
+    return FileResponse(service.media_file(clip_id), media_type=VOICE_TYPE, headers={"Cache-Control": _CACHE_CONTROL})

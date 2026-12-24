@@ -50,14 +50,17 @@ from lyrveil.images.request_detector import detect_image_request_any
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.media.store import MediaStore
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import settings as settings_repository
+from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import messages_containing
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.generation_record import direction_record
 from lyrveil.services.images import MAX_REQUEST_CHARS, ImageService
 from lyrveil.services.invalidation import InvalidationService
+from lyrveil.services.voice_clips import remove_files
 
 _NO_CHAT = "Conversazione non trovata."
 _NO_MESSAGE = "Messaggio non trovato."
@@ -74,8 +77,9 @@ class MessageService:
     """Reads and changes the messages of `engine`, and queues their reply jobs on `queue`.
 
     `clock` returns the aware current time; tests pass a fake one. `zone` is the deployment time zone, which the state
-    replay of an invalidation needs; the routes pass `LYRVEIL_TZ`. A message of a deleted conversation, or a deleted
-    message, is hidden from every method: it raises NotFoundError.
+    replay of an invalidation needs; the routes pass `LYRVEIL_TZ`. `media` holds the sounds of the voice messages, which
+    go with their message; without it, as in tests that own no file, they are left for the cleanup at startup. A message
+    of a deleted conversation, or a deleted message, is hidden from every method: it raises NotFoundError.
     """
 
     def __init__(
@@ -85,12 +89,14 @@ class MessageService:
         clock: Callable[[], datetime] = _utc_now,
         zone: tzinfo = UTC,
         images: ImageService | None = None,
+        media: MediaStore | None = None,
     ) -> None:
         self._engine = engine
         self._clock = clock
         self._queue = queue or JobQueue(clock=clock)
         self._invalidation = InvalidationService(self._queue, zone)
         self._images = images
+        self._media = media
 
     def send(
         self, conversation_id: str, content: str, *, client_message_id: str | None = None, intent: str = "auto"
@@ -280,7 +286,8 @@ class MessageService:
 
     def delete(self, message_id: str) -> None:
         """Soft-deletes the message: it leaves the history and every read, and its row and variants stay stored. In
-        the same transaction, what was derived from it is invalidated and its rebuilding queued.
+        the same transaction, what was derived from it is invalidated and its rebuilding queued. The sound of a voice
+        message does not stay: its file is removed after the commit.
 
         Raises NotFoundError when it does not exist or is already deleted, and ConflictError while it is queued or
         streaming.
@@ -288,13 +295,16 @@ class MessageService:
         moment = self._clock()
         now = to_utc_text(moment)
 
-        def work(connection: Connection) -> None:
+        def work(connection: Connection) -> list[str]:
             message, _ = _visible_message(connection, message_id)
             _require_settled(message)
             repository.update_message(connection, message.id, deleted_at=now)
             self._invalidation.message_changed(connection, _reload(connection, message.id), moment)
+            return voice_repository.delete_of_message(connection, message.id, now)
 
-        write(self._engine, work)
+        sounds = write(self._engine, work)
+        if self._media is not None:
+            remove_files(self._media, sounds)
 
     def regenerate(
         self, message_id: str, *, choice: DirectionChoice | None = None, text: str | None = None

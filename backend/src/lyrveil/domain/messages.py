@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
+from lyrveil.domain.voice import Voice, voice_document
+
 # docs/api.md (Messages): the longest text a user can send or save in an edit.
 MAX_MESSAGE_CHARS = 8000
 # docs/api.md (REST conventions, Pagination).
@@ -83,7 +85,8 @@ class Message:
     a reply that has shown nothing changes it: it moves after a message that joins it (ADR 0100).
     `variant_count` is how many versions exist. `read_state` is set for user messages only. `image_id` names the image
     of the active variant, None for a message that shows no image; the image's metadata is `GET /images/{id}`.
-    `job_id` is the queued or running job that produces the message while it is pending, None otherwise.
+    `job_id` is the queued or running job that produces the message while it is pending, None otherwise. `voice` is the
+    sound of a voice message, whose `content` is its transcript, and None for every other message (ADR 0094).
     """
 
     id: str
@@ -102,6 +105,7 @@ class Message:
     created_at: str
     image_id: str | None = None
     job_id: str | None = None
+    voice: Voice | None = None
 
 
 def message_document(message: Message) -> dict[str, object]:
@@ -122,6 +126,7 @@ def message_document(message: Message) -> dict[str, object]:
         "variant_count": message.variant_count,
         "image_id": message.image_id,
         "job_id": message.job_id,
+        "voice": None if message.voice is None else voice_document(message.voice),
         "edited_at": message.edited_at,
         "created_at": message.created_at,
     }

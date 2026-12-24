@@ -18,8 +18,8 @@ STAGING = ".staging"
 LEGACY_IMPORT_STAGING = "imports"
 # A media file sits in a category folder at least: `assets/<character id>/<asset id>.png`, never at the root itself.
 _MIN_DEPTH = 2
-# A job identifier is a generated UUID; nothing else names a folder of the staging area.
-_JOB_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+# A generated UUID, which names the folder of a job in the staging area and each file that `named_files` lists.
+_IDENTIFIER = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 logger = get_logger(__name__)
 
@@ -131,9 +131,22 @@ class MediaStore:
             target.parent.rmdir()
 
     def _staged_path(self, job_id: str) -> Path:
-        if not _JOB_ID.fullmatch(job_id):
+        if not _IDENTIFIER.fullmatch(job_id):
             raise MediaPathError("the job id is not a plain identifier")
         return self._root.resolve() / STAGING / job_id / "render"
+
+    def named_files(self, category: str) -> list[tuple[str, str]]:
+        """Returns the relative path and the identifier of every file below the `category` folder that a generated
+        identifier names, in path order. A link is neither listed nor followed, and any other file is left out: the
+        caller removes what it does not know, so it must never see a file that Lyrveil did not write."""
+        root = self._root.resolve()
+        found: list[tuple[str, str]] = []
+        for folder, _, names in os.walk(root / category):
+            for name in names:
+                path = Path(folder) / name
+                if _IDENTIFIER.fullmatch(path.stem) and not path.is_symlink():
+                    found.append((path.relative_to(root).as_posix(), path.stem))
+        return sorted(found)
 
     def clear_staging(self) -> int:
         """Removes what cut writes left in the staging folder and returns how many entries it removed. Startup calls it

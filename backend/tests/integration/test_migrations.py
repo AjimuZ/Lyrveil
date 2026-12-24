@@ -44,7 +44,8 @@ LORE_REFS = "0022"
 CHARACTER_BOOKS = "0023"
 DEFINITIVE_DELETION = "0024"
 CARDS_DROPPED = "0025"
-HEAD = "0030"
+RENDER_STYLE = "0030"
+HEAD = "0031"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -84,7 +85,8 @@ TABLES_WITH_CARD_IMPORTS = {*TABLES_WITH_NOTIFICATIONS, "card_imports", "charact
 TABLES_WITH_PERSONAS = {*TABLES_WITH_CARD_IMPORTS, "user_personas"}
 TABLES_WITH_LORE = {*TABLES_WITH_PERSONAS, "lore_books", "lore_entries", "lore_links"}
 # Revision 0025 drops the two tables of the Character Cards (ADR 0073).
-TABLES = TABLES_WITH_LORE - {"card_imports", "character_sources"}
+TABLES_WITHOUT_VOICE = TABLES_WITH_LORE - {"card_imports", "character_sources"}
+TABLES = {*TABLES_WITHOUT_VOICE, "voice_clips", "character_voices"}
 
 
 def alembic(database_path: Path, *command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -133,6 +135,7 @@ def test_the_revisions_follow_one_another() -> None:
         CHARACTER_BOOKS,
         DEFINITIVE_DELETION,
         CARDS_DROPPED,
+        RENDER_STYLE,
         HEAD,
     }
 
@@ -167,6 +170,8 @@ def test_upgrading_twice_changes_nothing_and_downgrading_removes_the_tables(
     assert user_tables(database_path) == TABLES
     with sqlite3.connect(database_path) as connection:
         assert "lore_refs_json" in [row[1] for row in connection.execute("PRAGMA table_info(prompt_assemblies)")]
+    assert alembic(database_path, "downgrade", RENDER_STYLE, cwd=tmp_path).returncode == 0
+    assert user_tables(database_path) == TABLES_WITHOUT_VOICE
     assert alembic(database_path, "downgrade", DEFINITIVE_DELETION, cwd=tmp_path).returncode == 0
     assert user_tables(database_path) == TABLES_WITH_LORE
     assert alembic(database_path, "downgrade", LORE, cwd=tmp_path).returncode == 0
@@ -1137,5 +1142,107 @@ def test_a_link_names_one_target_and_only_a_world_can_be_linked(database_path: P
         assert connection.execute("SELECT id FROM lore_links ORDER BY id").fetchall() == [("l1",), ("l4",)]
         connection.execute("DELETE FROM lore_books WHERE id = 'w'")
         assert connection.execute("SELECT id FROM lore_links").fetchall() == [("l4",)]
+    finally:
+        connection.close()
+
+
+CLIP_INSERT = (
+    "INSERT INTO voice_clips (id, job_id, message_id, variant_id, conversation_id, character_id, source, status, "
+    "file_path, waveform_json, created_at, updated_at) VALUES (:id, :job_id, 'm', 'a', 'v', 'c', :source, :status, "
+    ":file_path, :waveform, :now, :now)"
+)
+
+
+def insert_clip(connection: sqlite3.Connection, clip_id: str, **overrides: object) -> None:
+    """Inserts a valid recorded clip of the message of `seed_chat`, changing the values named in `overrides`."""
+    row: dict[str, object] = {
+        "id": clip_id,
+        "job_id": None,
+        "source": "recorded",
+        "status": "queued",
+        "file_path": f"voice/2026/11/{clip_id}.wav",
+        "waveform": "[0,100]",
+        "now": NOW,
+        **overrides,
+    }
+    connection.execute(CLIP_INSERT, row)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        pytest.param({"source": "uploaded"}, id="unknown source"),
+        pytest.param({"status": "streaming"}, id="unknown status"),
+        pytest.param({"file_path": None}, id="a recording without its file"),
+        pytest.param({"source": "synthesized", "status": "ready", "file_path": None}, id="ready without a sound"),
+        pytest.param({"waveform": "no json"}, id="a waveform that is not JSON"),
+    ],
+)
+def test_a_voice_clip_that_breaks_a_documented_rule_is_refused(
+    database_path: Path, tmp_path: Path, overrides: dict[str, object]
+) -> None:
+    assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        insert_clip(connection, "spoken", source="synthesized", file_path=None)
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            insert_clip(connection, "bad", **overrides)
+        insert_clip(connection, "recorded")
+        for source in ("recorded", "synthesized"):
+            with pytest.raises(sqlite3.IntegrityError, match="UNIQUE"):
+                insert_clip(connection, "second", source=source)
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            connection.execute("DELETE FROM message_variants WHERE id = 'a'")
+    finally:
+        connection.close()
+
+
+def test_the_voice_revision_keeps_the_chats_and_its_downgrade_leaves_no_message_waiting(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Revision 0031 adds its tables, its column and its two job kinds beside what is there. The downgrade deletes the
+    jobs of the two kinds, which older code cannot read, and a note that waited for its transcript ends failed."""
+    assert alembic(database_path, "upgrade", RENDER_STYLE, cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        connection.execute(JOB_INSERT, ("job-reply", "chat_reply", "queued", NOW))
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute(JOB_INSERT, ("job-note", "voice_transcription", "queued", NOW))
+    finally:
+        connection.close()
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT voice_replies FROM conversations").fetchall() == [("default",)]
+        with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+            connection.execute("UPDATE conversations SET voice_replies = 'always'")
+        connection.execute(JOB_INSERT, ("job-note", "voice_transcription", "queued", NOW))
+        connection.execute(JOB_INSERT, ("job-spoken", "voice_synthesis", "queued", NOW))
+        insert_clip(connection, "k", job_id="job-note")
+        connection.execute("UPDATE messages SET status = 'queued' WHERE id = 'm'")
+        connection.execute("UPDATE message_variants SET status = 'streaming' WHERE id = 'a'")
+        connection.execute(
+            "INSERT INTO character_voices (id, character_id, version_no, voice, engine, model_sha256, speed, steps, "
+            "seed, chosen_by, created_at) VALUES ('cv', 'c', 1, 'F1', 'supertonic-3', 'h', 1.0, 8, 1, 'rules', ?)",
+            (NOW,),
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+            connection.execute("UPDATE character_voices SET voice = 'F2'")
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "downgrade", RENDER_STYLE, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert user_tables(database_path) == TABLES_WITHOUT_VOICE
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT id FROM generation_jobs").fetchall() == [("job-reply",)]
+        assert connection.execute("SELECT status FROM messages").fetchall() == [("failed",)]
+        assert connection.execute("SELECT status FROM message_variants").fetchall() == [("failed",)]
+        assert "voice_replies" not in [row[1] for row in connection.execute("PRAGMA table_info(conversations)")]
     finally:
         connection.close()

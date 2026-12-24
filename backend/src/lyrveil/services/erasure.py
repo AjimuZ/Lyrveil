@@ -3,7 +3,7 @@
 A purge of a conversation or of a character deletes its rows in one transaction; SQLite then zeroes the freed pages,
 because every connection sets `secure_delete` (lyrveil.persistence.database). After the commit, `finish`:
 
-1. removes the image and asset files whose rows the purge deleted;
+1. removes the image, asset and voice files whose rows the purge deleted;
 2. rewrites the full-text indexes (FTS5 keeps the words of a deleted row in its index until a merge) and truncates the
    write-ahead log, whose frames still hold the pages as they were before the purge;
 3. writes the erasure mark in the volume's backup folder (write_erasure_mark), so the daily backup writes
