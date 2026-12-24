@@ -29,7 +29,8 @@ Status: accepted (2026-12-24). Amends: the cancellation of an `image_request` jo
 - **One control.** A message with a `job_id` has **Ferma** under its bubble. A drawing that is being saved has none,
   because that stage cannot be stopped. While a running job stops, the control says **Sto fermando…** and does nothing.
 - **A race is not an error.** When the route answers `409`, the chat reads its newest page again. The refusal is shown
-  only if the message is still being produced.
+  only if the message is still being produced. A stop that reaches a reply whose last word is written comes too late: the
+  reply is stored, announced and remembered whole, and its job ends `completed`.
 
 ## Alternatives
 - A route that finds the job of a message. One more call before each stop, and one more moment for the job to end in.

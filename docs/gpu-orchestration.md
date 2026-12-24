@@ -293,8 +293,9 @@ Delivered in P06.3 through `POST /api/v1/jobs/{id}/cancel` ([APIs](api.md#jobs-s
   The job ends `cancelled`.
 - **Running, in a stage without a GPU** (`persist`, `maintenance`): refused with `409 CONFLICT`, because the stage
   finishes in a moment. An ended job is refused the same way.
-- A run that finishes before the stop takes effect keeps its result. A cancellation that lands as a run ends in a
-  new stage ends the job at the next pass, with its placeholder.
+- A run that finishes before the stop takes effect keeps its result. For a reply this holds from its last word on: it
+  is then stored, announced and followed by its memory work. A cancellation that lands as a run ends in a new stage ends
+  the job at the next pass, with its placeholder.
 
 The chat calls the route from **Ferma**, under a reply or a drawing that is still being produced
 ([screen 2](frontend.md#2-conversation)).

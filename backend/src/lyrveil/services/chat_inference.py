@@ -477,7 +477,8 @@ class ChatInferenceService:
     - cancelled by the shutdown (`close`): the released text flushed, the reply left `streaming` for the next start;
     - cancelled by the user (`context.stop`): variant and message `interrupted` with the text released so far, then
       `typing.stopped` and `message.completed`; the scheduler then aborts the generation. A job cancelled while it
-      waited to run again loses its placeholder through `cancelled`.
+      waited to run again loses its placeholder through `cancelled`. A cancellation of any kind that comes after the
+      generation ended changes nothing: the reply is finished as above (`_deliver`).
 
     One run makes at most three generations: the first, one corrective generation after a V6, V10 or V11 hit, and one
     more after an empty reply. Each discarded generation that had shown text is announced with `message.restarted` and
@@ -555,6 +556,15 @@ class ChatInferenceService:
             with anyio.CancelScope(shield=True):
                 await self._failed(job, reply, "".join(streamed), error)
             raise
+        # The reply is whole, so a stop that comes now is too late (ADR 0091). Obeyed here, it would leave a stored
+        # reply that no event announces and that no memory work follows.
+        with anyio.CancelScope(shield=True):
+            await self._deliver(job, reply, generated)
+        return JobDone({"message_id": reply.message_id, "variant_id": reply.variant_id})
+
+    async def _deliver(self, job: Job, reply: _Reply, generated: _Generated) -> None:
+        """Stores the finished reply, records its assembly, announces it, counts the use of its memories and queues the
+        memory work that is now due. Raises only a failure to store it; the others are logged."""
         message = await to_thread.run_sync(self._finish, reply, generated)
         try:
             kept_prompt = await to_thread.run_sync(self._record_assembly, reply, generated)
@@ -593,7 +603,6 @@ class ChatInferenceService:
             # The reply is already stored and announced: a failing trigger must not turn it into a failed job. The next
             # reply checks the trigger again.
             logger.error("memory_extraction_trigger_failed", job_id=job.id, exc_info=True)
-        return JobDone({"message_id": reply.message_id, "variant_id": reply.variant_id})
 
     def _record_assembly(self, reply: _Reply, generated: _Generated) -> bool:
         """Stores the prompt assembly of the delivered reply for the diagnostic view and returns whether the prompt text

@@ -1,18 +1,21 @@
 """P06.3 on a migrated database: T-IMG-10, the cancellation of an image at each stage, a running reply that keeps its
-text, an image that goes back to its earlier version, the `POST /jobs/{id}/cancel` route (T-MSG-15), and the
-scheduler side of T-ORC-12, the preemption of background work.
+text, a reply that a stop reaches too late, an image that goes back to its earlier version, the
+`POST /jobs/{id}/cancel` route (T-MSG-15), and the scheduler side of T-ORC-12, the preemption of background work.
 
 The image runs its real stages with the fake text runtime of test_image_caption.py and a fake ComfyUI, under granted
 leases; the GPU mode is set by the test as in test_image_job.py. A running stage is held inside its fake runtime, so
 the cancellation always arrives while it runs (docs/gpu-orchestration.md, Cancellation).
 """
 
+import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import anyio
 import pytest
+from anyio import from_thread
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
@@ -310,6 +313,49 @@ async def test_a_cancelled_running_reply_keeps_its_text_as_interrupted(engine: E
     assert "message.deleted" not in kinds
     # Nothing is left to stop: the final message names no job.
     assert events.sent[-1][1]["message"]["job_id"] is None
+
+
+@pytest.mark.anyio
+async def test_a_stop_while_a_whole_reply_is_stored_comes_too_late(
+    engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    upgrade_to_head(engine)
+    events = Events()
+    service = ChatInferenceService(engine, FakeRuntime(), events)
+    contexts: list[RunContext] = []
+
+    async def handler(job: Job, context: RunContext) -> JobOutcome:
+        contexts.append(context)
+        return await service(job, context)
+
+    worker = JobScheduler(engine, JobQueue(), {JobKind.CHAT_REPLY: handler}, Leases(), lambda: RequiredMode.LLM)
+    conversation_id = new_chat(engine)
+    sent = MessageService(engine).send(conversation_id, "Ciao", intent="text")
+    finish = service._finish
+
+    def stopped_while_storing(*args: Any) -> Any:
+        # In the worker thread that stores the reply: the user stops it, and the scheduler cancels the handler.
+        message = finish(*args)
+        assert JobControlService(engine).cancel(sent.job.id).job.status is JobStatus.RUNNING
+        from_thread.run_sync(worker.notify)
+        deadline = time.monotonic() + 5
+        while contexts[0].stop.reason is None:
+            assert time.monotonic() < deadline, "the scheduler never saw the stop"
+            time.sleep(0.01)
+        return message
+
+    monkeypatch.setattr(service, "_finish", stopped_while_storing)
+    with anyio.fail_after(10):
+        ended = await worker.run_once()
+
+    assert ended is not None
+    assert contexts[0].stop.reason is StopReason.CANCELLED
+    assert (ended.id, ended.status, ended.error_code) == (sent.job.id, JobStatus.COMPLETED, None)
+    assert stored(engine, sent.reply.id) == ("complete", "Risposta a Ciao", "complete", "Risposta a Ciao")
+    assert [kind for kind, _ in events.sent][-2:] == ["typing.stopped", "message.completed"]
+    assert events.sent[-1][1]["message"]["status"] == "complete"
+    # What follows a reply was done too: the record of its prompt.
+    assert scalar(engine, "SELECT count(*) FROM prompt_assemblies") == 1
 
 
 @pytest.mark.anyio
