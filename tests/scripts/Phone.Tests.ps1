@@ -262,6 +262,7 @@ Describe 'Invoke-LyrveilPhone' {
         $run.Text | Should -Match '(?m)^  Valid until:  2029-03-24$'
         $run.Text | Should -Match 'New-NetFirewallRule .*-LocalPort 4200,4243 '
         $run.Text | Should -Match 'http://home-pc\.local:4200/api/v1/lan/certificate'
+        $run.Text | Should -Match '(?s)add a new icon .*Open the new icon and pair ' -Because 'on an iPhone each icon has a pairing of its own'
         $run.Text | Should -Match 'Impostazioni > Microfono dal telefono'
     }
 

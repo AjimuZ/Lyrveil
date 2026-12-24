@@ -168,7 +168,8 @@ function Write-PhoneGuide {
     Write-Host '  2. iPhone: within 8 minutes, Impostazioni > Profilo scaricato > Installa.'
     Write-Host "     Then Impostazioni > Generali > Info > ${trust}: turn on the one called Lyrveil."
     Write-Host '     Android: in Impostazioni look for "certificato CA", then choose the file lyrveil.crt.'
-    Write-Host "  3. Open $($Access.https_url), pair the phone there, and add a new icon to the Home Screen."
+    Write-Host "  3. Open $($Access.https_url), add a new icon to the Home Screen and delete an old one."
+    Write-Host '  4. Open the new icon and pair the phone there: on an iPhone each icon has a pairing of its own.'
     Write-Host 'The app shows the same steps in Impostazioni > Microfono dal telefono.'
 }
 
