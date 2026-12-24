@@ -240,6 +240,7 @@ describe('MemoryStudioScreen', () => {
     await settle();
     await answerConflicts([...pair, doubted('pesce', 'Ha un pesce.', 5)]);
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Sono cambiati.');
+    expect(document.activeElement?.id).toBe('conflict-gatto');
     expect(boxes().map((box) => box.checked)).toEqual([false, false, false]);
     expect(buttonIn(root, 'Conferma la scelta').disabled).toBe(true);
 
@@ -288,6 +289,31 @@ describe('MemoryStudioScreen', () => {
     await openConflicts([other]);
     await click(conflicts()[0] as HTMLElement, 'È vero');
     expect(await acceptChoice('altra', [])).toEqual({ keep: ['altra'], refute: [] });
+  });
+
+  it('lets the user leave the screen while Risolvi or a choice waits for the server (T-MEM-26)', async () => {
+    const alone = doubted('sola', 'Vive a Genova.', 1);
+    const conflictsAnswer = { items: [{ conversation_id: 'chat1', memories: [alone] }] };
+    const screen = fixture.componentInstance as unknown as { openConflict(): Promise<void>; settle(): Promise<void> };
+    const opening = vi.spyOn(screen, 'openConflict');
+    const settling = vi.spyOn(screen, 'settle');
+    await open([alone]);
+    await click(cards()[0] as HTMLElement, 'Risolvi');
+    const conflictsRead = backend.expectOne(isConflicts);
+    await click(root, 'Conflitti');
+    await answerConflicts([alone]);
+    await click(conflicts()[0] as HTMLElement, 'È vero');
+    const choice = backend.expectOne('/api/v1/memories/sola/resolve');
+
+    fixture.destroy();
+    conflictsRead.flush(conflictsAnswer);
+    choice.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    backend.expectOne(isConflicts).flush({ items: [] });
+
+    await expect(opening.mock.results[0]?.value).resolves.toBeUndefined();
+    await expect(settling.mock.results[0]?.value).resolves.toBeUndefined();
   });
 
   it('edits a memory only with a valid text, and deletes it after a confirmation', async () => {

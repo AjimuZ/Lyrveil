@@ -4,6 +4,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   Injector,
   afterNextRender,
   computed,
@@ -235,6 +236,7 @@ export class MemoryStudioScreen {
   private readonly translator = inject(Translator);
   private readonly announcer = inject(Announcer);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** The character, from the route. */
   readonly id = input.required<string>();
@@ -402,13 +404,18 @@ export class MemoryStudioScreen {
     this.ticked.update((ticked) => ({ ...ticked, [this.doubtKey(doubt)]: ids }));
   }
 
-  /** Settles a contradiction: its memories in `keep` are true, the others, or all of them, are not. */
+  /**
+   * Settles a contradiction: its memories in `keep` are true, the others, or all of them, are not. The pressed button is
+   * disabled meanwhile and can go with its card, so the focus moves in both cases: to the tab's title once the choice is
+   * saved, to the contradiction as it is now when the server refused it.
+   */
   protected async settle(doubt: MemoryDoubt, keep: readonly string[]): Promise<void> {
     this.confirmingFalse.set(null);
-    if (await this.run(() => this.store.resolve(doubt, keep))) {
+    const saved = await this.run(() => this.store.resolve(doubt, keep));
+    if (saved) {
       this.announcer.announce(this.translator.t('memory.conflicts.saved'));
-      this.focusConflict(null);
     }
+    this.focusConflict(saved ? null : (doubt.memories[0]?.id ?? null));
   }
 
   protected statusLabel(status: MemoryStatus): TextKey {
@@ -553,8 +560,14 @@ export class MemoryStudioScreen {
     }
   }
 
-  /** Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. */
+  /**
+   * Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. Does
+   * nothing when the user left the screen while the server answered: Angular refuses a render callback there.
+   */
   private focusConflict(memoryId: string | null): void {
+    if (this.destroyRef.destroyed) {
+      return;
+    }
     afterNextRender(
       () => {
         const memory = memoryId === null ? null : document.getElementById(`conflict-${memoryId}`);

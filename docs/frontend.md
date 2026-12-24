@@ -731,10 +731,10 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   messages as in **Ricordi**. Each memory has a checkbox, and **Conferma la scelta** is active when at least one is
   ticked; a line above says that the others become **Smentito** and no longer reach the character. **Nessuno è vero**
   refutes them all. A memory alone in its doubt has **È vero** and **Non è vero**. **Nessuno è vero** and **Non è vero**
-  ask for an inline confirmation. After a choice the lists are read again,
-  the live region says **Scelta salvata.** and the focus goes to the title of the tab. When the memories changed
-  meanwhile, the server's reason is shown over the new contradiction, with nothing ticked. There is no button to leave a
-  contradiction as it is.
+  ask for an inline confirmation. After a choice the lists are read again, the live region says **Scelta salvata.** and
+  the focus goes to the title of the tab. When the memories changed meanwhile, the server's reason is shown over the new
+  contradiction, with nothing ticked; after any refusal the focus goes to the first memory of that contradiction, or to
+  the title when it is gone. There is no button to leave a contradiction as it is.
 - **Eventi.** The character's episodes, newest first, with the date, participants, importance, links to other episodes
   (**Ha causato**, **Causato da**, **Viene dopo**, **È seguito da**, **Collegato a**) and source messages.
 - **Rapporto.** The description in words first (the narrative, or the four bands), then expectations, limits, mood,
