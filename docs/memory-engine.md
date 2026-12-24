@@ -716,8 +716,8 @@ Each checkpoint covers a message range. Originals are never replaced.
 
 | Rule | Value |
 | --- | --- |
-| Recent tail excluded from summaries | The newest 30 messages |
-| Level 0 chunk | 40 messages, or at least 2400 tokens |
+| Recent tail excluded from summaries | The newest 30 messages, or fewer when the last prompt could not show them all |
+| Level 0 chunk | 40 messages, or at least 2400 tokens. At once, whatever its size, when the last prompt left out a message with no summary ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)) |
 | Rollup | When 6 consecutive checkpoints of one level exist, the oldest 4 become one checkpoint of the next level. Their rows stay. |
 | Eligibility | `LLM_READY` only, never in image mode, never causes a mode change |
 | Cursor | `last_summarized_seq` advances with the checkpoint in one transaction |
@@ -770,7 +770,7 @@ the SQL `lyrveil/persistence/summaries.py`, the table `conversation_summaries`
 - **Chunk.** The readable messages after `last_summarized_seq`, up to the first reply still pending, leaving out the
   newest `summary.recent_tail_messages` (30) readable messages of the chat. A chunk takes the first
   `summary.chunk_messages` (40) of them, or fewer when their cost reaches 2400 tokens first; with neither reached,
-  nothing is due. Cost is `estimate_tokens` of each message, a high estimate. The range runs from the cursor plus one to
+  nothing is due, unless the last prompt left a message out ([Delivered in P25.2](#delivered-in-p252)). Cost is `estimate_tokens` of each message, a high estimate. The range runs from the cursor plus one to
   the last message taken, so passed-over messages (deleted, failed, empty, system) fall inside it and consecutive
   chunks are contiguous. The cursor moves to the end of the range in the transaction that stores the checkpoint.
   Both settings are constructor values (`SummarySettings`, refused outside 20 to 100 and 10 to 100) until the settings
@@ -802,6 +802,31 @@ the SQL `lyrveil/persistence/summaries.py`, the table `conversation_summaries`
 
 `tests/integration/test_summaries.py` holds T-MEM-16 and the scheduler half of T-MEM-17; `tests/unit/test_summaries.py`
 the policy half of T-MEM-17 and the pure rules ([Testing](testing.md#memory)).
+
+### Delivered in P25.2
+
+No message lies between the newest summary and the history with nobody taking care of it
+([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)).
+
+- **What the prompt showed.** The stored assembly of each reply has `history_from`: the seq of the oldest message in
+  block 7, or the current message's when the history is empty (`Assembly.recent_from`). It is known after every
+  reduction, so it counts the lore that woke up, the model, its window and its launch level.
+- **When.** `next_chunk` takes the `history_from` of the chat's newest assembly. When a readable message after
+  `last_summarized_seq` comes before it, a chunk is due at once, also in a chat with fewer than 30 messages. The
+  trigger and the job read the same row, so they find the same chunk.
+- **What.** The chunk starts at the cursor, as always, and goes on into the older half, in tokens, of what the prompt
+  showed. At least the newest 4 messages stay word for word. The limits of 40 messages and 2400 tokens hold; when one
+  of them stops the chunk before the hole is closed, the next chunk is due at once.
+- **Why no message falls in between.** After a reply, a message is before `history_from` or not. If it is, the chunks
+  run until the cursor passes it. If it is not, that prompt showed it. The history takes the newest messages that fit
+  and stops at the first that does not, so the messages it shows have no hole.
+- **After a change.** When the job that an edit or a deletion queued has failed, or found the queue full, the next
+  trigger names the range again (`range_without_summary`), unless all its messages are deleted.
+- **Diagnostics.** `coverage_gaps` reports the messages before the history also when the prompt has no summary.
+- **Limits.** The reply that first leaves a message out is written without it. A proactive message stores no assembly, so
+  the next reply finds what it left out. An assembly stored before P25.2 has no `history_from` and changes nothing.
+
+The same three test files, with `tests/integration/test_context_builder.py`, hold T-MEM-29. Written, not yet run.
 
 ## Context composition
 

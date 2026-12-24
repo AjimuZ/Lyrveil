@@ -263,7 +263,8 @@ class Assembly:
     `lore` holds the entries in blocks 11 and 12, block 11's first, each block in the order it shows them; `lore_cut`
     the active entries left out, by a budget, by their block's maximum or by a reduction, in the order of
     lyrveil.context.lore.ordered. `model` is the name the runtime reported of the model whose tokenizer counted it.
-    `profile` holds the facts in block 13, the one to keep longest first.
+    `profile` holds the facts in block 13, the one to keep longest first. `recent_from` is the seq of the oldest message
+    shown word for word: the first of `history_seqs`, or the current message's when the history is empty.
     """
 
     prompt: FormattedPrompt
@@ -283,6 +284,7 @@ class Assembly:
     lore_cut: tuple[LoreItem, ...] = ()
     model: str = ""
     profile: tuple[ProfileFact, ...] = ()
+    recent_from: int = 1
 
     @property
     def fits(self) -> bool:
@@ -520,6 +522,7 @@ class _Run:
             lore_cut=tuple(item for item in lore if item.entry_id not in kept_ids),
             model=self._tokenizer,
             profile=tuple(draft.profile),
+            recent_from=recent_from,
         )
 
     # Rendering

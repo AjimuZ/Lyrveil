@@ -301,7 +301,7 @@ async def test_budgets_at_8192_and_4096_give_each_block_its_target_and_the_histo
         assert "Interessi: mappe antiche, gatti di porto." in assembly.prompt.prefix
         assert all(item.line in assembly.prompt.text for item in assembly.memories)
     # 8192: every message after the summaries fits, and the room left widens block 5 towards its maximum.
-    assert wide.history_seqs[0] == 41
+    assert wide.history_seqs[0] == wide.recent_from == 41
     assert wide.gaps == ()
     assert len(wide.memories) > len(narrow.memories)
     assert wide.blocks["memories"] <= MEMORY_MAX_TOKENS
@@ -309,7 +309,27 @@ async def test_budgets_at_8192_and_4096_give_each_block_its_target_and_the_histo
     # are a logged gap. It takes nearly all of that room; the turn prices only err high.
     assert narrow.history_seqs[0] > 41
     assert narrow.gaps == ((41, narrow.history_seqs[0] - 1),)
+    assert narrow.recent_from == narrow.history_seqs[0]
     assert narrow.available - narrow.token_total < narrow.context_limit * 3 // 100
+
+
+@pytest.mark.anyio
+async def test_a_chat_without_summaries_reports_what_its_history_leaves_out(migrated: Engine) -> None:
+    """T-MEM-29: the first messages of a chat leave nothing out, and a full history says from where it starts."""
+    first = seed(migrated, messages=1)
+    chat = seed(migrated)
+    write(
+        migrated,
+        lambda connection: connection.execute(text("UPDATE conversation_summaries SET status = 'invalidated'")),
+    )
+
+    alone, _ = await assemble(migrated, first, 4096)
+    cut, _ = await assemble(migrated, chat, 4096)
+
+    assert (alone.history_seqs, alone.recent_from, alone.gaps) == ((), 1, ())
+    assert cut.summary_ids == ()
+    assert cut.recent_from == cut.history_seqs[0] > 1
+    assert cut.gaps == ((1, cut.recent_from - 1),)
 
 
 @pytest.mark.anyio

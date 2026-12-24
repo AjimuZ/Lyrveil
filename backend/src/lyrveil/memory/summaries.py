@@ -19,6 +19,9 @@ MIN_RECENT_TAIL = 10
 MAX_RECENT_TAIL = 100
 # A chunk is also due once its messages reach this many tokens, whatever their number.
 CHUNK_TOKENS = 2400
+# ADR 0096: a chunk that closes a hole before the history goes on into what the last prompt showed. The newer half of
+# those tokens stays word for word, and never fewer than this many messages.
+KEEP_SHOWN_MESSAGES = 4
 # Six consecutive checkpoints of a level merge their oldest four into one of the next level.
 ROLLUP_TRIGGER = 6
 ROLLUP_TAKE = 4
@@ -113,6 +116,8 @@ def next_chunk(
     tail_start: int | None,
     settings: SummarySettings,
     cost: Callable[[str], int] = estimate_tokens,
+    *,
+    shown_from: int | None = None,
 ) -> Chunk | None:
     """Returns the next level-0 range after `cursor`, or None when it is not due yet.
 
@@ -121,18 +126,46 @@ def next_chunk(
     tail is never summarized, and neither is anything from the first pending reply on. Of the messages before them, a
     chunk takes the first `chunk_messages`, or fewer when their cost reaches CHUNK_TOKENS first; with neither reached,
     nothing is due. Deleted, failed, empty and system messages are passed over but fall inside the range.
+
+    `shown_from` is the seq of the oldest message the chat's last prompt showed word for word, None when unknown. A
+    readable message before it is in no summary and no longer in the prompt, so a chunk is due at once, whatever its
+    size and the tail (ADR 0096). It takes the messages up to the newer part of what that prompt showed (_kept_from),
+    within the same two limits, so the next prompts have room again. When a limit stops it before `shown_from`, the
+    next chunk is due at once too.
     """
-    if tail_start is None:
+    readable = readable_before_pending(after_cursor)
+    shown = [] if shown_from is None else [message for message in readable if message.seq >= shown_from]
+    hole = shown_from is not None and len(shown) < len(readable)
+    if hole:
+        end = _kept_from(shown, cost)
+    elif tail_start is None:
         return None
-    eligible = [message for message in readable_before_pending(after_cursor) if message.seq < tail_start]
+    else:
+        end = tail_start
     picked: list[WindowMessage] = []
     tokens = 0
-    for message in eligible:
+    for message in readable:
+        if end is not None and message.seq >= end:
+            break
         picked.append(message)
         tokens += cost(message.content)
         if len(picked) >= settings.chunk_messages or tokens >= CHUNK_TOKENS:
             return Chunk(cursor + 1, picked[-1].seq, tuple(picked), window_hash(picked))
-    return None
+    if not hole:
+        return None
+    return Chunk(cursor + 1, picked[-1].seq, tuple(picked), window_hash(picked))
+
+
+def _kept_from(shown: Sequence[WindowMessage], cost: Callable[[str], int]) -> int | None:
+    """Returns the seq from which the messages of `shown` (ordered by seq) stay word for word: the newest ones that
+    hold at least half of their cost and are at least KEEP_SHOWN_MESSAGES, or all of them; None when there is none."""
+    half = sum(cost(message.content) for message in shown) / 2
+    kept = 0
+    for count, message in enumerate(reversed(shown), start=1):
+        kept += cost(message.content)
+        if kept >= half and count >= KEEP_SHOWN_MESSAGES:
+            return message.seq
+    return shown[0].seq if shown else None
 
 
 def _runs(checkpoints: Sequence[Checkpoint]) -> list[list[Checkpoint]]:
@@ -208,12 +241,14 @@ def choose_summaries(checkpoints: Sequence[Checkpoint], recent_from_seq: int, bu
 
 def coverage_gaps(chosen: Sequence[Checkpoint], recent_from_seq: int) -> tuple[tuple[int, int], ...]:
     """Returns the seq ranges `(first, last)` that no checkpoint of `chosen` (oldest first) covers between them and the
-    recent messages starting at `recent_from_seq`; nothing when `chosen` is empty."""
+    recent messages starting at `recent_from_seq`; everything before those messages when `chosen` is empty."""
+    if not chosen:
+        return ((1, recent_from_seq - 1),) if recent_from_seq > 1 else ()
     gaps: list[tuple[int, int]] = []
     for earlier, later in pairwise(chosen):
         if earlier.to_seq + 1 < later.from_seq:
             gaps.append((earlier.to_seq + 1, later.from_seq - 1))
-    if chosen and chosen[-1].to_seq + 1 < recent_from_seq:
+    if chosen[-1].to_seq + 1 < recent_from_seq:
         gaps.append((chosen[-1].to_seq + 1, recent_from_seq - 1))
     return tuple(gaps)
 

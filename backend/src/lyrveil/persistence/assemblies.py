@@ -115,6 +115,19 @@ def for_message(connection: Connection, message_id: str) -> dict[str, Any] | Non
     return None if row is None else _decoded(row)
 
 
+def last_history_from(connection: Connection, conversation_id: str) -> int | None:
+    """Returns the seq of the oldest message that the conversation's newest assembly showed word for word
+    (`history_from`), or None when it has none or its row was stored before P25.2."""
+    found: int | None = connection.execute(
+        text(
+            "SELECT json_extract(blocks_json, '$.history_from') FROM prompt_assemblies "
+            "WHERE conversation_id = :id ORDER BY created_at DESC, id DESC LIMIT 1"
+        ),
+        {"id": conversation_id},
+    ).scalar()
+    return found
+
+
 def memories_of_shown_version(
     connection: Connection, message_id: str
 ) -> tuple[str, list[dict[str, Any]] | None] | None:

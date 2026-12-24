@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- With long messages, a character no longer forgets the middle of the chat (P25.2,
+  [ADR 0096](docs/decisions/0096-no-message-is-forgotten-in-silence.md)). Before, when long messages filled the prompt,
+  the ones between the last summary and the visible part were in neither. Now they are summarized as soon as a reply
+  leaves them out. Written, not yet run.
 - A chat left for 15 minutes becomes memory (P25.1,
   [ADR 0096](docs/decisions/0096-no-message-is-forgotten-in-silence.md)). Before, its last messages were read only when
   you wrote again, so the character's other chats did not know them. It needs at least 4 messages not read yet, works

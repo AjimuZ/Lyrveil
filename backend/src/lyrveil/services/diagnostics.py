@@ -72,7 +72,8 @@ def assembly_record(
 
     `blocks` holds the token count of each block, the budgets (the window, the reply reserve, the safety margin, the
     room left for the prompt and the targets of memories and summaries), the corrective `notes` of the anchor, the
-    reductions applied, the history size and the gaps no summary covers. `memory_refs` holds each memory or episode with
+    reductions applied, the history size, the seq its oldest message has (`history_from`, which the summaries read: ADR
+    0096) and the gaps no summary covers. `memory_refs` holds each memory or episode with
     its score and the parts of the score, but not its text, which is read from the memory when shown, and with the chat
     it was learned in (`conversation_id`), which the purge of that chat looks for. The recalled ones come first, then
     the facts of the profile, whose `place` is `profile` and whose `score` is null, because nothing scored them.
@@ -97,6 +98,7 @@ def assembly_record(
         "reductions": list(assembly.reductions),
         "gaps": [list(gap) for gap in assembly.gaps],
         "history_count": len(assembly.history_seqs),
+        "history_from": assembly.recent_from,
         "current_truncated": assembly.current_truncated,
     }
     refs = [

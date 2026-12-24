@@ -765,7 +765,11 @@ Memory:
   after 15 quiet minutes with at least 4 unread messages, also with proactive messages off. The pass of each minute
   queues one job for one chat, and only while the text model is loaded and no image waits. Only the static checks ran;
   waiting on T-MEM-28.
-- [ ] P25.2 Planned: no message falls between the newest summary and the history when long messages fill the prompt.
+- [ ] P25.2 No message falls between the newest summary and the history when long messages fill the prompt
+  ([Delivered in P25.2](memory-engine.md#delivered-in-p252),
+  [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)): each stored prompt says from which message its
+  history started, and a message before it with no summary gets one at once. Only the static checks ran; waiting on
+  T-MEM-29.
 - [ ] P25.3 Planned: a fact the user says again counts as said now.
 - [ ] P25.4 A short profile of the user (work, home, family, animals, health, tastes), chosen by code from the sure
   memories, closes the stable text of every prompt, and its facts are not recalled a second time

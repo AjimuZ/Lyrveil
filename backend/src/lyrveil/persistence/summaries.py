@@ -225,6 +225,27 @@ def invalidated_ranges(connection: Connection, conversation_id: str, seq: int) -
     return [(first, last) for first, last in rows]
 
 
+def range_without_summary(connection: Connection, conversation_id: str) -> tuple[int, int] | None:
+    """Returns the oldest level-0 range `(from_seq, to_seq)` of the conversation whose newest version is `invalidated`
+    and that still holds a readable message, or None. It has no job when the one that a message change queued failed or
+    found the queue full."""
+    row = connection.execute(
+        text(
+            "SELECT c.from_seq, c.to_seq FROM conversation_summaries AS c WHERE c.conversation_id = :id "
+            f"AND c.level = 0 AND c.status = '{INVALIDATED}' "
+            "AND c.version = (SELECT max(o.version) FROM conversation_summaries AS o "
+            "WHERE o.conversation_id = c.conversation_id AND o.level = 0 AND o.from_seq = c.from_seq "
+            "AND o.to_seq = c.to_seq) "
+            "AND EXISTS (SELECT 1 FROM messages AS m JOIN message_variants AS v ON v.id = m.active_variant_id "
+            "WHERE m.conversation_id = c.conversation_id AND m.seq BETWEEN c.from_seq AND c.to_seq "
+            "AND m.deleted_at IS NULL AND m.author != 'system' AND m.status IN ('complete', 'interrupted') "
+            "AND v.content != '') ORDER BY c.from_seq LIMIT 1"
+        ),
+        {"id": conversation_id},
+    ).first()
+    return None if row is None else (row[0], row[1])
+
+
 def has_active_summary_job(connection: Connection, conversation_id: str, exclude_job_id: str | None) -> bool:
     """Tells whether a `summary_checkpoint` job of the conversation is queued or running, other than
     `exclude_job_id`."""

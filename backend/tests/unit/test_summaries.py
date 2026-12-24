@@ -1,20 +1,25 @@
 """Progressive summaries without a database: the job's mode (T-MEM-17, policy half), the chunk and rollup rules, the
-choice of summaries for a prompt (T-MEM-16, pure half), the output schema and its grammar, and the prompt."""
+choice of summaries for a prompt (T-MEM-16, pure half), the rule that leaves no message out in silence (T-MEM-29, pure
+half), the output schema and its grammar, and the prompt."""
 
 import copy
+import random
 
 import pytest
 
+from lyrveil.context.builder import CURRENT_MAX_TOKENS, HISTORY_FLOOR_TOKENS
 from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.domain.summaries import SummaryResult
 from lyrveil.jobs.policy import JobClass, JobKind, RequiredMode, policy_for
 from lyrveil.memory.summaries import (
     CHUNK_TOKENS,
+    KEEP_SHOWN_MESSAGES,
     Checkpoint,
     SummarySettings,
     children_hash,
     choose_summaries,
     clean_source_seqs,
+    coverage_gaps,
     next_chunk,
     next_rollup,
 )
@@ -129,6 +134,105 @@ def test_unreadable_messages_fall_inside_the_range_and_a_pending_reply_ends_it()
     assert next_chunk(pending, 0, 31, SMALL) is not None
     stopped = next_chunk(pending, 0, 31, SummarySettings(chunk_messages=30, recent_tail_messages=10))
     assert stopped is None, "only 24 messages come before the pending reply"
+
+
+def cost_of(message: WindowMessage) -> int:
+    """The cost the prompt simulation and the chunk rule share: one token for each character."""
+    return len(message.content)
+
+
+def history_start(messages: list[WindowMessage], room: int) -> int:
+    """The seq from which a history of `room` tokens shows the chat, whose last message is the current one: the newest
+    messages before it that fit, as the builder's _fill takes them."""
+    start = messages[-1].seq
+    for earlier in reversed(messages[:-1]):
+        room -= cost_of(earlier)
+        if room < 0:
+            break
+        start = earlier.seq
+    return start
+
+
+def test_a_message_the_last_prompt_left_out_is_due_at_once() -> None:
+    messages = [message(seq, "x" * 100) for seq in range(1, 21)]
+    assert next_chunk(messages, 0, None, SMALL, len) is None, "20 short messages, as before"
+    assert next_chunk(messages, 0, None, SMALL, len, shown_from=1) is None, "the prompt showed all of them"
+
+    chunk = next_chunk(messages, 0, None, SMALL, len, shown_from=5)
+
+    assert chunk is not None
+    assert (chunk.from_seq, chunk.to_seq) == (1, 12), "the 4 left out and the older 8 of the 16 shown"
+    assert next_chunk(messages[12:], 12, None, SMALL, len, shown_from=5) is None, "the hole is closed"
+
+
+def test_a_chunk_that_closes_a_hole_leaves_the_newest_messages_and_keeps_its_limits() -> None:
+    giant_last = [*[message(seq, "x" * 50) for seq in range(1, 12)], message(12, "x" * 2000)]
+    chunk = next_chunk(giant_last, 0, None, SMALL, len, shown_from=3)
+    assert chunk is not None
+    assert chunk.to_seq == 12 - KEEP_SHOWN_MESSAGES, "half of the tokens are in the last message, but four stay"
+
+    few = [message(seq, "x" * 600) for seq in range(1, 6)]
+    chunk = next_chunk(few, 0, None, SMALL, len, shown_from=4)
+    assert chunk is not None
+    assert chunk.to_seq == 3, "fewer than four were shown: all of them stay"
+
+    long_ones = [message(seq, "x" * 1000) for seq in range(1, 21)]
+    chunk = next_chunk(long_ones, 0, None, SMALL, len, shown_from=18)
+    assert chunk is not None
+    assert chunk.to_seq == 3, "the third message reaches the token limit"
+    assert next_chunk(long_ones[3:], 3, None, SMALL, len, shown_from=18) is not None, "and the rest is due at once"
+
+    waiting = [*chat(6), message(7, status=MessageStatus.STREAMING), message(8)]
+    chunk = next_chunk(waiting, 0, None, SMALL, len, shown_from=8)
+    assert chunk is not None
+    assert chunk.to_seq == 6, "nothing from a pending reply on is summarized"
+
+
+@pytest.mark.parametrize("room", [HISTORY_FLOOR_TOKENS, 3500, 7600])
+@pytest.mark.parametrize("longest", [60, 700, CURRENT_MAX_TOKENS])
+def test_every_message_is_in_the_last_prompt_or_in_a_summary(room: int, longest: int) -> None:
+    """T-MEM-29. Three histories (the floor every prompt keeps, an ordinary one at 8192 and one at 12288) and three
+    kinds of chat, 200 replies each. After each reply the summary jobs run, as when the user pauses. Then every message
+    is in the prompt that was just sent or in a summary, and at least four messages of that prompt stay in words, or all
+    of them when it showed fewer."""
+    lengths = random.Random(longest * room)
+    settings = SummarySettings()
+    messages: list[WindowMessage] = []
+    cursor = runs = 0
+    for _ in range(200):
+        messages.append(message(len(messages) + 1, "x" * lengths.randint(1, longest)))
+        after = messages[cursor:]
+        shown_from = history_start(after, room)
+        shown = len(messages) - shown_from + 1
+        messages.append(message(len(messages) + 1, "x" * lengths.randint(1, min(longest, 400))))
+        while True:
+            tail = tail_of(messages, settings.recent_tail_messages)
+            chunk = next_chunk(messages[cursor:], cursor, tail, settings, len, shown_from=shown_from)
+            if chunk is None:
+                break
+            assert chunk.from_seq == cursor + 1
+            cursor, runs = chunk.to_seq, runs + 1
+
+        assert cursor + 1 >= shown_from, "a message is in neither"
+        assert len(messages) - cursor >= min(KEEP_SHOWN_MESSAGES, shown), "the chat keeps its last words"
+    assert runs < 200, "a full history does not ask for a summary at each reply"
+
+
+def test_a_chat_whose_history_holds_everything_is_summarized_as_before() -> None:
+    settings = SummarySettings()
+    messages = [message(seq, "x" * 30) for seq in range(1, 151)]
+    cursor = 0
+    while (chunk := next_chunk(messages[cursor:], cursor, tail_of(messages, 30), settings, len)) is not None:
+        same = next_chunk(messages[cursor:], cursor, tail_of(messages, 30), settings, len, shown_from=cursor + 1)
+        assert same == chunk
+        cursor = chunk.to_seq
+    assert cursor == 120
+
+
+def test_the_messages_left_out_are_reported_also_without_a_summary() -> None:
+    assert coverage_gaps((), 1) == (), "the history starts with the chat"
+    assert coverage_gaps((), 15) == ((1, 14),)
+    assert choose_summaries(level_zero(2), 41, 0).gaps == ((1, 40),), "no room for the summaries"
 
 
 def test_the_hash_of_a_chunk_follows_its_messages() -> None:

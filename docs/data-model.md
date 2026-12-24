@@ -993,7 +993,8 @@ sets the pointer to NULL for the rows it removes. CHECK constraints cover `json_
 non-negative token counts. `blocks_json` is one object: `blocks` (the tokens of each block of
 [Context composition](memory-engine.md#context-composition)), `budgets` (`context_limit`, `reply_reserve`,
 `safety_margin`, `available`, `memory_target`, `summary_target`), `example_count`, `notes` (the corrective notes of the
-anchor), `reductions`, `gaps`, `history_count` and `current_truncated`. `memory_refs_json` lists each memory or
+anchor), `reductions`, `gaps`, `history_count`, since P25.2 `history_from` (the seq of the oldest message shown word for
+word, which the summary trigger reads) and `current_truncated`. `memory_refs_json` lists each memory or
 episode with its `id`, `type`, `kind`, `status`, prompt `label`, `score`, `token_cost` and the nine `parts` of the
 score, but not its text, which is read from the memory when shown. Since P21.6 each one also has `conversation_id`,
 the chat it was learned in (null for the shared scope; a row stored before has no such key). Since P25.4 each one has a

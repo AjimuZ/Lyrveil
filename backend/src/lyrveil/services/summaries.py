@@ -1,5 +1,6 @@
 """SummaryService: the `summary_checkpoint` job, which writes the progressive summaries of a conversation, and the
-trigger that queues it (docs/memory-engine.md, Progressive summaries).
+trigger that queues it (docs/memory-engine.md, Progressive summaries). A chunk is due when enough messages lie before
+the recent tail, and at once when the last prompt left out a message that no summary covers (ADR 0096).
 
 A run does one piece of work, in this order: re-summarize the range its payload names (a new version of a level-0
 checkpoint), summarize the next chunk of messages after `last_summarized_seq` (level 0), or merge the oldest four of six
@@ -41,6 +42,7 @@ from lyrveil.memory.summaries import (
     next_rollup,
 )
 from lyrveil.memory.window import WindowMessage, readable_before_pending, window_hash
+from lyrveil.persistence import assemblies as assembly_repository
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import memory_extraction as message_repository
 from lyrveil.persistence import personas as persona_repository
@@ -99,10 +101,12 @@ def validate_result(raw: dict[str, Any]) -> SummaryResult:
 
 
 def _chunk_due(connection: Connection, conversation_id: str, settings: SummarySettings) -> Chunk | None:
+    # Everything comes from the database, so the trigger and the job it queues find the same chunk.
     cursor = repository.cursor(connection, conversation_id)
     after = message_repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)
     tail = repository.tail_start(connection, conversation_id, settings.recent_tail_messages)
-    return next_chunk(after, cursor, tail, settings)
+    shown_from = assembly_repository.last_history_from(connection, conversation_id)
+    return next_chunk(after, cursor, tail, settings, shown_from=shown_from)
 
 
 def queue_summary_if_due(
@@ -114,7 +118,8 @@ def queue_summary_if_due(
     exclude_job_id: str | None = None,
 ) -> Job | None:
     """Queues a `summary_checkpoint` job for the conversation in the caller's write transaction when a chunk or a rollup
-    is due, and returns it; otherwise returns None and writes nothing.
+    is due, or else for a range that a message change left without a summary and that no job is taking care of, and
+    returns it; otherwise returns None and writes nothing.
 
     Never queues for a missing or deleted conversation, nor while another summary job of the conversation is queued or
     running (`exclude_job_id` is the run that asks, which does not count). A full queue queues nothing and raises
@@ -127,7 +132,8 @@ def queue_summary_if_due(
         return None
     due = _chunk_due(connection, conversation_id, settings) is not None
     if not due and next_rollup(repository.checkpoints(connection, conversation_id)) is None:
-        return None
+        left = repository.range_without_summary(connection, conversation_id)
+        return None if left is None else queue_resummarize(connection, queue, conversation_id, *left)
     try:
         return queue.enqueue(
             connection,

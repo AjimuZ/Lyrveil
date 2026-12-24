@@ -9,7 +9,7 @@ messages changed, invalid output that writes nothing, and the job that waits in 
 
 import json
 from collections.abc import AsyncIterator, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import Connection, Engine, RowMapping, text
@@ -23,6 +23,7 @@ from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import JobScheduler, read, write
 from lyrveil.memory.summaries import SummarySettings
 from lyrveil.orchestration.client import Lease, LeaseMode, LeaseOutcome
+from lyrveil.persistence import assemblies as assembly_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
@@ -337,6 +338,79 @@ async def test_a_range_summarized_again_gets_a_new_version_and_the_old_one_stays
         ),
     )
     assert checkpoints(migrated, "status = 'invalidated'")[0]["text"] == new["text"], "only the status can change"
+
+
+def prompt_showed_from(engine: Engine, conversation_id: str, seq: int) -> None:
+    """Stores the assembly of the chat's last reply as one whose history started at `seq`. A later call with a higher
+    `seq` is the newer one."""
+    [last] = rows(
+        engine,
+        "SELECT id, active_variant_id FROM messages WHERE conversation_id = :id ORDER BY seq DESC LIMIT 1",
+        id=conversation_id,
+    )
+    assembly = assembly_repository.NewAssembly(
+        id=new_id(),
+        conversation_id=conversation_id,
+        message_id=last["id"],
+        variant_id=last["active_variant_id"],
+        blocks={"history_from": seq},
+        memory_refs=[],
+        summary_ids=[],
+        token_total=0,
+        context_limit=4096,
+        prompt_text=None,
+    )
+    stored_at = to_utc_text(START + timedelta(seconds=seq))
+    write(engine, lambda connection: assembly_repository.insert(connection, assembly, stored_at))
+
+
+@pytest.mark.anyio
+async def test_what_the_last_prompt_left_out_is_summarized_at_once(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-29: eight messages are fewer than the tail of ten, so without the rule nothing would take care of the two
+    that the last prompt no longer showed."""
+    conversation_id = chat_of(migrated, 8)
+    queue = JobQueue(clock=clock)
+    assert trigger(migrated, queue, conversation_id) is None, "no prompt was built yet"
+    prompt_showed_from(migrated, conversation_id, 1)
+    assert trigger(migrated, queue, conversation_id) is None, "the last prompt showed every message"
+
+    prompt_showed_from(migrated, conversation_id, 3)
+    assert trigger(migrated, queue, conversation_id) is not None
+    runtime = ScriptedRuntime(summary_output("A"))
+    [finished] = await drain(scheduler(migrated, runtime, queue, clock, Leases()))
+
+    assert finished.status is JobStatus.COMPLETED
+    [stored] = checkpoints(migrated)
+    assert (stored["from_seq"], stored["to_seq"], stored["status"]) == (1, 4, "active"), "the newest four stay in words"
+    assert cursor(migrated, conversation_id) == 4
+    assert trigger(migrated, queue, conversation_id) is None
+
+
+@pytest.mark.anyio
+async def test_a_range_a_change_left_without_a_summary_is_queued_again(migrated: Engine, clock: Clock) -> None:
+    """The job that an edit queued can fail or find the queue full. The next trigger names the range again, but not one
+    whose messages are all deleted, which has nothing to say."""
+    conversation_id = chat_of(migrated, 30)
+    queue = JobQueue(clock=clock)
+    trigger(migrated, queue, conversation_id)
+    runtime = ScriptedRuntime(summary_output("A"), summary_output("B"))
+    worker = scheduler(migrated, runtime, queue, clock, Leases())
+    await drain(worker)
+    invalidate = "UPDATE conversation_summaries SET status = 'invalidated' WHERE status = 'active'"
+    write(migrated, lambda connection: connection.execute(text(invalidate)))
+
+    again = trigger(migrated, queue, conversation_id)
+
+    assert again is not None
+    assert again.payload == {"from_seq": 1, "to_seq": 20}
+    await drain(worker)
+    assert [(row["version"], row["status"]) for row in checkpoints(migrated)] == [(1, "invalidated"), (2, "active")]
+    assert trigger(migrated, queue, conversation_id) is None
+
+    write(migrated, lambda connection: connection.execute(text(invalidate)))
+    delete = "UPDATE messages SET deleted_at = :now WHERE seq <= 20"
+    write(migrated, lambda connection: connection.execute(text(delete), {"now": to_utc_text(START)}))
+    assert trigger(migrated, queue, conversation_id) is None
 
 
 @pytest.mark.anyio
