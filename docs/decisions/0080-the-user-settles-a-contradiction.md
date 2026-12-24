@@ -21,7 +21,8 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
   true or not, and "not" asks for a confirmation.
 - A true memory becomes `active` and `user_confirmed`, out of its group. The others become `contradicted` and leave a
   tombstone, so the same messages cannot bring them back and a later one can. Each change records a revision by `user`.
-  A locked memory changes like the others: a lock only stops automation.
+  A locked memory changes like the others: a lock only stops automation. When a true memory has the subject and the value
+  of a refuted one, the tombstone holds the words only, or it would also stop the true one.
 - Memories kept with one subject lose the subject and the value, also when the value is the same ("Briciola vive con
   lei" and "Briciola vive dai suoi"). With the subject, a prompt would take only one of them, and guard 3 would put
   different values in doubt again. Memories that agree on a subject with one value at a time keep it, so that a later

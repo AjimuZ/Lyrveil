@@ -1016,7 +1016,8 @@ Since P21.7, `MemoryStudioService.resolve` writes the user's choice in a contrad
 replaced, only when another memory kept with it has that subject, except a single-valued one of which they all give the
 same value. One that is not true gets a
 revision with `reason = resolve_refuted`, then `status = contradicted`, `valid_to` set to now, `needs_review = 0` and no
-`conflict_group_id`, and one `memory_tombstones` row like a deletion's; its row, sources and revisions stay.
+`conflict_group_id`, and one `memory_tombstones` row like a deletion's, with no `subject_key` and `value_hash` when a
+true memory of the doubt has the same ones; its row, sources and revisions stay.
 
 Since P04.7, invalidation after a message change writes in the transaction of the change
 ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). A memory whose changed source leaves another one gets a

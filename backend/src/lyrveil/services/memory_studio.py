@@ -18,7 +18,8 @@ from lyrveil.consistency.state import DIMENSIONS, INITIAL_VALUES, band
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.jobs.scheduler import read, write
-from lyrveil.memory.doubts import find_doubts, subjects_to_clear
+from lyrveil.memory.consistency import value_hash
+from lyrveil.memory.doubts import DoubtMemory, find_doubts, subjects_to_clear
 from lyrveil.memory.text import fingerprint
 from lyrveil.persistence import memories as stored_memories
 from lyrveil.persistence import memory_studio as repository
@@ -204,9 +205,12 @@ class MemoryStudioService:
 
         A kept memory becomes active and `user_confirmed` with confidence 1.0, out of its conflict group. A refuted one
         becomes `contradicted` until now and leaves a tombstone, so a later reading of the same messages cannot bring
-        it back. Each records a revision by `user` first (`resolve_kept`, `resolve_refuted`), and a locked memory
-        changes like the others: a lock only stops automation. Memories kept with one subject lose the subject and the
-        value (`subjects_to_clear` tells when), which stay in the revision.
+        it back. When a kept memory has the same subject and value, that tombstone holds the words only, or it would
+        stop the kept one too once its message is edited and read again.
+
+        Each records a revision by `user` first (`resolve_kept`, `resolve_refuted`), and a locked memory changes like
+        the others: a lock only stops automation. Memories kept with one subject lose the subject and the value
+        (`subjects_to_clear` tells when), which stay in the revision.
 
         The two lists must name every memory of the doubt as it is now, each once, because an extraction may have added
         one since the user read them. Everything is written or nothing is. Raises ValidationFailedError for an empty
@@ -228,12 +232,16 @@ class MemoryStudioService:
                 raise ConflictError(_NOT_IN_DOUBT)
             if {member.id for member in doubt} != kept | refuted:
                 raise ConflictError(_DOUBT_CHANGED)
-            cleared = subjects_to_clear([member for member in doubt if member.id in kept])
+            kept_members = [member for member in doubt if member.id in kept]
+            cleared = subjects_to_clear(kept_members)
+            kept_values = {_subject_value(member) for member in kept_members}
             for member in doubt:
                 stored = stored_memories.get(connection, member.id)
                 assert stored is not None, "the doubt was read in this transaction"
                 if member.id in refuted:
                     repository.refute_memory(connection, member.id, now)
+                    if _subject_value(member) in kept_values:
+                        stored = replace(stored, subject_key=None, value_text=None)
                     leave_tombstone(connection, stored, now)
                     continue
                 clear_subject = member.subject_key in cleared
@@ -355,6 +363,10 @@ class MemoryStudioService:
         memory["sources"] = repository.memory_sources(connection, memory_id)
         memory["conflict"] = repository.conflict_peers(connection, memory)
         return memory
+
+
+def _subject_value(memory: DoubtMemory) -> tuple[str | None, str | None]:
+    return memory.subject_key, value_hash(memory.value_text, memory.language)
 
 
 def _require_conversation(connection: Connection, conversation_id: str) -> None:

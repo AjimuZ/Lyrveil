@@ -608,6 +608,35 @@ async def test_a_refuted_memory_does_not_come_back_from_its_own_messages(migrate
     assert sorted(statuses) == [("active",), ("contradicted",)]
 
 
+@pytest.mark.anyio
+async def test_a_refuted_memory_never_stops_the_kept_one_from_coming_back(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-26: the two memories have one subject and one value, and the refuted one comes from a later message. The
+    user edits the message of the kept one, and the re-evaluation brings it back; the refuted one stays out."""
+    chat = Chat(migrated, clock)
+    cat = {"subject": "user.pet", "value": "Briciola"}
+    home = memory(content="Briciola vive con lei.", source_seqs=[3], **cat)
+    parents = {"content": "Briciola vive dai suoi genitori.", "source_seqs": [11], **cat}
+    await chat.extract(output([home]))
+    await chat.extract(
+        output([memory(relation="contradiction", target_ref="E1", **parents)]),
+        (Author.USER, "Briciola sta dai miei genitori."),
+        (Author.CHARACTER, "Pensavo che stesse da te."),
+    )
+    stored = chat.memories()
+    kept, refuted = stored["Briciola vive con lei."]["id"], stored["Briciola vive dai suoi genitori."]["id"]
+    MemoryStudioService(migrated, clock).resolve(kept, keep=[kept], refute=[refuted])
+    clock.now = START + timedelta(minutes=5)
+    chat.messages.edit(chat.message_ids[2], EDITED)
+    assert chat.memories()["Briciola vive con lei."]["status"] == "invalidated"
+
+    result = await chat.reevaluate(output([home, memory(**{**parents, "source_seqs": [3]})]))
+
+    assert (result["memories_reactivated"], result["memories_added"], result["blocked_items"]) == (1, 0, 1)
+    settled = chat.memories()
+    assert (settled["Briciola vive con lei."]["id"], settled["Briciola vive con lei."]["status"]) == (kept, "active")
+    assert settled["Briciola vive dai suoi genitori."]["status"] == "contradicted"
+
+
 # The tables a run writes, which a run cut by a crash must leave as they were.
 DERIVED = ("memories", "memory_sources", "memory_fts", "episodic_memories", "episodic_sources", "relationship_states")
 

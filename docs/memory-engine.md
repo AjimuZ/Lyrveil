@@ -622,7 +622,9 @@ removed, and source references stay in place.
   same value: guard 3 still needs it to see a later change.
 - **Not true.** A revision by `user` with reason `resolve_refuted`, then `contradicted` until now, out of the group, the
   review flag cleared, and a tombstone like the one of a deletion ([Delivered in P04.2c](#delivered-in-p042c)): the same
-  messages cannot bring the memory back, a later one can. A memory it had superseded stays superseded.
+  messages cannot bring the memory back, a later one can. The tombstone holds no subject and value when a true memory of
+  the doubt has the same ones, or it would block that one too when its message is edited and read again. A memory it had
+  superseded stays superseded.
 - **All or nothing.** One transaction works out the doubt again and refuses a choice that does not name exactly its
   memories, because an extraction may have added one meanwhile. A locked memory changes like the others: the lock only
   stops automation.
