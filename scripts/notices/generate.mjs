@@ -5,7 +5,7 @@
 //   --check    writes nothing; exit 1 when the file is stale or the policy is broken.
 //
 // Inputs:
-//   - backend/uv.lock, orchestrator/uv.lock: the complete dependency list (coverage is checked against it).
+//   - backend/uv.lock, orchestrator/uv.lock, speech/uv.lock: the complete dependency list (coverage is checked against it).
 //   - scripts/notices/reports/*.csv: `pip-licenses --format=csv` output, see reports/README.md for the commands.
 //   - frontend/package-lock.json, tests/e2e/package-lock.json: versions, `dev` flag and `license` of each npm package
 //     (the same data license-checker-rseidelsohn reads from package.json files).
@@ -145,6 +145,7 @@ export function build() {
   const components = [
     pythonComponent('Backend (Python)', 'backend'),
     pythonComponent('Orchestrator (Python)', 'orchestrator'),
+    pythonComponent('Speech (Python)', 'speech'),
     npmComponent('Frontend (npm)', 'frontend'),
     npmComponent('End-to-end tests (npm)', 'tests/e2e'),
   ];

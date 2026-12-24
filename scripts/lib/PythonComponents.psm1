@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'RepositoryFiles.psm1') -Force
 
 # Python components in check order. Each has <name>/Dockerfile with a "test" stage holding its sources and tests.
-$script:Components = @('backend', 'orchestrator')
+$script:Components = @('backend', 'orchestrator', 'speech')
 
 # Lint gates, run in the component folder of the test stage. Each must exit 0.
 $script:LintGates = [ordered]@{

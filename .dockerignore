@@ -17,6 +17,7 @@ backups
 *.ckpt
 *.pt
 *.pth
+*.onnx
 *.sqlite
 *.sqlite3
 *.sqlite3-*
@@ -30,8 +31,10 @@ tests
 # Copied only into the test stages, never into a runtime image
 !backend/tests
 !orchestrator/tests
+!speech/tests
 # Copied only into the orchestrator test stage and the image of tests/fakes/Dockerfile, never into a runtime image
 !tests/fakes
+# Copied only into the test stages
 !docs/runtime-contracts.md
 # Copied only into the backend test stage, which compares the catalog with it
 !docs/models.md

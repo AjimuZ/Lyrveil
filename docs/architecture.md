@@ -182,6 +182,7 @@ lyrveil/
   frontend/              Angular application
   backend/               FastAPI application and migrations
   orchestrator/          Model Lifecycle Manager
+  speech/                The two speech models on the CPU, over HTTP
   docker/
     llm/                 KoboldCpp image: Dockerfile, entrypoint
     image/               ComfyUI image: Dockerfile, entrypoint, requirements.lock, clip_tokens.py

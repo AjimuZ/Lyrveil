@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        component: [backend, orchestrator]
+        component: [backend, orchestrator, speech]
     env:
       IMAGE: lyrveil/${{ matrix.component }}-test:local
     steps:
@@ -111,14 +111,15 @@ jobs:
             tests/e2e/test-results
           if-no-files-found: ignore
 
-  # The production image of each core service builds, as "docker compose build" builds it (target: runtime).
+  # The production image of each core service and of the optional speech service builds, as "docker compose build" builds
+  # it (target: runtime).
   images:
     name: Image ${{ matrix.service }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        service: [frontend, backend, orchestrator]
+        service: [frontend, backend, orchestrator, speech]
     steps:
       - uses: actions/checkout@v4
       - run: docker build --file ${{ matrix.service }}/Dockerfile --target runtime --tag lyrveil/${{ matrix.service }}:ci .

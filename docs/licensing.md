@@ -102,16 +102,36 @@ Versions and individual licenses are in [Technology choices](technology.md). All
 
 | License | Packages include |
 | --- | --- |
-| MIT | FastAPI, Pydantic, SQLAlchemy, Alembic, Angular, Pillow (MIT-CMU), structlog (dual), PSScriptAnalyzer (development only) |
-| BSD-3-Clause | Uvicorn, HTTPX, websockets, snowballstemmer, nvidia-ml-py |
-| Apache-2.0 | RxJS, TypeScript, python-multipart, tzdata, Pester (development only) |
+| MIT | FastAPI, Pydantic, SQLAlchemy, Alembic, Angular, Pillow (MIT-CMU), structlog (dual), transcribe-cpp, PSScriptAnalyzer (development only) |
+| BSD-3-Clause | Uvicorn, HTTPX, websockets, snowballstemmer, nvidia-ml-py, NumPy (with parts under other licenses, below) |
+| Apache-2.0 | RxJS, TypeScript, python-multipart, tzdata, sherpa-onnx, Pester (development only) |
 | PSF-2.0 | Python |
 | MPL-2.0 | Hypothesis and `@axe-core/playwright`, development only |
 | GPL-3.0 | shellcheck, development only, not distributed |
 
+Three packages of the [speech service](technology.md#speech-service) bring compiled libraries with terms of their own. Pip
+installs them on the user's computer when the image is built, and Lyrveil does not distribute that image.
+
+| Package | Library inside | License |
+| --- | --- | --- |
+| `sherpa-onnx` | ALSA (`libasound`), loaded as a separate file | LGPL-2.1-or-later |
+| `sherpa-onnx-core` | ONNX Runtime | MIT |
+| `numpy` | OpenBLAS with LAPACK, and the GCC runtime library `libgfortran` | BSD-3-Clause, and GPL-3.0 with the GCC runtime exception |
+
+**Whoever publishes a prebuilt `lyrveil/speech` image distributes these files** and has to meet their terms, as for the two
+[AI runtimes](#ai-runtimes).
+
 ### Policy
 
 `node scripts/notices/generate.mjs` writes `THIRD_PARTY_NOTICES.md` from the `uv.lock` files, `pip-licenses` reports (`scripts/notices/reports/`) and the `package-lock.json` files (their `license` fields, because `license-checker-rseidelsohn` could not be run in the build session). It lists every locked dependency and exits 1 when a production license is outside the table below and has no ADR-backed entry in `scripts/notices/policy.json`. `--check` fails on a stale file. Three reviewed exceptions are recorded in [ADR 0044](decisions/0044-accept-certifi-pillow-and-tslib-licenses.md): `certifi` (MPL-2.0, used unmodified), `pillow` (MIT-CMU) and `tslib` (0BSD).
+
+**Two production packages of the speech service wait for a review.** The command lists them at the top of
+`THIRD_PARTY_NOTICES.md` and exits 1 until an ADR accepts them:
+
+- `numpy` 2.5.5 declares `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`. 0BSD and CC0-1.0 are not in the table below. Both
+  ask for nothing, not even a notice.
+- `sherpa_onnx` 2.0.4 declares `Apache licensed, as found in the LICENSE file`, which is no license name. That file, in the
+  package, is the text of the Apache License 2.0, and `sherpa-onnx-core` declares `Apache-2.0`.
 
 | Scope | Allowed | Otherwise |
 | --- | --- | --- |

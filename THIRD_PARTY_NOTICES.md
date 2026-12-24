@@ -8,6 +8,13 @@ npm data from the `package-lock.json` files. To regenerate: `node scripts/notice
 
 AI runtimes and model weights are not dependencies: they are downloaded by the user, and their licenses are in [docs/licensing.md](docs/licensing.md).
 
+## Production licenses outside the policy
+
+These need an ADR and an entry in `scripts/notices/policy.json`, or a replacement.
+
+- Speech (Python): numpy 2.5.5 uses BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
+- Speech (Python): sherpa_onnx 2.0.4 uses Apache licensed, as found in the LICENSE file
+
 ## Backend (Python)
 
 Source: `backend/uv.lock`.
@@ -123,6 +130,53 @@ Source: `orchestrator/uv.lock`.
 | respx | 0.23.1 | BSD License |
 | ruff | 0.17.3 | MIT |
 | sortedcontainers | 2.4.0 | Apache Software License |
+
+## Speech (Python)
+
+Source: `speech/uv.lock`.
+
+### Production
+
+| Package | Version | License |
+| --- | --- | --- |
+| annotated-doc | 0.0.5 | MIT |
+| annotated-types | 0.8.0 | MIT |
+| anyio | 4.16.0 | MIT |
+| click | 8.5.1 | BSD-3-Clause |
+| fastapi | 0.162.0 | MIT |
+| h11 | 0.16.0 | MIT License |
+| idna | 3.20 | BSD-3-Clause |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
+| opentelemetry-api | 1.45.2 | Apache-2.0 |
+| pydantic | 2.14.2 | MIT |
+| pydantic_core | 2.50.2 | MIT |
+| sherpa-onnx-core | 2.0.4 | Apache-2.0 |
+| sherpa_onnx | 2.0.4 | Apache licensed, as found in the LICENSE file |
+| starlette | 1.10.0 | BSD-3-Clause |
+| transcribe-cpp | 0.6.0 | MIT |
+| transcribe-cpp-native | 0.6.0 | MIT |
+| typing-inspection | 0.4.5 | MIT |
+| typing_extensions | 4.16.0 | PSF-2.0 |
+| uvicorn | 0.54.0 | BSD-3-Clause |
+
+### Development only
+
+| Package | Version | License |
+| --- | --- | --- |
+| ast_serialize | 0.13.1 | MIT |
+| certifi | 2026.10.23 | Mozilla Public License 2.0 (MPL 2.0) |
+| httpcore | 1.0.9 | BSD-3-Clause |
+| httpx | 0.28.1 | BSD License |
+| iniconfig | 2.3.1 | MIT |
+| librt | 0.16.0 | MIT |
+| mypy | 2.4.1 | MIT |
+| mypy_extensions | 1.2.0 | MIT |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
+| pathspec | 1.1.1 | Mozilla Public License 2.0 (MPL 2.0) |
+| pluggy | 1.7.0 | MIT License |
+| Pygments | 2.21.0 | BSD-2-Clause |
+| pytest | 9.2.0 | MIT |
+| ruff | 0.17.3 | MIT |
 
 ## Frontend (npm)
 

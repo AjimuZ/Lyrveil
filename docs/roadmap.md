@@ -714,7 +714,11 @@ The user records, also from the phone, and the character can answer with its own
   [Operations](operations.md#4-turn-on-the-microphone) lead through the steps on an iPhone and on Android. Only the static
   checks ran, and the chain was checked with openssl outside the project; waiting on T-SEC-01, T-SEC-02, T-DCK-08 to
   T-DCK-10 and T-VOC-01, and on one real iPhone and one real Android phone.
-- [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
+- [ ] P24.2 The speech container with its two engines, optional at the start
+  ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: the service in `speech/`, with its
+  routes for a recording and for a text, its limits, a model that loads when needed and leaves the memory after 5
+  minutes, and its image. Compose does not start it yet. Only the static checks ran; waiting on T-VOC-02, on a build of
+  the image and on the two real models.
 - [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
   profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and

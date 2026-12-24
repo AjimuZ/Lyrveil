@@ -3,7 +3,8 @@
 Status: verified at the pinned upstream tags on 2026-11-01 by reading the official
 source and API documents. KoboldCpp was verified again at `v1.124.2` on 2026-11-05, with
 the facts for the model catalog. KoboldCpp's cache flags, ComfyUI's text encoding and its
-perturbed-attention node were read on 2026-11-06. Nothing here has run against a loaded
+perturbed-attention node were read on 2026-11-06. The speech service was added on 2026-12-24.
+Nothing here has run against a loaded
 model yet. Exit checks in P02, P05 and P06 confirm these contracts at runtime.
 
 Lyrveil calls only what this page lists. To use anything else, verify it at the
@@ -259,6 +260,68 @@ Read in `comfy/sd1_clip.py` and `comfy/sdxl_clip.py` at `v0.43.0` on 2026-11-06.
 | NoobAI-XL 1.1 settings | CFG 5 to 6, 25 to 30 steps, Euler a. Total area about 1024x1024, best chosen from 768x1344, 832x1216, 896x1152, 1024x1024, 1152x896, 1216x832 and 1344x768. Positive starts with `masterpiece, best quality, newest, absurdres, highres, safe` | Model card, sizes read again 2026-11-06 |
 | NoobAI-XL 1.1 caption order | Subject count (`1girl`, `1boy`, `1other`), character, series, artists, special tags, general tags, other tags. Quality tags by popularity percentile, date tags `old` to `newest` | Model card, read 2026-11-06 |
 | LoRA and ControlNet | Modules trained on Illustrious v0.1 are stated to work with v1.0 | Model card |
+
+## Speech service
+
+Lyrveil's own container for the two speech models, on the CPU
+([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). It serves HTTP on port 8200 of the internal
+network and its code is in `speech/`. This part is the contract, and `speech/tests/unit/test_contract_page.py` compares the
+service with its tables. It has not run yet, neither with a model nor without.
+
+### Speech endpoints
+
+| Method and path | Use | Contract |
+| --- | --- | --- |
+| `GET /health` | Readiness, and which models are there | Always 200: `{"status": "ok", "transcription": "ready", "speech": "missing"}`. `ready` means that every file of the [profile](models.md#speech-profiles) is there with the catalog's exact size. It loads nothing, and it answers while a model loads. |
+| `POST /v1/transcribe?language=<code>` | A recording into its text | `language` is `it` or `en`. The body is a WAV: 16-bit mono samples at 16 kHz, uncompressed, from 1 to 180 seconds, at most 6,000,000 bytes. Response `{"text": "...", "speech_ms": N, "truncated": false}`. |
+| `POST /v1/speak` | A text into a voice | The body is the JSON object below. Response `audio/wav`: 16-bit mono samples at 44.1 kHz. |
+
+`speech_ms` is how much of the recording stood out from its quiet. When that is less than 250 ms, the recording counts as
+silence: the answer has an empty text and `speech_ms` 0, and the model never hears it. `truncated` is true when the text stops
+before the recording does.
+
+Every field of `POST /v1/speak` is required, and no other is accepted:
+
+| Field | Value |
+| --- | --- |
+| `text` | 1 to 900 characters, with a letter or a digit and without control characters. Line breaks become spaces |
+| `language` | `it` or `en` |
+| `voice` | `F1` to `F5` for the female voices, `M1` to `M5` for the male ones. A voice is only a name: no field takes a sample of one |
+| `speed` | 0.5 to 2.0. 1 is the model's own pace, more is faster |
+| `steps` | 2 to 16. How often the model refines the sound: more takes longer |
+| `seed` | 0 to 2147483647. The same request with the same seed is meant to give the same sound |
+
+A failure is `{"code": "..."}` and nothing else, so it never quotes a text:
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `AUDIO_INVALID` | 400 | The language or the recording is not as above |
+| `TEXT_INVALID` | 400 | The request to speak is not as above |
+| `MODEL_MISSING` | 503 | A file of the model is missing or has another size: `scripts\lyrveil.cmd models -Speech` downloads it |
+| `FAILED` | 500 | The engine failed, was stopped, or took too long |
+
+### Speech limits
+
+- Each model works on one request at a time. Another one waits for its turn, and both models can work at once.
+- A model loads at the first request that needs it and leaves the memory after 5 minutes without one.
+- A run is told to end 120 s after its start. The load and the wait for the turn do not count. A transcription ends at the next
+  step of the model and answers the text it has, with `truncated` true, or `FAILED` when it has none. A voice ends after the
+  part in progress, of at most 300 characters, and answers `FAILED`.
+- A caller that closes the connection ends its run in the same way.
+
+### Speech engines
+
+Read in the published packages on 2026-12-24. No model has run.
+
+| Fact | Value | Source |
+| --- | --- | --- |
+| Transcription package | `transcribe-cpp` 0.6.0 with `transcribe-cpp-native` 0.6.0. `Model(path, backend="cpu")`, `session(n_threads=)`, `run(samples, language=, timestamps="none")` with 32-bit float samples. `backend="cpu"` keeps it off Vulkan, whose library is in the same package | Package source |
+| How a transcription ends | The engine cuts the sound into pieces of at most 35 s and writes at most 512 tokens for each. At that limit it raises `OutputTruncated`, and after `Session.cancel()` from another thread it raises `Aborted`. Both carry the text so far | Package source |
+| Voice package | `sherpa-onnx` 2.0.4 with `sherpa-onnx-core` 2.0.4. `OfflineTts(config).generate(text, config, callback)`. The callback gets the samples of each part, and 0 from it ends the run | Package source |
+| Language and seed of a voice | Strings in `GenerationConfig.extra`, `lang` and `seed`. The attribute gives a copy, so the whole dictionary has to be assigned. Without `lang` the text is read as English | Package source |
+| Order of the voices | The place in the voice file: `F1` to `F5`, then `M1` to `M5`. It follows from the script that writes the file, which sorts the names. It has to be confirmed by ear | Conversion script of the model |
+| A damaged voice file | The engine ends the whole process, so the service checks the size of each file before a load, and the download checks its hash | Package source |
+| Messages of the voice engine | It writes to standard error by itself, sometimes with the text. The service closes that way before it starts | Package source |
 
 ## Docker Engine API
 

@@ -1,0 +1,63 @@
+# Lyrveil speech service: dependencies, tool settings and quality gates. Versions follow docs/technology.md, and uv.lock
+# pins every package with its hashes. Regenerate the lock with the "lockfile" stage of speech/Dockerfile.
+
+[project]
+name = "lyrveil-speech"
+version = "0.0.0"
+description = "Lyrveil speech service: a recording into text, and a text into a voice, on the processor."
+license = "Apache-2.0"
+requires-python = "==3.12.*"
+# transcribe-cpp and sherpa-onnx are the two engines, each with the package that holds its native library (ADR 0092).
+# NumPy carries the samples between them and the WAV files, FastAPI serves the routes and Uvicorn runs them. Nothing here
+# can download a model, and nothing needs a graphics card.
+dependencies = [
+    "fastapi==0.162.0",
+    "numpy==2.5.5",
+    "sherpa-onnx==2.0.4",
+    "sherpa-onnx-core==2.0.4",
+    "transcribe-cpp==0.6.0",
+    "transcribe-cpp-native==0.6.0",
+    "uvicorn==0.54.0",
+]
+
+[dependency-groups]
+# HTTPX is what FastAPI's test client needs. No engine is called by a test: that needs the model files.
+dev = [
+    "httpx==0.28.1",
+    "mypy==2.4.1",
+    "pytest==9.2.0",
+    "ruff==0.17.3",
+]
+
+[tool.uv]
+# The project is not built or installed: the image puts src/ on PYTHONPATH, so no unpinned build backend is needed.
+package = false
+# The lock serves the Linux images only.
+environments = ["sys_platform == 'linux'"]
+# FastAPI brings Pydantic. The constraint keeps the version of docs/technology.md and of the backend, without making
+# Pydantic a direct dependency.
+constraint-dependencies = ["pydantic==2.14.2"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests", "."]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "B", "UP", "SIM", "C4", "PT", "RUF"]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+mypy_path = "src:."
+
+# sherpa-onnx ships neither types nor a py.typed marker. Only speech.py and one test import it, and speech.py converts
+# what it returns.
+[[tool.mypy.overrides]]
+module = ["sherpa_onnx"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-p", "no:cacheprovider"]

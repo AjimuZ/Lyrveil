@@ -63,6 +63,19 @@ orchestrator/
     container_gate.py    Allowlisted Docker Engine calls, sole socket user
     preflight.py
   tests/
+
+speech/
+  pyproject.toml  uv.lock  Dockerfile
+  src/lyrveil_speech/
+    main.py              Settings, native messages, the server
+    api.py               The three routes
+    transcription.py     Transcriber and the adapter of transcribe.cpp
+    speech.py            Speaker and the adapter of sherpa-onnx, the ten voices
+    worker.py            One model on one thread: loads, takes turns, frees
+    profiles.py          The two profiles of the catalog and their files
+    wav.py               WAV in and out, and the gate that finds speech
+    errors.py            The failure codes
+  tests/
 ```
 
 ## Services
@@ -978,3 +991,27 @@ Since P06.5 ([ADR 0041](decisions/0041-shutdown-drain-and-stored-lifecycle-event
   polls until `IDLE` or `ERROR`, each no longer than the time left.
 - Tests: `tests/integration/test_lifecycle_events.py` (T-ORC-11), `tests/integration/test_shutdown_drain.py` and
   `tests/unit/test_orchestrator_client.py`.
+
+### Speech package
+
+`speech/` is the third Python component ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). It
+follows the rules of the orchestrator's: `pyproject.toml` with the same settings, `package = false`, a Linux-only
+`uv.lock`, a Dockerfile with the same stages, and the same gates through `test lint`, `test unit` and `test integration`.
+It shares no code with the other two. Its routes, codes and limits are in
+[Runtime contracts](runtime-contracts.md#speech-service).
+
+- `main.py` reads its only setting, `LYRVEIL_LOG_LEVEL`, and the model catalog in the image. It exits with status 78 when
+  one is invalid. It then closes the way by which the voice engine writes texts to standard error, and serves port 8200.
+- `worker.py` holds `ModelWorker`, one thread for each model. The model loads at the first request, works on one request
+  at a time, and is freed after 5 minutes without one, or at once after a failure that nobody expected. The event loop
+  never blocks, so the health check answers while a model loads.
+- `transcription.py` and `speech.py` hold `Transcriber` and `Speaker`, each over a small engine interface. The two
+  adapters import their package when a model loads and not before, so a native library that fails is the failure of a
+  request and not of the service.
+- `profiles.py` compares the files in the models volume with the catalog, name and exact size, before every load. The
+  voice engine ends its process on a damaged file.
+- A failure is logged with its code and a reason, never with a text or a transcript.
+
+The Dockerfile imports both engines while it builds, so an image that exists can load them. The tests use engines that
+need no model. `tests/unit/test_engine_packages.py` holds the calls of the adapters to the real packages. Nothing here
+has run yet, and no part of the backend calls the service.
