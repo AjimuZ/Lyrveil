@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lyrveil.context.blocks import state_block
-from lyrveil.context.time_context import REAL_TIME_LINE, elapsed_human, part_of_day, time_lines
+from lyrveil.context.time_context import REAL_TIME_LINE, day_in_words, elapsed_human, part_of_day, time_lines
 
 ROME = ZoneInfo("Europe/Rome")
 # 2026-11-01 is a Sunday; 17:40 UTC is 18:40 in Rome (CET).
@@ -72,6 +72,13 @@ def test_time_lines_without_a_last_interaction_have_only_the_date() -> None:
 def test_time_lines_follow_the_zone_across_midnight() -> None:
     late = datetime(2026, 11, 1, 23, 30, tzinfo=UTC)
     assert time_lines(late, None, ROME) == ("Adesso è lunedì di notte, 2 novembre.", REAL_TIME_LINE)
+
+
+def test_a_day_is_local_and_names_its_year_only_when_it_is_another_one() -> None:
+    assert day_in_words(datetime(2026, 11, 7, 10, 0, tzinfo=UTC), NOW, ROME) == "sabato 7 novembre"
+    # 23:30 UTC is already the next day in Rome.
+    assert day_in_words(datetime(2026, 10, 30, 23, 30, tzinfo=UTC), NOW, ROME) == "sabato 31 ottobre"
+    assert day_in_words(datetime(2025, 12, 24, 10, 0, tzinfo=UTC), NOW, ROME) == "mercoledì 24 dicembre 2025"
 
 
 def test_the_real_time_line_asks_for_actions_that_fit_the_hour_and_the_habits() -> None:

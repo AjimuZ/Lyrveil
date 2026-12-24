@@ -102,6 +102,9 @@ an entry says "not yet run", the test was written and has not run.
 - In a long chat the character also gets the summary of the old story
   ([ADR 0077](docs/decisions/0077-the-old-story-in-the-prompt-of-long-chats.md), P21.4), where before only the last two
   or three summaries fitted and the merged ones were never read. Written, not yet run or measured.
+- A memory that says "domani" or "sabato" reaches the character with the day it was said
+  ([ADR 0078](docs/decisions/0078-a-memory-shows-the-day-it-was-said.md), P21.5), so an old plan no longer reads as a
+  plan for tomorrow. Only while real time is on, in Italian. Written, not yet run or measured.
 - Better hands and bare feet in photos of a detail
   ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
   shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;

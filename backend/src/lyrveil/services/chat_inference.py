@@ -341,7 +341,8 @@ def load_context_request(
 
     With a `zone` (LYRVEIL_TZ) and `chat.real_time` on (its default, ADR 0061) the request carries the time lines of
     block 4 (docs/scheduler.md, Time context): the local date and part of the day of `now`, the time since the newest
-    history message and the real-time line. Without a zone, or with the setting off, it has none.
+    history message and the real-time line, and the zone that dates its memories (ADR 0078). Without a zone, or with the
+    setting off, it has none of them.
 
     `debug_mode` is the conversation's (ADR 0063): with it on, the anchor asks the character to agree to everything.
 
@@ -402,6 +403,7 @@ def load_context_request(
         time=time,
         lore=active_lore(sources, window, language),
         debug_mode=conversation.debug_mode,
+        zone=zone if real_time else None,
     )
 
 

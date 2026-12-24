@@ -101,6 +101,15 @@ def elapsed_human(now: datetime, last: datetime, zone: tzinfo) -> str:
     return "più di un anno fa"
 
 
+def day_in_words(moment: datetime, now: datetime, zone: tzinfo) -> str:
+    """Returns the local calendar day of `moment`, as in `sabato 7 novembre`, with the year when it is not the year of
+    `now`. Both must be aware. It does not change as `now` goes on within a year, so a line that holds it stays the
+    same from one reply to the next."""
+    day = moment.astimezone(zone)
+    words = f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
+    return words if day.year == now.astimezone(zone).year else f"{words} {day.year}"
+
+
 def time_lines(now: datetime, last_interaction: datetime | None, zone: tzinfo) -> tuple[str, ...]:
     """Returns the time lines of block 4 while real time is on (ADR 0061): `Adesso è sabato di sera, 1 novembre.`,
     then, when `last_interaction` is before `now`, `Vi siete sentiti l'ultima volta ieri.`, then REAL_TIME_LINE.

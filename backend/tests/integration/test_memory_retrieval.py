@@ -11,6 +11,7 @@ import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import Connection, Engine, text
@@ -454,6 +455,44 @@ def test_episodes_are_labeled_and_text_without_words_finds_standing_memories(mig
         found = retriever.retrieve_relevant_memories(query(character, chat, words))
         assert boundary in ids(found), words
     assert ids(retriever.retrieve_relevant_memories(query(character, chat, "il la di"))) == [boundary]
+
+
+def test_a_memory_that_counts_from_the_day_it_was_said_shows_it_in_the_query_zone(migrated: Engine) -> None:
+    """ADR 0078: only the texts with a relative date show a day, the one of their newest source message in the zone of
+    the query; without a zone, as while real time is off, none does. A memory of unknown origin stays undated."""
+    said = NOW - timedelta(days=21)
+
+    def seed(connection: Connection) -> tuple[str, str]:
+        character = add_character(connection)
+        chat = add_chat(connection, character)
+        interview = add_memory(connection, character, chat, "Ha un colloquio domani.", locked=True)
+        work = add_memory(connection, character, chat, "Lavora in un colorificio.", locked=True)
+        connection.execute(
+            text("UPDATE memories SET valid_from = :said WHERE id IN (:interview, :work)"),
+            {"said": to_utc_text(said), "interview": interview, "work": work},
+        )
+        add_memory(connection, character, chat, "Parte per Genova sabato.", locked=True)
+        add_episode(connection, character, chat, "Il faro", "Ieri siete saliti sul faro.", updated_at=said)
+        return character, chat
+
+    character, chat = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+    plain = retriever.retrieve_relevant_memories(query(character, chat, "Andiamo al faro?"))
+    dated = retriever.retrieve_relevant_memories(
+        query(character, chat, "Andiamo al faro?", zone=ZoneInfo("Europe/Rome"))
+    )
+    assert {item.line for item in plain.items} == {
+        "- [sicuro] Ha un colloquio domani.",
+        "- [sicuro] Lavora in un colorificio.",
+        "- [sicuro] Parte per Genova sabato.",
+        "- [episodio] Il faro: Ieri siete saliti sul faro.",
+    }
+    assert {item.line for item in dated.items} == {
+        "- [sicuro] Ha un colloquio domani. (detto sabato 17 ottobre)",
+        "- [sicuro] Lavora in un colorificio.",
+        "- [sicuro] Parte per Genova sabato.",
+        "- [episodio] Il faro: Ieri siete saliti sul faro. (detto sabato 17 ottobre)",
+    }
 
 
 def test_conversations_are_isolated_and_shared_memory_needs_the_opt_in(migrated: Engine) -> None:

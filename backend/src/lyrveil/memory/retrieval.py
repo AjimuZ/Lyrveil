@@ -12,6 +12,8 @@ from lyrveil.ports.memory_retriever import ItemType, RetrievedMemory, ScoreParts
 
 # The phrase list, per language under `prompts/<code>/`, of the cues that the user asks about the past.
 PAST_CUE_FILE = "past_cues.txt"
+# The phrase list, per language, of the words that count from the day they were said, such as "domani".
+RELATIVE_DATE_FILE = "relative_dates.txt"
 
 EPISODE_KIND = "episode"
 # The candidate routes of docs/memory-engine.md (Candidates).
@@ -81,7 +83,8 @@ class Candidate:
 
     `content` is the text a prompt shows (for an episode, its title and description). `kind` is the memory kind or
     `episode`. `bm25` is `-bm25()` of the item's index row for the query, higher is better, or None when the row does
-    not match. `confidence` is 1.0 for an episode, which stores none.
+    not match. `confidence` is 1.0 for an episode, which stores none. `said_at` is when the newest message that proves
+    the item was written, None when unknown.
     """
 
     id: str
@@ -99,6 +102,7 @@ class Candidate:
     language: str
     updated_at: datetime
     bm25: float | None
+    said_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -222,9 +226,17 @@ def label(candidate: Candidate) -> str:
     return LABEL_SURE
 
 
-def render_line(candidate: Candidate) -> str:
-    """Returns the candidate's line of the "Ricordi pertinenti" block: `- <label> <content>`."""
-    return f"- {label(candidate)} {candidate.content}"
+def has_relative_date(candidate: Candidate) -> bool:
+    """Tells whether the candidate's text holds a word that counts from the day it was said, such as "domani": a phrase
+    of `prompts/<code>/relative_dates.txt`. A language without a list never has one."""
+    return is_significant(candidate.content, phrase_patterns(candidate.language, RELATIVE_DATE_FILE))
+
+
+def render_line(candidate: Candidate, day: str = "") -> str:
+    """Returns the candidate's line of the "Ricordi pertinenti" block: `- <label> <content>`, followed by
+    `(detto <day>)` when `day`, the day it was said in words, is not empty (ADR 0078)."""
+    line = f"- {label(candidate)} {candidate.content}"
+    return f"{line} (detto {day})" if day else line
 
 
 def estimate_tokens(text: str) -> int:
@@ -273,15 +285,20 @@ def _units(ordered: Sequence[Scored]) -> list[list[Scored]]:
 
 
 def select(
-    scored: Iterable[Scored], *, token_budget: int, max_items: int, token_cost: Callable[[str], int]
+    scored: Iterable[Scored],
+    *,
+    token_budget: int,
+    max_items: int,
+    token_cost: Callable[[str], int],
+    line_of: Callable[[Candidate], str] = render_line,
 ) -> list[RetrievedMemory]:
     """Returns the selection of docs/memory-engine.md (Selection), best first.
 
     Sorts by score; keeps the best memory of each subject (a superseded one under past intent is kept beside the one in
     use); keeps the members of a conflict group together, all or none; allows at most MAX_PER_KIND memories per kind
     and MAX_EPISODES episodes; then adds each unit whose lines fit what is left of `token_budget` and of `max_items`.
-    A unit that does not fit is skipped and smaller ones after it may still enter. `token_cost` prices one rendered
-    line. A budget or maximum of 0 or less gives an empty list.
+    A unit that does not fit is skipped and smaller ones after it may still enter. `line_of` renders
+    the line of a candidate and `token_cost` prices it. A budget or maximum of 0 or less gives an empty list.
     """
     selected: list[RetrievedMemory] = []
     if token_budget <= 0 or max_items <= 0:
@@ -289,7 +306,7 @@ def select(
     spent = 0
     per_kind: dict[str, int] = {}
     for unit in _units(_ordered(scored)):
-        lines = [(member, render_line(member.candidate)) for member in unit]
+        lines = [(member, line_of(member.candidate)) for member in unit]
         costs = [token_cost(line) for _, line in lines]
         wanted: dict[str, int] = {}
         for member in unit:

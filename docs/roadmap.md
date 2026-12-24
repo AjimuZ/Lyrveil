@@ -584,12 +584,15 @@ on `scripts/check.ps1` and on its measurement.
 - [ ] P21.4 The old story ([ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)): a prompt takes one
   summary of each level before more recent ones, where the rollups never entered (`memory/summaries.py`). Only the
   static checks ran; waiting on the backend suite and on a chat with real rollups.
+- [ ] P21.5 Dated memories ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)): a memory whose text counts
+  from the day it was said shows that day in block 5 (`memory/retrieval.py`, `prompts/it/relative_dates.txt`). Only the
+  static checks ran; waiting on the backend suite and on a chat that goes on after the date passed.
 
 Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
 if they were happening keeps the character on the phone, on the two text models, and a chat that already became a
-scene in person returns to messages. With the debug mode on, the character says yes to a hug by message. In
-a chat of at least 300 messages, the prompt holds a rollup, and the character answers a question about something that
-only the oldest messages told.
+scene in person returns to messages. With the debug mode on, the character says yes to a hug by message. In a
+chat of at least 300 messages, the prompt holds a rollup, and the character answers a question about something that only
+the oldest messages told. A plan for "domani", told days before, is spoken of as past.
 
 ## After 1.0
 

@@ -2,7 +2,7 @@
 (docs/memory-engine.md, Retrieval contract; ADR 0011)."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, tzinfo
 from typing import Literal, Protocol
 
 DEFAULT_MAX_ITEMS = 24
@@ -17,6 +17,8 @@ class RetrievalQuery:
     `text` is the latest user message and the two turns before it. `include_shared` is the conversation's
     `shares_memory`; `past_intent` tells that the user asks about the past (lyrveil.memory.retrieval.is_past_intent),
     which lets superseded memories in. `previous_ids` is the selection of the previous reply. `now` must be aware.
+    With a `zone`, a memory whose text counts from the day it was said ("domani") shows that day in the zone (ADR
+    0078); None, the value while real time is off, shows no day.
     """
 
     character_id: str
@@ -30,6 +32,7 @@ class RetrievalQuery:
     past_intent: bool
     previous_ids: frozenset[str]
     max_items: int = DEFAULT_MAX_ITEMS
+    zone: tzinfo | None = None
 
 
 @dataclass(frozen=True)

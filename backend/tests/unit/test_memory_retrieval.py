@@ -10,9 +10,11 @@ from lyrveil.memory.retrieval import (
     Candidate,
     RetrievalWeights,
     fts_parts,
+    has_relative_date,
     is_past_intent,
     label,
     recency_part,
+    render_line,
     score_all,
 )
 
@@ -83,6 +85,29 @@ def test_labels_follow_the_prompt_rendering_table() -> None:
     assert label(replace(BASE, durability="temporary")) == "[per ora]"
     assert label(replace(BASE, status="superseded")) == "[passato]"
     assert label(replace(BASE, item_type="episode", kind="episode")) == "[episodio]"
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        ("Ha un colloquio domani.", True),
+        ("LUNEDI parte per Genova.", True),
+        ("Ha appena cambiato casa.", True),
+        ("La settimana prossima torna sua sorella.", True),
+        ("Lavora allo Studio Rossi.", False),
+        ("Ama il mare d'inverno.", False),
+    ],
+)
+def test_a_text_that_counts_from_the_day_it_was_said_is_recognized(content: str, expected: bool) -> None:
+    """ADR 0078, over `prompts/it/relative_dates.txt`; a language without the list never matches."""
+    assert has_relative_date(replace(BASE, content=content)) is expected
+    assert not has_relative_date(replace(BASE, content=content, language="en"))
+
+
+def test_a_line_shows_the_day_only_when_given_one() -> None:
+    memory = replace(BASE, content="Ha un colloquio domani.")
+    assert render_line(memory) == "- [sicuro] Ha un colloquio domani."
+    assert render_line(memory, "sabato 7 novembre") == "- [sicuro] Ha un colloquio domani. (detto sabato 7 novembre)"
 
 
 @pytest.mark.parametrize(

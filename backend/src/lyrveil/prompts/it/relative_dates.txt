@@ -1,0 +1,64 @@
+# Words that mean something only from the day they were said (docs/memory-engine.md, Prompt rendering; ADR 0078): a
+# memory that holds one is shown with that day. One phrase per line. Matching ignores case and accents, starts at the
+# beginning of a word and may end inside one. A weekday also matches a habit ("ogni martedì"), where the day is
+# superfluous but not wrong.
+oggi
+domani
+dopodomani
+ieri
+stamattina
+stamani
+stasera
+stanotte
+questa mattina
+questo pomeriggio
+questa sera
+questa notte
+questa settimana
+questo mese
+weekend
+fine settimana
+lunedì
+martedì
+mercoledì
+giovedì
+venerdì
+sabato
+domenica
+settimana prossima
+prossima settimana
+settimana scorsa
+scorsa settimana
+mese prossimo
+prossimo mese
+mese scorso
+scorso mese
+anno prossimo
+prossimo anno
+anno scorso
+scorso anno
+tra poco
+fra poco
+tra pochi
+fra pochi
+tra qualche
+fra qualche
+tra una settimana
+fra una settimana
+tra due settimane
+fra due settimane
+tra un mese
+fra un mese
+giorni fa
+settimana fa
+settimane fa
+mese fa
+mesi fa
+poco fa
+da poco
+appena
+in questi giorni
+in questo periodo
+adesso
+al momento
+per ora

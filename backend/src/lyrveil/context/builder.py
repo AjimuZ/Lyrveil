@@ -11,7 +11,7 @@ caller records the memory use after the reply is committed.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, tzinfo
 
 from anyio import to_thread
 
@@ -163,7 +163,8 @@ class ContextRequest:
     then holds every readable message of the chat.
 
     `time` holds the time lines of block 4 (lyrveil.context.time_context.time_lines), never reduced; empty leaves
-    them out.
+    them out. `zone` is the zone in which block 5 dates the memories whose text counts from the day they were said (ADR
+    0078), None to leave them undated, as while real time is off.
 
     `card` and `scenario` are the stored texts, `{{char}}` and `{{user}}` included; the build renders them (ADR 0047).
     `persona` is the conversation's own persona with its note (ADR 0048): every block, the frame and the placeholders
@@ -197,6 +198,7 @@ class ContextRequest:
     time: Sequence[str] = ()
     lore: Sequence[LoreItem] = ()
     debug_mode: bool = False
+    zone: tzinfo | None = None
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -632,6 +634,7 @@ class _Run:
             include_shared=request.shares_memory,
             past_intent=is_past_intent(request.current_text, request.language),
             previous_ids=request.previous_memory_ids,
+            zone=request.zone,
         )
         # The retriever reads the database: off the event loop, like every other read of a reply.
         return await to_thread.run_sync(self._retriever.retrieve_relevant_memories, query)

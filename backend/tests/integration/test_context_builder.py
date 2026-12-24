@@ -383,6 +383,7 @@ def test_real_time_puts_the_time_lines_in_block_4_until_it_is_turned_off(migrate
     assert on is not None
     assert on.time[0] == "Adesso è sabato di mattina, 7 novembre."
     assert on.time[-1] == REAL_TIME_LINE
+    assert on.zone is rome, "the memories are dated in the same zone (ADR 0078)"
 
     write(
         migrated,
@@ -391,3 +392,4 @@ def test_real_time_puts_the_time_lines_in_block_4_until_it_is_turned_off(migrate
     off = read(migrated, load)
     assert off is not None
     assert off.time == ()
+    assert off.zone is None

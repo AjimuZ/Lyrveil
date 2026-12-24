@@ -440,6 +440,7 @@ class RetrievalQuery:
     past_intent: bool               # The user is asking about the past
     previous_ids: frozenset[str]    # Selection used for the previous reply
     max_items: int = 24
+    zone: tzinfo | None = None      # Dates the memories that need it; None while real time is off
 
 
 class MemoryRetriever(Protocol):
@@ -513,7 +514,12 @@ Ricordi pertinenti:
 - [per ora] Questa settimana dorme da sua sorella.
 - [passato] Lavorava allo Studio Rossi fino a giugno.
 - [episodio] La notte al faro: siete rimasti svegli a parlare del suo trasloco.
+- [sicuro] Ha un colloquio domani. (detto sabato 7 novembre)
 ```
+
+The last line is of P21.5 ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)). While real time is on, a
+text that holds a word of `prompts/it/relative_dates.txt`, such as `domani`, `sabato` or `appena`, shows the day of its
+newest source message, or of the episode, with the year when it is not the current one. Other lines show no day.
 
 | Label | Applied to |
 | --- | --- |

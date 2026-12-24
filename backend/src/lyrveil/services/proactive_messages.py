@@ -425,6 +425,7 @@ class ProactiveMessageService:
             past_intent=False,
             previous_ids=frozenset(),
             max_items=DECISION_MEMORIES,
+            zone=wanted.zone,
         )
         return [item.line for item in self._retriever.retrieve_relevant_memories(query).items]
 

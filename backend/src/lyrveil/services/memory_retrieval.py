@@ -11,6 +11,7 @@ from datetime import datetime
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.context.time_context import day_in_words
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.memory.retrieval import (
@@ -20,6 +21,8 @@ from lyrveil.memory.retrieval import (
     Candidate,
     RetrievalWeights,
     estimate_tokens,
+    has_relative_date,
+    render_line,
     score_all,
     select,
 )
@@ -30,6 +33,13 @@ from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
 
 # The query is the last three turns; past this many distinct stems the rest adds little and slows the MATCH.
 MAX_QUERY_TERMS = 48
+
+
+def _line(candidate: Candidate, query: RetrievalQuery) -> str:
+    """Returns the candidate's prompt line, with the day it was said when its text needs it and the query has a zone."""
+    if query.zone is None or candidate.said_at is None or not has_relative_date(candidate):
+        return render_line(candidate)
+    return render_line(candidate, day_in_words(candidate.said_at, query.now, query.zone))
 
 
 class FtsMemoryRetriever:
@@ -56,8 +66,8 @@ class FtsMemoryRetriever:
         Results always belong to `character_id`, and to `conversation_id` or, when `include_shared` is true and the
         conversation has `shares_memory = 1`, to the shared scope. Candidates are up to 64 FTS matches of the query's
         stems, up to 16 standing memories, the other members of any conflict group they reach, and up to 16 matching
-        episodes. Each item holds its score parts. An empty result is valid. Raises only on a database failure, and
-        ValueError for a naive `now`.
+        episodes. Each item holds its score parts. With a `zone`, an item whose text counts from the day it was said
+        shows that day. An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
         """
         scope = Scope(
             character_id=query.character_id,
@@ -100,7 +110,13 @@ class FtsMemoryRetriever:
             previous_ids=query.previous_ids,
             weights=self._weights,
         )
-        items = select(scored, token_budget=query.token_budget, max_items=query.max_items, token_cost=self._token_cost)
+        items = select(
+            scored,
+            token_budget=query.token_budget,
+            max_items=query.max_items,
+            token_cost=self._token_cost,
+            line_of=lambda candidate: _line(candidate, query),
+        )
         return RetrievalResult(
             items=tuple(items), token_cost=sum(item.token_cost for item in items), candidate_count=len(candidates)
         )
