@@ -126,6 +126,7 @@ def test_reads_the_example_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LYRVEIL_ALLOW_LOW_MEMORY", "true")
     monkeypatch.setenv("LYRVEIL_HTTP_PORT", "4300")
     monkeypatch.setenv("LYRVEIL_BACKUP_DIR", "C:\\Users\\someone\\backups")
+    monkeypatch.setenv("LYRVEIL_BACKUP_KEEP", "14")
     settings = load_settings()
     assert settings.log_level == "DEBUG"
     assert settings.allow_low_memory is True

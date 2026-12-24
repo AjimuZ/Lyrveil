@@ -58,6 +58,7 @@ describe('DataScreen', () => {
     expect(rows[1]?.querySelector('.size')?.textContent).toMatch(/^12,3\sMB$/);
     expect(rows.map((row) => row.querySelector('ob-pill')?.textContent?.trim())).toEqual([undefined, 'Superato']);
     expect(text()).toContain('può contenere ancora quello che hai eliminato');
+    expect(text()).toContain('restano le 14 copie più recenti');
     expect(text()).toContain(
       '.\\scripts\\lyrveil.cmd restore "$env:USERPROFILE\\Documents\\Lyrveil\\backups\\lyrveil-20261224T090000Z.tar"',
     );

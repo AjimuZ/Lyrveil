@@ -1,5 +1,6 @@
 """Checks the health routes and the startup of `main()` against real database files."""
 
+import errno
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -9,15 +10,19 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import OperationalError
 
 import lyrveil.main as backend
+from integration.test_migrations import DEFINITIVE_DELETION, alembic
 from lyrveil.jobs.policy import JobKind, JobStatus
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import configure_logging
 from lyrveil.main import EXIT_DATABASE_UNAVAILABLE, create_app
 from lyrveil.persistence.database import create_database_engine
-from lyrveil.persistence.migrations import head_revision, upgrade_to_head
+from lyrveil.persistence.migrations import head_revision, migration_state, upgrade_to_head
+from lyrveil.services import backups as backups_module
+from lyrveil.services.backup_archive import BackupError, backup_names, check_backup
 from lyrveil.settings import Settings
 
 TOKEN = "ab" * 32
@@ -132,6 +137,79 @@ def test_main_recovers_the_jobs_a_restart_interrupted(monkeypatch: pytest.Monkey
     assert (recovered.status, recovered.attempt, recovered.lease_id) == (JobStatus.QUEUED, 1, None)
     assert recovered.error_code == "JOB_INTERRUPTED"
     app.state.engine.dispose()
+
+
+def older_start(monkeypatch: pytest.MonkeyPatch, database_path: Path) -> tuple[list[FastAPI], Path]:
+    """Creates the database as an earlier version left it, prepares main() on its data folder, and returns the
+    applications main() serves and the folder of the backups."""
+    database_path.parent.mkdir(parents=True)
+    result = alembic(database_path, "upgrade", DEFINITIVE_DELETION, cwd=database_path.parent)
+    assert result.returncode == 0, result.stderr
+    data = database_path.parents[1]
+    monkeypatch.setattr(backend, "DATA_ROOT", data)
+    return start(monkeypatch, database_path), data / "backups"
+
+
+def test_main_backs_up_the_data_before_it_migrates_the_database(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-DCK-15 (ADR 0102): the backup holds the database as the earlier version left it."""
+    served, folder = older_start(monkeypatch, database_path)
+    assert backend.main() == 0
+    (app,) = served
+    [name] = backup_names(folder)
+    assert check_backup(folder / name).schema_revision == DEFINITIVE_DELETION
+    assert migration_state(app.state.engine).up_to_date
+    out = capsys.readouterr().out
+    assert out.index('"event": "migration_backup_started"') < out.index('"event": "backup_written"')
+    app.state.engine.dispose()
+    # The next start finds nothing to migrate, so it makes no backup.
+    assert backend.main() == 0
+    assert backup_names(folder) == [name]
+    served[1].state.engine.dispose()
+
+
+def test_main_makes_no_backup_of_a_new_database(monkeypatch: pytest.MonkeyPatch, database_path: Path) -> None:
+    served = start(monkeypatch, database_path)
+    monkeypatch.setattr(backend, "DATA_ROOT", database_path.parents[1])
+    assert backend.main() == 0
+    assert backup_names(database_path.parents[1] / "backups") == []
+    served[0].state.engine.dispose()
+
+
+def test_main_does_not_migrate_when_the_backup_fails(
+    monkeypatch: pytest.MonkeyPatch, database_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-DCK-15: without a backup the start stops, says what to do and leaves the database as it was."""
+    served, folder = older_start(monkeypatch, database_path)
+
+    def full(*_args: object, **_options: object) -> None:
+        raise BackupError("The backup could not be written.") from OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(backups_module, "create_backup", full)
+    assert backend.main() == EXIT_DATABASE_UNAVAILABLE
+    assert served == []
+    printed = capsys.readouterr()
+    assert '"event": "migration_refused"' in printed.out
+    assert "There is no space left" in printed.err
+    assert "then run start.cmd again" in printed.err
+    engine = create_database_engine(database_path)
+    assert migration_state(engine).current == DEFINITIVE_DELETION
+    engine.dispose()
+    assert backup_names(folder) == []
+
+
+def test_a_migration_that_keeps_failing_leaves_one_backup(monkeypatch: pytest.MonkeyPatch, database_path: Path) -> None:
+    # Docker starts the backend again after each failure. One backup for each start would push out the older ones.
+    served, folder = older_start(monkeypatch, database_path)
+
+    def fail(_engine: Engine) -> None:
+        raise OperationalError("ALTER TABLE", {}, Exception("simulated failure"))
+
+    monkeypatch.setattr(backend, "upgrade_to_head", fail)
+    assert [backend.main() for _start in range(3)] == [EXIT_DATABASE_UNAVAILABLE] * 3
+    assert served == []
+    assert len(backup_names(folder)) == 1
 
 
 def test_main_refuses_to_serve_without_wal(

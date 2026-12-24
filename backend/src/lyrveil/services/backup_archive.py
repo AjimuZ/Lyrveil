@@ -18,7 +18,7 @@ import re
 import shutil
 import sqlite3
 import tarfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -45,7 +45,8 @@ BACKUP_NAME = re.compile(r"^lyrveil-\d{8}T\d{6}Z\.tar$")
 # at or before it may still hold what was deleted, so it goes as soon as a newer backup exists (remove_erased).
 ERASURE_MARK = "erased-at"
 _STAMP = re.compile(r"^\d{8}T\d{6}Z$")
-# docs/operations.md (Data layout): the data volume keeps the newest 7 backups; the Windows folder keeps every copy.
+# docs/operations.md (Data layout): the data volume keeps the newest 7 backups. The Windows folder has a limit of its
+# own, LYRVEIL_BACKUP_KEEP, which the scripts read (ADR 0102).
 KEEP_BACKUPS = 7
 CHUNK_BYTES = 1 << 20
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -183,6 +184,18 @@ def _member_reader(archive: tarfile.TarFile, member: tarfile.TarInfo) -> IO[byte
     return reader
 
 
+def _read_manifest(path: Path) -> Manifest:
+    # Returns the manifest, the first member of every backup, without reading the files it lists. Raises BackupError.
+    with _open_archive(path) as archive:
+        try:
+            member = archive.next()
+            if member is None or member.name != MANIFEST_NAME or not member.isreg() or member.size > MAX_MANIFEST_BYTES:
+                raise BackupError(f"{path.name} has no valid {MANIFEST_NAME}.")
+            return parse_manifest(_member_reader(archive, member).read())
+        except (tarfile.TarError, OSError) as error:
+            raise BackupError(f"{path.name} is damaged: {error}") from error
+
+
 def check_backup(path: Path, known: frozenset[str] | None = None) -> Manifest:
     """Returns the manifest of the backup at path when the backup can be restored, and changes nothing.
 
@@ -291,12 +304,26 @@ def _add_file(archive: tarfile.TarFile, name: str, source: Path) -> None:
         archive.addfile(info, reader)
 
 
-def create_backup(data_root: Path, now: datetime) -> tuple[Path, Manifest]:
+def _same_backup(folder: Path, files: tuple[ManifestFile, ...]) -> tuple[Path, Manifest] | None:
+    # Returns the newest backup of folder when it holds exactly files and passes check_backup.
+    names = backup_names(folder)
+    if not names:
+        return None
+    path = folder / names[-1]
+    try:
+        return (path, check_backup(path)) if _read_manifest(path).files == files else None
+    except BackupError:
+        return None
+
+
+def create_backup(data_root: Path, now: datetime, *, reuse: bool = False) -> tuple[Path, Manifest]:
     """Writes `backups/lyrveil-<UTC time of now>.tar` under data_root and returns its path and manifest.
 
     The archive is written under a temporary name and checked with check_backup before it takes its final name, so a
-    backup that exists can be restored. Raises BackupError when the database does not exist yet, when a backup of the
-    same second exists, or when the copy or its check fails; nothing is left behind then.
+    backup that exists can be restored. With reuse, the newest backup is returned instead, and nothing is written, when
+    it holds the same files as the data has now and still passes check_backup. Raises BackupError when the database
+    does not exist yet, when a backup of the same second exists, or when the copy or its check fails; nothing is left
+    behind then.
     """
     database = data_root / DATABASE_PATH
     if not database.is_file():
@@ -305,8 +332,6 @@ def create_backup(data_root: Path, now: datetime) -> tuple[Path, Manifest]:
     folder.mkdir(exist_ok=True)
     name = f"lyrveil-{utc_stamp(now)}.tar"
     final = folder / name
-    if final.exists():
-        raise BackupError(f"{BACKUP_FOLDER}/{name} exists already. Run the backup again in a second.")
     staging = folder / f".{name}.staging"
     part = folder / f".{name}.part"
     try:
@@ -318,6 +343,10 @@ def create_backup(data_root: Path, now: datetime) -> tuple[Path, Manifest]:
         for relative, source in sources.items():
             size, digest = _hash_file(source)
             files.append(ManifestFile(path=relative, size=size, sha256=digest))
+        if reuse and (same := _same_backup(folder, tuple(files))) is not None:
+            return same
+        if final.exists():
+            raise BackupError(f"{BACKUP_FOLDER}/{name} exists already. Run the backup again in a second.")
         manifest = Manifest(
             created_at=now.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z"),
             app_version=__version__,
@@ -422,19 +451,26 @@ def prune_backups(folder: Path, keep: int = KEEP_BACKUPS) -> list[str]:
     return sorted([*surplus, *remove_erased(folder, erasure_mark(folder))])
 
 
-def export_backups(source: Path, target: Path) -> tuple[list[str], int]:
+def export_backups(source: Path, target: Path, keep: int = 0) -> tuple[list[str], int]:
     """Copies every backup of source whose name target lacks, and returns the copied names and how many were present.
+
+    With keep, a backup that is not among the newest `keep` of both folders is left out: remove_old_copies would delete
+    its copy, and the next export would make it again.
 
     Each copy is written as `<name>.part` and renamed once complete with the right size, so target only ever holds
     whole backups, and nothing in target is overwritten. Raises BackupError when target is not a folder or a copy fails;
-    the copies finished before the failure stay. The only deletions are those of remove_erased_copies, which the caller
-    runs after the copy.
+    the copies finished before the failure stay. The only deletions are those of remove_erased_copies and
+    remove_old_copies, which the caller runs after the copy.
     """
     if not target.is_dir():
         raise BackupError(f"The backup folder {target} is not a folder.")
+    names = backup_names(source)
+    if keep:
+        newest = sorted({*names, *backup_names(target)})[-keep:]
+        names = [name for name in names if name in newest]
     copied: list[str] = []
     present = 0
-    for name in backup_names(source):
+    for name in names:
         if (target / name).exists():
             present += 1
             continue
@@ -457,6 +493,37 @@ def remove_erased_copies(source: Path, target: Path) -> list[str]:
     source makes stale (ADR 0063), once target holds a newer backup, and returns their names. Without a mark in source,
     nothing is deleted. Raises BackupError when a copy cannot be deleted."""
     return remove_erased(target, erasure_mark(source))
+
+
+def _can_be_restored(path: Path) -> bool:
+    try:
+        check_backup(path)
+    except BackupError:
+        return False
+    return True
+
+
+def remove_old_copies(target: Path, keep: int) -> Iterator[str]:
+    """Deletes from the Windows backup folder target all but the newest `keep` copies, oldest first, and yields the name
+    of each one after its file is gone (ADR 0102).
+
+    Only `lyrveil-<UTC time>.tar` files count and are deleted. Nothing is deleted unless one of the copies that stay
+    passes check_backup, so the newest copy that can be restored always stays. Requires keep >= 1. Raises BackupError
+    when no copy passes or a file cannot be deleted; the deletions done before stay.
+    """
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+    names = backup_names(target)
+    if len(names) <= keep:
+        return
+    if not any(_can_be_restored(target / name) for name in reversed(names[-keep:])):
+        raise BackupError(f"No old copy was removed: none of the newest {keep} passes restore-check.")
+    for name in names[:-keep]:
+        try:
+            (target / name).unlink()
+        except OSError as error:
+            raise BackupError(f"{name} could not be deleted: {error}") from error
+        yield name
 
 
 def _extract(path: Path, manifest: Manifest, staging: Path) -> None:

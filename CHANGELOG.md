@@ -11,6 +11,12 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A new version that changes the database makes a backup first
+  ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
+  cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start
+  after such an update can take some minutes with many photos, and `start.cmd` waits for it. The Windows backup folder
+  now keeps the newest 14 copies: **the older ones are deleted when the next backup is copied**. `LYRVEIL_BACKUP_KEEP` in
+  `.env` changes the number, and `0` keeps every copy. Written, not yet run.
 - **Impostazioni** has **Dimensione dei messaggi** (P25.17): **Piccola**, **Normale**, **Grande** or **Molto grande**, with
   a sample message. It changes the messages of the chats and the field where you write, at once and only in this browser,
   so a phone and a PC can differ. On a phone the field never goes under 16 px, or the page would zoom when it is

@@ -162,7 +162,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $run.Text | Should -Match 'PASS     lyrveil-speech: started, and its health is not waited for'
         $run.Text | Should -Not -Match 'WARNING  lyrveil-speech'
         $run.Text | Should -Not -Match 'P02'
-        $run.Text | Should -Match ([regex]::Escape("PASS     Backups: every backup of the data volume is in $script:BackupFolder"))
+        $run.Text | Should -Match ([regex]::Escape("PASS     Backups: the newest backups of the data volume are in $script:BackupFolder"))
         $run.Text | Should -Not -Match 'WARNING  Backups'
         Test-Path -LiteralPath $script:BackupFolder -PathType Container | Should -BeTrue
         $run.Last | Should -BeExactly $script:ReadyLine
@@ -250,7 +250,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $first = Invoke-Captured -Name 'Invoke-LyrveilStop' -Parameters $script:StopParameters
         $first.Status | Should -Be 0 -Because $first.Text
         $first.Text | Should -Match 'Lyrveil is stopped'
-        $first.Text | Should -Match 'PASS     Backups: every backup of the data volume is in'
+        $first.Text | Should -Match 'PASS     Backups: the newest backups of the data volume are in'
         # A stopped container keeps its last health status, so only the state is compared.
         $health = (Get-ServiceHealth) -join "`n"
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-backend-1 exited'

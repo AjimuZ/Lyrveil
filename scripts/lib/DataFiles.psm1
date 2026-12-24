@@ -131,12 +131,12 @@ function Invoke-LyrveilImportModel {
 function Invoke-LyrveilBackup {
     <#
     Runs "scripts\lyrveil.cmd backup" and returns its exit status: 0 when a new backup is in the data volume and
-    every backup of the volume is in the Windows backup folder, 1 on an argument, an invalid LYRVEIL_BACKUP_DIR or a
-    failed step, and 2 when Docker is not running, or the data volume or the image is missing. The backup runs
-    "python -m lyrveil.cli backup" in a container with no network and only the data volume mounted, then
-    Export-LyrveilBackup copies it to the folder of Get-BackupFolder. The backend may keep running: the database is
-    copied with the SQLite backup API. The parameters after Argument are for tests (see Invoke-LyrveilStart); the
-    folder comes from the .env at EnvPath, so a test sets its own.
+    the newest backups of the volume are in the Windows backup folder, 1 on an argument, an invalid LYRVEIL_BACKUP_DIR or
+    LYRVEIL_BACKUP_KEEP or a failed step, and 2 when Docker is not running, or the data volume or the image is missing.
+    The backup runs "python -m lyrveil.cli backup" in a container with no network and only the data volume mounted, then
+    Export-LyrveilBackup copies it to the folder of Get-BackupFolder, where the newest Get-BackupKeep copies stay. The
+    backend may keep running: the database is copied with the SQLite backup API. The parameters after Argument are for
+    tests (see Invoke-LyrveilStart); the folder comes from the .env at EnvPath, so a test sets its own.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -154,6 +154,7 @@ function Invoke-LyrveilBackup {
     $context = Resolve-LifecycleContext -Root $Root -ProjectName $ProjectName -ComposeFile $ComposeFile -EnvPath $EnvPath -ExamplePath $ExamplePath
     try {
         $folder = Get-BackupFolder -EnvPath $context.InstallationEnvPath
+        $keep = Get-BackupKeep -EnvPath $context.InstallationEnvPath
     }
     catch {
         Write-Host "FAILURE  Backup folder: $($_.Exception.Message)"
@@ -174,7 +175,7 @@ function Invoke-LyrveilBackup {
         return 1
     }
     Write-Host "Copy to $folder"
-    $exported = Export-LyrveilBackup -Image $target.Image -DataVolume $target.Volume -Folder $folder
+    $exported = Export-LyrveilBackup -Image $target.Image -DataVolume $target.Volume -Folder $folder -Keep $keep
     if ($exported -ne 0) {
         Write-Host "FAILURE  Backups: not copied to $folder (exit $exported, see the output above)."
         return 1

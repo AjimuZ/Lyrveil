@@ -32,7 +32,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0026](0026-two-pass-image-rendering.md) | Two-pass image rendering with core ComfyUI nodes | Accepted |
 | [0027](0027-hardware-tiers-after-ram-upgrade.md) | Hardware tiers after the reference machine's RAM upgrade | Accepted; its default text profiles superseded by [0045](0045-drop-gemma-4-rocinante-x-default.md) |
 | [0028](0028-koboldcpp-pin-v1-124-2.md) | Locally built runtime images, with KoboldCpp pinned to v1.124.2 | Accepted |
-| [0029](0029-windows-operation-with-docker-volumes.md) | Operation from Windows, with live data and models in Docker volumes | Accepted |
+| [0029](0029-windows-operation-with-docker-volumes.md) | Operation from Windows, with live data and models in Docker volumes | Accepted; its export, which kept every copy, amended by [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) |
 | [0030](0030-koboldcpp-efficiency-levers.md) | KoboldCpp efficiency levers measured in P02 | Accepted |
 | [0031](0031-stable-prefix-dynamic-context-and-anchor.md) | Stable prompt prefix, dynamic context and a per-reply anchor | Accepted |
 | [0032](0032-model-independent-reply-normalization.md) | Reply normalization, length bands and identity checks independent of the model | Accepted; its checks extended by [0076](0076-a-recorded-check-for-replies-in-person.md) |
@@ -97,3 +97,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
 | [0103](0103-nothing-switches-off-an-image-safeguard.md) | Nothing switches off an image safeguard: a lowest CFG, no nudity from a card or a scene, words no negative may hold, a check of requests and of stored prompts | Accepted |
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
+| [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) | No migration without a backup of the same data; the Windows folder keeps the newest 14 copies | Accepted |

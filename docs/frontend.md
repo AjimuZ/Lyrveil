@@ -1133,7 +1133,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 - **Backup conservati** lists the time, the file name and the size of each backup, newest first. **Superato** marks one
   written before a definitive deletion, and a sentence says what that means.
 - **Dove si trovano** says that the backups stay on this PC, that they hold private data and are not encrypted, and
-  which Windows folder gets a copy at every start and stop.
+  which Windows folder gets a copy at every start and stop, and how many copies it keeps (P25.18).
 - **Ripristinare un backup** shows the restore command for PowerShell, with the newest backup as the example, and says
   that a backup made after the last start needs `stop.cmd` first, which copies it to the folder that the command reads.
   The page has no restore, download or deletion of a backup.

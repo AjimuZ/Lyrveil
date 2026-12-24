@@ -4,7 +4,9 @@ The Windows scripts run the backup commands in one-off containers with no networ
 restore):
 
     backup                  writes a consistent backup of the data volume to /data/backups, keeping the newest 7
-    export-backups FOLDER   copies every backup of /data/backups that FOLDER lacks, by name
+    export-backups FOLDER [--keep N]
+                            copies every backup of /data/backups that FOLDER lacks, by name; with N above 0, only those
+                            among the newest N, and after it copied one it deletes the older copies of FOLDER
     restore-check FILE      verifies a backup's manifest, sizes, SHA-256 hashes and schema revision; changes nothing
     restore FILE            checks FILE, then replaces db, media and runtime of /data with its content
 
@@ -46,6 +48,7 @@ from lyrveil.services.backup_archive import (
     export_backups,
     prune_backups,
     remove_erased_copies,
+    remove_old_copies,
     restore_backup,
 )
 from lyrveil.settings import SettingsError, load_settings
@@ -85,12 +88,20 @@ def command_backup(_args: argparse.Namespace, data_root: Path, now: datetime) ->
 
 
 def command_export(args: argparse.Namespace, data_root: Path, _now: datetime) -> int:
-    copied, present = export_backups(data_root / BACKUP_FOLDER, Path(args.folder))
+    copied, present = export_backups(data_root / BACKUP_FOLDER, Path(args.folder), args.keep)
     for name in copied:
         _out(f"Copied {name}")
     _out(f"Backups copied to the backup folder: {len(copied)}; already there: {present}")
     for name in remove_erased_copies(data_root / BACKUP_FOLDER, Path(args.folder)):
         _out(f"Removed {name}: it was written before a definitive deletion")
+    # ADR 0102: old copies go only when a new one came, so while backups fail the folder keeps what it has. The copy is
+    # done by now, so a problem here is a warning.
+    if args.keep and copied:
+        try:
+            for name in remove_old_copies(Path(args.folder), args.keep):
+                _out(f"Removed {name}: the backup folder keeps the newest {args.keep} (LYRVEIL_BACKUP_KEEP)")
+        except BackupError as error:
+            _out(f"WARNING  {error}")
     return EXIT_OK
 
 
@@ -129,11 +140,11 @@ def _orchestrator() -> OrchestratorClient:
         raise CliError(str(error)) from error
 
 
-def _timeout(value: str) -> int:
-    seconds = int(value)
-    if seconds < 0:
-        raise ValueError("a timeout cannot be negative")
-    return seconds
+def _whole_number(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise ValueError("a number of seconds or of copies cannot be negative")
+    return number
 
 
 def command_drain(args: argparse.Namespace, data_root: Path, _now: datetime) -> int:
@@ -200,6 +211,7 @@ def _parser() -> _Parser:
     commands.add_parser("backup").set_defaults(handler=command_backup)
     export = commands.add_parser("export-backups")
     export.add_argument("folder")
+    export.add_argument("--keep", type=_whole_number, default=0, metavar="N")
     export.set_defaults(handler=command_export)
     for name, handler in (("restore-check", command_restore_check), ("restore", command_restore)):
         command = commands.add_parser(name)
@@ -211,7 +223,7 @@ def _parser() -> _Parser:
     )
     for name, drain_handler, default in drains:
         command = commands.add_parser(name)
-        command.add_argument("--timeout", type=_timeout, default=default, metavar="SECONDS")
+        command.add_argument("--timeout", type=_whole_number, default=default, metavar="SECONDS")
         command.set_defaults(handler=drain_handler)
     commands.add_parser("resume").set_defaults(handler=command_resume)
     return parser

@@ -1,5 +1,5 @@
 """Tests BackupService on temporary data folders: the list with its stale backups, one backup at a time for the user and
-the daily backup, the reason of a failure, and a backup that a stop cut."""
+the daily backup, a backup kept while the data is the same, the reason of a failure, and a backup that a stop cut."""
 
 import errno
 import sqlite3
@@ -21,7 +21,7 @@ from lyrveil.services.backup_archive import (
 )
 from lyrveil.services.backups import BackupFailure, BackupOverview, BackupRunningError, BackupService
 from lyrveil.services.daily_backup import DailyBackup
-from unit.test_daily_backup import NOW, ROME, make_database, put_backup
+from unit.test_daily_backup import NOW, ROME, execute, make_database, put_backup
 
 
 @pytest.fixture
@@ -71,10 +71,10 @@ def test_a_requested_backup_can_be_restored_and_removes_the_stale_ones(data_root
 def test_only_one_backup_is_written_at_a_time(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     started, go = Event(), Event()
 
-    def slow(root: Path, now: datetime) -> tuple[Path, Manifest]:
+    def slow(root: Path, now: datetime, *, reuse: bool) -> tuple[Path, Manifest]:
         started.set()
         assert go.wait(10)
-        return create_backup(root, now)
+        return create_backup(root, now, reuse=reuse)
 
     monkeypatch.setattr(backups, "create_backup", slow)
     service = BackupService(data_root, clock=lambda: NOW)
@@ -100,7 +100,7 @@ def test_only_one_backup_is_written_at_a_time(data_root: Path, monkeypatch: pyte
 
 def test_a_failure_tells_its_reason_until_the_next_backup(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def failing(cause: Exception | None) -> None:
-        def fail(_root: Path, _now: datetime) -> tuple[Path, Manifest]:
+        def fail(_root: Path, _now: datetime, *, reuse: bool) -> tuple[Path, Manifest]:
             raise BackupError("The backup could not be written.") from cause
 
         monkeypatch.setattr(backups, "create_backup", fail)
@@ -122,6 +122,13 @@ def test_a_failure_tells_its_reason_until_the_next_backup(data_root: Path, monke
     with pytest.raises(BackupError):
         service.write(NOW)
     assert service.overview().failure is BackupFailure.FAILED
+    # SQLite copies the database first, so a full disk usually shows as its error.
+    full = sqlite3.OperationalError("database or disk is full")
+    full.sqlite_errorcode = sqlite3.SQLITE_FULL
+    failing(full)
+    with pytest.raises(BackupError):
+        service.write(NOW)
+    assert service.overview().failure is BackupFailure.DISK_FULL
     monkeypatch.setattr(backups, "create_backup", create_backup)
     service.write(NOW)
     assert service.overview().failure is None
@@ -142,3 +149,21 @@ def test_a_backup_that_a_stop_cut_is_reported_by_the_next_start(data_root: Path)
     (folder / ".lyrveil-20261107T120000Z.tar.staging").mkdir()
     (folder / ".lyrveil-20261107T090000Z.tar.part").write_bytes(b"partial")
     assert BackupService(data_root).overview().failure is None
+
+
+def test_the_same_data_keeps_its_backup_and_changed_data_gets_a_new_one(data_root: Path) -> None:
+    moments = iter(NOW + timedelta(minutes=minute) for minute in range(4))
+    service = BackupService(data_root, clock=lambda: next(moments))
+    put_backup(data_root, "20261106T120000Z")
+    first = service.keep_current()
+    assert first.name == "lyrveil-20261107T120000Z.tar"
+    assert service.keep_current() == first, "nothing changed"
+    execute(data_root / DATABASE_PATH, "INSERT INTO pairs VALUES (1)")
+    second = service.keep_current()
+    assert second.name == "lyrveil-20261107T120200Z.tar"
+    # The same data, but the backup of it no longer passes the check.
+    second.write_bytes(second.read_bytes()[:-20_000])
+    third = service.keep_current()
+    assert third.name == "lyrveil-20261107T120300Z.tar"
+    check_backup(third)
+    assert len(service.overview().backups) == 4

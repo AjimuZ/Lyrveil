@@ -1,9 +1,10 @@
 """BackupService: the backups of the running backend. It lists them, writes one at a time and keeps the newest 7.
 
-docs/operations.md (Backup and restore) and ADR 0089. The daily backup and the **Dati** page both write through one
-BackupService, so its lock lets only one of them work at a time. `scripts\\lyrveil.cmd backup` runs in a container of
-its own, outside this lock: its archive has another name, so the two never write the same file. Restoring stays a
-command of the scripts, because it stops the services. No name, path or content is ever logged.
+docs/operations.md (Backup and restore) and ADR 0089. The backup before a migration (ADR 0102), the daily backup and the
+**Dati** page all write through one BackupService, so its lock lets only one of them work at a time.
+`scripts\\lyrveil.cmd backup` runs in a container of its own, outside this lock: its archive has another name, so the
+two never write the same file. Restoring stays a command of the scripts, because it stops the services. No name, path
+or content is ever logged.
 """
 
 import errno
@@ -28,6 +29,7 @@ from lyrveil.services.backup_archive import (
     create_backup,
     erasure_mark,
     prune_backups,
+    utc_stamp,
 )
 
 _RUNNING = "È già in corso un backup. Aspetta che finisca."
@@ -73,23 +75,24 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _is_disk_full(error: BaseException | None) -> bool:
-    # SQLite, which copies the database, reports a full disk with an error of its own that is no OSError.
-    if isinstance(error, sqlite3.Error):
-        return getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL
-    return isinstance(error, OSError) and error.errno == errno.ENOSPC
-
-
-def _reason(error: BaseException) -> BackupFailure:
-    # create_backup wraps the error of a copy, so the reason may be the cause of the error.
-    full = _is_disk_full(error) or _is_disk_full(error.__cause__)
+def failure_reason(error: BaseException) -> BackupFailure:
+    """Returns why the backup that raised error failed."""
+    # create_backup wraps the error of a copy, so the reason may be the cause of the error. SQLite, which copies the
+    # database, reports a full disk with a code of its own.
+    causes = (error, error.__cause__)
+    full = any(
+        (isinstance(cause, OSError) and cause.errno == errno.ENOSPC)
+        or (isinstance(cause, sqlite3.Error) and getattr(cause, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL)
+        for cause in causes
+    )
     return BackupFailure.DISK_FULL if full else BackupFailure.FAILED
 
 
 class BackupService:
     """The backups of `data_root`, in its folder `backups/`, of which the newest `keep` stay.
 
-    write and clear_unfinished block and belong in a worker thread; request and overview return at once.
+    write, keep_current and clear_unfinished block and belong in a worker thread, or before the application runs;
+    request and overview return at once.
     """
 
     def __init__(self, data_root: Path, *, clock: Callable[[], datetime] = _utc_now, keep: int = KEEP_BACKUPS) -> None:
@@ -142,6 +145,16 @@ class BackupService:
         finally:
             self._lock.release()
 
+    def keep_current(self) -> Path:
+        """Returns a backup of the data as it is now: the newest one when it holds the same files, and otherwise a new
+        one, written as `write` does. So a start that fails again and again adds one backup, and does not push out the
+        older ones. Raises as `write` does."""
+        self._take_turn()
+        try:
+            return self._write(self._clock(), reuse=True)
+        finally:
+            self._lock.release()
+
     def request(self) -> None:
         """Starts a backup in a thread of its own and returns at once, because one can take longer than a request may.
         `overview` tells when it ended and why it failed. Raises BackupRunningError when another one is being written.
@@ -164,17 +177,17 @@ class BackupService:
         finally:
             self._lock.release()
 
-    def _write(self, now: datetime) -> Path:
+    def _write(self, now: datetime, *, reuse: bool = False) -> Path:
         # The caller holds the lock.
         self._failure = None
         try:
-            path, manifest = create_backup(self.data_root, now)
+            path, manifest = create_backup(self.data_root, now, reuse=reuse)
             pruned = prune_backups(self.folder, self._keep)
         except Exception as error:
-            self._failure = _reason(error)
+            self._failure = failure_reason(error)
             raise
         logger.info(
-            "backup_written",
+            "backup_written" if backup_stamp(path.name) == utc_stamp(now) else "backup_reused",
             file_count=len(manifest.files),
             backup_bytes=path.stat().st_size,
             pruned_count=len(pruned),

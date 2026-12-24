@@ -88,7 +88,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 900s        # Covers the backup before a migration (ADR 0102)
       start_interval: 2s
 
   lyrveil-orchestrator:

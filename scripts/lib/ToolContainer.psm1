@@ -13,6 +13,9 @@ $script:ImageService = 'lyrveil-backend'
 $script:ServiceUser = '10001:10001'
 $script:BackupFolderVariable = 'LYRVEIL_BACKUP_DIR'
 $script:DefaultBackupFolder = 'Documents\Lyrveil\backups'
+$script:BackupKeepVariable = 'LYRVEIL_BACKUP_KEEP'
+# docs/configuration.md: two weeks of daily backups, twice what the data volume keeps (ADR 0102).
+$script:DefaultBackupKeep = 14
 
 function Get-ToolContainerArgument {
     <#
@@ -75,6 +78,25 @@ function Get-BackupFolder {
     return $folder
 }
 
+function Get-BackupKeep {
+    <#
+    Returns how many copies the Windows backup folder keeps: LYRVEIL_BACKUP_KEEP of the .env at EnvPath, where 0 means
+    every copy, or 14 when the file, the line or the value is missing. Throws when the value is not a whole number from
+    0 to 9999. Reads only.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([string]$EnvPath)
+
+    $value = Get-EnvFileValue -Path $EnvPath -Name $script:BackupKeepVariable
+    if ($value) { $value = $value.Trim().Trim('"').Trim("'") }
+    if (-not $value) { return $script:DefaultBackupKeep }
+    if ($value -notmatch '^[0-9]{1,4}$') {
+        throw "$script:BackupKeepVariable in $EnvPath must be a whole number from 0 to 9999, where 0 keeps every copy."
+    }
+    return [int]$value
+}
+
 function Get-ToolTarget {
     <#
     Returns @{ Volume; Image }: the Docker name of the volume VolumeKey of Project and the image of the backend
@@ -128,17 +150,20 @@ function Invoke-ToolContainer {
 
 function Export-LyrveilBackup {
     <#
-    Copies every backup of the data volume DataVolume that the Windows folder Folder lacks, by name, creating Folder
-    when missing, and returns the exit status of the copy, 0 when it succeeded. Nothing in Folder is overwritten or
-    deleted. The copy runs "python -m lyrveil.cli export-backups" in a container with no network, the data volume
-    read-only and Folder as its only writable mount; its output is printed.
+    Copies the backups of the data volume DataVolume that the Windows folder Folder lacks, by name, creating Folder when
+    missing, and returns the exit status of the copy, 0 when it succeeded. Keep is how many copies Folder holds, the
+    newest ones, and 0 means every one (ADR 0102). Nothing in Folder is overwritten. Two kinds of backup are deleted
+    from it, each named in the output: those that a definitive deletion made stale (ADR 0063) and, after a new one was
+    copied, those beyond Keep. The copy runs "python -m lyrveil.cli export-backups" in a container with no network, the
+    data volume read-only and Folder as its only writable mount; its output is printed.
     #>
     [CmdletBinding()]
     [OutputType([int])]
     param(
         [Parameter(Mandatory = $true)] [string]$Image,
         [Parameter(Mandatory = $true)] [string]$DataVolume,
-        [Parameter(Mandatory = $true)] [string]$Folder
+        [Parameter(Mandatory = $true)] [string]$Folder,
+        [Parameter(Mandatory = $true)] [int]$Keep
     )
 
     if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
@@ -148,17 +173,17 @@ function Export-LyrveilBackup {
         @{ Type = 'volume'; Source = $DataVolume; Target = '/data'; ReadOnly = $true },
         @{ Type = 'bind'; Source = $Folder; Target = '/export'; ReadOnly = $false }
     )
-    return [int](Invoke-ToolContainer -Argument (Get-ToolContainerArgument -Image $Image -Mount $mounts -Module 'lyrveil.cli' -ToolArgument @('export-backups', '/export')))
+    return [int](Invoke-ToolContainer -Argument (Get-ToolContainerArgument -Image $Image -Mount $mounts -Module 'lyrveil.cli' -ToolArgument @('export-backups', '/export', '--keep', "$Keep")))
 }
 
 function Copy-BackupToWindows {
     <#
-    Copies every backup of the data volume of the Compose project of Context that the Windows backup folder lacks:
+    Copies the backups of the data volume of the Compose project of Context that the Windows backup folder lacks:
     step 11 of start.cmd and step 3 of stop.cmd (docs/operations.md, Backup and restore). Folder is the backup folder;
-    when empty, it is Get-BackupFolder of the installation's .env. Returns $null after printing a PASS line when the
-    copy succeeded, and otherwise the reason as one line, so the caller prints it as a warning: an invalid
-    LYRVEIL_BACKUP_DIR, a missing or unlabelled data volume, a missing image, a failed copy or a Compose error. Never
-    throws.
+    when empty, it is Get-BackupFolder of the installation's .env, which also says how many copies stay
+    (Get-BackupKeep). Returns $null after printing a PASS line when the copy succeeded, and otherwise the reason as one
+    line, so the caller prints it as a warning: an invalid LYRVEIL_BACKUP_DIR or LYRVEIL_BACKUP_KEEP, a missing or
+    unlabelled data volume, a missing image, a failed copy or a Compose error. Never throws.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -166,6 +191,7 @@ function Copy-BackupToWindows {
 
     try {
         if (-not $Folder) { $Folder = Get-BackupFolder -EnvPath $Context.InstallationEnvPath }
+        $keep = Get-BackupKeep -EnvPath $Context.InstallationEnvPath
         $project = Get-ComposeProject -Context $Context
         # Get-ToolTarget prints why it found no target; that text becomes the reason instead of a FAILURE line.
         $found = @(Get-ToolTarget -Project $project -VolumeKey $script:DataVolumeKey 6>&1)
@@ -174,15 +200,15 @@ function Copy-BackupToWindows {
             $reason = @($found | Where-Object { $null -ne $_ -and $_ -isnot [hashtable] } | ForEach-Object { ([string]$_) -replace '^FAILURE\s+', '' }) -join ' '
             return "not copied to $Folder. $reason"
         }
-        $status = Export-LyrveilBackup -Image $target[0].Image -DataVolume $target[0].Volume -Folder $Folder
+        $status = Export-LyrveilBackup -Image $target[0].Image -DataVolume $target[0].Volume -Folder $Folder -Keep $keep
         if ($status -ne 0) { return "not copied to $Folder (exit $status, see the output above). scripts\lyrveil.cmd backup copies them too" }
     }
     catch {
         return "not copied: $($_.Exception.Message)"
     }
-    Write-Host "PASS     Backups: every backup of the data volume is in $Folder"
+    Write-Host "PASS     Backups: the newest backups of the data volume are in $Folder"
     return $null
 }
 
-Export-ModuleMember -Function Get-ToolContainerArgument, Test-MountableFolder, Get-BackupFolder, Get-ToolTarget,
-Invoke-ToolContainer, Export-LyrveilBackup, Copy-BackupToWindows
+Export-ModuleMember -Function Get-ToolContainerArgument, Test-MountableFolder, Get-BackupFolder, Get-BackupKeep,
+Get-ToolTarget, Invoke-ToolContainer, Export-LyrveilBackup, Copy-BackupToWindows

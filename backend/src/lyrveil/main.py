@@ -92,6 +92,7 @@ from lyrveil.services.daily_backup import DailyBackup
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_generation import ImageGenerationService
 from lyrveil.services.memory_extraction import MemoryExtractionService
+from lyrveil.services.migration_backup import MigrationRefusedError, back_up_before_migration
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
 from lyrveil.services.proactive_messages import ProactiveMessageService
@@ -106,11 +107,11 @@ LISTEN_PORT = 8000
 INTERNAL_HOST = f"127.0.0.1:{LISTEN_PORT}"
 # EX_CONFIG from sysexits.h, the status the runtime entrypoints use for a configuration error.
 EXIT_INVALID_SETTINGS = 78
-# EX_UNAVAILABLE: the database is missing WAL or FTS5, or cannot be opened or migrated.
+# EX_UNAVAILABLE: the database is missing WAL or FTS5, or cannot be opened, backed up before a migration, or migrated.
 EXIT_DATABASE_UNAVAILABLE = 69
 DATABASE_PATH = DEFAULT_DATABASE_PATH
 MEDIA_ROOT = DEFAULT_MEDIA_ROOT
-# The data volume, which holds db/, media/, runtime/ and the daily backups in backups/ (docs/operations.md).
+# The data volume, which holds db/, media/, runtime/ and the backups in backups/ (docs/operations.md).
 DATA_ROOT = Path("/data")
 # The runtimes' launch files in that volume (docs/configuration.md), and the model catalog the image ships.
 LAUNCH_FILE = DATA_ROOT / "runtime" / "llm-launch.env"
@@ -401,12 +402,13 @@ def main() -> int:
     """Starts the backend and returns the process exit status.
 
     Returns 78 with a message on stderr naming each invalid setting, before logging or the server starts. Then opens
-    the database, verifies WAL and FTS5, applies the migrations, marks the replies a restart cut `interrupted`
-    (recover_interrupted_replies), requeues or fails the other jobs it interrupted (JobQueue.recover_interrupted), and
-    resumes a queue that a drain paused before the last stop;
-    if that fails it logs `DB_CAPABILITY_MISSING` or `database_unavailable` and returns 69, so the backend never
-    becomes ready on a database it cannot trust. Otherwise empties the media staging folder, removes the avatars that
-    the card imports of ADR 0047 left staged (ADR 0073), writes the launch file of the active text profile when none
+    the database, verifies WAL and FTS5, makes a backup when a migration is pending (ADR 0102), applies the migrations,
+    marks the replies a restart cut `interrupted` (recover_interrupted_replies), requeues or fails the other jobs it
+    interrupted (JobQueue.recover_interrupted), and resumes a queue that a drain paused before the last stop; if that
+    fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on stderr that says what to do) or
+    `database_unavailable`, and returns 69, so the backend never becomes ready on a database it cannot trust. Otherwise
+    empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073),
+    writes the launch file of the active text profile when none
     exists (a failure is logged and does not stop the start), and serves on port 8000 with a single worker, which the
     in-process WebSocket hub and job worker require, until the server stops, and returns 0. The job worker streams
     replies from KoboldCpp and draws images with ComfyUI under leases of the control API, asking it for the GPU mode
@@ -423,9 +425,11 @@ def main() -> int:
     configure_logging(settings.log_level)
     logger = get_logger(__name__)
     logger.info("backend_starting")
+    backups = BackupService(DATA_ROOT)
     try:
         engine = create_database_engine(DATABASE_PATH)
         verify_capabilities(engine)
+        back_up_before_migration(engine, backups)
         upgrade_to_head(engine)
         # Startup step 5 (docs/backend.md): no worker runs yet, so every `running` job was interrupted by a restart.
         # The replies go first, because they end their own jobs instead of queuing them again.
@@ -438,6 +442,10 @@ def main() -> int:
             logger.info("job_queue_resumed")
     except DatabaseCapabilityError as error:
         logger.error("database_capability_missing", error_code=error.code)
+        return EXIT_DATABASE_UNAVAILABLE
+    except MigrationRefusedError as error:
+        print(f"lyrveil: {error}", file=sys.stderr)
+        logger.error("migration_refused", exc_info=True)
         return EXIT_DATABASE_UNAVAILABLE
     except (SQLAlchemyError, OSError):
         logger.error("database_unavailable", exc_info=True)
@@ -452,7 +460,6 @@ def main() -> int:
     # ADR 0073: the card imports are gone, and so go the avatars their unsaved imports staged. Best effort, logged.
     if media_store.remove_legacy_import_staging():
         logger.info("legacy_import_staging_removed")
-    backups = BackupService(DATA_ROOT)
     # ADR 0063: a delete is definitive now; the chats the old soft delete left are purged before the worker starts. A
     # failure is logged and tried again at the next start.
     try:

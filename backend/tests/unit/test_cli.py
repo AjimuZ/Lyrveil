@@ -4,6 +4,7 @@ lyrveil.services.backup_archive behind them, on temporary data folders."""
 import io
 import json
 import os
+import shutil
 import sqlite3
 import tarfile
 from contextlib import closing
@@ -22,6 +23,7 @@ from lyrveil.services.backup_archive import (
     create_backup,
     export_backups,
     remove_erased_copies,
+    remove_old_copies,
     restore_backup,
     valid_member_path,
     write_erasure_mark,
@@ -278,3 +280,97 @@ def test_export_removes_the_copies_written_before_a_definitive_deletion(data_roo
     second, _manifest = create_backup(data_root, LATER + (LATER - NOW))
     assert run(["export-backups", str(target)], data_root) == 0
     assert sorted(path.name for path in target.iterdir()) == [second.name]
+
+
+def old_copies(source: Path, target: Path, days: int) -> list[str]:
+    """Fills target with copies of the backup at source, one for each of the first `days` days of November 2026, and
+    returns their names, oldest first."""
+    target.mkdir()
+    names = [f"lyrveil-202611{day:02}T080000Z.tar" for day in range(1, days + 1)]
+    for name in names:
+        shutil.copyfile(source, target / name)
+    return names
+
+
+def test_export_keeps_the_newest_copies_and_names_the_ones_it_removes(
+    data_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """T-DCK-15, ADR 0102: only Lyrveil's own files count, and only after a new copy came."""
+    path, _manifest = create_backup(data_root, NOW)
+    target = tmp_path / "windows"
+    names = old_copies(path, target, 4)
+    others = ["lyrveil-20261101T080000Z - Copy.tar", "lyrveil-20261101T080000Z.tar.part", "notes.txt"]
+    for other in others:
+        (target / other).write_text("not a backup of Lyrveil", encoding="utf-8")
+    assert run(["export-backups", str(target), "--keep", "3"], data_root) == 0
+    assert sorted(item.name for item in target.iterdir()) == sorted([*names[2:], path.name, *others])
+    removed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("Removed")]
+    assert removed == [
+        f"Removed {name}: the backup folder keeps the newest 3 (LYRVEIL_BACKUP_KEEP)" for name in names[:2]
+    ]
+    # The next start brings no new backup: nothing is removed, even with a lower limit.
+    assert run(["export-backups", str(target), "--keep", "1"], data_root) == 0
+    assert len(list(target.iterdir())) == 3 + len(others)
+
+
+def test_export_leaves_out_the_backups_it_would_remove_again(
+    data_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The volume keeps 7 backups. With a lower limit, each start would copy the older ones and remove them again."""
+    path, _manifest = create_backup(data_root, NOW)
+    for day in range(1, 4):
+        shutil.copyfile(path, path.with_name(f"lyrveil-202611{day:02}T080000Z.tar"))
+    target = tmp_path / "windows"
+    target.mkdir()
+    kept = ["lyrveil-20261103T080000Z.tar", path.name]
+    for copied in (kept, []):
+        assert run(["export-backups", str(target), "--keep", "2"], data_root) == 0
+        assert sorted(item.name for item in target.iterdir()) == kept
+        lines = capsys.readouterr().out.splitlines()
+        assert [line for line in lines if line.startswith("Copied")] == [f"Copied {name}" for name in copied]
+        assert not any(line.startswith("Removed") for line in lines)
+
+
+def test_export_keeps_every_copy_without_a_limit(data_root: Path, tmp_path: Path) -> None:
+    path, _manifest = create_backup(data_root, NOW)
+    target = tmp_path / "windows"
+    names = old_copies(path, target, 20)
+    assert run(["export-backups", str(target), "--keep", "0"], data_root) == 0
+    assert sorted(item.name for item in target.iterdir()) == sorted([*names, path.name])
+    assert run(["export-backups", str(target), "--keep", "-1"], data_root) == 1
+    with pytest.raises(ValueError, match="at least 1"):
+        list(remove_old_copies(target, 0))
+
+
+def test_no_old_copy_goes_unless_one_that_stays_can_be_restored(data_root: Path, tmp_path: Path) -> None:
+    path, _manifest = create_backup(data_root, NOW)
+    target = tmp_path / "windows"
+    names = old_copies(path, target, 5)
+    (target / names[4]).write_bytes(b"damaged")
+    (target / names[3]).write_bytes(b"damaged")
+    with pytest.raises(BackupError, match="none of the newest 2 passes restore-check"):
+        list(remove_old_copies(target, 2))
+    assert sorted(item.name for item in target.iterdir()) == names
+    assert list(remove_old_copies(target, 3)) == names[:2]
+    check_backup(target / names[2])
+
+
+def test_a_copy_that_cannot_be_removed_is_a_warning(
+    data_root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path, _manifest = create_backup(data_root, NOW)
+    target = tmp_path / "windows"
+    names = old_copies(path, target, 3)
+    unlink = Path.unlink
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        if self.name == names[1]:
+            raise PermissionError("in use by another program")
+        unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    assert run(["export-backups", str(target), "--keep", "1"], data_root) == 0, "the new backup was copied"
+    out = capsys.readouterr().out
+    assert f"Removed {names[0]}: " in out
+    assert f"WARNING  {names[1]} could not be deleted: in use by another program" in out
+    assert sorted(item.name for item in target.iterdir()) == [names[1], names[2], path.name]

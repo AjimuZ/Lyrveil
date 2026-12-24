@@ -21,6 +21,13 @@ $script:LastingProfiles = @('--profile', 'ai', '--profile', 'https')
 $script:VolumeLabel = 'io.lyrveil.volume'
 $script:VolumeRows = @{ 'lyrveil-data' = 'Data volume'; 'lyrveil-models' = 'Models volume' }
 $script:HealthWaitSeconds = 120
+# The backend logs MigrationBackupEvent before it copies the data for a migration (services/migration_backup.py,
+# ADR 0102). With many photos the copy can outlast HealthWaitSeconds, so start waits again, at most this many times.
+# The other two events begin a run of the backend and end one that gave up (main.py).
+$script:MigrationBackupEvent = 'migration_backup_started'
+$script:MigrationBackupWaits = 5
+$script:BackendStartEvent = 'backend_starting'
+$script:BackendGaveUpPattern = 'migration_refused|database_unavailable'
 $script:StopTimeoutSeconds = 40
 $script:LogTail = 50
 
@@ -349,6 +356,19 @@ function Invoke-OptionalServiceStart {
     }
 }
 
+function Test-MigrationBackup {
+    # Returns $true while the backend copies the data for a migration, or migrates it: the log of its last run holds the
+    # event of the copy and none of a run that gave up. Reads only. Not exported.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)] [hashtable]$Context)
+
+    $log = Invoke-NativeCapture -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('logs', '--no-color', '--tail', "$script:LogTail", $script:BackendService))
+    if ($log.Status -ne 0) { return $false }
+    $run = @(($log.Output -join "`n") -split $script:BackendStartEvent)[-1]
+    return ($run.Contains($script:MigrationBackupEvent) -and $run -notmatch $script:BackendGaveUpPattern)
+}
+
 function Invoke-LyrveilStart {
     <#
     Runs start.cmd for the repository at Root and returns its exit status (docs/operations.md, Scripts): 0 when the
@@ -360,7 +380,8 @@ function Invoke-LyrveilStart {
       3. the data and models volumes, which must carry the label;
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
       5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
-         up to WaitSeconds for health, then a GET of the app's URL;
+         up to WaitSeconds for health, and again while the backend backs up the data for a migration, then a GET of
+         the app's URL;
       6. the optional services (Invoke-OptionalServiceStart), which warn and never fail the start, then the service
          lyrveil-https, only when LYRVEIL_HTTPS_PORT is set (Invoke-HttpsStart), which also warns and never
          fails the start;
@@ -464,8 +485,12 @@ function Invoke-LyrveilStart {
     $core = Join-ServiceName -Name $script:CoreServices
     $up = (Get-ComposeArgument -Context $context) + @('up', '--detach', '--no-build', '--wait', '--wait-timeout', "$WaitSeconds") + $script:CoreServices
     $status = Invoke-NativeShown -Command 'docker' -Argument $up
+    for ($wait = 0; $status -ne 0 -and $wait -lt $script:MigrationBackupWaits -and (Test-MigrationBackup -Context $context); $wait++) {
+        Write-Host '  The backend is backing up the data before it updates the database, so start waits again'
+        $status = Invoke-NativeShown -Command 'docker' -Argument $up
+    }
     if ($status -ne 0) {
-        Write-Host "FAILURE  Health checks: $core did not become healthy within $WaitSeconds s (docker compose up exited with $status)"
+        Write-Host "FAILURE  Health checks: $core did not become healthy within $($WaitSeconds * (1 + $wait)) s (docker compose up exited with $status)"
         Write-RecentLog -Context $context
         Write-Host 'Start failed (exit status 3). See the logs above and Troubleshooting in docs/operations.md.'
         return 3

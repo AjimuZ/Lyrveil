@@ -32,7 +32,7 @@ Both tiers have the same default text profile, `rocinante-x-12b` ([Model catalog
 | Speech image, optional | Not measured. The packages it installs are about 60 MB to download |
 | The two optional speech models | 0.67 GB, only after `scripts\lyrveil.cmd models -Speech` |
 | Application data | Grows with use. About 2 to 3 MB per **Rapida** image and 4 to 6 MB per **Alta** image |
-| Exported backups | One file per day in the Windows backup folder, never pruned by Lyrveil |
+| Exported backups | One file per day in the Windows backup folder, which keeps the newest 14 |
 
 Images and volumes live in Docker Desktop's disk image under `%LOCALAPPDATA%\Docker\wsl`. Space freed inside it, for
 example by deleting a model, may not return to Windows until Docker Desktop shrinks the image.
@@ -451,7 +451,9 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/to
 5. Run setup if `.env`, volumes, images or runtime containers are missing.
 6. Check the files of the active profiles, presence and exact size, with `docker compose run --rm --no-deps lyrveil-backend python -m lyrveil.cli preflight` (not delivered: see below). A full hash only runs through `.\setup.cmd -VerifyModels`, which exits 1 today, and through `scripts\lyrveil.cmd models -Verify`.
 7. Start core services: `docker compose up -d --no-build lyrveil-backend lyrveil-orchestrator lyrveil-frontend`.
-8. Wait up to 120 s for health checks. Exit 3 with the last logs on failure. Then start the optional speech service, without waiting for its health: `docker compose up -d --no-build lyrveil-speech`.
+8. Wait up to 120 s for health checks, and longer while the backend [backs up the data for a
+   migration](#backup-and-restore). Exit 3 with the last logs on failure. Then start the optional speech service, without
+   waiting for its health: `docker compose up -d --no-build lyrveil-speech`.
 9. The active text model starts automatically: the orchestrator's default mode is `llm`. Wait up to 300 s for `LLM_READY`. On timeout, print a warning and continue, because the app works for reading and editing.
 10. Start `lyrveil-https`, only when `LYRVEIL_HTTPS_PORT` is set, and warn when it cannot start.
 11. Copy backups missing from the [Windows backup folder](#backup-and-restore).
@@ -473,8 +475,9 @@ option.
   started by hand. The orchestrator waits for a healthy backend (`depends_on` in `compose.yaml`), which has written both
   [launch files](configuration.md#launch-files) by then, and loads the text runtime as soon as it runs.
 - Step 8: a service that is unhealthy, or not healthy within 120 s, exits 3 with the last 50 log lines of the three
-  services. After the health checks, start sends a GET to the published port of the frontend on `127.0.0.1` and exits 3
-  if it does not answer.
+  services. When the log of the backend's last run has `migration_backup_started` and it has not given up, start says so
+  and waits again, up to five more times (P25.18). After the health checks, start sends a GET to the published port of
+  the frontend on `127.0.0.1` and exits 3 if it does not answer.
 - Steps 6 and 9 are not delivered in `start.cmd`, as of 2026-12-15: the file check needs a `preflight` command that
   `lyrveil.cli` does not have yet (the backend's `ModelFiles` can measure the files, but no script calls it), and the
   wait for `LLM_READY` needs a command that reads the orchestrator's state. Each prints a `WARNING` line and never fails
@@ -493,8 +496,9 @@ option.
   line, which names the `phone` command, and never fail the start. A certificate that ends within 30 days serves, with a
   warning that holds the day. With the port empty the step does nothing. Not run yet.
 - Step 11 (P03.7b) runs `python -m lyrveil.cli export-backups` as the `backup` command does, and prints
-  `PASS     Backups: every backup of the data volume is in <folder>`. An invalid `LYRVEIL_BACKUP_DIR`, a missing data
-  volume or image, or a failed copy prints a `WARNING` line instead and never fails the start.
+  `PASS     Backups: the newest backups of the data volume are in <folder>`. An invalid `LYRVEIL_BACKUP_DIR` or
+  `LYRVEIL_BACKUP_KEEP`, a missing data volume or image, or a failed copy prints a `WARNING` line instead and never
+  fails the start.
 - Step 12 prints a summary of the warnings, then the ready line as the last line. The URL uses the port that the
   Compose file publishes, 4200 by default.
 
@@ -787,7 +791,7 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 900s        # Covers the backup before a migration (ADR 0102)
       start_interval: 2s
 
   lyrveil-orchestrator:
@@ -1092,7 +1096,7 @@ Volume lyrveil-models, mounted read-only at /models in the backend
   .verified.json             Size, modification time and hash of each verified file
 Windows
   <repository>\              Code, compose.yaml and .env
-  %USERPROFILE%\Documents\Lyrveil\backups\   Exported backups, set by LYRVEIL_BACKUP_DIR
+  %USERPROFILE%\Documents\Lyrveil\backups\   Exported backups, set by LYRVEIL_BACKUP_DIR; the newest 14
 ```
 
 ## Backup and restore
@@ -1108,10 +1112,10 @@ Windows
 A backup is `lyrveil-<UTC time>.tar` with `manifest.json` (schema revision, app version, SHA-256 of each file). It
 includes private content and is not encrypted, so store it accordingly.
 
-The backend makes one backup a day at its first idle moment, and keeps the newest 7 in the volume. `start.cmd`,
-`stop.cmd` and the backup command copy every backup that is missing from the Windows backup folder, which Lyrveil
-prunes only after a definitive deletion (below). Resetting Docker Desktop's data or uninstalling it deletes the volumes,
-so the Windows folder is what limits the loss to one day.
+The backend makes one backup a day at its first idle moment, and one before a new version changes the database (below).
+It keeps the newest 7 in the volume. `start.cmd`, `stop.cmd` and the backup command copy the backups that are missing
+from the Windows backup folder, which keeps the newest 14 (`LYRVEIL_BACKUP_KEEP`). Resetting Docker Desktop's data or
+uninstalling it deletes the volumes, so the Windows folder is what limits the loss to one day.
 
 Since [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md) deleting a chat or a character leaves no copy
 in the backups either. The deletion writes `backups/erased-at` in the volume, the UTC time it committed. A backup
@@ -1130,7 +1134,16 @@ Restore steps:
 4. Extract and verify hashes.
 5. Run `start.cmd`, which applies any pending migrations.
 
-An older-schema backup migrates forward at start. The backend also creates a backup before migrations.
+An older-schema backup migrates forward at start.
+
+Before a migration ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18,
+`backend/src/lyrveil/services/migration_backup.py`): when the database is at an older revision, the backend writes a
+backup before it changes it, with the same code and behind the same lock as the others. A new, empty or current database
+gets none. When the newest backup already holds the same files and passes its check, it is kept and no other is written,
+so a start that fails again and again adds one backup. When the backup cannot be written, or the database comes from a
+newer version, nothing is changed: the backend logs `migration_refused`, says on standard error what to do and stops
+with status 69, and `start.cmd` shows it and exits 3. To go back to the version before an update, check out and rebuild
+that version, then restore the backup written before the migration: the older version refuses the migrated database.
 
 Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/cli.py` (since P22.7 the archive itself is
 `backend/src/lyrveil/services/backup_archive.py`)
@@ -1139,8 +1152,8 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/cl
 `--network none --read-only --cap-drop ALL` as `10001:10001`. Delivered in P03.7b: the daily backup and the pruning to
 7 in the volume (`backend/src/lyrveil/services/daily_backup.py`), the copy at start and stop (`Copy-BackupToWindows` in
 `scripts/lib/ToolContainer.psm1`), and the T-DCK-12 round trip in `tests/docker/Data.Tests.ps1`. Delivered in P22.7:
-**Impostazioni > Dati** ([ADR 0089](decisions/0089-backups-from-the-data-page.md)). Not delivered yet: the backup before
-migrations.
+**Impostazioni > Dati** ([ADR 0089](decisions/0089-backups-from-the-data-page.md)). Delivered in P25.18: the backup
+before a migration and the limit of the Windows folder.
 
 - **Impostazioni > Dati** lists the backups of the volume and makes one now, through `POST` and `GET /backups`. The
   running backend writes it with the same code as the daily backup and behind the same lock
@@ -1161,14 +1174,19 @@ migrations.
 - The backup folder is `LYRVEIL_BACKUP_DIR` from `.env`, with `%VARIABLES%` expanded, or
   `%USERPROFILE%\Documents\Lyrveil\backups` when it is empty. A value that is not an absolute folder on a drive, or
   holds a comma or a double quote, exits 1. The folder is created when missing.
+- `LYRVEIL_BACKUP_KEEP` in `.env` is how many copies the folder keeps: 14 when it is empty, every copy with `0`. Another
+  value that is not a whole number up to 9999 exits 1. The older copies are deleted after a new one was copied, never
+  while no new one comes, and each is named in the output. Only files named `lyrveil-<UTC time>.tar` count, so a renamed
+  copy stays. Nothing is deleted when none of the copies that would stay passes `restore-check`: the command says so in a
+  `WARNING` line, and the copy itself succeeded.
 - `backup` takes no argument. Docker not running, a missing or unlabelled data volume and a missing backend image
   exit 2. `python -m lyrveil.cli backup`, with only the data volume mounted, copies `db/lyrveil.sqlite3` with the SQLite
   backup API, so the backend may keep running, and adds every file of `media/`, except `media/.staging`, and of
   `runtime/`. It writes `backups/lyrveil-<UTC time>.tar` under a temporary name, runs the same check as
   `restore-check` on it, and only then gives it its name. A database that does not exist yet, or has no Alembic
   revision, exits 1. `python -m lyrveil.cli export-backups` then copies, with the data volume read-only and the
-  Windows folder as its only writable mount, every `lyrveil-*.tar` that the folder lacks by name, through a `.part`
-  file. Nothing in the folder is overwritten or deleted.
+  Windows folder as its only writable mount, every `lyrveil-*.tar` that the folder lacks by name and that is new enough
+  to stay, through a `.part` file. Nothing in the folder is overwritten.
 - `manifest.json`, the first member, holds `format` (`lyrveil-backup`), `format_version` 1, `created_at`,
   `app_version`, `schema_revision` (the Alembic revision of the copied database) and, for each file, `path`, `bytes`
   and `sha256`.
@@ -1211,7 +1229,9 @@ git pull
 An installation from before the speech service gets its image with this `setup.cmd`. Without it, `start.cmd` starts
 everything else and prints a warning.
 
-Data is preserved. Runtime upgrades change pinned versions in the repository and go through the GPU tests first.
+Data is preserved, and the backend makes a backup by itself before it changes the database. The first start can then take
+some minutes with many photos. Runtime upgrades change pinned versions in the repository and go through the GPU tests
+first.
 
 ## Uninstall
 
@@ -1236,6 +1256,7 @@ the Windows folder.
 | `nvidia-container-cli : initialization error` | Docker daemon state | Restart Docker Desktop |
 | Preflight: memory too low | `.wslconfig` absent or too small | Apply [WSL2 memory](#wsl2-memory) |
 | Preflight: volume missing | Volumes removed, or Docker Desktop's data was reset | `.\setup.cmd`, then restore the newest backup from the Windows folder |
+| Start stops with `migration_refused` | No backup could be made before an update of the database, often for lack of space, or the database comes from a newer version | Follow the message above it in the log. Nothing was changed |
 | Port 4200 in use | Another program | Set `LYRVEIL_HTTP_PORT` and restart |
 | `WARNING  HTTPS for phones` at the start | No good certificate, an image that was never built, or port 4243 in use | Run `.\scripts\lyrveil.cmd phone`. If the port is in use, set another `LYRVEIL_HTTPS_PORT` first |
 | Model size or hash mismatch | Interrupted or changed file | `.\setup.cmd -VerifyModels`. Invalid files are downloaded again |
@@ -1251,4 +1272,4 @@ the Windows folder.
 | Character answers in English | Language setting or weak examples | Check the conversation language and add Italian example exchanges |
 | Character uses the wrong gender or address form | Field left on **Non indicato**, or a profile without **Qualità verificata** | Set the gender and *tu* or *Lei* on the card, and your own gender in **Impostazioni > Generali** |
 | Time looks wrong in messages | Time zone | Set `LYRVEIL_TZ` and restart |
-| Disk grows | Images, backups and Docker's disk image | Remove old exported backups. Review the gallery. Remove unused models with `.\scripts\lyrveil.cmd models -Remove <id>` |
+| Disk grows | Images, backups and Docker's disk image | Lower `LYRVEIL_BACKUP_KEEP`. Review the gallery. Remove unused models with `.\scripts\lyrveil.cmd models -Remove <id>` |

@@ -782,7 +782,9 @@ pytest joins it when a Docker test needs Python. The files:
   the same characters, conversations, assets with the SHA-256 of their files, settings and launch file as before, with
   the copy in the folder unchanged. Since the backend may add a daily backup at any idle moment, no test counts
   backups. Since P06.6a the three `import-model` tests are T-DCK-14, and the refusals also cover `.ckpt`, `.pt` and a
-  name of 129 characters before the extension, each with its message. This version has not run yet.
+  name of 129 characters before the extension, each with its message. Since P25.18 a backup with
+  `LYRVEIL_BACKUP_KEEP=1` and a folder of its own removes the older copy, names it and leaves a renamed one (T-DCK-15).
+  This version has not run yet.
 - `tests/docker/Security.Tests.ps1` (P01.7b) holds T-DCK-08 to T-DCK-10. It resolves `compose.yaml` with all
   profiles and an empty env file, and checks that only the frontend, `127.0.0.1:4200` to 8080, and the HTTPS service of
   P24.1, `127.0.0.1:4243` to 8443, publish a port, that no
@@ -892,7 +894,10 @@ after a check interval without commits and without a running job, pruning to 7, 
 a database copy that stays consistent while another connection writes. Since P22.7 `backend/tests/unit/test_backups.py`
 covers the list with its stale backups, one backup at a time for the user and the daily rule, the reason of a
 failure, and a backup that a stop cut; `backend/tests/integration/test_backups_api.py` covers `GET` and `POST /backups`
-with the `409` of a second request; `backups-store.spec.ts` and `data-screen.spec.ts` cover the **Dati** page. Written, not yet run.
+with the `409` of a second request; `backups-store.spec.ts` and `data-screen.spec.ts` cover the **Dati** page. Since P25.18 (T-DCK-15)
+`backend/tests/unit/test_migration_backup.py` and `backend/tests/integration/test_health_and_startup.py` cover the
+backup before a migration, `backend/tests/unit/test_cli.py` the copies that go from the Windows folder, and the script
+tests above `LYRVEIL_BACKUP_KEEP` and the longer wait of start. Written, not yet run.
 
 ### The `e2e` level
 
@@ -1581,7 +1586,7 @@ browser plays the notification routes and the event, because a silence is a reas
 | T-DCK-12 | Backup and restore round trip, including the copy to the Windows backup folder | Docker | P03 |
 | T-DCK-13 | Volumes are external and survive `docker compose down -v`. Root `.cmd` files only delegate. PSScriptAnalyzer passes | Docker | P01 |
 | T-DCK-14 | `import-model` copies a valid file and refuses other extensions, invalid names and existing names. The three `import-model` tests of `tests/docker/Data.Tests.ps1` (P06.6a); not run in this version yet | Docker | P06 |
-| T-DCK-15 | Planned. A start that must migrate the database makes a backup first and stops when it cannot; the Windows folder keeps the newest copies | Integration, Docker | P25 |
+| T-DCK-15 | A start that must migrate the database makes a backup first, one for the same data also when the migration keeps failing, and stops without a change when it cannot; `start.cmd` waits for it; the Windows folder keeps the newest copies, deletes only Lyrveil's own files and never the newest one that can be restored. In `test_migration_backup.py`, `test_health_and_startup.py`, `test_backups.py`, `test_cli.py`, `DataFiles.Tests.ps1` and `Lifecycle.Tests.ps1` of `tests/scripts/`, and `tests/docker/Data.Tests.ps1`. Written, not yet run | Unit, Integration, Docker | P25 |
 
 ### Real GPU
 

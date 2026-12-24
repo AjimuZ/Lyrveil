@@ -20,7 +20,8 @@ backend/
     cli.py               backup, export-backups, restore-check, restore (P01.6d); drain, drain-gpu, resume (P06.5);
                          rebuild-search (planned)
                          The archive is services/backup_archive.py, which the daily backup (P03.7b) and the Dati page
-                         (P22.7) also write, through services/backups.py
+                         (P22.7) also write, through services/backups.py;
+                         services/migration_backup.py makes the one before a migration (P25.18)
     tools/               One-shot tools: models.py (downloads), import_model.py (copies a custom model file),
                          lan_certificate.py (makes the HTTPS certificate of the home network, ADR 0093)
     api/                 Routers, request and response schemas, error mapping, WebSocket
@@ -537,7 +538,7 @@ T-CON-10 with the V1 and V4 endings.
 7. Start the WebSocket hub, job worker and proactive evaluator.
 8. Report ready.
 
-Delivered so far: steps 1 and 2, step 3 without the backup, which is still planned, step 5 ([Job queue](#job-queue), [Streaming persistence](#streaming-persistence)),
+Delivered so far: steps 1 and 2, step 3 (its backup since P25.18, [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)), step 5 ([Job queue](#job-queue), [Streaming persistence](#streaming-persistence)),
 and step 7 for the WebSocket hub, built with the application, and the job worker, started by its lifespan. The same
 lifespan runs the daily backup (P03.7b, `services/daily_backup.py`, [Backup and
 restore](operations.md#backup-and-restore)), which first removes what a backup cut by a stop left in `backups/`. Step 4
@@ -550,6 +551,8 @@ it asks for the mode its queue needs. A lease the orchestrator refuses
 because they end their own jobs. A failure of either recovery stops startup like a migration failure. `main()` stops with exit status 69 and the log event
 `database_capability_missing` (error code `DB_CAPABILITY_MISSING`) when WAL or FTS5 is missing, and with
 `database_unavailable` when the file cannot be opened or migrated, so the server never starts on a database it cannot trust.
+It stops the same way with `migration_refused`, and a message on standard error, when the backup of step 3 fails or the
+database is at a revision that this version does not know; the database is not touched then.
 
 Before the job worker exists, `main` writes each runtime's [launch file](configuration.md#launch-files) that is
 missing: the text runtime's for the active profile (P06.6a), and since 2026-12-15 the image runtime's with its default,

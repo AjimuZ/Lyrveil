@@ -787,8 +787,10 @@ Screens and data:
 - [ ] P25.17 **Dimensione dei messaggi** in **Impostazioni**, four sizes for this browser with a sample, for the bubbles, the
   editor of a message and the composer, which stays at 16 px or more on a phone. Only the static checks ran; waiting on
   `text-size.spec.ts`, `settings-screen.spec.ts`, `phone.spec.mjs` and `performance.spec.mjs`.
-- [ ] P25.18 Planned: the data volume is backed up before a new version changes the database, and the copies in the
-  Windows folder have a limit.
+- [ ] P25.18 A start that must migrate the database makes a backup first, and stops without a change when it cannot; the
+  Windows folder keeps the newest 14 copies, or `LYRVEIL_BACKUP_KEEP`
+  ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)). Only the static checks
+  ran; waiting on T-DCK-15.
 
 Exit: T-MEM-28 to T-MEM-34, T-CON-15, T-MSG-16 to T-MSG-22, T-IMG-20 and T-DCK-15 pass, with the `lint`, `unit`, `integration`, `docker`
 and `e2e` levels. On the GPU, `test quality LongMemory` runs before and after P25.4, P25.5, P25.6 and P25.10 on the same

@@ -1,11 +1,11 @@
 # Docker-level tests of import-model, backup and restore (docs/operations.md): import-model copies a .gguf to llm/ and
 # a .safetensors to image/checkpoints/ and refuses an existing name; backup writes a backup into the data volume and
-# copies it to the Windows backup folder of LYRVEIL_BACKUP_DIR; restore refuses a backup that fails restore-check and
-# changes nothing, asks first, and otherwise replaces the data and keeps the previous data in pre-restore-<time>/; and
-# T-DCK-12, a round trip of characters, conversations, assets and settings through the copy in the Windows folder,
-# which tests/docker/round_trip.py seeds and reads inside the backend container. T-DCK-14 (P06.6a) is the three
-# import-model tests: a valid file of each kind is copied, and other extensions (with the pickle formats .ckpt and .pt),
-# names outside the pattern and existing names are refused.
+# copies it to the Windows backup folder of LYRVEIL_BACKUP_DIR, which keeps the newest LYRVEIL_BACKUP_KEEP (T-DCK-15);
+# restore refuses a backup that fails restore-check and changes nothing, asks first, and otherwise replaces the data and
+# keeps the previous data in pre-restore-<time>/; and T-DCK-12, a round trip of characters, conversations, assets and
+# settings through the copy in the Windows folder, which tests/docker/round_trip.py seeds and reads inside the backend
+# container. T-DCK-14 (P06.6a) is the three import-model tests: a valid file of each kind is copied, and other
+# extensions (with the pickle formats .ckpt and .pt), names outside the pattern and existing names are refused.
 # The backend's daily backup may add a backup to the test volume at any idle moment, so no test counts backups.
 # The commands run against the project "lyrveil-data-test" of tests/docker/compose.data-test.yaml, with its own volumes,
 # image tags, port 14212, and a .env and a backup folder in Pester's temporary drive, so a real installation, its
@@ -269,6 +269,28 @@ Describe 'import-model, backup and restore against a test project' {
             Should -Be (Get-FileHash -LiteralPath $script:BackupFile -Algorithm SHA256).Hash.ToLowerInvariant()
     }
 
+    It 'backup keeps the newest copies of the Windows folder, and names the one it removes (T-DCK-15)' {
+        # A folder and an .env of their own, so the other tests keep their copies.
+        $folder = Join-Path $TestDrive 'limited'
+        $null = New-Item -ItemType Directory -Force -Path $folder
+        $envPath = Join-Path $TestDrive 'limited.env'
+        $lines = @(Get-Content -LiteralPath $script:EnvPath | Where-Object { $_ -notmatch '^\s*LYRVEIL_BACKUP_(DIR|KEEP)\s*=' })
+        Set-Content -LiteralPath $envPath -Value ($lines + @("LYRVEIL_BACKUP_DIR=$folder", 'LYRVEIL_BACKUP_KEEP=1')) -Encoding Ascii
+        foreach ($name in @('lyrveil-20250101T000000Z.tar', 'lyrveil-20250101T000000Z - Copy.tar')) {
+            Copy-Item -LiteralPath $script:BackupFile -Destination (Join-Path $folder $name)
+        }
+
+        $parameters = $script:Common.Clone()
+        $parameters.EnvPath = $envPath
+        $run = Invoke-Captured -Name 'Invoke-LyrveilBackup' -Parameters $parameters
+        $run.Status | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'Removed lyrveil-20250101T000000Z\.tar: the backup folder keeps the newest 1 \(LYRVEIL_BACKUP_KEEP\)'
+        $names = @(Get-ChildItem -LiteralPath $folder -File | ForEach-Object { $_.Name } | Sort-Object)
+        $names.Length | Should -Be 2 -Because ($names -join ', ')
+        $names | Should -Contain 'lyrveil-20250101T000000Z - Copy.tar'
+        $names | Should -Contain (Get-WrittenBackup -Text $run.Text)
+    }
+
     It 'restore refuses a backup that fails restore-check, and stops and changes nothing' {
         Mock -ModuleName DataFiles Read-Confirmation { throw 'No question was expected.' }
         $damagedFolder = Join-Path $TestDrive 'damaged'
@@ -355,7 +377,7 @@ Describe 'import-model, backup and restore against a test project' {
         Invoke-RoundTrip -Mode 'read' | Should -BeExactly $before
         (Invoke-Volume -Volume $script:DataVolume -Command 'cat /volume/runtime/llm-launch.env') -join '' | Should -BeExactly 'MODEL_FILE=t-dck-12.gguf'
         # Stop and start copied the volume's backups to the Windows folder again, which never overwrites a copy.
-        $restore.Text | Should -Match 'PASS     Backups: every backup of the data volume is in'
+        $restore.Text | Should -Match 'PASS     Backups: the newest backups of the data volume are in'
         (Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash | Should -Be $copyHash
     }
 }

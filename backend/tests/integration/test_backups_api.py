@@ -60,9 +60,9 @@ def test_a_second_request_is_refused_while_a_backup_is_written(
 ) -> None:
     go = Event()
 
-    def slow(*args: object) -> object:
+    def slow(*args: object, **options: object) -> object:
         assert go.wait(30)
-        return create_backup(*args)  # type: ignore[arg-type]
+        return create_backup(*args, **options)  # type: ignore[arg-type]
 
     monkeypatch.setattr(backups, "create_backup", slow)
     try:

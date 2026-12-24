@@ -22,13 +22,14 @@ Configuration has three levels:
 | `LYRVEIL_HTTPS_PORT` | empty | Port of the same LAN address over HTTPS, `4243` by choice, which a phone's browser needs to give the microphone ([ADR 0093](decisions/0093-https-on-the-home-network.md)). Empty means off. Needs the two LAN values, differs from `LYRVEIL_HTTP_PORT`, and cannot be 443 while that one is 80. |
 | `LYRVEIL_HTTP_PORT` | `4200` | Published port. The backend accepts only `localhost` and `127.0.0.1` on this port as `Host` and `Origin` ([Security](security.md#local-only-model)). |
 | `LYRVEIL_BACKUP_DIR` | Empty, meaning `%USERPROFILE%\Documents\Lyrveil\backups` | Windows folder for exported backups. Read by the scripts only. An absolute folder on a drive, without a comma or a double quote; `%VARIABLES%` are expanded. |
+| `LYRVEIL_BACKUP_KEEP` | `14`, also when empty or missing | How many backups that folder keeps, the newest ones; `0` keeps every one, and the highest number is 9999 ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)). Read by the scripts only. |
 | `LYRVEIL_CONTROL_TOKEN` | Random 32 bytes, hex, set by `setup.cmd` | Bearer token of the control API. |
 | `LYRVEIL_TZ` | `Europe/Rome` | Time zone of time context and scheduling. |
 | `LYRVEIL_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. The only variable that Compose passes to the speech service. |
 | `LYRVEIL_ALLOW_LOW_MEMORY` | `false` | Turns the memory failure in preflight into a warning. Unsupported. |
 | `LYRVEIL_MODEL_LICENSES_ACCEPTED` | `false` | Set by `setup.cmd` after the user accepts the model licenses. |
 
-The backend reads these variables once at startup, in `backend/src/lyrveil/settings.py`, and ignores `LYRVEIL_BACKUP_DIR`. `LYRVEIL_CONTROL_TOKEN` is required and must be 64 hexadecimal characters, so the placeholder of `.env.example` is refused. A missing or invalid value stops the backend with exit status 78 and a message that names the variable without its value.
+The backend reads these variables once at startup, in `backend/src/lyrveil/settings.py`, and ignores `LYRVEIL_BACKUP_DIR` and `LYRVEIL_BACKUP_KEEP`. `LYRVEIL_CONTROL_TOKEN` is required and must be 64 hexadecimal characters, so the placeholder of `.env.example` is refused. A missing or invalid value stops the backend with exit status 78 and a message that names the variable without its value.
 
 Changing `LYRVEIL_BACKUP_DIR` does not move existing backups. Live data and models are in the Docker volumes
 `lyrveil-data` and `lyrveil-models`, which have no setting ([ADR 0029](decisions/0029-windows-operation-with-docker-volumes.md)).
@@ -214,6 +215,7 @@ Listed in [Scheduler](scheduler.md#per-conversation-settings). Since P07.1 the b
 LYRVEIL_BIND_ADDRESS=127.0.0.1
 LYRVEIL_HTTP_PORT=4200
 LYRVEIL_BACKUP_DIR=
+LYRVEIL_BACKUP_KEEP=14
 LYRVEIL_CONTROL_TOKEN=generated-by-setup
 LYRVEIL_TZ=Europe/Rome
 LYRVEIL_LOG_LEVEL=INFO

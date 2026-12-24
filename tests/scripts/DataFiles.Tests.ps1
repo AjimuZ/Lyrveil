@@ -1,7 +1,8 @@
 # Tests of scripts/lib/DataFiles.psm1 and scripts/lib/ToolContainer.psm1 that need no Docker: the one-off containers
-# have no network and mount the Windows folder read-only, the backup folder comes from LYRVEIL_BACKUP_DIR or the
-# default, the backup copy of start and stop turns an invalid folder into a warning, and import-model and restore
-# refuse a wrong argument, extension or name before any Docker call.
+# have no network and mount the Windows folder read-only, the backup folder comes from LYRVEIL_BACKUP_DIR and the number
+# of its copies from LYRVEIL_BACKUP_KEEP, or both from the defaults, the backup copy of start and stop passes that
+# number on and turns an invalid value into a warning, and import-model and restore refuse a wrong argument, extension
+# or name before any Docker call.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -61,6 +62,37 @@ Describe 'Get-BackupFolder' {
     }
 }
 
+Describe 'Get-BackupKeep' {
+    It 'keeps 14 copies without a .env or with an empty value' {
+        Get-BackupKeep -EnvPath (Join-Path $TestDrive 'absent.env') | Should -Be 14
+        $empty = Join-Path $TestDrive 'empty-keep.env'
+        Set-Content -LiteralPath $empty -Value 'LYRVEIL_BACKUP_KEEP=' -Encoding Ascii
+        Get-BackupKeep -EnvPath $empty | Should -Be 14
+    }
+
+    It 'reads a whole number, where 0 keeps every copy, and refuses anything else' {
+        $file = Join-Path $TestDrive 'keep.env'
+        foreach ($case in @(@{ Text = '30'; Keep = 30 }, @{ Text = '"7"'; Keep = 7 }, @{ Text = '0'; Keep = 0 })) {
+            Set-Content -LiteralPath $file -Value "LYRVEIL_BACKUP_KEEP=$($case.Text)" -Encoding Ascii
+            Get-BackupKeep -EnvPath $file | Should -BeExactly $case.Keep
+        }
+        foreach ($text in @('-1', 'all', '2.5', '12345')) {
+            Set-Content -LiteralPath $file -Value "LYRVEIL_BACKUP_KEEP=$text" -Encoding Ascii
+            { Get-BackupKeep -EnvPath $file } | Should -Throw '*whole number from 0 to 9999*' -Because $text
+        }
+    }
+}
+
+Describe 'Export-LyrveilBackup' {
+    It 'tells the container how many copies stay in the Windows folder' {
+        Mock -ModuleName ToolContainer Invoke-ToolContainer { 0 }
+        Export-LyrveilBackup -Image 'lyrveil/backend:test' -DataVolume 'lyrveil-test-data' -Folder "$TestDrive" -Keep 14 | Should -Be 0
+        Should -Invoke -ModuleName ToolContainer Invoke-ToolContainer -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '-m lyrveil\.cli export-backups /export --keep 14$'
+        }
+    }
+}
+
 Describe 'Copy-BackupToWindows' {
     It 'returns an invalid LYRVEIL_BACKUP_DIR as a warning reason, without throwing' {
         # The folder is resolved first, so this case ends before any Docker call.
@@ -69,6 +101,14 @@ Describe 'Copy-BackupToWindows' {
         $context = @{ InstallationEnvPath = $file }
         $reason = Copy-BackupToWindows -Context $context 6>$null
         $reason | Should -Match '^not copied: LYRVEIL_BACKUP_DIR .* must be an absolute folder on a drive'
+    }
+
+    It 'returns an invalid LYRVEIL_BACKUP_KEEP as a warning reason, and copies and deletes nothing' {
+        Mock -ModuleName ToolContainer Export-LyrveilBackup { throw 'No copy was expected.' }
+        $file = Join-Path $TestDrive 'invalid-keep.env'
+        Set-Content -LiteralPath $file -Value 'LYRVEIL_BACKUP_KEEP=few' -Encoding Ascii
+        $reason = Copy-BackupToWindows -Context @{ InstallationEnvPath = $file } -Folder "$TestDrive" 6>$null
+        $reason | Should -Match '^not copied: LYRVEIL_BACKUP_KEEP .* must be a whole number from 0 to 9999'
     }
 }
 

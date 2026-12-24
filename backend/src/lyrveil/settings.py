@@ -55,8 +55,8 @@ class Settings(BaseSettings):
     """The deployment settings of docs/configuration.md that the backend reads.
 
     Values come from the process environment only: Compose passes `.env` through `env_file`, and no `.env` is read
-    inside the container. Variables without the prefix, and `LYRVEIL_BACKUP_DIR`, which only the Windows scripts read,
-    are ignored. Instances are frozen.
+    inside the container. Variables without the prefix, and `LYRVEIL_BACKUP_DIR` and `LYRVEIL_BACKUP_KEEP`, which only
+    the Windows scripts read, are ignored. Instances are frozen.
     """
 
     model_config = SettingsConfigDict(env_prefix=ENV_PREFIX, frozen=True, extra="ignore")
