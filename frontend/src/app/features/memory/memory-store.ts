@@ -21,6 +21,7 @@ import {
   MemoryProvenance,
   MemoryRevision,
   MemoryStatus,
+  NewMemory,
   ProposalChange,
   ProposalList,
   Relationship,
@@ -424,6 +425,26 @@ export class MemoryStudioStore {
 
   closeDetails(id: string): void {
     this.openedState.update((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
+  }
+
+  /**
+   * Adds a memory the user wrote to the chosen conversation, then reads the memories again. Returns whether the server
+   * accepted it; its reason is in `actionError`. Without a chosen conversation it asks nothing and returns false.
+   */
+  async create(memory: NewMemory): Promise<boolean> {
+    const conversationId = this.conversationState();
+    if (conversationId === null) {
+      return false;
+    }
+    this.actionErrorState.set(null);
+    try {
+      await firstValueFrom(this.api.post<MemoryDetail>('/memories', { conversation_id: conversationId, ...memory }));
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return false;
+    }
+    await this.reloadMemories();
+    return true;
   }
 
   /** Corrects the text or the importance. Returns whether the server accepted it; its reason is in `actionError`. */

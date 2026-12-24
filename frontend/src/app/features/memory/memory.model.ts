@@ -332,6 +332,13 @@ export interface Diagnostics {
   readonly prompt_text: string | null;
 }
 
+/** What the user writes by hand. The server takes every kind but `identity_candidate`, which only comes from a chat. */
+export interface NewMemory {
+  readonly content: string;
+  readonly kind: MemoryKind;
+  readonly importance: number;
+}
+
 /** The fields a correction can change; absent fields stay as they are. */
 export interface MemoryChange {
   readonly content?: string;

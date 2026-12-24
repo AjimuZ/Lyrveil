@@ -34,6 +34,10 @@ an entry says "not yet run", the test was written and has not run.
   of the phone, and steps to the previous and next photo among the loaded ones. **Salva** downloads it, **Apri in
   Immagini** shows it in the gallery, and the photo of the last message has **Rigenera**. The gallery uses the same
   viewer. Written, not yet run.
+- The user can write a memory by hand (P21.13): in the Memory Studio, once a chat is chosen, **Aggiungi ricordo** takes a
+  short text, its kind and its importance. For the character it is a certain fact, in that chat and in those it shares
+  memories with. The text of a memory that the user writes or corrects now passes the content safeguards of a
+  character's card, so a text that mentions a minor is refused. Written, not yet run.
 - The Memory Studio has the tab **Proposte** ([ADR 0081](docs/decisions/0081-a-proposal-changes-one-card-field.md),
   P21.8): when a chat says that the character is different from now on, such as a new age or a beard, the user chooses
   the field of the card, reviews the text and applies it, or ignores it. Nothing changes the card before that, a locked

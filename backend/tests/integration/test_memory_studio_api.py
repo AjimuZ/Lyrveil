@@ -551,7 +551,12 @@ def test_a_conversation_with_no_run_has_an_empty_state_and_a_manual_memory_can_b
     assert (state["written"], state["description"], state["recent_events"]) == (False, "", [])
     assert client.get(f"{API}/conversations/{conversation_id}/relationship/history").json() == {"items": []}
 
-    body = {"conversation_id": conversation_id, "content": "Ama il caffè amaro.", "kind": "user_preference"}
+    body = {
+        "conversation_id": conversation_id,
+        "content": "  Ama il caffè amaro. ",
+        "kind": "user_preference",
+        "importance": 5,
+    }
     created = client.post(f"{API}/memories", json=body)
     assert created.status_code == 201, created.text
     made = created.json()
@@ -561,8 +566,14 @@ def test_a_conversation_with_no_run_has_an_empty_state_and_a_manual_memory_can_b
         "active",
         [],
     )
+    assert (made["content"], made["kind"], made["importance"]) == ("Ama il caffè amaro.", "user_preference", 5)
+    assert (made["conversation_id"], made["durability"], made["locked"]) == (conversation_id, "lasting", False)
     assert [item["id"] for item in memories_of(client, character_id, q="caffè")] == [made["id"]]
     assert client.post(f"{API}/memories", json=body).status_code == 409
     assert client.post(f"{API}/memories", json={**body, "conversation_id": new_id()}).status_code == 404
     assert client.post(f"{API}/memories", json={**body, "content": "  "}).status_code == 422
     assert client.post(f"{API}/memories", json={**body, "content": "x" * 281}).status_code == 422
+    proposal = {**body, "content": "Ha i capelli rossi.", "kind": "identity_candidate"}
+    assert client.post(f"{API}/memories", json=proposal).status_code == 422, "only an extraction proposes a change"
+    assert client.post(f"{API}/memories", json={**body, "content": "Ama il tè.", "importance": 6}).status_code == 422
+    assert [item["id"] for item in memories_of(client, character_id)] == [made["id"]]

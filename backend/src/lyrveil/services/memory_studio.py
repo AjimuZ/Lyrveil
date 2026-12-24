@@ -26,7 +26,8 @@ from lyrveil.persistence import memory_studio as repository
 from lyrveil.persistence.memory_extraction import NewMemory, insert_memory
 from lyrveil.persistence.memory_index import index_memory, match_memory_ids
 from lyrveil.persistence.memory_studio import MemoryFilter
-from lyrveil.services.memories import leave_tombstone
+from lyrveil.services.memories import CONTENT_LABEL, leave_tombstone
+from lyrveil.services.personas import guard_text
 
 DEFAULT_PAGE = 50
 MAX_PAGE = 200
@@ -256,8 +257,9 @@ class MemoryStudioService:
         active, in the conversation's language, with no source message. Returns it as `get_memory` does.
 
         Raises NotFoundError for an unknown conversation, ValidationFailedError for a text outside 1 to 280 characters,
-        a kind that is not one of MANUAL_KINDS or an importance outside 1 to 5, and ConflictError when a memory in use
-        of the conversation already has the same fingerprint.
+        a kind that is not one of MANUAL_KINDS or an importance outside 1 to 5, ContentPolicyBlockedError for a text
+        that fails the content guard, as the text of a persona may (the model reads both, and this one as a certain
+        fact), and ConflictError when a memory in use of the conversation already has the same fingerprint.
         """
         text_ = content.strip()
         if not 1 <= len(text_) <= MAX_CONTENT_CHARS:
@@ -266,6 +268,7 @@ class MemoryStudioService:
             raise ValidationFailedError(_BAD_KIND)
         if not 1 <= importance <= 5:
             raise ValidationFailedError(_BAD_IMPORTANCE)
+        guard_text(text_, CONTENT_LABEL)
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> dict[str, Any]:

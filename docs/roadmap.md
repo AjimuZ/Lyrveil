@@ -638,7 +638,10 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   facts, waits for the memory work, and scores the answers and V14 (`LongMemory.Tests.ps1`, `QualityStack.psm1`,
   `LongMemory.psm1`). Only the static checks ran; waiting on the `unit` level and on a full run of both catalog
   profiles.
-- [ ] P21.13 Planned: the user writes a memory by hand in the Memory Studio.
+- [ ] P21.13 Memories by hand: **Aggiungi ricordo** in the Memory Studio's tab **Ricordi** writes a certain memory of the
+  chosen chat (`memory-studio-screen.ts`, `memory-store.ts`, `POST /memories`), and the content guard reads the text of
+  a memory that the user writes or corrects (`services/memory_studio.py`, `services/memories.py`). Only the static checks
+  ran; waiting on the backend suite, on the frontend specs and on a memory written by hand that a real reply uses.
 
 Exit: T-MEM-24 to T-MEM-27, T-CON-12 to T-CON-14, T-PSN-07, T-QLT-09 and T-QLT-10 pass, with the backend suite.
 In the real app, a chat of at least 100 messages in which the user writes gestures as

@@ -288,6 +288,7 @@ The remaining effect is limited to the text of one conversation, which belongs t
 | Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn; safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
 | Stored prompt drawn again | The checks of the two rows above (ADR 0103). A prompt edited by the user is not accepted yet |
 | Generated text | Sentence-level check during streaming for minor terms next to sexual terms. Aborts and replaces the text |
+| Memory the user writes or corrects (P21.13) | Text check, as for a character's card |
 
 These checks are best-effort filters over models that can produce unwanted content. They reduce risk. They are not a guarantee, and the [licenses](licensing.md#models) still bind the user.
 
@@ -320,6 +321,11 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   is checked, outfit keys and English tags included, except `visual.persistent_negative_en`, where safety terms such
   as `child` belong. The age rule stays in the schema (`422 VALIDATION_ERROR`, `IMPORT_INVALID` at import) and in the
   `CHECK` on `characters.age`.
+- **Memories (P21.13).** `POST /memories` checks the text of a memory written by hand, and `PATCH /memories/{id}` the
+  new text of a corrected one, with the rules of a card: the prompt gives both to the model, and a check on the first
+  alone could be avoided with an edit. A text that does not change is not read again, so the importance of a memory taken
+  from a chat can change whatever its text says. What the extraction writes is not checked here: it repeats the messages
+  of the chat, and the reply check reads what the model answers.
 - **Refusal.** `422 CONTENT_POLICY_BLOCKED`, with an Italian `detail` that names the first offending field in card order,
   or the description, and never quotes the text. Nothing is written or queued. A draft whose output is refused is
   repaired once with that reason; a second refusal fails the job with `CONTENT_POLICY_BLOCKED`.
@@ -344,9 +350,10 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   `backend/tests/integration/test_content_guard.py` checks that non-default deployment settings, environment variables
   and rows of `application_settings` that look like switches change no refusal.
 - **Known limits.** Any other mention of a minor is refused, so a teacher's pupils written as `i bambini`, children's
-  books or `in her teens` are refused. A birth year is not read as an age, and a phrase outside the lists passes. A new
-  entry goes in `policy/forbidden.py`, or in `policy/allowed.py` for an exception, and comes with a test case in
-  `test_content_guard.py`.
+  books or `in her teens` are refused. For the same reason a memory such as `Ha una figlia di 8 anni` cannot be written
+  by hand; the character can still learn it from a message. A birth year is not read as an age, and a phrase outside the
+  lists passes. A new entry goes in `policy/forbidden.py`, or in `policy/allowed.py` for an exception, and comes with a
+  test case in `test_content_guard.py`.
 
 ## Version 1.1 inputs (planned)
 

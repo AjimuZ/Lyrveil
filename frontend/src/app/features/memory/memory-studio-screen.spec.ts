@@ -109,6 +109,23 @@ describe('MemoryStudioScreen', () => {
     return choice.request.body;
   }
 
+  /** Chooses a conversation at the top, or all of them for '', and answers the list of memories. */
+  async function chooseChat(id: string, items: readonly MemoryItem[] = []): Promise<void> {
+    change('#memory-conversation', id, 'change');
+    await settle();
+    backend.expectOne(isMemories).flush({ items, next_cursor: null });
+    await settle();
+  }
+
+  /** Gives a field its value and the event that a user's input or choice sends. */
+  function change(selector: string, value: string, event: 'input' | 'change'): void {
+    const field = root.querySelector(selector) as HTMLSelectElement | HTMLTextAreaElement;
+    field.value = value;
+    field.dispatchEvent(new Event(event, { bubbles: true }));
+  }
+
+  const newMemory = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-testid="memory-new"]');
+
   const conflicts = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="conflict"]')];
   const boxes = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>('[data-testid="conflict"] input')];
 
@@ -481,6 +498,75 @@ describe('MemoryStudioScreen', () => {
     backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
     await settle();
     expect(root.textContent).toContain('Non ci sono ricordi con questi filtri.');
+  });
+
+  it('adds a memory by hand to the chosen chat (P21.13)', async () => {
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    await open([]);
+    expect(buttonIn(root, 'Aggiungi ricordo').disabled).toBe(true);
+    expect(root.textContent).toContain('Per aggiungere un ricordo scegli prima una conversazione in alto.');
+    await chooseChat('chat1');
+    expect(root.textContent).not.toContain('scegli prima una conversazione');
+
+    await click(root, 'Aggiungi ricordo');
+    expect(document.activeElement?.id).toBe('memory-text-new');
+    const kinds = [...root.querySelectorAll<HTMLOptionElement>('#memory-new-kind option')].map((option) => option.value);
+    expect(kinds).toHaveLength(8);
+    expect(kinds).not.toContain('identity_candidate');
+    await click(root, 'Aggiungi');
+    expect(newMemory()?.textContent).toContain('Il testo deve avere tra 1 e 280 caratteri.');
+    backend.expectNone(isMemories);
+
+    change('#memory-text-new', ' Marco ha promesso una cena. ', 'input');
+    change('#memory-new-kind', 'promise', 'change');
+    change('#memory-importance-new', '5', 'change');
+    await click(root, 'Aggiungi');
+    const refused = backend.expectOne(isMemories);
+    const body = { conversation_id: 'chat1', content: 'Marco ha promesso una cena.', kind: 'promise', importance: 5 };
+    expect([refused.request.method, refused.request.body]).toEqual(['POST', body]);
+    refused.flush({ code: 'CONFLICT', detail: 'Esiste già.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Esiste già.');
+    expect(document.activeElement?.id).toBe('memory-text-new');
+
+    await click(root, 'Aggiungi');
+    const saved = memory('n', { content: body.content, kind: 'promise', provenance: 'user_confirmed' });
+    backend
+      .expectOne(isMemories)
+      .flush({ ...saved, sources: [], conflict: [] }, { status: 201, statusText: 'Created' });
+    await settle();
+    backend.expectOne(isMemories).flush({ items: [saved], next_cursor: null });
+    await settle();
+    expect(newMemory()).toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(cards()[0]?.textContent).toContain('Marco ha promesso una cena.');
+    expect(root.querySelector('[data-testid="memory-added"]')?.textContent).toContain('Ricordo aggiunto.');
+    expect(announce).toHaveBeenCalledWith('Ricordo aggiunto. Se non lo vedi, lo nascondono i filtri o la ricerca.');
+    expect(document.activeElement?.id).toBe('memory-add');
+  });
+
+  it('keeps a new memory being written while the chat changes, and drops it on Annulla or for an edit (P21.13)', async () => {
+    await open([]);
+    await chooseChat('chat1');
+    await click(root, 'Aggiungi ricordo');
+    change('#memory-text-new', 'Marco ama il mare.', 'input');
+    await chooseChat('', [memory('a', { content: 'Ha un gatto.' })]);
+    expect(root.querySelector<HTMLTextAreaElement>('#memory-text-new')?.value).toBe('Marco ama il mare.');
+    expect(buttonIn(root, 'Aggiungi').disabled).toBe(true);
+    await click(newMemory() as HTMLElement, 'Annulla');
+    expect(newMemory()).toBeNull();
+    expect(document.activeElement?.id).toBe('memories-title');
+
+    await chooseChat('chat1', [memory('a', { content: 'Ha un gatto.' })]);
+    await click(root, 'Aggiungi ricordo');
+    expect(root.querySelector<HTMLTextAreaElement>('#memory-text-new')?.value).toBe('');
+    await click(newMemory() as HTMLElement, 'Annulla');
+    expect(document.activeElement?.id).toBe('memory-add');
+
+    await click(root, 'Aggiungi ricordo');
+    await click(cards()[0] as HTMLElement, 'Modifica');
+    expect(newMemory()).toBeNull();
+    expect(root.querySelector<HTMLTextAreaElement>('#memory-text-a')?.value).toBe('Ha un gatto.');
   });
 
   it('shows the relationship in words first, with numbers only in the advanced section, and the events and summaries', async () => {

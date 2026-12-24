@@ -22,9 +22,12 @@ from lyrveil.persistence import memory_extraction
 from lyrveil.persistence.memories import StoredMemory
 from lyrveil.persistence.memory_index import index_memory
 from lyrveil.services.invalidation import free_last_member
+from lyrveil.services.personas import guard_text
 
 _IN_USE = frozenset({"active", "uncertain"})
 MAX_CONTENT_CHARS = 280
+# How a refusal of the content guard names the text of a memory that the user writes or corrects.
+CONTENT_LABEL = "testo del ricordo"
 MIN_IMPORTANCE = 1
 MAX_IMPORTANCE = 5
 _NO_MEMORY = "Il ricordo non esiste."
@@ -64,8 +67,10 @@ class MemoryService:
         automation. A change that alters nothing writes nothing.
 
         Raises NotFoundError for an unknown memory, ValidationFailedError for text outside 1 to 280 characters, a
-        blank subject or value, or an importance outside 1 to 5, and ConflictError when the new text is the same as
-        another memory in use of the same owner. Nothing is written in those cases.
+        blank subject or value, or an importance outside 1 to 5, ContentPolicyBlockedError for a new text that fails the
+        content guard, and ConflictError when it is the same as another memory in use of the same owner. Nothing is
+        written in those cases. The guard reads only a text that changes, so the importance of a memory that extraction
+        took from the chat can change whatever its text says.
         """
         now = to_utc_text(self._clock())
 
@@ -74,6 +79,8 @@ class MemoryService:
             if memory is None:
                 raise NotFoundError(_NO_MEMORY)
             content = memory.content if change.content is None else _checked_content(change.content)
+            if content != memory.content:
+                guard_text(content, CONTENT_LABEL)
             subject = memory.subject_key if change.subject is None else _checked_subject(change.subject)
             value = memory.value_text if change.value is None else _checked_value(change.value)
             importance = memory.importance if change.importance is None else _checked_importance(change.importance)

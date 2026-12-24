@@ -83,6 +83,23 @@
   flex-direction: column;
 }
 
+// The button that opens the form of a new memory, or the form, with the lines on what it needs and what it did.
+.add {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ob-sp-2);
+  margin-bottom: var(--ob-sp-3);
+
+  .note {
+    margin: 0;
+  }
+
+  .card {
+    align-self: stretch;
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

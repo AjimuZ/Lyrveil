@@ -752,7 +752,15 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
   nothing. The `memory` query parameter (P25.15) lists one memory alone, also one no prompt uses any more, until
   **Mostra tutti i ricordi**. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
-  0079](decisions/0079-chats-that-share-their-memories.md)) and manual creation (the API has it).
+  0079](decisions/0079-chats-that-share-their-memories.md)).
+  **Aggiungi ricordo** (P21.13), over the list, writes a memory of the chosen chat by hand; with **Tutte le
+  conversazioni** at the top it is disabled, and a line says to choose a chat first. The form has the text and the
+  importance as **Modifica** has them, and **Tipo di ricordo** without the proposals for the profile. It says that the
+  memory is a certain fact for the character, and advises a sentence that names who it is about, because the prompt
+  shows the text as it is. Only one form is open at a time, so **Modifica** closes this one, and choosing another chat
+  keeps what was written. When the memory is saved the form closes, the list is read again, the focus goes back to
+  **Aggiungi ricordo**, and a line, also said in the live region, says that the filters or the search can hide the new
+  memory. After a refusal the text has the focus again.
 - **Conflitti** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). One card for each contradiction,
   oldest first, with its memories one under the other: text, pills, confidence, time of the last change and source
   messages as in **Ricordi**. Each memory has a checkbox, and **Conferma la scelta** is active when at least one is
@@ -797,10 +805,11 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   [settings hub](#8-general-settings) (P13.5). Not drawn: the link per reply in the conversation's details.
 - **Tests:** `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit), and `tests/e2e/specs/memory-studio.spec.mjs`
   (memories written by hand: list, filter, search, edit with a new revision, lock, delete, and the empty states; and the
-  diagnostic mode: off by default, then the assembly of one reply). The end-to-end spec was written but not run in this
-  change; the fake runtime never produces extraction output, so sources, events, state changes, summaries and a
-  contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11, T-MEM-26) and the unit specs. The specs
-  of **Conflitti** were written and have not run, and so were those of **Proposte** (`proposal-form.spec.ts` too).
+  diagnostic mode: off by default, then the assembly of one reply; since P21.13 also the form of a new memory). The
+  end-to-end spec was written but not run in this change; the fake runtime never produces extraction output, so sources,
+  events, state changes, summaries and a contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11,
+  T-MEM-26) and the unit specs. The specs of **Conflitti** were written and have not run, and so were those of
+  **Proposte** (`proposal-form.spec.ts` too) and of **Aggiungi ricordo**.
 
 ### 6. Gallery
 

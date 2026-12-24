@@ -2,7 +2,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
-import { MemoryDetail, MemoryDoubt, MemoryItem, ProposalChange, ProposalList } from './memory.model';
+import { MemoryDetail, MemoryDoubt, MemoryItem, NewMemory, ProposalChange, ProposalList } from './memory.model';
 import { MEMORY_SEARCH_DELAY_MS, MemoryStudioStore } from './memory-store';
 
 function memory(id: string, overrides: Partial<MemoryItem> = {}): MemoryItem {
@@ -205,6 +205,40 @@ describe('MemoryStudioStore', () => {
       backend.expectOne(isMemories).flush({ items: [item], next_cursor: null });
       expect(await done).toBe(true);
     }
+  });
+
+  it('adds a memory by hand to the chosen chat and reads the list again (P21.13)', async () => {
+    await open([], 'chat1');
+    const nuts: NewMemory = { content: 'Marco è allergico alle noci.', kind: 'user_fact', importance: 5 };
+
+    const added = store.create(nuts);
+    const post = backend.expectOne(isMemories);
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual({ conversation_id: 'chat1', ...nuts });
+    post.flush({ ...memory('n', nuts), sources: [], conflict: [] }, { status: 201, statusText: 'Created' });
+    await vi.advanceTimersByTimeAsync(0);
+    const read = backend.expectOne(isMemories);
+    expect([read.request.method, read.request.params.get('conversation_id')]).toEqual(['GET', 'chat1']);
+    read.flush({ items: [memory('n', nuts)], next_cursor: null });
+    expect(await added).toBe(true);
+    expect(store.memories().data.map((item) => item.id)).toEqual(['n']);
+
+    const again = store.create(nuts);
+    backend
+      .expectOne(isMemories)
+      .flush(
+        { code: 'CONFLICT', detail: 'Esiste già un ricordo con lo stesso contenuto.' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(await again).toBe(false);
+    expect(store.actionError()?.detail).toBe('Esiste già un ricordo con lo stesso contenuto.');
+    backend.expectNone(isMemories);
+  });
+
+  it('adds no memory without a chosen chat (P21.13)', async () => {
+    await open([]);
+    expect(await store.create({ content: 'Ama il mare.', kind: 'user_preference', importance: 3 })).toBe(false);
+    backend.expectNone(isMemories);
   });
 
   it('keeps the reason of a refused edit and changes nothing', async () => {

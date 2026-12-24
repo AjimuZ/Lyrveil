@@ -641,7 +641,7 @@ the delivered ones stay out of `backend/openapi.json` until it is next regenerat
 | Method and path | Purpose |
 | --- | --- |
 | `GET /memories?character_id=&conversation_id=&scope=&kind=&provenance=&status=&locked=&q=&cursor=` | Search and filter. `character_id` is required. |
-| `POST /memories` | Manual memory. Provenance `user_confirmed`. |
+| `POST /memories` | Manual memory, from the form **Aggiungi ricordo** (P21.13). Provenance `user_confirmed`. |
 | `GET /memories/{id}` | Details with sources and conflict group. |
 | `PATCH /memories/{id}` | Correct. Records a revision. |
 | `DELETE /memories/{id}` | Deletes and adds a tombstone. |
@@ -673,9 +673,11 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
   memory read, and `valid`, false once the message was deleted or shows another variant) and `conflict`, the other
   memories of its conflict group. `POST /memories` takes `{"conversation_id", "content", "kind", "importance"}` and writes
   a lasting, active memory in the conversation's language, `user_confirmed` with confidence 1.0 and no source (`404`,
-  `409` for the same content as a memory in use, `422` for text outside 1 to 280 characters); shared memories are not
-  written yet. `PATCH` takes `content`, `subject`, `value` and `importance`, answers the memory, and records a revision
-  (`409` for a duplicate, `422` for a bad value). `DELETE` answers `204`.
+  `409` for the same content as a memory in use, `422` for text outside 1 to 280 characters, an importance outside 1 to 5
+  or the kind `identity_candidate`); shared memories are not written yet. `PATCH` takes `content`, `subject`, `value`
+  and `importance`, answers the memory, and records a revision (`409` for a duplicate, `422` for a bad value). `DELETE`
+  answers `204`. Since P21.13 the text of `POST`, and that of `PATCH` when it changes, passes the
+  [content guard](security.md#content-safeguards): `422 CONTENT_POLICY_BLOCKED`, and nothing is written.
 - **Lock and confirm.** `lock` and `unlock` write no revision and keep the version. `confirm` records a revision (actor
   `user`, reason `confirm`) and sets provenance `user_confirmed` and confidence 1.0; confirming a confirmed memory
   changes nothing, and `409` answers a memory that is not active or uncertain.

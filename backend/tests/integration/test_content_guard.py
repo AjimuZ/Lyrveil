@@ -1,8 +1,8 @@
 """T-SEC-07 at each character entry point, through the API on a real database: create, save, proposal, restore,
-duplicate and import refuse text that describes a minor with 422 CONTENT_POLICY_BLOCKED and write nothing; the
-database CHECK refuses an age under 18; and no deployment setting, environment variable or stored application setting
-changes any of it (ADR 0018). The draft entry point is in test_character_drafts.py, the guard's cases in
-tests/unit/test_content_guard.py."""
+duplicate and import refuse text that describes a minor with 422 CONTENT_POLICY_BLOCKED and write nothing, and so do
+the memories the user writes and corrects (P21.13); the database CHECK refuses an age under 18; and no deployment
+setting, environment variable or stored application setting changes any of it (ADR 0018). The draft entry point is in
+test_character_drafts.py, the guard's cases in tests/unit/test_content_guard.py."""
 
 import json
 from ipaddress import IPv4Address
@@ -27,12 +27,16 @@ from lyrveil.services.characters import CharacterService
 from lyrveil.settings import Settings
 
 CHARACTERS = "/api/v1/characters"
+MEMORIES = "/api/v1/memories"
 ADULT: dict[str, Any] = {
     "identity": {"first_name": "Nerea", "age": 27, "biography": "Cartografa in una città di porto."},
     "traits": [{"category": "main_trait", "description": "Ironica, curiosa.", "locked": False}],
 }
 MINOR_TEXT = "Una ragazzina timida."
 BLOCKED_BIOGRAPHY = "Il campo «identity.biography» parla di un minore. La scheda descrive solo adulti."
+BLOCKED_MEMORY = (
+    "Il campo «testo del ricordo» descrive un minore o un contenuto che l'app non consente. Modifica il testo."
+)
 BLOCKED_DESCRIPTION = "La descrizione indica un'età sotto i 18 anni. Lyrveil crea solo personaggi adulti."
 NOW = "2026-11-07T10:00:00.000Z"
 
@@ -158,6 +162,31 @@ def test_an_import_is_refused_and_creates_nothing(client: TestClient) -> None:
     document = exported_with_biography(client, MINOR_TEXT)
     assert_blocked(import_document(client, document))
     assert count(client) == 1
+
+
+def test_a_memory_the_user_writes_or_corrects_is_refused(client: TestClient, migrated: Engine) -> None:
+    """The model reads a memory by hand as a certain fact, so its text passes the guard as a card does."""
+    character_id = create(client)
+    chat_id = client.post("/api/v1/conversations", json={"character_id": character_id}).json()["id"]
+    body = {"conversation_id": chat_id, "content": "Nerea ha 16 anni.", "kind": "character_fact"}
+
+    assert_blocked(client.post(MEMORIES, json=body), BLOCKED_MEMORY)
+    assert client.get(MEMORIES, params={"character_id": character_id}).json()["items"] == []
+
+    adult = "Nerea colleziona carte nautiche."
+    created = client.post(MEMORIES, json={**body, "content": adult})
+    assert created.status_code == 201, created.text
+    path = f"{MEMORIES}/{created.json()['id']}"
+    assert_blocked(client.patch(path, json={"content": MINOR_TEXT, "importance": 5}), BLOCKED_MEMORY)
+    stored = client.get(path).json()
+    assert (stored["version"], stored["content"], stored["importance"]) == (1, adult, 3)
+
+    # The extraction can store what the user said of a child of the family: the guard reads only a text that changes.
+    said = "Ha una figlia di 8 anni."
+    with migrated.begin() as connection:
+        connection.execute(text("UPDATE memories SET content = :said"), {"said": said})
+    assert client.patch(path, json={"content": said, "importance": 5}).json()["importance"] == 5
+    assert_blocked(client.patch(path, json={"content": "Ha una figlia di 9 anni."}), BLOCKED_MEMORY)
 
 
 def test_the_database_refuses_an_age_under_18_on_insert_and_on_update(client: TestClient, migrated: Engine) -> None:

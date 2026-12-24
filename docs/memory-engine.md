@@ -2,8 +2,7 @@
 
 Status: accepted (2026-11-01), revised 2026-11-06 for the prompt layout. Implementation (2026-11-09): delivered in
 phase P04 and passed by its automated exit, which used scripted runtimes. No real model has written memories yet: the
-extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: "Condividi" and manual creation in the
-interface. Delivered in
+extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: "Condividi" in the interface. Delivered in
 P04.1: the memory tables of layers B to E, the `memory_fts` and `episode_fts` indexes, and the text preparation of
 [Stemming](#stemming). Delivered in P04.2a: the extraction pipeline without the consistency rules
 ([Delivered in P04.2a](#delivered-in-p042a)). Delivered in P04.2b: the consistency rules without tombstones
@@ -1115,6 +1114,12 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   lasting, active, in the chat's language, no source, indexed in the same transaction; a text equal to a memory in use is
   refused). Since P21.7 also the user's choice in a contradiction ([Contradictions](#contradictions)), and since P21.8
   the end of a proposal ([Proposals for the card](#proposals-for-the-card)).
+- **A memory by hand in the interface** (P21.13). The form **Aggiungi ricordo** writes it, for the chosen chat. Its text,
+  and the new text of a corrected memory, pass the content guard
+  ([Content safeguards](security.md#content-safeguards)). A memory by hand has no subject and no value, and writing it
+  compares it with the other memories only for the same content. So one that says something different opens no
+  contradiction, and the form sends the user to **Modifica** for a memory that is already there. A later message can
+  still change or contradict it, by the rules of every confirmed memory.
 - **Not delivered.** "Condividi", edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 

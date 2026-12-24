@@ -364,7 +364,8 @@ def list_memories(
 @router.post("/memories", response_model=MemoryDetail, status_code=201)
 def create_memory(body: CreateMemory, studio: MemoryStudioService = Studio) -> MemoryDetail:
     """Adds a memory the user wrote to a conversation, confirmed by the user. 404 for an unknown conversation, 409 when
-    the conversation already has a memory in use with the same content."""
+    the conversation already has a memory in use with the same content, and 422 for text or an importance out of range
+    or a kind that only an extraction gives, with `CONTENT_POLICY_BLOCKED` when the text describes a minor."""
     return MemoryDetail(**studio.create(body.conversation_id, body.content, body.kind, body.importance))
 
 
@@ -407,8 +408,9 @@ def patch_memory(
     memories: MemoryService = Memories,
     studio: MemoryStudioService = Studio,
 ) -> MemoryDetail:
-    """Corrects a memory and records a revision. 404 when it does not exist, 422 for text or an importance out of
-    range and 409 when another memory in use has the same content."""
+    """Corrects a memory and records a revision. 404 when it does not exist, 409 when another memory in use has the same
+    content, and 422 for text or an importance out of range, with `CONTENT_POLICY_BLOCKED` when the new text describes a
+    minor."""
     fields = body.model_dump(exclude_unset=True)
     memories.edit(memory_id, MemoryEdit(**fields))
     return MemoryDetail(**studio.get_memory(memory_id))

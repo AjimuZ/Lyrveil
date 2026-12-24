@@ -1,7 +1,7 @@
-// The Memory Studio of P04.9a: list, filter, search, edit with a new revision, lock and delete memories, and the empty
-// states of conflicts, events, relationship, summaries and proposals, in the browser through nginx and the real backend. The
-// character, its chat and its memories are set up through the API; every action under test is a click, and the stored
-// result is read back through the API.
+// The Memory Studio of P04.9a: list, filter, search, edit with a new revision, lock and delete memories, the form of a
+// memory written by hand (P21.13), and the empty states of conflicts, events, relationship, summaries and proposals, in
+// the browser through nginx and the real backend. The character, its chat and its first memories are set up through the
+// API; every action under test is a click, and the stored result is read back through the API.
 //
 // The fake KoboldCpp answers every generation with one fixed text, so extraction never stores anything in this stack:
 // the memories here are written by hand (`POST /memories`). Sources, episodes, state changes, summaries, an unresolved
@@ -115,6 +115,37 @@ test('the Studio lists, filters, edits with a revision, locks and deletes memori
   await job.getByRole('button', { name: 'Sì, elimina' }).click();
   await expect(page.getByTestId('memory-card')).toHaveCount(1);
   expect((await page.request.get(`/api/v1/memories/${memories.job}`)).status()).toBe(404);
+});
+
+test('a memory written by hand belongs to the chosen chat and is certain (P21.13)', async ({ page }) => {
+  const name = uniqueName('Lucia');
+  const { id, chatId } = await setUp(page, name);
+  await page.goto(`/characters/${id}/memory`);
+  const add = page.getByRole('button', { name: 'Aggiungi ricordo' });
+  await expect(add).toBeDisabled();
+  await page.getByLabel('Conversazione').selectOption({ label: name });
+  await add.click();
+
+  const form = page.getByTestId('memory-new');
+  await expect(form.getByLabel('Testo del ricordo')).toBeFocused();
+  await expectNoAccessibilityViolations(page);
+  await form.getByLabel('Testo del ricordo').fill('Ama il caffè amaro.');
+  await form.getByRole('button', { name: 'Aggiungi' }).click();
+  await expect(page.getByRole('alert')).toContainText('Esiste già un ricordo con lo stesso contenuto.');
+
+  await form.getByLabel('Testo del ricordo').fill('Marco è allergico alle noci.');
+  await form.getByLabel('Importanza').selectOption('5');
+  await form.getByRole('button', { name: 'Aggiungi' }).click();
+  await expect(page.getByTestId('memory-added')).toBeVisible();
+  await expect(add).toBeFocused();
+  const written = card(page, 'Marco è allergico alle noci.');
+  await expect(written).toContainText('Confermato');
+  await expect(written).toContainText('Importanza 5 su 5');
+  const query = `character_id=${id}&conversation_id=${chatId}&q=noci`;
+  const { items } = await (await page.request.get(`/api/v1/memories?${query}`)).json();
+  expect(items.map((item) => [item.kind, item.provenance, item.confidence, item.source_count])).toEqual([
+    ['user_fact', 'user_confirmed', 1, 0],
+  ]);
 });
 
 test('the other tabs say so when nothing was recorded yet, and which need a chat', async ({ page }) => {

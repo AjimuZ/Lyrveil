@@ -64,6 +64,9 @@ const TABS: readonly Tab[] = [
   { id: 'proposals', label: 'memory.tab.proposals' },
 ];
 
+/** What `editing` holds while the user writes a new memory, and the end of the ids of its fields; no memory has it. */
+const NEW_MEMORY = 'new';
+
 /** Drawn after the others, and only while diagnostic mode is on. */
 const DIAGNOSTICS_TAB: Tab = { id: 'diagnostics', label: 'memory.tab.diagnostics' };
 
@@ -222,9 +225,9 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
  * `?memory=<memory id>`, which shows only that memory until the user asks for all of them).
  * **Ricordi** lists the memories with search and filters; each card shows its text, origin, importance, confidence and
  * state, and can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it
- * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note, and leads to
- * **Conflitti**, where the memories that contradict each other stand together with their sources and the user says which
- * are true. **Eventi**, **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only
+ * contradicts and its history. With a conversation chosen, the user can also write a memory of it by hand. A memory in
+ * an unresolved contradiction is labeled "Incerto" with a note, and leads to **Conflitti**, where the memories that
+ * contradict each other stand together with their sources and the user says which are true. **Eventi**, **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only
  * in an advanced section) and the summary checkpoints, each with the messages it rests on. **Proposte** lists the
  * memories that ask to change the character, each with the form that applies it to one field of the card and a button
  * that ignores it. **Diagnostica** exists only while diagnostic mode is on: for a chosen reply it shows the stored
@@ -265,6 +268,8 @@ export class MemoryStudioScreen {
   protected readonly statusFilters = STATUS_FILTERS;
   protected readonly lockFilters = LOCK_FILTERS;
   protected readonly kinds = MEMORY_KINDS.map((value) => ({ value, label: KIND_LABEL[value] }));
+  /** The kinds a user can write: a proposal for the profile only comes from a chat. */
+  protected readonly manualKinds = this.kinds.filter((option) => option.value !== 'identity_candidate');
   protected readonly provenances = MEMORY_PROVENANCES.map((value) => ({ value, label: PROVENANCE_LABEL[value] }));
   protected readonly dimensions = RELATIONSHIP_DIMENSIONS;
   protected readonly summaryLists = SUMMARY_LISTS;
@@ -272,11 +277,16 @@ export class MemoryStudioScreen {
   protected readonly importances = [1, 2, 3, 4, 5] as const;
 
   protected readonly activeTab = signal<TabId>('memories');
-  /** The memory being edited and its draft, or null. */
+  /** The memory being edited, NEW_MEMORY for the one being written, or null; the draft below is of that one. */
   protected readonly editing = signal<string | null>(null);
+  protected readonly newMemory = NEW_MEMORY;
   protected readonly draftContent = signal('');
+  /** Only a new memory has a kind to choose. */
+  protected readonly draftKind = signal<MemoryKind>('user_fact');
   protected readonly draftImportance = signal(3);
   protected readonly attempted = signal(false);
+  /** Whether Ricordi says that the new memory was added: until another form, a deletion, or another tab or chat. */
+  protected readonly added = signal(false);
   /** The memory whose delete waits for a confirmation, or null. */
   protected readonly confirmingDelete = signal<string | null>(null);
   /**
@@ -306,6 +316,7 @@ export class MemoryStudioScreen {
 
   protected async showTab(tab: TabId): Promise<void> {
     this.store.clearActionError();
+    this.added.set(false);
     this.proposalNotice.set('');
     this.confirmingIgnore.set(null);
     this.activeTab.set(tab);
@@ -314,6 +325,7 @@ export class MemoryStudioScreen {
 
   protected async chooseConversation(event: Event): Promise<void> {
     const value = this.valueOf(event);
+    this.added.set(false);
     this.proposalNotice.set('');
     await this.store.selectConversation(value === '' ? null : value);
     await this.loadTab();
@@ -347,16 +359,55 @@ export class MemoryStudioScreen {
   }
 
   protected startEdit(memory: MemoryItem): void {
-    this.store.clearActionError();
-    this.attempted.set(false);
-    this.draftContent.set(memory.content);
-    this.draftImportance.set(memory.importance);
-    this.editing.set(memory.id);
+    this.startDraft(memory.id, memory.content, memory.importance);
+  }
+
+  /** Opens the form of a new memory, in the place of an edit that was open, with the focus on its text. */
+  protected startAdd(): void {
+    this.startDraft(NEW_MEMORY, '', 3);
+    this.draftKind.set('user_fact');
+    this.focusMemories(`memory-text-${NEW_MEMORY}`);
   }
 
   protected cancelEdit(): void {
     this.editing.set(null);
     this.store.clearActionError();
+  }
+
+  /** Closes the form of a new memory. The focus goes back to its button, or to the title while the button is off. */
+  protected cancelAdd(): void {
+    this.cancelEdit();
+    this.focusMemories(this.store.conversationId() === null ? 'memories-title' : 'memory-add');
+  }
+
+  protected chooseKind(event: Event): void {
+    this.draftKind.set(this.valueOf(event) as MemoryKind);
+  }
+
+  /**
+   * Adds the memory the user wrote to the chosen conversation. The pressed button is disabled meanwhile, so the focus
+   * moves: to the button that opens the form once the memory is saved, to the text when it is not valid or the server
+   * refused it.
+   */
+  protected async saveNew(event: Event): Promise<void> {
+    event.preventDefault();
+    this.attempted.set(true);
+    if (this.busy() || this.store.conversationId() === null) {
+      return;
+    }
+    const memory = {
+      content: this.draftContent().trim(),
+      kind: this.draftKind(),
+      importance: this.draftImportance(),
+    };
+    if (!this.draftValid() || !(await this.run(() => this.store.create(memory)))) {
+      this.focusMemories(`memory-text-${NEW_MEMORY}`);
+      return;
+    }
+    this.editing.set(null);
+    this.added.set(true);
+    this.announcer.announce(this.translator.t('memory.add.saved'));
+    this.focusMemories('memory-add');
   }
 
   protected draftValid(): boolean {
@@ -388,6 +439,7 @@ export class MemoryStudioScreen {
 
   protected async confirmRemove(memory: MemoryItem): Promise<void> {
     this.confirmingDelete.set(null);
+    this.added.set(false);
     await this.run(() => this.store.remove(memory));
   }
 
@@ -617,6 +669,7 @@ export class MemoryStudioScreen {
   private async start(character: string, conversation: string | null, tab: TabId, memory: string | null): Promise<void> {
     this.activeTab.set(tab);
     this.editing.set(null);
+    this.added.set(false);
     this.confirmingDelete.set(null);
     this.ticked.set({});
     this.confirmingFalse.set(null);
@@ -651,6 +704,15 @@ export class MemoryStudioScreen {
     }
   }
 
+  private startDraft(id: string, content: string, importance: number): void {
+    this.store.clearActionError();
+    this.added.set(false);
+    this.attempted.set(false);
+    this.draftContent.set(content);
+    this.draftImportance.set(importance);
+    this.editing.set(id);
+  }
+
   private startProposal(memoryId: string): void {
     this.confirmingIgnore.set(null);
     this.proposalNotice.set('');
@@ -660,6 +722,11 @@ export class MemoryStudioScreen {
   private reportProposal(text: string): void {
     this.proposalNotice.set(text);
     this.announcer.announce(text);
+  }
+
+  /** Moves the focus to an element of the Ricordi tab, or to the tab's title when the page does not show it. */
+  private focusMemories(id: string): void {
+    this.focusOn(id, 'memories-title');
   }
 
   /** Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. */
