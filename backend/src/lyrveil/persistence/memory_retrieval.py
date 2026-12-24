@@ -9,7 +9,8 @@ Functions work on a connection the caller owns and never commit.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
@@ -98,10 +99,10 @@ NULLIF(max(
         AND r.reason <> '{USER_IMPORTANCE}'), ''),
     coalesce(m.valid_from, '')), '')
 """
+_AFFIRMED_DATES = f"SELECT m.id, {_AFFIRMED_AT} AS affirmed_at FROM memories AS m WHERE m.id IN :ids"
 _SUBJECT_VALUES = (
-    f"SELECT {_MEMORY_COLUMNS}, {_AFFIRMED_AT} AS affirmed_at FROM memories AS m WHERE {_MEMORY_FILTER} "
-    "AND m.status = 'active' AND m.durability = 'lasting' AND m.value_text IS NOT NULL AND m.subject_key IN :subjects "
-    "ORDER BY m.id"
+    f"SELECT {_MEMORY_COLUMNS} FROM memories AS m WHERE {_MEMORY_FILTER} AND m.status IN ('active', 'uncertain') "
+    "AND m.durability = 'lasting' AND m.value_text IS NOT NULL AND m.subject_key IN :subjects ORDER BY m.id"
 )
 # A value of a subject that holds one at a time, which is the only kind two chats can be compared by.
 _ONE_VALUE = f"""
@@ -208,21 +209,25 @@ def conflict_members(connection: Connection, scope: Scope, group_ids: Sequence[s
 
 
 def subject_values(connection: Connection, scope: Scope, subjects: Sequence[str]) -> list[Candidate]:
-    """Returns the values in scope of these subjects (active, lasting memories with a value), with no BM25 and with
-    `affirmed_at`, so that a value the query did not reach can still be compared. An empty `subjects` reads nothing."""
+    """Returns the values in scope of these subjects (lasting memories in use with a value, sure or in doubt), with no
+    BM25, so that a value the query did not reach can still be compared. An empty `subjects` reads nothing."""
     if not subjects:
         return []
     statement = text(_SUBJECT_VALUES).bindparams(
         bindparam("statuses", expanding=True), bindparam("subjects", expanding=True)
     )
     rows = connection.execute(statement, {**_params(scope), "subjects": list(subjects)}).mappings().all()
-    return [
-        replace(
-            _memory(row, None),
-            affirmed_at=None if row["affirmed_at"] is None else from_utc_text(row["affirmed_at"]),
-        )
-        for row in rows
-    ]
+    return [_memory(row, None) for row in rows]
+
+
+def affirmed_dates(connection: Connection, memory_ids: Sequence[str]) -> dict[str, datetime]:
+    """Returns when the user last said, edited or confirmed each of these memories, by id; one of unknown date is
+    absent. It has no scope of its own: the ids must come from the reads above."""
+    if not memory_ids:
+        return {}
+    statement = text(_AFFIRMED_DATES).bindparams(bindparam("ids", expanding=True))
+    rows = connection.execute(statement, {"ids": list(memory_ids)}).mappings().all()
+    return {row["id"]: from_utc_text(row["affirmed_at"]) for row in rows if row["affirmed_at"] is not None}
 
 
 def overruled_memories(connection: Connection, scope: Scope, memory_ids: Sequence[str]) -> frozenset[str]:

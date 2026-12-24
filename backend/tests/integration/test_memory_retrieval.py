@@ -1003,6 +1003,104 @@ def test_a_choice_about_the_city_beats_the_older_city_of_another_chat(migrated: 
             assert {item.label for item in result.items} == {"[sicuro]"}
 
 
+def test_a_doubt_and_an_older_sure_value_of_another_chat(migrated: Engine) -> None:
+    """T-MEM-25: the city the user said last is in doubt in one chat, so neither chat reads the older sure one of the
+    other. When the user says that one again, both read it as certain."""
+
+    def seed(connection: Connection) -> tuple[str, str, str, str, set[str]]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        sure = add_memory(
+            connection,
+            character,
+            first,
+            "Vive a Roma.",
+            subject="user.city",
+            value="Roma",
+            said_at=NOW - timedelta(days=60),
+        )
+        group = new_id()
+        doubt = {
+            add_memory(
+                connection,
+                character,
+                second,
+                content,
+                subject="user.city",
+                value=value,
+                status="uncertain",
+                conflict_group_id=group,
+                said_at=NOW - timedelta(days=days),
+            )
+            for content, value, days in (("Vive a Roma.", "Roma", 90), ("Si è trasferita a Bari.", "Bari", 3))
+        }
+        return character, first, second, sure, doubt
+
+    character, first, second, sure, doubt = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(chat: str) -> dict[str, str]:
+        result = retriever.retrieve_relevant_memories(
+            query(character, chat, "Ti ricordi dove vivo?", include_shared=True)
+        )
+        return {item.id: item.label for item in result.items}
+
+    for chat in (first, second):
+        assert found(chat) == dict.fromkeys(doubt, "[incerto]")
+    write(migrated, lambda connection: add_source(connection, first, sure, 1, NOW - timedelta(days=1)))
+    for chat in (first, second):
+        assert found(chat) == {sure: "[sicuro]"}
+
+
+@pytest.mark.parametrize(
+    ("words", "doubt_days", "sure_days", "sure_wins"),
+    [("Com'è Roma d'estate?", 40, 2, True), ("Com'è Torino d'estate?", 2, 40, False)],
+)
+def test_a_value_the_question_does_not_name_settles_a_doubt(
+    migrated: Engine, words: str, doubt_days: int, sure_days: int, sure_wins: bool
+) -> None:
+    """T-MEM-25: the question reaches only the older side. The newer one is found through the subject, and a doubt
+    found this way comes whole, with the memory that has no subject."""
+
+    def seed(connection: Connection) -> tuple[str, str, set[str], set[str]]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        group = new_id()
+        doubt = {
+            add_memory(
+                connection,
+                character,
+                first,
+                content,
+                subject=subject,
+                value=value,
+                status="uncertain",
+                conflict_group_id=group,
+                said_at=NOW - timedelta(days=doubt_days),
+            )
+            for content, subject, value in (
+                ("Vive a Roma.", "user.city", "Roma"),
+                ("Si è trasferita a Bari.", None, None),
+            )
+        }
+        sure = add_memory(
+            connection,
+            character,
+            second,
+            "Abita a Torino.",
+            subject="user.city",
+            value="Torino",
+            said_at=NOW - timedelta(days=sure_days),
+        )
+        return character, second, doubt, {sure}
+
+    character, chat, doubt, sure = write(migrated, seed)
+    result = FtsMemoryRetriever(migrated).retrieve_relevant_memories(query(character, chat, words, include_shared=True))
+    assert set(ids(result)) == (sure if sure_wins else doubt)
+
+
 def test_a_large_pool_never_hides_the_standing_memories_of_the_chat(migrated: Engine) -> None:
     """T-MEM-24: the 16 standing candidates start from the chat's own, so a boundary said here is always weighed."""
 

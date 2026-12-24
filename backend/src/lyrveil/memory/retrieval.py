@@ -129,14 +129,22 @@ def is_past_intent(text: str, language: str | None) -> bool:
 
 
 def holds_single_value(candidate: Candidate) -> bool:
-    """Tells whether the candidate is a value in use of a subject that has one at a time, such as the user's job: what
-    guard 3 of the consistency rules compares inside one chat."""
+    """Tells whether the candidate is a value in use, sure or in doubt, of a subject that has one at a time, such as the
+    user's job: what guard 3 of the consistency rules compares inside one chat."""
     return (
-        candidate.status == "active"
+        candidate.status in IN_USE_STATUSES
         and candidate.durability == "lasting"
         and candidate.value_text is not None
         and candidate.subject_key in SINGLE_VALUED_SUBJECTS
     )
+
+
+def _affirmed(candidate: Candidate) -> float:
+    return (candidate.affirmed_at or candidate.said_at or candidate.updated_at).timestamp()
+
+
+def _doubt(candidate: Candidate) -> str | None:
+    return candidate.conflict_group_id if candidate.status == "uncertain" else None
 
 
 def settle_across_chats(
@@ -144,43 +152,60 @@ def settle_across_chats(
 ) -> list[Candidate]:
     """Returns the candidates of a reply in `conversation_id`, in input order, without the memories that another chat's
     memory replaces (ADR 0079) and without the ones whose ids are in `overruled`, which the user's choice in another
-    chat goes against (ADR 0080). The others of one chat come back as they are: extraction keeps those consistent.
+    chat goes against (ADR 0080). The others of one chat are never compared: extraction keeps those consistent.
 
     Of the values of one single-valued subject, the locked one wins, then one the user stated or confirmed, then the one
-    affirmed last. Of the active memories with the same words, the locked one, then a stated one, then the most certain,
-    then this chat's. A story counts as stated only in the chat that tells it. An overruled memory never wins, locked or
-    not. The winner takes the best `bm25` of what it replaces, so a question about the old value finds the new one.
-    Uncertain and superseded memories and episodes are never compared. Nothing is written: a memory left out stays in
-    use in its own chat.
+    affirmed last. Of the memories with the same words, the locked one, then a stated one, then the most certain, then
+    this chat's; when one of them is uncertain, the one affirmed last instead of the most certain. A story counts as
+    stated only in the chat that tells it. An overruled memory never wins, locked or not. The winner takes the best
+    `bm25` of what it replaces, so a question about the old value finds the new one.
+
+    A doubt, the uncertain memories of one conflict group, counts from the last thing affirmed in it and leaves whole:
+    when one of its memories is replaced the others go too, except one that itself replaced another chat's memory, so
+    that no fact is lost. Superseded memories and episodes are never compared. Nothing is written: a memory left out
+    stays in use in its own chat.
     """
     kept = {candidate.id: candidate for candidate in candidates}
+    doubt_dates: dict[str, float] = {}
+    for candidate in candidates:
+        if doubt := _doubt(candidate):
+            doubt_dates[doubt] = max(doubt_dates.get(doubt, 0.0), _affirmed(candidate))
 
-    def rank(candidate: Candidate, measure: float) -> tuple[bool, bool, bool, float, bool, str]:
+    def rank(candidate: Candidate, by_date: bool) -> tuple[bool, bool, bool, float, bool, str]:
         own = candidate.conversation_id == conversation_id
         stated = candidate.provenance in PROTECTED_PROVENANCES or (own and candidate.provenance == "fictional")
+        affirmed = doubt_dates.get(_doubt(candidate) or "", _affirmed(candidate))
+        measure = affirmed if by_date else candidate.confidence
         return candidate.id not in overruled, candidate.locked, stated, measure, own, candidate.id
 
-    def settle(key_of: Callable[[Candidate], str | None], measure: Callable[[Candidate], float]) -> None:
+    def settle(key_of: Callable[[Candidate], str | None], by_date: Callable[[list[Candidate]], bool]) -> None:
         groups: dict[str, list[Candidate]] = {}
         for candidate in kept.values():
-            if key := key_of(candidate):
+            if candidate.status in IN_USE_STATUSES and (key := key_of(candidate)):
                 groups.setdefault(key, []).append(candidate)
+        winners: set[str] = set()
+        lost_doubts: set[str] = set()
         for group in groups.values():
-            winner = max(group, key=lambda candidate: rank(candidate, measure(candidate)))
+            dated = by_date(group)
+            winner = max(group, key=lambda candidate: rank(candidate, dated))
             replaced = [candidate for candidate in group if candidate.conversation_id != winner.conversation_id]
+            if not replaced:
+                continue
             matches = [candidate.bm25 for candidate in (winner, *replaced) if candidate.bm25 is not None]
             kept[winner.id] = replace(winner, bm25=max(matches, default=None))
+            winners.add(winner.id)
+            lost_doubts.update(doubt for candidate in replaced if (doubt := _doubt(candidate)))
             for candidate in replaced:
+                del kept[candidate.id]
+        for candidate in list(kept.values()):
+            if _doubt(candidate) in lost_doubts and candidate.id not in winners:
                 del kept[candidate.id]
 
     # The values first: they are compared by date, and the same words can be older in the chat that would win on them.
+    settle(lambda candidate: candidate.subject_key if holds_single_value(candidate) else None, lambda group: True)
     settle(
-        lambda candidate: candidate.subject_key if holds_single_value(candidate) else None,
-        lambda candidate: (candidate.affirmed_at or candidate.said_at or candidate.updated_at).timestamp(),
-    )
-    settle(
-        lambda candidate: candidate.fingerprint if candidate.status == "active" else None,
-        lambda candidate: candidate.confidence,
+        lambda candidate: candidate.fingerprint,
+        lambda group: any(candidate.status == "uncertain" for candidate in group),
     )
     return [candidate for candidate in kept.values() if candidate.id not in overruled]
 

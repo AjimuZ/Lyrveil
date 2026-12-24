@@ -201,10 +201,85 @@ def test_an_overruled_memory_never_wins_and_never_stays() -> None:
             assert settle_across_chats([alone], reader, frozenset({"refuted"})) == []
 
 
+def test_a_doubt_and_a_sure_value_are_settled_by_what_was_said_last() -> None:
+    """T-MEM-25: a doubt counts from the last thing said in it, so it hides the older sure value of another chat and a
+    sure value said later hides the doubt, in both chats. It enters whole or not at all, and a lock comes first."""
+    rome = replace(
+        HERE,
+        id="rome",
+        subject_key="user.city",
+        value_text="Roma",
+        fingerprint="rome",
+        status="uncertain",
+        conflict_group_id="g",
+        said_at=NOW - timedelta(days=10),
+    )
+    bari = replace(rome, id="bari", value_text="Bari", fingerprint="bari", said_at=NOW - timedelta(days=3))
+    old = replace(
+        THERE, subject_key="user.city", value_text="Torino", fingerprint="turin", said_at=NOW - timedelta(days=5)
+    )
+    new = replace(old, said_at=NOW)
+    assert settled(rome, bari, old) == ["rome", "bari"]
+    assert settled(rome, bari, new) == ["there"]
+    assert settled(rome, bari, replace(old, locked=True)) == ["there"]
+    # The other side of the doubt has no subject of its own, and follows it.
+    moved = replace(bari, id="moved", subject_key=None, value_text=None)
+    assert settled(rome, moved, old) == ["rome", "moved"]
+    assert settled(rome, moved, new) == ["there"]
+    # The same doubt seen from the chat of the sure value.
+    theirs = [replace(candidate, conversation_id="there") for candidate in (rome, moved)]
+    assert settled(*theirs, replace(old, id="here", conversation_id="here")) == ["rome", "moved"]
+    assert settled(*theirs, replace(new, id="here", conversation_id="here")) == ["here"]
+
+
+def test_the_same_words_in_doubt_and_sure_are_settled_by_what_was_said_last() -> None:
+    """T-MEM-25, for a memory of no single-valued subject: a prompt never holds one sentence as certain and in doubt."""
+    loves = replace(
+        HERE,
+        id="loves",
+        subject_key=None,
+        value_text=None,
+        fingerprint="loves",
+        status="uncertain",
+        conflict_group_id="g",
+        said_at=NOW - timedelta(days=10),
+    )
+    hates = replace(loves, id="hates", fingerprint="hates", said_at=NOW - timedelta(days=3))
+    sure = replace(loves, id="there", conversation_id="there", status="active", conflict_group_id=None)
+    assert settled(loves, hates, replace(sure, said_at=NOW - timedelta(days=5))) == ["loves", "hates"]
+    assert settled(loves, hates, replace(sure, said_at=NOW)) == ["there"]
+
+
+def test_a_doubt_that_leaves_never_takes_a_fact_with_it() -> None:
+    """A memory in doubt that replaced another chat's stays when the rest of its doubt goes: it is all that is left of
+    that fact."""
+    job = replace(
+        HERE,
+        id="job",
+        subject_key="user.job",
+        value_text="cuoco",
+        fingerprint="job",
+        status="uncertain",
+        conflict_group_id="g",
+        said_at=NOW - timedelta(days=10),
+    )
+    employer = replace(job, id="employer", subject_key="user.employer", value_text="Rossi", fingerprint="employer")
+    other_job = replace(THERE, subject_key="user.job", value_text="medico", fingerprint="doctor")
+    old_employer = replace(
+        THERE,
+        id="old",
+        conversation_id="third",
+        value_text="Verdi",
+        fingerprint="old",
+        said_at=NOW - timedelta(days=60),
+    )
+    assert settled(job, employer, other_job) == ["there"]
+    assert settled(job, employer, other_job, old_employer) == ["employer", "there"]
+
+
 def test_only_values_in_use_are_compared() -> None:
-    """Uncertain, superseded, temporary and value-less memories, other subjects and episodes of another chat stay."""
+    """Superseded, temporary and value-less memories, other subjects and episodes of another chat stay."""
     for other in (
-        replace(THERE, status="uncertain", conflict_group_id="g"),
         replace(THERE, status="superseded"),
         replace(THERE, fingerprint="two", durability="temporary"),
         replace(THERE, fingerprint="two", value_text=None),

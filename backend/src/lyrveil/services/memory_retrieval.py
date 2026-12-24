@@ -91,21 +91,28 @@ class FtsMemoryRetriever:
                     found[candidate.id] = candidate
             for candidate in repository.standing_memories(connection, scope, MAX_STANDING_CANDIDATES):
                 found.setdefault(candidate.id, candidate)
-            groups = sorted(
-                {
-                    candidate.conflict_group_id
-                    for candidate in found.values()
-                    if candidate.conflict_group_id is not None and candidate.status == "uncertain"
-                }
-            )
-            for candidate in repository.conflict_members(connection, scope, groups):
-                found.setdefault(candidate.id, candidate)
+
+            def complete_doubts() -> None:
+                groups = sorted(
+                    {
+                        candidate.conflict_group_id
+                        for candidate in found.values()
+                        if candidate.conflict_group_id is not None and candidate.status == "uncertain"
+                    }
+                )
+                for candidate in repository.conflict_members(connection, scope, groups):
+                    found.setdefault(candidate.id, candidate)
+
+            complete_doubts()
             if scope.include_shared:
-                # Another chat may hold a newer value in words the query does not have: every value is compared.
+                # Another chat may hold a newer value in words the query does not have: every value is compared, and
+                # one in doubt brings the rest of its doubt.
                 subjects = {item.subject_key for item in found.values() if holds_single_value(item)}
                 for value in repository.subject_values(connection, scope, sorted(filter(None, subjects))):
-                    known = found.get(value.id)
-                    found[value.id] = value if known is None else replace(value, bm25=known.bm25)
+                    found.setdefault(value.id, value)
+                complete_doubts()
+                for memory_id, moment in repository.affirmed_dates(connection, sorted(found)).items():
+                    found[memory_id] = replace(found[memory_id], affirmed_at=moment)
                 overruled = repository.overruled_memories(connection, scope, list(found))
             if match is not None:
                 episodes = repository.matching_episodes(

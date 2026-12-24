@@ -45,10 +45,10 @@ Since P21.6 the conversations of one character and one persona that have `shares
 - `settle_across_chats` (`memory/retrieval.py`) runs before the scoring and leaves one memory for each fact that
   several chats hold. It writes nothing.
 
-| Active memories of several chats with | The one that stays |
+| Memories in use of several chats with | The one that stays |
 | --- | --- |
 | One single-valued subject (guard 3 of [Consistency rules](#consistency-rules)), lasting, with a value | Locked, then `stated` or `user_confirmed`, then the one the user affirmed last |
-| The same fingerprint | Locked, then `stated` or `user_confirmed`, then the highest confidence, then the chat's own |
+| The same fingerprint | Locked, then `stated` or `user_confirmed`, then the highest confidence, then the chat's own; the one affirmed last instead of the highest confidence when one of them is `uncertain` |
 
 - A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
   BM25 of those it replaces.
@@ -59,6 +59,8 @@ Since P21.6 the conversations of one character and one persona that have `shares
   of a refuted one, or with its value of a single-valued subject, stays out even when it is locked. When the user kept
   several values of a single-valued subject, an older unlocked value of another chat stays out too. Once the user says,
   edits or confirms the memory again, it comes back.
+- A doubt, the `uncertain` memories of one conflict group, counts from the last thing affirmed in it. When one of them is
+  replaced the others go with it, except one that itself replaced another chat's memory.
 - Extraction, deduplication, tombstones, contradictions, summaries, the relationship and the persona note stay per
   conversation, and an open thread starts a message only in its own.
 
@@ -501,8 +503,8 @@ SQL filters always apply, before any ranking:
 Candidates come from two routes: up to 64 FTS matches, and up to 16 standing memories that
 apply regardless of the words used (locked memories, importance 5, `boundary`, and active
 `promise` and `open_thread` kinds). In a pool the standing memories of the chat itself come
-first, and the values of every single-valued subject that a candidate has are added, so that
-a newer value in other words is not missed.
+first, and the values of every single-valued subject that a candidate has are added, sure or in
+doubt, each with the rest of its doubt, so that a newer value in other words is not missed.
 
 ### Scoring
 

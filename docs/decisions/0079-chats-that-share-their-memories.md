@@ -28,6 +28,10 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
   by its words or by its value of a single-valued subject, and a lock does not hold it. When the user keeps several
   values of such a subject, an older value of another chat stays out unless it is locked. What the user affirms after
   the choice counts again.
+- **A doubt is settled by date too.** The memories in doubt of one chat ([ADR
+  0080](0080-the-user-settles-a-contradiction.md)) count from the last thing the user said in them. So a doubt replaces
+  the older sure memory of another chat with the same subject or the same words, and a sure one said later replaces the
+  doubt, which leaves whole.
 - **Each chat still writes only its own.** Extraction, deduplication, tombstones, contradictions, corrections, summaries,
   the relationship and the persona note stay per chat. A memory that loses to another chat's stays in use in its own.
 - **The character writes first about its own chat only.** An open thread of another chat starts no message, or the same
