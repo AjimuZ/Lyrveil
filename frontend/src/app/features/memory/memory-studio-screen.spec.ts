@@ -250,6 +250,26 @@ describe('MemoryStudioScreen', () => {
     expect(root.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('lets the user say that no memory of a contradiction is true, after a confirmation (T-MEM-26)', async () => {
+    const pair = [doubted('gatto', 'Ha un gatto.', 1), doubted('cane', 'Ha un cane.', 3)];
+    await open([]);
+    await openConflicts(pair, [doubted('sola', 'Vive a Genova.', 5)]);
+    const shown = conflicts()[0] as HTMLElement;
+
+    boxes()[0]?.click();
+    await settle();
+    await click(shown, 'Nessuno è vero');
+    expect(shown.textContent).toContain('Segnarli tutti come smentiti?');
+    expect(conflicts()[1]?.textContent).not.toContain('Segnarlo come smentito?');
+    await click(shown, 'Annulla');
+    expect(shown.textContent).not.toContain('Segnarli tutti come smentiti?');
+    backend.expectNone('/api/v1/memories/gatto/resolve');
+
+    await click(shown, 'Nessuno è vero');
+    await click(shown, 'Sì, nessuno è vero');
+    expect(await acceptChoice('gatto', [])).toEqual({ keep: [], refute: ['gatto', 'cane'] });
+  });
+
   it('settles a memory alone in its doubt, and asks before marking it as not true (T-MEM-26)', async () => {
     const alone = doubted('sola', 'Vive a Genova.', 1);
     const other = doubted('altra', 'Vive a Torino.', 3, { conflict_group_id: null });

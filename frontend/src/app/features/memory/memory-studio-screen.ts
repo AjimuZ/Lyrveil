@@ -272,7 +272,7 @@ export class MemoryStudioScreen {
    * user is choosing in, its ticks are gone and the user looks again.
    */
   private readonly ticked = signal<Readonly<Record<string, readonly string[]>>>({});
-  /** The memory alone in its doubt whose "Non è vero" waits for a confirmation, or null. */
+  /** The `doubtKey` of the contradiction whose "Nessuno è vero" or "Non è vero" waits for a confirmation, or null. */
   protected readonly confirmingFalse = signal<string | null>(null);
   protected readonly busy = signal(false);
 
@@ -402,7 +402,7 @@ export class MemoryStudioScreen {
     this.ticked.update((ticked) => ({ ...ticked, [this.doubtKey(doubt)]: ids }));
   }
 
-  /** Settles a contradiction: its memories in `keep` are true, the others are not. */
+  /** Settles a contradiction: its memories in `keep` are true, the others, or all of them, are not. */
   protected async settle(doubt: MemoryDoubt, keep: readonly string[]): Promise<void> {
     this.confirmingFalse.set(null);
     if (await this.run(() => this.store.resolve(doubt, keep))) {

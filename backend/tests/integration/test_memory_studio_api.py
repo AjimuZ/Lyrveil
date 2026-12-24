@@ -344,6 +344,23 @@ async def test_the_user_keeps_every_memory_of_a_doubt(migrated: Engine, clock: C
 
 
 @pytest.mark.anyio
+async def test_no_memory_of_a_doubt_is_true(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    """T-MEM-26: a choice that keeps nothing refutes every memory of the doubt, and none is left in use."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    [doubt] = doubts_of(client, character_id)
+
+    ids = [memory["id"] for memory in doubt["memories"]]
+    assert resolve(client, doubt["memories"][0], keep=[], refute=ids) == 204
+
+    settled = memories_of(client, character_id)
+    assert {memory["id"] for memory in settled} == set(ids)
+    assert {(memory["status"], memory["conflict_group_id"]) for memory in settled} == {("contradicted", None)}
+    assert doubts_of(client, character_id) == []
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("true_one", [EMPLOYER, BIANCHI])
 async def test_a_doubt_with_a_locked_memory_can_be_settled_either_way(
     migrated: Engine, clock: Clock, settings: Settings, true_one: str

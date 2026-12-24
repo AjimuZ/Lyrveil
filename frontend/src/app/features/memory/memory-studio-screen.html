@@ -320,22 +320,35 @@
                     <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="settle(doubt, [memory.id])">
                       {{ 'memory.conflicts.true' | t }}
                     </button>
-                    @if (confirmingFalse() === memory.id) {
-                      <span class="confirm" role="group" [attr.aria-label]="'memory.conflicts.false.confirm' | t">
-                        <span>{{ 'memory.conflicts.false.confirm' | t }}</span>
-                        <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="settle(doubt, [])">
-                          {{ 'memory.conflicts.false.yes' | t }}
-                        </button>
-                        <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingFalse.set(null)">
-                          {{ 'memory.conflicts.false.no' | t }}
-                        </button>
-                      </span>
-                    } @else {
-                      <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="confirmingFalse.set(memory.id)">
-                        {{ 'memory.conflicts.false' | t }}
-                      </button>
-                    }
                   }
+                }
+                @if (confirmingFalse() === doubtKey(doubt)) {
+                  <span
+                    class="confirm"
+                    role="group"
+                    [attr.aria-label]="
+                      (doubt.memories.length > 1 ? 'memory.conflicts.none.confirm' : 'memory.conflicts.false.confirm') | t
+                    "
+                  >
+                    <span>
+                      {{ (doubt.memories.length > 1 ? 'memory.conflicts.none.confirm' : 'memory.conflicts.false.confirm') | t }}
+                    </span>
+                    <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="settle(doubt, [])">
+                      {{ (doubt.memories.length > 1 ? 'memory.conflicts.none.yes' : 'memory.conflicts.false.yes') | t }}
+                    </button>
+                    <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingFalse.set(null)">
+                      {{ 'memory.conflicts.false.no' | t }}
+                    </button>
+                  </span>
+                } @else {
+                  <button
+                    type="button"
+                    class="ob-btn ob-btn--danger"
+                    [disabled]="busy()"
+                    (click)="confirmingFalse.set(doubtKey(doubt))"
+                  >
+                    {{ (doubt.memories.length > 1 ? 'memory.conflicts.none' : 'memory.conflicts.false') | t }}
+                  </button>
                 }
               </div>
             </li>

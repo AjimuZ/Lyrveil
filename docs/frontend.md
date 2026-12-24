@@ -699,7 +699,7 @@ Tabs:
 | Tab | Content |
 | --- | --- |
 | **Ricordi** | Categories, search, filters (conversation, kind, provenance, status, locked). Each card shows content, a provenance pill, importance, date and source messages with a link. Actions: edit, delete, lock, confirm, share, history. |
-| **Conflitti** | The memories that contradict each other, together, with their sources. Action: tick the true ones. Without a choice they stay uncertain. |
+| **Conflitti** | The memories that contradict each other, together, with their sources. Action: tick the true ones, or say that none is. Without a choice they stay uncertain. |
 | **Eventi** | Episode timeline with links between episodes. |
 | **Rapporto** | Narrative description first, then change history with reasons. Numbers are in an advanced section with an explicit label. |
 | **Riassunti** | Checkpoints with ranges, status and version. |
@@ -729,8 +729,9 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
 - **Conflitti** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). One card for each contradiction,
   oldest first, with its memories one under the other: text, pills, confidence, time of the last change and source
   messages as in **Ricordi**. Each memory has a checkbox, and **Conferma la scelta** is active when at least one is
-  ticked; a line above says that the others become **Smentito** and no longer reach the character. A memory alone in its
-  doubt has **È vero** and **Non è vero**, which asks for an inline confirmation. After a choice the lists are read again,
+  ticked; a line above says that the others become **Smentito** and no longer reach the character. **Nessuno è vero**
+  refutes them all. A memory alone in its doubt has **È vero** and **Non è vero**. **Nessuno è vero** and **Non è vero**
+  ask for an inline confirmation. After a choice the lists are read again,
   the live region says **Scelta salvata.** and the focus goes to the title of the tab. When the memories changed
   meanwhile, the server's reason is shown over the new contradiction, with nothing ticked. There is no button to leave a
   contradiction as it is.

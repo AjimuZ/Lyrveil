@@ -18,10 +18,10 @@ an entry says "not yet run", the test was written and has not run.
   said wins. **Diagnostica** says which chat a memory comes from. Written, not yet run.
 - The Memory Studio has the tab **Conflitti** ([ADR 0080](docs/decisions/0080-the-user-settles-a-contradiction.md),
   P21.7): the memories that contradict each other stand together with the messages they come from, and the user ticks the
-  true ones, even all of them. Those are certain for the character from then on; the others become **Smentito** and no
-  longer reach it, and the same messages cannot bring them back. With **Memoria condivisa** the choice counts in all the
-  chats that share. In **Ricordi** an uncertain memory has **Risolvi**,
-  which goes there, in the place of **Conferma**. Written, not yet run.
+  true ones, even all of them, or says that none is. The true ones are certain for the character from then on; the
+  others become **Smentito** and no longer reach it, and the same messages cannot bring them back. With **Memoria
+  condivisa** the choice counts in all the chats that share. In **Ricordi** an uncertain memory has **Risolvi**, which
+  goes there, in the place of **Conferma**. Written, not yet run.
 - Spontaneous messages can be switched on
   ([ADR 0086](docs/decisions/0086-proactive-settings-in-the-api-and-the-screens.md), P07.7). **Impostazioni** has
   **Messaggi spontanei**, off as before, with **Massimo al giorno** for all chats together. The **Chat** tab of a

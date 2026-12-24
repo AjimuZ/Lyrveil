@@ -17,8 +17,8 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A memory that a locked one contradicts is shown beside it only for a subject with one value at a time, such as the
   user's city. For the others nothing records which locked memory it was, so the new one is alone: a card with every
   locked memory of the subject would make the user refute what contradicts nothing.
-- The user ticks the memories that are true: one, some or all. The others are not true. A memory alone in its doubt is
-  true or not, and "not" asks for a confirmation.
+- The user ticks the memories that are true: one, some or all. The others are not true. **Nessuno è vero** refutes them
+  all. A memory alone in its doubt is true or not. To refute everything on the card asks for a confirmation.
 - A true memory becomes `active` and `user_confirmed`, out of its group. The others become `contradicted` and leave a
   tombstone, so the same messages cannot bring them back and a later one can. Each change records a revision by `user`.
   A locked memory changes like the others: a lock only stops automation. When a true memory has the subject and the value
@@ -48,7 +48,6 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A memory that lost its subject is matched only by its text and by what the model says, so a later value of that fact
   is less often recognized as an update.
 - A memory that the refuted one had replaced stays `superseded`, as after a deletion.
-- When none of two contradicting memories is true, the user deletes them in **Ricordi**.
 - No migration, no change of a prompt and no call to a model.
 - Tests: unit tests of the doubts, the store and the tab, and integration tests of the routes, of a re-evaluation and of
   the prompt. They were written and have not run.
