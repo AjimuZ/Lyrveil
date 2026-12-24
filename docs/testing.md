@@ -741,7 +741,8 @@ pytest joins it when a Docker test needs Python. The files:
   option through `cmd.exe`. It runs setup twice against the project `lyrveil-setup-test` and compares `.env`, the
   volume labels and owners and the runtime container. It checks the `.env` ACL and that both volumes survive
   `docker compose down -v`, and runs PSScriptAnalyzer. It also checks that every root `.cmd` file holds only a comment,
-  the call to `scripts\lyrveil.ps1` with its own command and `%*`, and the exit.
+  the call to `scripts\lyrveil.ps1` with its own command and `%*`, and the exit. Since P24.2 the first setup must also
+  build the optional speech image, `lyrveil/speech:setup-test` (written, not yet run).
 - `tests/docker/Lifecycle.Tests.ps1` holds T-DCK-01 to T-DCK-05. Against the project `lyrveil-lifecycle-test`, it runs
   start from nothing (no `.env`, volumes or containers), so start runs setup, then checks the ready line, the health of
   the backend, the orchestrator and the frontend, and that the empty app answers on its port. Since 2026-12-15 its
@@ -753,7 +754,10 @@ pytest joins it when a Docker test needs Python. The files:
   it adds `tests/docker/compose.lifecycle-unhealthy.yaml`, whose backend health check always fails, and expects exit
   status 3 with the last logs. With a stand-in `docker.cmd` that always fails, it checks that stop exits 0 and that
   start, status and logs exit 2, and it runs each root `.cmd` with an unknown argument through `cmd.exe`. The GPU rows
-  of start are skipped, so the file needs no GPU.
+  of start are skipped, so the file needs no GPU. For T-VOC-03 it uses the real speech image: start starts the service,
+  which reaches healthy by itself with no model in the volume, stop stops it, and status marks it as optional. Then the
+  image is removed: start must exit 0 with a warning, status must still say ready, and setup must build that image
+  only. This part is written, not yet run.
 - `tests/docker/Models.Tests.ps1` holds T-DCK-11. Against the project `lyrveil-models-test`, it runs the models
   command with the real `lyrveil-models` service, a test catalog and a local HTTPS server,
   `tests/docker/models-server/`, that serves generated files. With no console input and no `-AcceptModelLicenses` the
@@ -797,6 +801,9 @@ pytest joins it when a Docker test needs Python. The files:
   that the volume holds no key but the server's. This version has not run yet.
   Since P22.1 it also searches the chats for a marker through the published port, once with the backend running and once
   with it stopped, and finds the request but not the marker in the log of the frontend (T-SEC-06). Not run either.
+  Since P24.2 it builds `lyrveil/speech:test` for the same image checks, which also refuse `.onnx` files, and compares
+  the speech service of `compose.yaml` with its rules: no port, GPU, `.env` or data volume, the models read-only, one
+  internal network, and its limits (T-VOC-03). Not run either.
 - `tests/docker/Orchestrator.Tests.ps1` (P02.6c) starts the production `runtime` image alone from
   `tests/docker/compose.orchestrator-test.yaml`, as the project `lyrveil-orchestrator-test`, with no Docker socket, no
   GPU, no published port and an empty env file. It checks that the image's command is `python -m
@@ -840,7 +847,8 @@ which renames the two external volumes to `lyrveil-setup-test-data` and `lyrveil
 `:setup-test`, and puts the fakes image in place of the KoboldCpp image of `lyrveil-llm` and the ComfyUI image of
 `lyrveil-image`, without their `container_name`, GPU request, volumes or health check, so setup creates the two
 runtime containers with no runtime download and no GPU. The lifecycle, data and models overrides give both runtimes a
-profile that no command enables, so those projects build and create no runtime, as before P02.1. Every command names the
+profile that no command enables, so those projects build and create no runtime, as before P02.1. The data and models
+overrides do the same with the speech service, and the setup and lifecycle ones keep the real one. Every command names the
 project with `-p`, `--env-file` points at `.env.example` or at a `.env` in Pester's temporary drive, and setup refuses
 to start unless the resolved configuration names only the test volumes. The test removes the project and both volumes
 afterwards and fails if a volume is left. Only `Data.Tests.ps1` uses a backup folder, its own in Pester's temporary
@@ -871,7 +879,10 @@ before any Docker call. `tests/scripts/Lifecycle.Tests.ps1`, at the `unit` level
 that start starts and waits for the backend, the orchestrator and the frontend, that its warnings name only the model
 file check and the text model wait, that stop stops every service, that status is ready only with the orchestrator
 healthy and marks only the runtimes as not started by start, that the HTTPS service of the phones is started, listed and
-stopped with the rest while it is on and never fails a start, and that setup's undelivered options name no phase.
+stopped with the rest while it is on and never fails a start, and that setup's undelivered options name no phase. For
+T-VOC-03 it checks that the speech service starts last and is not waited for, that a missing image or a failed start of
+it is only a warning, that setup builds its image apart and goes on when that fails, and that status is ready without
+it (written, not yet run).
 `tests/scripts/Phone.Tests.ps1`, at the `unit` level, checks the `phone` command the same way (T-VOC-01), on a `.env` in
 Pester's temporary drive.
 `tests/docker/Lifecycle.Tests.ps1` passes its own backup folder in the temporary drive to
@@ -1496,8 +1507,8 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
 | T-VOC-01 | HTTPS on the home network. Backend: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Certificate, with the image's openssl: a client that trusts the root accepts the LAN address and refuses another, a certificate signed with the root's key for another name is refused, the root's key is gone, a failed run keeps the old certificate, no backup holds it (`backend/tests/unit/test_lan_certificate_tool.py`, `backend/tests/unit/test_cli.py`). Service: its network, mount and port (`tests/docker/Security.Tests.ps1`), and through both servers the pairing, the secure page, the WebSocket and the headers (`tests/e2e/specs/lan-https.spec.mjs`). Command: one question and only the missing values, no key on the screen, the same `.env` after a refusal or a failed step, the repair of a cut run, a new certificate, the state, the turning off, and a start that only warns (`tests/scripts/Phone.Tests.ps1`, `tests/scripts/Lifecycle.Tests.ps1`). Page: each state with its text and its command, the steps with the address, no step without a certificate, a new read, a failed read, the copied command, and the pairing screen that takes the HTTPS link (`frontend/src/app/features/settings/phone-screen.spec.ts`, `frontend/src/app/core/lan/lan-pairing.spec.ts`); the fingerprint of the certificate that a phone downloads, and whether each address is a secure page (`tests/e2e/specs/lan-https.spec.mjs`). Written, not yet run | Unit, integration, Docker, E2E | P24 |
-| T-VOC-02 | The speech container: its routes, codes and limits, no text in an answer or a log line, a caller that leaves, and the health check while a model loads (`speech/tests/integration/test_api.py`); the routes and codes are those of the contract page (`speech/tests/unit/test_contract_page.py`); only the documented WAV is read, and silence never reaches the model (`test_wav.py`, `test_transcription.py`); ten fixed voices and no sample of one (`test_speech.py`); one request at a time, an unload after idle and a fresh model after a failure (`test_worker.py`); a file that is missing or of another size (`test_profiles.py`); the calls to the two real packages, without a model (`test_engine_packages.py`). Written, not yet run. Planned: the container in Compose, a real recording and a real voice | Unit, Docker | P24 |
-| T-VOC-03 | The speech profiles of the catalog are valid, pinned and as documented, one for each task, and no tier's default (`backend/tests/unit/test_catalog.py`); they are downloaded only when asked, file by file, after their license (`backend/tests/unit/test_models_tool.py`, `tests/docker/Models.Tests.ps1`). Written, not yet run. Planned: the port and its client, a start that goes on without the container | Unit, integration, Docker | P24 |
+| T-VOC-02 | The speech container: its routes, codes and limits, no text in an answer or a log line, a caller that leaves, and the health check while a model loads (`speech/tests/integration/test_api.py`); the routes and codes are those of the contract page (`speech/tests/unit/test_contract_page.py`); only the documented WAV is read, and silence never reaches the model (`test_wav.py`, `test_transcription.py`); ten fixed voices and no sample of one (`test_speech.py`); one request at a time, an unload after idle and a fresh model after a failure (`test_worker.py`); a file that is missing or of another size (`test_profiles.py`); the calls to the two real packages, without a model (`test_engine_packages.py`). Written, not yet run. Planned: a real recording and a real voice | Unit, Docker | P24 |
+| T-VOC-03 | The speech profiles of the catalog are valid, pinned and as documented, one for each task, and no tier's default (`backend/tests/unit/test_catalog.py`); they are downloaded only when asked, file by file, after their license (`backend/tests/unit/test_models_tool.py`, `tests/docker/Models.Tests.ps1`). Setup builds the speech image apart, and start goes on with a warning when the image is missing or the container does not start (`tests/scripts/Lifecycle.Tests.ps1`, `tests/docker/Lifecycle.Tests.ps1`); the service has no port, no data and no GPU (`tests/docker/Security.Tests.ps1`). Written, not yet run. Planned: the port and its client | Unit, integration, Docker | P24 |
 | T-VOC-04 | Planned. An upload is accepted only as the documented WAV, and its duration and waveform are right | Unit, integration | P24 |
 | T-VOC-05 | Planned. A recording becomes text and then gets its reply, once, also after a restart; a failure keeps the sound and can be repeated or typed | Integration | P24 |
 | T-VOC-06 | Planned. The speech lane runs beside a reply or a drawing and never stops background work | Unit, integration | P24 |

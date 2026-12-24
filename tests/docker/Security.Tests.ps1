@@ -1,7 +1,7 @@
 # Docker-level tests of the network and container rules of docs/security.md and ADR 0003: T-DCK-08 (the backend, the
-# orchestrator and the runtimes have no route to the Internet), T-DCK-09 (the production Compose file publishes only
-# 127.0.0.1:4200, and 127.0.0.1:4243 with the HTTPS service of ADR 0093) and T-DCK-10 (the images hold no data, weights,
-# keys, .env or fakes, and every service runs as 10001:10001).
+# orchestrator, the runtimes and the speech service have no route to the Internet), T-DCK-09 (the production Compose file
+# publishes only 127.0.0.1:4200, and 127.0.0.1:4243 with the HTTPS service of ADR 0093) and T-DCK-10 (the images hold no
+# data, weights, keys, .env or fakes, and every service runs as 10001:10001).
 # T-SEC-06 for the frontend: the text of a search never reaches the log of its container.
 # The running checks use compose.test.yaml, with the fake runtimes, as the project "lyrveil-security-test" on ports
 # 14213 and 14214, with an empty env file in Pester's temporary drive and the project's own volumes, which are removed
@@ -106,7 +106,7 @@ BeforeAll {
         param([string[]]$Path)
         $patterns = @(
             '(^|/)\.env(\.[^/]+)?$'
-            '\.(gguf|safetensors|ckpt|pt|pth)$'
+            '\.(gguf|safetensors|ckpt|pt|pth|onnx)$'
             '\.sqlite3?$'
             '\.sqlite3?-(wal|shm|journal)$'
             '\.key$'
@@ -127,6 +127,7 @@ Describe 'The forbidden-path check of the image tests' {
         @{ Path = '.env.local' }
         @{ Path = 'models/llm/model.gguf' }
         @{ Path = 'opt/weights/model.safetensors' }
+        @{ Path = 'opt/weights/vocoder.int8.onnx' }
         @{ Path = 'data/db/lyrveil.sqlite3' }
         @{ Path = 'tmp/lyrveil.sqlite3-wal' }
         @{ Path = 'data/runtime/launch.json' }
@@ -204,7 +205,7 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
         }
     }
 
-    It 'keeps the backend, the orchestrator and the runtimes on internal networks only (T-DCK-08)' {
+    It 'keeps the backend, the orchestrator, the runtimes and the speech service on internal networks only (T-DCK-08)' {
         $networks = $script:Production.networks
         foreach ($service in $script:Services) {
             if ($service.Name -in @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-models')) { continue }
@@ -223,6 +224,24 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
         foreach ($service in $script:Services) {
             (@(Get-ServiceSetting -Service $service.Value -Name 'user') -join '') | Should -Be $script:ServiceUser -Because "$($service.Name) must not run as root or as an image's own user"
         }
+    }
+
+    It 'gives the speech service the models to read, one internal network and limits, and nothing else (T-VOC-03)' {
+        $speech = $script:Production.services.'lyrveil-speech'
+        foreach ($name in @('ports', 'gpus', 'deploy', 'devices', 'env_file', 'group_add', 'depends_on', 'profiles')) {
+            @(Get-ServiceSetting -Service $speech -Name $name) | Should -BeNullOrEmpty -Because "the speech service must have no $name"
+        }
+        $mounts = @($speech.volumes | ForEach-Object { "$($_.type) $($_.source) $($_.target) $($_.read_only)" })
+        $mounts | Should -Be @('volume lyrveil-models /models True')
+        @($speech.networks.PSObject.Properties.Name) | Should -Be @('lyrveil-runtime')
+        # The control token and the rest of the .env never reach it.
+        @($speech.environment.PSObject.Properties.Name) | Should -Be @('LYRVEIL_LOG_LEVEL')
+        $speech.read_only | Should -BeTrue
+        @($speech.cap_drop) | Should -Be @('ALL')
+        @($speech.security_opt) | Should -Be @('no-new-privileges:true')
+        $speech.pull_policy | Should -Be 'never'
+        [long]$speech.mem_limit | Should -Be 3GB
+        [double]$speech.cpus | Should -Be 4
     }
 }
 
@@ -244,12 +263,14 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
 
         Clear-SecurityTestProject
         $null = Invoke-Docker ((Get-TestComposeArgument) + @('up', '--build', '--detach', '--wait', '--wait-timeout', '180'))
-        # The test project's orchestrator is the test-only image over the fakes, so the production stage is built here
-        # under the ":test" tag, and the image checks below judge it.
+        # The test project's orchestrator is the test-only image over the fakes and it has no real speech service, so the
+        # production stages of both are built here under the ":test" tag, and the image checks below judge them.
         Push-Location $script:RepositoryRoot
         try {
-            $null = Invoke-Docker @('build', '--quiet', '--file', 'orchestrator/Dockerfile', '--target', 'runtime',
-                '--tag', 'lyrveil/orchestrator:test', '.')
+            foreach ($component in @('orchestrator', 'speech')) {
+                $null = Invoke-Docker @('build', '--quiet', '--file', "$component/Dockerfile", '--target', 'runtime',
+                    '--tag', "lyrveil/${component}:test", '.')
+            }
         }
         finally {
             Pop-Location
@@ -333,6 +354,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         @{ Image = 'lyrveil/https:test' }
         @{ Image = 'lyrveil/backend:test' }
         @{ Image = 'lyrveil/orchestrator:test' }
+        @{ Image = 'lyrveil/speech:test' }
         @{ Image = 'lyrveil/orchestrator-fakes:test' }
         @{ Image = 'lyrveil/fakes:test' }
     ) {
@@ -344,6 +366,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         @{ Image = 'lyrveil/https:test' }
         @{ Image = 'lyrveil/backend:test' }
         @{ Image = 'lyrveil/orchestrator:test' }
+        @{ Image = 'lyrveil/speech:test' }
     ) {
         $files = @(Get-ImageFile -Image $Image)
         $files.Count | Should -BeGreaterThan 100 -Because 'an empty listing would pass for the wrong reason'

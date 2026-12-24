@@ -27,6 +27,10 @@ $script:VolumeFolders = @{ 'models' = @('llm', 'image', 'image/checkpoints'); 'd
 # The runtime services, created and never started by setup. lyrveil-llm is in compose.yaml since P02.1 and
 # lyrveil-image since P05.1.
 $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
+# The services that Lyrveil works without (ADR 0092). Setup builds the image of each apart from the others and start.cmd
+# starts them last, so that a failure of either is a warning and never stops the rest.
+$script:OptionalServices = @('lyrveil-speech')
+$script:HttpsService = 'lyrveil-https'
 # The service whose image runs the one-off ownership containers. It is local and built by setup, so no pull is needed.
 $script:OwnerImageService = 'lyrveil-backend'
 
@@ -562,44 +566,87 @@ function Install-ProjectVolume {
     return $true
 }
 
+function Get-BuiltService {
+    <#
+    Returns the services of Project that have an image and a build section, each as an object with Name and Image. The
+    optional services are left out; with Optional they are the only ones returned. Pure.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param([Parameter(Mandatory = $true)] $Project, [switch]$Optional)
+
+    $services = New-Object System.Collections.Generic.List[object]
+    foreach ($service in @((Get-ObjectProperty -Object $Project -Name 'services').PSObject.Properties)) {
+        if (($script:OptionalServices -contains $service.Name) -ne [bool]$Optional) { continue }
+        $image = Get-ObjectProperty -Object $service.Value -Name 'image'
+        if ($image -and $null -ne (Get-ObjectProperty -Object $service.Value -Name 'build')) {
+            $services.Add([pscustomobject]@{ Name = $service.Name; Image = [string]$image })
+        }
+    }
+    return [object[]]$services.ToArray()
+}
+
 function Get-ServiceImage {
-    # Returns the image of every service of Project that has a build section, sorted and unique.
+    # Returns the image of every service that Get-BuiltService returns for Project, sorted and unique: the images that
+    # Lyrveil cannot start without.
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory = $true)] $Project)
 
     $images = New-Object 'System.Collections.Generic.SortedSet[string]' ([System.StringComparer]::Ordinal)
-    foreach ($service in @((Get-ObjectProperty -Object $Project -Name 'services').PSObject.Properties)) {
-        $image = Get-ObjectProperty -Object $service.Value -Name 'image'
-        if ($image -and $null -ne (Get-ObjectProperty -Object $service.Value -Name 'build')) { [void]$images.Add([string]$image) }
-    }
+    foreach ($service in @(Get-BuiltService -Project $Project)) { [void]$images.Add($service.Image) }
     return [string[]]@($images)
+}
+
+function Test-LocalImage {
+    # Returns $true when Docker holds the image Name. Reads only.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)] [string]$Name)
+
+    return ((Invoke-NativeCapture -Command 'docker' -Argument @('image', 'inspect', '--format', '{{.Id}}', $Name) -IncludeErrorStream).Status -eq 0)
 }
 
 function Invoke-ProjectBuild {
     <#
-    Builds the images of every profile with "docker compose build" when Rebuild is set or any image of a service of
-    Project with a build section is missing, and returns $true when the build succeeded or nothing was missing.
-    Returns $false when the build fails. Not exported.
+    Builds the images of the ai and tools profiles and of the HTTPS service with "docker compose build" when Rebuild is
+    set or an image that Lyrveil needs is missing, then the image of each optional service, alone, when Rebuild is set
+    or it is missing. The image of the HTTPS service never counts as missing (ADR 0093). Returns $false when the first
+    build fails, and $true otherwise: an optional image that cannot be built prints a warning, because Lyrveil works
+    without it. Not exported.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [hashtable]$Context, [Parameter(Mandatory = $true)] $Project, [switch]$Rebuild)
 
-    $missing = @(Get-ServiceImage -Project $Project | Where-Object {
-            (Invoke-NativeCapture -Command 'docker' -Argument @('image', 'inspect', '--format', '{{.Id}}', $_) -IncludeErrorStream).Status -ne 0
-        })
-    if (-not $Rebuild -and $missing.Length -eq 0) {
+    $build = (Get-ComposeArgument -Context $Context) + @('--profile', 'ai', '--profile', 'tools', '--profile', 'https', 'build')
+    $missing = @(Get-ServiceImage -Project $Project | Where-Object { -not (Test-LocalImage -Name $_) })
+    $optional = @(Get-BuiltService -Project $Project -Optional | Where-Object { $Rebuild -or -not (Test-LocalImage -Name $_.Image) })
+    if (-not $Rebuild -and $missing.Length -eq 0 -and $optional.Length -eq 0) {
         Write-Host '  Images: all present (setup.cmd -Rebuild builds them again)'
         return $true
     }
     if ($missing.Length -gt 0) { Write-Host "  Images missing: $($missing -join ', ')" }
-    $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', '--profile', 'tools', '--profile', 'https', 'build'))
-    if ($status -ne 0) {
-        Write-Host "FAILURE  Image build: docker compose build exited with $status (see the output above)"
-        return $false
+    if ($Rebuild -or $missing.Length -gt 0) {
+        # The services are named, so that the optional ones stay out of this build.
+        $needed = @(Get-BuiltService -Project $Project | ForEach-Object { $_.Name }) + $script:HttpsService
+        $status = Invoke-NativeShown -Command 'docker' -Argument ($build + $needed)
+        if ($status -ne 0) {
+            Write-Host "FAILURE  Image build: docker compose build exited with $status (see the output above)"
+            return $false
+        }
+        Write-Host '  Images: built'
     }
-    Write-Host '  Images: built'
+    foreach ($service in $optional) {
+        $status = Invoke-NativeShown -Command 'docker' -Argument ($build + @($service.Name))
+        if ($status -eq 0) {
+            Write-Host "  Optional image: $($service.Image) built"
+        }
+        else {
+            Write-Host "WARNING  $($service.Name): its image was not built (docker compose build exited with $status, see the output above)"
+            Write-Host '         Lyrveil works without it. Run setup.cmd -Rebuild to try again.'
+        }
+    }
     return $true
 }
 
@@ -756,7 +803,8 @@ function Invoke-LyrveilSetup {
       1. preflight: Git, Docker daemon, Compose, Engine API, memory seen by Docker, free disk;
       2. .env from .env.example with a new token and access for the current user only, never overwritten;
       3. the two external volumes, created with the label io.lyrveil.volume;
-      4. the images of every profile, built when one of the ai and tools profiles is missing or with -Rebuild;
+      4. the images of the ai and tools profiles and of the HTTPS service, built when one of the first two is missing
+         or with -Rebuild, then the optional ones, which only warn when they cannot be built;
       5. the owner 10001:10001 of each volume root, set by a container with no network and only CAP_CHOWN;
       6. the runtime containers, created and not started.
     Model licenses and downloads are not part of it: scripts\lyrveil.cmd models downloads the models.
@@ -837,5 +885,5 @@ function Invoke-LyrveilSetup {
 # also changes the .env.
 Export-ModuleMember -Function Invoke-LyrveilSetup, Get-PreflightResult, Initialize-EnvironmentFile,
 Invoke-NativeCapture, Invoke-NativeShown, Get-PreflightFact, Write-PreflightReport, Get-ComposeArgument,
-Get-ComposeProject, Get-ObjectProperty, Get-ProjectVolume, Get-ServiceImage, Get-EnvFileValue, Get-RandomToken,
-Edit-EnvironmentFile
+Get-ComposeProject, Get-ObjectProperty, Get-ProjectVolume, Get-BuiltService, Get-ServiceImage, Test-LocalImage,
+Get-EnvFileValue, Get-RandomToken, Edit-EnvironmentFile

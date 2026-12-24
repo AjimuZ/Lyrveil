@@ -52,11 +52,12 @@ flowchart LR
   K --> O["lyrveil-orchestrator<br/>GPU state machine"]
   K --> L["lyrveil-llm<br/>KoboldCpp + text model"]
   K --> I["lyrveil-image<br/>ComfyUI + image model"]
+  S["lyrveil-speech, optional<br/>two speech models on the CPU"]
   O -.->|"start, stop"| L
   O -.->|"start, stop"| I
 ```
 
-Three services are always on. The two AI runtimes never run together. Details are in the [architecture document](docs/architecture.md).
+Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the processor and is not used by the app yet. Details are in the [architecture document](docs/architecture.md).
 
 ## Hardware requirements
 

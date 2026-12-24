@@ -5,12 +5,15 @@
 # tags, port 14210 and a .env in Pester's temporary drive, so a real installation, its volumes "lyrveil-data" and
 # "lyrveil-models", its .env and its backup folder are never touched. The project and its two volumes are removed
 # afterwards. The GPU rows are skipped and the orchestrator is the fake one of compose.lifecycle-test.yaml, so the tests
-# need no GPU and never reach an installation's runtimes.
+# need no GPU and never reach an installation's runtimes. The optional speech service is the real one, without a model:
+# it is built and started with the others, and start works without its image (T-VOC-03).
 
 BeforeAll {
     Set-StrictMode -Version Latest
     $script:RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     Import-Module (Join-Path $script:RepositoryRoot 'scripts\lib\Lifecycle.psm1') -Force
+    # Lifecycle.psm1 has loaded Setup.psm1; without -Force its instance is reused and only made visible here.
+    Import-Module (Join-Path $script:RepositoryRoot 'scripts\lib\Setup.psm1')
 
     $script:ProjectName = 'lyrveil-lifecycle-test'
     $script:ComposeFile = @('compose.yaml', 'tests/docker/compose.lifecycle-test.yaml')
@@ -19,6 +22,8 @@ BeforeAll {
     $script:DataVolume = 'lyrveil-lifecycle-test-data'
     $script:Images = @('lyrveil/backend:lifecycle-test', 'lyrveil/frontend:lifecycle-test', 'lyrveil/orchestrator-fakes:lifecycle-test')
     $script:BackendImage = 'lyrveil/backend:lifecycle-test'
+    $script:SpeechImage = 'lyrveil/speech:lifecycle-test'
+    $script:SpeechContainer = 'lyrveil-lifecycle-test-lyrveil-speech-1'
     $script:Example = Join-Path $script:RepositoryRoot '.env.example'
     $script:Url = 'http://localhost:14210'
     $script:ReadyLine = "Lyrveil $([char]0x00E8) pronto: $script:Url"
@@ -139,6 +144,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match 'Missing: \.env, volume lyrveil-lifecycle-test-data'
         $run.Text | Should -Match 'Setup complete\.'
+        $run.Text | Should -Match ([regex]::Escape("Optional image: $script:SpeechImage built"))
         $run.Text | Should -Match 'PASS     Data volume: lyrveil-lifecycle-test-data exists with the label'
         $run.Last | Should -BeExactly $script:ReadyLine
         Test-Path -LiteralPath $script:EnvPath | Should -BeTrue
@@ -153,6 +159,8 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $run.Text | Should -Match 'WARNING  Model files: not checked, because start\.cmd has no model file check yet'
         $run.Text | Should -Match 'WARNING  Text model: not waited for: the orchestrator loads it in the background'
         $run.Text | Should -Not -Match 'WARNING  lyrveil-orchestrator'
+        $run.Text | Should -Match 'PASS     lyrveil-speech: started, and its health is not waited for'
+        $run.Text | Should -Not -Match 'WARNING  lyrveil-speech'
         $run.Text | Should -Not -Match 'P02'
         $run.Text | Should -Match ([regex]::Escape("PASS     Backups: every backup of the data volume is in $script:BackupFolder"))
         $run.Text | Should -Not -Match 'WARNING  Backups'
@@ -167,6 +175,19 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $health | Should -Contain 'lyrveil-lifecycle-test-lyrveil-orchestrator-1 running healthy'
         $response = Invoke-WebRequest -Uri 'http://127.0.0.1:14210/' -UseBasicParsing -TimeoutSec 10
         $response.StatusCode | Should -Be 200
+    }
+
+    It 'brings the speech service to healthy by itself, with no model in the volume (T-VOC-03)' {
+        # Start does not wait for it. Its health check runs every 10 s, and failures count only after 15 s.
+        $deadline = [DateTime]::UtcNow.AddSeconds(60)
+        while (@(Get-ServiceHealth) -notcontains "$script:SpeechContainer running healthy" -and [DateTime]::UtcNow -lt $deadline) {
+            Start-Sleep -Seconds 2
+        }
+        Get-ServiceHealth | Should -Contain "$script:SpeechContainer running healthy"
+        $code = "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8200/health', timeout=5).read().decode())"
+        $output = (Invoke-Docker ((Get-TestComposeArgument) + @('exec', '-T', 'lyrveil-speech', 'python', '-c', $code))) -join "`n"
+        $report = $output | ConvertFrom-Json
+        ($report.status, $report.transcription, $report.speech) | Should -Be @('ok', 'missing', 'missing') -Because $output
     }
 
     It 'reports WAL, FTS5 and the migrations as ok from inside the real backend image (P01 exit)' {
@@ -190,6 +211,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $run.Text | Should -Match 'lyrveil-frontend\s+running, healthy'
         $run.Text | Should -Match 'lyrveil-orchestrator\s+running, healthy'
         $run.Text | Should -Not -Match 'lyrveil-orchestrator\s+\S.*started by the orchestrator'
+        $run.Text | Should -Match 'lyrveil-speech\s+running, healthy \(optional\)'
         $run.Text | Should -Not -Match 'P02'
         $run.Text | Should -Match ([regex]::Escape("App: $script:Url, answers"))
         $run.Text | Should -Match 'Lyrveil: ready'
@@ -209,6 +231,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $backend.health | Should -Be 'healthy'
         $orchestrator = @($report.services | Where-Object { $_.name -eq 'lyrveil-orchestrator' })[0]
         ($orchestrator.state, $orchestrator.health, $orchestrator.started_by_start) | Should -Be @('running', 'healthy', $true)
+        @($report.services | Where-Object { $_.optional } | ForEach-Object { $_.name }) | Should -Be @('lyrveil-speech')
         $report.gpu | Should -BeNullOrEmpty
         $report.active_model | Should -BeNullOrEmpty
         @($report.warnings).Count | Should -BeGreaterThan 0
@@ -233,6 +256,7 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-backend-1 exited'
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-frontend-1 exited'
         $health | Should -Match '(?m)^lyrveil-lifecycle-test-lyrveil-orchestrator-1 exited'
+        $health | Should -Match "(?m)^$script:SpeechContainer exited"
 
         $second = Invoke-Captured -Name 'Invoke-LyrveilStop' -Parameters $script:StopParameters
         $second.Status | Should -Be 0 -Because $second.Text
@@ -281,6 +305,30 @@ Describe 'Lifecycle commands against a test project (T-DCK-01 to T-DCK-05)' {
         $upgraded.Last | Should -BeExactly $script:ReadyLine
         Invoke-DataVolume -Command 'cat /volume/t-dck-04.txt' | Should -Be 'kept'
         Invoke-DataVolume -Command 'test -e /volume/db/lyrveil.sqlite3 && echo database' | Should -Be 'database'
+    }
+
+    It 'starts without the speech image, as after an update, and setup builds it (T-VOC-03)' {
+        Clear-TestContainer
+        Invoke-Docker @('image', 'rm', $script:SpeechImage) | Out-Null
+        $without = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:StartParameters
+        $without.Status | Should -Be 0 -Because $without.Text
+        $without.Text | Should -Not -Match 'so setup runs'
+        $without.Text | Should -Match ([regex]::Escape("WARNING  lyrveil-speech: not started, because the image $script:SpeechImage is missing"))
+        $without.Last | Should -BeExactly $script:ReadyLine
+        (Get-ServiceHealth) -join "`n" | Should -Not -Match 'lyrveil-speech'
+        $json = Invoke-Captured -Name 'Invoke-LyrveilStatus' -Parameters ($script:Common + @{ Argument = @('-Json') })
+        $report = $json.Text | ConvertFrom-Json
+        $report.ready | Should -BeTrue
+        @($report.services | Where-Object { $_.optional } | ForEach-Object { $_.state }) | Should -Be @('missing')
+
+        # A second setup builds that image and nothing else.
+        $setup = Invoke-Captured -Name 'Invoke-LyrveilSetup' -Parameters ($script:Common + @{ PreflightFact = $script:PassingFact })
+        $setup.Status | Should -Be 0 -Because $setup.Text
+        $setup.Text | Should -Match ([regex]::Escape("Optional image: $script:SpeechImage built"))
+        $setup.Text | Should -Not -Match 'Images: built'
+        $with = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:StartParameters
+        $with.Status | Should -Be 0 -Because $with.Text
+        $with.Text | Should -Match 'PASS     lyrveil-speech: started'
     }
 
     It 'reports a health check that fails with exit status 3 and the last logs (T-DCK-05)' {

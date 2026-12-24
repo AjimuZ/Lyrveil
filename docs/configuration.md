@@ -24,7 +24,7 @@ Configuration has three levels:
 | `LYRVEIL_BACKUP_DIR` | Empty, meaning `%USERPROFILE%\Documents\Lyrveil\backups` | Windows folder for exported backups. Read by the scripts only. An absolute folder on a drive, without a comma or a double quote; `%VARIABLES%` are expanded. |
 | `LYRVEIL_CONTROL_TOKEN` | Random 32 bytes, hex, set by `setup.cmd` | Bearer token of the control API. |
 | `LYRVEIL_TZ` | `Europe/Rome` | Time zone of time context and scheduling. |
-| `LYRVEIL_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
+| `LYRVEIL_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. The only variable that Compose passes to the speech service. |
 | `LYRVEIL_ALLOW_LOW_MEMORY` | `false` | Turns the memory failure in preflight into a warning. Unsupported. |
 | `LYRVEIL_MODEL_LICENSES_ACCEPTED` | `false` | Set by `setup.cmd` after the user accepts the model licenses. |
 

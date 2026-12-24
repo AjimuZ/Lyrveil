@@ -41,6 +41,10 @@ services:
     volumes: !reset []
     environment:
       LYRVEIL_CONTROL_TOKEN: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+  # The real optional service. The test volume holds no speech model, so it answers its health check with both missing.
+  lyrveil-speech:
+    image: lyrveil/speech:lifecycle-test
+    container_name: !reset null
   # The runtimes are left out of this project: a profile that no command enables keeps them from setup's build and
   # "create", so the tests need no runtime download, no GPU and no model. Their tags and container names still differ
   # from an installation's, should anything enable them.

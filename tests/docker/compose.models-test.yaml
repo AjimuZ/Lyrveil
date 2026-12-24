@@ -32,9 +32,9 @@ services:
       LYRVEIL_MODELS_CA_FILE: /test/ca.pem
     volumes:
       - test-shared:/test:ro
-  # The runtimes are left out of this project: a profile that no command enables keeps them out of every build and
-  # "create", so the tests need no runtime download, no GPU and no model. Their tags and container names still differ
-  # from an installation's, should anything enable them.
+  # The runtimes and the speech service are left out of this project: a profile that no command enables keeps them out of
+  # every build and "create", so the tests need no runtime download, no GPU and no model. Their tags and container names
+  # still differ from an installation's, should anything enable them.
   lyrveil-llm:
     profiles: !override [not-in-models-test]
     image: lyrveil/llm:models-test
@@ -42,6 +42,10 @@ services:
   lyrveil-image:
     profiles: !override [not-in-models-test]
     image: lyrveil/image:models-test
+    container_name: !reset null
+  lyrveil-speech:
+    profiles: !override [not-in-models-test]
+    image: lyrveil/speech:models-test
     container_name: !reset null
   models-server:
     profiles: [tools]

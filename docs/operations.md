@@ -29,6 +29,8 @@ Both tiers have the same default text profile, `rocinante-x-12b` ([Model catalog
 | KoboldCpp image | About 1.9 GB (1.89 GB measured on 2026-11-07) |
 | ComfyUI image with PyTorch and CUDA | About 8 to 12 GB |
 | Frontend, backend and orchestrator images | Under 1 GB |
+| Speech image, optional | Not measured. The packages it installs are about 60 MB to download |
+| The two optional speech models | 0.67 GB, only after `scripts\lyrveil.cmd models -Speech` |
 | Application data | Grows with use. About 2 to 3 MB per **Rapida** image and 4 to 6 MB per **Alta** image |
 | Exported backups | One file per day in the Windows backup folder, never pruned by Lyrveil |
 
@@ -306,8 +308,9 @@ Options: `-AcceptModelLicenses`, `-VerifyModels`, `-Rebuild`, `-SkipModels`.
 2. Create `.env` if missing, with a new token, and limit its access to the current Windows user with `icacls`.
 3. Create the volumes `lyrveil-data` and `lyrveil-models` if missing, with the label `io.lyrveil.volume`. Set their
    owner to UID and GID 10001 once, with a container that has no network and only `CAP_CHOWN`.
-4. Build images: `docker compose --profile ai --profile tools --profile https build`. The Docker CLI reads the build
-   context directly from the Windows folder.
+4. Build images: `docker compose --profile ai --profile tools --profile https build <services>`, for the services that
+   Lyrveil needs and for `lyrveil-https`, then the same for `lyrveil-speech` alone, which is optional. The Docker CLI
+   reads the build context directly from the Windows folder.
 5. Pick the default text profile from the memory Docker sees ([ADR 0027](decisions/0027-hardware-tiers-after-ram-upgrade.md)).
    Show the licenses of the default profiles and ask for acceptance. See [Licensing](licensing.md#models).
 6. Download and verify the default profiles, as in [Model downloads](#model-downloads).
@@ -328,6 +331,9 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 - Step 4 builds only when an image of the Compose file is missing, or always with `-Rebuild`. The image of
   `lyrveil-https` is built with the others but does not count as missing, because an installation without HTTPS is
   complete: the [`phone`](#scriptslyrveilcmd-phone) command builds it when it needs it.
+- Since P24.2 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) step 4 builds the speech image
+  apart and last, when it is missing or with `-Rebuild`. When that build fails, for example without the Internet, setup
+  prints `WARNING  lyrveil-speech: its image was not built`, goes on, and still exits 0. Written, not yet run.
 - The owner of step 3 is set after step 4, because the one-off containers use the local backend image and never pull.
   A first container with no capability reads the owner of each volume root. Only when it is not `10001:10001`, a
   second container with no network, a read-only root and only `CAP_CHOWN` changes it. Files inside are never changed.
@@ -445,7 +451,7 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/to
 5. Run setup if `.env`, volumes, images or runtime containers are missing.
 6. Check the files of the active profiles, presence and exact size, with `docker compose run --rm --no-deps lyrveil-backend python -m lyrveil.cli preflight` (not delivered: see below). A full hash only runs through `.\setup.cmd -VerifyModels`, which exits 1 today, and through `scripts\lyrveil.cmd models -Verify`.
 7. Start core services: `docker compose up -d --no-build lyrveil-backend lyrveil-orchestrator lyrveil-frontend`.
-8. Wait up to 120 s for health checks. Exit 3 with the last logs on failure.
+8. Wait up to 120 s for health checks. Exit 3 with the last logs on failure. Then start the optional speech service, without waiting for its health: `docker compose up -d --no-build lyrveil-speech`.
 9. The active text model starts automatically: the orchestrator's default mode is `llm`. Wait up to 300 s for `LLM_READY`. On timeout, print a warning and continue, because the app works for reading and editing.
 10. Start `lyrveil-https`, only when `LYRVEIL_HTTPS_PORT` is set, and warn when it cannot start.
 11. Copy backups missing from the [Windows backup folder](#backup-and-restore).
@@ -474,6 +480,12 @@ option.
   wait for `LLM_READY` needs a command that reads the orchestrator's state. Each prints a `WARNING` line and never fails
   the start: `Model files: not checked, because start.cmd has no model file check yet` and `Text model: not waited
   for: the orchestrator loads it in the background, and a reply waits until it is ready`.
+- The speech service of step 8 (P24.2, [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) never
+  fails the start. When its image is missing, as after an update without `setup.cmd`, start does not run setup for it:
+  it prints `WARNING  lyrveil-speech: not started, because the image lyrveil/speech:local is missing` and says how to
+  build it. When Compose cannot start the container, it prints a warning with the exit status of Compose. Otherwise it
+  prints `PASS     lyrveil-speech: started, and its health is not waited for`, and `status.cmd` shows the health.
+  Written, not yet run.
 - Step 10 (P24.1) is `Invoke-HttpsStart` of `scripts/lib/HomeNetwork.psm1`. A one-off container reads the state of the
   certificate for `LYRVEIL_LAN_ADDRESS`. When it is good, `docker compose --profile https up --detach --no-build
   --no-deps --wait --wait-timeout 120 lyrveil-https` starts the service. A certificate that is missing, expired or made
@@ -546,9 +558,10 @@ Prints services and health, GPU state, VRAM, queue sizes, active model, launch l
 Delivered in P01.6b: every service of the Compose file except the one-shot tools, with its state (`missing` when it has
 no container) and health, the URL and whether it answers, whether Lyrveil is ready (backend, orchestrator and frontend
 running and healthy, and the URL answering; the orchestrator counts since 2026-12-15), and the free space on the drive
-of `%LOCALAPPDATA%`. `started_by_start` is true for those three services and false for the runtimes, which the
-orchestrator starts when a job needs them; the text output marks the runtimes so. `lyrveil-https` is in the list only
-while `LYRVEIL_HTTPS_PORT` is set, with `started_by_start` true, and Lyrveil is ready without it. GPU state, VRAM, queue sizes, active
+of `%LOCALAPPDATA%`. `started_by_start` is true for those three services, for the speech service and for `lyrveil-https`,
+and false for the runtimes, which the orchestrator starts when a job needs them; the text output marks the runtimes so.
+`lyrveil-https` is in the list only while `LYRVEIL_HTTPS_PORT` is set. `optional` is true for the speech service and for
+`lyrveil-https`: Lyrveil is ready without them, and the text output marks them `(optional)` (P24.2). GPU state, VRAM, queue sizes, active
 model, launch level and model verification are not reported, as of 2026-12-15: the orchestrator, the job queue and the
 model settings hold them, but `status.cmd` does not read them. The text output prints a `WARNING` line for each, and the
 JSON has them as `null` with the reasons in `warnings`. The same data is on the **Risorse AI** screen.
@@ -559,7 +572,7 @@ JSON has them as `null` with the reasons in `warnings`. The same data is on the 
   "url": "http://localhost:4200",
   "app_answers": true,
   "ready": true,
-  "services": [{"name": "lyrveil-backend", "state": "running", "health": "healthy", "started_by_start": true}],
+  "services": [{"name": "lyrveil-backend", "state": "running", "health": "healthy", "started_by_start": true, "optional": false}],
   "gpu": null,
   "queues": null,
   "active_model": null,
@@ -678,7 +691,8 @@ profile, exactly as below. `lyrveil-image` is still the specification for P05 an
 `lyrveil-llm` image builds and its launcher runs without a GPU ([Runtime images](#runtime-images)); no container of
 the service has started with a GPU and a model yet. Images are built locally, and
 `pull_policy: never` keeps runtime fully offline. `lyrveil-models` has run only in the T-DCK-11 test project, against
-a local HTTPS server.
+a local HTTPS server. Since P24.2 it also holds the optional speech service, `lyrveil-speech`, exactly as below; no
+container of it has started yet.
 
 `docker compose config --quiet` and `docker compose build` pass for the three core services. No container has been
 started from them yet, and the health checks, the GPU reservation and the Docker socket mount have not run.
@@ -800,6 +814,29 @@ services:
       retries: 3
       start_period: 15s
 
+  lyrveil-speech:
+    <<: *common
+    container_name: lyrveil-speech
+    image: lyrveil/speech:local
+    build: {context: ., dockerfile: speech/Dockerfile, target: runtime}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cpus: 4                    # Docker refuses it on a computer with fewer processors
+    mem_limit: 3g
+    environment:
+      LYRVEIL_LOG_LEVEL: ${LYRVEIL_LOG_LEVEL:-INFO}
+    volumes:
+      - lyrveil-models:/models:ro
+    networks: [lyrveil-runtime]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8200/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
   lyrveil-llm:
     <<: *common
     profiles: [ai]
@@ -886,6 +923,10 @@ Notes:
 - `depends_on` is not used for the runtimes, because the orchestrator starts them. The orchestrator depends on a healthy
   backend, so the backend has written both launch files before the orchestrator loads the text runtime
   ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)).
+- Nothing depends on the speech service, and it depends on nothing, so no other service waits for it or fails with it.
+  It mounts the whole models volume and not its folder `speech/`, because a volume subpath must exist before the
+  container starts, and that folder exists only after the models are downloaded. It gets no `.env`, only
+  `LYRVEIL_LOG_LEVEL`. It keeps nothing: `/tmp` is its only writable path.
 - When a runtime needs a writable path under read-only root, P02 and P05 add a tmpfs and record it here. The text
   runtime needs only `/tmp` without a GPU (P02.1); its first model load in P02 confirms that with a GPU. The image
   runtime needs only `/tmp/comfy` in CPU mode (P05.1): its image points `HOME` and `TMPDIR` there, and `/tmp` itself
@@ -1150,6 +1191,9 @@ git pull
 .\restart.cmd
 ```
 
+An installation from before the speech service gets its image with this `setup.cmd`. Without it, `start.cmd` starts
+everything else and prints a warning.
+
 Data is preserved. Runtime upgrades change pinned versions in the repository and go through the GPU tests first.
 
 ## Uninstall
@@ -1184,6 +1228,7 @@ the Windows folder.
 | `MODEL_FILE_MISSING` | The active profile's file was not downloaded or was moved | Run the command shown in **Impostazioni > Modelli**, or choose another profile |
 | State `ERROR` | Repeated failures | **Riprova** in **Risorse AI**, then `.\logs.cmd lyrveil-orchestrator` |
 | `RUNTIME_CONTAINER_MISSING` | Runtime containers removed | `.\setup.cmd` |
+| `WARNING  lyrveil-speech: not started` | Its image is missing, or Docker refused the container, for example with fewer than 4 processors | Everything else works. Run `.\setup.cmd` to build the image, then `.\start.cmd` |
 | Black or broken image | VAE or model file problem | Regenerate. If it repeats, run `.\setup.cmd -VerifyModels` |
 | Images look wrong for a character | Identity slots empty or too generic | Fill the slots in **Aspetto**, lock the right ones, then regenerate |
 | Character answers in English | Language setting or weak examples | Check the conversation language and add Italian example exchanges |

@@ -1,6 +1,6 @@
-# The core services, networks and external volumes of Lyrveil, the HTTPS service of the "https" profile, the text and
-# image runtimes of the "ai" profile and the model download tool of the "tools" profile. docs/operations.md (Reference
-# Compose file) is the specification of this file: change both together.
+# The core services, the optional speech service, networks and external volumes of Lyrveil, the HTTPS service of the
+# "https" profile, the text and image runtimes of the "ai" profile and the model download tool of the "tools" profile.
+# docs/operations.md (Reference Compose file) is the specification of this file: change both together.
 #
 # Images are built locally from the repository root and never pulled, so the runtime works offline:
 #   docker compose build
@@ -117,6 +117,32 @@ services:
       retries: 3
       start_period: 15s
 
+  # The optional speech service: two small models on the processor (ADR 0092). It has no GPU, and the orchestrator does
+  # not know it. start.cmd starts it after the core services and goes on without it when it fails. It loads a model when
+  # a request needs one, within the limits below, and only the backend can reach it. It gets no .env and no data.
+  lyrveil-speech:
+    <<: *common
+    container_name: lyrveil-speech
+    image: lyrveil/speech:local
+    build: {context: ., dockerfile: speech/Dockerfile, target: runtime}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cpus: 4                    # Docker refuses it on a computer with fewer processors
+    mem_limit: 3g
+    environment:
+      LYRVEIL_LOG_LEVEL: ${LYRVEIL_LOG_LEVEL:-INFO}
+    volumes:
+      - lyrveil-models:/models:ro
+    networks: [lyrveil-runtime]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8200/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
   # The text runtime, KoboldCpp, built by docker/llm/Dockerfile. The orchestrator starts and stops it, so nothing depends
   # on it and it never restarts by itself. It reads its settings from runtime/llm-launch.env and the model from llm/,
   # both read-only, and exits 78 for an invalid launch file. The two subpaths must exist in the volumes.
@@ -198,8 +224,8 @@ services:
     networks: [lyrveil-download]
 
 # Only lyrveil-edge and lyrveil-download have a route out. The frontend and the HTTPS service join the first, the one-shot
-# download tool the second. The backend, the orchestrator and the runtimes see internal networks only (ADR 0003,
-# T-DCK-08).
+# download tool the second. The backend, the orchestrator, the runtimes and the speech service see internal networks
+# only (ADR 0003, T-DCK-08).
 networks:
   lyrveil-edge: {driver: bridge}
   lyrveil-app: {internal: true}

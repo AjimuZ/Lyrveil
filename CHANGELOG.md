@@ -77,6 +77,12 @@ an entry says "not yet run", the test was written and has not run.
   state, the address, the fingerprint, the certificate to download and the steps for iPhone and Android; the longer guide,
   with what to check when it does not work, is in [Operations](docs/operations.md#4-turn-on-the-microphone). Nothing
   records yet. Written, not yet run.
+- An optional speech service comes with Lyrveil ([ADR 0092](docs/decisions/0092-voice-messages-with-two-local-speech-models.md),
+  P24.2): `setup.cmd` builds its image after the others and `start.cmd` starts it after Lyrveil answers. It runs the two
+  speech models on the processor, without the graphics card, with at most 4 processors and 3 GB of memory, and frees a
+  model after 5 minutes without use. Lyrveil works without it: after an update without `setup.cmd`, or when it does not
+  start, `start.cmd` prints a warning and goes on. `status.cmd` shows it as optional. The app does not use it yet.
+  Written, not yet run.
 - The two speech models can be downloaded ([ADR 0092](docs/decisions/0092-voice-messages-with-two-local-speech-models.md),
   P24.3): `scripts\lyrveil.cmd models -Speech` shows the licenses of Cohere Transcribe 2 Nano and Supertonic 3, 0.67 GB
   together, and downloads them after a yes. They are optional: without `-Speech` the command downloads what it did

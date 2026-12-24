@@ -217,7 +217,7 @@ These rules hold for every service of `compose.yaml` ([ADR 0003](decisions/0003-
 
 | Rule | Detail |
 | --- | --- |
-| Networks | The backend, the orchestrator and the runtimes join only `internal: true` networks, so they have no default route and no way out. Only the frontend and `lyrveil-https`, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
+| Networks | The backend, the orchestrator, the runtimes and the speech service join only `internal: true` networks, so they have no default route and no way out. Only the frontend and `lyrveil-https`, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
 | Published port | The frontend publishes one port, `127.0.0.1:4200` by default. `lyrveil-https`, which runs only when `LYRVEIL_HTTPS_PORT` is set, publishes that one. No service uses the host network. |
 | User | Every service runs as UID and GID 10001, set both in Compose (`user: "10001:10001"`) and in each image (`USER 10001:10001`). The frontend overrides the user 101 of its nginx base image. The orchestrator adds only group 0, for the Docker socket. |
 | Hardening | `cap_drop: ALL`, `no-new-privileges`, a read-only root and a tmpfs `/tmp`. The text runtime also writes one folder, `cache/cuda-llm` of the data volume, which holds only the CUDA kernels the driver compiles ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). |
@@ -227,7 +227,9 @@ These rules hold for every service of `compose.yaml` ([ADR 0003](decisions/0003-
 running test project with the fake runtimes. The real KoboldCpp image arrived in P02.1, and
 `tests/docker/TextRuntime.Tests.ps1` checks its user, read-only root and content. The real ComfyUI image arrived in
 P05.1, and `tests/docker/ImageRuntime.Tests.ps1` checks its user, read-only root, content and a start in CPU mode with
-no network. The `--gpus` case of assumption A-11 in [Risks](risks.md) needs the real runtimes and stays
+no network. Since P24.2 `Security.Tests.ps1` also covers the speech service: no port, no GPU, no `.env`, no data volume,
+only the models volume to read, limits on the processor and the memory, and the user and content of its image
+(T-VOC-03). That part is written, not yet run. The `--gpus` case of assumption A-11 in [Risks](risks.md) needs the real runtimes and stays
 open until T-GPU-01.
 
 ## Runtime isolation
@@ -244,6 +246,11 @@ open until T-GPU-01.
 | No persistent state | Yes | tmpfs only |
 
 Neither runtime API has authentication. Their network position is what protects them.
+
+The speech service has no authentication either, and the same position ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+It mounts the models read-only and no data, and keeps a recording and a text in memory only while it works on them. A
+recording is accepted only as one fixed form of WAV, so no compressed audio from outside is ever decoded
+([contract](runtime-contracts.md#speech-service)). It logs codes and reasons, never a text or a transcript.
 
 ## Model output and prompt injection
 

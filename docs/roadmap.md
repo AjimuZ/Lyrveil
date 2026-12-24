@@ -717,8 +717,9 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.2 The speech container with its two engines, optional at the start
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: the service in `speech/`, with its
   routes for a recording and for a text, its limits, a model that loads when needed and leaves the memory after 5
-  minutes, and its image. Compose does not start it yet. Only the static checks ran; waiting on T-VOC-02, on a build of
-  the image and on the two real models.
+  minutes, and its image; Compose, `setup.cmd`, `start.cmd` and `status.cmd` know it as optional, so a missing image or
+  a container that does not start is only a warning. Nothing in the backend uses it yet. Only the static checks ran;
+  waiting on T-VOC-02, on the T-VOC-03 tests of the scripts, on a build of the image and on the two real models.
 - [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
   profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and

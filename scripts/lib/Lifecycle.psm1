@@ -240,7 +240,8 @@ function Get-InstallationState {
     <#
     Returns what start needs from setup: Missing, the parts that are absent (.env, a volume, an image, a runtime
     container), and Unlabelled, the volumes that exist without the label io.lyrveil.volume and so were not created by
-    setup. Volume holds the volumes of Project (see Get-ProjectVolume). Reads only. Throws when Docker fails.
+    setup. Volume holds the volumes of Project (see Get-ProjectVolume). The image of an optional service is never
+    missing here: Invoke-OptionalServiceStart reports it. Reads only. Throws when Docker fails.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -263,9 +264,7 @@ function Get-InstallationState {
     }
 
     foreach ($image in @(Get-ServiceImage -Project $Project)) {
-        if ((Invoke-NativeCapture -Command 'docker' -Argument @('image', 'inspect', '--format', '{{.Id}}', $image) -IncludeErrorStream).Status -ne 0) {
-            $missing.Add("image $image")
-        }
+        if (-not (Test-LocalImage -Name $image)) { $missing.Add("image $image") }
     }
 
     $services = Get-ObjectProperty -Object $Project -Name 'services'
@@ -323,6 +322,33 @@ function Write-RecentLog {
     $null = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('logs', '--no-color', '--tail', "$script:LogTail") + $script:CoreServices)
 }
 
+function Invoke-OptionalServiceStart {
+    <#
+    Starts each optional service that Project defines, once the core services answer, and does not wait for its health.
+    A service whose image is missing, as after an update until setup.cmd builds it, or that does not start adds a
+    warning to Collector and never fails the start, because Lyrveil works without it.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)] [hashtable]$Context,
+        [Parameter(Mandatory = $true)] $Project,
+        [Parameter(Mandatory = $true)] [AllowEmptyCollection()] [System.Collections.Generic.List[string]]$Collector
+    )
+
+    foreach ($service in @(Get-BuiltService -Project $Project -Optional)) {
+        if (-not (Test-LocalImage -Name $service.Image)) {
+            Write-WarningRow -Collector $Collector -Name $service.Name -Detail "not started, because the image $($service.Image) is missing. Lyrveil works without it. Run setup.cmd to build it"
+            continue
+        }
+        $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('up', '--detach', '--no-build', $service.Name))
+        if ($status -ne 0) {
+            Write-WarningRow -Collector $Collector -Name $service.Name -Detail "not started (docker compose up exited with $status, see the output above). Lyrveil works without it"
+            continue
+        }
+        Write-Host "PASS     $($service.Name): started, and its health is not waited for"
+    }
+}
+
 function Invoke-LyrveilStart {
     <#
     Runs start.cmd for the repository at Root and returns its exit status (docs/operations.md, Scripts): 0 when the
@@ -335,7 +361,8 @@ function Invoke-LyrveilStart {
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
       5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
          up to WaitSeconds for health, then a GET of the app's URL;
-      6. the service lyrveil-https, only when LYRVEIL_HTTPS_PORT is set (Invoke-HttpsStart), which warns and never
+      6. the optional services (Invoke-OptionalServiceStart), which warn and never fail the start, then the service
+         lyrveil-https, only when LYRVEIL_HTTPS_PORT is set (Invoke-HttpsStart), which also warns and never
          fails the start;
       7. the copy of the backups that the Windows backup folder lacks (Copy-BackupToWindows), which warns and never
          fails the start;
@@ -450,6 +477,7 @@ function Invoke-LyrveilStart {
         return 3
     }
     Write-Host "PASS     Health checks: $core are healthy, and $($app.Url) answers"
+    Invoke-OptionalServiceStart -Context $context -Project $project -Collector $warnings
 
     Write-Host 'Text model'
     Write-WarningRow -Collector $warnings -Name 'Text model' -Detail $script:TextModelPending
@@ -615,11 +643,11 @@ function Get-LyrveilStatus {
     <#
     Returns the report of status.cmd as an ordered dictionary, the shape of "status.cmd -Json": project, url,
     app_answers, ready (every core service, the orchestrator included, running and healthy, and the app answering),
-    services (name, state, health, and started_by_start, true for the core services and false for the runtimes, which
-    the orchestrator starts when a job needs them), disk, warnings, and gpu, queues, active_model and
-    model_verification, which are null until status.cmd reads them. lyrveil-https is listed only while
-    LYRVEIL_HTTPS_PORT is set, because start.cmd starts it only then, and ready does not depend on it. A service
-    without a container has the state "missing". Reads only. Throws when Compose fails.
+    services (name, state, health, started_by_start, true for the core and the optional services and false for the
+    runtimes, which the orchestrator starts when a job needs them, and optional, true for a service that ready does not
+    count), disk, warnings, and gpu, queues, active_model and model_verification, which are null until status.cmd reads
+    them. lyrveil-https, an optional service, is listed only while LYRVEIL_HTTPS_PORT is set, because start.cmd starts
+    it only then. A service without a container has the state "missing". Reads only. Throws when Compose fails.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -633,6 +661,7 @@ function Get-LyrveilStatus {
             @(Get-ObjectProperty -Object $_.Value -Name 'profiles') -notcontains 'tools'
         } | ForEach-Object { $_.Name })
     if ((Get-HomeNetworkSetting -Project $project).HttpsPort) { $names += $script:HttpsService }
+    $optional = @(Get-BuiltService -Project $project -Optional | ForEach-Object { $_.Name })
     $services = New-Object System.Collections.Generic.List[object]
     $ready = $true
     foreach ($name in $names) {
@@ -640,12 +669,14 @@ function Get-LyrveilStatus {
         $state = if ($null -ne $container) { $container.State } else { 'missing' }
         $health = if ($null -ne $container -and $container.Health) { $container.Health } else { $null }
         $isCore = $script:CoreServices -contains $name
+        $isOptional = $optional -contains $name -or $name -eq $script:HttpsService
         if ($isCore -and ($state -ne 'running' -or $health -ne 'healthy')) { $ready = $false }
         $services.Add([ordered]@{
                 name             = $name
                 state            = $state
                 health           = $health
-                started_by_start = ($isCore -or $name -eq $script:HttpsService)
+                started_by_start = ($isCore -or $isOptional)
+                optional         = $isOptional
             })
     }
     $answers = Test-AppAnswer -Url $app.ProbeUrl
@@ -707,6 +738,7 @@ function Invoke-LyrveilStatus {
     foreach ($service in $report.services) {
         $detail = $service.state
         if ($service.health) { $detail += ", $($service.health)" }
+        if ($service.optional) { $detail += ' (optional)' }
         if (-not $service.started_by_start) { $detail += ' (started by the orchestrator when a job needs it)' }
         Write-Host ('  {0,-22} {1}' -f $service.name, $detail)
     }

@@ -270,6 +270,8 @@ Describe 'Setup run twice against a test project (T-DCK-06, T-DCK-13)' {
         $script:First.Status | Should -Be 0 -Because $script:First.Text
         $script:First.Text | Should -Match 'created with a new control token'
         $script:First.Text | Should -Match 'Volume lyrveil-setup-test-data: created'
+        $script:First.Text | Should -Match 'Optional image: lyrveil/speech:setup-test built'
+        $script:First.Text | Should -Not -Match 'WARNING  lyrveil-speech'
         $script:First.Text | Should -Match 'lyrveil-llm, lyrveil-image created, not started'
     }
 

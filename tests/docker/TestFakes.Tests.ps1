@@ -57,6 +57,7 @@ Describe 'Production images' {
         @{ Image = 'lyrveil/frontend:local' }
         @{ Image = 'lyrveil/backend:local' }
         @{ Image = 'lyrveil/orchestrator:local' }
+        @{ Image = 'lyrveil/speech:local' }
     ) {
         $files = @(Get-ImageFile -Image $Image)
         $files.Count | Should -BeGreaterThan 100 -Because 'an empty listing would pass for the wrong reason'

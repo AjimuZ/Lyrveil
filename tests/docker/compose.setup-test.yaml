@@ -20,6 +20,9 @@ services:
     image: lyrveil/backend:setup-test
   lyrveil-orchestrator:
     image: lyrveil/orchestrator:setup-test
+  # The real image, which setup builds apart from the others because Lyrveil works without it.
+  lyrveil-speech:
+    image: lyrveil/speech:setup-test
 
   lyrveil-llm:
     image: lyrveil/fakes:setup-test

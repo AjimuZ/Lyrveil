@@ -1,8 +1,8 @@
 # Tests of scripts/lib/Lifecycle.psm1 and scripts/lib/Setup.psm1 that need no Docker: start starts the orchestrator
-# with the backend and the frontend and waits for the three, stop stops every service of the project, status counts the
-# orchestrator as a core service and the runtimes as started by it, the HTTPS service of the phones counts only while it
-# is on (ADR 0093), and no warning blames a phase that is delivered. Every Docker call is a mock, so nothing reaches an
-# installation.
+# with the backend and the frontend and waits for the three, then the optional speech service without waiting, stop stops
+# every service of the project, status counts the orchestrator as a core service and the runtimes as started by it, the
+# HTTPS service of the phones counts only while it is on (ADR 0093), setup builds the optional image apart (T-VOC-03),
+# and no warning blames a phase that is delivered. Every Docker call is a mock, so nothing reaches an installation.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -19,12 +19,13 @@ BeforeAll {
         return [pscustomobject]@{ Status = $status[-1]; Text = ($lines -join "`n") }
     }
 
-    # The resolved Compose project of an installation: the five lasting services and the one-shot download tool.
+    # The resolved Compose project of an installation: the six lasting services and the one-shot download tool.
     $script:Project = [pscustomobject]@{
         services = [pscustomobject][ordered]@{
             'lyrveil-frontend'     = [pscustomobject]@{ ports = @([pscustomobject]@{ target = 8080; published = '4200' }) }
             'lyrveil-backend'      = [pscustomobject]@{}
             'lyrveil-orchestrator' = [pscustomobject]@{}
+            'lyrveil-speech'       = [pscustomobject]@{ image = 'lyrveil/speech:local'; build = [pscustomobject]@{ context = '.' } }
             'lyrveil-llm'          = [pscustomobject]@{ profiles = @('ai') }
             'lyrveil-image'        = [pscustomobject]@{ profiles = @('ai') }
             'lyrveil-models'       = [pscustomobject]@{ profiles = @('tools') }
@@ -53,6 +54,7 @@ Describe 'Invoke-LyrveilStart' {
         Mock -ModuleName Lifecycle Get-InstallationState { @{ Missing = [string[]]@(); Unlabelled = [object[]]@(); Volume = @() } }
         Mock -ModuleName Lifecycle Test-AppAnswer { $true }
         Mock -ModuleName Lifecycle Copy-BackupToWindows { $null }
+        Mock -ModuleName Lifecycle Test-LocalImage { $true }
         $script:Start = @{ Root = $TestDrive; PreflightFact = $script:PassingFact; SkipGpuPreflight = $true }
     }
 
@@ -64,6 +66,37 @@ Describe 'Invoke-LyrveilStart' {
             ($Argument -join ' ') -match "up --detach --no-build --wait --wait-timeout 120 $script:Core$"
         }
         $run.Text | Should -Match 'PASS     Health checks: lyrveil-backend, lyrveil-orchestrator and lyrveil-frontend are healthy'
+        $run.Text | Should -Match "Lyrveil $([char]0x00E8) pronto: http://localhost:4200$"
+    }
+
+    It 'starts the speech service after the core services, without waiting for its health (T-VOC-03)' {
+        $script:Started = New-Object System.Collections.Generic.List[string]
+        Mock -ModuleName Lifecycle Invoke-NativeShown { $script:Started.Add($Argument -join ' '); 0 }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
+        $run.Status | Should -Be 0 -Because $run.Text
+        $script:Started.Count | Should -Be 2
+        $script:Started[0] | Should -Match "--wait --wait-timeout 120 $script:Core$"
+        $script:Started[1] | Should -Match 'up --detach --no-build lyrveil-speech$'
+        $run.Text | Should -Match 'PASS     lyrveil-speech: started, and its health is not waited for'
+    }
+
+    It 'goes on with a warning when the speech image is missing, as after an update (T-VOC-03)' {
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 0 }
+        Mock -ModuleName Lifecycle Test-LocalImage { $false }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
+        $run.Status | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'WARNING  lyrveil-speech: not started, because the image lyrveil/speech:local is missing\. Lyrveil works without it\. Run setup\.cmd to build it'
+        $run.Text | Should -Match 'Started with 4 warnings:'
+        $run.Text | Should -Match "Lyrveil $([char]0x00E8) pronto: http://localhost:4200$"
+        Should -Invoke -ModuleName Lifecycle Invoke-NativeShown -Times 0 -Exactly -ParameterFilter { $Argument -contains 'lyrveil-speech' }
+    }
+
+    It 'goes on with a warning when the speech service does not start (T-VOC-03)' {
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 0 }
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 1 } -ParameterFilter { $Argument -contains 'lyrveil-speech' }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
+        $run.Status | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'WARNING  lyrveil-speech: not started \(docker compose up exited with 1, see the output above\)\. Lyrveil works without it'
         $run.Text | Should -Match "Lyrveil $([char]0x00E8) pronto: http://localhost:4200$"
     }
 
@@ -105,6 +138,92 @@ Describe 'Invoke-LyrveilStart' {
     }
 }
 
+Describe 'The optional image in setup and start (T-VOC-03)' {
+    BeforeAll {
+        # As in compose.yaml, the download tool runs the backend's image and has no build section of its own.
+        $build = [pscustomobject]@{ context = '.' }
+        $script:BuildProject = [pscustomobject]@{
+            services = [pscustomobject][ordered]@{
+                'lyrveil-backend'  = [pscustomobject]@{ image = 'lyrveil/backend:local'; build = $build }
+                'lyrveil-frontend' = [pscustomobject]@{ image = 'lyrveil/frontend:local'; build = $build }
+                'lyrveil-speech'   = [pscustomobject]@{ image = 'lyrveil/speech:local'; build = $build }
+                'lyrveil-models'   = [pscustomobject]@{ image = 'lyrveil/backend:local'; profiles = @('tools') }
+            }
+        }
+        $script:BuildContext = @{ ProjectName = 'lyrveil'; EnvPath = '.env'; ComposeFile = [string[]]@('compose.yaml') }
+
+        function Invoke-CapturedBuild {
+            # Runs Setup's Invoke-ProjectBuild on BuildProject and returns what it returned and the Text it printed.
+            param([switch]$Rebuild)
+            $items = @(InModuleScope Setup -Parameters @{ Context = $script:BuildContext; Project = $script:BuildProject; Rebuild = [bool]$Rebuild } {
+                    param($Context, $Project, $Rebuild)
+                    Invoke-ProjectBuild -Context $Context -Project $Project -Rebuild:$Rebuild 6>&1
+                })
+            $lines = @($items | Where-Object { $_ -isnot [bool] } | ForEach-Object { [string]$_ })
+            return [pscustomobject]@{ Result = @($items | Where-Object { $_ -is [bool] })[-1]; Text = ($lines -join "`n") }
+        }
+    }
+
+    BeforeEach {
+        $script:Builds = New-Object System.Collections.Generic.List[string]
+        $script:FailingBuild = ''
+        Mock -ModuleName Setup Test-LocalImage { $false }
+        Mock -ModuleName Setup Invoke-NativeShown {
+            $line = $Argument -join ' '
+            $script:Builds.Add($line)
+            if ($script:FailingBuild -and $line -match $script:FailingBuild) { 1 } else { 0 }
+        }
+    }
+
+    It 'builds the images that Lyrveil needs together, then the speech image alone' {
+        $run = Invoke-CapturedBuild
+        $run.Result | Should -BeTrue -Because $run.Text
+        $script:Builds.Count | Should -Be 2
+        $script:Builds[0] | Should -Match '--profile ai --profile tools --profile https build lyrveil-backend lyrveil-frontend lyrveil-https$'
+        $script:Builds[1] | Should -Match '--profile ai --profile tools --profile https build lyrveil-speech$'
+        $run.Text | Should -Match 'Images missing: lyrveil/backend:local, lyrveil/frontend:local'
+        $run.Text | Should -Match 'Optional image: lyrveil/speech:local built'
+    }
+
+    It 'succeeds with a warning when the speech image cannot be built' {
+        $script:FailingBuild = 'lyrveil-speech$'
+        $run = Invoke-CapturedBuild -Rebuild
+        $run.Result | Should -BeTrue
+        $run.Text | Should -Match 'Images: built'
+        $run.Text | Should -Match 'WARNING  lyrveil-speech: its image was not built \(docker compose build exited with 1, see the output above\)'
+        $run.Text | Should -Not -Match 'FAILURE'
+    }
+
+    It 'fails when a needed image cannot be built, and does not go on to the speech image' {
+        $script:FailingBuild = 'lyrveil-frontend lyrveil-https$'
+        $run = Invoke-CapturedBuild
+        $run.Result | Should -BeFalse
+        $run.Text | Should -Match 'FAILURE  Image build: docker compose build exited with 1'
+        $script:Builds.Count | Should -Be 1
+    }
+
+    It 'builds only the speech image when only that one is missing, as after an update' {
+        Mock -ModuleName Setup Test-LocalImage { $Name -ne 'lyrveil/speech:local' }
+        $run = Invoke-CapturedBuild
+        $run.Result | Should -BeTrue
+        $script:Builds.Count | Should -Be 1
+        $script:Builds[0] | Should -Match 'build lyrveil-speech$'
+    }
+
+    It 'builds nothing when every image is there' {
+        Mock -ModuleName Setup Test-LocalImage { $true }
+        $run = Invoke-CapturedBuild
+        $run.Result | Should -BeTrue
+        $run.Text | Should -Match 'Images: all present'
+        $script:Builds.Count | Should -Be 0
+    }
+
+    It 'leaves the missing speech image out of what start runs setup for' {
+        Get-ServiceImage -Project $script:BuildProject | Should -Be @('lyrveil/backend:local', 'lyrveil/frontend:local')
+        @(Get-BuiltService -Project $script:BuildProject -Optional | ForEach-Object { "$($_.Name) $($_.Image)" }) | Should -Be @('lyrveil-speech lyrveil/speech:local')
+    }
+}
+
 Describe 'Invoke-LyrveilStop' {
     It 'drains through the backend, then stops every service of the project, the orchestrator included' {
         Mock -ModuleName Lifecycle Test-DockerReachable { $true }
@@ -133,6 +252,7 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
             'lyrveil-backend'      = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-orchestrator' = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-frontend'     = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
+            'lyrveil-speech'       = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-llm'          = [pscustomobject]@{ State = 'running'; Health = 'healthy' }
             'lyrveil-image'        = [pscustomobject]@{ State = 'exited'; Health = '' }
         }
@@ -144,8 +264,8 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $report.ready | Should -BeTrue
         $started = @{}
         foreach ($service in $report.services) { $started[$service.name] = $service.started_by_start }
-        $started.Keys | Sort-Object | Should -Be @('lyrveil-backend', 'lyrveil-frontend', 'lyrveil-image', 'lyrveil-llm', 'lyrveil-orchestrator')
-        @('lyrveil-backend', 'lyrveil-orchestrator', 'lyrveil-frontend' | ForEach-Object { $started[$_] }) | Should -Be @($true, $true, $true)
+        $started.Keys | Sort-Object | Should -Be @('lyrveil-backend', 'lyrveil-frontend', 'lyrveil-image', 'lyrveil-llm', 'lyrveil-orchestrator', 'lyrveil-speech')
+        @('lyrveil-backend', 'lyrveil-orchestrator', 'lyrveil-frontend', 'lyrveil-speech' | ForEach-Object { $started[$_] }) | Should -Be @($true, $true, $true, $true)
         @('lyrveil-llm', 'lyrveil-image' | ForEach-Object { $started[$_] }) | Should -Be @($false, $false)
         @($report.warnings).Count | Should -Be 4
         $report.warnings | Should -Not -Match 'P02|comes with'
@@ -160,6 +280,7 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $https.Count | Should -Be 1
         $https[0].state | Should -Be 'missing'
         $https[0].started_by_start | Should -BeTrue
+        $https[0].optional | Should -BeTrue
     }
 
     It 'is not ready while the orchestrator is not healthy, even when the app answers' {
@@ -170,6 +291,14 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $report.ready | Should -BeFalse
     }
 
+    It 'is ready without the speech service, which it reports as optional (T-VOC-03)' {
+        $script:Healthy.Remove('lyrveil-speech')
+        Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
+        $report = Get-LyrveilStatus -Context $script:Context
+        $report.ready | Should -BeTrue
+        @($report.services | Where-Object { $_.optional } | ForEach-Object { "$($_.name) $($_.state)" }) | Should -Be @('lyrveil-speech missing')
+    }
+
     It 'prints the runtimes as started by the orchestrator, and no stale phase' {
         Mock -ModuleName Lifecycle Test-DockerReachable { $true }
         Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
@@ -177,6 +306,7 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match '(?m)^  lyrveil-orchestrator\s+running, healthy$'
         $run.Text | Should -Match '(?m)^  lyrveil-image\s+exited \(started by the orchestrator when a job needs it\)$'
+        $run.Text | Should -Match '(?m)^  lyrveil-speech\s+running, healthy \(optional\)$'
         $run.Text | Should -Match 'Lyrveil: ready'
         $run.Text | Should -Not -Match 'P02|until P0'
     }
@@ -206,7 +336,7 @@ Describe 'The https profile in setup' {
             Invoke-ProjectBuild -Context $Context -Project ([pscustomobject]@{ services = [pscustomobject]@{} }) -Rebuild 6>$null | Should -BeTrue
         }
         Should -Invoke -ModuleName Setup Invoke-NativeShown -Times 1 -Exactly -ParameterFilter {
-            ($Argument -join ' ') -match '--profile ai --profile tools --profile https build$'
+            ($Argument -join ' ') -match '--profile ai --profile tools --profile https build lyrveil-https$'
         }
     }
 }
