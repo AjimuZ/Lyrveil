@@ -32,6 +32,22 @@
   display: flex;
 }
 
+// **Memoria condivisa**: the text at the start, its switch at the end; the whole row works the switch.
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-4);
+  margin-bottom: var(--ob-sp-4);
+  cursor: pointer;
+}
+
+.share__text {
+  display: grid;
+  flex: 1;
+  gap: var(--ob-sp-1-5);
+  min-width: 0;
+}
+
 .note {
   margin: 0 0 var(--ob-sp-3);
   color: var(--ob-text-muted);

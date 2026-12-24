@@ -53,7 +53,8 @@ type Step = 'pick' | 'create';
  * The picker also asks **Persona** (active personas only, so an archived one is never offered) and **Cosa sa di te
  * all'inizio**. The persona is preselected: the scenario's, when the chosen scenario names an offered one, otherwise
  * the default; until the user picks one by hand, choosing another scenario moves it again. The chat's persona is fixed
- * at the start, which is why this is the only place that chooses it.
+ * at the start, which is why this is the only place that chooses it. **Memoria condivisa** is a switch, off each time
+ * the dialog opens, that the chat's details can change later (ADR 0079).
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
@@ -92,6 +93,7 @@ export class NewChatDialog {
   protected readonly personaId = signal('');
   protected readonly personaNote = signal('');
   protected readonly noteLimit = PERSONA_LIMITS.note;
+  protected readonly sharesMemory = signal(false);
   /** True once the user chose a persona by hand, so a later scenario choice no longer moves it. */
   private personaChosen = false;
 
@@ -128,6 +130,7 @@ export class NewChatDialog {
     this.personas.set([]);
     this.personaId.set('');
     this.personaNote.set('');
+    this.sharesMemory.set(false);
     this.personaChosen = false;
     this.resetForm();
     this.step.set('pick');
@@ -189,6 +192,7 @@ export class NewChatDialog {
         this.scenarioId() || null,
         this.personaId() || null,
         this.personaNote(),
+        this.sharesMemory(),
       );
       this.close();
     } catch (failure) {
@@ -257,6 +261,10 @@ export class NewChatDialog {
     const named = this.personas().find((persona) => persona.id === scenario?.persona_id);
     const fallback = this.personas().find((persona) => persona.is_default) ?? this.personas()[0];
     this.personaId.set(named?.id ?? fallback?.id ?? '');
+  }
+
+  protected toggleSharedMemory(event: Event): void {
+    this.sharesMemory.set((event.target as HTMLInputElement).checked);
   }
 
   protected valueOf(event: Event): string {

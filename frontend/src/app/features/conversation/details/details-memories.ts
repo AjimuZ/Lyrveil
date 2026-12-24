@@ -25,7 +25,8 @@ const KIND_TONE: Readonly<Partial<Record<MemoryKind, string>>> = {
 /**
  * **Ricordi**: the newest memories of this chat that prompts use (active and uncertain, as the Memory Studio's default
  * filter), each with its kind, a lock when it is locked, its day and its text, then **Apri la memoria** to the Memory
- * Studio on this chat. Shared memories of the character belong to no chat and are listed there only.
+ * Studio on this chat. While the chat has **Memoria condivisa** on, a note says that replies can also use the memories
+ * of the other chats that have it on, which are not listed here.
  */
 @Component({
   selector: 'lyr-details-memories',

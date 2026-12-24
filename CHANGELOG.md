@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
+  **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
+  persona use each other's memories, so what was said in one is known in the others. It is off by default and needs
+  the option on in both chats. A fact known in several chats counts once, and of two values the last one the user
+  said wins. **Diagnostica** says which chat a memory comes from. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has

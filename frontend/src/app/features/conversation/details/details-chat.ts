@@ -1,5 +1,5 @@
 // lyr-details-chat: the Chat tab of the details: how the chat was set up, what the character knows of the user, the
-// linked worlds, the debug mode and the chat's own actions.
+// linked worlds, the shared memory, the debug mode and the chat's own actions.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,9 +29,12 @@ import { DetailsMode } from './conversation-details-store';
  * - **Cosa sa di te**: the note of this chat about the user, saved with `PATCH` and applied from the next reply
  *   (P11.4). **Salva la nota** is enabled only while the text differs from the saved note.
  * - **Mondi collegati** (`lyr-world-links`, P12.5b): link and unlink worlds for this chat.
+ * - **Memoria condivisa**, a switch: while on, this chat and the others of the same character and persona that have it
+ *   on use each other's memories (ADR 0079).
  * - **Modalità debug**, a switch that is off for a new chat: while on, the character goes along with every request of
- *   the user and does what the user says; the safety limits stay. It is saved with `PATCH` at once; a refusal puts the
- *   switch back and shows in the screen's error banner.
+ *   the user and does what the user says; the safety limits stay.
+ * - Both switches are saved with `PATCH` at once; a refusal puts the switch back and shows in the screen's error
+ *   banner.
  * - **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina la chat**,
  *   which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted for good, goes to
  *   `/chats` (the header menu's actions).
@@ -55,6 +58,8 @@ export class DetailsChat {
   /** The text in the note field while it differs from the saved note; null when it does not. */
   protected readonly noteDraft = signal<string | null>(null);
   protected readonly noteSaved = signal(false);
+  /** True while the new state of **Memoria condivisa** is being saved. */
+  protected readonly shareSaving = signal(false);
   /** True while the new state of **Modalità debug** is being saved. */
   protected readonly debugSaving = signal(false);
   protected readonly noteText = computed(
@@ -103,6 +108,21 @@ export class DetailsChat {
   }
 
   /** Sends the switch's new state; on a refusal the switch shows the saved state again. */
+  protected async toggleSharedMemory(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (this.shareSaving()) {
+      input.checked = this.conversation.conversation()?.shares_memory ?? false;
+      return;
+    }
+    this.shareSaving.set(true);
+    const saved = await this.conversation.setSharesMemory(input.checked);
+    this.shareSaving.set(false);
+    if (!saved) {
+      input.checked = this.conversation.conversation()?.shares_memory ?? false;
+    }
+  }
+
+  /** Sends the debug switch's new state, like toggleSharedMemory. */
   protected async toggleDebugMode(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     if (this.debugSaving()) {

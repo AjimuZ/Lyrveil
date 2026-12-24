@@ -1,5 +1,5 @@
 // The conversation's details (P13.9): the store's forms, opening and closing per form, the page's history, the reads,
-// the three renderings inside the conversation screen (docked, drawer, phone page), and the Chat tab's debug switch and
+// the three renderings inside the conversation screen (docked, drawer, phone page), and the Chat tab's switches and
 // delete.
 import { Location } from '@angular/common';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -399,7 +399,8 @@ describe('details in the conversation screen', () => {
       ?.click();
     await flushAll();
 
-    const debug = aside.querySelector<HTMLInputElement>('input[role="switch"]') as HTMLInputElement;
+    const debug = aside.querySelector<HTMLInputElement>('input[aria-labelledby="dtl-debug"]') as HTMLInputElement;
+    expect(debug.getAttribute('role')).toBe('switch');
     expect(aside.querySelector(`#${debug.getAttribute('aria-labelledby') ?? 'none'}`)?.textContent?.trim()).toBe(
       'Modalità debug',
     );
@@ -434,6 +435,47 @@ describe('details in the conversation screen', () => {
     remove.flush(null, { status: 204, statusText: 'No Content' });
     await flushAll();
     expect(TestBed.inject(Location).path()).toBe('/chats');
+  });
+
+  it('switches shared memory from the Chat tab, puts it back when refused, and says it in Memoria', async () => {
+    await open(1440, '/chats/c1');
+    const aside = root().querySelector('aside#context-panel') as HTMLElement;
+    const show = async (name: string): Promise<void> => {
+      Array.from(aside.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+        .find((tab) => tab.textContent?.trim() === name)
+        ?.click();
+      await flushAll();
+    };
+    const isPatch = (request: { method: string }): boolean => request.method === 'PATCH';
+    await show('Memoria');
+    expect(aside.textContent).toContain('I più recenti di questa chat.');
+    expect(aside.querySelector('[data-testid="memories-shared"]')).toBeNull();
+
+    await show('Chat');
+    const share = aside.querySelector<HTMLInputElement>('input[aria-labelledby="dtl-share"]') as HTMLInputElement;
+    expect(share.getAttribute('role')).toBe('switch');
+    expect(aside.querySelector('#dtl-share')?.textContent?.trim()).toBe('Memoria condivisa');
+    expect(aside.querySelector(`#${share.getAttribute('aria-describedby') ?? 'none'}`)?.textContent?.trim()).toBe(
+      "Le chat con lo stesso personaggio e la stessa persona che hanno questa opzione attiva usano i ricordi l'una " +
+        "dell'altra. Vale dalla prossima risposta.",
+    );
+    expect(share.checked).toBe(false);
+
+    share.click();
+    backend.expectOne(isPatch).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+    await flushAll();
+    expect(share.checked).toBe(false);
+
+    share.click();
+    const patch = backend.expectOne(isPatch);
+    expect(patch.request.url).toBe('/api/v1/conversations/c1');
+    expect(patch.request.body).toEqual({ shares_memory: true });
+    patch.flush({ ...chat, shares_memory: true });
+    await flushAll();
+    expect(share.checked).toBe(true);
+
+    await show('Memoria');
+    expect(aside.querySelector('[data-testid="memories-shared"]')?.textContent).toContain('Memoria condivisa attiva');
   });
 
   it('shows the page below 640 px in place of the chat, named by an h1, and returns to the chat', async () => {

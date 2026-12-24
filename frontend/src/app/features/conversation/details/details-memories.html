@@ -5,6 +5,9 @@
       <h3 class="ob-card__title" id="dtl-memories-title">{{ 'conv.details.memories' | t }}</h3>
     </div>
     <p class="note">{{ 'conv.details.memoriesNote' | t }}</p>
+    @if (chat.shares_memory) {
+      <p class="note" data-testid="memories-shared">{{ 'conv.details.memoriesShared' | t }}</p>
+    }
     @if (details.memories().error; as failure) {
       <lyr-details-failure [error]="failure" />
     } @else if (rows().length > 0) {

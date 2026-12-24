@@ -1,5 +1,5 @@
 // The Chat tab (styles/details.css, "Chat"): the settings-style list groups of the global primitives (one of them holds
-// the debug mode's switch), the note card and the worlds card.
+// the switches), the note card and the worlds card.
 :host {
   display: flex;
   flex-direction: column;
@@ -19,7 +19,7 @@
   font-size: var(--ob-fs-meta);
 }
 
-// The hint of **Modalità debug** wraps instead of being cut, like the settings' hints.
+// The hints of the switches wrap instead of being cut, like the settings' hints.
 .wrap {
   white-space: normal;
 }

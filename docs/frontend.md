@@ -434,9 +434,15 @@ provides its own `ConversationStore` and opens the chat named by the route.
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
     **Chat** (scenario, language and persona with `data-testid="context-persona"`, the note **Cosa sa di te** with
-    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Modalità debug** switch, and pin, archive and
+    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Memoria condivisa** and **Modalità debug**
+    switches, and pin, archive and
     **Elimina la chat**, which opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part
     loads on its own and says **Non è stato possibile caricare questa parte.** with **Riprova** when it fails.
+  - **Memoria condivisa** (P21.6, `role="switch"`), with the hint "Le chat con lo stesso personaggio e la stessa
+    persona che hanno questa opzione attiva usano i ricordi l'una dell'altra. Vale dalla prossima risposta."
+    ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)): it works as the debug switch below, with
+    `shares_memory` and `ConversationStore.setSharesMemory`. While it is on, the **Memoria** tab, which still lists
+    this chat's memories only, says that replies can also use those of the other chats.
   - **Modalità debug** (`role="switch"`, off for a new chat), with the hint "Il personaggio asseconda ogni tua
     richiesta e fa tutto quello che dici. I limiti di sicurezza restano.": a change is sent at once as
     `PATCH /conversations/{id}` with `debug_mode` (`ConversationStore.setDebugMode`) and the chat takes the answer, so
@@ -470,7 +476,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `conversation-composer.spec.ts` (the empty counter, the count and the refusal), `conversation-screen.spec.ts` (since
   P13.8: the header's search, Esc with and without an open popover, **Oggi** and **Ieri**, the tails of a run and the
   header menu's pin; then the header menu's delete and the **Debug** pill) and `details/details.spec.ts` (P13.9: the
-  store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's debug switch and
+  store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's two switches and
   delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
   [Testing](testing.md#messaging). `responsive.spec.mjs` checks the three forms of the details at eight sizes, and
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
@@ -681,7 +687,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   **Fonti e cronologia** opens, under the card, the source messages (number, the start of the text read, a flag when the
   message was changed or deleted, and a link to the chat), the memories it contradicts, and its history from the
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
-  nothing. Not drawn: **Condividi** (shared memories are not written yet) and manual creation (the API has it).
+  nothing. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
+  0079](decisions/0079-chats-that-share-their-memories.md)) and manual creation (the API has it).
 - **Eventi.** The character's episodes, newest first, with the date, participants, importance, links to other episodes
   (**Ha causato**, **Causato da**, **Viene dopo**, **È seguito da**, **Collegato a**) and source messages.
 - **Rapporto.** The description in words first (the narrative, or the four bands), then expectations, limits, mood,
@@ -972,6 +979,9 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   offered one, otherwise the default; choosing another scenario moves it until the user picks a persona by hand. The
   dialog sends `persona_id` and `persona_note` to `POST /conversations`. If the personas cannot be loaded the two fields
   are left out and the server takes the default persona.
+- Since P21.6 the picker ends with the switch **Memoria condivisa**, off each time it opens, sent as `shares_memory`
+  ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Tests: `new-chat-dialog.spec.ts` and
+  `chats-store.spec.ts`.
 - The context panel (since P13.9 the **Chat** tab of the details) shows the chat's persona name as plain text, the
   only place it appears, so an existing conversation offers no way to change it, and a **Cosa sa di te** field with
   **Salva la nota** (`PATCH /conversations/{id}` with `persona_note`; a blank note clears it). The note applies from

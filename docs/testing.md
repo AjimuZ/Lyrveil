@@ -1105,7 +1105,9 @@ sides, on one, with an archived or a deleted chat, across two personas, two char
 fact held twice, the value affirmed last after a repetition and after an edit, a conflict of another chat, and 20
 standing memories elsewhere that do not hide the chat's own. `test_memory_retrieval.py` (unit) covers the settling rule
 alone. `test_memory_extraction.py` checks that two chats that share extract apart, and `test_proactive_evaluation.py`
-that an open thread shared with another persona, or of another chat, starts no message.
+that an open thread shared with another persona, or of another chat, starts no message. The switch is in
+`conversation-store.spec.ts`, `chats-store.spec.ts`, `details/details.spec.ts` (saved, put back when refused, and the
+note in **Memoria**) and `new-chat-dialog.spec.ts` (off at every opening, sent when on).
 
 Written in P21.5 and not yet run: in the same files as P04.3 below, a text with a relative date shows the day it was
 said in the zone of the query, other texts and queries without a zone show none; the day in words is in

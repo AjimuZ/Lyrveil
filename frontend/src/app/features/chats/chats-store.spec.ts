@@ -100,6 +100,39 @@ describe('ChatsStore', () => {
     expect(store.loading()).toBe(false);
   });
 
+  it('starts a chat with the choices of the dialog and shares its memories only when asked', async () => {
+    const isStart = (request: { method: string; url: string }): boolean => request.method === 'POST' && isList(request);
+    const plain = store.startChat('c1', null);
+    const first = backend.expectOne(isStart);
+    expect(first.request.body).toEqual({
+      character_id: 'c1',
+      language: null,
+      scenario_id: null,
+      persona_id: null,
+      persona_note: null,
+      shares_memory: false,
+    });
+    first.flush(chat('a'));
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [chat('a')] });
+    expect((await plain).id).toBe('a');
+
+    const sharing = store.startChat('c1', 'en', 's1', 'p1', ' Ha un gatto. ', true);
+    const second = backend.expectOne(isStart);
+    expect(second.request.body).toEqual({
+      character_id: 'c1',
+      language: 'en',
+      scenario_id: 's1',
+      persona_id: 'p1',
+      persona_note: 'Ha un gatto.',
+      shares_memory: true,
+    });
+    second.flush(chat('b', { shares_memory: true }));
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [] });
+    expect((await sharing).shares_memory).toBe(true);
+  });
+
   it('requests a search once typing rests and drops an answer that a newer request overtook', async () => {
     store.search('al');
     store.search('alba');

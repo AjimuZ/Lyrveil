@@ -86,6 +86,21 @@
           <ob-icon name="chevron-down" [size]="18" />
         </span>
       </div>
+      <label class="share">
+        <span class="share__text">
+          <span class="ob-field__label" id="new-chat-share">{{ 'newChat.share' | t }}</span>
+          <span class="ob-field__hint" id="new-chat-share-hint">{{ 'newChat.shareHint' | t }}</span>
+        </span>
+        <input
+          class="ob-switch"
+          type="checkbox"
+          role="switch"
+          aria-labelledby="new-chat-share"
+          aria-describedby="new-chat-share-hint"
+          [checked]="sharesMemory()"
+          (change)="toggleSharedMemory($event)"
+        />
+      </label>
     }
     <div class="actions">
       <button type="button" class="ob-btn ob-btn--secondary" (click)="close()">{{ 'newChat.cancel' | t }}</button>

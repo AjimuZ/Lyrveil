@@ -380,6 +380,24 @@ export class ConversationStore {
   }
 
   /**
+   * Turns the shared memory of the open chat on or off (`PATCH /conversations/{id}` with `shares_memory`): while it is
+   * on, this chat and the others of the same character and persona that have it on read each other's memories (ADR
+   * 0079). The server applies it from the next reply, and `conversation` takes the answer. Resolves false and sets
+   * `actionError` on failure.
+   */
+  setSharesMemory(on: boolean): Promise<boolean> {
+    const ticket = this.generation;
+    return this.act(async () => {
+      const updated = await firstValueFrom(
+        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { shares_memory: on }),
+      );
+      if (ticket === this.generation) {
+        this.conversationState.set(updated);
+      }
+    });
+  }
+
+  /**
    * Pins or unpins the open chat through `ChatsStore`, which also reloads the list beside it, and keeps `conversation`
    * in step, so the header's menu offers the opposite next time. Resolves false and sets `actionError` to the list's
    * reason on failure.

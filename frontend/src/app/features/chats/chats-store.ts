@@ -188,8 +188,9 @@ export class ChatsStore {
   /**
    * Starts a chat with the character in `language` (null follows the scenario, else the character), optionally from
    * the scenario `scenarioId`, as the persona `personaId` (null lets the server take the scenario's or the default
-   * one) and with `personaNote`, what the character knows of the user at the start (blank means none). It switches to
-   * the active tab so the new row is visible. A character may have any number of chats. Rejects with an ApiError.
+   * one) and with `personaNote`, what the character knows of the user at the start (blank means none). With
+   * `sharesMemory` it and the character's other chats that share theirs read each other's memories. It switches to the
+   * active tab so the new row is visible. A character may have any number of chats. Rejects with an ApiError.
    */
   async startChat(
     characterId: string,
@@ -197,6 +198,7 @@ export class ChatsStore {
     scenarioId: string | null = null,
     personaId: string | null = null,
     personaNote = '',
+    sharesMemory = false,
   ): Promise<Conversation> {
     const created = await firstValueFrom(
       this.api.post<Conversation>('/conversations', {
@@ -205,6 +207,7 @@ export class ChatsStore {
         scenario_id: scenarioId,
         persona_id: personaId,
         persona_note: personaNote.trim() || null,
+        shares_memory: sharesMemory,
       }),
     );
     this.queryState.set('');
