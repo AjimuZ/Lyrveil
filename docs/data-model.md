@@ -355,7 +355,8 @@ Index: `(message_id)`, to find what a message edit affects.
 
 ### `memory_tombstones`
 
-Blocks recreating a memory the user deleted, or said was not true in a contradiction (P21.7).
+Blocks recreating a memory the user deleted, said was not true in a contradiction (P21.7), or applied to the card
+(P21.8).
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -1020,11 +1021,19 @@ revision with `reason = resolve_refuted`, then `status = contradicted`, `valid_t
 `conflict_group_id`, and one `memory_tombstones` row like a deletion's, with no `subject_key` and `value_hash` when a
 true memory of the doubt has the same ones; its row, sources and revisions stay.
 
+Since P21.8, `ProfileProposalService.apply` closes an `identity_candidate` that the user applied to the card
+([Proposals for the card](memory-engine.md#proposals-for-the-card)). In the transaction that saves the card, with a
+`character_versions` row of `actor = proposal` when the card changes, the memory gets a revision with `actor = user` and
+`reason = applied_to_profile`, then `status = superseded`, `valid_to` set to now and `needs_review = 0`, and one
+`memory_tombstones` row like a deletion's. `superseded_by_id` stays NULL, because no memory replaces it; its row, sources
+and revisions stay.
+
 Since P04.7, invalidation after a message change writes in the transaction of the change
 ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). A memory whose changed source leaves another one gets a
 revision by `consistency` with reason `source_changed`, loses its `memory_sources` rows whose message is deleted or
 shows another variant, and a lower `confidence`; one with no source left becomes `invalidated` (reason `invalidated`)
-and keeps its rows. A locked memory only gets `needs_review = 1`, with no revision. The repairs record reasons
+and keeps its rows. A locked memory only gets `needs_review = 1`, with no revision. A `contradicted` memory (P21.7) and
+an `identity_candidate` that is `superseded` (P21.8) stay as they are. The repairs record reasons
 `replacement_invalidated` and `conflict_cleared`. A re-evaluation that brings an invalidated memory back records actor
 `extraction` with reason `reevaluation`; a memory it stores as older history is inserted `superseded` with `valid_to`
 and `superseded_by_id`, and a temporary one already past its expiry `expired`. Episodes move between `active` and
