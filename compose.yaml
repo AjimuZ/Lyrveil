@@ -1,6 +1,6 @@
-# The core services, networks and external volumes of Lyrveil, the text and image runtimes of the "ai" profile and the
-# model download tool of the "tools" profile. docs/operations.md (Reference Compose file) is the specification of this
-# file: change both together.
+# The core services, networks and external volumes of Lyrveil, the HTTPS service of the "https" profile, the text and
+# image runtimes of the "ai" profile and the model download tool of the "tools" profile. docs/operations.md (Reference
+# Compose file) is the specification of this file: change both together.
 #
 # Images are built locally from the repository root and never pulled, so the runtime works offline:
 #   docker compose build
@@ -35,6 +35,32 @@ services:
     networks: [lyrveil-edge, lyrveil-app]
     depends_on:
       lyrveil-backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # HTTPS for the phones of the home network (ADR 0093), started only when LYRVEIL_HTTPS_PORT is set. It ends TLS and
+  # passes everything to the frontend. It reads the certificate made by "scripts\lyrveil.cmd phone" and nothing else of
+  # the data volume. Nothing depends on it, so the app does not need it to run.
+  lyrveil-https:
+    <<: *common
+    profiles: [https]
+    container_name: lyrveil-https
+    image: lyrveil/https:local
+    build: {context: ., dockerfile: frontend/Dockerfile, target: https}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["${LYRVEIL_BIND_ADDRESS:-127.0.0.1}:${LYRVEIL_HTTPS_PORT:-4243}:8443"]
+    volumes:
+      - {type: volume, source: lyrveil-data, target: /run/lyrveil-tls, read_only: true, volume: {subpath: lan-tls}}
+    networks: [lyrveil-edge]
+    depends_on:
+      lyrveil-frontend: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -171,8 +197,9 @@ services:
       - lyrveil-models:/models
     networks: [lyrveil-download]
 
-# Only lyrveil-edge and lyrveil-download have a route out, and only the frontend and the one-shot download tool join
-# them. The backend, the orchestrator and the runtimes see internal networks only (ADR 0003, T-DCK-08).
+# Only lyrveil-edge and lyrveil-download have a route out. The frontend and the HTTPS service join the first, the one-shot
+# download tool the second. The backend, the orchestrator and the runtimes see internal networks only (ADR 0003,
+# T-DCK-08).
 networks:
   lyrveil-edge: {driver: bridge}
   lyrveil-app: {internal: true}

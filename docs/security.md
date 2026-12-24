@@ -12,7 +12,7 @@ excessive authority in the service that controls containers.
 | Private content | Messages, memories, summaries, images, prompts, reference images | Sensitive |
 | Personal data | Display name, facts the user shares | Sensitive |
 | Control over Docker | Socket access in the orchestrator | Critical |
-| Secrets | `LYRVEIL_CONTROL_TOKEN` | Secret |
+| Secrets | `LYRVEIL_CONTROL_TOKEN`, `LYRVEIL_LAN_KEY`, the server key of HTTPS | Secret |
 | Weights | Model files | Licensed, not private |
 | Operational data | Logs, lifecycle events | Low. Must never contain the classes above |
 
@@ -42,7 +42,7 @@ excessive authority in the service that controls containers.
 
 No authentication exists in 1.0, so reachability is the control. See [ADR 0017](decisions/0017-local-only-security-model.md).
 
-1. **Binding.** Only `lyrveil-frontend` publishes a port, on `127.0.0.1:4200` by default. The other services publish nothing.
+1. **Binding.** Only `lyrveil-frontend` publishes a port, on `127.0.0.1:4200` by default. The other services publish nothing, except `lyrveil-https` when HTTPS is on for the [home network](#access-from-the-home-network).
 2. **Host check.** Every request and every WebSocket handshake must carry a `Host` of `localhost:<port>` or `127.0.0.1:<port>`, compared without case, which blocks DNS rebinding. Anything else, a LAN address included, gets `403 FORBIDDEN_ORIGIN`.
 3. **Origin check.** Every request whose method is not `GET` or `HEAD`, and every WebSocket handshake, that has an `Origin` header must carry `http://localhost:<port>` or `http://127.0.0.1:<port>`. A mismatch, `null` included, returns `403 FORBIDDEN_ORIGIN`. A request without `Origin` passes, since browsers always send it on these requests.
 4. **Content type.** JSON endpoints refuse other content types, which blocks simple cross-site form posts.
@@ -73,8 +73,8 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
   the key.
 - Every request and WebSocket handshake to the LAN host without that cookie gets `403 FORBIDDEN_ORIGIN`. Static
   files carry no user data and are served without it.
-- The link is never logged: nginx has no access log for `/api/v1/lan/` and keeps failed requests out of its error log,
-  and uvicorn has no access log at all.
+- The link is never logged: for `/api/v1/lan` nginx has no access log and writes no error below `crit`, and uvicorn has
+  no access log at all.
 - A new key unpairs every device. The traffic is plain HTTP, so the home network must be trusted.
 - The Windows firewall must admit TCP 4200 from the local subnet. Docker Desktop's own inbound rule for
   `com.docker.backend.exe` may already do so; otherwise that rule is the owner's to add.
@@ -92,6 +92,13 @@ default and refused at startup without the two values above:
   root certificate the phone installs, which holds no secret. The Host check still applies.
 - `GET /api/v1/lan` tells this computer and the paired devices the state of HTTPS, the two addresses, and the
   fingerprint and the end of the certificate. It never holds the LAN key.
+- `lyrveil-https` ends TLS, version 1.2 or 1.3, and passes the request to the frontend with its `Host`, `Origin`, cookies
+  and WebSocket upgrade as they came. It adds no header and writes no request to a log.
+- The certificate is made on this computer by `lyrveil.tools.lan_certificate`, in a container with no network. A phone
+  installs a root made for this alone. Its key signs one server certificate and is deleted in the same run. The root
+  also carries critical name constraints, so a certificate for any other name or address is refused even with the key:
+  only the LAN address is permitted, all IP addresses are excluded when the address is a name, and all names when it is
+  an IP address. The server's key stays in `lan-tls/server.key` of the data volume, readable by the services' user only.
 
 ## HTTP headers
 
@@ -208,8 +215,8 @@ These rules hold for every service of `compose.yaml` ([ADR 0003](decisions/0003-
 
 | Rule | Detail |
 | --- | --- |
-| Networks | The backend, the orchestrator and the runtimes join only `internal: true` networks, so they have no default route and no way out. Only the frontend, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
-| Published port | Only the frontend publishes a port, `127.0.0.1:4200` by default. No service uses the host network. |
+| Networks | The backend, the orchestrator and the runtimes join only `internal: true` networks, so they have no default route and no way out. Only the frontend and `lyrveil-https`, on `lyrveil-edge`, and the one-shot `lyrveil-models`, on `lyrveil-download`, join a bridge with a route out. |
+| Published port | The frontend publishes one port, `127.0.0.1:4200` by default. `lyrveil-https`, which runs only when `LYRVEIL_HTTPS_PORT` is set, publishes that one. No service uses the host network. |
 | User | Every service runs as UID and GID 10001, set both in Compose (`user: "10001:10001"`) and in each image (`USER 10001:10001`). The frontend overrides the user 101 of its nginx base image. The orchestrator adds only group 0, for the Docker socket. |
 | Hardening | `cap_drop: ALL`, `no-new-privileges`, a read-only root and a tmpfs `/tmp`. The text runtime also writes one folder, `cache/cuda-llm` of the data volume, which holds only the CUDA kernels the driver compiles ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). |
 | Image content | `.dockerignore` keeps `.env`, weights, databases, `data/`, `models/` and `backups/` out of every build context, and runtime stages copy no tests and no fakes. |
@@ -346,10 +353,11 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 
 ## Secrets
 
-- The only secret is `LYRVEIL_CONTROL_TOKEN`, generated by `setup.cmd` in `.env`, which only the current Windows user can read.
+- `.env`, which only the current Windows user can read, holds `LYRVEIL_CONTROL_TOKEN`, generated by `setup.cmd`, and `LYRVEIL_LAN_KEY` when the [home network](#access-from-the-home-network) is on.
+- The private key of the HTTPS certificate is `lan-tls/server.key` of the data volume. It is worth only the LAN address, no backup holds it, and a new certificate replaces it.
 - `.env` is excluded by `.gitignore` and `.dockerignore`.
 - No model download needs a token.
-- Logs and errors never contain it.
+- Logs and errors never contain them.
 
 ## Privacy
 

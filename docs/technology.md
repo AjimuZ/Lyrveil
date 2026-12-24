@@ -72,7 +72,7 @@ Starlette and provides `to_thread`.
 | `@fontsource-variable/inter` | 5.3.0 | OFL-1.1 | All text, titles and the brand included, bundled for offline use ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
 | `@fontsource/jetbrains-mono` | 5.3.0 | OFL-1.1 | Code, keyboard keys, identifiers and diagnostics. |
 | `lucide-static` | 1.92.0 | ISC (Feather part MIT) | Lucide icons, copied at build time into the static sprite; no icon JavaScript ships ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). |
-| nginx | image `nginxinc/nginx-unprivileged:1.30.6-alpine` | BSD-2-Clause | Static files and reverse proxy, runs as non-root. |
+| nginx | image `nginxinc/nginx-unprivileged:1.30.6-alpine` | BSD-2-Clause | Static files and reverse proxy, runs as non-root. The same image ends TLS in `lyrveil-https`. |
 
 Rendering is client-side only. SSR adds a server without any benefit for a local
 single-user app.

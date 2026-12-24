@@ -53,6 +53,7 @@ flowchart LR
 | Service | Runs | Responsibility | Network | Published port | State |
 | --- | --- | --- | --- | --- | --- |
 | `lyrveil-frontend` | Always | Serves the built Angular app. Proxies `/api`, `/ws`, `/media`. Sets security headers. | edge, app | `127.0.0.1:4200` | None |
+| `lyrveil-https` | When `LYRVEIL_HTTPS_PORT` is set | Ends TLS for the phones of the home network and passes everything to the frontend ([ADR 0093](decisions/0093-https-on-the-home-network.md)). | edge | `<bind address>:4243` | Reads `lan-tls/` of `data/` |
 | `lyrveil-backend` | Always | Domain services, REST and WebSocket APIs, job queue and scheduler, memory and consistency engines, media store. Sole SQLite writer. | app, control, runtime | None | `data/` |
 | `lyrveil-orchestrator` | Always | Model Lifecycle Manager: GPU state machine, leases, container control, NVML monitoring, recovery. | control | None | Memory only |
 | `lyrveil-llm` | On demand | KoboldCpp with the active [text profile](models.md#text-profiles). Text generation and tokenizer. | runtime | None | None |

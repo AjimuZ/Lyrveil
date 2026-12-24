@@ -16,6 +16,9 @@ services:
     image: lyrveil/frontend:lifecycle-test
     container_name: !reset null
     ports: !override ["127.0.0.1:14210:8080"]
+  lyrveil-https:
+    image: lyrveil/https:lifecycle-test
+    container_name: !reset null
   lyrveil-backend:
     image: lyrveil/backend:lifecycle-test
     container_name: !reset null

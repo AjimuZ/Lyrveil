@@ -30,6 +30,27 @@ class SettingsError(Exception):
     """
 
 
+def parse_lan_address(value: str) -> str:
+    """Returns a home-network address, an IPv4 address or a host name, in the one form Lyrveil compares: lowercase.
+
+    Raises ValueError, without the value in the message, for loopback, unspecified and `localhost` addresses and for
+    a malformed name. A host name keeps the app on one URL when the router hands the computer a new address (ADR
+    0053). The certificate tool applies the same rule (ADR 0093).
+    """
+    name = value.lower()
+    try:
+        address = IPv4Address(name)
+    except AddressValueError:
+        numeric = name.replace(".", "").isdigit()
+        loopback = name == "localhost" or name.endswith(".localhost")
+        if numeric or loopback or not _HOST_NAME.fullmatch(name):
+            raise ValueError(_LAN_ADDRESS_ERROR) from None
+        return name
+    if address.is_loopback or address.is_unspecified:
+        raise ValueError(_LAN_ADDRESS_ERROR)
+    return str(address)
+
+
 class Settings(BaseSettings):
     """The deployment settings of docs/configuration.md that the backend reads.
 
@@ -81,24 +102,7 @@ class Settings(BaseSettings):
     @field_validator("lan_address")
     @classmethod
     def _check_lan_address(cls, value: str | None) -> str | None:
-        """Accepts a home-network IPv4 address or a host name; refuses loopback, unspecified and `localhost` names.
-
-        A host name keeps the app on one URL when the router hands the computer a new address (ADR 0053).
-        """
-        if value is None:
-            return None
-        name = value.lower()
-        try:
-            address = IPv4Address(name)
-        except AddressValueError:
-            numeric = name.replace(".", "").isdigit()
-            loopback = name == "localhost" or name.endswith(".localhost")
-            if numeric or loopback or not _HOST_NAME.fullmatch(name):
-                raise ValueError(_LAN_ADDRESS_ERROR) from None
-            return name
-        if address.is_loopback or address.is_unspecified:
-            raise ValueError(_LAN_ADDRESS_ERROR)
-        return str(address)
+        return None if value is None else parse_lan_address(value)
 
     @field_validator("lan_key")
     @classmethod

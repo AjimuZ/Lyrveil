@@ -534,6 +534,8 @@ a local HTTPS server.
 `docker compose config --quiet` and `docker compose build` pass for the three core services. No container has been
 started from them yet, and the health checks, the GPU reservation and the Docker socket mount have not run.
 
+`lyrveil-https`, of the profile `https`, was written with P24.1 and has not run yet.
+
 Differences between `compose.yaml` and the file below, all in the core services:
 
 - `env_file` is `{path: .env, required: false}`, so `config` and `build` work before `setup.cmd` has created `.env`.
@@ -571,6 +573,29 @@ services:
     networks: [lyrveil-edge, lyrveil-app]
     depends_on:
       lyrveil-backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  lyrveil-https:
+    <<: *common
+    profiles: [https]
+    container_name: lyrveil-https
+    image: lyrveil/https:local
+    build: {context: ., dockerfile: frontend/Dockerfile, target: https}
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["${LYRVEIL_BIND_ADDRESS:-127.0.0.1}:${LYRVEIL_HTTPS_PORT:-4243}:8443"]
+    volumes:
+      - {type: volume, source: lyrveil-data, target: /run/lyrveil-tls, read_only: true, volume: {subpath: lan-tls}}
+    networks: [lyrveil-edge]
+    depends_on:
+      lyrveil-frontend: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 10s
@@ -722,13 +747,18 @@ Notes:
   them again, about 55 s of a 74 s load; with the folder a load takes about 17 s and the first reply after it 0.7 s
   instead of 14 s ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Deleting the folder
   costs one slow load and nothing else.
+- `lyrveil-https` ends TLS for the home network ([ADR 0093](decisions/0093-https-on-the-home-network.md)). Only a command
+  that names the profile `https` sees it. It mounts `lan-tls/` of the data volume read-only, and nginx reads the
+  certificate only at the start, so a new certificate needs a new container. When it stops, the app on the HTTP port
+  goes on.
 - The volume subpaths `llm/`, `image/checkpoints/`, `runtime/` and `cache/cuda-llm/` must exist when a runtime
   container starts. Setup creates `cache/cuda-llm/` owned by 10001:10001, builds the runtime images and creates their
   containers without starting them. An installation from before ADR 0067 gets the folder and the new container with
   `setup.cmd -Rebuild`.
 - `compose.test.yaml` (delivered in P01.8b) replaces the runtimes with the fakes of `tests/fakes/` and has no `gpus`
-  and no Docker socket. It is a separate project, `lyrveil-test`, with its own port (`LYRVEIL_TEST_HTTP_PORT`, default
-  14200), volumes, image tags and settings, so it never touches `lyrveil-data`, `lyrveil-models` or the backup folder.
+  and no Docker socket. It is a separate project, `lyrveil-test`, with its own ports (`LYRVEIL_TEST_HTTP_PORT`, default
+  14200, and `LYRVEIL_TEST_HTTPS_PORT`, default 14243), volumes, image tags and settings, so it never touches
+  `lyrveil-data`, `lyrveil-models` or the backup folder.
   See [Fake runtimes](testing.md#fake-runtimes).
 - No service bind-mounts a Windows folder. On the reference machine a folder on `C:` was 7 to 100 times slower than a
   volume ([ADR 0029](decisions/0029-windows-operation-with-docker-volumes.md)). Source code reaches containers only
@@ -859,6 +889,8 @@ Volume lyrveil-data, mounted at /data in the backend
   db/lyrveil.sqlite3         Database, with -wal and -shm files
   media/                     Images, thumbnails, assets. See Image generation
   runtime/                   Launch files
+  lan-tls/                   The HTTPS certificate of the home network: root.crt, which a phone installs, server.crt,
+                             server.key and certificate.json. Not in the backups
   backups/                   The newest 7 backups
   pre-restore-<time>/        db, media and runtime as they were before a restore, kept until you delete them
 Volume lyrveil-models, mounted read-only at /models in the backend

@@ -99,11 +99,13 @@ Describe 'compose.test.yaml' {
         }
     }
 
-    It 'publishes one port, on 127.0.0.1 and not 4200' {
+    It 'publishes the app and its HTTPS service, on 127.0.0.1 and on no port of an installation' {
         $ports = @($script:TestProject.services.PSObject.Properties | ForEach-Object { Get-ServiceSetting -Service $_.Value -Name 'ports' })
-        $ports.Count | Should -Be 1
-        $ports[0].host_ip | Should -Be '127.0.0.1'
-        $ports[0].published | Should -Not -Be '4200'
+        $ports.Count | Should -Be 2
+        foreach ($port in $ports) {
+            $port.host_ip | Should -Be '127.0.0.1'
+            [string]$port.published | Should -Not -BeIn @('4200', '4243')
+        }
     }
 
     It 'has a fake in place of each runtime' {

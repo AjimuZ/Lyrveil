@@ -13,6 +13,9 @@
 services:
   lyrveil-frontend:
     image: lyrveil/frontend:setup-test
+  lyrveil-https:
+    image: lyrveil/https:setup-test
+    container_name: !reset null
   lyrveil-backend:
     image: lyrveil/backend:setup-test
   lyrveil-orchestrator:

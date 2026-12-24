@@ -2,7 +2,8 @@
 # and Docker tests. It never touches a real installation:
 #   - its own Compose project name, "lyrveil-test", so containers, networks and volumes are "lyrveil-test-*" and
 #     "lyrveil-test_*", and no container sets container_name, so none can collide with "lyrveil-backend" and the others;
-#   - its own port, LYRVEIL_TEST_HTTP_PORT (default 14200), bound to 127.0.0.1;
+#   - its own ports, LYRVEIL_TEST_HTTP_PORT (default 14200) and LYRVEIL_TEST_HTTPS_PORT (default 14243), bound to
+#     127.0.0.1;
 #   - its own volumes "data" and "models", created by Compose, never "lyrveil-data" or "lyrveil-models", so
 #     "docker compose -f compose.test.yaml down -v" removes only test data. "data" starts empty; the one-shot service
 #     "lyrveil-models-seed" fills "models" with sparse files (no download, no real model);
@@ -37,6 +38,8 @@ x-settings: &settings
   # key is a public test value; requests to 127.0.0.1 and localhost do not change.
   LYRVEIL_LAN_ADDRESS: lan-device.test
   LYRVEIL_LAN_KEY: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+  # The same name over HTTPS (ADR 0093), which tests/e2e/specs/lan-https.spec.mjs opens.
+  LYRVEIL_HTTPS_PORT: "${LYRVEIL_TEST_HTTPS_PORT:-14243}"
   LYRVEIL_TZ: Europe/Rome
   LYRVEIL_LOG_LEVEL: DEBUG
 
@@ -50,6 +53,39 @@ services:
     networks: [lyrveil-edge, lyrveil-app]
     depends_on:
       lyrveil-backend: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  # Makes the certificate of lyrveil-https once, with the tool that "scripts\lyrveil.cmd phone" runs, and without a
+  # network, as there.
+  lyrveil-certificate:
+    <<: *common
+    image: lyrveil/backend:test
+    build: {context: ., dockerfile: backend/Dockerfile, target: runtime}
+    user: "10001:10001"
+    volumes:
+      - data:/data
+    network_mode: none
+    command: ["python", "-m", "lyrveil.tools.lan_certificate", "make", "lan-device.test"]
+
+  # Its dependencies also set the order in which Compose creates the containers: the backend's image must be the first to
+  # mount the empty "data" volume, because the volume takes the owner of the folder it covers.
+  lyrveil-https:
+    <<: *common
+    image: lyrveil/https:test
+    build: {context: ., dockerfile: frontend/Dockerfile, target: https}
+    user: "10001:10001"
+    ports: ["127.0.0.1:${LYRVEIL_TEST_HTTPS_PORT:-14243}:8443"]
+    volumes:
+      - {type: volume, source: data, target: /run/lyrveil-tls, read_only: true, volume: {subpath: lan-tls}}
+    networks: [lyrveil-edge]
+    depends_on:
+      lyrveil-certificate: {condition: service_completed_successfully}
+      lyrveil-frontend: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 5s

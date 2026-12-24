@@ -7,9 +7,10 @@ Import-Module (Join-Path $PSScriptRoot 'RepositoryFiles.psm1') -Force
 # The project of compose.test.yaml. Passed with -p so that no COMPOSE_PROJECT_NAME can point these commands at "lyrveil".
 $script:ProjectName = 'lyrveil-test'
 
-# The services the suite needs: the frontend (which starts the backend it waits for), the orchestrator over its fakes,
-# which grants the reply leases, and the two fake runtimes. "up --wait" waits for the health check of each.
-$script:Services = @('lyrveil-frontend', 'lyrveil-orchestrator', 'lyrveil-llm', 'lyrveil-image')
+# The services the suite needs: the frontend (which starts the backend it waits for), the HTTPS service of the home
+# network, the orchestrator over its fakes, which grants the reply leases, and the two fake runtimes. "up --wait" waits
+# for the health check of each.
+$script:Services = @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-orchestrator', 'lyrveil-llm', 'lyrveil-image')
 
 function Test-EndToEndComponent {
     <#
@@ -119,8 +120,8 @@ function Invoke-EndToEndLevel {
     its health checks, runs the Playwright suite of tests/e2e against it, then always removes the project's
     containers, networks and volumes, also when the build, the start or a test fails and when the run is interrupted.
     Returns 0 only when the suite ran and passed and the project is gone, and 1 otherwise, also when tests/e2e does
-    not exist. The project has its own name, port and volumes, so a running Lyrveil and its data stay untouched; a
-    LYRVEIL_TEST_HTTP_PORT of 4200 is refused for that reason. Not exported.
+    not exist. The project has its own name, ports and volumes, so a running Lyrveil and its data stay untouched; a
+    LYRVEIL_TEST_HTTP_PORT of 4200 and a LYRVEIL_TEST_HTTPS_PORT of 4243 are refused for that reason. Not exported.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -133,6 +134,10 @@ function Invoke-EndToEndLevel {
     $port = if ($env:LYRVEIL_TEST_HTTP_PORT) { $env:LYRVEIL_TEST_HTTP_PORT } else { '14200' }
     if ($port -eq '4200') {
         Write-Host 'LYRVEIL_TEST_HTTP_PORT is 4200, the port of a real Lyrveil. Choose another port.'
+        return 1
+    }
+    if ($env:LYRVEIL_TEST_HTTPS_PORT -eq '4243') {
+        Write-Host 'LYRVEIL_TEST_HTTPS_PORT is 4243, the HTTPS port of a real Lyrveil. Choose another port.'
         return 1
     }
     if (-not (Install-EndToEndDependency -Root $Root)) {

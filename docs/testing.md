@@ -777,19 +777,22 @@ pytest joins it when a Docker test needs Python. The files:
   the copy in the folder unchanged. Since the backend may add a daily backup at any idle moment, no test counts
   backups. Since P06.6a the three `import-model` tests are T-DCK-14, and the refusals also cover `.ckpt`, `.pt` and a
   name of 129 characters before the extension, each with its message. This version has not run yet.
-- `tests/docker/Security.Tests.ps1` (P01.7b) holds T-DCK-08 to T-DCK-10. It resolves `compose.yaml` with both
-  profiles and an empty env file, and checks that only the frontend publishes a port, `127.0.0.1:4200` to 8080, that no
-  service uses the host network, that every service other than the frontend and `lyrveil-models` joins only internal
+- `tests/docker/Security.Tests.ps1` (P01.7b) holds T-DCK-08 to T-DCK-10. It resolves `compose.yaml` with all
+  profiles and an empty env file, and checks that only the frontend, `127.0.0.1:4200` to 8080, and the HTTPS service of
+  P24.1, `127.0.0.1:4243` to 8443, publish a port, that no
+  service uses the host network, that every service other than those two and `lyrveil-models` joins only internal
   networks, and that every service sets `user: "10001:10001"`. It then starts `compose.test.yaml` as the project
-  `lyrveil-security-test` on port 14213 and checks that the backend, the two fakes and a one-off orchestrator
+  `lyrveil-security-test` on ports 14213 and 14214 and checks that the backend, the two fakes and a one-off orchestrator
   container have no default route and cannot open a connection to `1.1.1.1:443`, while the frontend has a default
-  route as the control; that the project's networks other than the edge are internal; that only the frontend has a
-  published port, on `127.0.0.1`; that each container runs as `10001:10001` and each image sets that user; and that the
+  route as the control; that the project's networks other than the edge are internal; that only the frontend
+  and the HTTPS service have a published port, on `127.0.0.1`; that each container runs as `10001:10001` and each image sets that user; and that the
   frontend, backend and orchestrator images hold no `.env`, weights, database, files in `/data`, `/models` or
   `/backups`, tests or fakes, with the fakes image as the control. No check needs the Internet. It ran and passed in the P01 exit ([evidence](verification/2026-11-07-p01-exit.md)).
   Since P02.6c the test project's orchestrator is the test-only image `lyrveil/orchestrator-fakes:test`, so the file
   starts every service, builds the production `runtime` stage as `lyrveil/orchestrator:test` for the image checks, and
-  takes the orchestrator-fakes image as a second control that must hold the fakes. This version has not run yet.
+  takes the orchestrator-fakes image as a second control that must hold the fakes. With P24.1 it also checks that the
+  HTTPS service is left out without its profile, joins the edge network only and mounts `lan-tls/` only, read-only, and
+  that the volume holds no key but the server's. This version has not run yet.
   Since P22.1 it also searches the chats for a marker through the published port, once with the backend running and once
   with it stopped, and finds the request but not the marker in the log of the frontend (T-SEC-06). Not run either.
 - `tests/docker/Orchestrator.Tests.ps1` (P02.6c) starts the production `runtime` image alone from
@@ -895,7 +898,7 @@ Delivered in P01.8c ([evidence](verification/2026-11-06-e2e-level.md)). [`script
    and since P13.6 the way to both screens through **Impostazioni** and the shell's status block "Stato delle risorse".
    Their unit tests are `model-settings-store.spec.ts`, `model-settings-screen.spec.ts` and `resources-store.spec.ts`
    (including the live `gpu.state` update and, since P13.5, the reference count of `acquire` and `release`), and `backend/tests/integration/test_ai_resources.py` for the route.
-3. It runs `npx playwright test` against `http://127.0.0.1:14200`, or the port in `LYRVEIL_TEST_HTTP_PORT`. It refuses 4200.
+3. It runs `npx playwright test` against `http://127.0.0.1:14200`, or the port in `LYRVEIL_TEST_HTTP_PORT`. It refuses 4200. HTTPS is on 14243, or `LYRVEIL_TEST_HTTPS_PORT`, which cannot be 4243.
 4. In a `finally` block, whatever happened before, it runs `docker compose -p lyrveil-test ... down --volumes --remove-orphans`, then lists the containers and volumes that still carry the project's label. The level fails if any is left or if the removal cannot be checked.
 
 The level touches only the project `lyrveil-test`, named with `-p` so no `COMPOSE_PROJECT_NAME` can redirect it, and never `lyrveil-data`, `lyrveil-models` or the backup folder. The smoke test, `tests/e2e/specs/smoke.spec.mjs`, opens the empty app, checks the redirect to the chat list, the title and the heading, and fails on any [axe-core](https://github.com/dequelabs/axe-core) violation. `tests/e2e/specs/security-headers.spec.mjs` is T-SEC-02. `tests/e2e/specs/reply-stream.spec.mjs` (P02.6c) sends a message through the backend API from the page, receives the reply's `typing.started`, `message.delta` (each at the offset where the text before it ends), `typing.stopped` and `message.completed` frames over `/ws` through nginx, finds the same text stored in the history, and reads the orchestrator's `/v1/events` with `docker compose exec` to see the reply job's lease granted and released with `ok`. `compose.test.yaml` gives the backend `LYRVEIL_HTTP_PORT` equal to the test port, because the backend refuses any other port in `Host` and `Origin`. The Pester cases "The e2e level" in `tests/scripts/TestCommand.Tests.ps1` check the order of the steps and the cleanup with stand-in commands; they ran and passed in the `unit` level of the P01 exit ([evidence](verification/2026-11-07-p01-exit.md)).
@@ -1486,7 +1489,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
-| T-VOC-01 | HTTPS on the home network. Backend part: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Still planned: the certificate itself, the service, the command and the page. Written, not yet run | Unit, integration, Docker, E2E | P24 |
+| T-VOC-01 | HTTPS on the home network. Backend: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Certificate, with the image's openssl: a client that trusts the root accepts the LAN address and refuses another, a certificate signed with the root's key for another name is refused, the root's key is gone, a failed run keeps the old certificate, no backup holds it (`backend/tests/unit/test_lan_certificate_tool.py`, `backend/tests/unit/test_cli.py`). Service: its network, mount and port (`tests/docker/Security.Tests.ps1`), and through both servers the pairing, the secure page, the WebSocket and the headers (`tests/e2e/specs/lan-https.spec.mjs`). Still planned: the command and the page. Written, not yet run | Unit, integration, Docker, E2E | P24 |
 | T-VOC-02 | Planned. The speech container: its routes, limits and errors, silence without words, the fixed voice list, an unload after idle | Unit, Docker | P24 |
 | T-VOC-03 | Planned. The speech profiles of the catalog, their download only on request, the port and its client, a start that goes on without the container | Unit, integration, Docker | P24 |
 | T-VOC-04 | Planned. An upload is accepted only as the documented WAV, and its duration and waveform are right | Unit, integration | P24 |
@@ -1546,7 +1549,7 @@ browser plays the notification routes and the event, because a silence is a reas
 | T-DCK-06 | Scripts run twice with the same result | Docker | P01 |
 | T-DCK-07 | Preflight failures print the right advice | Docker | P01 |
 | T-DCK-08 | Backend and runtimes have no route to the Internet | Docker | P01 |
-| T-DCK-09 | Only `127.0.0.1:4200` is published | Docker | P01 |
+| T-DCK-09 | Only `127.0.0.1:4200` is published, and `127.0.0.1:4243` with the HTTPS service | Docker | P01 |
 | T-DCK-10 | Images contain no data, weights, `.env` or fakes | Docker | P01 |
 | T-DCK-11 | Model download resumes, verifies and skips valid files, with a local test server | Docker | P01 |
 | T-DCK-12 | Backup and restore round trip, including the copy to the Windows backup folder | Docker | P03 |

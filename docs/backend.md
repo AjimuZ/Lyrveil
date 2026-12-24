@@ -21,7 +21,8 @@ backend/
                          rebuild-search (planned)
                          The archive is services/backup_archive.py, which the daily backup (P03.7b) and the Dati page
                          (P22.7) also write, through services/backups.py
-    tools/               One-shot tools: models.py (downloads), import_model.py (copies a custom model file)
+    tools/               One-shot tools: models.py (downloads), import_model.py (copies a custom model file),
+                         lan_certificate.py (makes the HTTPS certificate of the home network, ADR 0093)
     api/                 Routers, request and response schemas, error mapping, WebSocket
     domain/              Entities, enums, state rules. Pure, no I/O
     ports/               Protocols: TextRuntime, ImageRuntime, MemoryRetriever, Clock...

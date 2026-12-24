@@ -708,8 +708,10 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.1 In progress: HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
   microphone. Built so far: the headers `Permissions-Policy` and `Content-Security-Policy` let the app's own pages use the
   microphone and play a recording; the backend accepts the LAN address over HTTPS too, with a cookie of its own, and gives
-  the certificate to a phone ([ADR 0093](decisions/0093-https-on-the-home-network.md)). To build: the certificate, the
-  service, the command and the page. Only the static checks ran; waiting on T-SEC-01, T-SEC-02 and T-VOC-01.
+  the certificate to a phone ([ADR 0093](decisions/0093-https-on-the-home-network.md)); a tool makes the certificate and
+  the service `lyrveil-https` serves the app with it. To build: the command that turns it on and the page. Only the
+  static checks ran, and the chain was checked with openssl outside the project; waiting on T-SEC-01, T-SEC-02,
+  T-DCK-08 to T-DCK-10 and T-VOC-01.
 - [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
 - [ ] P24.3 Planned: the two models in the catalog and in the download command, and the port of the backend.
 - [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.

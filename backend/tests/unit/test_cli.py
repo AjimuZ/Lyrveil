@@ -90,6 +90,19 @@ def test_a_backup_holds_the_database_media_and_launch_files_with_a_manifest(data
     assert sorted(item.name for item in (data_root / "backups").iterdir()) == [path.name]
 
 
+def test_a_backup_leaves_out_the_https_certificate_and_a_restore_keeps_it(data_root: Path) -> None:
+    # ADR 0093: a backup may be kept anywhere, so it must not carry the server's key.
+    folder = data_root / "lan-tls"
+    folder.mkdir()
+    (folder / "server.key").write_bytes(b"private key")
+    path, manifest = create_backup(data_root, NOW)
+    assert not [item.path for item in manifest.files if "lan-tls" in item.path]
+    with tarfile.open(path) as archive:
+        assert not [name for name in archive.getnames() if "lan-tls" in name or name.endswith(".key")]
+    restore_backup(path, data_root, LATER)
+    assert (folder / "server.key").read_bytes() == b"private key"
+
+
 def test_the_database_copy_is_a_complete_single_file(data_root: Path, tmp_path: Path) -> None:
     path, _manifest = create_backup(data_root, NOW)
     with tarfile.open(path) as archive:

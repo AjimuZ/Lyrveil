@@ -338,11 +338,11 @@ Describe 'The e2e level' {
 
     AfterAll {
         $env:PATH = $script:SavedE2ePath
-        Remove-Item Env:FAKE_UP_EXIT, Env:FAKE_TEST_EXIT, Env:LYRVEIL_TEST_HTTP_PORT -ErrorAction SilentlyContinue
+        Remove-Item Env:FAKE_UP_EXIT, Env:FAKE_TEST_EXIT, Env:LYRVEIL_TEST_HTTP_PORT, Env:LYRVEIL_TEST_HTTPS_PORT -ErrorAction SilentlyContinue
     }
 
     BeforeEach {
-        Remove-Item Env:FAKE_UP_EXIT, Env:FAKE_TEST_EXIT, Env:LYRVEIL_TEST_HTTP_PORT -ErrorAction SilentlyContinue
+        Remove-Item Env:FAKE_UP_EXIT, Env:FAKE_TEST_EXIT, Env:LYRVEIL_TEST_HTTP_PORT, Env:LYRVEIL_TEST_HTTPS_PORT -ErrorAction SilentlyContinue
     }
 
     It 'refuses to pass when the repository has no tests/e2e' {
@@ -355,6 +355,14 @@ Describe 'The e2e level' {
         $env:LYRVEIL_TEST_HTTP_PORT = '4200'
         $run = Invoke-EntryPoint $script:E2eRepository @('test', 'e2e')
         $run.Output | Should -Match 'LYRVEIL_TEST_HTTP_PORT is 4200'
+        $run.Output | Should -Not -Match 'fake-docker'
+        $run.ExitCode | Should -Not -Be 0
+    }
+
+    It 'refuses the HTTPS port of a real Lyrveil too' {
+        $env:LYRVEIL_TEST_HTTPS_PORT = '4243'
+        $run = Invoke-EntryPoint $script:E2eRepository @('test', 'e2e')
+        $run.Output | Should -Match 'LYRVEIL_TEST_HTTPS_PORT is 4243'
         $run.Output | Should -Not -Match 'fake-docker'
         $run.ExitCode | Should -Not -Be 0
     }

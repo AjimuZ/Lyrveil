@@ -1,9 +1,11 @@
 # Docker-level tests of the network and container rules of docs/security.md and ADR 0003: T-DCK-08 (the backend, the
 # orchestrator and the runtimes have no route to the Internet), T-DCK-09 (the production Compose file publishes only
-# 127.0.0.1:4200) and T-DCK-10 (the images hold no data, weights, .env or fakes, and every service runs as 10001:10001).
+# 127.0.0.1:4200, and 127.0.0.1:4243 with the HTTPS service of ADR 0093) and T-DCK-10 (the images hold no data, weights,
+# keys, .env or fakes, and every service runs as 10001:10001).
 # T-SEC-06 for the frontend: the text of a search never reaches the log of its container.
-# The running checks use compose.test.yaml, with the fake runtimes, as the project "lyrveil-security-test" on port
-# 14213, with an empty env file in Pester's temporary drive and the project's own volumes, which are removed afterwards.
+# The running checks use compose.test.yaml, with the fake runtimes, as the project "lyrveil-security-test" on ports
+# 14213 and 14214, with an empty env file in Pester's temporary drive and the project's own volumes, which are removed
+# afterwards.
 # compose.yaml is only resolved with "config", never started, so a real installation, its .env, its volumes
 # "lyrveil-data" and "lyrveil-models", its ":local" images and its backup folder are never touched. No test needs the
 # Internet: a missing default route is what proves there is no way out, and the frontend's route is the control.
@@ -13,8 +15,10 @@ BeforeAll {
     $script:RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $script:ProjectName = 'lyrveil-security-test'
     $script:TestPort = '14213'
+    $script:TestHttpsPort = '14214'
     $script:ServiceUser = '10001:10001'
-    # The services that must have no route out: everything but the frontend, which serves the published port.
+    # The services that must have no route out: everything but the frontend and the HTTPS service, which serve the
+    # published ports.
     $script:ConfinedServices = @('lyrveil-backend', 'lyrveil-llm', 'lyrveil-image')
     # Names that exist only in tests/fakes and in the image built from it, as in TestFakes.Tests.ps1.
     $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|docker|nvml)|scripted_server'
@@ -97,14 +101,15 @@ BeforeAll {
 
     function Get-ForbiddenImagePath {
         # Returns the entries of Path, as listed by tar, that an image must never hold: an .env file, model weights, a
-        # database, anything inside /data, /models or /backups (the empty mount points are allowed), and the tests or
-        # fakes of the repository.
+        # database, a private key, anything inside /data, /models or /backups (the empty mount points are allowed), and
+        # the tests or fakes of the repository.
         param([string[]]$Path)
         $patterns = @(
             '(^|/)\.env(\.[^/]+)?$'
             '\.(gguf|safetensors|ckpt|pt|pth)$'
             '\.sqlite3?$'
             '\.sqlite3?-(wal|shm|journal)$'
+            '\.key$'
             '^/?(data|models|backups)/.+'
             '^/?app/(tests|fakes)(/|$)'
             $script:FakePattern
@@ -125,6 +130,7 @@ Describe 'The forbidden-path check of the image tests' {
         @{ Path = 'data/db/lyrveil.sqlite3' }
         @{ Path = 'tmp/lyrveil.sqlite3-wal' }
         @{ Path = 'data/runtime/launch.json' }
+        @{ Path = 'run/lyrveil-tls/server.key' }
         @{ Path = 'app/tests/conftest.py' }
         @{ Path = 'app/fakes/fake_kobold.py' }
     ) {
@@ -148,29 +154,48 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
         # Defaults only: an empty env file, and no bind address or port from this process, so the file itself is judged.
         $script:SavedBind = $env:LYRVEIL_BIND_ADDRESS
         $script:SavedPort = $env:LYRVEIL_HTTP_PORT
-        Remove-Item Env:\LYRVEIL_BIND_ADDRESS, Env:\LYRVEIL_HTTP_PORT -ErrorAction SilentlyContinue
+        $script:SavedHttpsPort = $env:LYRVEIL_HTTPS_PORT
+        Remove-Item Env:\LYRVEIL_BIND_ADDRESS, Env:\LYRVEIL_HTTP_PORT, Env:\LYRVEIL_HTTPS_PORT -ErrorAction SilentlyContinue
         try {
-            $script:Production = (Invoke-Docker @('compose', '--env-file', $script:EmptyEnv, '-f', (Join-Path $script:RepositoryRoot 'compose.yaml'),
-                    '--profile', 'ai', '--profile', 'tools', 'config', '--format', 'json')) -join "`n" | ConvertFrom-Json
+            $arguments = @('compose', '--env-file', $script:EmptyEnv, '-f', (Join-Path $script:RepositoryRoot 'compose.yaml'))
+            $script:Production = (Invoke-Docker ($arguments + @('--profile', 'ai', '--profile', 'tools', '--profile', 'https',
+                        'config', '--format', 'json'))) -join "`n" | ConvertFrom-Json
+            $script:DefaultServices = @(Invoke-Docker ($arguments + @('config', '--services')))
         }
         finally {
             if ($null -ne $script:SavedBind) { $env:LYRVEIL_BIND_ADDRESS = $script:SavedBind }
             if ($null -ne $script:SavedPort) { $env:LYRVEIL_HTTP_PORT = $script:SavedPort }
+            if ($null -ne $script:SavedHttpsPort) { $env:LYRVEIL_HTTPS_PORT = $script:SavedHttpsPort }
         }
         $script:Services = @($script:Production.services.PSObject.Properties)
     }
 
-    It 'publishes one port, 127.0.0.1:4200, on the frontend only (T-DCK-09)' {
+    It 'publishes 127.0.0.1:4200 on the frontend, 127.0.0.1:4243 on the HTTPS service and nothing else (T-DCK-09)' {
         $published = @(foreach ($service in $script:Services) {
                 foreach ($port in @(Get-ServiceSetting -Service $service.Value -Name 'ports')) {
-                    [pscustomobject]@{ Service = $service.Name; HostIp = $port.host_ip; Published = [string]$port.published; Target = [string]$port.target }
+                    "$($service.Name) $($port.host_ip):$($port.published)->$($port.target)"
                 }
             })
-        $published.Count | Should -Be 1
-        $published[0].Service | Should -Be 'lyrveil-frontend'
-        $published[0].HostIp | Should -Be '127.0.0.1'
-        $published[0].Published | Should -Be '4200'
-        $published[0].Target | Should -Be '8080'
+        ($published | Sort-Object) -join ', ' |
+            Should -Be 'lyrveil-frontend 127.0.0.1:4200->8080, lyrveil-https 127.0.0.1:4243->8443'
+    }
+
+    It 'leaves the HTTPS service out unless its profile is asked for (T-VOC-01)' {
+        $script:DefaultServices | Should -Contain 'lyrveil-frontend'
+        $script:DefaultServices | Should -Not -Contain 'lyrveil-https'
+    }
+
+    It 'gives the HTTPS service the edge network and the certificate folder, read-only, and nothing else (T-VOC-01)' {
+        $service = $script:Production.services.'lyrveil-https'
+        @($service.networks.PSObject.Properties.Name) | Should -Be @('lyrveil-edge')
+        $mounts = @(Get-ServiceSetting -Service $service -Name 'volumes')
+        $mounts.Count | Should -Be 1
+        $mounts[0].source | Should -Be 'lyrveil-data'
+        $mounts[0].volume.subpath | Should -Be 'lan-tls'
+        $mounts[0].read_only | Should -BeTrue
+        $service.read_only | Should -BeTrue
+        @(Get-ServiceSetting -Service $service -Name 'env_file') | Should -BeNullOrEmpty
+        @(Get-ServiceSetting -Service $service -Name 'environment') | Should -BeNullOrEmpty
     }
 
     It 'shares no host network namespace with any service (T-DCK-09)' {
@@ -182,7 +207,7 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
     It 'keeps the backend, the orchestrator and the runtimes on internal networks only (T-DCK-08)' {
         $networks = $script:Production.networks
         foreach ($service in $script:Services) {
-            if ($service.Name -in @('lyrveil-frontend', 'lyrveil-models')) { continue }
+            if ($service.Name -in @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-models')) { continue }
             $names = @($service.Value.networks.PSObject.Properties.Name)
             $names.Count | Should -BeGreaterThan 0
             foreach ($name in $names) {
@@ -204,7 +229,9 @@ Describe 'The production Compose file (T-DCK-09, T-DCK-10)' {
 Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' {
     BeforeAll {
         $script:SavedTestPort = $env:LYRVEIL_TEST_HTTP_PORT
+        $script:SavedTestHttpsPort = $env:LYRVEIL_TEST_HTTPS_PORT
         $env:LYRVEIL_TEST_HTTP_PORT = $script:TestPort
+        $env:LYRVEIL_TEST_HTTPS_PORT = $script:TestHttpsPort
 
         # Refuse to run unless the resolved configuration names only the test project, its own volumes and its port.
         $config = (Invoke-Docker ((Get-TestComposeArgument) + @('config', '--format', 'json'))) -join "`n" | ConvertFrom-Json
@@ -213,6 +240,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
             $volume.Value.name | Should -BeLike "$script:ProjectName`_*"
         }
         @($config.services.'lyrveil-frontend'.ports)[0].published | Should -Be $script:TestPort
+        @($config.services.'lyrveil-https'.ports)[0].published | Should -Be $script:TestHttpsPort
 
         Clear-SecurityTestProject
         $null = Invoke-Docker ((Get-TestComposeArgument) + @('up', '--build', '--detach', '--wait', '--wait-timeout', '180'))
@@ -232,6 +260,8 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         Clear-SecurityTestProject
         if ($null -ne $script:SavedTestPort) { $env:LYRVEIL_TEST_HTTP_PORT = $script:SavedTestPort }
         else { Remove-Item Env:\LYRVEIL_TEST_HTTP_PORT -ErrorAction SilentlyContinue }
+        if ($null -ne $script:SavedTestHttpsPort) { $env:LYRVEIL_TEST_HTTPS_PORT = $script:SavedTestHttpsPort }
+        else { Remove-Item Env:\LYRVEIL_TEST_HTTPS_PORT -ErrorAction SilentlyContinue }
     }
 
     It 'gives <Service> no default route and no connection out (T-DCK-08)' -ForEach @(
@@ -262,16 +292,29 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         (Invoke-Docker @('network', 'inspect', '--format', '{{.Internal}}', "$script:ProjectName`_lyrveil-edge")) -join '' | Should -Be 'false'
     }
 
-    It 'publishes only the frontend, on 127.0.0.1 (T-DCK-09)' {
+    It 'publishes only the frontend and the HTTPS service, on 127.0.0.1 (T-DCK-09)' {
         (@(Invoke-Docker @('port', (Get-ServiceContainer -Service 'lyrveil-frontend')) | Where-Object { $_ }) -join ',') |
             Should -Be "8080/tcp -> 127.0.0.1:$script:TestPort"
+        (@(Invoke-Docker @('port', (Get-ServiceContainer -Service 'lyrveil-https')) | Where-Object { $_ }) -join ',') |
+            Should -Be "8443/tcp -> 127.0.0.1:$script:TestHttpsPort"
         foreach ($service in $script:ConfinedServices) {
             @(Invoke-Docker @('port', (Get-ServiceContainer -Service $service)) | Where-Object { $_ }) | Should -BeNullOrEmpty -Because "$service must publish nothing"
         }
     }
 
+    It 'keeps the key of the server private and no key of the root in the data volume (T-VOC-01)' {
+        # Seen from the backend, which mounts the whole volume. The HTTPS service sees lan-tls/ alone.
+        $files = @(Invoke-Docker @('exec', (Get-ServiceContainer -Service 'lyrveil-backend'), 'find', '/data/lan-tls', '-type', 'f', '-printf', '%f:%m:%U\n')) | Sort-Object
+        $files -join ',' | Should -Be 'certificate.json:644:10001,root.crt:644:10001,server.crt:644:10001,server.key:600:10001'
+        @(Invoke-Docker @('exec', (Get-ServiceContainer -Service 'lyrveil-backend'), 'find', '/data', '-name', '*.key')) -join ',' |
+            Should -Be '/data/lan-tls/server.key'
+        @(Invoke-Docker @('exec', (Get-ServiceContainer -Service 'lyrveil-https'), 'ls', '/run/lyrveil-tls') | Sort-Object) -join ',' |
+            Should -Be 'certificate.json,root.crt,server.crt,server.key'
+    }
+
     It 'runs <Service> as 10001:10001 (T-DCK-10)' -ForEach @(
         @{ Service = 'lyrveil-frontend' }
+        @{ Service = 'lyrveil-https' }
         @{ Service = 'lyrveil-backend' }
         @{ Service = 'lyrveil-llm' }
         @{ Service = 'lyrveil-image' }
@@ -287,6 +330,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
 
     It 'sets the user 10001:10001 in image <Image> itself (T-DCK-10)' -ForEach @(
         @{ Image = 'lyrveil/frontend:test' }
+        @{ Image = 'lyrveil/https:test' }
         @{ Image = 'lyrveil/backend:test' }
         @{ Image = 'lyrveil/orchestrator:test' }
         @{ Image = 'lyrveil/orchestrator-fakes:test' }
@@ -295,8 +339,9 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         (Invoke-Docker @('image', 'inspect', '--format', '{{.Config.User}}', $Image)) -join '' | Should -Be $script:ServiceUser
     }
 
-    It 'holds no data, weights, .env or fakes in <Image> (T-DCK-10)' -ForEach @(
+    It 'holds no data, weights, keys, .env or fakes in <Image> (T-DCK-10)' -ForEach @(
         @{ Image = 'lyrveil/frontend:test' }
+        @{ Image = 'lyrveil/https:test' }
         @{ Image = 'lyrveil/backend:test' }
         @{ Image = 'lyrveil/orchestrator:test' }
     ) {
