@@ -68,7 +68,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-MOD-05 | Initial image settings: 1024x1024, vertical and horizontal resolutions, batch size 1, configurable seed, steps and CFG, SDXL workflow, positive and negative prompts, stored generation metadata. A second refinement pass at 1.5 times the size is the default quality preset. |
 | R-MOD-06 | One text model and one image model are active at a time, and the text model serves every text task. Lyrveil never changes the active model by itself, and no other model is added for embeddings, summaries, translation, upscaling or detection. Revised on 2026-12-24 at the owner's request: two small speech models, one that writes what the user says and one that speaks for the characters, run on the CPU beside them ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Revised again on 2026-12-24 at the owner's request: the user chooses one image model for each style, and a picture uses the one of its character's style (P26). |
 | R-MOD-07 | Modular adapters allow changing models later. A new model in the catalog needs a profile and its verification, not new code, unless it needs a new prompt format. |
-| R-MOD-08 | The user can select the active text and image profiles in the model settings, see which catalog files are present, and register a GGUF or SDXL checkpoint already placed in `models/` as an unverified custom profile. The application never downloads models itself. |
+| R-MOD-08 | The user can select the active text and image profiles in the model settings, see which catalog files are present, and register a GGUF or SDXL checkpoint already placed in `models/` as an unverified custom profile. The application never downloads models itself. To be revised in P27, at the owner's request of 2026-12-24: the user downloads a missing model of the catalog from the app. |
 | R-MOD-09 | Image quality has two presets: **Alta**, a two-pass render, and **Rapida**, a single pass. The user can choose the default and override it per request. |
 
 ## 5. Language
@@ -118,6 +118,8 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-CHR-11 | Import and export use Lyrveil's own documented, versioned format, `lyrveil.character`, as a JSON file or as a character picture. No other application's format is needed. |
 | R-CHR-12 | Character Card V2 compatibility is evaluated later ([ADR 0021](decisions/0021-character-format-and-card-v2.md)). Evaluated on 2026-11-27: import and export of V1, V2 and V3 cards are planned for version 1.1, as R-CRD-01 to R-CRD-06 ([ADR 0047](decisions/0047-character-card-import-and-export.md)). Removed on 2026-12-17 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)): Lyrveil reads and writes no Character Card, and R-CRD-01 to R-CRD-06 are retired. |
 | R-CHR-13 | A character can be exported and imported as a character picture: a PNG whose image is the primary avatar and which holds the whole character file. Importing it makes that image the primary avatar, so no avatar is drawn ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). |
+| R-CHR-14 | The portrait of a character can be drawn before the character is saved, and drawn again until the user keeps one (P28). |
+| R-CHR-15 | The look written in the user's language, by the user or by a draft, becomes the English tags that the pictures use, without touching what the user locked or wrote by hand (P28). |
 
 ## 8. Memory: Lyrveil Memory Engine
 

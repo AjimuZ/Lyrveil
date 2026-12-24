@@ -25,6 +25,8 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P24 | Voice messages | Planned: the decision and the two models are accepted, no code yet |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | Planned |
 | P26 | Realistic characters beside the anime ones | Planned |
+| P27 | Models chosen and downloaded inside the app | Planned |
+| P28 | A character from a few words, with its portrait | Planned |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -804,13 +806,51 @@ the container and the memory that are measured already; newer models may draw be
 - [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
 - [ ] P26.6 Planned: a request for the likeness of a real person is refused.
 - [ ] P26.7 Planned: a blind comparison of image models on the owner's PC, for both styles, that no rebuild can spoil.
-- [ ] P26.8 Planned, only if P26.7 shows a gain: a newer model family with its own files and graph.
+- [ ] P26.8 Moved to P27.1 and P27.2: the owner asked on 2026-12-24 for a second image model in each style.
 - [ ] P26.9 Planned, only after a measurement: the character's own approved portrait, drawn by Lyrveil, as the reference
   that keeps its face.
 
 Exit: T-IMG-21 to T-IMG-26 and T-CHR-16 pass, with the `lint`, `unit`, `integration` and `e2e` levels, and T-QLT-12 has run on
 the GPU. The owner looks at the same characters in both styles, no one looks younger than 18 or loses clothes unasked, and
 the time and the memory of a realistic picture are written down.
+
+## P27: Models inside the app
+
+**Depends on:** P24, P26. **Areas:** model catalog, download tool, orchestrator, images, backend, frontend, setup.
+
+The owner decided on 2026-12-24 that exactly four image models can be chosen, two for each style, and that the app itself
+downloads a model that is missing, so that nobody needs a command. NoobAI-XL 1.1 and Juggernaut XL Ragnarok stay the
+defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
+
+- [ ] P27.1 Planned: a profile of the catalog can have several files, each with its folder, size and hash.
+- [ ] P27.2 Planned: Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt.
+- [ ] P27.3 Planned: **Modelli AI** downloads a missing model, shows how far it is, and can pause it and go on. The app
+  itself keeps no route to the Internet.
+- [ ] P27.4 Planned: the first start and every screen that needs a missing model lead to its download.
+- [ ] P27.5 Planned: the quantized files that the study of 2026-12-24 found better than the present ones, if any.
+
+Exit: T-MOD-07 to T-MOD-10 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. On the owner's PC each
+of the four image models is downloaded from the app and draws the same anime or realistic character, with its time and its
+memory written down, and a download survives a restart of the computer.
+
+## P28: A character from a few words
+
+**Depends on:** P26.3. **Areas:** characters, images, prompts, backend, frontend.
+
+The owner asked on 2026-12-24 for an editor that makes a character inside the app: from a few words, which the text model
+turns into the right fields, with a profile picture that can be drawn again until it is right. The Creator already writes
+a draft from a description (P03.3). Two things are missing. The draft leaves the English look empty, because the tag
+translation of P05.3 was never connected, so a picture does not follow the description. And no picture can be drawn before
+the character is saved.
+
+- [ ] P28.1 Planned: the look that a draft describes, or that the user writes, becomes the English tags the pictures need.
+- [ ] P28.2 Planned: the portrait of a character that is not saved yet, drawn again with another seed or with other looks.
+- [ ] P28.3 Planned: **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to
+  check. Writing everything by hand stays possible.
+- [ ] P28.4 Planned: a second request changes the draft instead of writing it again from nothing.
+
+Exit: T-CHR-17 to T-CHR-20 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
+from one sentence, in each style, has a portrait that shows the hair, the eyes and the clothes of its card.
 
 ## After 1.0
 
