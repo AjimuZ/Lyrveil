@@ -141,7 +141,7 @@ export class MemoryStudioStore {
    * Starts the screen for a character: forgets the previous character's rows, reads the character's active
    * conversations and the first page of memories. `conversationId` (from the link of a chat) chooses a conversation.
    * `memoryId` (from **Perché questa risposta**) limits the list to that memory, also one no prompt uses any more, until
-   * a filter, a search, another conversation or `showAll` ends it.
+   * a filter, a search, a new memory, another conversation or `showAll` ends it.
    */
   async open(characterId: string, conversationId: string | null, memoryId: string | null = null): Promise<void> {
     clearTimeout(this.searchTimer);
@@ -416,8 +416,9 @@ export class MemoryStudioStore {
   }
 
   /**
-   * Adds a memory the user wrote to the chosen conversation, then reads the memories again. Returns whether the server
-   * accepted it; its reason is in `actionError`. Without a chosen conversation it asks nothing and returns false.
+   * Adds a memory the user wrote to the chosen conversation, then reads the memories again, all of them: a list limited
+   * to one memory would hide the new one. Returns whether the server accepted it; its reason is in `actionError`.
+   * Without a chosen conversation it asks nothing and returns false.
    */
   async create(memory: NewMemory): Promise<boolean> {
     const conversationId = this.conversationState();
@@ -431,7 +432,7 @@ export class MemoryStudioStore {
       this.actionErrorState.set(toApiError(failure));
       return false;
     }
-    await this.reloadMemories();
+    await this.showAll();
     return true;
   }
 

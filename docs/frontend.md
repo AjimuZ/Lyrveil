@@ -751,7 +751,7 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   message was changed or deleted, and a link to the chat), the memories it contradicts, and its history from the
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
   nothing. The `memory` query parameter (P25.15) lists one memory alone, also one no prompt uses any more, until
-  **Mostra tutti i ricordi**. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
+  **Mostra tutti i ricordi** or a memory added by hand. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
   0079](decisions/0079-chats-that-share-their-memories.md)).
   **Aggiungi ricordo** (P21.13), over the list, writes a memory of the chosen chat by hand; with **Tutte le
   conversazioni** at the top it is disabled, and a line says to choose a chat first. The form has the text and the

@@ -235,6 +235,25 @@ describe('MemoryStudioStore', () => {
     backend.expectNone(isMemories);
   });
 
+  it('lists every memory again after one is added beside the memory a chat opened (P21.13, T-MSG-21)', async () => {
+    const opened = store.open('c1', 'chat1', 'old');
+    backend.expectOne(isChats).flush({ items: [] });
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    backend.expectOne('/api/v1/memories/old').flush({ ...memory('old'), sources: [], conflict: [] });
+    await opened;
+
+    const nuts: NewMemory = { content: 'Marco è allergico alle noci.', kind: 'user_fact', importance: 5 };
+    const added = store.create(nuts);
+    backend
+      .expectOne(isMemories)
+      .flush({ ...memory('n', nuts), sources: [], conflict: [] }, { status: 201, statusText: 'Created' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isMemories).flush({ items: [memory('n', nuts), memory('old')], next_cursor: null });
+    expect(await added).toBe(true);
+    expect(store.only()).toBeNull();
+    expect(store.memories().data.map((item) => item.id)).toEqual(['n', 'old']);
+  });
+
   it('adds no memory without a chosen chat (P21.13)', async () => {
     await open([]);
     expect(await store.create({ content: 'Ama il mare.', kind: 'user_preference', importance: 3 })).toBe(false);
