@@ -1220,7 +1220,7 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-11 | Length bands set `max_length` and the reply reserve, capped by `llm.max_length`. The anchor holds the band's text. Block 3 renders examples in saved order and stops before the 500-token maximum | Unit | P04 |
 | T-CON-12 | Planned. A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was | Integration | P21 |
 | T-CON-13 | Block 2 holds the looks and the usual clothes of the card, in the stable text of each template family: the Italian texts only, no line for an empty tab, and their place in the reductions after the interests. In `backend/tests/unit/test_context_builder.py`. Written, not yet run | Unit | P21 |
-| T-CON-14 | Planned. The last photo of the character in block 4: its place and clothes, its lifetime, and what drops it | Unit, integration | P21 |
+| T-CON-14 | The last photo of the character in block 4: its place for an hour and its clothes for six, only what was drawn, the words with real time on and off, and what drops it (another chat, an earlier reply, a deleted image or message, a new variant being drawn). Photos of something else are passed over, and the caption and the proactive decision do not read it. In `backend/tests/unit/test_photo_context.py`, `test_context_builder.py` and `backend/tests/integration/test_image_job.py`. Written, not yet run | Unit, integration | P21 |
 
 Delivered in P04.6: `backend/tests/unit/test_character_state.py` holds T-CON-06 on the pure rules: the magnitudes give 2,
 4 and 8, and `large` gives 4 without an episode of importance 4; one run moves a dimension by a net 8 at most while each

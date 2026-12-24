@@ -35,6 +35,7 @@ from lyrveil.context.builder import (
     Assembly,
     ContextBuilder,
     ContextRequest,
+    StateText,
     split_messages,
 )
 from lyrveil.context.debug_mode import debug_line, debug_note
@@ -466,6 +467,29 @@ async def test_the_stable_prefix_stays_byte_identical_across_a_scripted_conversa
     report = f"{family}: {len(sizes)} replies, prefix bytes per reply {sizes}, every prefix extends the one before"
     record_property("prefix_stability", report)
     print(f"prefix stability, {report}")
+
+
+@pytest.mark.anyio
+async def test_the_photo_lines_close_block_4_before_the_time_and_leave_the_prefix_alone() -> None:
+    """T-CON-14 (ADR 0083): the photo lines follow the open threads and the time lines keep the last word. They are in
+    the dynamic context only, and the budget never removes them, not even when it removes the threads."""
+    state = StateText(lines=("Il vostro rapporto: x.",), details=("Discorsi lasciati in sospeso: y z.",))
+    photo = ("Nella foto che hai mandato a Utente ti si vede così. Luogo: harbor.", "Vale finché i messaggi.")
+    time = ("Adesso è sabato di mattina, 7 novembre.",)
+    character = card(examples=[example(1)])
+    without = await build(character, chat(5), state=state, time=time)
+    shown = await build(character, chat(5), state=state, time=time, photo=photo)
+
+    block = "\n".join((*state.lines, *state.details, *photo, *time))
+    assert f"{FRAME}\n{block}\nRicorda: sei Giulia Rossi" in shown.prompt.text
+    assert shown.prompt.prefix == without.prompt.prefix
+    assert shown.blocks["state"] == len(block.split())
+
+    # A window smaller than what is never removed: every reduction applies.
+    tight = await build(character, chat(5), state=state, time=time, photo=photo, window=400)
+    assert STATE in tight.reductions
+    assert "in sospeso" not in tight.prompt.text
+    assert f"{FRAME}\nIl vostro rapporto: x.\n{photo[0]}\n{photo[1]}\n{time[0]}\n" in tight.prompt.text
 
 
 def test_block_10_holds_the_age_appearance_about_and_note_and_an_empty_one_adds_nothing() -> None:

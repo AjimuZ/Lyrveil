@@ -181,15 +181,17 @@ class ImagePromptStage:
         """Generates the caption of an image that `request` describes, in the character's voice.
 
         The prompt is the chat's reply prompt, with image_caption_line after the anchor and the card's length band
-        capped at CAPTION_MAX_LENGTH (and by `llm.max_length`). One generation streams through the V2 and V3 cut and
-        the normalizer, and its sentences pass the reply checks: a hit of V4, V6, V10 or V11 aborts it and fails the
-        caption, and so does an empty text or a generation someone else aborted. There is no corrective generation,
-        since the image does not need a caption. The other checks are recorded, as for a reply. Raises
-        RuntimeStreamDroppedError when the stream ends without its final chunk, and lets other runtime errors through.
+        capped at CAPTION_MAX_LENGTH (and by `llm.max_length`), and without the photo lines of block 4: they would
+        hold the character in the previous photo's place when the request asks for another (ADR 0083). One generation
+        streams through the V2 and V3 cut and the normalizer, and its sentences pass the reply checks: a hit of V4,
+        V6, V10 or V11 aborts it and fails the caption, and so does an empty text or a generation someone else
+        aborted. There is no corrective generation, since the image does not need a caption. The other checks are
+        recorded, as for a reply. Raises RuntimeStreamDroppedError when the stream ends without its final chunk, and
+        lets other runtime errors through.
         """
         settings = self._settings
         formatter = formatter_for(settings.template)
-        asked = replace(chat, extra_line=image_caption_line(chat.persona, request))
+        asked = replace(chat, extra_line=image_caption_line(chat.persona, request), photo=())
         assembly = await self._builder.build(asked, formatter, min(settings.max_length, CAPTION_MAX_LENGTH))
         text_request = reply_request(assembly, formatter, settings, genkey, chat.persona.name)
         rules = CheckRules.for_chat(chat.card, chat.persona, chat.language)

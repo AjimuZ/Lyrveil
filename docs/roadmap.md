@@ -608,7 +608,10 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
 - [ ] P21.9 The character knows its looks ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): block 2 has the
   lines `Aspetto` and `Di solito indossi`, from the Italian texts that only the photos read before (`blocks.py`). Only
   the static checks ran; waiting on the backend suite and on questions about the looks to the two text models.
-- [ ] P21.10 Planned: a reply knows the place and the clothes of the last photo of the character.
+- [ ] P21.10 The last photo in the replies ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): block 4 tells the
+  place (one hour) and the clothes (six hours) that the last photo of the character shows, derived from the image row
+  (`context/photo_context.py`). Only the static checks ran; waiting on the backend suite and on a real chat after a
+  photo in which the character goes somewhere else.
 - [ ] P21.11 Planned: the check V14 for characters that say "lei".
 - [ ] P21.12 Planned: an automatic protocol for long memory and phone chats, in the `quality` level.
 - [ ] P21.13 Planned: the user writes a memory by hand in the Memory Studio.

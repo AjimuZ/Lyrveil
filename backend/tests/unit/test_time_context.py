@@ -90,3 +90,6 @@ def test_state_block_ends_with_the_time_lines() -> None:
     assert state_block(["Il vostro rapporto: x."], ["Discorsi: y."], ["Adesso è lunedì di notte, 2 novembre."]) == (
         "Il vostro rapporto: x.\nDiscorsi: y.\nAdesso è lunedì di notte, 2 novembre."
     )
+    assert state_block([], ["Discorsi: y."], ["Adesso è notte."], ["Nella foto."]) == (
+        "Discorsi: y.\nNella foto.\nAdesso è notte."
+    )

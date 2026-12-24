@@ -290,6 +290,11 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
     they changed. A photo older than 6 hours, a deleted one, or one of another chat is not shown.
   - The fallback scene keeps the recent previous photo's `location` and `time_of_day`, its outfit when the form picked
     none and the grammar allows it, and its `scene_clothing` with it.
+  - Since P21.10 the replies read the last photo too, written and not yet run
+    ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): `last_photo_of_character` gives the newest live image
+    that a live message of the chat shows and that shows the character, so not a detail, other people or no people, and
+    [block 4](prompting.md#block-4-state-and-time) tells its place and clothes. `previous_chat_image` and the scene
+    prompt do not change, and the caption is written without those lines.
 - What the photo shows ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)): rule 2 asks for `full body` or
   `cowboy shot` to show the clothes; rule 12 explains `subject` with examples, an animal with the character staying
   `self` with the animal in `objects`; rule 13 asks for one `1girl` or `1boy` in `others` per other person, never an

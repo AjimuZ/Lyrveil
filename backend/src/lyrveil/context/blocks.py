@@ -359,10 +359,13 @@ def state_lines(state: RelationshipState, persona: ChatPersona) -> tuple[tuple[s
     return tuple(line for line in lines if line), details
 
 
-def state_block(lines: Sequence[str], details: Sequence[str], time: Sequence[str] = ()) -> str:
+def state_block(
+    lines: Sequence[str], details: Sequence[str], time: Sequence[str] = (), photo: Sequence[str] = ()
+) -> str:
     """Returns block 4 from its rendered lines: `lines` first, then `details`, which the budget removes last, then the
-    `time` lines, which are never removed."""
-    return "\n".join(line for line in (*lines, *details, *time) if line)
+    `photo` lines and the `time` lines, which are never removed. The time closes the block, so that the hour has the
+    last word on where the character is."""
+    return "\n".join(line for line in (*lines, *details, *photo, *time) if line)
 
 
 def memory_block(items: Sequence[RetrievedMemory]) -> str:

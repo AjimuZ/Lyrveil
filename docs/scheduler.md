@@ -182,7 +182,9 @@ Prompts use coarse values, which keeps the prompt prefix stable. Part of day, si
 Real time ([ADR 0061](decisions/0061-real-time-on-by-default.md)): the application setting `chat.real_time`, on by
 default, written with the **Tempo reale** switch of **Impostazioni**. On, the time lines of block 4 end with a line that
 asks the character to do what fits this hour and its own habits, and the image scene reads the date line. Off, prompts
-carry no time context at all: the story keeps its own time. Proactive messages keep their windows and quiet hours
+carry no time context at all: the story keeps its own time. The photo lines of block 4
+([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)) stay with it off, without a word about time; the age of
+the photo is always the clock's. Proactive messages keep their windows and quiet hours
 either way.
 
 ## Missed events

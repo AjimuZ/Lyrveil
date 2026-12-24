@@ -166,6 +166,9 @@ class ContextRequest:
     them out. `zone` is the zone in which block 5 dates the memories whose text counts from the day they were said (ADR
     0078), None to leave them undated, as while real time is off.
 
+    `photo` holds the photo lines of block 4 (lyrveil.context.photo_context.photo_lines), already rendered and never
+    reduced: the place and the clothes of the last photo of the character (ADR 0083); empty leaves them out.
+
     `card` and `scenario` are the stored texts, `{{char}}` and `{{user}}` included; the build renders them (ADR 0047).
     `persona` is the conversation's own persona with its note (ADR 0048): every block, the frame and the placeholders
     name it, and block 10 describes it.
@@ -199,6 +202,7 @@ class ContextRequest:
     lore: Sequence[LoreItem] = ()
     debug_mode: bool = False
     zone: tzinfo | None = None
+    photo: Sequence[str] = ()
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -480,8 +484,8 @@ class _Run:
         return summary_block([summary.text for summary in draft.summaries])
 
     def _state(self, draft: _Draft) -> str:
-        state = self._request.state
-        return state_block(state.lines, state.details if draft.state_details else (), self._request.time)
+        request, state = self._request, self._request.state
+        return state_block(state.lines, state.details if draft.state_details else (), request.time, request.photo)
 
     def _parts(self, draft: _Draft) -> ChatParts:
         request = self._request

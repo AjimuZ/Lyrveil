@@ -277,9 +277,9 @@ reads the previous photo with `images.previous_chat_image` and turns its stored 
 ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It returns `PreparedImage`:
 
 - `caption`: `write_caption` builds the chat's reply prompt with `ContextRequest.extra_line` set to
-  `image_caption_line` and the band capped at 120, samples it with `reply_request` (the reply settings, shared with
-  `ChatInferenceService`), and streams one generation through `TurnCutoff`, `ReplyNormalizer` and the reply checks,
-  publishing nothing. `Caption.text` is None when the caption failed, and `failure` says why.
+  `image_caption_line`, no photo lines (ADR 0083) and the band capped at 120, samples it with `reply_request` (the reply
+  settings, shared with `ChatInferenceService`), and streams one generation through `TurnCutoff`, `ReplyNormalizer` and
+  the reply checks, publishing nothing. `Caption.text` is None when the caption failed, and `failure` says why.
 - `scene`: `generate_scene` runs `generate_structured` under `scene_grammar` (`prompts/image_scene.py`), with the
   caption and the previous photo in the prompt, and falls back to `fallback_scene` when the output and its repair are
   refused. `GeneratedScene.fallback` records it.
@@ -428,7 +428,9 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   (`persistence.personas.chat_persona`), and `reply_request` takes that persona's name for the stop sequence
   ([Prompting](prompting.md#blocks-10-to-12)). Since P12.2b `load_context_request` also reads the books the reply reads
   (`persistence.lore.reply_books`) and passes their active entries (`services.lore_matcher.active_lore`), so every
-  reply, proactive message and image caption reads lore; the extraction and summary jobs never do. The structured
+  reply, proactive message and image caption reads lore; the extraction and summary jobs never do. Since P21.10 it also
+  reads the last photo of the character that the chat shows (`persistence.images.last_photo_of_character`) and passes
+  its lines as `ContextRequest.photo` ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)). The structured
   services (`CharacterCreatorService`, `MemoryExtractionService`, `SummaryService`) default to the same family, and the
   composition root passes them `ReplySettings.template`. `Worker.context` carries the
   `context.*` budgets (`ContextSettings`).

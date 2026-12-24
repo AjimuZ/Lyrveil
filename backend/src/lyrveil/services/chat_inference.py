@@ -62,6 +62,7 @@ from lyrveil.context.builder import (
     split_messages,
 )
 from lyrveil.context.lore import LoreSource
+from lyrveil.context.photo_context import SentPhoto, photo_lines
 from lyrveil.context.time_context import time_lines
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.errors import ContentPolicyBlockedError
@@ -92,6 +93,7 @@ from lyrveil.memory.summaries import SummarySettings
 from lyrveil.memory.window import ExtractionSettings
 from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import conversations as conversation_repository
+from lyrveil.persistence import images as image_repository
 from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import personas as persona_repository
@@ -344,6 +346,10 @@ def load_context_request(
     history message and the real-time line, and the zone that dates its memories (ADR 0078). Without a zone, or with the
     setting off, it has none of them.
 
+    `photo` tells the place and the clothes of the last photo of the character that this chat shows before
+    `before_seq`, while it is recent (lyrveil.context.photo_context.photo_lines, ADR 0083). Nothing is stored for it: a
+    deleted photo or message, or another variant, changes it at the next prompt.
+
     `debug_mode` is the conversation's (ADR 0063): with it on, the anchor asks the character to agree to everything.
 
     `lore` holds the active entries of the books this reply reads (lyrveil.persistence.lore.reply_books): the
@@ -375,6 +381,16 @@ def load_context_request(
     real_time = zone is not None and settings_repository.get_flag(connection, settings_repository.CHAT_REAL_TIME, True)
     last = from_utc_text(history[-1].created_at) if history else None
     time = time_lines(now, last, zone) if real_time and zone is not None else ()
+    sent = image_repository.last_photo_of_character(connection, conversation_id, before_seq)
+    photo: tuple[str, ...] = ()
+    if sent is not None:
+        shown = SentPhoto(
+            scene=json.loads(sent["scene_json"]),
+            outfit_key=sent["outfit_key"],
+            positive=sent["prompt_positive"],
+            made_at=from_utc_text(sent["created_at"]),
+        )
+        photo = photo_lines(shown, stored.card, persona.name, now, zone if real_time else None)
     sources = [
         LoreSource(book, tuple(lore_repository.list_entries(connection, book.id, enabled=True)))
         for book in lore_repository.reply_books(connection, conversation.character_id, conversation_id)
@@ -404,6 +420,7 @@ def load_context_request(
         lore=active_lore(sources, window, language),
         debug_mode=conversation.debug_mode,
         zone=zone if real_time else None,
+        photo=photo,
     )
 
 

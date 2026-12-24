@@ -1,24 +1,30 @@
-"""T-IMG-06 to T-IMG-09 on a migrated database: the `image_request` job through the real scheduler, with a fake text
-runtime and a fake ComfyUI. The stages are `prompt` (llm), `render` (image) and `persist` (none); the test moves the GPU
-mode between the runs as the orchestrator would.
+"""T-IMG-06 to T-IMG-09, and T-CON-14 on the photos the jobs store, on a migrated database: the `image_request` job
+through the real scheduler, with a fake text runtime and a fake ComfyUI. The stages are `prompt` (llm), `render` (image)
+and `persist` (none); the test moves the GPU mode between the runs as the orchestrator would.
 """
 
 import io
+import json
 from collections.abc import AsyncIterator, Mapping
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import Connection, Engine, text
 
+from integration.test_context_builder import add_message
 from integration.test_image_caption import CARD
 from integration.test_image_caption import ImageRuntime as FakeText
+from integration.test_proactive_messages import ENABLED, NOW, add_running_event, decision, run, service, set_proactive
+from integration.test_proactive_messages import FakeRuntime as ProactiveText
 from integration.test_reply_streaming import Leases
 from lyrveil.domain.errors import ValidationFailedError
-from lyrveil.domain.identifiers import new_id
-from lyrveil.domain.messages import MessageStatus
+from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
+from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.images.portrait import portrait
 from lyrveil.jobs.handlers import JobFailedError, RunContext
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
@@ -27,6 +33,7 @@ from lyrveil.jobs.scheduler import JobScheduler, read, write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import characters as character_repository
+from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.image_runtime import (
     ImageEvent,
@@ -37,6 +44,8 @@ from lyrveil.ports.image_runtime import (
     ImageRuntimeUnavailableError,
     RenderFinished,
 )
+from lyrveil.prompts.image_scene import EXAMPLE_RESULT
+from lyrveil.services.chat_inference import load_context_request
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.image_generation import ImageGenerationService
 from lyrveil.services.images import ImageService
@@ -47,6 +56,13 @@ STAMP = "2026-11-07T10:00:00.000Z"
 REQUEST = "una foto di te seduta al porto"
 CAPTION = "Eccola, il porto al tramonto."
 SIZE = (128, 192)
+# The photo lines of block 4 (ADR 0083) for the example scene and the usual outfit of CARD, which has only tags.
+PHOTO_START = "Nella foto che hai mandato a Utente"
+PHOTO_SHOWN = "ti si vede così. Luogo: harbor, pier. Abiti: canvas jacket."
+PHOTO_RECENT = (
+    f"{PHOTO_START} poco fa {PHOTO_SHOWN}",
+    "Vale finché i messaggi o l'ora non dicono che sei altrove o che hai cambiato abiti. Se ne parli, usa parole tue.",
+)
 
 
 def png() -> bytes:
@@ -283,6 +299,144 @@ async def test_the_next_scene_reads_the_caption_and_the_chat_previous_live_photo
     harness.images.request(conversation_id, "una foto nuova")
     await harness.run_all()
     assert "Ultima foto di questa chat" not in scene_prompts(harness)[2]
+
+
+def photo_lines_of(harness: Harness, conversation_id: str, *, minutes: int = 5, before: int = 1000) -> tuple[str, ...]:
+    """The photo lines of the reply at seq `before`, written `minutes` after the newest image of the database."""
+    made_at = from_utc_text(scalar(harness.engine, "SELECT max(created_at) FROM generated_images"))
+    now = made_at + timedelta(minutes=minutes)
+
+    def load(connection: Connection) -> tuple[str, ...]:
+        wanted = load_context_request(connection, conversation_id, before, now=now, zone=ZoneInfo("Europe/Rome"))
+        assert wanted is not None
+        return tuple(wanted.photo)
+
+    return read(harness.engine, load)
+
+
+@pytest.mark.anyio
+async def test_a_reply_knows_the_last_photo_of_the_character_until_it_is_old_or_gone(harness: Harness) -> None:
+    """T-CON-14 (ADR 0083): the place for an hour and the clothes for six, only in this chat and after the photo, and
+    nothing once the image is deleted."""
+    conversation_id = conversation_of(harness.engine)
+    sent = harness.images.request(conversation_id, REQUEST)
+    done = await harness.run_all()
+
+    assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
+    assert photo_lines_of(harness, conversation_id, minutes=70) == (
+        f"{PHOTO_START} qualche ora fa ti si vede così. Abiti: canvas jacket.",
+        "Vale finché i messaggi o l'ora non dicono che hai cambiato abiti. Se ne parli, usa parole tue.",
+    )
+    assert photo_lines_of(harness, conversation_id, minutes=361) == ()
+    assert photo_lines_of(harness, conversation_id, before=sent.reply.seq) == ()
+
+    character_id = scalar(harness.engine, "SELECT character_id FROM conversations WHERE id = :id", id=conversation_id)
+    other = ConversationService(harness.engine).create(character_id).id
+    MessageService(harness.engine).send(other, "Ciao, come stai?")
+    assert photo_lines_of(harness, other) == ()
+
+    write(
+        harness.engine,
+        lambda connection: settings_repository.set_flag(connection, settings_repository.CHAT_REAL_TIME, False, STAMP),
+    )
+    assert photo_lines_of(harness, conversation_id) == (
+        f"{PHOTO_START} {PHOTO_SHOWN}",
+        "Vale finché i messaggi non dicono che sei altrove o che hai cambiato abiti. Se ne parli, usa parole tue.",
+    )
+
+    assert done.result is not None
+    harness.images.delete(done.result["image_id"])
+    assert photo_lines_of(harness, conversation_id) == ()
+
+
+@pytest.mark.anyio
+async def test_a_deleted_message_takes_its_photo_out_of_the_prompt(harness: Harness) -> None:
+    """T-CON-14: the image stays in the gallery, but the chat no longer shows it."""
+    conversation_id = conversation_of(harness.engine)
+    sent = harness.images.request(conversation_id, REQUEST)
+    await harness.run_all()
+    MessageService(harness.engine).delete(sent.reply.id)
+    assert photo_lines_of(harness, conversation_id) == ()
+
+
+@pytest.mark.anyio
+async def test_a_photo_of_something_else_leaves_the_last_photo_of_the_character(harness: Harness) -> None:
+    """T-CON-14: a photo of no people, and one of the bare feet, whose outfit is a scene's, do not say where the
+    character is; the photo before them still does."""
+    conversation_id = conversation_of(harness.engine)
+    harness.images.request(conversation_id, REQUEST)
+    await harness.run_all()
+    for scene in (
+        {"subject": "no people", "location": ["kitchen"], "objects": ["cake"]},
+        {"focus": "feet", "outfit": "scene", "scene_clothing": ["barefoot"], "location": ["beach"]},
+    ):
+        harness.text.scene = json.dumps({**EXAMPLE_RESULT, **scene})
+        harness.images.request(conversation_id, "un'altra foto")
+        await harness.run_all()
+
+    keys = "SELECT group_concat(outfit_key) FROM (SELECT outfit_key FROM generated_images ORDER BY rowid)"
+    assert scalar(harness.engine, keys) == "usual,none,scene"
+    assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
+
+
+@pytest.mark.anyio
+async def test_a_regenerated_photo_tells_the_same_and_an_avatar_tells_nothing(harness: Harness) -> None:
+    """T-CON-14: a new variant draws the same scene; while it is drawn the message shows no photo. An avatar belongs to
+    no message."""
+    conversation_id = conversation_of(harness.engine)
+    character_id = scalar(harness.engine, "SELECT character_id FROM conversations WHERE id = :id", id=conversation_id)
+    add_message(harness.engine, conversation_id, Author.USER, "Ciao")
+    harness.images.request_asset(character_id, "avatar")
+    await harness.run_all()
+    assert photo_lines_of(harness, conversation_id) == ()
+
+    harness.images.request(conversation_id, REQUEST)
+    done = await harness.run_all()
+    assert done.result is not None
+    harness.images.regenerate(done.result["image_id"])
+    assert photo_lines_of(harness, conversation_id) == ()
+    await harness.run_stage(RequiredMode.IMAGE)
+    await harness.run_stage(RequiredMode.NONE)
+    assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
+
+
+@pytest.mark.anyio
+async def test_the_caption_of_the_next_photo_does_not_read_the_photo_lines(harness: Harness) -> None:
+    """T-CON-14: the request may ask for another place, and the scene follows the caption (ADR 0070)."""
+    conversation_id = conversation_of(harness.engine)
+    harness.images.request(conversation_id, REQUEST)
+    await harness.run_all()
+    assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
+    harness.images.request(conversation_id, "mandami una foto al parco")
+    await harness.run_all()
+
+    captions = [request.prompt for kind, request in harness.text.calls if kind == "stream"]
+    assert len(captions) == 2
+    assert all("Stai per mandare a Utente un'immagine" in prompt for prompt in captions)
+    assert all(PHOTO_START not in prompt for prompt in captions)
+
+
+@pytest.mark.anyio
+async def test_a_proactive_message_reads_the_photo_lines_and_its_decision_does_not(harness: Harness) -> None:
+    """T-CON-14: the message is written like a reply; the prompt that decides whether to write stays as it was. The
+    service has no zone here, so the lines say nothing about time."""
+    conversation_id = conversation_of(harness.engine)
+    harness.images.request(conversation_id, REQUEST)
+    await harness.run_all()
+
+    def prepare(connection: Connection) -> None:
+        stamp = to_utc_text(NOW)
+        connection.execute(text("UPDATE generated_images SET created_at = :now"), {"now": stamp})
+        settings_repository.set_value(connection, settings_repository.PROACTIVE_ENABLED, True, stamp)
+
+    write(harness.engine, prepare)
+    set_proactive(harness.engine, conversation_id, ENABLED)
+    _, job = add_running_event(harness.engine, conversation_id)
+    runtime = ProactiveText([decision(True)], ["Ciao Utente, ti penso. Come stai?"])
+    await run(service(harness.engine, runtime), job)
+
+    assert f"{PHOTO_START} {PHOTO_SHOWN}" in runtime.requests[0].prompt
+    assert PHOTO_START not in runtime.decision_requests[0].prompt
 
 
 @pytest.mark.anyio

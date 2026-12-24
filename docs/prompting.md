@@ -322,6 +322,8 @@ Il vostro rapporto: {{ state.narrative or state.bands_text }}
 {% if state.boundaries %}Limiti da rispettare: {{ state.boundaries }}.{% endif %}
 {% if state.open_threads %}Discorsi lasciati in sospeso: {{ state.open_threads | join("; ") }}.{% endif %}
 {% if scenario %}Scenario: {{ scenario.description }}{% endif %}
+{% if photo %}Nella foto che hai mandato a {{ user.display_name }}{% if real_time %} {{ photo.elapsed_human }}{% endif %} ti si vede così.{% if photo.place %} Luogo: {{ photo.place | join(", ") }}.{% endif %}{% if photo.clothes %} Abiti: {{ photo.clothes }}.{% endif %}
+Vale finché {{ "i messaggi o l'ora" if real_time else "i messaggi" }} non dicono che {{ photo.changes | join(" o che ") }}. Se ne parli, usa parole tue.{% endif %}
 
 {% if real_time %}Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
 {% if time.elapsed_human %}Vi siete sentiti l'ultima volta {{ time.elapsed_human }}.{% endif %}
@@ -358,6 +360,13 @@ they end with the real-time line above, never reduced, and the part of the day i
 Off, block 4 has no time lines at all, for replies, proactive messages and image captions alike. On, image captions
 carry them too, because the image job loads the reply context in `LYRVEIL_TZ`, and the image scene reads the date line
 ([Image generation](image-generation.md#visual-promptbuilder)).
+
+Written in P21.10 and not yet run ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): the two photo lines, from
+`photo_lines` in `lyrveil/context/photo_context.py`. They tell what the last photo of the character shows:
+`photo.place` while the photo is less than 60 minutes old, `photo.clothes` up to 6 hours, and only tags that its prompt
+holds. `photo.changes` names what is told: `sei altrove`, `hai cambiato abiti`. They come after the details and before
+the time lines, so the hour keeps the last word, and are never reduced. Replies and proactive messages have them; image
+captions do not. Which photo counts is in [Image generation](image-generation.md#input-to-the-model).
 
 ### Blocks 5 and 6
 

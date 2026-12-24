@@ -502,9 +502,9 @@ Retention: the newest 200 per conversation.
 | `width`, `height`, `byte_size` | INTEGER | |
 | `sha256` | TEXT | Of the original file |
 | `user_request` | TEXT | Original request text |
-| `scene_json` | TEXT | The validated `ImageScene`, or the fallback scene; the chat's next photo starts from it (ADR 0070) |
+| `scene_json` | TEXT | The validated `ImageScene`, or the fallback scene; the chat's next photo starts from it (ADR 0070), and the replies read its place and clothes (ADR 0083) |
 | `aspect` | TEXT | `square`, `portrait`, `landscape`, `tall`, `wide`. The size actually used, after `auto` |
-| `outfit_key` | TEXT | `usual`, a named outfit key, or `scene` |
+| `outfit_key` | TEXT | The outfit that was drawn: `usual`, a named outfit key, `scene`, or `none` for a photo that does not show the character's clothes (ADR 0071) |
 | `prompt_positive`, `prompt_negative` | TEXT | Final prompts |
 | `seed`, `steps` | INTEGER | |
 | `cfg` | REAL | |

@@ -99,6 +99,10 @@ an entry says "not yet run", the test was written and has not run.
 
 - Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
   locked or another memory still says something different (P21.7). Written, not yet run.
+- After a photo the character knows what it showed
+  ([ADR 0083](docs/decisions/0083-a-reply-knows-the-last-photo.md), P21.10): asked where it is or what it wears, it can
+  answer from its last photo in the chat, the place for an hour and the clothes for six, unless the messages say that it
+  moved or changed. Before, it knew only the words sent with the photo. Written, not yet run or measured.
 - Characters know how they look ([ADR 0082](docs/decisions/0082-the-character-knows-its-looks.md), P21.9): the texts of
   the **Aspetto** tab, face, hair, eyes, body, marks, accessories and usual clothes, now reach the chat too, so "di che
   colore hai i capelli?" gets the answer the photos show. Before, only the images read them and the character made the
