@@ -478,8 +478,9 @@ Describe 'The gpu level' {
                 "Describe 'opt-in session test' {",
                 '    It "runs" { Write-Host "opt-in session test ran for [$script:Seen]" }',
                 '}', '') -join "`n")
-        # The two files of the quality level, which runs on the same test project and passes its items as Select.
-        foreach ($name in @('Consistency', 'Extraction')) {
+        # Files of the quality level, which runs on the same test project and passes its items as Select. LongMemory is
+        # its opt-in file (T-QLT-09): a plain "test quality" must leave it out, and a command that names it must run it.
+        foreach ($name in @('Consistency', 'Extraction', 'LongMemory')) {
             Write-FixtureFile $script:GpuRepository "tests/quality/$name.Tests.ps1" (@(
                     'param([string[]]$Select = @())',
                     'BeforeAll { $script:Seen = @($Select) -join "," }',
@@ -598,6 +599,7 @@ Describe 'The gpu level' {
         $out | Should -Match 'Quality: tests/quality/Consistency\.Tests\.ps1, tests/quality/Extraction\.Tests\.ps1, for small-model short'
         $out | Should -Match 'quality Consistency test ran for \[small-model,short\]'
         $out | Should -Match 'quality Extraction test ran for \[small-model,short\]'
+        $out | Should -Not -Match 'quality LongMemory test ran'
         $out | Should -Not -Match 'stand-in gpu test ran'
         $build = $out.IndexOf("fake-docker $script:Project build lyrveil-llm lyrveil-image")
         $tests = $out.IndexOf('quality Consistency test ran')
@@ -615,6 +617,26 @@ Describe 'The gpu level' {
         $run.Output | Should -Match 'quality Extraction test ran for \[\]'
         $run.Output | Should -Not -Match 'quality Consistency test ran'
         $run.ExitCode | Should -Be 0
+    }
+
+    It 'runs the opt-in quality file only when an argument names it, and passes it long and the profile' {
+        $run = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'LongMemory', 'long', 'small-model')
+        $run.Output | Should -Match 'Quality: tests/quality/LongMemory\.Tests\.ps1, for long small-model\r?\n'
+        $run.Output | Should -Match 'quality LongMemory test ran for \[long,small-model\]'
+        $run.Output | Should -Not -Match 'quality Consistency test ran'
+        $run.Output.LastIndexOf('fake-docker volume rm --force lyrveil-gpu-test-data') |
+            Should -BeGreaterThan $run.Output.IndexOf('quality LongMemory test ran')
+        $run.ExitCode | Should -Be 0
+    }
+
+    It 'refuses long without LongMemory before any GPU or Docker call' {
+        $run = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'long')
+        $run.Output | Should -Match "'long' is only for LongMemory\."
+        $run.Output | Should -Match "'long' \(only for LongMemory\) and catalog text profiles"
+        $run.Output | Should -Match 'Nothing ran\.'
+        $run.Output | Should -Not -Match 'reading GPU 0'
+        $run.Output | Should -Not -Match 'fake-docker'
+        $run.ExitCode | Should -Be 1
     }
 
     It 'refuses a quality argument that is no test file, short or catalog profile before any GPU or Docker call' {

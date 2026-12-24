@@ -60,6 +60,18 @@ Describe 'Resolve-QualityArgument' {
         $resolved.Problems[0] | Should -Match "'Nothing' names no test file"
         $resolved.Problems[1] | Should -Match "'gemma-4-12b' is neither"
     }
+
+    It 'takes long next to LongMemory alone, and refuses it without it, with another file and with short' {
+        $files = $script:Files + @('tests/quality/LongMemory.Tests.ps1')
+        $alone = Resolve-QualityArgument -Argument @('LongMemory', 'long', 'rocinante-x-12b') -TestFile $files -TextProfileId $script:Ids
+        $alone.Files | Should -Be @('tests/quality/LongMemory.Tests.ps1')
+        $alone.Items | Should -Be @('long', 'rocinante-x-12b')
+        $alone.Problems | Should -BeNullOrEmpty
+        (Resolve-QualityArgument -Argument @('long') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'long' is only for LongMemory.")
+        (Resolve-QualityArgument -Argument @('long', 'Extraction') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'long' is only for LongMemory.")
+        (Resolve-QualityArgument -Argument @('LongMemory', 'long', 'Extraction') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'long' is only for LongMemory.")
+        (Resolve-QualityArgument -Argument @('LongMemory', 'short', 'long') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'short' and 'long' cannot be used together.")
+    }
 }
 
 Describe 'Get-QualitySelection and Get-QualityChangeProfile' {
@@ -75,6 +87,13 @@ Describe 'Get-QualitySelection and Get-QualityChangeProfile' {
         $selection.Mode | Should -Be 'Short'
         $selection.Profiles | Should -Be @('rocinante-12b-v1.1')
         $selection.Unknown | Should -Be @('nosuch')
+    }
+
+    It 'reads long as its own mode, not as an unknown item' {
+        $selection = Get-QualitySelection -Select @('long', 'rocinante-x-12b') -TextProfileId $script:Ids
+        $selection.Mode | Should -Be 'Long'
+        $selection.Profiles | Should -Be @('rocinante-x-12b')
+        $selection.Unknown | Should -BeNullOrEmpty
     }
 
     It 'starts C6 on the next catalog profile, wrapping, and on none for a single profile' {

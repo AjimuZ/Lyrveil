@@ -62,7 +62,7 @@ A plain `gpu` run leaves out `tests/gpu/Session.Tests.ps1`, the two-hour session
 `quality` takes the names of its test files (`Consistency`, `Extraction`, `GroupChat`, `ImageGrid`), `short`, the ids of catalog text
 profiles and the ids of catalog image profiles, in any order (see [The `quality` level](#the-quality-level)). Without a
 profile it runs on every catalog text profile (`Consistency`, `Extraction`, `GroupChat`) and every catalog image profile
-(`ImageGrid`); without a file name it runs all four files:
+(`ImageGrid`); without a file name it runs these four files:
 
 ```powershell
 .\scripts\lyrveil.cmd test quality                                   # T-QLT-05, T-QLT-06, T-QLT-11, T-QLT-02 and T-QLT-07 on every catalog profile
@@ -73,6 +73,11 @@ profile it runs on every catalog text profile (`Consistency`, `Extraction`, `Gro
 .\scripts\lyrveil.cmd test quality ImageGrid                         # T-QLT-02 and T-QLT-07 on every image profile
 .\scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1 # the smoke mode of both on the default image profile
 ```
+
+A plain `quality` run leaves out `LongMemory`, the file of T-QLT-09 and T-QLT-10, because it needs more than half an
+hour per profile. Only a command that names it runs it: `test quality LongMemory`, with `short`, with `long` or with
+neither. `long` goes with no other file, and not with `short`; both are refused before any GPU or Docker call. The
+command is ready; the file itself is still planned.
 
 `quality-rating` takes the path of the owner's filled blind sheet of T-QLT-01, or of T-QLT-02 and T-QLT-07, and,
 optionally, the folder that holds its `key.json` (and `metrics.json`, for T-QLT-01); the sheet's own folder is the

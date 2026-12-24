@@ -36,8 +36,8 @@ $script:SkippedStatus = 2
 $script:AllLevels = @('lint', 'unit', 'integration', 'e2e', 'docker')
 
 # Levels that accept arguments after their name: unit passes them to pytest, gpu takes them as the trials of the
-# tuning procedure to run, quality as its test files, "short" and the text profiles to run on, and quality-rating as
-# the path of the owner's filled sheet. Every other level refuses them.
+# tuning procedure to run, quality as its test files, "short", "long" and the text profiles to run on, and
+# quality-rating as the path of the owner's filled sheet. Every other level refuses them.
 $script:ArgumentLevels = @('unit', 'gpu', 'quality', 'quality-rating')
 
 # The gpu test file that a trial selection runs alone.
@@ -46,6 +46,11 @@ $script:TuningTestFile = 'tests/gpu/Tuning.Tests.ps1'
 # The gpu test files that a plain "test gpu" leaves out because they run for hours (T-GPU-13). They run only when a
 # command names them, as in "test gpu Session" or "test gpu Session short".
 $script:OptInGpuTestFile = @('tests/gpu/Session.Tests.ps1')
+
+# The quality test files that a plain "test quality" leaves out because they need more than half an hour per profile
+# (T-QLT-09 and T-QLT-10). They run only when a command names them, as in "test quality LongMemory" or "test quality
+# LongMemory long rocinante-x-12b".
+$script:OptInQualityTestFile = @('tests/quality/LongMemory.Tests.ps1')
 
 function Write-CheckLine {
     # Prints one counted result and its failures. Not exported.
@@ -266,15 +271,15 @@ function Invoke-GpuTestLevel {
 
 function Invoke-QualityTestLevel {
     <#
-    Runs the quality level: the Pester files tests/quality/*.Tests.ps1 (T-QLT-05 and T-QLT-06) through Invoke-GpuLevel
-    of GpuLevel.psm1, so they get the gpu level's GPU check, refusal while an installation runs, test project, data
-    volume and cleanup, against the real runtimes and the models of lyrveil-models. Resolve-QualityArgument of
-    QualityLevel.psm1 sorts the arguments: the names of test files (such as Consistency) run only those files, and
-    "short" and catalog text profile ids reach every file that runs as its Select parameter, so "test quality
-    rocinante-x-12b" runs both protocols on that profile and a plain "test quality" on every catalog text profile.
-    Any other argument, or a catalog that cannot be read, returns 1 before any GPU or Docker call. Returns 0 only when
-    the tests ran and passed and the test project is gone, 2 (the skip status) without a GPU, and 1 otherwise, also
-    when tests/quality holds no test file. Not exported.
+    Runs the quality level: the Pester files tests/quality/*.Tests.ps1 through Invoke-GpuLevel of GpuLevel.psm1, so
+    they get the gpu level's GPU check, refusal while an installation runs, test project, data volume and cleanup,
+    against the real runtimes and the models of lyrveil-models. Resolve-QualityArgument of QualityLevel.psm1 sorts the
+    arguments: the names of test files (such as Consistency) run only those files, and "short", "long" and catalog text
+    profile ids reach every file that runs as its Select parameter, so "test quality rocinante-x-12b" runs the
+    protocols on that profile and a plain "test quality" on every catalog text profile. A command that names no file
+    leaves out the opt-in files, and "long" goes only with LongMemory. Any other argument, or a catalog that cannot be
+    read, returns 1 before any GPU or Docker call. Returns 0 only when the tests ran and passed and the test project is
+    gone, 2 (the skip status) without a GPU, and 1 otherwise, also when no test file is left to run. Not exported.
     #>
     param([string]$Root, [string[]]$Argument = @())
 
@@ -296,14 +301,19 @@ function Invoke-QualityTestLevel {
     if ($resolved.Problems.Length -gt 0) {
         foreach ($problem in $resolved.Problems) { Write-Host $problem }
         $imageNote = if ($imageIds.Length -gt 0) { " (image profiles for ImageGrid: $($imageIds -join ', '))" } else { '' }
-        Write-Host "Test level 'quality' takes the names of its test files, 'short' and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
+        Write-Host "Test level 'quality' takes the names of its test files, 'short', 'long' (only for LongMemory) and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
         return 1
     }
-    $files = if ($resolved.Files.Length -gt 0) { $resolved.Files } else { $available }
+    $files = [string[]]@($resolved.Files)
+    if ($files.Length -eq 0) { $files = [string[]]@($available | Where-Object { $script:OptInQualityTestFile -notcontains $_ }) }
+    if ($files.Length -eq 0) {
+        Write-Host "Test level 'quality' has no tests yet. Nothing ran, so it cannot pass."
+        return 1
+    }
     $data = $null
     if ($resolved.Items.Length -gt 0) { $data = @{ Select = [string[]]$resolved.Items } }
     $scope = if ($resolved.Items.Length -gt 0) { ", for $($resolved.Items -join ' ')" } else { '' }
-    Write-Host "Quality: $(@($files) -join ', ')$scope"
+    Write-Host "Quality: $($files -join ', ')$scope"
     $runner = {
         param([string]$RunRoot, [string[]]$RunFile, [hashtable]$RunData)
         Invoke-PesterUnitTest -Root $RunRoot -File $RunFile -Data $RunData
@@ -380,8 +390,8 @@ function Invoke-LyrveilTest {
     message, so no level reports a pass without running tests. A level that cannot run on this machine, as gpu without
     a GPU, is reported as SKIPPED and also returns 1. Only "unit" takes arguments, which go to pytest, "gpu",
     which takes the names of its test files or trial selectors of the tuning procedure, "quality", which takes the
-    names of its test files, "short" and catalog text profiles, and "quality-rating", which takes the path of the
-    owner's filled sheet.
+    names of its test files, "short", "long" and catalog text profiles, and "quality-rating", which takes the path of
+    the owner's filled sheet.
     "all" runs lint, unit, integration, e2e and docker, and passes only when each of them does.
     #>
     [CmdletBinding()]
@@ -404,7 +414,7 @@ function Invoke-LyrveilTest {
     }
     $extra = [string[]]@($given | Select-Object -Skip 1)
     if ($extra.Length -gt 0 -and $script:ArgumentLevels -notcontains $name) {
-        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short and text profiles) and quality-rating (a filled sheet) take them."
+        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short, long and text profiles) and quality-rating (a filled sheet) take them."
         return 1
     }
 

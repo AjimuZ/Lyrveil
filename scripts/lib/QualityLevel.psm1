@@ -35,6 +35,9 @@ $script:SwaPaddingValues = @(0, 1024, 2048)
 $script:SwaTolerance = 0.10
 $script:MarginMinMiB = 512
 
+# The only test file that has a mode longer than its default, which "long" selects (T-QLT-09 and T-QLT-10).
+$script:LongTestFile = 'tests/quality/LongMemory.Tests.ps1'
+
 function ConvertTo-QualityFoldedText {
     <#
     Returns Text lowercase, without accents, with every typographic apostrophe as "'" and every run of whitespace as one
@@ -88,10 +91,11 @@ function Resolve-QualityArgument {
     <#
     Sorts the arguments of "test quality" and returns @{ Files; Items; Problems }. An argument that starts with a capital
     letter names a test file, and must be one of TestFile (repository-relative tests/quality/<Name>.Tests.ps1); Files
-    lists them once each in argument order, and is empty when none is named, meaning every file. "short", the ids of
-    TextProfileId and the ids of ImageProfileId are items, listed once each in argument order, which every file that
-    runs receives as Select. Every other argument, and a file name that names no file, gives one message in Problems,
-    so the level refuses the command before any GPU or Docker call.
+    lists them once each in argument order, and is empty when none is named, meaning every file of a plain run.
+    "short", "long", the ids of TextProfileId and the ids of ImageProfileId are items, listed once each in argument
+    order, which every file that runs receives as Select. "long" needs LongMemory as the only file named, and does not
+    go with "short". Every other argument, a file name that names no file, and each broken rule of "long" gives one
+    message in Problems, so the level refuses the command before any GPU or Docker call.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -114,12 +118,16 @@ function Resolve-QualityArgument {
             else { $problems.Add("'$argument' names no test file of tests/quality.") }
             continue
         }
-        if ($argument -ceq 'short' -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
+        if (@('short', 'long') -ccontains $argument -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
             if (-not $items.Contains($argument)) { $items.Add($argument) }
             continue
         }
         $kind = if (@($ImageProfileId).Length -gt 0) { 'a text or image profile' } else { 'a text profile' }
         $problems.Add("'$argument' is neither a test file of tests/quality, 'short', nor $kind of the catalog.")
+    }
+    if ($items.Contains('long')) {
+        if ($files.Count -ne 1 -or $files[0] -cne $script:LongTestFile) { $problems.Add("'long' is only for LongMemory.") }
+        if ($items.Contains('short')) { $problems.Add("'short' and 'long' cannot be used together.") }
     }
     return @{ Files = [string[]]$files.ToArray(); Items = [string[]]$items.ToArray(); Problems = [string[]]$problems.ToArray() }
 }
@@ -127,10 +135,10 @@ function Resolve-QualityArgument {
 function Get-QualitySelection {
     <#
     Returns @{ Mode; Profiles; ImageProfiles; Unknown } for the Select items a quality test file receives: Mode is Short
-    when "short" is among them and Full otherwise; Profiles are the named catalog text profiles in the order named, or
-    every one of TextProfileId in catalog order when none is named; ImageProfiles are the same for the catalog image
-    profiles of ImageProfileId; Unknown lists the items that are none of these, so a file ignores the profiles of the
-    kind it does not run.
+    when "short" is among them, Long when "long" is, and Full otherwise; Profiles are the named catalog text profiles in
+    the order named, or every one of TextProfileId in catalog order when none is named; ImageProfiles are the same for
+    the catalog image profiles of ImageProfileId; Unknown lists the items that are none of these, so a file ignores the
+    profiles of the kind it does not run.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -143,8 +151,8 @@ function Get-QualitySelection {
     $given = [string[]]@($Select | Where-Object { $_ })
     $named = [string[]]@($given | Where-Object { @($TextProfileId) -ccontains $_ } | Select-Object -Unique)
     $namedImage = [string[]]@($given | Where-Object { @($ImageProfileId) -ccontains $_ } | Select-Object -Unique)
-    $unknown = [string[]]@($given | Where-Object { $_ -cne 'short' -and @($TextProfileId) -cnotcontains $_ -and @($ImageProfileId) -cnotcontains $_ })
-    $mode = if ($given -ccontains 'short') { 'Short' } else { 'Full' }
+    $unknown = [string[]]@($given | Where-Object { @('short', 'long') -cnotcontains $_ -and @($TextProfileId) -cnotcontains $_ -and @($ImageProfileId) -cnotcontains $_ })
+    $mode = if ($given -ccontains 'short') { 'Short' } elseif ($given -ccontains 'long') { 'Long' } else { 'Full' }
     $profiles = if ($named.Length -gt 0) { $named } else { [string[]]@($TextProfileId) }
     $imageProfiles = if ($namedImage.Length -gt 0) { $namedImage } else { [string[]]@($ImageProfileId) }
     return @{ Mode = $mode; Profiles = [string[]]$profiles; ImageProfiles = [string[]]$imageProfiles; Unknown = $unknown }
