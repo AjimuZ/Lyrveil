@@ -774,7 +774,9 @@ Chat:
 
 Screens and data:
 
-- [ ] P25.14 Planned: a photo opens full screen inside the app.
+- [ ] P25.14 A photo opens full screen inside the app, in the chat, in its details and in the gallery: it closes with
+  `Esc`, a tap and the back button of the phone, steps among the loaded photos, and has **Salva**, **Apri in Immagini**
+  and, where the server accepts it, **Rigenera**. Only the static checks ran; waiting on T-IMG-20.
 - [ ] P25.15 Planned: **Perché questa risposta** shows, in plain words, the memories a reply used.
 - [ ] P25.16 Planned: a chat, or all of them, can be saved as a readable file.
 - [ ] P25.17 Planned: the size of the text of the messages.

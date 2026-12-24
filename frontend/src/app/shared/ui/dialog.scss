@@ -1,4 +1,4 @@
-// The body fills the box in both variants: a click whose target is the <dialog> itself is then always on the backdrop.
+// The body fills the box in every variant: a click whose target is the <dialog> itself is then always on the backdrop.
 // A host narrows the modal by setting `--dialog-w` on `ob-dialog` (a short confirmation).
 .dialog {
   width: min(var(--dialog-w, 560px), calc(100vw - 32px));
@@ -47,6 +47,25 @@
   .body {
     min-height: 100%;
     padding: var(--ob-sp-4) var(--ob-sp-4) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+  }
+}
+
+// Full: the whole viewport, for a picture. The page shows through a little, blurred by the backdrop.
+:host([data-variant="full"]) {
+  .dialog {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--ob-bg) 92%, transparent);
+    box-shadow: none;
+
+    &::backdrop {
+      background: var(--ob-scrim-strong);
+      backdrop-filter: blur(8px);
+    }
   }
 }
 

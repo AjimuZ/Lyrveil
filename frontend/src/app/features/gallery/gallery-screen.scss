@@ -1,7 +1,7 @@
 // The Immagini screen (ADR 0057; the prototype's partials/gallery.html and styles/screens.css, adapted). The page,
-// fields, buttons and icon buttons are the global `ob-` primitives; this file draws the square grid and the lightbox.
-// The lightbox fills the viewport: a top bar with the character, the date and type, Rigenera and Elimina; the image
-// between round previous and next buttons; below it the request, the source chat and the folded technical data.
+// fields, buttons and icon buttons are the global `ob-` primitives; this file draws the square grid and what the gallery
+// adds to the photo viewer (photo-viewer.scss): the confirmation of Elimina, and below the photo the request, the source
+// chat and the folded technical data.
 :host {
   display: block;
 }
@@ -135,81 +135,7 @@
   }
 }
 
-// ---- Lightbox -------------------------------------------------------------------------------------------------------
-.lightbox {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: color-mix(in srgb, var(--ob-bg) 92%, transparent);
-  color: var(--ob-text);
-
-  &[open] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  &::backdrop {
-    background: var(--ob-scrim-strong);
-    backdrop-filter: blur(8px);
-  }
-}
-
-.lb-top {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ob-sp-3);
-  min-height: var(--ob-header-h);
-  padding: var(--ob-sp-3) var(--ob-sp-4) var(--ob-sp-3) var(--ob-sp-6);
-  border-bottom: 1px solid var(--ob-line-soft);
-  background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
-}
-
-.lb-avatar {
-  flex: none;
-}
-
-.lb-who {
-  flex: 1;
-  min-width: 0;
-}
-
-.lb-name,
-.lb-meta {
-  margin: 0;
-  overflow: hidden;
-  line-height: var(--ob-lh-snug);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.lb-name {
-  font-size: var(--ob-fs-heading);
-  font-weight: var(--ob-fw-semibold);
-}
-
-.lb-meta {
-  color: var(--ob-text-muted);
-  font-size: var(--ob-fs-small);
-}
-
-.lb-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ob-sp-2);
-}
-
-.lb-close {
-  margin-inline-start: var(--ob-sp-2);
-}
-
+// ---- What the gallery adds to the photo viewer ------------------------------------------------------------------------
 .lb-confirm {
   display: flex;
   flex: none;
@@ -228,54 +154,10 @@
   color: var(--ob-text);
 }
 
-// One track of the stage's own size, so the image's 100 % limits resolve against a definite height.
-.lb-stage {
-  position: relative;
-  display: grid;
-  flex: 1 1 0;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  min-height: 160px;
-  padding: var(--ob-sp-6) 88px var(--ob-sp-4);
-}
-
-.original {
-  display: block;
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: var(--ob-r-xl);
-  object-fit: contain;
-  box-shadow: var(--ob-shadow-lg), 0 0 0 1px var(--ob-line);
-}
-
-.lb-nav {
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-
-  &:disabled {
-    opacity: 0;
-  }
-}
-
-.lb-prev {
-  left: var(--ob-sp-5);
-}
-
-.lb-next {
-  right: var(--ob-sp-5);
-}
-
-.lb-info {
+.lb-details {
   display: flex;
-  flex: none;
   flex-direction: column;
   gap: var(--ob-sp-3);
-  width: min(100%, 760px);
-  max-height: 42dvh;
-  margin-inline: auto;
-  padding: var(--ob-sp-2) var(--ob-sp-6) var(--ob-sp-6);
-  overflow-y: auto;
 }
 
 .lb-request {
@@ -372,72 +254,7 @@
 }
 
 @media (max-width: 639.98px) {
-  .lb-top {
-    gap: var(--ob-sp-2);
-    min-height: calc(var(--ob-appbar-chat-h) + var(--ob-safe-top));
-    padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-sp-3);
-    border-bottom: 0;
-  }
-
-  .lb-name {
-    font-size: var(--ob-fs-phone-title);
-  }
-
-  .lb-meta {
-    font-size: var(--ob-fs-phone-caption);
-  }
-
-  .lb-actions {
-    gap: 0;
-  }
-
-  // Icon-only on phones; the aria-label keeps the name.
-  .lb-action {
-    --btn-bg: transparent;
-    --btn-line: transparent;
-
-    width: var(--ob-target);
-    min-height: var(--ob-target);
-    padding: 0;
-  }
-
-  .lb-label {
-    display: none;
-  }
-
-  .lb-close {
-    --btn-size: var(--ob-target);
-
-    margin-inline-start: 0;
-  }
-
   .lb-confirm {
     padding-inline: var(--ob-sp-3);
-  }
-
-  .lb-stage {
-    padding: var(--ob-sp-2) 0;
-  }
-
-  .original {
-    border-radius: 0;
-    box-shadow: none;
-  }
-
-  .lb-nav {
-    --btn-size: var(--ob-target);
-  }
-
-  .lb-prev {
-    left: var(--ob-sp-2);
-  }
-
-  .lb-next {
-    right: var(--ob-sp-2);
-  }
-
-  .lb-info {
-    max-height: 45dvh;
-    padding: var(--ob-sp-2) var(--ob-gutter) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
   }
 }

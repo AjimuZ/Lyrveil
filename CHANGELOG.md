@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A photo opens full screen inside the app (P25.14). In a chat and in its details it was a link to another browser tab,
+  which left the app when it was opened from the Home Screen. It closes with **Chiudi**, `Esc`, a tap or the back button
+  of the phone, and steps to the previous and next photo among the loaded ones. **Salva** downloads it, **Apri in
+  Immagini** shows it in the gallery, and the photo of the last message has **Rigenera**. The gallery uses the same
+  viewer. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

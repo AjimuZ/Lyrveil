@@ -1,11 +1,13 @@
 // lyr-details-overview: the Profilo tab of the details: who the character is, the state of the chat, its recent events
 // and its newest images.
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../../core/i18n/translate-pipe';
 import { Translator } from '../../../core/i18n/translator';
 import { ObIcon } from '../../../shared/ui/icon';
+import { PhotoViewer } from '../../gallery/photo-viewer';
+import { ViewerPhoto, photoFileName, photoMoment } from '../../gallery/photo.model';
 import { ConversationStore } from '../conversation-store';
 import { ConversationDetailsStore } from './conversation-details-store';
 import { DetailsFailure } from './details-failure';
@@ -19,12 +21,12 @@ const EVENTS = 3;
  * - **Stato attuale**, once the chat's state has been written by an analysis: **Relazione** (the familiarity band in
  *   words and a bar), and **Umore**, **Argomento** and **Obiettivo** when the state names them. Before that, a note.
  * - **Eventi recenti**: the state's recent events, with **Vedi tutti** to the Eventi tab of the Memory Studio.
- * - **Immagini della chat**: the newest images, each opening its original, with **Vedi tutte** to the gallery filtered
- *   on the character.
+ * - **Immagini della chat**: the newest images, each opening full screen (`lyr-photo-viewer`) with **Apri in Immagini**,
+ *   and **Vedi tutte** to the gallery filtered on the character.
  */
 @Component({
   selector: 'lyr-details-overview',
-  imports: [RouterLink, TranslatePipe, ObIcon, DetailsFailure],
+  imports: [RouterLink, TranslatePipe, ObIcon, DetailsFailure, PhotoViewer],
   templateUrl: './details-overview.html',
   styleUrl: './details-overview.scss',
   // The relation bar's fill: the familiarity value as a percentage, which the stylesheet hands to `.ob-bar`.
@@ -53,6 +55,20 @@ export class DetailsOverview {
     this.details.images().data.map((image) => ({
       ...image,
       label: this.translator.t('conv.details.imageOpen', { date: this.when(image.created_at) }),
+    })),
+  );
+  /** The id of the image open full screen, or null. */
+  protected readonly viewed = signal<string | null>(null);
+  protected readonly photos = computed<readonly ViewerPhoto[]>(() =>
+    this.details.images().data.map((image) => ({
+      id: image.id,
+      url: image.url,
+      alt: image.user_request,
+      name: this.conversation.conversation()?.character_name ?? '',
+      avatarUrl: this.conversation.conversation()?.avatar_url ?? null,
+      when: photoMoment(image.created_at, new Date(), this.translator),
+      kind: '',
+      fileName: photoFileName(image.id, image.created_at),
     })),
   );
 

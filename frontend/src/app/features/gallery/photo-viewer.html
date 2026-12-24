@@ -1,0 +1,61 @@
+<ob-dialog variant="full" flush [label]="'gallery.lightbox' | t" [open]="isOpen()" (openChange)="dialogChanged($event)">
+  @if (photo(); as shown) {
+    <div class="viewer">
+      <p class="ob-sr-only" role="status" data-testid="lightbox-position">{{ position() }}</p>
+      <header class="lb-top">
+        <ob-avatar class="lb-avatar" [name]="shown.name" [src]="shown.avatarUrl" [size]="40" />
+        <div class="lb-who">
+          <h2 class="lb-name">{{ shown.name }}</h2>
+          <p class="lb-meta">
+            {{ shown.when }}
+            @if (shown.kind !== '') {
+              <span aria-hidden="true">· </span><span class="ob-sr-only">, </span>{{ shown.kind }}
+            }
+          </p>
+        </div>
+        <div class="lb-actions">
+          <ng-content select="[photoAction]" />
+          <a
+            class="ob-btn ob-btn--secondary ob-btn--collapse"
+            [href]="shown.url"
+            [attr.download]="shown.fileName"
+            [attr.aria-label]="'gallery.save' | t"
+          >
+            <ob-icon name="download" [size]="18" /><span class="ob-btn__label">{{ 'gallery.save' | t }}</span>
+          </a>
+        </div>
+        <button type="button" class="ob-icon-btn ob-icon-btn--ghost lb-close" [attr.aria-label]="'gallery.close' | t" (click)="close()">
+          <ob-icon name="x" />
+        </button>
+      </header>
+
+      <ng-content select="[photoBar]" />
+
+      <div class="lb-stage">
+        <img class="original" [src]="shown.url" [alt]="shown.alt" />
+        @if (photos().length > 1) {
+          <button
+            type="button"
+            class="ob-icon-btn ob-icon-btn--glass ob-icon-btn--round ob-icon-btn--lg lb-nav lb-prev"
+            [attr.aria-label]="'gallery.lightbox.previous' | t"
+            [disabled]="first()"
+            (click)="step(-1)"
+          >
+            <ob-icon name="chevron-left" [size]="24" />
+          </button>
+          <button
+            type="button"
+            class="ob-icon-btn ob-icon-btn--glass ob-icon-btn--round ob-icon-btn--lg lb-nav lb-next"
+            [attr.aria-label]="'gallery.lightbox.next' | t"
+            [disabled]="last()"
+            (click)="step(1)"
+          >
+            <ob-icon name="chevron-right" [size]="24" />
+          </button>
+        }
+      </div>
+
+      <div class="lb-info"><ng-content /></div>
+    </div>
+  }
+</ob-dialog>

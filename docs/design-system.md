@@ -204,7 +204,7 @@ tapped control on a touch screen does not keep its hover. Small controls keep a 
 
 | Global class | Rules |
 | --- | --- |
-| `.ob-btn` | Labelled button, 40 px (44 on touch), radius 10, `--ob-fs-ui` semibold. Variants `--primary` (`--ob-primary`, white text, 5.71:1, 5.03:1 under the hover layer), `--secondary`, `--tonal`, `--ghost` (lavender text), `--danger` (danger text on a 14 % danger tint, 4.81:1); sizes `--sm`, `--lg`, `--block`. Disabled at 45 % opacity. |
+| `.ob-btn` | Labelled button, 40 px (44 on touch), radius 10, `--ob-fs-ui` semibold. Variants `--primary` (`--ob-primary`, white text, 5.71:1, 5.03:1 under the hover layer), `--secondary`, `--tonal`, `--ghost` (lavender text), `--danger` (danger text on a 14 % danger tint, 4.81:1); sizes `--sm`, `--lg`, `--block`; `--collapse` shows only the icon under 640 px. Disabled at 45 % opacity. |
 | `.ob-icon-btn` | Icon-only button, 44 px, radius 10, its name in `aria-label`. Sizes `--xs` 32, `--sm` 36, `--md` 40, `--lg` 48; fills `--ghost`, `--round`, `--tonal`, `--soft`, `--glass`, `--danger`, and `--primary` (the violet gradient, for send). `aria-expanded="true"` keeps the hover layer; `aria-pressed="true"` turns the icon lavender. `.ob-icon-btn__badge` places a count. |
 | `.ob-link` | Text link or text-only button in lavender, underlined on hover. |
 | `.ob-fab` | Floating action button for phones: 56 px, radius 16, the violet gradient and `--ob-shadow-fab`. |
@@ -231,7 +231,7 @@ tapped control on a touch screen does not keep its hover. Small controls keep a 
 | `ob-tabs` | WAI-ARIA tabs: a segmented track whose active tab is filled `--ob-primary` with white text, an optional icon above each label. Roving tab index, arrows, Home and End with automatic activation; the panel is focusable. `sticky` keeps the track at the top of its scroll box, at `--tabs-top`. |
 | `ob-gauge` | Segmented meter of a real value: `role="meter"` with its range and `valueText`, the fill cut at the exact proportion. Tones violet, pink, green, amber. An unknown value is a named image with a striped track, never zero. |
 | `ob-pill` | Renders `.ob-pill` with a `tone` and `small`. |
-| `ob-dialog` | Native `<dialog>` opened with `showModal()`. `variant="modal"`: centered, radius 16, on `--ob-scrim`, 560 px wide unless the host sets `--dialog-w` (the delete confirmations of a chat and a character use 440 px). `variant="drawer"`: anchored to the right edge, full height, at most `--ob-drawer-w` (430 px) and the full width on narrow screens, sliding in from the right. Both return focus to the control that opened them on close or Esc. `flush` drops the padding so content with its own bar fills the box and scrolls itself (the conversation's details). |
+| `ob-dialog` | Native `<dialog>` opened with `showModal()`. `variant="modal"`: centered, radius 16, on `--ob-scrim`, 560 px wide unless the host sets `--dialog-w` (the delete confirmations of a chat and a character use 440 px). `variant="drawer"`: anchored to the right edge, full height, at most `--ob-drawer-w` (430 px) and the full width on narrow screens, sliding in from the right. `variant="full"`: the whole viewport, for a photo. All return focus to the control that opened them on close or Esc. `flush` drops the padding so content with its own bar fills the box and scrolls itself (the conversation's details). |
 | `ob-toast` | Bottom center above the safe area, `--ob-surface-3-strong`, 4 seconds, `aria-live="polite"`, never the only source of an error; the icon names the kind in shape and color. |
 | `ob-empty-state` | A 24 px Lucide icon on a 48 px lavender tile, one sentence in muted text, one action. |
 | `ob-skeleton` | Still rounded bars for loading, with a status text for assistive technology. No shimmer. |
@@ -385,8 +385,8 @@ Implementation notes (P08.3, kept in P13):
 - **Focus ring:** `:focus-visible` in `styles/global.scss` draws it for every control; no stylesheet removes it. A skip
   link (**Vai al contenuto**) is the first Tab stop, and a change of path moves focus to the screen's `h1`
   ([Frontend](frontend.md#keyboard) gives the exceptions).
-- **Dialogs:** every dialog is a native `<dialog>` opened with `showModal()` (`ob-dialog` in both variants, the
-  new-conversation dialog and the gallery lightbox). The browser makes the page behind it inert, Esc closes it, and
+- **Dialogs:** every dialog is a native `<dialog>` opened with `showModal()` (`ob-dialog` as a box, a drawer or, for a
+  photo, the whole screen, and the new-conversation dialog). The browser makes the page behind it inert, Esc closes it, and
   focus returns to the control that opened it; `ob-dialog` also puts it back itself when the browser leaves it on the
   page body, and wraps Tab from the last control to the first and Shift+Tab the other way. The shortcut help (`?`) is
   one of them. A closed dialog leaves the accessibility tree.

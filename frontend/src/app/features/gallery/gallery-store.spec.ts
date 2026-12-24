@@ -117,4 +117,16 @@ describe('GalleryStore', () => {
     request.flush({});
     expect(await accepted).toBe(true);
   });
+
+  it('reads one image by its id, and sets the action error when it is gone', async () => {
+    const found = store.find('z');
+    backend.expectOne('/api/v1/images/z').flush(image('z'));
+    expect((await found)?.id).toBe('z');
+    expect(store.items()).toHaveLength(0);
+
+    const missing = store.find('z');
+    backend.expectOne('/api/v1/images/z').flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+    expect(await missing).toBeNull();
+    expect(store.actionError()).not.toBeNull();
+  });
 });

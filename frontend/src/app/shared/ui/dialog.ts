@@ -1,4 +1,4 @@
-// ob-dialog: a modal dialog or a right-hand drawer on the native <dialog> element.
+// ob-dialog: a modal dialog, a right-hand drawer or a full-screen view on the native <dialog> element.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -14,19 +14,20 @@ import {
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export type DialogVariant = 'modal' | 'drawer';
+export type DialogVariant = 'modal' | 'drawer' | 'full';
 
 /**
  * `open` is two-way: set it to true to show the dialog and read it to know when the dialog closed by Escape, the close
- * button or a click on the backdrop. Both variants open with `showModal()`, which makes the rest of the page inert, so
+ * button or a click on the backdrop. Every variant opens with `showModal()`, which makes the rest of the page inert, so
  * Tab stays inside, and a closed dialog leaves the accessibility tree. `label` is the accessible name. Set
  * `dismissable` to false for a dialog that only its own buttons close (it then never closes on a backdrop click).
  *
  * `variant="modal"` is a centered box, 560 px wide unless the host sets `--dialog-w` on the element (a short
  * confirmation does); `variant="drawer"` is anchored to the right edge, full height and at most `--ob-drawer-w`
- * (430 px) wide, over the scrim. `flush` drops the padding and lets the content fill the box and scroll itself, for
- * content with a header of its own (the conversation's details). On close, focus goes back to the control that had it
- * when the dialog opened, unless the user already moved it elsewhere.
+ * (430 px) wide, over the scrim; `variant="full"` covers the viewport and leaves no backdrop to click (the photo viewer).
+ * `flush` drops the padding and lets the content fill the box and scroll itself, for content with a header of its own
+ * (the conversation's details). A dialog may open from inside another one. On close, focus goes back to the control that
+ * had it when the dialog opened, unless the user already moved it elsewhere.
  */
 @Component({
   selector: 'ob-dialog',
@@ -93,6 +94,10 @@ export class ObDialog {
   protected onKeydown(event: KeyboardEvent): void {
     const box = this.dialog()?.nativeElement;
     if (box === undefined || event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) {
+      return;
+    }
+    // The key of a dialog opened from inside this one bubbles here too, and that dialog has handled it.
+    if (event.target instanceof Element && event.target.closest('dialog') !== box) {
       return;
     }
     const controls = Array.from(box.querySelectorAll<HTMLElement>(TABBABLE)).filter((control) => control.getClientRects().length > 0);

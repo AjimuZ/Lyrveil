@@ -163,10 +163,28 @@ test('a photo asked for in words shows the progress of both passes and then the 
   // The thumbnail is served from /media, so it does not depend on ComfyUI (T-IMG-08). The file itself is not drawn in
   // this project, so only the address is checked.
   await expect(page.locator('li.message img.image')).toHaveAttribute('src', `/media/images/${imageId}/thumbnail`);
-  await expect(page.getByRole('link', { name: "Apri l'immagine originale" })).toHaveAttribute(
-    'href',
-    `/media/images/${imageId}/original`,
-  );
+
+  // The photo opens full screen inside the app. Esc, the browser's Back and a tap close it, and the chat stays (T-IMG-20).
+  const address = page.url();
+  const thumbnail = page.getByRole('button', { name: 'Apri la foto a schermo intero' });
+  const viewer = page.getByRole('dialog', { name: 'Immagine ingrandita' });
+  const ways = [
+    () => page.keyboard.press('Escape'),
+    () => page.goBack(),
+    () => viewer.locator('.lb-stage').click({ position: { x: 5, y: 5 } }),
+  ];
+  for (const close of ways) {
+    await thumbnail.click();
+    await expect(viewer).toBeVisible();
+    await expect(viewer.locator('img.original')).toHaveAttribute('src', `/media/images/${imageId}/original`);
+    await expect(viewer.getByText('Eccola, il porto al tramonto.')).toBeVisible();
+    await close();
+    await expect(viewer).toBeHidden();
+    await expect(thumbnail).toBeFocused();
+    expect(page.url()).toBe(address);
+    // The step the viewer added to the history is gone, so the next Back leaves the chat as before.
+    await page.waitForFunction(() => !window.history.state?.lyrOverlay);
+  }
 });
 
 test('a text message sent while an image is made is saved, queued, shown and answered (T-ORC-13)', async ({ page }) => {

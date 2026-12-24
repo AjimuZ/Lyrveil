@@ -65,8 +65,9 @@ describe('GalleryScreen', () => {
     }
   }
 
-  async function open(items: readonly GalleryImage[]): Promise<void> {
+  async function open(items: readonly GalleryImage[], linked?: string): Promise<void> {
     fixture = TestBed.createComponent(GalleryScreen);
+    fixture.componentRef.setInput('image', linked);
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     backend.expectOne((request) => request.url === '/api/v1/images').flush({ items, next_cursor: null });
@@ -148,5 +149,41 @@ describe('GalleryScreen', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Annulla');
     backend.expectNone((request) => request.method === 'DELETE');
     root.remove();
+  });
+
+  it('asks again on the next photo after a step (T-IMG-20)', async () => {
+    await open([image('1'), image('2')]);
+    thumbnail(0).click();
+    await settle();
+    const dialog = root.querySelector('dialog') as HTMLDialogElement;
+    dialog.querySelector<HTMLButtonElement>('.lb-actions button[aria-label="Elimina"]')?.click();
+    await settle();
+    expect(dialog.querySelector('[role="group"]')).not.toBeNull();
+    dialog.querySelector<HTMLButtonElement>('button[aria-label="Immagine successiva"]')?.click();
+    await settle();
+    expect(dialog.querySelector('img.original')?.getAttribute('src')).toBe('/media/images/2/original');
+    expect(dialog.querySelector('[role="group"]')).toBeNull();
+  });
+
+  it('opens the image a link names, also when it is not among the loaded ones (T-IMG-20)', async () => {
+    await open([image('1')], '9');
+    backend.expectOne('/api/v1/images/9').flush(image('9'));
+    await settle();
+    const dialog = root.querySelector('dialog') as HTMLDialogElement;
+    expect(dialog.hasAttribute('open')).toBe(true);
+    expect(dialog.querySelector('img.original')?.getAttribute('src')).toBe('/media/images/9/original');
+    expect(dialog.querySelector('[data-testid="lightbox-position"]')?.textContent?.trim()).toBe('Immagine 2 di 2');
+    // The grid shows only what its filters and pages hold.
+    expect(root.querySelectorAll('ul[aria-label="Immagini"] button')).toHaveLength(1);
+  });
+
+  it('says that the image a link names is gone, and opens nothing (T-IMG-20)', async () => {
+    await open([image('1')], '9');
+    backend
+      .expectOne('/api/v1/images/9')
+      .flush({ code: 'NOT_FOUND', detail: 'Immagine non trovata.' }, { status: 404, statusText: 'Not Found' });
+    await settle();
+    expect(root.querySelector('dialog')?.hasAttribute('open')).toBe(false);
+    expect(root.querySelector('[role="alert"]')?.textContent?.trim()).toBe('Immagine non trovata.');
   });
 });

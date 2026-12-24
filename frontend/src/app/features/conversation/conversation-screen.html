@@ -102,9 +102,9 @@
                         </div>
                       } @else {
                         @if (row.image; as image) {
-                          <a class="picture" [href]="image.originalUrl" target="_blank" rel="noopener" [attr.aria-label]="'conv.image.open' | t">
+                          <button type="button" class="picture" [attr.aria-label]="'conv.image.open' | t" (click)="chatPhotos.open(image.id)">
                             <img class="image" [src]="image.thumbnailUrl" [alt]="imageAlt()" />
-                          </a>
+                          </button>
                         }
                         @if (row.drawing) {
                           <div class="drawing" role="status" [attr.aria-label]="'conv.image.progress' | t">
@@ -261,6 +261,8 @@
     </div>
   }
 </div>
+
+<lyr-chat-photos #chatPhotos (redrawn)="photoRedrawn()" />
 
 @if (store.conversation() !== null) {
   @switch (details.mode()) {

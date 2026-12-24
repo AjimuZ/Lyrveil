@@ -456,6 +456,34 @@ describe('ConversationStore', () => {
     backend.expectOne('/api/v1/messages/r1/variants').flush({ items: [] });
   });
 
+  it('draws a photo again as another version of its message, and sets the action error on a refusal (T-IMG-20)', async () => {
+    const isRedraw = (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === '/api/v1/images/i1/regenerate';
+    await openWith([message('r1', 1, { kind: 'image', content: '', image_id: 'i1' })]);
+    const refused = store.redraw(store.messages()[0] as Message);
+    backend
+      .expectOne(isRedraw)
+      .flush({ code: 'CONFLICT', detail: 'La coda è piena.' }, { status: 409, statusText: 'Conflict' });
+    expect(await refused).toBe(false);
+    expect(store.actionError()?.detail).toBe('La coda è piena.');
+    expect(store.messages()[0]?.image_id).toBe('i1');
+
+    const accepted = store.redraw(store.messages()[0] as Message);
+    const request = backend.expectOne(isRedraw);
+    expect(request.request.body).toEqual({ keep_seed: false });
+    request.flush({
+      message: message('r1', 1, { kind: 'image', content: '', status: 'queued', image_id: null, job_id: 'j1' }),
+      variant_id: 'v2',
+      job: {},
+    });
+    expect(await accepted).toBe(true);
+    expect(store.actionError()).toBeNull();
+    expect(store.messages()[0]).toMatchObject({ status: 'queued', image_id: null, job_id: 'j1' });
+
+    // A message without a photo has nothing to draw again.
+    expect(await store.redraw(store.messages()[0] as Message)).toBe(false);
+  });
+
   describe('stopping a reply or a drawing (T-MSG-15)', () => {
     const queued = (): Message => message('r1', 2, { status: 'queued', content: '', job_id: 'j1' });
     const user = (): Message => message('u1', 1, { author: 'user', read_state: 'sent' });

@@ -1,0 +1,165 @@
+// The photo viewer: a top bar with who and when, the actions and Chiudi; the photo between round previous and next
+// buttons; the caller's text below it. `ob-dialog` (full) covers the viewport, this file fills it. The closed viewer is no
+// box of the screen it stands in, so it adds no gap there.
+:host,
+ob-dialog {
+  display: contents;
+}
+
+.viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.lb-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  min-height: var(--ob-header-h);
+  padding: var(--ob-sp-3) var(--ob-sp-4) var(--ob-sp-3) var(--ob-sp-6);
+  border-bottom: 1px solid var(--ob-line-soft);
+  background: color-mix(in srgb, var(--ob-bg) 70%, transparent);
+}
+
+.lb-avatar {
+  flex: none;
+}
+
+.lb-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.lb-name,
+.lb-meta {
+  margin: 0;
+  overflow: hidden;
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-name {
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+}
+
+.lb-meta {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.lb-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ob-sp-2);
+}
+
+.lb-close {
+  margin-inline-start: var(--ob-sp-2);
+}
+
+// One track of the stage's own size, so the image's 100 % limits resolve against a definite height.
+.lb-stage {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  min-height: 160px;
+  padding: var(--ob-sp-6) 88px var(--ob-sp-4);
+}
+
+.original {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--ob-r-xl);
+  object-fit: contain;
+  box-shadow: var(--ob-shadow-lg), 0 0 0 1px var(--ob-line);
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+
+  // At either end the button is not seen, but it still takes the tap: one tap too many must not close the viewer.
+  &:disabled {
+    opacity: 0;
+    pointer-events: auto;
+  }
+}
+
+.lb-prev {
+  left: var(--ob-sp-5);
+}
+
+.lb-next {
+  right: var(--ob-sp-5);
+}
+
+.lb-info {
+  flex: none;
+  width: min(100%, 760px);
+  max-height: 42dvh;
+  margin-inline: auto;
+  padding: var(--ob-sp-2) var(--ob-sp-6) var(--ob-sp-6);
+  overflow-y: auto;
+}
+
+@media (max-width: 639.98px) {
+  .lb-top {
+    gap: var(--ob-sp-2);
+    min-height: calc(var(--ob-appbar-chat-h) + var(--ob-safe-top));
+    padding: var(--ob-safe-top) var(--ob-sp-1) 0 var(--ob-sp-3);
+    border-bottom: 0;
+  }
+
+  .lb-name {
+    font-size: var(--ob-fs-phone-title);
+  }
+
+  .lb-meta {
+    font-size: var(--ob-fs-phone-caption);
+  }
+
+  .lb-actions {
+    gap: 0;
+  }
+
+  .lb-close {
+    --btn-size: var(--ob-target);
+
+    margin-inline-start: 0;
+  }
+
+  .lb-stage {
+    padding: var(--ob-sp-2) 0;
+  }
+
+  .original {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .lb-nav {
+    --btn-size: var(--ob-target);
+  }
+
+  .lb-prev {
+    left: var(--ob-sp-2);
+  }
+
+  .lb-next {
+    right: var(--ob-sp-2);
+  }
+
+  .lb-info {
+    max-height: 45dvh;
+    padding: var(--ob-sp-2) var(--ob-gutter) calc(var(--ob-sp-4) + var(--ob-safe-bottom));
+  }
+}

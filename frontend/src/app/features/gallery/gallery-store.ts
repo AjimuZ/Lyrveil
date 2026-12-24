@@ -87,6 +87,17 @@ export class GalleryStore {
     }
   }
 
+  /** Reads one image. Returns null after setting `actionError`, for example when it was deleted. */
+  async find(id: string): Promise<GalleryImage | null> {
+    this.actionErrorState.set(null);
+    try {
+      return await firstValueFrom(this.api.get<GalleryImage>(`/images/${encodeURIComponent(id)}`));
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return null;
+    }
+  }
+
   /** Deletes the image on the server and removes it from the rows. Returns false after setting `actionError`. */
   async remove(image: GalleryImage): Promise<boolean> {
     this.actionErrorState.set(null);

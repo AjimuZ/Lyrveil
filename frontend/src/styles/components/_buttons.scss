@@ -105,6 +105,23 @@
   width: 100%;
 }
 
+// A button of a crowded bar: under 640 px only its icon shows, and its `aria-label` keeps the name of the hidden
+// `.ob-btn__label`.
+@media (max-width: 639.98px) {
+  .ob-btn--collapse {
+    --btn-bg: transparent;
+    --btn-line: transparent;
+
+    width: var(--ob-target);
+    min-height: var(--ob-target);
+    padding: 0;
+
+    > .ob-btn__label {
+      display: none;
+    }
+  }
+}
+
 @media (pointer: coarse) {
   .ob-btn {
     min-height: var(--ob-target);

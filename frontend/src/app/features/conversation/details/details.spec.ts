@@ -118,6 +118,9 @@ const idleSocket: SocketLike = {
   close: () => undefined,
 };
 
+/** The images of the chat; a test sets them before it opens the screen. */
+let images: object[] = [];
+
 /** What the backend answers for each route the screen and the details read. */
 function answer(request: TestRequest): void {
   const url = request.request.url;
@@ -133,6 +136,8 @@ function answer(request: TestRequest): void {
     request.flush(proactive);
   } else if (url.endsWith('/read')) {
     request.flush(chat);
+  } else if (url === '/api/v1/images') {
+    request.flush({ items: images, next_cursor: null });
   } else {
     request.flush({ items: [], next_cursor: null });
   }
@@ -161,6 +166,7 @@ afterEach(() => {
   Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
   localStorage.clear();
   vi.restoreAllMocks();
+  images = [];
 });
 
 function install(width: number): ReturnType<typeof fakeViewport> {
@@ -375,6 +381,25 @@ describe('details in the conversation screen', () => {
     await harness.fixture.whenStable();
     expect(root().querySelector('aside#context-panel')).toBeNull();
     expect(detailsButton()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens an image of the Profilo tab full screen, with a link to it in the gallery (T-IMG-20)', async () => {
+    images = [{ id: 'i1', url: '/media/images/i1/original', thumbnail_url: '/t', user_request: 'al mare', created_at: new Date().toISOString() }];
+    await open(1440, '/chats/c1');
+    const card = root().querySelector('lyr-details-overview') as HTMLElement;
+    expect(card.querySelector('a[target="_blank"]')).toBeNull();
+    card.querySelector<HTMLButtonElement>('button.thumb')?.click();
+    await harness.fixture.whenStable();
+
+    const viewer = card.querySelector('lyr-photo-viewer dialog') as HTMLDialogElement;
+    expect(viewer.open).toBe(true);
+    expect(viewer.querySelector('h2')?.textContent?.trim()).toBe('Alba');
+    expect(viewer.querySelector('img.original')?.getAttribute('src')).toBe('/media/images/i1/original');
+    expect(viewer.querySelector('a[aria-label="Apri in Immagini"]')?.getAttribute('href')).toBe('/gallery?character=ch1&image=i1');
+    TestBed.inject(Location).back();
+    await flushAll();
+    expect(viewer.open).toBe(false);
+    expect(root().querySelector('aside#context-panel')).not.toBeNull();
   });
 
   it('opens the drawer from Dettagli, shows the chat setup in its Chat tab, and closes', async () => {

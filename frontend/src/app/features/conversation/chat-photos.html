@@ -1,0 +1,33 @@
+<lyr-photo-viewer [photos]="photos()" [current]="viewed()" (currentChange)="show($event)">
+  @if (canRedraw()) {
+    <button
+      photoAction
+      type="button"
+      class="ob-btn ob-btn--secondary ob-btn--collapse"
+      [attr.aria-label]="'gallery.regenerate' | t"
+      [disabled]="busy()"
+      (click)="redraw()"
+    >
+      <ob-icon name="refresh-cw" [size]="18" /><span class="ob-btn__label">{{ 'gallery.regenerate' | t }}</span>
+    </button>
+  }
+  <a
+    photoAction
+    class="ob-btn ob-btn--secondary ob-btn--collapse"
+    routerLink="/gallery"
+    [queryParams]="{ character: store.conversation()?.character_id, image: viewed() }"
+    replaceUrl
+    [attr.aria-label]="'gallery.openIn' | t"
+  >
+    <ob-icon name="image" [size]="18" /><span class="ob-btn__label">{{ 'gallery.openIn' | t }}</span>
+  </a>
+
+  @if (refused()) {
+    @if (store.actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+  }
+  @if (caption(); as text) {
+    <p class="caption">{{ text }}</p>
+  }
+</lyr-photo-viewer>

@@ -544,6 +544,23 @@ export class ConversationStore {
   }
 
   /**
+   * Draws the photo of `message` again as another version, with a new seed (`POST /images/{id}/regenerate`). The message
+   * loses its photo and shows the progress of the drawing until the new one is ready.
+   */
+  redraw(message: Message): Promise<boolean> {
+    const imageId = message.image_id;
+    if (typeof imageId !== 'string') {
+      return Promise.resolve(false);
+    }
+    return this.act(async () => {
+      const result = await firstValueFrom(
+        this.api.post<RegenerateResult>(`/images/${encodeURIComponent(imageId)}/regenerate`, { keep_seed: false }),
+      );
+      this.receive(result.message);
+    });
+  }
+
+  /**
    * Stops the reply or the drawing that `message` waits for (`POST /jobs/{id}/cancel`). Resolves to `stopped` when its
    * job was still queued: the placeholder leaves the chat, or the message shows its earlier version again. Resolves to
    * `stopping` when it was running: the message stays in `stopping` until the server ends it, a reply with the words

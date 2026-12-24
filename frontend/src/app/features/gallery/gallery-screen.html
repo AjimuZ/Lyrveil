@@ -37,6 +37,12 @@
       </div>
     </div>
 
+    @if (viewed() === null) {
+      @if (store.actionError(); as failure) {
+        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+      }
+    }
+
     @if (store.loading()) {
       <ob-skeleton [lines]="4" [label]="'gallery.loading' | t" />
     } @else if (store.error(); as failure) {
@@ -56,7 +62,7 @@
               type="button"
               class="tile"
               [attr.aria-label]="'gallery.open' | t: { request: image.user_request }"
-              (click)="open(image)"
+              (click)="show(image.id)"
             >
               <img
                 class="thumb"
@@ -86,105 +92,49 @@
     }
   </div>
 
-  <dialog
-    #lightbox
-    class="lightbox"
-    [attr.aria-label]="'gallery.lightbox' | t"
-    (close)="closed()"
-  >
-    @if (selected(); as image) {
-      <p class="ob-sr-only" role="status" data-testid="lightbox-position">{{ positionText() }}</p>
-      <header class="lb-top">
-        <ob-avatar
-          class="lb-avatar"
-          [name]="characterName(image)"
-          [src]="characterAvatar(image)"
-          [size]="40"
-        />
-        <div class="lb-who">
-          <h2 class="lb-name">{{ characterName(image) || ('gallery.meta.noCharacter' | t) }}</h2>
-          <p class="lb-meta">
-            {{ dateText(image) }}<span aria-hidden="true"> · </span><span class="ob-sr-only">, </span
-            >{{ purposeText(image.purpose) | t }}
-          </p>
-        </div>
-        <div class="lb-actions">
-          @if (image.conversation_id !== null) {
-            <button
-              type="button"
-              class="ob-btn ob-btn--secondary lb-action"
-              [attr.aria-label]="'gallery.regenerate' | t"
-              [disabled]="busy()"
-              (click)="regenerate(image)"
-            >
-              <ob-icon name="refresh-cw" [size]="18" /><span class="lb-label">{{ 'gallery.regenerate' | t }}</span>
-            </button>
-          }
-          <button
-            type="button"
-            class="ob-btn ob-btn--danger lb-action"
-            [attr.aria-label]="'gallery.delete' | t"
-            [attr.aria-expanded]="confirmingDelete()"
-            (click)="confirmingDelete.set(!confirmingDelete())"
-          >
-            <ob-icon name="trash-2" [size]="18" /><span class="lb-label">{{ 'gallery.delete' | t }}</span>
-          </button>
-        </div>
-        <button
-          type="button"
-          class="ob-icon-btn ob-icon-btn--ghost lb-close"
-          [attr.aria-label]="'gallery.close' | t"
-          (click)="close()"
-        >
-          <ob-icon name="x" />
-        </button>
-      </header>
+  <lyr-photo-viewer [photos]="photos()" [current]="viewed()" (currentChange)="show($event)">
+    @if (selected()?.conversation_id) {
+      <button
+        photoAction
+        type="button"
+        class="ob-btn ob-btn--secondary ob-btn--collapse"
+        [attr.aria-label]="'gallery.regenerate' | t"
+        [disabled]="busy()"
+        (click)="regenerate()"
+      >
+        <ob-icon name="refresh-cw" [size]="18" /><span class="ob-btn__label">{{ 'gallery.regenerate' | t }}</span>
+      </button>
+    }
+    <button
+      photoAction
+      type="button"
+      class="ob-btn ob-btn--danger ob-btn--collapse"
+      [attr.aria-label]="'gallery.delete' | t"
+      [attr.aria-expanded]="confirmingDelete()"
+      (click)="confirmingDelete.set(!confirmingDelete())"
+    >
+      <ob-icon name="trash-2" [size]="18" /><span class="ob-btn__label">{{ 'gallery.delete' | t }}</span>
+    </button>
 
-      @if (confirmingDelete()) {
-        <div class="lb-confirm" role="group" [attr.aria-label]="'gallery.delete.confirm' | t">
-          <span class="lb-confirm-text">{{ 'gallery.delete.confirm' | t }}</span>
-          <button
-            #cancelDelete
-            type="button"
-            class="ob-btn ob-btn--secondary ob-btn--sm"
-            (click)="confirmingDelete.set(false)"
-          >
-            {{ 'gallery.delete.no' | t }}
-          </button>
-          <button
-            type="button"
-            class="ob-btn ob-btn--danger ob-btn--sm"
-            [disabled]="busy()"
-            (click)="confirmRemove(image)"
-          >
-            {{ 'gallery.delete.yes' | t }}
-          </button>
-        </div>
-      }
-
-      <div class="lb-stage">
-        <img class="original" [src]="image.url" [alt]="image.user_request" />
+    @if (confirmingDelete()) {
+      <div photoBar class="lb-confirm" role="group" [attr.aria-label]="'gallery.delete.confirm' | t">
+        <span class="lb-confirm-text">{{ 'gallery.delete.confirm' | t }}</span>
         <button
+          #cancelDelete
           type="button"
-          class="ob-icon-btn ob-icon-btn--glass ob-icon-btn--round ob-icon-btn--lg lb-nav lb-prev"
-          [attr.aria-label]="'gallery.lightbox.previous' | t"
-          [disabled]="place()?.index === 1"
-          (click)="step(-1)"
+          class="ob-btn ob-btn--secondary ob-btn--sm"
+          (click)="confirmingDelete.set(false)"
         >
-          <ob-icon name="chevron-left" [size]="24" />
+          {{ 'gallery.delete.no' | t }}
         </button>
-        <button
-          type="button"
-          class="ob-icon-btn ob-icon-btn--glass ob-icon-btn--round ob-icon-btn--lg lb-nav lb-next"
-          [attr.aria-label]="'gallery.lightbox.next' | t"
-          [disabled]="place()?.index === place()?.total"
-          (click)="step(1)"
-        >
-          <ob-icon name="chevron-right" [size]="24" />
+        <button type="button" class="ob-btn ob-btn--danger ob-btn--sm" [disabled]="busy()" (click)="confirmRemove()">
+          {{ 'gallery.delete.yes' | t }}
         </button>
       </div>
+    }
 
-      <div class="lb-info">
+    @if (selected(); as image) {
+      <div class="lb-details">
         @if (store.actionError(); as failure) {
           <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
         }
@@ -196,11 +146,7 @@
         </p>
         @if (image.conversation_id !== null) {
           <div class="lb-links">
-            <a
-              class="ob-btn ob-btn--tonal ob-btn--sm"
-              [routerLink]="['/chats', image.conversation_id]"
-              (click)="close()"
-            >
+            <a class="ob-btn ob-btn--tonal ob-btn--sm" [routerLink]="['/chats', image.conversation_id]" replaceUrl>
               <ob-icon name="message-square-more" [size]="16" />{{ 'gallery.source' | t }}
             </a>
             <label class="keep">
@@ -234,5 +180,5 @@
         </details>
       </div>
     }
-  </dialog>
+  </lyr-photo-viewer>
 </div>

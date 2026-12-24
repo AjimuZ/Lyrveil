@@ -92,13 +92,34 @@ describe('ob-dialog', () => {
     expect(dialog.open).toBe(false);
   });
 
-  it('is a centered modal by default and a drawer on request', () => {
+  it('is a centered modal by default, and a drawer or the whole screen on request', () => {
     const { fixture } = setup();
     const host = find(root(fixture), 'ob-dialog');
     expect(host.getAttribute('data-variant')).toBe('modal');
-    fixture.componentInstance.variant.set('drawer');
+    for (const variant of ['drawer', 'full'] as const) {
+      fixture.componentInstance.variant.set(variant);
+      fixture.detectChanges();
+      expect(host.getAttribute('data-variant')).toBe(variant);
+    }
+  });
+
+  it('leaves Tab alone when a dialog opened from inside it has the focus', () => {
+    const { fixture, dialog } = setup();
+    fixture.componentInstance.open.set(true);
     fixture.detectChanges();
-    expect(host.getAttribute('data-variant')).toBe('drawer');
+    const nested = document.createElement('dialog');
+    const inside = document.createElement('button');
+    nested.append(inside);
+    dialog.append(nested);
+
+    // jsdom lays nothing out, so no control counts as visible and a Tab of the dialog's own is always stopped.
+    const tab = (target: Element): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      target.dispatchEvent(event);
+      return event;
+    };
+    expect(tab(find(root(fixture), '.inside')).defaultPrevented).toBe(true);
+    expect(tab(inside).defaultPrevented).toBe(false);
   });
 
   it('returns focus to the control that opened it when it closes', () => {

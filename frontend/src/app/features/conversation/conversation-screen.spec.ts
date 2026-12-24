@@ -498,6 +498,81 @@ describe('ConversationScreen', () => {
     });
   });
 
+  describe('a photo of the chat, full screen (T-IMG-20)', () => {
+    const now = new Date().toISOString();
+    const photo = (id: string, seq: number, image: string | null, overrides: Partial<Message> = {}): Message =>
+      message(id, seq, now, { kind: 'image', content: '', image_id: image, ...overrides });
+    const thumbnail = (id: string): HTMLButtonElement | null => root().querySelector(`#msg-${id} button.picture`);
+    const viewer = (): HTMLDialogElement => root().querySelector('lyr-chat-photos dialog') as HTMLDialogElement;
+    const shown = (): string | null | undefined => viewer().querySelector('img.original')?.getAttribute('src');
+    const press = async (name: string): Promise<void> => {
+      viewer().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)?.click();
+      await settle();
+    };
+
+    async function show(id: string): Promise<void> {
+      thumbnail(id)?.click();
+      await settle();
+    }
+
+    it('opens inside the app with its caption, steps among the loaded photos and closes with Back', async () => {
+      await open([photo('m1', 1, 'i1'), message('m2', 2, now), photo('m3', 3, 'i3', { kind: 'mixed', content: 'Al mare' })]);
+      expect(root().querySelector('a[target="_blank"]')).toBeNull();
+      await show('m3');
+      expect(viewer().open).toBe(true);
+      expect(shown()).toBe('/media/images/i3/original');
+      expect(viewer().querySelector('.caption')?.textContent?.trim()).toBe('Al mare');
+      expect(viewer().querySelector('[data-testid="lightbox-position"]')?.textContent?.trim()).toBe('Immagine 2 di 2');
+      const gallery = viewer().querySelector<HTMLAnchorElement>('a[aria-label="Apri in Immagini"]');
+      expect(gallery?.getAttribute('href')).toBe('/gallery?character=ch1&image=i3');
+
+      await press('Immagine precedente');
+      expect(shown()).toBe('/media/images/i1/original');
+      expect(viewer().querySelector('.caption')).toBeNull();
+
+      TestBed.inject(Location).back();
+      await settle();
+      expect(viewer().open).toBe(false);
+      expect(TestBed.inject(Location).path()).toBe('/chats/c1');
+      expect(root().querySelector('h1')?.textContent?.trim()).toBe('Alba');
+    });
+
+    it('offers Rigenera on the photo of the last message only, and closes while the new one is drawn', async () => {
+      await open([photo('m1', 1, 'i1'), photo('m2', 2, 'i2')]);
+      await show('m1');
+      expect(viewer().querySelector('button[aria-label="Rigenera"]')).toBeNull();
+      await press('Immagine successiva');
+      await press('Rigenera');
+      const request = backend.expectOne('/api/v1/images/i2/regenerate');
+      expect(request.request.body).toEqual({ keep_seed: false });
+      request.flush({ message: photo('m2', 2, null, { status: 'queued', job_id: 'j2' }), variant_id: 'v2', job: {} });
+      await settle();
+      await settle();
+      expect(viewer().open).toBe(false);
+      expect(thumbnail('m2')).toBeNull();
+      expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('stays open and says why when the server refuses to draw it again', async () => {
+      await open([photo('m1', 1, 'i1')]);
+      await show('m1');
+      await press('Rigenera');
+      backend
+        .expectOne('/api/v1/images/i1/regenerate')
+        .flush({ code: 'CONFLICT', detail: 'La coda è piena.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect(viewer().open).toBe(true);
+      expect(viewer().querySelector('[role="alert"]')?.textContent?.trim()).toBe('La coda è piena.');
+    });
+
+    it('offers no Rigenera in an archived chat', async () => {
+      await open([photo('m1', 1, 'i1')], { ...chat, status: 'archived' });
+      await show('m1');
+      expect(viewer().open).toBe(true);
+      expect(viewer().querySelector('button[aria-label="Rigenera"]')).toBeNull();
+    });
+  });
+
   describe('after a message is sent', () => {
     const originalMatchMedia = window.matchMedia;
     let touch = false;

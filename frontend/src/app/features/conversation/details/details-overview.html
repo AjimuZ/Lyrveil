@@ -94,9 +94,9 @@
       <ul class="thumbs">
         @for (image of images(); track image.id) {
           <li>
-            <a class="thumb" [href]="image.url" target="_blank" rel="noopener" [attr.aria-label]="image.label">
+            <button type="button" class="thumb" [attr.aria-label]="image.label" (click)="viewed.set(image.id)">
               <img [src]="image.thumbnail_url" alt="" loading="lazy" decoding="async" />
-            </a>
+            </button>
           </li>
         }
       </ul>
@@ -104,4 +104,17 @@
       <p class="muted">{{ 'conv.details.imagesNone' | t }}</p>
     }
   </section>
+
+  <lyr-photo-viewer [photos]="photos()" [(current)]="viewed">
+    <a
+      photoAction
+      class="ob-btn ob-btn--secondary ob-btn--collapse"
+      routerLink="/gallery"
+      [queryParams]="{ character: chat.character_id, image: viewed() }"
+      replaceUrl
+      [attr.aria-label]="'gallery.openIn' | t"
+    >
+      <ob-icon name="image" [size]="18" /><span class="ob-btn__label">{{ 'gallery.openIn' | t }}</span>
+    </a>
+  </lyr-photo-viewer>
 }

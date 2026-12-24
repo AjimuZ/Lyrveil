@@ -38,11 +38,12 @@ frontend/
       features/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
                               list store, unread-total.ts (the navigation's unread total)
-        conversation/         Messages, composer, variants, lightbox; details/ holds the details (P13.9)
+        conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen); details/ holds
+                              the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
                               the import of a character file or picture (character-import.ts, ADR 0073)
         memory-studio/        Memories, events, relationship, summaries, diagnostics
-        gallery/
+        gallery/              Gallery, photo-viewer.ts (the photo viewer of the gallery and of a chat, P25.14)
         scenarios/
         settings/             The settings hub (settings-screen.ts) and AppSettingsStore; models/, resources/ and personas/ hold the other settings screens
 ```
@@ -62,7 +63,7 @@ All feature routes load lazily.
 | `/characters/:id` | 4. Character Profile |
 | `/characters/:id/edit` | 3. Character Creator |
 | `/characters/:id/memory` | 5. Character Memory Studio. Query `conversation` filters by chat, `tab` picks the first tab (P13.9) |
-| `/gallery` | 6. Image gallery. Query `character` filters by character (P13.9) |
+| `/gallery` | 6. Image gallery. Query `character` filters by character (P13.9), `image` opens that image (P25.14) |
 | `/scenarios` | 7. Scenario management |
 | `/settings` | 8. General settings: the settings hub (P13.5) |
 | `/settings/models` | 9. Model settings |
@@ -327,11 +328,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
   passata)…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
   phase counts steps, and the header says **Sta disegnando…**. `message.completed`, `image.completed`, `message.failed` or
   a deleted message drop the progress; a progress event for an image that is already final is ignored. A finished image
-  message shows its thumbnail (`/media/images/{id}/thumbnail`, a link to the original in a new tab) above the caption.
+  message shows its thumbnail (`/media/images/{id}/thumbnail`, a button that opens the photo full screen) above the caption.
   The bubble is as wide as the thumbnail, at most 360 by 480 px, and the caption wraps at that width (since
   2026-12-10);
   a failed one says **L'immagine non è riuscita. Puoi chiederla di nuovo.** **Rigenera** and the alternatives are not
-  offered on an image message, because regenerating an image belongs to the gallery (P05.6). The store drops a
+  offered on the bubble of an image message: an image is regenerated from the photo viewer. The store drops a
   placeholder on `message.deleted`. Tests:
   `image-request.spec.ts` and the "image requests" block of `conversation-store.spec.ts` (unit, written and not run in
   P05.5b), and `tests/e2e/specs/image-request.spec.mjs` (written, not run).
@@ -443,7 +444,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     on this character) and **Cerca**, which returns to the chat and opens its find bar. Then WAI-ARIA tabs (`ob-tabs`,
     sticky): **Profilo** (**Chi è** from the card's narrative identity or biography, **Stato attuale** with the
     familiarity band and bar, the mood, the topic and the first goal, **Eventi recenti** with **Vedi tutti** to the
-    Memory Studio's Eventi tab, and **Immagini della chat** whose thumbnails open the original, with **Vedi tutte** to
+    Memory Studio's Eventi tab, and **Immagini della chat** whose thumbnails open full screen, with **Vedi tutte** to
     the gallery), **Memoria** (the eight newest active or uncertain memories of the chat, with their kind, a lock when
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
@@ -478,8 +479,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.
-  - **Not drawn:** the phone hero's **Altre azioni** menu (its items are the **Chat** tab's), a lightbox for a chat
-    image (the thumbnails open the original), and in **Messaggi spontanei** the messages the user plans
+  - **Not drawn:** the phone hero's **Altre azioni** menu (its items are the **Chat** tab's), and in **Messaggi spontanei** the messages the user plans
     (`scheduled_message`), which nothing creates yet, and adding or removing a time window.
 - **Long histories (P08.4)** (`virtual-window.ts`, `virtual-spacer.ts`, `conversation-screen.*`). History loads in
   pages of 50 as the list is scrolled to its top. From 200 rows (messages and day separators) the list draws only the rows
@@ -493,9 +493,21 @@ provides its own `ConversationStore` and opens the chat named by the route.
   first test of `tests/e2e/specs/performance.spec.mjs` (10,000 synthetic messages over Playwright routes: the open, 199
   pages, a bounded DOM, scroll frames and a jump to the newest message, with the timings attached). Both passed in the
   P08 exit ([evidence](verification/2026-11-10-p08-exit.md)).
-- **Not delivered, so no control is drawn for it:** a lightbox in the conversation (the gallery has one), regenerating
-  an image, the contextual proposal card and "Ricorda questo". The chat list does not navigate to a new
-  chat after **Inizia conversazione**.
+- **Photos full screen (P25.14)** (`chat-photos.ts`, `features/gallery/photo-viewer.ts`, `core/shell/back-step.ts`). A
+  thumbnail opens the photo over the whole screen, inside the app: the link of before opened another browser tab, which
+  left an app opened from the Home Screen. It closes with **Chiudi**, `Esc`, a tap on the photo or beside it, and the
+  back button of a phone, for which it adds a step with the same address to the history and takes it out again.
+  **Immagine precedente** and **Immagine successiva**, also `←` and `→`, move among the photos of the loaded messages
+  and load no others. The caption stands under the photo. **Salva** downloads the original as
+  `lyrveil-<day>-<id>.png`. **Apri in Immagini** opens the same photo in the gallery, with its request and its technical
+  data. **Rigenera** draws another version with a new seed (`POST /images/{id}/regenerate`); it is there only for the
+  last message of a chat that is not archived, where the server accepts it. The photo then leaves the bubble until the new
+  one is ready, so the viewer closes and the bubble shows the progress. The thumbnails of **Immagini della chat** in the
+  details open the same viewer with **Salva** and **Apri in Immagini**. Tests: `photo-viewer.spec.ts`,
+  `photo.model.spec.ts`, `back-step.spec.ts`, `conversation-screen.spec.ts`, `conversation-store.spec.ts` and
+  `details.spec.ts` (unit), `tests/e2e/specs/image-request.spec.mjs` (end to end). Written, not yet run.
+- **Not delivered, so no control is drawn for it:** the contextual proposal card and "Ricorda questo". The chat list
+  does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from
   `/chats/` and showed an empty page. The build now writes absolute asset URLs (`deployUrl: "/"` in `angular.json`) and
@@ -787,6 +799,10 @@ conversazione** with **Mantieni il seed**, and a native `<details>` **Dettagli t
 and size, seed, steps, CFG, profile and preset, and workflow, the values the API returns and nothing else. **Elimina**
 opens a confirmation bar and moves the focus to its **Annulla**. Under 640 px the lightbox's actions are 44 px icon
 buttons whose words stay their accessible names. The `character` input (`/characters/:id/gallery`) is kept.
+Since P25.14 the lightbox is `lyr-photo-viewer`, the viewer of a chat's photos ([screen 2](#2-conversation)), with the
+actions and the text of the gallery inside it. It has **Salva** too, and a tap on the photo or the back button of a phone
+closes it. The query `image` opens one image, also one that is not among the loaded ones; when it is gone the screen says so
+above the grid.
 Not delivered: the conversation and date filters (the route takes `conversation_id`, the screen does not offer it),
 virtual scrolling (paging plus lazy thumbnails instead, [ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)), the advanced regenerate dialog with editable prompts, and
 save-as-avatar (an avatar is chosen from the profile's avatar tools).
@@ -1118,7 +1134,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 | `Enter`, `Shift+Enter` | Send, new line |
 | `↑` in an empty composer | Edit the last user message |
 | `Esc` | Close a dialog or panel, leave search |
-| `←`, `→` in the lightbox | Previous, next image |
+| `←`, `→` in a photo full screen | Previous, next photo |
 
 A help dialog under `?` lists them. Browser shortcuts stay intact when focus is outside the chat.
 
@@ -1129,7 +1145,7 @@ Delivered in P08.3. `ShortcutService` (`features/shortcuts/`) listens once on th
 - `Ctrl+F` acts only inside a conversation (focus in the screen, or nowhere while a chat is open) and opens a find bar over every message of the chat, ignoring case and accents. `Enter` and `Shift+Enter` go to the next and previous match, which is loaded when it is not on the page yet, outlined and scrolled into view; the count ("1 di 3") is a live region. Elsewhere the browser's own find stays.
 - `Enter` sends and `Shift+Enter` adds a line. `↑` in an empty composer opens the editor of the user's latest message, with the caret at its end.
 - `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list (the popover's own light dismiss since P13.7), and in the search field of the list clears it and moves focus to the first conversation.
-- `←` and `→` move between the loaded images in the gallery lightbox, with two buttons for a pointer, and stop at the ends. The conversation has no lightbox yet (a thumbnail there still opens the original), so nothing answers the arrows in a chat.
+- `←` and `→` move between the loaded photos in the photo viewer of the gallery and of a chat, with two buttons for a pointer, and stop at the ends.
 - `?` opens the help dialog (`ShortcutHelp`) unless focus is in a text field. No shortcut acts while a modal dialog is open.
 
 Focus and announcements (P08.3), also in [Design system](design-system.md#accessibility): the first Tab stop is a skip link, **Vai al contenuto**; after a navigation to another path focus moves to the screen's `h1` (to `main` when it has none yet), but not on the first load, on a change of query string, or when `Ctrl+K` or `Ctrl+N` is about to place focus itself. The messages of a conversation are a `role="log"` with `aria-live="off"`, so a streaming reply is not read piece by piece; when a reply reaches `complete`, `Announcer` writes "‹nome› ha risposto: ‹testo›" once into the polite region of the shell. The history shown when a chat opens is not announced, and neither is an earlier reply when the last one is deleted or written again: the new version is read when it is done. The header status line (typing, drawing, queued), the typing indicator and the image progress are `role="status"`.

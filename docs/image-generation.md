@@ -181,8 +181,9 @@ The screens for manual and character mode ([Conversation](frontend.md#2-conversa
   spec delivers the progress frames and the job reads itself, and does not show a real image. Since P05.7 the
   end-to-end project's worker does draw with the fake ComfyUI, so the spec drops the real worker's image frames to keep
   each step checkable.
-- **Not delivered.** The lightbox and regeneration of an image, the proposal card and the settings screen of the modes.
-  The cancel action on the bubble, **Ferma**, came in P22.6 ([screen 2](frontend.md#2-conversation)).
+- **Not delivered.** The proposal card and the settings screen of the modes. The cancel action on the bubble,
+  **Ferma**, came in P22.6, and the photo full screen with **Rigenera** in P25.14
+  ([screen 2](frontend.md#2-conversation)).
 
 ### Delivered in P05.7
 

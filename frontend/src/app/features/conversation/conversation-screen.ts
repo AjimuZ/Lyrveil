@@ -32,10 +32,11 @@ import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watc
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind } from './chat-find';
 import { ChatFindStore } from './chat-find-store';
+import { ChatPhotos } from './chat-photos';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive } from './conversation-store';
-import { MAX_MESSAGE_CHARS, Message, imageOriginalUrl, imageThumbnailUrl } from './conversation.model';
+import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.model';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
@@ -100,8 +101,8 @@ export interface MessageRow {
   readonly groupStart: boolean;
   /** The user's message shows two checks: the server says `read`, or the character has started answering after it. */
   readonly read: boolean;
-  /** The thumbnail and the original of the message's image, or null when it has none (yet). */
-  readonly image: { readonly thumbnailUrl: string; readonly originalUrl: string } | null;
+  /** The message's image, drawn as its thumbnail, or null when it has none (yet). */
+  readonly image: { readonly id: string; readonly thumbnailUrl: string } | null;
   /** The message is an image still being drawn: show its progress instead of the typing indicator. */
   readonly drawing: boolean;
   /** The latest progress of the image being drawn, null until the first event. */
@@ -133,8 +134,8 @@ export interface DayRow {
  * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
  * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
  * messages show one check or two (the character started answering), and the newest finished reply is reported read to
- * the server. The lightbox, regenerating an image and "Ricorda questo" are planned (docs/frontend.md), so the screen
- * draws no control for them.
+ * the server. A thumbnail opens the photo full screen (`lyr-chat-photos`), where an image can also be regenerated.
+ * "Ricorda questo" is planned (docs/frontend.md), so the screen draws no control for it.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -162,6 +163,7 @@ export interface DayRow {
     RouterLink,
     TranslatePipe,
     ChatFind,
+    ChatPhotos,
     ConversationComposer,
     ConversationDetails,
     ConversationHeader,
@@ -281,14 +283,14 @@ export class ConversationScreen {
         afterImage: waitingForImage.has(message.id),
         canEdit: message.author !== 'system' && !active,
         canDelete: !active,
-        // Regenerating an image is a gallery action (P05.6); the text route does not apply to it.
+        // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
         isLast: index === messages.length - 1,
         groupStart,
         read: message.author === 'user' && (message.read_state === 'read' || message.seq < answeredUpTo),
         image:
           typeof message.image_id === 'string'
-            ? { thumbnailUrl: imageThumbnailUrl(message.image_id), originalUrl: imageOriginalUrl(message.image_id) }
+            ? { id: message.image_id, thumbnailUrl: imageThumbnailUrl(message.image_id) }
             : null,
         drawing,
         progress,
@@ -783,6 +785,11 @@ export class ConversationScreen {
     if ((await this.store.stop(message)) === 'stopping') {
       this.announcer.announce(this.translator.t('conv.stopping'));
     }
+  }
+
+  /** The viewer closed with the photo it regenerates, and the thumbnail that opened it is gone: back to the composer. */
+  protected photoRedrawn(): void {
+    afterNextRender(() => this.returnToComposer(), { injector: this.injector });
   }
 
   protected async confirmDelete(message: Message): Promise<void> {

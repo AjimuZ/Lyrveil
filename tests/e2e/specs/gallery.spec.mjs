@@ -44,9 +44,15 @@ test('the gallery lists thumbnails in pages, opens the lightbox and deletes an i
   await expect(lightbox.locator('img.original')).toHaveAttribute('src', /\/original$/);
   await expect.poll(() => seen.originals).toBeGreaterThan(0);
 
-  // It closes with Escape and opens again.
+  // Escape closes it, and so does Back, which stays on the gallery with its pages (T-IMG-20).
   await page.keyboard.press('Escape');
   await expect(lightbox).toBeHidden();
+  await grid.getByRole('button', { name: /foto numero 3$/ }).click();
+  await expect(lightbox).toBeVisible();
+  await page.goBack();
+  await expect(lightbox).toBeHidden();
+  await expect(page).toHaveURL(/\/gallery$/);
+  await expect(grid.getByRole('listitem')).toHaveCount(TOTAL);
   await grid.getByRole('button', { name: /foto numero 3$/ }).click();
 
   // Delete asks for a confirmation, then removes the image from the grid.
