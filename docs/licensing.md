@@ -85,8 +85,9 @@ to share the prompts and the workflow too. Private use is allowed.
 ### Supertonic 3
 
 The catalog links the license of the original model, at a fixed commit. The converted files are in another repository,
-which carries an MIT text of its author: the weights stay under the terms of the original model. Read the license
-itself. Summary in our words:
+which carries the MIT license of Supertone's sample code: the weights stay under the terms of the original model. Supertone
+has ended the development of the model and now offers its files under the name `supertone-oss-archive`. The linked page still
+answered on 2026-12-24. Read the license itself. Summary in our words:
 
 - **Use restrictions apply to every user.** They are those of the Open RAIL family above, and two more matter for a
   voice. The model must not be used to impersonate a person without consent. Content it generates must not be spread
