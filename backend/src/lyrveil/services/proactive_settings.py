@@ -1,8 +1,8 @@
 """ProactiveSettingsService: reads and changes the proactive settings of a conversation, `conversations.proactive_json`
 (docs/scheduler.md, Per-conversation settings; ADR 0086).
 
-SchedulerService and ProactiveMessageService read the same column on every pass and at the start of every message, so a
-change applies from the next one.
+SchedulerService reads the same column on every pass, and ProactiveMessageService when a message starts and again when
+it is delivered, so a change also applies to the message being written.
 """
 
 from collections.abc import Callable, Mapping
@@ -53,8 +53,9 @@ class ProactiveSettingsService:
 
         The events the scheduler left waiting for a reason the new settings no longer allow are forgotten in the same
         transaction: every one when the conversation is switched off, else those of a kind taken out of `kinds`. A
-        message already being written is not one of them. Raises NotFoundError as `get` does, and ValidationFailedError
-        for a window whose two times are equal; nothing is written then.
+        message already queued or being written is not one of them: its run reads the settings again. Raises
+        NotFoundError as `get` does, and ValidationFailedError for a window whose two times are equal; nothing is
+        written then.
         """
         now = to_utc_text(self._clock())
 

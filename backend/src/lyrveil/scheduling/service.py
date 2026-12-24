@@ -138,13 +138,14 @@ class SchedulerService:
         worker thread.
 
         Does nothing while `proactive.enabled` is off, and leaves the events of a conversation whose own switch is
-        off as they are. For each other conversation, a `pending` event whose `due_at` is more than 10 minutes old is
-        missed, and its own `missed_policy` decides: `skip` ends it `missed`; `deliver_once` keeps the newest such
-        event of the conversation pending and due now, which the evaluation queues at the next allowed moment, and
-        ends the others `missed`; `next_window` moves `due_at` to the next allowed moment (rules.next_window_start). It
-        never writes a message, so no message gets a time earlier than its generation. When anything was found it
-        writes one `missed_events` notification with the count and no other content; its id is in the result, and
-        run_forever announces it once the transaction committed. All in one transaction.
+        off as they are. For each other conversation, an event whose job was queued more than 10 minutes ago and has
+        not begun is `pending` again. Then a `pending` event whose `due_at` is more than 10 minutes old is missed, and
+        its own `missed_policy` decides: `skip` ends it `missed`; `deliver_once` keeps the newest such event of the
+        conversation pending and due now, which the evaluation queues at the next allowed moment, and ends the others
+        `missed`; `next_window` moves `due_at` to the next allowed moment (rules.next_window_start). It never writes a
+        message, so no message gets a time earlier than its generation. When anything was found it writes one
+        `missed_events` notification with the count and no other content; its id is in the result, and run_forever
+        announces it once the transaction committed. All in one transaction.
         """
         if not read(self._engine, _switched_on):
             return MissedResolution()
@@ -153,13 +154,18 @@ class SchedulerService:
     def _resolve(self, connection: Connection) -> MissedResolution:
         now = self._clock()
         stamp = to_utc_text(now)
+        missed_before = to_utc_text(now - MISSED_AFTER)
         interrupted = store.end_interrupted_events(connection, stamp)
         found = missed = kept = moved = 0
         for conversation in store.enabled_conversations(connection):
             settings = parse_settings(conversation.proactive_json)
             if not settings.enabled:
                 continue
-            stale = store.stale_pending_events(connection, conversation.id, to_utc_text(now - MISSED_AFTER))
+            # A job left from before the stop would write at once, for a message the policy may drop.
+            for event_id, job_id in store.events_queued_before(connection, conversation.id, missed_before):
+                self._queue.cancel_queued(connection, job_id)
+                store.release(connection, event_id, stamp)
+            stale = store.stale_pending_events(connection, conversation.id, missed_before)
             found += len(stale)
             # The list is oldest first, so the last `deliver_once` event is the newest one.
             deliverable = [event.id for event in stale if event.missed_policy is MissedPolicy.DELIVER_ONCE]
@@ -291,13 +297,14 @@ class SchedulerService:
         if user_recently_active(last_user_at, now):
             store.postpone(connection, event.id, to_utc_text(now + POSTPONE), stamp)
             return 0
+        # No idempotency key: the event leaves `pending` in this transaction, and one that a run put back needs a new
+        # job.
         job = self._queue.enqueue(
             connection,
             JobKind.PROACTIVE_MESSAGE,
             {"event_id": event.id, "event_kind": event.kind.value},
             conversation_id=conversation.id,
             character_id=conversation.character_id,
-            idempotency_key=f"proactive_message:{event.id}",
         )
         store.start(connection, event.id, job.id, stamp)
         logger.info("proactive_job_queued", conversation_id=conversation.id, event_kind=event.kind.value)

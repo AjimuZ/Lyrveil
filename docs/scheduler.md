@@ -17,8 +17,8 @@ How P07.8 settles a point the text leaves open:
   limits, ends as `cancelled` (`silence_ended`) the waiting ones created before the chat's last message, of either side:
   what they are about is over. The other kinds stay, because a message of the user does not take their reason away.
 - The next silence is considered like any other, because only an event created since the last message covers a silence.
-- An event whose job is already queued is not checked again, so a message the user sends in the moment before the job
-  starts does not stop it. The `decide` stage reads the newest messages and can still answer `send: false`.
+- An event whose job is already queued ends the same way when its run checks the rules, as P07.7 settles below, so a
+  message that comes while the job waits, or while the model writes, stops it too.
 
 How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)):
 
@@ -28,8 +28,16 @@ How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proacti
 - Switching a chat off deletes the `pending` events the scheduler made for it, switching the global setting off those of
   every chat, and taking a kind out of `kinds` those of that kind. They are deleted, not ended, because an event counts
   as created in any status: an ended one would keep the same silence or open thread from being considered again after a
-  new switch-on. An event the user made stays `pending`. A job that has not started ends its event `skipped`
-  (`switched_off`), and a message already being written still arrives.
+  new switch-on. An event the user made stays `pending`.
+- The rules hold until the message arrives. A run checks them when it starts and again in the transaction that delivers,
+  because a job can wait behind images, come back after a restart and take minutes. A switch that is off, a kind that was
+  taken out and an `inactivity_hours` that now exceeds the silence end the event `skipped` (`switched_off`). A chat that
+  is gone or archived, or whose character is, and a silence that a message broke end it `cancelled`
+  (`conversation_unavailable`, `silence_ended`). Outside the windows the event goes back to `pending`, and the next
+  window queues a new job. What the model wrote is thrown away. The interval and the caps are not checked again, because
+  the message counts since its job was queued.
+- An event that ended as `switched_off` or `conversation_unavailable` does not count as created, so the silence or the
+  thread it was about is considered again, as if it had been deleted.
 - Nothing delays the first message after a switch-on: a chat that has been silent for `inactivity_hours` gets its event
   at the next pass, and every limit applies to it.
 - **Impostazioni** has the global switch and the daily maximum, the **Chat** tab of the details the switch of the chat
@@ -45,6 +53,9 @@ How P07.3 settles points the text leaves open:
   off, and it leaves the `pending` events of a conversation whose own switch is off as they are (since P07.7 only those
   the user made: a switch-off deletes the others). Each event follows the
   `missed_policy` it was created with, not the conversation's current one.
+- Since P07.7, an event whose job was queued more than 10 minutes ago and has not begun, or was cut by the stop, first
+  goes back to `pending`, and that job is cancelled. Its policy then decides, so with `skip` a message of yesterday
+  evening does not arrive as soon as Lyrveil is back.
 - "Missed" is read literally: any `pending` event with `due_at` more than 10 minutes old at startup, including one the
   limits held back (quiet hours, interval) while the backend was running. The notification text therefore says the
   events were overdue at startup, not that the computer was off.
@@ -75,7 +86,8 @@ How P07.2 settles points the text leaves open:
   messages, the open threads of the state and, for a `follow_up`, the thread as the note. `hook_ref` is read and checked
   but not stored. The time context joins it in P07.4.
 - Before it starts, the run checks that both switches are still on and that the chat is active; otherwise the event ends
-  `skipped` (`switched_off`) or `cancelled` (`conversation_unavailable`) and nothing is generated.
+  `skipped` (`switched_off`) or `cancelled` (`conversation_unavailable`) and nothing is generated. Since P07.7 it checks
+  the other rules above too, and all of them again before it delivers.
 - A `skipped` event keeps its reason in `outcome_reason`: the model's own for `send: false`, otherwise `repetition`,
   `empty` or `blocked` (a V4 hit). Two empty texts and a V4 hit end the event the same way, since there is no reply
   bubble to hold a failure notice. A failure the job will not retry ends the event `failed` with the job's error code;

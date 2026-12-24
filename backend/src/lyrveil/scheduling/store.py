@@ -8,22 +8,34 @@ from collections.abc import Set
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Connection, bindparam, text
+from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.scheduling.rules import Activity, EventKind, MissedPolicy
 
 # The statuses of an event whose message is being written or was written: what the limits count.
 _SENT = "('running', 'delivered')"
+# The reasons of an event that the user's settings, or an archived chat, ended after its job was queued. Nothing was
+# decided about what the event is about, so has_event does not count it, as if forget_pending had deleted it.
+_WITHDRAWN = "('switched_off', 'conversation_unavailable')"
+# The conversations a character can write in: active, of an active character.
+_OPEN = (
+    "FROM conversations AS c JOIN characters AS ch ON ch.id = c.character_id "
+    "WHERE c.status = 'active' AND c.deleted_at IS NULL AND ch.status = 'active'"
+)
+_CONVERSATION = (
+    "SELECT c.id, c.character_id, c.proactive_json, c.last_message_at, c.created_at, c.shares_memory, "
+    f"json_extract(ch.communication_json, '$.initiative_frequency') AS initiative_frequency {_OPEN}"
+)
 
 
 @dataclass(frozen=True)
 class ConversationRow:
-    """What the evaluation reads of a conversation with proactive messages switched on."""
+    """What the evaluation, and a run about to write a message, read of a conversation."""
 
     id: str
     character_id: str
-    proactive_json: str
+    proactive_json: str | None
     last_message_at: str | None
     created_at: str
     initiative_frequency: str | None
@@ -44,31 +56,35 @@ class EventRow:
     note: str | None
 
 
+def _conversation(row: RowMapping) -> ConversationRow:
+    return ConversationRow(
+        id=row["id"],
+        character_id=row["character_id"],
+        proactive_json=row["proactive_json"],
+        last_message_at=row["last_message_at"],
+        created_at=row["created_at"],
+        initiative_frequency=row["initiative_frequency"],
+        shares_memory=bool(row["shares_memory"]),
+    )
+
+
 def enabled_conversations(connection: Connection) -> list[ConversationRow]:
     """Returns the active conversations of active characters whose settings say `enabled`, oldest first. Whether the
     settings are valid is up to the caller: a row with a damaged document is returned and parsed as disabled."""
     rows = connection.execute(
         text(
-            "SELECT c.id, c.character_id, c.proactive_json, c.last_message_at, c.created_at, c.shares_memory, "
-            "json_extract(ch.communication_json, '$.initiative_frequency') AS initiative_frequency "
-            "FROM conversations AS c JOIN characters AS ch ON ch.id = c.character_id "
-            "WHERE c.status = 'active' AND c.deleted_at IS NULL AND ch.status = 'active' "
-            "AND c.proactive_json IS NOT NULL AND json_extract(c.proactive_json, '$.enabled') = 1 "
+            f"{_CONVERSATION} AND c.proactive_json IS NOT NULL AND json_extract(c.proactive_json, '$.enabled') = 1 "
             "ORDER BY c.created_at, c.id"
         )
     ).mappings()
-    return [
-        ConversationRow(
-            id=row["id"],
-            character_id=row["character_id"],
-            proactive_json=row["proactive_json"],
-            last_message_at=row["last_message_at"],
-            created_at=row["created_at"],
-            initiative_frequency=row["initiative_frequency"],
-            shares_memory=bool(row["shares_memory"]),
-        )
-        for row in rows
-    ]
+    return [_conversation(row) for row in rows]
+
+
+def open_conversation(connection: Connection, conversation_id: str) -> ConversationRow | None:
+    """Returns the conversation, whatever its settings say, or None when it is gone or when it or its character is
+    archived."""
+    row = connection.execute(text(f"{_CONVERSATION} AND c.id = :id"), {"id": conversation_id}).mappings().first()
+    return None if row is None else _conversation(row)
 
 
 def stored_settings(connection: Connection, conversation_id: str) -> str | None:
@@ -144,10 +160,12 @@ def has_event(
     note: str | None = None,
 ) -> bool:
     """Tells whether the conversation has an event of `kind`, in any status, that was created at or after
-    `created_since`, is due at `due_at` and carries `note`; a condition left None is not checked."""
+    `created_since`, is due at `due_at` and carries `note`; a condition left None is not checked. An event that ended
+    for a reason of _WITHDRAWN does not count."""
     found = connection.execute(
         text(
             "SELECT 1 FROM scheduled_events WHERE conversation_id = :conversation_id AND kind = :kind "
+            f"AND (outcome_reason IS NULL OR outcome_reason NOT IN {_WITHDRAWN}) "
             "AND (:created_since IS NULL OR created_at >= :created_since) "
             "AND (:due_at IS NULL OR due_at = :due_at) AND (:note IS NULL OR note = :note) LIMIT 1"
         ),
@@ -267,6 +285,19 @@ def end_interrupted_events(connection: Connection, now: str) -> int:
     return int(result.rowcount)
 
 
+def events_queued_before(connection: Connection, conversation_id: str, before: str) -> list[tuple[str, str]]:
+    """Returns the id and the job id of the `running` events of the conversation whose job was queued before `before`
+    and is still `queued`: it never started, or a restart queued it again."""
+    rows = connection.execute(
+        text(
+            "SELECT e.id, e.job_id FROM scheduled_events AS e JOIN generation_jobs AS j ON j.id = e.job_id "
+            "WHERE e.conversation_id = :id AND e.status = 'running' AND e.updated_at < :before AND j.status = 'queued'"
+        ),
+        {"id": conversation_id, "before": before},
+    )
+    return [(row[0], row[1]) for row in rows]
+
+
 def has_running_event(connection: Connection, conversation_id: str) -> bool:
     """Tells whether a message of the conversation is being decided or written."""
     found = connection.execute(
@@ -295,22 +326,35 @@ def start(connection: Connection, event_id: str, job_id: str, now: str) -> None:
     )
 
 
+def release(connection: Connection, event_id: str, now: str) -> None:
+    """Puts a `running` event back to `pending`, without its job and with the `due_at` it had. It no longer counts as
+    sent, and the next pass treats it like any other waiting event."""
+    connection.execute(
+        text(
+            "UPDATE scheduled_events SET status = 'pending', job_id = NULL, updated_at = :now "
+            "WHERE id = :id AND status = 'running'"
+        ),
+        {"id": event_id, "now": now},
+    )
+
+
 @dataclass(frozen=True)
 class RunningEvent:
-    """An event as the message stages read it: its conversation, kind, note and status."""
+    """An event as the message stages read it: its conversation, kind, note, status and creation time."""
 
     id: str
     conversation_id: str
     kind: EventKind
     note: str | None
     status: str
+    created_at: str
 
 
 def get_event(connection: Connection, event_id: str) -> RunningEvent | None:
     """Returns the event with that id in any status, or None."""
     row = (
         connection.execute(
-            text("SELECT id, conversation_id, kind, note, status FROM scheduled_events WHERE id = :id"),
+            text("SELECT id, conversation_id, kind, note, status, created_at FROM scheduled_events WHERE id = :id"),
             {"id": event_id},
         )
         .mappings()
@@ -318,7 +362,9 @@ def get_event(connection: Connection, event_id: str) -> RunningEvent | None:
     )
     if row is None:
         return None
-    return RunningEvent(row["id"], row["conversation_id"], EventKind(row["kind"]), row["note"], row["status"])
+    return RunningEvent(
+        row["id"], row["conversation_id"], EventKind(row["kind"]), row["note"], row["status"], row["created_at"]
+    )
 
 
 def finish(

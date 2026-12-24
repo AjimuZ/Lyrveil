@@ -11,6 +11,10 @@ more after an empty text. A text with a similarity of 0.8 or more to one of the 
 (lyrveil.scheduling.repetition) is discarded and generated once more; a second hit, a V4 hit and a second empty text
 end the event `skipped`.
 
+The rules are read again when a run starts and in the transaction that delivers its message (`_check`), because a job
+can wait behind other work, come back after a restart and take minutes: no message arrives after a switch-off, in quiet
+hours or about a silence that has ended (ADR 0086).
+
 A delivered message is written whole in one transaction with the event's end: `created_at` is the real generation time,
 `scheduled_event_id` links it to its event and the event becomes `delivered`. Nothing streams, so the client gets one
 `message.completed`. The unread count follows from the new message, and a `proactive_message` notification is written
@@ -22,7 +26,7 @@ finds its event still `running`. No message, memory, reason or prompt is ever lo
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 
 import anyio
@@ -44,8 +48,7 @@ from lyrveil.consistency.checks import (
 from lyrveil.consistency.normalizer import NormalizedReply, NormalizerRules, ReplyNormalizer
 from lyrveil.context.blocks import MAX_NOTES, proactive_band
 from lyrveil.context.builder import ContextBuilder, ContextRequest, ContextSettings
-from lyrveil.domain.conversations import ConversationStatus
-from lyrveil.domain.identifiers import new_id, to_utc_text
+from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.messages import (
     Author,
     Message,
@@ -68,7 +71,6 @@ from lyrveil.jobs.handlers import (
 from lyrveil.jobs.queue import Job
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
-from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import notifications as notification_repository
 from lyrveil.persistence import settings as settings_repository
@@ -93,7 +95,7 @@ from lyrveil.prompts.structured import (
 )
 from lyrveil.scheduling import store
 from lyrveil.scheduling.repetition import RECENT_PROACTIVE, is_repetition
-from lyrveil.scheduling.rules import EventKind, parse_settings
+from lyrveil.scheduling.rules import EventKind, in_allowed_window, parse_settings
 from lyrveil.services.chat_inference import (
     ReplySettings,
     ReplySource,
@@ -136,7 +138,7 @@ class _Ready:
 
 @dataclass(frozen=True)
 class _Ended:
-    """A run that needs no generation, or that ended its event without a message. `status` is the job result's."""
+    """A run that ends without a message, with its event ended or put back. `status` is the job result's."""
 
     status: str
     reason: str | None = None
@@ -176,11 +178,6 @@ def _preview(text_: str) -> str:
     if len(flat) <= PREVIEW_CHARS:
         return flat
     return flat[: PREVIEW_CHARS - 1].rstrip() + "…"
-
-
-class _EventEndedError(Exception):
-    """Raised inside the delivery transaction to roll it back; its text says why: `not_running` (the event ended while
-    the model ran) or `conversation_unavailable` (the chat was deleted or archived)."""
 
 
 def _failure(error: Exception) -> tuple[str, bool]:
@@ -254,11 +251,11 @@ class ProactiveMessageService:
         """Serves the event the job's payload names and returns JobDone with a `status`.
 
         `status` is `delivered` (with `message_id`), `skipped` (with `reason`: the model's own, or `repetition`,
-        `empty`, `blocked`, `switched_off`), `cancelled` (the chat is gone or archived) or `not_running` (the event
-        already ended: a restart ran the stage twice). Raises JobFailedError STRUCTURED_OUTPUT_INVALID, retryable,
-        when the decision and its repair are both refused, INTERNAL for a payload without an event, and lets a
-        TextRuntimeError through for the scheduler to retry. A failure the scheduler will not retry ends the event
-        `failed` first.
+        `empty`, `blocked`, `switched_off`), `cancelled` (the chat is gone or archived, or the silence has ended),
+        `held_back` (quiet hours: the event waits again, and gets another job) or `not_running` (the event already
+        ended: a restart ran the stage twice). Raises JobFailedError STRUCTURED_OUTPUT_INVALID, retryable, when the
+        decision and its repair are both refused, INTERNAL for a payload without an event, and lets a TextRuntimeError
+        through for the scheduler to retry. A failure the scheduler will not retry ends the event `failed` first.
         """
         event_id = job.payload.get("event_id")
         if not isinstance(event_id, str):
@@ -308,9 +305,9 @@ class ProactiveMessageService:
             await to_thread.run_sync(self._end, event.id, "skipped", outcome.reason)
             logger.info("proactive_skipped", job_id=job.id, conversation_id=event.conversation_id, state=outcome.reason)
             return JobDone({"status": "skipped", "reason": outcome.reason})
-        result = await to_thread.run_sync(self._deliver, event, outcome, wanted.card.identity.first_name)
-        if result is None:
-            return JobDone({"status": "not_running"})
+        result = await to_thread.run_sync(self._deliver, event.id, outcome, wanted.card.identity.first_name)
+        if isinstance(result, _Ended):
+            return JobDone({"status": result.status, "reason": result.reason})
         delivered = result.message
         self._events.publish(MESSAGE_COMPLETED, {"message": message_document(delivered)})
         announce(self._events, result.notification)
@@ -333,21 +330,13 @@ class ProactiveMessageService:
         return current_settings(self._settings_source)
 
     def _prepare(self, event_id: str) -> _Ready | _Ended:
-        """Reads the event and what the prompts are built from. Ends the event `cancelled` when its chat is deleted or
-        archived, and `skipped` when the user switched the feature off since the job was queued. Blocks."""
+        """Reads the event, when its message may still be written (`_check`), and what the prompts are built from.
+        Blocks."""
 
         def work(connection: Connection) -> _Ready | _Ended:
-            event = store.get_event(connection, event_id)
-            if event is None or event.status != "running":
-                return _Ended("not_running")
-            now = to_utc_text(self._clock())
-            conversation = conversation_repository.get(connection, event.conversation_id)
-            if conversation is None or conversation.status is not ConversationStatus.ACTIVE:
-                store.finish(connection, event_id, "cancelled", now, reason="conversation_unavailable")
-                return _Ended("cancelled", "conversation_unavailable")
-            if not self._allowed(connection, event.conversation_id):
-                store.finish(connection, event_id, "skipped", now, reason="switched_off")
-                return _Ended("skipped", "switched_off")
+            event = self._check(connection, event_id)
+            if isinstance(event, _Ended):
+                return event
             wanted = load_context_request(
                 connection,
                 event.conversation_id,
@@ -362,12 +351,43 @@ class ProactiveMessageService:
 
         return write(self._engine, work)
 
-    @staticmethod
-    def _allowed(connection: Connection, conversation_id: str) -> bool:
-        """Tells whether the global switch and the conversation's own setting are both still on."""
-        if not settings_repository.get_flag(connection, settings_repository.PROACTIVE_ENABLED, False):
-            return False
-        return parse_settings(store.stored_settings(connection, conversation_id)).enabled
+    def _check(self, connection: Connection, event_id: str) -> store.RunningEvent | _Ended:
+        """Returns the event when its message may exist now, by the settings and the chat as they are in this
+        transaction. Otherwise returns why not, after changing the event:
+
+        - `cancelled`, for a chat that is gone or archived (`conversation_unavailable`) and for a silence that a message
+          has broken since the event was created (`silence_ended`);
+        - `skipped` (`switched_off`), when a switch is off, its kind was taken out or the silence limit has grown past
+          the silence;
+        - back to `pending` in quiet hours, so the next window, or the missed-event policy after a restart, decides.
+
+        The interval and the caps are not checked again: they already count this message.
+        """
+        event = store.get_event(connection, event_id)
+        if event is None or event.status != "running":
+            return _Ended("not_running")
+        now = self._clock()
+
+        def end(status: str, reason: str) -> _Ended:
+            store.finish(connection, event_id, status, to_utc_text(now), reason=reason)
+            return _Ended(status, reason)
+
+        conversation = store.open_conversation(connection, event.conversation_id)
+        if conversation is None:
+            return end("cancelled", "conversation_unavailable")
+        settings = parse_settings(conversation.proactive_json)
+        switched_on = settings_repository.get_flag(connection, settings_repository.PROACTIVE_ENABLED, False)
+        if not switched_on or not settings.enabled or event.kind not in settings.kinds:
+            return end("skipped", "switched_off")
+        if event.kind is EventKind.INACTIVITY_CHECK:
+            if event.created_at < conversation.silent_since:
+                return end("cancelled", "silence_ended")
+            if now - from_utc_text(conversation.silent_since) < timedelta(hours=settings.inactivity_hours):
+                return end("skipped", "switched_off")
+        if not in_allowed_window(settings, now, self._zone):
+            store.release(connection, event_id, to_utc_text(now))
+            return _Ended("held_back", "quiet_hours")
+        return event
 
     # Stage decide
 
@@ -533,17 +553,17 @@ class ProactiveMessageService:
 
     # Delivering
 
-    def _deliver(self, event: store.RunningEvent, written: _Written, character_name: str) -> _Delivery | None:
+    def _deliver(self, event_id: str, written: _Written, character_name: str) -> _Delivery | _Ended:
         """Writes the message, its variant, the event's end and the `proactive_message` notification in one
-        transaction and returns the message with the notification, or None when the event is no longer `running` or its
-        chat is gone: then nothing is written. The notice is titled with the character's name and quotes the start of
-        the message. Blocks."""
+        transaction and returns the message with the notification. When the message may no longer exist (`_check`),
+        which the user can decide while the model writes, returns why and writes no message. The notice is titled with
+        the character's name and quotes the start of the message. Blocks."""
         now = to_utc_text(self._clock())
 
-        def work(connection: Connection) -> _Delivery:
-            conversation = conversation_repository.get(connection, event.conversation_id)
-            if conversation is None or conversation.status is not ConversationStatus.ACTIVE:
-                raise _EventEndedError("conversation_unavailable")
+        def work(connection: Connection) -> _Delivery | _Ended:
+            event = self._check(connection, event_id)
+            if isinstance(event, _Ended):
+                return event
             message_id, variant_id = new_id(), new_id()
             repository.insert_message(
                 connection,
@@ -572,9 +592,7 @@ class ProactiveMessageService:
                 connection, variant_id, checks_json=json.dumps(written.checks, ensure_ascii=False)
             )
             repository.update_message(connection, message_id, active_variant_id=variant_id)
-            if not store.finish(connection, event.id, "delivered", now, message_id=message_id):
-                # The event ended while the model ran (the job was cancelled): rolling back drops the message.
-                raise _EventEndedError("not_running")
+            store.finish(connection, event.id, "delivered", now, message_id=message_id)
             delivered = repository.get_message(connection, message_id)
             assert delivered is not None
             notification_id = notification_repository.insert_notification(
@@ -590,12 +608,7 @@ class ProactiveMessageService:
             assert notification is not None
             return _Delivery(delivered, notification)
 
-        try:
-            return write(self._engine, work)
-        except _EventEndedError as ended:
-            if str(ended) == "conversation_unavailable":
-                self._end(event.id, "cancelled", "conversation_unavailable")
-            return None
+        return write(self._engine, work)
 
     def _end(self, event_id: str, status: str, reason: str | None) -> None:
         """Ends the event as `status` with `reason` in its own transaction, unless it already ended. Blocks."""

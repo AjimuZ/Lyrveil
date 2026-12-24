@@ -200,8 +200,9 @@ Evidence:
   ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). The scheduler reads both switches since
   P07.1, but nothing wrote them, so AC-17 ("Configure proactive messages") never held for a user. **Impostazioni** has
   the global switch and the daily maximum, the **Chat** tab of the details has the switch and the rules of the chat, and
-  its menu has **Non scrivermi per primo**. A switch-off forgets the events that wait. Only the static checks ran;
-  waiting on a run of the tests and on a first message from a real model.
+  its menu has **Non scrivermi per primo**. A switch-off forgets the events that wait and stops the
+  message being written, and none arrives outside the chosen hours. Only the static checks ran; waiting on a run of the
+  tests and on a first message from a real model.
 - [ ] P07.8 A message about a long silence is dropped when the user wrote in the meantime
   ([Scheduler](scheduler.md#evaluation)). Quiet hours could hold it back until the next morning, after the silence it was
   about had ended. A new silence is considered like any other. No record of its own: it applies the rule of one event

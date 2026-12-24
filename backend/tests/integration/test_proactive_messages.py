@@ -1,14 +1,16 @@
-"""T-SCH-04 and T-SCH-05 (integration side), and the delivery of a proactive message: ProactiveMessageService on a
-migrated database with a fake text runtime.
+"""T-SCH-04, T-SCH-05 (integration side) and T-SCH-08, and the delivery of a proactive message: ProactiveMessageService
+on a migrated database with a fake text runtime.
 
 Checks that `send: false` creates no message, that a generated message goes through the reply checks and is written with
 its event's end, that the generation prompt has no message marker, that a `scheduled_message` skips the decision, that a
 text too similar to a recent proactive message is regenerated once and then skipped, and how a failure ends the event.
+The settings, quiet hours and the silence are changed before the run starts and while the model writes: either way no
+message exists.
 """
 
 import dataclasses
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -28,6 +30,8 @@ from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.scheduling import store
 from lyrveil.scheduling.rules import EventKind, MissedPolicy
+from lyrveil.scheduling.service import Evaluation, SchedulerService
+from lyrveil.services.characters import CharacterService
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.proactive_messages import ProactiveMessageService
 
@@ -43,11 +47,14 @@ def decision(send: bool, reason: str = "Ieri aveva un colloquio.") -> str:
 
 class FakeRuntime:
     """A TextRuntime that answers each structured generation with the next of `decisions` and each stream with the next
-    of `texts`, one word per token, and records every request."""
+    of `texts`, one word per token, and records every request. `while_writing` runs once, when the first stream ends."""
 
-    def __init__(self, decisions: list[str], texts: list[str]) -> None:
+    def __init__(
+        self, decisions: list[str], texts: list[str], while_writing: Callable[[], object] | None = None
+    ) -> None:
         self.decisions = decisions
         self.texts = texts
+        self.while_writing = while_writing
         self.decision_requests: list[TextRequest] = []
         self.requests: list[TextRequest] = []
         self.aborted: list[str] = []
@@ -61,6 +68,9 @@ class FakeRuntime:
         tokens = [word if index == 0 else f" {word}" for index, word in enumerate(words)]
         for token in tokens:
             yield TextChunk(token)
+        if self.while_writing is not None:
+            self.while_writing()
+            self.while_writing = None
         yield TextChunk("", "stop", "".join(tokens))
 
     async def generate(self, request: TextRequest) -> str:
@@ -112,6 +122,17 @@ def set_proactive(engine: Engine, conversation_id: str, document: str | None) ->
         lambda connection: connection.execute(
             text("UPDATE conversations SET proactive_json = :document WHERE id = :id"),
             {"document": document, "id": conversation_id},
+        ),
+    )
+
+
+def set_last_message(engine: Engine, conversation_id: str, at: datetime) -> None:
+    """Says that the newest message of the chat, of either side, came at `at`."""
+    write(
+        engine,
+        lambda connection: connection.execute(
+            text("UPDATE conversations SET last_message_at = :at WHERE id = :id"),
+            {"at": to_utc_text(at), "id": conversation_id},
         ),
     )
 
@@ -194,8 +215,27 @@ def proactive_messages(engine: Engine) -> list[tuple[str, str, str]]:
     return [(row[0], row[1], row[2]) for row in rows]
 
 
-def service(engine: Engine, runtime: FakeRuntime, hub: EventHub | None = None) -> ProactiveMessageService:
-    return ProactiveMessageService(engine, runtime, hub or EventHub("boot"), clock=lambda: NOW)
+def service(
+    engine: Engine, runtime: FakeRuntime, hub: EventHub | None = None, clock: Callable[[], datetime] = lambda: NOW
+) -> ProactiveMessageService:
+    return ProactiveMessageService(engine, runtime, hub or EventHub("boot"), clock=clock)
+
+
+def evaluate(engine: Engine, now: datetime) -> Evaluation:
+    """Runs one pass of the scheduler at `now`, in the zone of `service`."""
+    return SchedulerService(engine, UTC, queue=JobQueue(clock=lambda: now), clock=lambda: now).evaluate()
+
+
+def job_of(engine: Engine, event_id: str) -> Job:
+    """Returns the job the event now runs with."""
+
+    def work(connection: Connection) -> Job | None:
+        query = text("SELECT job_id FROM scheduled_events WHERE id = :id")
+        return JobQueue().get(connection, connection.execute(query, {"id": event_id}).scalar_one())
+
+    job = read(engine, work)
+    assert job is not None
+    return job
 
 
 async def run(handler: ProactiveMessageService, job: Job) -> dict[str, Any]:
@@ -366,6 +406,141 @@ async def test_a_conversation_switched_off_since_the_job_was_queued_gets_nothing
     assert event_row(migrated, event_id) == ("skipped", "switched_off", None)
     assert runtime.decision_requests == []
     assert runtime.requests == []
+
+
+def global_off(engine: Engine, _: str) -> None:
+    stamp = to_utc_text(NOW)
+    write(engine, lambda c: settings_repository.set_value(c, settings_repository.PROACTIVE_ENABLED, False, stamp))
+
+
+def chat_off(engine: Engine, conversation_id: str) -> None:
+    set_proactive(engine, conversation_id, json.dumps({"enabled": False}))
+
+
+def reason_out(engine: Engine, conversation_id: str) -> None:
+    set_proactive(engine, conversation_id, json.dumps({"enabled": True, "kinds": ["follow_up"]}))
+
+
+def longer_silence(engine: Engine, conversation_id: str) -> None:
+    set_proactive(engine, conversation_id, json.dumps({"enabled": True, "inactivity_hours": 168}))
+
+
+def user_writes(engine: Engine, conversation_id: str) -> None:
+    set_last_message(engine, conversation_id, NOW + timedelta(seconds=5))
+
+
+def chat_archived(engine: Engine, conversation_id: str) -> None:
+    ConversationService(engine).update(conversation_id, {"archived": True})
+
+
+def character_archived(engine: Engine, conversation_id: str) -> None:
+    CharacterService(engine).archive(ConversationService(engine).get(conversation_id).character_id)
+
+
+def window_moved(engine: Engine, conversation_id: str) -> None:
+    windows = [{"from": "18:00", "to": "20:00"}]
+    set_proactive(engine, conversation_id, json.dumps({"enabled": True, "windows": windows}))
+
+
+@pytest.mark.parametrize("moment", ["before the run", "while the model writes"])
+@pytest.mark.parametrize(
+    ("change", "status", "reason", "event_status"),
+    [
+        (global_off, "skipped", "switched_off", "skipped"),
+        (chat_off, "skipped", "switched_off", "skipped"),
+        (reason_out, "skipped", "switched_off", "skipped"),
+        (longer_silence, "skipped", "switched_off", "skipped"),
+        (user_writes, "cancelled", "silence_ended", "cancelled"),
+        (chat_archived, "cancelled", "conversation_unavailable", "cancelled"),
+        (character_archived, "cancelled", "conversation_unavailable", "cancelled"),
+        (window_moved, "held_back", "quiet_hours", "pending"),
+    ],
+)
+@pytest.mark.anyio
+async def test_no_message_exists_once_it_is_no_longer_allowed(
+    migrated: Engine,
+    change: Callable[[Engine, str], None],
+    status: str,
+    reason: str,
+    event_status: str,
+    moment: str,
+) -> None:
+    """T-SCH-08: a job can wait, and a message takes a while to write; what the user decides meanwhile holds."""
+    conversation_id = new_chat(migrated)
+    set_last_message(migrated, conversation_id, NOW - timedelta(days=3))
+    event_id, job = add_running_event(migrated, conversation_id, EventKind.INACTIVITY_CHECK)
+    hub = EventHub("boot")
+    if moment == "before the run":
+        change(migrated, conversation_id)
+        runtime = FakeRuntime([], [])
+    else:
+        runtime = FakeRuntime([decision(True)], [FRESH], lambda: change(migrated, conversation_id))
+
+    result = await run(service(migrated, runtime, hub), job)
+
+    assert result == {"status": status, "reason": reason}
+    event_reason = None if event_status == "pending" else reason
+    assert event_row(migrated, event_id) == (event_status, event_reason, None)
+    assert proactive_messages(migrated) == []
+    assert not hub.missed(0, hub.boot_id)
+
+
+@pytest.mark.anyio
+async def test_a_job_that_runs_in_quiet_hours_gives_its_event_back_and_the_next_window_sends_it(
+    migrated: Engine,
+) -> None:
+    """T-SCH-08: queued in the evening and resumed at seven in the morning, the message waits for the window."""
+    conversation_id = new_chat(migrated)
+    set_last_message(migrated, conversation_id, NOW - timedelta(days=3))
+    event_id, job = add_running_event(migrated, conversation_id, EventKind.INACTIVITY_CHECK)
+    dawn = datetime(2026, 11, 10, 7, 0, tzinfo=UTC)
+
+    result = await run(service(migrated, FakeRuntime([], []), clock=lambda: dawn), job)
+
+    assert result == {"status": "held_back", "reason": "quiet_hours"}
+    assert event_row(migrated, event_id) == ("pending", None, None)
+    assert evaluate(migrated, dawn + timedelta(minutes=1)) == Evaluation(), "still quiet hours"
+
+    morning = datetime(2026, 11, 10, 8, 30, tzinfo=UTC)
+    assert evaluate(migrated, morning) == Evaluation(jobs_queued=1)
+    second = job_of(migrated, event_id)
+    assert second.id != job.id
+    runtime = FakeRuntime([decision(True)], [FRESH])
+    assert (await run(service(migrated, runtime, clock=lambda: morning), second))["status"] == "delivered"
+    assert event_row(migrated, event_id)[0] == "delivered"
+
+
+@pytest.mark.anyio
+async def test_a_switch_off_that_meets_a_queued_job_leaves_the_silence_to_the_next_switch_on(migrated: Engine) -> None:
+    """T-SCH-08: the event it ended does not stand for the silence, as one that had not been queued would not."""
+    conversation_id = new_chat(migrated)
+    set_last_message(migrated, conversation_id, NOW - timedelta(days=3))
+    event_id, job = add_running_event(migrated, conversation_id, EventKind.INACTIVITY_CHECK)
+    chat_off(migrated, conversation_id)
+    await run(service(migrated, FakeRuntime([], [])), job)
+    assert event_row(migrated, event_id)[0] == "skipped"
+
+    set_proactive(migrated, conversation_id, ENABLED)
+
+    assert evaluate(migrated, NOW + timedelta(minutes=1)) == Evaluation(events_created=1, jobs_queued=1)
+    assert evaluate(migrated, NOW + timedelta(minutes=2)) == Evaluation(), "one event, not one for each pass"
+
+
+@pytest.mark.parametrize(
+    ("reason", "counts"),
+    [("switched_off", False), ("conversation_unavailable", False), ("Non c'è niente da dire.", True), (None, True)],
+)
+def test_an_open_thread_stays_a_reason_only_when_the_user_stopped_its_message(
+    migrated: Engine, reason: str | None, counts: bool
+) -> None:
+    conversation_id = new_chat(migrated)
+    event_id, _ = add_running_event(migrated, conversation_id, EventKind.FOLLOW_UP, "esame di giovedì")
+    write(migrated, lambda c: store.finish(c, event_id, "skipped", to_utc_text(NOW), reason=reason))
+
+    assert (
+        read(migrated, lambda c: store.has_event(c, conversation_id, EventKind.FOLLOW_UP, note="esame di giovedì"))
+        is counts
+    )
 
 
 @pytest.mark.anyio

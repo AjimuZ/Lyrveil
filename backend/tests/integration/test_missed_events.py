@@ -2,7 +2,8 @@
 
 Checks each policy (`skip`, `deliver_once`, `next_window`), that no message is written for a missed event, that one
 `missed_events` notification carries the count and nothing else, that events within 10 minutes and those of switched-off
-conversations are left alone, and that a `running` event with no live job is ended.
+conversations are left alone, that a `running` event with no live job is ended, and that a job queued before the stop
+follows the policy of its event instead of writing at once.
 """
 
 import json
@@ -304,6 +305,57 @@ def test_a_running_event_with_no_live_job_is_ended_and_one_with_a_queued_job_is_
     assert states[orphan][:2] == ("failed", "interrupted")
     assert states[live][0] == "running"
     assert notification_rows(migrated) == []
+
+
+def start_event(engine: Engine, conversation_id: str, event_id: str, at: datetime) -> str:
+    """Queues a job for a pending event at `at`, as the evaluation does; returns the id of the job."""
+
+    def work(connection: Connection) -> str:
+        job = JobQueue(clock=lambda: at).enqueue(
+            connection,
+            JobKind.PROACTIVE_MESSAGE,
+            {"event_id": event_id, "event_kind": "scheduled_message"},
+            conversation_id=conversation_id,
+        )
+        store.start(connection, event_id, job.id, to_utc_text(at))
+        return job.id
+
+    return write(engine, work)
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected", "left"),
+    [
+        (MissedPolicy.SKIP, MissedResolution(found=1, missed=1), "missed"),
+        (MissedPolicy.DELIVER_ONCE, MissedResolution(found=1, kept=1), "pending"),
+        (MissedPolicy.NEXT_WINDOW, MissedResolution(found=1, moved=1), "pending"),
+    ],
+)
+def test_a_job_queued_before_the_stop_follows_the_policy_of_its_event(
+    migrated: Engine, clock: FakeClock, policy: MissedPolicy, expected: MissedResolution, left: str
+) -> None:
+    """T-SCH-08: queued yesterday evening, the job would write as soon as the backend is back."""
+    conversation = add_chat(migrated)
+    event = add_event(migrated, conversation, timedelta(hours=13), policy)
+    job = start_event(migrated, conversation, event, NOW - timedelta(hours=13))
+
+    assert service(migrated, clock).resolve_missed() == expected
+
+    assert event_states(migrated)[event][0] == left
+    query = text("SELECT status FROM generation_jobs WHERE id = :id")
+    assert read(migrated, lambda c: c.execute(query, {"id": job}).scalar_one()) == "cancelled"
+    evaluation = service(migrated, clock).evaluate()
+    assert evaluation.jobs_queued == (0 if policy is MissedPolicy.SKIP else 1)
+
+
+def test_a_job_queued_just_before_a_quick_restart_goes_on(migrated: Engine, clock: FakeClock) -> None:
+    conversation = add_chat(migrated)
+    # Overdue for hours, because a limit held it back, but its job is five minutes old.
+    event = add_event(migrated, conversation, timedelta(hours=9), MissedPolicy.SKIP)
+    start_event(migrated, conversation, event, NOW - timedelta(minutes=5))
+
+    assert service(migrated, clock).resolve_missed() == MissedResolution()
+    assert event_states(migrated)[event][0] == "running"
 
 
 @pytest.fixture
