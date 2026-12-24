@@ -171,6 +171,20 @@ Describe 'What the comparison runs' {
         $text | Should -Match 'docker run --rm --network none .*:/from:ro.* /models/image/'
     }
 
+    It 'gives the command that removes a wrong checkpoint, which import-model does not replace, and only for that one' {
+        $files = Get-TestFile -Id $script:Ids
+        foreach ($path in @($files.Keys)) { $files[$path].Sha256 = '0' * 64 }
+        $catalogued = [string]@($script:Candidates | Where-Object { $_.style -eq 'anime' -and $_.reference })[0].id
+        $checkpoint = @($script:Candidates | Where-Object { $_.style -eq 'realistic' -and $_.reference })[0].files[0].name
+        $lines = @(Get-ImageModelGuide -Candidate $script:Candidates -File $files -CatalogId $catalogued)
+        $remove = @($lines | Where-Object { $_ -match '--entrypoint rm ' })
+        $remove.Length | Should -Be 1
+        $remove[0] | Should -Match ([regex]::Escape("--volume lyrveil-models:/models --entrypoint rm lyrveil/image:gpu-test /models/image/checkpoints/$checkpoint") + '$')
+        $text = $lines -join "`n"
+        $text.IndexOf($remove[0]) | Should -BeLessThan $text.IndexOf('scripts\lyrveil.cmd import-model')
+        (@(Get-ImageModelGuide -Candidate $script:Candidates) -join "`n") | Should -Not -Match '--entrypoint rm '
+    }
+
     It 'gives the own command of a model of the catalog, and nothing when every file is in place' {
         $one = @($script:Candidates | Where-Object { @($_.files).Length -eq 1 })[0]
         $lines = @(Get-ImageModelGuide -Candidate @($one) -CatalogId $one.id)

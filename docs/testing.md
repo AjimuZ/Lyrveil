@@ -727,11 +727,11 @@ The public graphs use only core nodes of the pinned ComfyUI
 negative prompt. The ComfyUI graph of its author has no node for it, and neither has this one.
 
 **The files.** The run downloads nothing. It looks for the files in the volume `lyrveil-models`, under
-`image/checkpoints`, `image/diffusion_models`, `image/text_encoders` and `image/vae`. For each missing one it prints the
-address, the exact size, the SHA-256 and the command that puts it in place. A style runs when both its models are there.
-Before the first picture the run reads the checksums of the files it uses, which takes some minutes, and stops when one
-is wrong. The models in three files need `tests/gpu/compose.image-models.yaml`, which mounts their folders read-only for
-this test alone.
+`image/checkpoints`, `image/diffusion_models`, `image/text_encoders` and `image/vae`. For each missing or wrong one it
+prints the address, the exact size, the SHA-256 and the command that puts it in place. A style runs when both its models
+are there. Before the first picture the run reads the checksums of the files it uses, which takes some minutes, and
+stops when one is wrong. The models in three files need `tests/gpu/compose.image-models.yaml`, which mounts their
+folders read-only for this test alone.
 
 **The run.** Only `lyrveil-image` runs, without the text model. Each model is started three times, in turn with the
 other, and draws a third of its pictures after each start, so the first load is measured three times. The record

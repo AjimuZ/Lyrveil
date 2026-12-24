@@ -184,7 +184,8 @@ BeforeAll {
         $ready = [string[]]@($script:Candidates | Where-Object { @(Get-ImageModelFileState -Candidate $_ -File $sizes | Where-Object { $_.State -ne 'ok' }).Length -eq 0 } | ForEach-Object { $_.id })
         $asked = @($script:Candidates | Where-Object { $script:Selection.Styles.Length -eq 0 -or $script:Selection.Styles -ccontains $_.style })
         $catalog = [System.IO.File]::ReadAllText((Join-Path $script:Root 'config\model-catalog.json'), $script:Utf8) | ConvertFrom-Json
-        foreach ($line in @(Get-ImageModelGuide -Candidate $asked -File $sizes -CatalogId (Get-QualityImageProfileId -Catalog $catalog))) { Write-Host "    $line" }
+        $catalogIds = Get-QualityImageProfileId -Catalog $catalog
+        foreach ($line in @(Get-ImageModelGuide -Candidate $asked -File $sizes -CatalogId $catalogIds)) { Write-Host "    $line" }
         $choice = Get-ImageModelRun -Candidate $script:Candidates -Selection $script:Selection -Ready $ready
         $script:Record.notes = $choice.Notes
         foreach ($note in $choice.Notes) { Write-Host "    $note" }
@@ -197,7 +198,10 @@ BeforeAll {
         $sums = Get-GpuModelFile -Root $script:Root -Path $wanted -Hash
         if ($null -eq $sums) { throw 'The model files could not be read.' }
         $wrong = @($chosen | ForEach-Object { Get-ImageModelFileState -Candidate $_ -File $sums } | Where-Object { $_.State -ne 'ok' } | ForEach-Object { "$($_.Path): $($_.State)" } | Select-Object -Unique)
-        if ($wrong.Length -gt 0) { throw "Not the files of the study: $($wrong -join ', ')." }
+        if ($wrong.Length -gt 0) {
+            foreach ($line in @(Get-ImageModelGuide -Candidate $chosen -File $sums -CatalogId $catalogIds)) { Write-Host "    $line" }
+            throw "Not the files of the study: $($wrong -join ', ')."
+        }
         if (-not (Initialize-GpuBackendProbe -Root $script:Root)) { throw 'The backend test stage did not build.' }
         $null = New-Item -ItemType Directory -Path $script:Staging
         foreach ($run in $choice.Runs) { $script:Record.styles[$run.Style] = Invoke-StyleRun -Run $run }

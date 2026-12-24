@@ -96,8 +96,9 @@ function Get-ImageModelGuide {
     <#
     Returns the lines that tell the owner how to put in place the models of Candidate whose files are not all 'ok' in
     File: for each file its state, address, size, checksum and folder, then the commands that put the files into the
-    models volume. A model of CatalogId, the image profiles of the catalog, has a download command of its own. Returns
-    none when everything is in place. Nothing is downloaded.
+    models volume. A model of CatalogId, the image profiles of the catalog, has a download command of its own.
+    import-model never replaces a file, so a wrong checkpoint also gets the command that removes it. Returns none when
+    everything is in place. Nothing is downloaded or removed.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -105,6 +106,7 @@ function Get-ImageModelGuide {
 
     $lines = New-Object System.Collections.Generic.List[string]
     $steps = New-Object System.Collections.Generic.List[string]
+    $docker = 'docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL'
     $isSingle = $false
     $isSeparate = $false
     foreach ($entry in @($Candidate)) {
@@ -118,7 +120,13 @@ function Get-ImageModelGuide {
             $lines.Add("    $size bytes, SHA-256 $($item.Sha256)")
         }
         if (@($CatalogId) -ccontains $entry.id) { $steps.Add("  $($entry.name): scripts\lyrveil.cmd models -Model $($entry.id)") }
-        elseif (@($wanted | Where-Object { $_.Folder -eq 'checkpoints' }).Length -gt 0) { $isSingle = $true }
+        elseif (@($wanted | Where-Object { $_.Folder -eq 'checkpoints' }).Length -gt 0) {
+            $isSingle = $true
+            foreach ($item in @($wanted | Where-Object { $_.State -ne 'missing' })) {
+                $steps.Add("  $($item.Path) is another file with the same name, and import-model does not replace it. If no custom profile uses it, remove it first:")
+                $steps.Add("  $docker --volume lyrveil-models:/models --entrypoint rm lyrveil/image:gpu-test /models/$($item.Path)")
+            }
+        }
         else { $isSeparate = $true }
     }
     if ($lines.Count -eq 0) { return [string[]]@() }
@@ -127,7 +135,7 @@ function Get-ImageModelGuide {
     if ($isSingle) { $lines.Add('  a file of image/checkpoints: download it with a browser, then scripts\lyrveil.cmd import-model "<path of the file>"') }
     if ($isSeparate) {
         $lines.Add('  the files of the other folders: download them with a browser into one empty Windows folder, under diffusion_models, text_encoders and vae as above, then:')
-        $lines.Add('  docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL --volume "<that folder>:/from:ro" --volume lyrveil-models:/models --entrypoint cp lyrveil/image:gpu-test --recursive /from/. /models/image/')
+        $lines.Add("  $docker --volume ""<that folder>:/from:ro"" --volume lyrveil-models:/models --entrypoint cp lyrveil/image:gpu-test --recursive /from/. /models/image/")
     }
     return [string[]]$lines.ToArray()
 }
