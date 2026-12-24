@@ -23,6 +23,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P22 | Backend functions that no screen offers | Planned |
 | P23 | Group conversations | Planned: a proposed decision and its measurement, no product code before the result |
 | P24 | Voice messages | Planned: the decision and the two models are accepted, no code yet |
+| P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | Planned |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -717,6 +718,50 @@ Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker
 Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is
 the same after a restart. The owner listens to the ten voices and confirms which is which. The time from the end of a
 recording to its text, and the memory of the container beside the owner's text model, are written down.
+
+## P25: Long memory and daily use
+
+**Depends on:** P21, P22. **Areas:** memory, consistency, prompts, messaging, frontend, data.
+
+On 2026-12-24 a study of 89 similar projects gave 84 ideas. Two readers judged them against this code, and found some
+defects of Lyrveil on the way. This phase holds those defects, and the ideas that need no new model, no measurement
+first and no change of a project rule.
+
+Memory:
+
+- [ ] P25.1 Planned: the last messages of a chat become memories when the chat goes quiet (the idle flush of the
+  [memory engine](memory-engine.md), designed and never delivered).
+- [ ] P25.2 Planned: no message falls between the newest summary and the history when long messages fill the prompt.
+- [ ] P25.3 Planned: a fact the user says again counts as said now.
+- [ ] P25.4 Planned: a short profile of the user (work, city, family, tastes) is always in the prompt, also when no word
+  of the message recalls it.
+- [ ] P25.5 Planned: the strongest recalled memory brings the user's own words with it, with their day.
+- [ ] P25.6 Planned: the topic of the moment helps to choose memories, and the goals and changes of the story reach the
+  prompt.
+- [ ] P25.7 Planned: **Ricorda questo** on a message.
+
+Chat:
+
+- [ ] P25.8 Planned: a chat set to one language and written in another says so and offers the change, because
+  extraction, summaries and checks follow the language that is set.
+- [ ] P25.9 Planned: several messages in a row get one reply.
+- [ ] P25.10 Planned: the recent history says when the day changes.
+- [ ] P25.11 Planned: a text model chosen but not applied yet never changes the prompt format of the one that runs.
+- [ ] P25.12 Planned: each reply records the model, the sampler and the times that made it.
+- [ ] P25.13 Planned: a reply can be written again with a direction, such as "più breve".
+
+Screens and data:
+
+- [ ] P25.14 Planned: a photo opens full screen inside the app.
+- [ ] P25.15 Planned: **Perché questa risposta** shows, in plain words, the memories a reply used.
+- [ ] P25.16 Planned: a chat, or all of them, can be saved as a readable file.
+- [ ] P25.17 Planned: the size of the text of the messages.
+- [ ] P25.18 Planned: the data volume is backed up before a new version changes the database, and the copies in the
+  Windows folder have a limit.
+
+Exit: T-MEM-28 to T-MEM-34, T-CON-15, T-MSG-16 to T-MSG-22, T-IMG-20 and T-DCK-15 pass, with the `lint`, `unit`, `integration`, `docker`
+and `e2e` levels. On the GPU, `test quality LongMemory` runs before and after P25.4, P25.5, P25.6 and P25.10 on the same
+model, and none of its scores falls.
 
 ## After 1.0
 

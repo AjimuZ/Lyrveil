@@ -1104,6 +1104,13 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
 | T-MEM-26 | The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py`, `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
 | T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
+| T-MEM-28 | Planned. The idle flush: 15 quiet minutes and at least 4 unread messages start one extraction, never while a reply waits, and never twice | Unit, integration | P25 |
+| T-MEM-29 | Planned. With messages of any length, every message is in the history, in a summary, or in the part that waits for its summary, and the last one is never left out in silence | Unit, integration | P25 |
+| T-MEM-30 | Planned. A repeated fact becomes recent and stronger, and is not stored twice | Integration | P25 |
+| T-MEM-31 | Planned. The profile of the user: which facts enter it, its size, the change only when a fact changes, nothing of another persona | Unit, integration | P25 |
+| T-MEM-32 | Planned. The old words beside a recalled memory: their size, their day, none that the history still shows, none of a deleted message | Unit, integration | P25 |
+| T-MEM-33 | Planned. The topic scores the memories, and the goals and changes of the story reach the state block | Unit, integration | P25 |
+| T-MEM-34 | Planned. **Ricorda questo** makes a memory of one message, once, and says so | Unit, integration, E2E | P25 |
 
 Delivered in P04.2a: `backend/tests/integration/test_memory_extraction.py` runs the extraction job through the real
 `JobScheduler` under a granted llm lease, with `MemoryExtractionService` and a scripted in-process text runtime, on a
@@ -1307,6 +1314,7 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-12 | Planned. A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was | Integration | P21 |
 | T-CON-13 | Block 2 holds the looks and the usual clothes of the card, in the stable text of each template family: the Italian texts only, no line for an empty tab, and their place in the reductions after the interests. In `backend/tests/unit/test_context_builder.py`. Written, not yet run | Unit | P21 |
 | T-CON-14 | The last photo of the character in block 4: its place for an hour and its clothes for six, only what was drawn, the words with real time on and off, and what drops it (another chat, an earlier reply, a deleted image or message, a new variant being drawn). Photos of something else are passed over, and the caption and the proactive decision do not read it. In `backend/tests/unit/test_photo_context.py`, `test_context_builder.py` and `backend/tests/integration/test_image_job.py`. Written, not yet run | Unit, integration | P21 |
+| T-CON-15 | Planned. The language the user writes is told from the last messages, a short or mixed text says nothing, and the notice changes the chat only when the user accepts | Unit, integration | P25 |
 
 Delivered in P04.6: `backend/tests/unit/test_character_state.py` holds T-CON-06 on the pure rules: the magnitudes give 2,
 4 and 8, and `large` gives 4 without an episode of importance 4; one run moves a dimension by a net 8 at most while each
@@ -1395,6 +1403,13 @@ woman, the character that tells of itself, the past, a wish or the ending of a f
 | T-MSG-13 | Crash during streaming leaves `interrupted` | Integration | P02 |
 | T-MSG-14 | **Cerca nella chat** finds a message that is not loaded, counts every match and brings the reader to it ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)). The search tests of `test_messages.py`: accents and case, parts of words, emoji, characters without a special meaning, 250 matches, edits, deletes, another chat, the refusals. `chat-find-store.spec.ts`: when the server is asked, the steps, the reader's place when the chat changes, a late answer and a failure. The "loading back to a message" block of `conversation-store.spec.ts`: the pages, one change of the list, a load that another step or a closed bar shortens, a failed page, another chat. `chat-find.spec.ts` and the find bar tests of `conversation-screen.spec.ts`. In the browser, the end of the T-MSG-08 test of `conversation.spec.mjs`, and `performance.spec.mjs`, where the first match of 10,000 messages must be in the viewport. Written, not yet run | Integration, unit, E2E | P22 |
 | T-MSG-15 | The user stops a queued or running reply and a running drawing. `test_messages.py`: a pending message names its job, also in the history, a final one names none, a stopped queued reply leaves only the user's message, and two stopped regenerations show the reply that was there. `test_job_cancellation.py`: a stopped new version of an image, queued and running, shows the earlier picture. `conversation-store.spec.ts` and `conversation-screen.spec.ts`: the control and its names, a queued and a running stop, one request for two clicks, and a job that ended first. Written, not yet run | Integration, unit | P22 |
+| T-MSG-16 | Planned. Messages sent while a reply waits or has not started to show get one reply, with nothing lost after a restart | Integration | P25 |
+| T-MSG-17 | Planned. The history marks each new day, with the same text at every prompt | Unit | P25 |
+| T-MSG-18 | Planned. The prompt format follows the model that is loaded, also when another one is chosen | Unit, integration | P25 |
+| T-MSG-19 | Planned. A reply records its model, sampler and times, and the details show them | Integration | P25 |
+| T-MSG-20 | Planned. A direction changes one new version of the reply and leaves no trace in the later prompts | Integration | P25 |
+| T-MSG-21 | Planned. **Perché questa risposta** names the memories of that version, and works without the diagnostic mode | Integration, unit | P25 |
+| T-MSG-22 | Planned. The export holds every visible message with its day and its author, and nothing deleted | Integration | P25 |
 
 The browser tests of the conversation screen use the Compose test project, where the orchestrator grants a lease and the
 fake KoboldCpp streams `Ciao, sono qui.` for every reply. That reply takes about a second, so `conversation-stream.spec.mjs`
@@ -1425,6 +1440,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-IMG-17 | `ImageScene` grammar limits `outfit` to the wardrobe, and drops `scene` when `clothing` is locked. `auto` maps each framing to its size, and **Alta** sizes are multiples of 8. Invalid output leads to the fallback scene. Since ADR 0070 the prompt carries the caption and a recent previous photo, and the fallback keeps that photo's place and clothes; `backend/tests/integration/test_image_job.py` checks that the job reads the chat's newest live photo. In `backend/tests/unit/test_image_scene.py` (P05.4a) | Unit | P05 |
 | T-IMG-18 | The caption is written through the chat path before the scene, with the normalizer and checks. A failed caption sends the image without text. In `backend/tests/integration/test_image_caption.py`, on the prompt stage with a fake runtime (P05.4a) | Integration | P05 |
 | T-IMG-19 | What a photo shows (ADR 0071): hands as `pov hands` and feet with `feet, toes` (ADR 0072), both without head, hair, outfit or expression, the eyes with the identity, the character with other people counted and without `solo`, other people without any identity tag of the card, a photo without people with `no humans`; `adult` and the safety negative in every case, a blocked term in `others_look` fails the scene, a stored scene without the new fields builds as before, and the grammar offers the new fields without `1other`; `bad feet` in the `noobai` negative only. In `backend/tests/unit/test_photo_subject.py` (P19.5, P19.6) | Unit | P19 |
+| T-IMG-20 | Planned. A photo opens and closes full screen with the mouse, the keyboard and the back button of the phone | Unit, E2E | P25 |
 
 ### Models
 
@@ -1525,6 +1541,7 @@ browser plays the notification routes and the event, because a silence is a reas
 | T-DCK-12 | Backup and restore round trip, including the copy to the Windows backup folder | Docker | P03 |
 | T-DCK-13 | Volumes are external and survive `docker compose down -v`. Root `.cmd` files only delegate. PSScriptAnalyzer passes | Docker | P01 |
 | T-DCK-14 | `import-model` copies a valid file and refuses other extensions, invalid names and existing names. The three `import-model` tests of `tests/docker/Data.Tests.ps1` (P06.6a); not run in this version yet | Docker | P06 |
+| T-DCK-15 | Planned. A start that must migrate the database makes a backup first and stops when it cannot; the Windows folder keeps the newest copies | Integration, Docker | P25 |
 
 ### Real GPU
 
