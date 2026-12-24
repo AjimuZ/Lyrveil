@@ -213,6 +213,8 @@ export class ConversationScreen {
   private announcedReply: Message | null | undefined = undefined;
   /** The new version of that reply while it is being written, or null: it is news too once it is done. */
   private rewriting: string | null = null;
+  /** The messages the user asked to stop, as they were then, until each one has ended. */
+  private readonly ending = new Map<string, Message>();
 
   protected readonly draft = signal('');
   /** The message being edited and the text in its editor, or null. */
@@ -466,6 +468,23 @@ export class ConversationScreen {
         }
       });
     });
+    // The end of a stop is announced once the store no longer waits for it: the message left the chat, kept the words
+    // it had, or shows an earlier version again. One that came out whole is announced above; a failed one says why.
+    effect(() => {
+      const stopping = this.store.stopping();
+      untracked(() => {
+        for (const [id, before] of this.ending) {
+          if (stopping.has(id)) {
+            continue;
+          }
+          this.ending.delete(id);
+          const now = this.store.messages().find((message) => message.id === id);
+          if (now === undefined || now.status === 'interrupted' || now.active_variant_id !== before.active_variant_id) {
+            this.announcer.announce(this.translator.t(before.kind === 'text' ? 'conv.stopped.reply' : 'conv.stopped.image'));
+          }
+        }
+      });
+    });
     const destroy = inject(DestroyRef);
     destroy.onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
     destroy.onDestroy(
@@ -493,6 +512,7 @@ export class ConversationScreen {
       untracked(() => {
         this.announcedReply = undefined;
         this.rewriting = null;
+        this.ending.clear();
         this.heights.clear();
         this.listScroll.set(0);
         this.follow.set(true);
@@ -753,16 +773,15 @@ export class ConversationScreen {
   }
 
   /**
-   * **Ferma**: stops the reply or the drawing the message waits for and says so to a screen reader. The control leaves
-   * with what it stops, so the focus goes back to the composer at once.
+   * **Ferma**: stops the reply or the drawing the message waits for. A screen reader hears that a running one is
+   * stopping, and then how each one ended. The control leaves with what it stops, so the focus goes back to the composer
+   * at once.
    */
   protected async stop(message: Message): Promise<void> {
     this.returnToComposer();
-    const outcome = await this.store.stop(message);
-    if (outcome === 'stopping') {
+    this.ending.set(message.id, message);
+    if ((await this.store.stop(message)) === 'stopping') {
       this.announcer.announce(this.translator.t('conv.stopping'));
-    } else if (outcome === 'stopped') {
-      this.announcer.announce(this.translator.t(message.kind === 'text' ? 'conv.stopped.reply' : 'conv.stopped.image'));
     }
   }
 

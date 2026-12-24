@@ -441,6 +441,7 @@ describe('ConversationScreen', () => {
         message('m1', 1, now, { author: 'user' }),
         message('m2', 2, now, { status: 'queued', content: '', job_id: 'j2' }),
       ]);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
       control('Ferma la risposta')?.click();
       backend.expectOne('/api/v1/jobs/j2/cancel').flush({ id: 'j2', status: 'cancelled' });
       await settle();
@@ -450,6 +451,50 @@ describe('ConversationScreen', () => {
       await settle();
       expect(root().querySelectorAll('li.message')).toHaveLength(1);
       expect(stopButtons()).toHaveLength(0);
+      expect(announce.mock.calls).toEqual([['La risposta è stata fermata.']]);
+    });
+
+    describe('for a screen reader', () => {
+      /**
+       * Opens a chat that is making `running`, a new version of `earlier` if given, stops it, delivers the event that
+       * ends it and returns what is announced from then on.
+       */
+      async function announced(running: Message, type: string, data: object, earlier?: Message): Promise<string[]> {
+        await open([message('m1', 1, now), message('m2', 2, now, { author: 'user' }), earlier ?? running]);
+        const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+        receive('message.updated', { message: running });
+        await settle();
+        control(running.kind === 'text' ? 'Ferma la risposta' : 'Ferma il disegno')?.click();
+        backend.expectOne('/api/v1/jobs/j3/cancel').flush({ id: 'j3', status: 'running' });
+        await settle();
+        expect(announce.mock.calls).toEqual([['Sto fermando…']]);
+        receive(type, data);
+        await settle();
+        return announce.mock.calls.slice(1).map(([text]) => text);
+      }
+      const reply = message('m3', 3, now, { status: 'streaming', content: 'Cia', job_id: 'j3' });
+      const drawing = message('m3', 3, now, { kind: 'image', status: 'streaming', content: '', job_id: 'j3' });
+
+      it('says that a running reply was stopped', async () => {
+        const stopped = { ...reply, status: 'interrupted', job_id: null };
+        expect(await announced(reply, 'message.completed', { message: stopped })).toEqual(['La risposta è stata fermata.']);
+      });
+
+      it('says that a running drawing was stopped', async () => {
+        expect(await announced(drawing, 'message.deleted', { message_id: 'm3' })).toEqual(['Il disegno è stato fermato.']);
+      });
+
+      it('says that a new version of a drawing was stopped, and not that the earlier one arrived', async () => {
+        const earlier = message('m3', 3, now, { kind: 'image', content: '', active_variant_id: 'v-earlier' });
+        expect(await announced(drawing, 'message.updated', { message: earlier }, earlier)).toEqual([
+          'Il disegno è stato fermato.',
+        ]);
+      });
+
+      it('reads a reply that was already whole when the stop came', async () => {
+        const whole = { ...reply, status: 'complete', content: 'Ciao!', job_id: null };
+        expect(await announced(reply, 'message.completed', { message: whole })).toEqual(['Alba ha risposto: Ciao!']);
+      });
     });
   });
 

@@ -341,7 +341,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   leaves the chat, or the message shows its earlier version again. A running one says **Sto fermando…** until its last
   event: a reply stays with its words as interrupted, a drawing leaves. If the job ended first the store reads the
   newest page and shows the result; the refusal appears only when the message is still being produced. The focus goes
-  back to the composer and the result is announced. Tests: the "stopping a reply or a drawing" blocks of
+  back to the composer. A screen reader hears that a running one is stopping, and in the end that it was stopped, or
+  the reply when it came out whole. Tests: the "stopping a reply or a drawing" blocks of
   `conversation-store.spec.ts` and `conversation-screen.spec.ts` (written, not yet run).
 - **A reply behind an image (P06.3, T-ORC-13).** A text reply that waits `queued` after an image of the same chat that
   is still being made, or while the latest `gpu.state` carries `gpu.state.waiting` or `gpu.state.drawing`, says **In
