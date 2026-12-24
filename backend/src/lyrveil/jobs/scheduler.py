@@ -257,8 +257,9 @@ class JobScheduler:
     ends one; the orchestrator has already given the GPU back to mode `llm`, and the next image job asks again.
 
     `before_text` is awaited at the start of each text stage, under its lease and its heartbeat, before the handler:
-    `main` reads there which model the runtime has loaded (ActivePrompting.observe). An error it raises fails the run
-    as the handler's would.
+    `main` reads there which model the runtime has loaded (ActivePrompting.observe). An error it raises is logged and
+    the handler runs all the same: only the handler can record a failure on what the job shows the user, such as the
+    placeholder of a reply.
 
     Shutdown (P06.5): while the queue is paused (JobQueue.paused), a pass does nothing. When the worker is cancelled
     in the middle of a GPU stage, the run's work is aborted and its lease released with `ok`, shielded from the
@@ -601,14 +602,23 @@ class JobScheduler:
                 group.start_soon(self._heartbeat, context.lease, run, group.cancel_scope)
                 group.start_soon(self._watch, job, context, group.cancel_scope)
             try:
-                if self._before_text is not None and job.required_mode is RequiredMode.LLM:
-                    await self._before_text()
+                if job.required_mode is RequiredMode.LLM:
+                    await self._prepare_text(job)
                 run.outcome = await handler(job, context)
             except Exception as error:
                 run.error = error
             group.cancel_scope.cancel()
         self._changed = None
         return run
+
+    async def _prepare_text(self, job: Job) -> None:
+        """Awaits `before_text`, if any, and logs the error it raises instead of ending the run with it."""
+        if self._before_text is None:
+            return
+        try:
+            await self._before_text()
+        except Exception:
+            logger.error("job_preparation_failed", job_id=job.id, exc_info=True)
 
     async def _watch(self, job: Job, context: RunContext, scope: anyio.CancelScope) -> None:
         """Checks the running `job` at once, at every notify() and every `idle_poll_s`, and stops it with the reason

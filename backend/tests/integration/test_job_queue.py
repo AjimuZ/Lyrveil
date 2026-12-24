@@ -338,6 +338,39 @@ async def test_a_handler_bug_ends_the_job_and_a_job_failure_keeps_its_code(
 
 
 @pytest.mark.anyio
+async def test_the_handler_of_a_text_stage_runs_also_when_its_preparation_fails(
+    migrated: Engine, queue: JobQueue, leases: FakeLeases
+) -> None:
+    prepared: list[str] = []
+
+    async def broken() -> None:
+        prepared.append("asked")
+        raise KeyError("x")
+
+    handler = Recorder(JobDone())
+    worker = JobScheduler(
+        migrated,
+        queue,
+        dict.fromkeys((JobKind.CHAT_REPLY, JobKind.MAINTENANCE), handler),
+        leases,
+        lambda: RequiredMode.LLM,
+        before_text=broken,
+    )
+    reply = enqueue(migrated, queue, JobKind.CHAT_REPLY)
+    answered = await worker.run_once()
+    assert answered is not None
+    assert (answered.id, answered.status) == (reply.id, JobStatus.COMPLETED)
+    assert leases.released == [("lease-1", "ok")]
+    # A stage of another mode asks for no preparation.
+    enqueue(migrated, queue, JobKind.MAINTENANCE)
+    done = await worker.run_once()
+    assert done is not None
+    assert (done.kind, done.status) == (JobKind.MAINTENANCE, JobStatus.COMPLETED)
+    assert prepared == ["asked"]
+    assert len(handler.calls) == 2
+
+
+@pytest.mark.anyio
 async def test_a_new_stage_changes_the_mode_and_preemption_costs_no_attempt(
     migrated: Engine, queue: JobQueue, leases: FakeLeases
 ) -> None:

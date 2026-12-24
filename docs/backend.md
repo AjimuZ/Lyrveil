@@ -743,8 +743,8 @@ regeneration wakes it at once (`JobScheduler.notify`); jobs of other kinds wait.
 P05.7](image-generation.md#delivered-in-p057)). Since P06.3 it decides by the full [Selection](gpu-orchestration.md#selection)
 rules, preempts background work and stops cancelled jobs ([ADR 0039](decisions/0039-scheduling-clocks-batches-and-stops.md)).
 Since P25.11 `before_text=` runs before the handler of each text stage: `main` reads there which model the runtime has
-loaded, and the prompts of the stage use its format ([Sampler presets](prompting.md#sampler-presets)). Written, not yet
-run.
+loaded, and the prompts of the stage use its format ([Sampler presets](prompting.md#sampler-presets)). An error there is
+logged and the handler still runs, because only the handler can end the reply that the chat shows. Written, not yet run.
 
 | Module | Responsibility |
 | --- | --- |
