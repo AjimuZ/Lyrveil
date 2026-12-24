@@ -95,6 +95,6 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
+| [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) | No migration without a backup of the same data; the Windows folder keeps the newest 14 copies | Accepted |
 | [0103](0103-nothing-switches-off-an-image-safeguard.md) | Nothing switches off an image safeguard: a lowest CFG, no nudity from a card or a scene, words no negative may hold, a check of requests and of stored prompts | Accepted |
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
-| [0102](0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md) | No migration without a backup of the same data; the Windows folder keeps the newest 14 copies | Accepted |
