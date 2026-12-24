@@ -868,7 +868,10 @@ and stop turns an invalid folder into a warning reason, and that wrong arguments
 before any Docker call. `tests/scripts/Lifecycle.Tests.ps1`, at the `unit` level, checks with mocks in place of Docker
 that start starts and waits for the backend, the orchestrator and the frontend, that its warnings name only the model
 file check and the text model wait, that stop stops every service, that status is ready only with the orchestrator
-healthy and marks only the runtimes as not started by start, and that setup's undelivered options name no phase.
+healthy and marks only the runtimes as not started by start, that the HTTPS service of the phones is started, listed and
+stopped with the rest while it is on and never fails a start, and that setup's undelivered options name no phase.
+`tests/scripts/Phone.Tests.ps1`, at the `unit` level, checks the `phone` command the same way (T-VOC-01), on a `.env` in
+Pester's temporary drive.
 `tests/docker/Lifecycle.Tests.ps1` passes its own backup folder in the temporary drive to
 start and stop, because setup writes its `.env` from the template, whose empty `LYRVEIL_BACKUP_DIR` means the
 Documents folder. `backend/tests/unit/test_daily_backup.py` covers the daily backup: one per day of `LYRVEIL_TZ`, only
@@ -1489,7 +1492,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
-| T-VOC-01 | HTTPS on the home network. Backend: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Certificate, with the image's openssl: a client that trusts the root accepts the LAN address and refuses another, a certificate signed with the root's key for another name is refused, the root's key is gone, a failed run keeps the old certificate, no backup holds it (`backend/tests/unit/test_lan_certificate_tool.py`, `backend/tests/unit/test_cli.py`). Service: its network, mount and port (`tests/docker/Security.Tests.ps1`), and through both servers the pairing, the secure page, the WebSocket and the headers (`tests/e2e/specs/lan-https.spec.mjs`). Still planned: the command and the page. Written, not yet run | Unit, integration, Docker, E2E | P24 |
+| T-VOC-01 | HTTPS on the home network. Backend: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Certificate, with the image's openssl: a client that trusts the root accepts the LAN address and refuses another, a certificate signed with the root's key for another name is refused, the root's key is gone, a failed run keeps the old certificate, no backup holds it (`backend/tests/unit/test_lan_certificate_tool.py`, `backend/tests/unit/test_cli.py`). Service: its network, mount and port (`tests/docker/Security.Tests.ps1`), and through both servers the pairing, the secure page, the WebSocket and the headers (`tests/e2e/specs/lan-https.spec.mjs`). Command: one question and only the missing values, no key on the screen, the same `.env` after a refusal or a failed step, the repair of a cut run, a new certificate, the state, the turning off, and a start that only warns (`tests/scripts/Phone.Tests.ps1`, `tests/scripts/Lifecycle.Tests.ps1`). Still planned: the page. Written, not yet run | Unit, integration, Docker, E2E | P24 |
 | T-VOC-02 | Planned. The speech container: its routes, limits and errors, silence without words, the fixed voice list, an unload after idle | Unit, Docker | P24 |
 | T-VOC-03 | Planned. The speech profiles of the catalog, their download only on request, the port and its client, a start that goes on without the container | Unit, integration, Docker | P24 |
 | T-VOC-04 | Planned. An upload is accepted only as the documented WAV, and its duration and waveform are right | Unit, integration | P24 |

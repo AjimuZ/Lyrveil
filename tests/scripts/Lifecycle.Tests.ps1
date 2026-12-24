@@ -1,7 +1,8 @@
 # Tests of scripts/lib/Lifecycle.psm1 and scripts/lib/Setup.psm1 that need no Docker: start starts the orchestrator
 # with the backend and the frontend and waits for the three, stop stops every service of the project, status counts the
-# orchestrator as a core service and the runtimes as started by it, and no warning blames a phase that is delivered.
-# Every Docker call is a mock, so nothing reaches an installation.
+# orchestrator as a core service and the runtimes as started by it, the HTTPS service of the phones counts only while it
+# is on (ADR 0093), and no warning blames a phase that is delivered. Every Docker call is a mock, so nothing reaches an
+# installation.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -36,6 +37,14 @@ BeforeAll {
         WindowsMemoryBytes = [long]32GB; DiskDrive = 'C:'; FreeDiskBytes = [long]100GB; AllowLowMemory = $false
     }
     $script:Core = 'lyrveil-backend lyrveil-orchestrator lyrveil-frontend'
+
+    function Get-ProjectWithHttps {
+        # Returns $script:Project with the HTTPS port that the .env gives the backend.
+        $services = [ordered]@{}
+        foreach ($service in $script:Project.services.PSObject.Properties) { $services[$service.Name] = $service.Value }
+        $services['lyrveil-backend'] = [pscustomobject]@{ environment = [pscustomobject]@{ LYRVEIL_HTTPS_PORT = '4243' } }
+        return [pscustomobject]@{ services = [pscustomobject]$services }
+    }
 }
 
 Describe 'Invoke-LyrveilStart' {
@@ -68,6 +77,22 @@ Describe 'Invoke-LyrveilStart' {
         $run.Text | Should -Not -Match 'P02|P05|catalog is not available'
     }
 
+    It 'starts the HTTPS service of the phones after the core services, and only warns when it cannot' {
+        Mock -ModuleName Lifecycle Get-ComposeProject { Get-ProjectWithHttps }
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 0 }
+        Mock -ModuleName Lifecycle Invoke-HttpsStart { 'not started: there is no certificate yet' }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
+        $run.Status | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match 'WARNING  HTTPS for phones: not started: there is no certificate yet'
+        $run.Text | Should -Match 'Started with 4 warnings:'
+        $run.Text | Should -Match "pronto: http://localhost:4200$"
+        Should -Invoke -ModuleName Lifecycle Invoke-HttpsStart -Times 1 -Exactly -ParameterFilter { $WaitSeconds -eq 120 }
+
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 1 }
+        (Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start).Status | Should -Be 3
+        Should -Invoke -ModuleName Lifecycle Invoke-HttpsStart -Times 1 -Exactly
+    }
+
     It 'fails with exit status 3 and the logs of the three core services when one is not healthy' {
         Mock -ModuleName Lifecycle Invoke-NativeShown { 1 }
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
@@ -91,9 +116,9 @@ Describe 'Invoke-LyrveilStop' {
         Should -Invoke -ModuleName Lifecycle Invoke-NativeShown -Times 1 -Exactly -ParameterFilter {
             ($Argument -join ' ') -match 'exec -T lyrveil-backend python -m lyrveil\.cli drain-gpu --timeout 90$'
         }
-        # No service is named, so Compose stops all of them, the runtimes of the ai profile too.
+        # No service is named, so Compose stops all of them, those of the ai and https profiles too.
         Should -Invoke -ModuleName Lifecycle Invoke-NativeShown -Times 1 -Exactly -ParameterFilter {
-            ($Argument -join ' ') -match '--profile ai stop --timeout 40$'
+            ($Argument -join ' ') -match '--profile ai --profile https stop --timeout 40$'
         }
         $run.Text | Should -Not -Match 'WARNING'
     }
@@ -126,6 +151,17 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $report.warnings | Should -Not -Match 'P02|comes with'
     }
 
+    It 'lists the HTTPS service only while it is on, as started by start.cmd, and is ready without it' {
+        Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
+        Mock -ModuleName Lifecycle Get-ComposeProject { Get-ProjectWithHttps }
+        $report = Get-LyrveilStatus -Context $script:Context
+        $report.ready | Should -BeTrue
+        $https = @($report.services | Where-Object { $_.name -eq 'lyrveil-https' })
+        $https.Count | Should -Be 1
+        $https[0].state | Should -Be 'missing'
+        $https[0].started_by_start | Should -BeTrue
+    }
+
     It 'is not ready while the orchestrator is not healthy, even when the app answers' {
         $script:Healthy['lyrveil-orchestrator'] = [pscustomobject]@{ State = 'exited'; Health = 'unhealthy' }
         Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
@@ -143,6 +179,35 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
         $run.Text | Should -Match '(?m)^  lyrveil-image\s+exited \(started by the orchestrator when a job needs it\)$'
         $run.Text | Should -Match 'Lyrveil: ready'
         $run.Text | Should -Not -Match 'P02|until P0'
+    }
+}
+
+Describe 'The https profile in setup' {
+    BeforeEach {
+        $script:Context = Resolve-LifecycleContext -Root $TestDrive -ProjectName 'lyrveil-unit' -ComposeFile @('compose.yaml')
+        Mock -ModuleName Setup Invoke-NativeCapture { @{ Status = 0; Output = [string[]]@('{"services": {}}') } }
+    }
+
+    It 'leaves the HTTPS service out of what an installation needs, unless it is asked for' {
+        $null = Get-ComposeProject -Context $script:Context
+        Should -Invoke -ModuleName Setup Invoke-NativeCapture -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '--profile ai --profile tools config --format json$'
+        }
+        $null = Get-ComposeProject -Context $script:Context -IncludeHttps
+        Should -Invoke -ModuleName Setup Invoke-NativeCapture -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '--profile ai --profile tools --profile https config --format json$'
+        }
+    }
+
+    It 'builds its image with the others' {
+        Mock -ModuleName Setup Invoke-NativeShown { 0 }
+        InModuleScope Setup -Parameters @{ Context = $script:Context } {
+            param($Context)
+            Invoke-ProjectBuild -Context $Context -Project ([pscustomobject]@{ services = [pscustomobject]@{} }) -Rebuild 6>$null | Should -BeTrue
+        }
+        Should -Invoke -ModuleName Setup Invoke-NativeShown -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '--profile ai --profile tools --profile https build$'
+        }
     }
 }
 

@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 
 Import-Module (Join-Path $PSScriptRoot 'Setup.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ToolContainer.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'HomeNetwork.psm1') -Force
 
 # The services start.cmd starts and waits for, and status.cmd needs healthy to report Lyrveil ready. The frontend
 # publishes the app and the orchestrator starts the runtimes; both depend on the backend being healthy, which has then
@@ -13,6 +14,10 @@ $script:FrontendService = 'lyrveil-frontend'
 $script:FrontendPort = '8080'
 # The runtime services, which setup creates and the orchestrator, never start.cmd, starts when a job needs them.
 $script:RuntimeServices = @('lyrveil-llm', 'lyrveil-image')
+# The service that start.cmd starts after the core ones when LYRVEIL_HTTPS_PORT is set. Lyrveil is ready without it.
+$script:HttpsService = 'lyrveil-https'
+# The profiles of every service with a lasting container. Compose sees a service only when its profile is named.
+$script:LastingProfiles = @('--profile', 'ai', '--profile', 'https')
 $script:VolumeLabel = 'io.lyrveil.volume'
 $script:VolumeRows = @{ 'lyrveil-data' = 'Data volume'; 'lyrveil-models' = 'Models volume' }
 $script:HealthWaitSeconds = 120
@@ -207,7 +212,7 @@ function Get-ServiceContainer {
     [OutputType([hashtable])]
     param([Parameter(Mandatory = $true)] [hashtable]$Context)
 
-    $result = Invoke-NativeCapture -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', 'ps', '--all', '--format', 'json'))
+    $result = Invoke-NativeCapture -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + $script:LastingProfiles + @('ps', '--all', '--format', 'json'))
     if ($result.Status -ne 0) { throw "docker compose ps failed with exit status $($result.Status)." }
     $text = ($result.Output -join "`n").Trim()
     # Compose prints one JSON object per line; versions before 2.21 printed one array.
@@ -330,9 +335,11 @@ function Invoke-LyrveilStart {
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
       5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
          up to WaitSeconds for health, then a GET of the app's URL;
-      6. the copy of the backups that the Windows backup folder lacks (Copy-BackupToWindows), which warns and never
+      6. the service lyrveil-https, only when LYRVEIL_HTTPS_PORT is set (Invoke-HttpsStart), which warns and never
          fails the start;
-      7. the ready line, "Lyrveil <e-grave> pronto: <url>", printed last, after a summary of the warnings.
+      7. the copy of the backups that the Windows backup folder lacks (Copy-BackupToWindows), which warns and never
+         fails the start;
+      8. the ready line, "Lyrveil <e-grave> pronto: <url>", printed last, after a summary of the warnings.
     The model file check and the wait for the text model are not delivered: each prints a warning and never fails. The
     orchestrator loads the text model by itself once it runs, so the app answers when the model is ready.
 
@@ -446,6 +453,8 @@ function Invoke-LyrveilStart {
 
     Write-Host 'Text model'
     Write-WarningRow -Collector $warnings -Name 'Text model' -Detail $script:TextModelPending
+    $httpsProblem = Invoke-HttpsStart -Context $context -Project $project -WaitSeconds $WaitSeconds
+    if ($httpsProblem) { Write-WarningRow -Collector $warnings -Name 'HTTPS for phones' -Detail $httpsProblem }
     Write-Host 'Backups'
     $backupProblem = Copy-BackupToWindows -Context $context -Folder $BackupFolder
     if ($backupProblem) { Write-WarningRow -Collector $warnings -Name 'Backups' -Detail $backupProblem }
@@ -512,10 +521,10 @@ function Invoke-LyrveilStop {
     stopped already or Docker is not running, 1 on an unknown argument or when "docker compose stop" fails. It first
     drains the backend's job queue and the GPU (Invoke-ShutdownDrain), then copies the backups that the Windows backup
     folder lacks (Copy-BackupToWindows); both warn and never fail the stop. Then it stops the containers with
-    "docker compose --profile ai stop --timeout 40" and keeps them, their volumes and their data: it never runs
-    "docker compose down", with or without -v. When that stop fails after a drain, the queue and the orchestrator are
-    resumed, so the services that still run keep answering. The parameters after Argument are for tests (see
-    Invoke-LyrveilStart).
+    "docker compose --profile ai --profile https stop --timeout 40" and keeps them, their volumes and their data: it
+    never runs "docker compose down", with or without -v. When that stop fails after a drain, the queue and the
+    orchestrator are resumed, so the services that still run keep answering. The parameters after Argument are for
+    tests (see Invoke-LyrveilStart).
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -544,7 +553,7 @@ function Invoke-LyrveilStop {
     if ($backupProblem) { Write-WarningRow -Collector $warnings -Name 'Backups' -Detail $backupProblem }
 
     Write-Host 'Services'
-    $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $context) + @('--profile', 'ai', 'stop', '--timeout', "$script:StopTimeoutSeconds"))
+    $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $context) + $script:LastingProfiles + @('stop', '--timeout', "$script:StopTimeoutSeconds"))
     if ($status -ne 0) {
         Write-Host "FAILURE  Services: docker compose stop exited with $status (see the output above)"
         if ($drained) { $null = Invoke-BackendCommand -Context $context -Command @('resume') }
@@ -608,8 +617,9 @@ function Get-LyrveilStatus {
     app_answers, ready (every core service, the orchestrator included, running and healthy, and the app answering),
     services (name, state, health, and started_by_start, true for the core services and false for the runtimes, which
     the orchestrator starts when a job needs them), disk, warnings, and gpu, queues, active_model and
-    model_verification, which are null until status.cmd reads them. A service without a container has the state
-    "missing". Reads only. Throws when Compose fails.
+    model_verification, which are null until status.cmd reads them. lyrveil-https is listed only while
+    LYRVEIL_HTTPS_PORT is set, because start.cmd starts it only then, and ready does not depend on it. A service
+    without a container has the state "missing". Reads only. Throws when Compose fails.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -618,21 +628,24 @@ function Get-LyrveilStatus {
     $project = Get-ComposeProject -Context $Context
     $app = Get-AppUrl -Project $project
     $containers = Get-ServiceContainer -Context $Context
+    # One-shot tools such as the model downloader have no lasting state to report.
+    $names = @((Get-ObjectProperty -Object $project -Name 'services').PSObject.Properties | Where-Object {
+            @(Get-ObjectProperty -Object $_.Value -Name 'profiles') -notcontains 'tools'
+        } | ForEach-Object { $_.Name })
+    if ((Get-HomeNetworkSetting -Project $project).HttpsPort) { $names += $script:HttpsService }
     $services = New-Object System.Collections.Generic.List[object]
     $ready = $true
-    foreach ($property in @((Get-ObjectProperty -Object $project -Name 'services').PSObject.Properties)) {
-        # One-shot tools such as the model downloader have no lasting state to report.
-        if (@(Get-ObjectProperty -Object $property.Value -Name 'profiles') -contains 'tools') { continue }
-        $container = $containers[$property.Name]
+    foreach ($name in $names) {
+        $container = $containers[$name]
         $state = if ($null -ne $container) { $container.State } else { 'missing' }
         $health = if ($null -ne $container -and $container.Health) { $container.Health } else { $null }
-        $isCore = $script:CoreServices -contains $property.Name
+        $isCore = $script:CoreServices -contains $name
         if ($isCore -and ($state -ne 'running' -or $health -ne 'healthy')) { $ready = $false }
         $services.Add([ordered]@{
-                name             = $property.Name
+                name             = $name
                 state            = $state
                 health           = $health
-                started_by_start = $isCore
+                started_by_start = ($isCore -or $name -eq $script:HttpsService)
             })
     }
     $answers = Test-AppAnswer -Url $app.ProbeUrl
@@ -733,7 +746,7 @@ function Invoke-LyrveilLog {
         return 2
     }
 
-    $arguments = (Get-ComposeArgument -Context $context) + @('--profile', 'ai', 'logs')
+    $arguments = (Get-ComposeArgument -Context $context) + $script:LastingProfiles + @('logs')
     if ($options.Follow) { $arguments += '--follow' }
     if ($options.Since) { $arguments += @('--since', $options.Since) }
     if ($options.Tail) { $arguments += @('--tail', $options.Tail) }
@@ -744,4 +757,5 @@ function Invoke-LyrveilLog {
 }
 
 Export-ModuleMember -Function Invoke-LyrveilStart, Invoke-LyrveilStop, Invoke-LyrveilRestart, Invoke-LyrveilStatus,
-Invoke-LyrveilLog, Get-LyrveilStatus, Read-CommandOption, Resolve-LifecycleContext, Test-DockerReachable, Get-AppUrl
+Invoke-LyrveilLog, Get-LyrveilStatus, Read-CommandOption, Resolve-LifecycleContext, Test-DockerReachable, Get-AppUrl,
+Get-ServiceContainer

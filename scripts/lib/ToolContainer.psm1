@@ -154,7 +154,7 @@ function Export-LyrveilBackup {
 function Copy-BackupToWindows {
     <#
     Copies every backup of the data volume of the Compose project of Context that the Windows backup folder lacks:
-    step 10 of start.cmd and step 3 of stop.cmd (docs/operations.md, Backup and restore). Folder is the backup folder;
+    step 11 of start.cmd and step 3 of stop.cmd (docs/operations.md, Backup and restore). Folder is the backup folder;
     when empty, it is Get-BackupFolder of the installation's .env. Returns $null after printing a PASS line when the
     copy succeeded, and otherwise the reason as one line, so the caller prints it as a warning: an invalid
     LYRVEIL_BACKUP_DIR, a missing or unlabelled data volume, a missing image, a failed copy or a Compose error. Never

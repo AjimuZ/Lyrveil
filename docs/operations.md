@@ -172,6 +172,19 @@ chats.
   your own devices, and delete it there afterwards.
 - On this computer, `http://localhost:4200` never asks for a key.
 
+### 4. Turn on the microphone
+
+A phone's browser gives the microphone only to a page over HTTPS, so voice messages need a second address,
+`https://home-pc.local:4243`, and a certificate made on this computer
+([ADR 0093](decisions/0093-https-on-the-home-network.md)). One command does the part of the computer, also when steps 1
+to 3 were never done, and then prints the part of the phone:
+
+```powershell
+.\scripts\lyrveil.cmd phone
+```
+
+See [`scripts\lyrveil.cmd phone`](#scriptslyrveilcmd-phone) for what it does and its options.
+
 ### Using it from the phone
 
 - The computer must be on with Lyrveil started. The phone uses its models and data; nothing runs on the phone.
@@ -184,19 +197,20 @@ chats.
 The root holds seven one-line entry points: `setup.cmd`, `start.cmd`, `stop.cmd`, `launch.cmd`, `restart.cmd`,
 `status.cmd` and `logs.cmd`. Each runs `scripts\lyrveil.ps1` with Windows PowerShell 5.1, `-NoProfile
 -ExecutionPolicy Bypass`, and passes its arguments. The bypass applies to that process only. `scripts\lyrveil.cmd <command>` runs the other commands:
-`models`, `import-model`, `backup`, `restore` and `test`.
+`models`, `import-model`, `backup`, `restore`, `phone` and `test`.
 
 Delivered so far: `scripts\lyrveil.cmd` and `scripts\lyrveil.ps1` with the `test` command ([Testing](testing.md#commands)),
 the seven root entry points, `setup.cmd` with the parts listed under [`setup.cmd`](#setupcmd), and the lifecycle commands
 in `scripts/lib/Lifecycle.psm1` with the parts listed under each of them below, `models` in
 `scripts/lib/Models.psm1` ([Model downloads](#model-downloads)), and `import-model`, `backup` and `restore` in
 `scripts/lib/DataFiles.psm1` (P01.6d, [`import-model`](#scriptslyrveilcmd-import-model),
-[Backup and restore](#backup-and-restore)). An unknown command exits 1 with a message, and so does an unknown argument.
+[Backup and restore](#backup-and-restore)), and `phone` in `scripts/lib/Phone.psm1` (P24.1,
+[`phone`](#scriptslyrveilcmd-phone)). An unknown command exits 1 with a message, and so does an unknown argument.
 
 Questions go through `Read-Confirmation` in `scripts/lib/ConsolePrompt.psm1`. When standard input is not the console,
 or PowerShell runs with `-NonInteractive`, it prints the question and answers no at once, so an unattended run never
 proceeds by default and the command exits 5. Setup asks no question yet; `models` asks for license acceptance and before
-`-Remove`, and `restore` asks before it stops Lyrveil.
+`-Remove`, `restore` asks before it stops Lyrveil, and `phone` asks before it changes anything.
 
 All scripts set `$ErrorActionPreference = 'Stop'` and `Set-StrictMode -Version Latest`, check `$LASTEXITCODE` after
 every native command, are idempotent, and never delete persistent data.
@@ -218,8 +232,8 @@ Options: `-AcceptModelLicenses`, `-VerifyModels`, `-Rebuild`, `-SkipModels`.
 2. Create `.env` if missing, with a new token, and limit its access to the current Windows user with `icacls`.
 3. Create the volumes `lyrveil-data` and `lyrveil-models` if missing, with the label `io.lyrveil.volume`. Set their
    owner to UID and GID 10001 once, with a container that has no network and only `CAP_CHOWN`.
-4. Build images: `docker compose --profile ai --profile tools build`. The Docker CLI reads the build context directly
-   from the Windows folder.
+4. Build images: `docker compose --profile ai --profile tools --profile https build`. The Docker CLI reads the build
+   context directly from the Windows folder.
 5. Pick the default text profile from the memory Docker sees ([ADR 0027](decisions/0027-hardware-tiers-after-ram-upgrade.md)).
    Show the licenses of the default profiles and ask for acceptance. See [Licensing](licensing.md#models).
 6. Download and verify the default profiles, as in [Model downloads](#model-downloads).
@@ -237,7 +251,9 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
   An existing `.env` is never read or changed.
 - Step 3 creates the volumes. A volume that exists without the label stops setup with exit status 2 and is left
   untouched, because setup did not create it.
-- Step 4 builds only when an image of the Compose file is missing, or always with `-Rebuild`.
+- Step 4 builds only when an image of the Compose file is missing, or always with `-Rebuild`. The image of
+  `lyrveil-https` is built with the others but does not count as missing, because an installation without HTTPS is
+  complete: the [`phone`](#scriptslyrveilcmd-phone) command builds it when it needs it.
 - The owner of step 3 is set after step 4, because the one-off containers use the local backend image and never pull.
   A first container with no capability reads the owner of each volume root. Only when it is not `10001:10001`, a
   second container with no network, a read-only root and only `CAP_CHOWN` changes it. Files inside are never changed.
@@ -350,8 +366,9 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/to
 7. Start core services: `docker compose up -d --no-build lyrveil-backend lyrveil-orchestrator lyrveil-frontend`.
 8. Wait up to 120 s for health checks. Exit 3 with the last logs on failure.
 9. The active text model starts automatically: the orchestrator's default mode is `llm`. Wait up to 300 s for `LLM_READY`. On timeout, print a warning and continue, because the app works for reading and editing.
-10. Copy backups missing from the [Windows backup folder](#backup-and-restore).
-11. Show `Lyrveil è pronto: http://localhost:4200` with any warnings.
+10. Start `lyrveil-https`, only when `LYRVEIL_HTTPS_PORT` is set, and warn when it cannot start.
+11. Copy backups missing from the [Windows backup folder](#backup-and-restore).
+12. Show `Lyrveil è pronto: http://localhost:4200` with any warnings.
 
 Delivered in P01.6b, in `scripts/lib/Lifecycle.psm1` ([evidence](verification/2026-11-06-lifecycle.md)). It takes no
 option.
@@ -376,10 +393,16 @@ option.
   wait for `LLM_READY` needs a command that reads the orchestrator's state. Each prints a `WARNING` line and never fails
   the start: `Model files: not checked, because start.cmd has no model file check yet` and `Text model: not waited
   for: the orchestrator loads it in the background, and a reply waits until it is ready`.
-- Step 10 (P03.7b) runs `python -m lyrveil.cli export-backups` as the `backup` command does, and prints
+- Step 10 (P24.1) is `Invoke-HttpsStart` of `scripts/lib/HomeNetwork.psm1`. A one-off container reads the state of the
+  certificate for `LYRVEIL_LAN_ADDRESS`. When it is good, `docker compose --profile https up --detach --no-build
+  --no-deps --wait --wait-timeout 120 lyrveil-https` starts the service. A certificate that is missing, expired or made
+  for another address, an image that was never built and a port that is taken each print one `WARNING  HTTPS for phones`
+  line, which names the `phone` command, and never fail the start. A certificate that ends within 30 days serves, with a
+  warning that holds the day. With the port empty the step does nothing. Not run yet.
+- Step 11 (P03.7b) runs `python -m lyrveil.cli export-backups` as the `backup` command does, and prints
   `PASS     Backups: every backup of the data volume is in <folder>`. An invalid `LYRVEIL_BACKUP_DIR`, a missing data
   volume or image, or a failed copy prints a `WARNING` line instead and never fails the start.
-- Step 11 prints a summary of the warnings, then the ready line as the last line. The URL uses the port that the
+- Step 12 prints a summary of the warnings, then the ready line as the last line. The URL uses the port that the
   Compose file publishes, 4200 by default.
 
 ### `stop.cmd`
@@ -387,12 +410,12 @@ option.
 1. `python -m lyrveil.cli drain --timeout 60` inside the backend: pauses the queue and lets a running reply finish.
 2. `POST /v1/drain` to stop the runtime and verify release.
 3. Copy backups missing from the Windows backup folder.
-4. `docker compose --profile ai stop --timeout 40`.
+4. `docker compose --profile ai --profile https stop --timeout 40`.
 
 It succeeds when services are already stopped. It never runs `down -v`, and the volumes are external, so even that
 command would keep them.
 
-Delivered in P01.6b: step 4, which keeps the containers, and in P03.7b step 3, the same copy as step 10 of start,
+Delivered in P01.6b: step 4, which keeps the containers, and in P03.7b step 3, the same copy as step 11 of start,
 which warns and never fails the stop. Delivered in P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)): steps 1
 and 2, each with `docker compose exec -T lyrveil-backend python -m lyrveil.cli ...`. Step 2 is
 `python -m lyrveil.cli drain-gpu --timeout 90`, which sends `POST /v1/drain` with the backend's control token and
@@ -443,7 +466,8 @@ Delivered in P01.6b: every service of the Compose file except the one-shot tools
 no container) and health, the URL and whether it answers, whether Lyrveil is ready (backend, orchestrator and frontend
 running and healthy, and the URL answering; the orchestrator counts since 2026-12-15), and the free space on the drive
 of `%LOCALAPPDATA%`. `started_by_start` is true for those three services and false for the runtimes, which the
-orchestrator starts when a job needs them; the text output marks the runtimes so. GPU state, VRAM, queue sizes, active
+orchestrator starts when a job needs them; the text output marks the runtimes so. `lyrveil-https` is in the list only
+while `LYRVEIL_HTTPS_PORT` is set, with `started_by_start` true, and Lyrveil is ready without it. GPU state, VRAM, queue sizes, active
 model, launch level and model verification are not reported, as of 2026-12-15: the orchestrator, the job queue and the
 model settings hold them, but `status.cmd` does not read them. The text output prints a `WARNING` line for each, and the
 JSON has them as `null` with the reasons in `warnings`. The same data is on the **Risorse AI** screen.
@@ -482,6 +506,50 @@ of `lyrveil-backend`.
 Delivered in P01.6b with `-Follow`, `-Since <time>` and `-Tail <lines>`, and any number of service names. It exits 0
 when Compose succeeds, 1 on an unknown argument, an option without its value or a Compose failure such as an unknown
 service, and 2 when Docker is not running.
+
+### `scripts\lyrveil.cmd phone`
+
+Turns on HTTPS for the phones of the home network ([ADR 0093](decisions/0093-https-on-the-home-network.md)).
+
+```powershell
+.\scripts\lyrveil.cmd phone                          # Turn it on, or repair it
+.\scripts\lyrveil.cmd phone -CopyLink                # The same, then copy the pairing link to the clipboard
+.\scripts\lyrveil.cmd phone -Address 192.168.1.20    # Use this name or IPv4 address of the computer
+.\scripts\lyrveil.cmd phone -Renew                   # Make a new certificate now
+.\scripts\lyrveil.cmd phone -Status                  # Only tell the state
+.\scripts\lyrveil.cmd phone -Off                     # Turn it off
+```
+
+Written with P24.1, in `scripts/lib/Phone.psm1`. It has not run yet. It needs a completed `setup.cmd`. Without options:
+
+1. It chooses the address: `-Address`, else `LYRVEIL_LAN_ADDRESS`, else the name of the computer in lowercase with
+   `.local`. A name with a character that a network name cannot hold, such as an underscore, exits 1 and asks for
+   `-Address`.
+2. It prints what it is going to do and asks once. When nothing is to be changed it asks nothing.
+3. It builds the image of `lyrveil-https` when it is missing, as on an installation from before P24.1.
+4. It makes the certificate when there is none for the address, when it ends within 30 days, or with `-Renew`:
+   `python -m lyrveil.tools.lan_certificate make <address>` in a container with no network and only the data volume. The
+   container of the service is then removed, because nginx reads the certificate only when it starts.
+5. It writes in `.env` only what is missing: `LYRVEIL_LAN_ADDRESS`, a new `LYRVEIL_LAN_KEY`, `LYRVEIL_BIND_ADDRESS=0.0.0.0`
+   in place of loopback, and `LYRVEIL_HTTPS_PORT=4243` (4244 when HTTP uses 4243). Every other byte of the file stays, and
+   so do its access rights. The new key is named and never printed.
+6. It runs `restart.cmd` when `.env` changed, otherwise `start.cmd` when HTTPS does not work yet.
+7. It asks the running app, with `GET /api/v1/lan`, whether it serves the address, then prints the address, the SHA-256
+   fingerprint, the last day of the certificate, the firewall command for both ports and the steps on the phone.
+
+A step that fails stops the command, and the next run goes on from there. Until step 5 the `.env` is as it was, and a
+certificate that cannot be made leaves the old one in place.
+
+- `-CopyLink` puts `https://<address>:<port>/api/v1/lan/pair/<key>` on the Windows clipboard. The link opens your chats to
+  whoever has it.
+- `-Status` changes nothing. It prints the address, the state of the certificate and of the service, and whether the app
+  answers with these settings.
+- `-Off` asks once, empties `LYRVEIL_HTTPS_PORT`, removes the container of the service and restarts Lyrveil when it runs.
+  The certificate and the address over HTTP stay.
+
+It exits 0 on success, 1 on a wrong argument or a failed step, 2 when `.env`, the data volume or the backend image is
+missing or Docker is not running, 3 when the address does not work at the end while the rest of Lyrveil does, 5 when the
+user declined, and with the status of stop or start when they fail.
 
 ## Preflight checks
 
@@ -748,7 +816,8 @@ Notes:
   instead of 14 s ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Deleting the folder
   costs one slow load and nothing else.
 - `lyrveil-https` ends TLS for the home network ([ADR 0093](decisions/0093-https-on-the-home-network.md)). Only a command
-  that names the profile `https` sees it. It mounts `lan-tls/` of the data volume read-only, and nginx reads the
+  that names the profile `https` sees it, as `start.cmd`, `stop.cmd`, `status.cmd`, `logs.cmd` and the `phone` command do.
+  It mounts `lan-tls/` of the data volume read-only, and nginx reads the
   certificate only at the start, so a new certificate needs a new container. When it stops, the app on the HTTP port
   goes on.
 - The volume subpaths `llm/`, `image/checkpoints/`, `runtime/` and `cache/cuda-llm/` must exist when a runtime
@@ -1007,7 +1076,7 @@ Stop services, remove containers and images. Data stays until you delete it your
 
 ```powershell
 .\stop.cmd
-docker compose --profile ai --profile tools down --rmi local
+docker compose --profile ai --profile tools --profile https down --rmi local
 ```
 
 The volumes `lyrveil-data` and `lyrveil-models` hold your conversations, images and weights, and they stay. Remove them
@@ -1025,6 +1094,7 @@ the Windows folder.
 | Preflight: memory too low | `.wslconfig` absent or too small | Apply [WSL2 memory](#wsl2-memory) |
 | Preflight: volume missing | Volumes removed, or Docker Desktop's data was reset | `.\setup.cmd`, then restore the newest backup from the Windows folder |
 | Port 4200 in use | Another program | Set `LYRVEIL_HTTP_PORT` and restart |
+| `WARNING  HTTPS for phones` at the start | No good certificate, an image that was never built, or port 4243 in use | Run `.\scripts\lyrveil.cmd phone`. If the port is in use, set another `LYRVEIL_HTTPS_PORT` first |
 | Model size or hash mismatch | Interrupted or changed file | `.\setup.cmd -VerifyModels`. Invalid files are downloaded again |
 | "Altri programmi stanno usando la scheda video" | Games, browsers, video tools | Close them. Lyrveil retries by itself |
 | Replies are slow | Partial GPU offload, low free VRAM | **Risorse AI** shows free VRAM and speed. Close GPU programs |

@@ -547,7 +547,7 @@ What the table leaves open:
 
 1. Backend pauses the queue and lets a running reply finish, for up to 60 s.
 2. `POST /v1/drain`: the orchestrator stops the runtime and verifies release.
-3. `docker compose --profile ai stop`.
+3. `docker compose --profile ai --profile https stop`.
 
 Each process handles SIGTERM. Containers use `init: true`, so children are reaped and no orphan process keeps VRAM. P06 verifies this with NVML and `top`.
 

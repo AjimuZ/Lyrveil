@@ -2,8 +2,8 @@
 #
 # Usage: scripts\lyrveil.cmd <command> [arguments]
 # Commands: setup [options], start, stop, launch, restart, status [-Json] and logs [service ...] [options], run by
-# the root .cmd files of the same names, models [options], import-model <file>, backup, restore <file> and test
-# <level> [pytest arguments] (docs/operations.md).
+# the root .cmd files of the same names, models [options], import-model <file>, backup, restore <file>, phone [options]
+# and test <level> [pytest arguments] (docs/operations.md).
 # Exit status follows docs/operations.md: 0 on success, 1 on any failure, including an unknown command or level, 2 when
 # a preflight check fails, 3 when a health check fails or times out, 4 when a model file is missing or invalid, and 5
 # when the user declined.
@@ -81,6 +81,11 @@ try {
             $status = Invoke-LyrveilRestore -Root $repositoryRoot -Argument $rest
             exit ([int]$status)
         }
+        'phone' {
+            Import-Module (Join-Path $PSScriptRoot 'lib\Phone.psm1') -Force
+            $status = Invoke-LyrveilPhone -Root $repositoryRoot -Argument $rest
+            exit ([int]$status)
+        }
         'test' {
             Import-Module (Join-Path $PSScriptRoot 'lib\TestCommand.psm1') -Force
             $status = Invoke-LyrveilTest -Root $repositoryRoot -Argument $rest
@@ -88,7 +93,7 @@ try {
         }
         default {
             Write-Host "Unknown command '$command'. Usage: scripts\lyrveil.cmd <command>, or the .cmd files in the repository root."
-            Write-Host 'Commands: setup, start, stop, launch, restart, status, logs, models, import-model, backup, restore and test (docs/operations.md).'
+            Write-Host 'Commands: setup, start, stop, launch, restart, status, logs, models, import-model, backup, restore, phone and test (docs/operations.md).'
             exit 1
         }
     }

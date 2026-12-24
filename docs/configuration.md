@@ -12,7 +12,7 @@ Configuration has three levels:
 
 ## Deployment settings
 
-`setup.cmd` creates `.env` from `.env.example`, limits its access to the current Windows user, and fills the generated values. It never overwrites an existing `.env`. Today the only generated value is `LYRVEIL_CONTROL_TOKEN`. The file is UTF-8 without BOM, and its ACL has no inherited entry and grants only the current user, set with `icacls` before any content is written ([`setup.cmd`](operations.md#setupcmd)).
+`setup.cmd` creates `.env` from `.env.example`, limits its access to the current Windows user, and fills the generated values. It never overwrites an existing `.env`. [`scripts\lyrveil.cmd phone`](operations.md#scriptslyrveilcmd-phone) is the only command that changes one: it writes the three LAN values and the bind address when they are missing, keeps every other line, and keeps the access rights. Today the only value that setup generates is `LYRVEIL_CONTROL_TOKEN`. The file is UTF-8 without BOM, and its ACL has no inherited entry and grants only the current user, set with `icacls` before any content is written ([`setup.cmd`](operations.md#setupcmd)).
 
 | Variable | Default | Description |
 | --- | --- | --- |

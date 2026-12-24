@@ -342,7 +342,7 @@ function Write-PreflightReport {
 }
 
 function Get-RandomToken {
-    # Returns 32 bytes from the system's cryptographic generator as 64 lowercase hexadecimal characters. Not exported.
+    # Returns 32 bytes from the system's cryptographic generator as 64 lowercase hexadecimal characters.
     [CmdletBinding()]
     [OutputType([string])]
     param()
@@ -356,6 +356,22 @@ function Get-RandomToken {
         $generator.Dispose()
     }
     return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
+}
+
+function Write-PrivateFile {
+    # Writes the bytes Content to a new file at Path that only the current Windows user can read, by SID, with icacls.
+    # The access is limited before any content is written. Throws when icacls fails. Not exported.
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)] [string]$Path, [Parameter(Mandatory = $true)] [byte[]]$Content)
+
+    if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
+    [System.IO.File]::WriteAllText($Path, '')
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $icacls = Invoke-NativeCapture -Command 'icacls' -Argument @($Path, '/inheritance:r', '/grant:r', "*${sid}:(F)") -IncludeErrorStream
+    if ($icacls.Status -ne 0) {
+        throw "icacls could not limit access to $Path (exit $($icacls.Status)): $($icacls.Output -join ' ')"
+    }
+    [System.IO.File]::WriteAllBytes($Path, $Content)
 }
 
 function Initialize-EnvironmentFile {
@@ -395,14 +411,7 @@ function Initialize-EnvironmentFile {
     # ".env.*" is ignored by Git and Docker, so the temporary file never reaches a commit or an image.
     $temporary = "$Path.setup-tmp"
     try {
-        if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
-        [System.IO.File]::WriteAllText($temporary, '')
-        $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $icacls = Invoke-NativeCapture -Command 'icacls' -Argument @($temporary, '/inheritance:r', '/grant:r', "*${sid}:(F)") -IncludeErrorStream
-        if ($icacls.Status -ne 0) {
-            throw "icacls could not limit access to $temporary (exit $($icacls.Status)): $($icacls.Output -join ' ')"
-        }
-        [System.IO.File]::WriteAllText($temporary, $content, (New-Object System.Text.UTF8Encoding($false)))
+        Write-PrivateFile -Path $temporary -Content ((New-Object System.Text.UTF8Encoding($false)).GetBytes($content))
         # File.Move never overwrites: it throws when Path exists by now.
         [System.IO.File]::Move($temporary, $Path)
     }
@@ -410,6 +419,52 @@ function Initialize-EnvironmentFile {
         if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
     }
     return 'created'
+}
+
+function Edit-EnvironmentFile {
+    <#
+    Sets the variables of Value, a dictionary from name to value, in the .env at Path, which must exist. Every other
+    byte stays as it was: line endings, encoding, comments and the other values. A variable without a line gets one at
+    the end. Nothing is written when nothing changes.
+
+    The new file is written beside the old one, readable by the current user only, and takes its place with the access
+    rights of the old one, so no partial or readable .env ever exists. Throws when the file cannot be read or
+    replaced, for example while a program has it open; the .env is then as it was.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory = $true)] [string]$Path, [Parameter(Mandatory = $true)] [System.Collections.IDictionary]$Value)
+
+    # Latin-1 turns every byte into one character and back, so text in any encoding built on ASCII comes out unchanged.
+    $encoding = [System.Text.Encoding]::GetEncoding('iso-8859-1')
+    $original = $encoding.GetString([System.IO.File]::ReadAllBytes($Path))
+    $newLine = if ($original.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $content = $original
+    foreach ($name in $Value.Keys) {
+        $line = "$name=$($Value[$name])"
+        $pattern = "(?m)^[ \t]*$([regex]::Escape($name))[ \t]*=[^\r\n]*"
+        if ([regex]::IsMatch($content, $pattern)) {
+            # "$$" is a literal "$" in a replacement.
+            $content = [regex]::Replace($content, $pattern, $line.Replace('$', '$$'))
+            continue
+        }
+        if ($content.Length -gt 0 -and -not $content.EndsWith("`n")) { $content += $newLine }
+        $content += $line + $newLine
+    }
+    if ($content -ceq $original) { return }
+
+    $temporary = "$Path.setup-tmp"
+    try {
+        Write-PrivateFile -Path $temporary -Content $encoding.GetBytes($content)
+        # File.Replace keeps the access rights of the replaced file. PowerShell would pass $null as an empty name.
+        [System.IO.File]::Replace($temporary, $Path, [NullString]::Value)
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary) {
+            # Windows can fail after it removed the old file. The new one, which is complete, then takes its name.
+            if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $temporary -Force }
+            else { [System.IO.File]::Move($temporary, $Path) }
+        }
+    }
 }
 
 function Get-ComposeArgument {
@@ -424,13 +479,16 @@ function Get-ComposeArgument {
 }
 
 function Get-ComposeProject {
-    # Returns the resolved Compose configuration of Context with the ai and tools profiles, as an object. Throws when
-    # Compose refuses it.
+    # Returns the resolved Compose configuration of Context with the ai and tools profiles, as an object, and with the
+    # https profile too when IncludeHttps is set. Setup and start leave it out, because an installation without the
+    # image of the HTTPS service is complete (ADR 0093). Throws when Compose refuses it.
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([Parameter(Mandatory = $true)] [hashtable]$Context)
+    param([Parameter(Mandatory = $true)] [hashtable]$Context, [switch]$IncludeHttps)
 
-    $arguments = (Get-ComposeArgument -Context $Context) + @('--profile', 'ai', '--profile', 'tools', 'config', '--format', 'json')
+    $profiles = @('--profile', 'ai', '--profile', 'tools')
+    if ($IncludeHttps) { $profiles += @('--profile', 'https') }
+    $arguments = (Get-ComposeArgument -Context $Context) + $profiles + @('config', '--format', 'json')
     $result = Invoke-NativeCapture -Command 'docker' -Argument $arguments
     if ($result.Status -ne 0) { throw "docker compose config failed with exit status $($result.Status)." }
     return (($result.Output -join "`n") | ConvertFrom-Json)
@@ -520,8 +578,8 @@ function Get-ServiceImage {
 
 function Invoke-ProjectBuild {
     <#
-    Builds the images of the ai and tools profiles with "docker compose build" when Rebuild is set or any image of a
-    service with a build section is missing, and returns $true when the build succeeded or nothing was missing.
+    Builds the images of every profile with "docker compose build" when Rebuild is set or any image of a service of
+    Project with a build section is missing, and returns $true when the build succeeded or nothing was missing.
     Returns $false when the build fails. Not exported.
     #>
     [CmdletBinding()]
@@ -536,7 +594,7 @@ function Invoke-ProjectBuild {
         return $true
     }
     if ($missing.Length -gt 0) { Write-Host "  Images missing: $($missing -join ', ')" }
-    $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', '--profile', 'tools', 'build'))
+    $status = Invoke-NativeShown -Command 'docker' -Argument ((Get-ComposeArgument -Context $Context) + @('--profile', 'ai', '--profile', 'tools', '--profile', 'https', 'build'))
     if ($status -ne 0) {
         Write-Host "FAILURE  Image build: docker compose build exited with $status (see the output above)"
         return $false
@@ -698,7 +756,7 @@ function Invoke-LyrveilSetup {
       1. preflight: Git, Docker daemon, Compose, Engine API, memory seen by Docker, free disk;
       2. .env from .env.example with a new token and access for the current user only, never overwritten;
       3. the two external volumes, created with the label io.lyrveil.volume;
-      4. the images of the ai and tools profiles, built when one is missing or with -Rebuild;
+      4. the images of every profile, built when one of the ai and tools profiles is missing or with -Rebuild;
       5. the owner 10001:10001 of each volume root, set by a container with no network and only CAP_CHOWN;
       6. the runtime containers, created and not started.
     Model licenses and downloads are not part of it: scripts\lyrveil.cmd models downloads the models.
@@ -775,7 +833,9 @@ function Invoke-LyrveilSetup {
 }
 
 # The helpers after the first line are shared with Lifecycle.psm1, which runs start, stop, status and logs on the same
-# project, with the same Compose arguments, volumes and images as setup, and with DataFiles.psm1.
+# project, with the same Compose arguments, volumes and images as setup, with DataFiles.psm1 and with Phone.psm1, which
+# also changes the .env.
 Export-ModuleMember -Function Invoke-LyrveilSetup, Get-PreflightResult, Initialize-EnvironmentFile,
 Invoke-NativeCapture, Invoke-NativeShown, Get-PreflightFact, Write-PreflightReport, Get-ComposeArgument,
-Get-ComposeProject, Get-ObjectProperty, Get-ProjectVolume, Get-ServiceImage, Get-EnvFileValue
+Get-ComposeProject, Get-ObjectProperty, Get-ProjectVolume, Get-ServiceImage, Get-EnvFileValue, Get-RandomToken,
+Edit-EnvironmentFile

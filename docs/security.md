@@ -76,7 +76,7 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
 - The link is never logged: for `/api/v1/lan` nginx has no access log and writes no error below `crit`, and uvicorn has
   no access log at all.
 - A new key unpairs every device. The traffic is plain HTTP, so the home network must be trusted.
-- The Windows firewall must admit TCP 4200 from the local subnet. Docker Desktop's own inbound rule for
+- The Windows firewall must admit TCP 4200, and the HTTPS port when it is on, from the local subnet. Docker Desktop's own inbound rule for
   `com.docker.backend.exe` may already do so; otherwise that rule is the owner's to add.
 
 With the two values empty, any other name, a LAN address included, is refused as before.
@@ -99,6 +99,8 @@ default and refused at startup without the two values above:
   also carries critical name constraints, so a certificate for any other name or address is refused even with the key:
   only the LAN address is permitted, all IP addresses are excluded when the address is a name, and all names when it is
   an IP address. The server's key stays in `lan-tls/server.key` of the data volume, readable by the services' user only.
+- [`scripts\lyrveil.cmd phone`](operations.md#scriptslyrveilcmd-phone) turns all this on after one question. It never
+  prints the LAN key; only `-CopyLink` puts the pairing link on the Windows clipboard, which its history may keep.
 
 ## HTTP headers
 
