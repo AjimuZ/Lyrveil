@@ -320,7 +320,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
-| `GET /conversations/{id}/search?q=` | Search in one chat. |
+| `GET /conversations/{id}/search?q=` | Search in one chat: the `seq` of every message that contains `q`. |
 | `GET /conversations/{id}/export?format=json\|md` | Export. |
 | `GET`, `PATCH /conversations/{id}/proactive` | Proactive settings. Written in P07.7 (see below). |
 
@@ -398,13 +398,19 @@ Written in P07.7, not yet run: the proactive settings of a chat
 - Both answer `404 NOT_FOUND` for an unknown or deleted chat.
 - A row holds `proactive_enabled`, whether the chat's own switch is on; it says nothing about the global one.
 
-Delivered in P02.5d: search. `q` (on the list) keeps the chats whose title or non-deleted messages contain every word
-of it. `GET /conversations/{id}/search?q=&limit=` answers `{"items": [message, ...]}`, newest first, `limit` as for
-history, `422` without `q` and `404` for a missing or deleted chat. Matching ignores case and accents ("perche" finds
+Delivered in P02.5d: search on the list. `q` keeps the chats whose title or non-deleted messages contain every word
+of it. Matching ignores case and accents ("perche" finds
 "perché"; the FTS5 `unicode61 remove_diacritics 2` tokenizer). `q` is plain text: only its letters and digits are used,
 each as a quoted FTS5 string, so `AND`, `OR`, `NOT`, `NEAR`, quotes, parentheses and `*` are ordinary words and never
 raise or change the query. A `q` with no letter or digit finds nothing; a blank `q` on the list filters nothing. No
 stemming yet: a word matches only itself.
+
+Delivered in P22.1 ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)): search in one chat.
+`GET /conversations/{id}/search?q=` answers `{"seqs": [12, 57, 301]}`, the numbers of every non-deleted message that
+contains `q`, ascending and without a limit; the texts come from the history. `q` is compared as one piece, not word by
+word: "mani" finds "domani", and an emoji or a phrase is found as it is written. Case, accents and the shape of the
+apostrophe do not count, and no character has a special meaning. A blank `q` finds nothing. `422` without `q` or with
+more than 200 characters, `404` for a missing or deleted chat.
 
 ### Messages
 

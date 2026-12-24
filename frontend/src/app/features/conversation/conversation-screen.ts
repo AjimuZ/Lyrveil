@@ -30,7 +30,8 @@ import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ShortcutService } from '../shortcuts/shortcut-service';
-import { ChatFind, foldText } from './chat-find';
+import { ChatFind } from './chat-find';
+import { ChatFindStore } from './chat-find-store';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive } from './conversation-store';
@@ -66,6 +67,14 @@ const OVERSCAN_PX = 800;
 /** The height assumed for a row that was never drawn; a row replaces it with its real height once it has been. */
 const ESTIMATE_MESSAGE_PX = 96;
 const ESTIMATE_DAY_PX = 48;
+
+/** How many message numbers before a match are loaded with it, so that it is read in its context. */
+const FIND_CONTEXT = 20;
+/**
+ * The most renders a match is centred over while the rows around it turn out shorter or taller than assumed (`centre`).
+ * Rows of one line, the shortest, settle in 8 on a phone or a laptop, and Angular stops a change detection after 10.
+ */
+const CENTRE_TURNS = 8;
 
 /** The statuses of a character message that count as "the character has started answering". */
 const STARTED: ReadonlySet<string> = new Set(['streaming', 'complete', 'interrupted']);
@@ -119,12 +128,16 @@ export interface DayRow {
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
  * step count of the current pass. The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
  * messages show one check or two (the character started answering), and the newest finished reply is reported read to
- * the server. The lightbox, regenerating an image, cancelling a draw, the server search and "Ricorda questo" are
- * planned (docs/frontend.md), so the screen draws no control for them.
+ * the server. The lightbox, regenerating an image, cancelling a draw and "Ricorda questo" are planned
+ * (docs/frontend.md), so the screen draws no control for them.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
  * the rows drawn so far and an estimate for the others. A shorter list is drawn whole.
+ *
+ * Search (ADR 0087): Ctrl+F and the header's **Cerca nella chat** open a find bar over every message of the chat, driven
+ * by `ChatFindStore`. The server finds the matches; the screen loads the history back to the current one when it is
+ * not loaded yet, and scrolls to it.
  *
  * The details (P13.9, ADR 0057; the context panel of P08.2 before) are `lyr-conversation-details`, driven by the
  * screen's `ConversationDetailsStore`: from 1440 px a column beside the messages (`aside#context-panel`), collapsed or
@@ -134,9 +147,9 @@ export interface DayRow {
  * page, hidden, with its live store, draft and scroll position.
  *
  * Keyboard and assistive technology (P08.3): the messages are a `role="log"` that is not live itself, so a streaming
- * reply is never read piece by piece; the finished reply is announced once through `Announcer`. Ctrl+F and the header's
- * **Cerca nella chat** open a find bar over the loaded messages, ArrowUp in an empty composer edits the user's latest
- * message, and Esc leaves the selection, the find bar, the editor or a delete confirmation.
+ * reply is never read piece by piece; the finished reply is announced once through `Announcer`. ArrowUp in an empty
+ * composer edits the user's latest message, and Esc leaves the selection, the find bar, the editor or a delete
+ * confirmation.
  */
 @Component({
   selector: 'lyr-conversation-screen',
@@ -154,7 +167,7 @@ export interface DayRow {
     ObSkeleton,
     VirtualSpacer,
   ],
-  providers: [ConversationStore, ConversationDetailsStore],
+  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
   templateUrl: './conversation-screen.html',
   styleUrl: './conversation-screen.scss',
@@ -166,6 +179,7 @@ export class ConversationScreen {
 
   protected readonly store = inject(ConversationStore);
   protected readonly details = inject(ConversationDetailsStore);
+  protected readonly find = inject(ChatFindStore);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
@@ -203,12 +217,6 @@ export class ConversationScreen {
   protected readonly selected = signal<string | null>(null);
   /** Whether a long press on a message selects it (`SELECT_QUERY`). */
   protected readonly pressSelects = signal(matchesMedia(SELECT_QUERY));
-
-  /** The find bar (Ctrl+F) is open. */
-  protected readonly findOpen = signal(false);
-  protected readonly findQuery = signal('');
-  /** The 0-based place of the current match, or null for the newest one (a chat is read from the bottom). */
-  private readonly findPosition = signal<number | null>(null);
 
   /**
    * The chat list stands beside the conversation (900 px and up, `lyr-chats-layout`): the header leaves out **Torna
@@ -302,23 +310,15 @@ export class ConversationScreen {
   protected readonly spaceBefore = computed(() => Math.max(0, (this.span()?.before ?? 0) - this.rowGap));
   protected readonly spaceAfter = computed(() => Math.max(0, (this.span()?.after ?? 0) - this.rowGap));
 
-  /** The keys of the messages that contain the find text, in display order. Empty while the bar is closed. */
-  protected readonly matches = computed<readonly string[]>(() => {
-    const locale = this.translator.locale();
-    const needle = this.findOpen() ? foldText(this.findQuery().trim(), locale) : '';
-    if (needle === '') {
-      return [];
-    }
-    return this.rows().flatMap((row) => (row.kind === 'message' && foldText(row.text, locale).includes(needle) ? [row.key] : []));
+  /** The current match of the find bar is in the list. It turns true in the change that brings its page in. */
+  private readonly matchLoaded = computed(() => {
+    const seq = this.find.current();
+    return seq !== null && this.store.hasLoaded(seq);
   });
-  protected readonly matchSet = computed(() => new Set(this.matches()));
-  /** The 0-based place of the current match, -1 when there is none. */
-  protected readonly matchIndex = computed(() => {
-    const count = this.matches().length;
-    const position = this.findPosition();
-    return count === 0 ? -1 : position === null ? count - 1 : Math.min(position, count - 1);
-  });
-  protected readonly currentMatch = computed(() => this.matches()[this.matchIndex()] ?? null);
+  /** The history is loading back to the current match. */
+  protected readonly loadingMatch = computed(
+    () => this.find.current() !== null && !this.matchLoaded() && this.store.loadingOlder(),
+  );
 
   /** The first pending message starts a run unless the newest loaded message is the user's too. */
   protected readonly pendingStartsGroup = computed(() => this.store.messages().at(-1)?.author !== 'user');
@@ -350,13 +350,20 @@ export class ConversationScreen {
         this.openFind();
       });
     });
-    // The current match scrolls into view, which also ends following the bottom.
+    // The current match scrolls into view, which also ends following the bottom. When it is not loaded the history first
+    // loads back to it, and the effect runs again once it has. A step runs it too, so a match the reader scrolled away
+    // from comes back and a load that failed is tried again. With no match to reach, a load under way ends early.
     effect(() => {
-      const key = this.currentMatch();
-      if (key === null) {
-        return;
-      }
-      untracked(() => this.reveal(key));
+      const seq = this.find.current();
+      const loaded = this.matchLoaded();
+      this.find.steps();
+      untracked(() => {
+        const backTo = seq === null || loaded ? null : Math.max(1, seq - FIND_CONTEXT);
+        void this.store.loadBackTo(backTo, (merge) => this.keepPlace(merge));
+        if (seq !== null && loaded) {
+          this.reveal(seq);
+        }
+      });
     });
     // Drawn rows are measured after every render, so a virtual list knows the real height of what it has drawn.
     afterEveryRender(() => this.measure());
@@ -528,30 +535,53 @@ export class ConversationScreen {
     this.follow.set(element.scrollHeight - element.scrollTop - element.clientHeight <= BOTTOM_SLACK_PX);
     this.readViewport(element);
     if (element.scrollTop <= TOP_SLACK_PX && this.store.hasOlder()) {
-      void this.older();
+      this.older();
     }
   }
 
   /** Loads the next older page and keeps the message the user was reading where it was. */
-  protected async older(): Promise<void> {
-    const element = this.scroller()?.nativeElement;
-    const fromBottom = element === undefined ? 0 : element.scrollHeight - element.scrollTop;
-    // Distance from the bottom of the virtual list to the viewport's top, in the list's own measure.
-    const virtualBefore = this.span();
-    const listFromBottom = (virtualBefore?.total ?? 0) - this.listScroll();
+  protected older(): void {
     this.follow.set(false);
-    await this.store.loadOlder();
-    const total = virtualBefore === null ? undefined : this.span()?.total;
-    if (total !== undefined) {
-      // Draw the rows around the place the user was reading now, not after the scroll position has been restored.
-      this.listScroll.set(Math.max(0, total - listFromBottom));
+    void this.store.loadOlder((merge) => this.keepPlace(merge));
+  }
+
+  /**
+   * Runs `merge`, which puts older messages in front of the list, and keeps what the reader sees where it is. Nothing
+   * below it changes, so its distance from the bottom is what stays the same. A reader at the bottom is left to the
+   * screen, which follows it.
+   *
+   * The place is read here, not when the load began, because a jump can load for seconds and the reader goes on
+   * scrolling. `merge` changes signals only, so until the next render the DOM is still the list the reader sees.
+   */
+  private keepPlace(merge: () => void): void {
+    const scroller = this.scroller()?.nativeElement;
+    const list = this.list()?.nativeElement;
+    if (scroller === undefined || list === undefined || this.follow()) {
+      merge();
+      return;
     }
+    if (this.span() === null) {
+      // The merge can make this list virtual, and its place is then counted in the heights of the rows drawn so far.
+      this.recordHeights(list);
+    }
+    this.readViewport(scroller);
+    const fromBottom = scroller.scrollHeight - scroller.scrollTop;
+    // The same distance in the measure of a virtual list, where the rows that are not drawn have assumed heights.
+    const listFromBottom = this.listHeight() - this.listScroll();
+    // The next render draws the rows around the place.
+    const moveWindow = (): void => this.listScroll.set(Math.max(0, this.listHeight() - listFromBottom));
+    merge();
+    moveWindow();
     afterNextRender(
       () => {
-        if (element === undefined) {
+        if (this.span() === null) {
+          scroller.scrollTop = scroller.scrollHeight - fromBottom;
           return;
         }
-        element.scrollTop = total === undefined ? element.scrollHeight - fromBottom : this.listOffset(element) + this.listScroll();
+        // Again, because `measure` has just replaced the assumed heights of the older rows that were drawn, and a scroll
+        // event before this render may have moved the window back to a position of the shorter list.
+        moveWindow();
+        scroller.scrollTop = this.listOffset(scroller) + this.listScroll();
       },
       { injector: this.injector },
     );
@@ -585,7 +615,7 @@ export class ConversationScreen {
   /** Opens the find bar, or returns to its field when it is already open (Ctrl+F, **Cerca nella chat**). */
   protected openFind(): void {
     this.selected.set(null);
-    this.findOpen.set(true);
+    this.find.show();
     afterNextRender(() => this.finder()?.focus(), { injector: this.injector });
   }
 
@@ -637,7 +667,7 @@ export class ConversationScreen {
     }
     if (this.selected() !== null) {
       this.selected.set(null);
-    } else if (this.findOpen()) {
+    } else if (this.find.open()) {
       this.closeFind(true);
     } else if (this.editing() !== null) {
       this.cancelEdit();
@@ -646,24 +676,9 @@ export class ConversationScreen {
     }
   }
 
-  protected onFindQuery(text: string): void {
-    this.findQuery.set(text);
-    this.findPosition.set(null);
-  }
-
-  /** Moves to the next (1) or previous (-1) match, wrapping around the ends. */
-  protected stepFind(delta: -1 | 1): void {
-    const count = this.matches().length;
-    if (count > 0) {
-      this.findPosition.set((this.matchIndex() + delta + count) % count);
-    }
-  }
-
   /** Closes the find bar and forgets its text; `refocus` returns the caret to the composer. */
   protected closeFind(refocus: boolean): void {
-    this.findOpen.set(false);
-    this.findQuery.set('');
-    this.findPosition.set(null);
+    this.find.close();
     if (refocus) {
       this.returnToComposer();
     }
@@ -818,6 +833,12 @@ export class ConversationScreen {
     return this.heights.get(row.key) ?? (row.kind === 'day' ? ESTIMATE_DAY_PX : ESTIMATE_MESSAGE_PX);
   }
 
+  /** The height of the whole list, drawn or not, as `virtualWindow` counts it. */
+  private listHeight(): number {
+    const rows = this.rows();
+    return offsetOf(rows.length, (position) => this.heightOf(rows[position]));
+  }
+
   /** Where the message list starts inside the scroller, in pixels from the scroller's scrollable top. */
   private listOffset(scroller: HTMLElement): number {
     const list = this.list()?.nativeElement;
@@ -845,6 +866,16 @@ export class ConversationScreen {
     if (this.viewport() !== scroller.clientHeight) {
       this.viewport.set(scroller.clientHeight);
     }
+    if (this.recordHeights(list)) {
+      this.heightsVersion.update((version) => version + 1);
+      if (this.follow()) {
+        afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
+      }
+    }
+  }
+
+  /** Records the height of every row in the DOM. Returns whether one of them was unknown or has changed. */
+  private recordHeights(list: HTMLElement): boolean {
     this.rowGap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
     let changed = false;
     for (const element of Array.from(list.querySelectorAll<HTMLElement>(':scope > li[data-row]'))) {
@@ -860,34 +891,63 @@ export class ConversationScreen {
         changed = true;
       }
     }
-    if (changed) {
-      this.heightsVersion.update((version) => version + 1);
-      if (this.follow()) {
-        afterNextRender(() => this.scrollToBottom(), { injector: this.injector });
-      }
-    }
+    return changed;
   }
 
   /**
-   * Scrolls the message with `key` to the middle of the viewport, which also ends following the bottom. In a virtual
-   * list the row may not be drawn yet, so the window is first moved to where the row is; the exact scroll follows once
-   * the row exists.
+   * Scrolls the message numbered `seq` to the middle of the viewport, which also ends following the bottom. Does nothing
+   * when it is not in the list: it was just deleted, and the search is about to be repeated.
+   *
+   * Call it from an effect. Effects run before the template of the same change detection, so when the match has just
+   * been loaded `rows()` holds it and the DOM is still the shorter list from before. Only the window is moved here,
+   * by its signal; the scroller is not touched, because the browser would cut a position beyond the old end down to
+   * the bottom, and a scroll event there makes the screen follow the bottom and draw that instead. The render that
+   * follows draws the window around the match, and then `centre` scrolls to a row that exists.
    */
-  private reveal(key: string): void {
-    this.follow.set(false);
+  private reveal(seq: number): void {
     const rows = this.rows();
-    const element = this.scroller()?.nativeElement;
-    if (this.span() !== null && element !== undefined) {
-      const index = rows.findIndex((row) => row.key === key);
-      if (index >= 0) {
-        const middle = offsetOf(index, (position) => this.heightOf(rows[position])) - (this.viewport() - this.heightOf(rows[index])) / 2;
-        this.listScroll.set(Math.max(0, middle));
-        element.scrollTop = this.listOffset(element) + this.listScroll();
-      }
+    const index = rows.findIndex((row) => row.kind === 'message' && row.message.seq === seq);
+    const row = rows[index];
+    if (row === undefined) {
+      return;
     }
-    afterNextRender(() => document.getElementById(`msg-${key}`)?.scrollIntoView?.({ block: 'center' }), {
-      injector: this.injector,
-    });
+    this.follow.set(false);
+    if (this.span() !== null) {
+      const top = offsetOf(index, (position) => this.heightOf(rows[position]));
+      this.listScroll.set(Math.max(0, top - (this.viewport() - this.heightOf(row)) / 2));
+    }
+    this.centre(row.key);
+  }
+
+  /**
+   * Scrolls the row `key` to the middle of the viewport after the next render, and in a virtual list again after each
+   * render that measured new rows or moved the window, at most `turns` times.
+   *
+   * Once is not enough there. `measure` has just replaced the assumed heights of the rows it found drawn, so the window
+   * is computed again; when they are shorter than assumed, rows above the match are drawn for the first time, and each
+   * of them pulls the match up. Browsers with scroll anchoring correct that, Safari does not, and a few one-line
+   * messages take the match out of a phone's screen. All turns run inside one change detection, before the browser
+   * paints and before the reader can scroll, and the window follows the real scroll position in each, so the match
+   * stays drawn.
+   */
+  private centre(key: string, turns = CENTRE_TURNS): void {
+    const version = this.heightsVersion();
+    afterNextRender(
+      () => {
+        document.getElementById(`msg-${key}`)?.scrollIntoView?.({ block: 'center' });
+        const scroller = this.scroller()?.nativeElement;
+        if (scroller === undefined || this.span() === null) {
+          return;
+        }
+        const top = this.listScroll();
+        this.readViewport(scroller);
+        const settled = this.heightsVersion() === version && Math.abs(this.listScroll() - top) < 1;
+        if (!settled && turns > 1) {
+          this.centre(key, turns - 1);
+        }
+      },
+      { injector: this.injector },
+    );
   }
 }
 

@@ -640,7 +640,10 @@ the oldest messages told. A plan for "domani", told days before, is spoken of as
 Functions that the backend already has, or nearly, and that no screen offers. They were listed on 2026-12-24 by comparing
 the routes with the paths the frontend asks.
 
-- [ ] P22.1 Planned: **Cerca nella chat** finds every message of the chat, not only the loaded ones.
+- [ ] P22.1 Search in the whole chat ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)): **Cerca nella
+  chat** finds every message, not only the loaded ones, counts them all and loads the history back to the one the reader
+  steps to (`persistence/search.py`, `chat-find-store.ts`, `ConversationStore.loadBackTo`). The frontend log no longer
+  holds the text of a search (`nginx.conf`). Only the static checks ran; waiting on T-MSG-14 and the changed T-SEC-06.
 - [ ] P22.2 Planned: the user chooses the image profile and the quality.
 - [ ] P22.3 Planned: a switch for recognizing photo requests in the messages.
 - [ ] P22.4 Planned: an avatar can be deleted.

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
-import { CATCH_UP_MS, ConversationStore, applyDelta } from './conversation-store';
+import { CATCH_UP_MS, ConversationStore, JUMP_PAGE_SIZE, PAGE_SIZE, applyDelta } from './conversation-store';
 import { Message, MessagePage, Variant } from './conversation.model';
 import { ProactiveSettings } from './proactive-settings.model';
 
@@ -262,6 +262,113 @@ describe('ConversationStore', () => {
     expect(store.messages()[3]?.content).toBe('Corretto');
     // The older pages stay loaded, so the resync does not bring back the cursor to a page already shown.
     expect(store.hasOlder()).toBe(false);
+  });
+
+  describe('loading back to a message (T-MSG-14)', () => {
+    const ids = (): string[] => store.messages().map((item) => item.id);
+    /** The request for the messages before the one numbered `seq`. */
+    const before = (seq: number): TestRequest => backend.expectOne((request) => request.params.get('before_seq') === String(seq));
+
+    it('loads the largest pages back to the message and adds them in one change', async () => {
+      await openWith([message('m900', 900), message('m901', 901)], 900);
+      const lists: string[][] = [];
+      const jump = store.loadBackTo(300, (merge) => {
+        lists.push(ids());
+        merge();
+        lists.push(ids());
+      });
+      expect(store.loadingOlder()).toBe(true);
+      const first = before(900);
+      expect(first.request.params.get('limit')).toBe(String(JUMP_PAGE_SIZE));
+      first.flush(page([message('m700', 700), message('m899', 899)], 700));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids()).toEqual(['m900', 'm901']);
+      before(700).flush(page([message('m250', 250), message('m699', 699)], 250));
+      await jump;
+      expect(lists).toEqual([
+        ['m900', 'm901'],
+        ['m250', 'm699', 'm700', 'm899', 'm900', 'm901'],
+      ]);
+      expect(store.loadingOlder()).toBe(false);
+      expect(store.hasLoaded(250)).toBe(true);
+      expect(store.hasLoaded(249)).toBe(false);
+      // What reads the end of the list is not touched by what is added in front of it.
+      expect(store.latestReply()?.id).toBe('m901');
+      expect(store.newestFinishedReply()).toBe(901);
+    });
+
+    it('asks nothing for a message that is loaded, or for none', async () => {
+      await openWith([message('m900', 900)], 900);
+      await store.loadBackTo(900);
+      await store.loadBackTo(null);
+      expect(store.loadingOlder()).toBe(false);
+    });
+
+    it('goes on from the page that is already loading', async () => {
+      await openWith([message('m500', 500)], 500);
+      const older = store.loadOlder();
+      await store.loadBackTo(100);
+      const first = before(500);
+      expect(first.request.params.get('limit')).toBe(String(PAGE_SIZE));
+      first.flush(page([message('m450', 450)], 450));
+      await vi.advanceTimersByTimeAsync(0);
+      const second = before(450);
+      expect(second.request.params.get('limit')).toBe(String(JUMP_PAGE_SIZE));
+      second.flush(page([message('m90', 90)], 90));
+      await older;
+      expect(ids()).toEqual(['m90', 'm450', 'm500']);
+    });
+
+    it('ends with the page on its way when a nearer message, or none, is wanted meanwhile', async () => {
+      await openWith([message('m900', 900)], 900);
+      const far = store.loadBackTo(10);
+      await store.loadBackTo(750);
+      before(900).flush(page([message('m700', 700)], 700));
+      await far;
+      expect(ids()).toEqual(['m700', 'm900']);
+
+      const abandoned = store.loadBackTo(10);
+      await store.loadBackTo(null);
+      before(700).flush(page([message('m500', 500)], 500));
+      await abandoned;
+      expect(ids()).toEqual(['m500', 'm700', 'm900']);
+      expect(store.hasOlder()).toBe(true);
+    });
+
+    it('keeps the pages before one that failed, and the next call goes on from them', async () => {
+      await openWith([message('m500', 500)], 500);
+      const jump = store.loadBackTo(100);
+      before(500).flush(page([message('m300', 300)], 300));
+      await vi.advanceTimersByTimeAsync(0);
+      before(300).flush({ code: 'NETWORK' }, { status: 503, statusText: 'Service Unavailable' });
+      await jump;
+      expect(ids()).toEqual(['m300', 'm500']);
+      expect(store.actionError()).not.toBeNull();
+      expect(store.loadingOlder()).toBe(false);
+
+      const again = store.loadBackTo(100);
+      expect(store.actionError()).toBeNull();
+      before(300).flush(page([message('m90', 90)], 90));
+      await again;
+      expect(ids()).toEqual(['m90', 'm300', 'm500']);
+    });
+
+    it('adds nothing to another chat opened meanwhile', async () => {
+      await openWith([message('m500', 500)], 500);
+      const jump = store.loadBackTo(100);
+      const request = before(500);
+      const other = store.open('c2');
+      request.flush(page([message('m300', 300)], 300));
+      await jump;
+      expect(ids()).toEqual([]);
+
+      backend.expectOne((r) => r.url === '/api/v1/conversations/c2').flush({ ...chat, id: 'c2' });
+      backend.expectOne((r) => r.url === '/api/v1/conversations/c2/messages').flush(page([]));
+      await other;
+      expect(ids()).toEqual([]);
+      expect(store.hasOlder()).toBe(false);
+      expect(store.loadingOlder()).toBe(false);
+    });
   });
 
   it('shows a sent message at once, replaces it with the confirmed pair, and keeps it for a retry on failure (T-MSG-02)', async () => {

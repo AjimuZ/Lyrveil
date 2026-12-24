@@ -1,4 +1,5 @@
-// Performance of the long lists (P08.4): a conversation of 10,000 messages and a gallery of 1,000 images.
+// Performance of the long lists (P08.4): a conversation of 10,000 messages, the search that loads it back to its first
+// match (T-MSG-14), and a gallery of 1,000 images.
 //
 // Both play the routes with Playwright's routing over a synthetic data set, because the numbers are the point: the real
 // stack would need ten thousand messages written first, and its answers are covered by the backend tests. The page code
@@ -11,6 +12,8 @@ import { fakeImages } from '../support/images.mjs';
 
 const MESSAGES = 10_000;
 const PAGE_SIZE = 50;
+/** The page size of a jump to a match: the most the server gives. */
+const JUMP_PAGE_SIZE = 200;
 const CHAT = 'perf-chat';
 /** The most message and day rows the virtual list may keep in the DOM: the viewport plus the overscan, with room. */
 const MAX_DRAWN_ROWS = 150;
@@ -34,9 +37,9 @@ function message(seq) {
   };
 }
 
-/** Plays the conversation routes for `MESSAGES` messages; returns the `before_seq` of every page asked for. */
+/** Plays the conversation routes for `MESSAGES` messages; returns the `before_seq` of every page and the searches. */
 async function fakeConversation(page) {
-  const seen = { pages: [] };
+  const seen = { pages: [], searches: [] };
   const conversation = {
     id: CHAT,
     character_id: 'character-1',
@@ -63,6 +66,13 @@ async function fakeConversation(page) {
     seen.pages.push(before);
     const items = Array.from({ length: before - first }, (_, index) => message(first + index));
     return route.fulfill({ json: { items, next_before_seq: first > 1 ? first : null } });
+  });
+  await page.route(new RegExp(`/api/v1/conversations/${CHAT}/search\\?`), (route) => {
+    const wanted = new URL(route.request().url()).searchParams.get('q').toLowerCase();
+    seen.searches.push(wanted);
+    const all = Array.from({ length: MESSAGES }, (_, index) => message(index + 1));
+    const seqs = all.filter((item) => item.content.toLowerCase().includes(wanted)).map((item) => item.seq);
+    return route.fulfill({ json: { seqs } });
   });
   return seen;
 }
@@ -153,6 +163,54 @@ test('a conversation of 10,000 messages opens, pages and scrolls with a bounded 
   expect(await drawnRows(page)).toBeLessThan(MAX_DRAWN_ROWS);
 
   console.log(`conversation of ${MESSAGES} messages: ${JSON.stringify(timings)}`);
+  await testInfo.attach('timings', { body: JSON.stringify(timings, null, 2), contentType: 'application/json' });
+});
+
+test('the first match in a conversation of 10,000 messages is loaded and shown (T-MSG-14)', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const seen = await fakeConversation(page);
+  const timings = {};
+  await page.goto(`/chats/${CHAT}`);
+  await expect(page.getByText(`Messaggio ${MESSAGES}`, { exact: true })).toBeVisible();
+
+  // 99, 990 to 999 and 9900 to 9999 hold the text. The newest of them is loaded and is the current one.
+  await page.getByRole('button', { name: 'Cerca nella chat' }).click();
+  const find = page.getByRole('search', { name: 'Cerca nella conversazione' });
+  const field = find.getByRole('searchbox');
+  const count = find.getByTestId('find-count');
+  const current = page.locator('li.message.current');
+  await field.fill('messaggio 99');
+  await expect(count).toHaveText('111 di 111');
+  await expect(current).toContainText('Messaggio 9999');
+  const asked = seen.pages.length;
+
+  // From the newest match Enter goes on with the oldest one, almost the whole history away. The count tells the place
+  // only once the match is loaded, and then the match is in the viewport.
+  const jumped = Date.now();
+  await field.press('Enter');
+  await expect(count).toHaveText('1 di 111', { timeout: 60_000 });
+  timings.jumpMs = Date.now() - jumped;
+  await expect(page.getByText('Messaggio 99', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(current).toContainText('Messaggio 99');
+  timings.pages = seen.pages.length - asked;
+  expect(timings.pages).toBeLessThanOrEqual(MESSAGES / JUMP_PAGE_SIZE);
+  timings.drawnRows = await drawnRows(page);
+  expect(timings.drawnRows).toBeLessThan(MAX_DRAWN_ROWS);
+
+  // The longer list makes the search be repeated, and its answer leaves the reader where they are.
+  await expect.poll(() => seen.searches.length).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  await expect(count).toHaveText('1 di 111');
+  await expect(page.getByText('Messaggio 99', { exact: true })).toBeInViewport({ ratio: 1 });
+
+  // Back to the newest match, now that the list is virtual: it is loaded, so nothing more is asked for.
+  await field.press('Shift+Enter');
+  await expect(count).toHaveText('111 di 111');
+  await expect(page.getByText('Messaggio 9999', { exact: true })).toBeInViewport({ ratio: 1 });
+  expect(seen.pages.length - asked).toBe(timings.pages);
+  expect(await drawnRows(page)).toBeLessThan(MAX_DRAWN_ROWS);
+
+  console.log(`first match of ${MESSAGES} messages: ${JSON.stringify(timings)}`);
   await testInfo.attach('timings', { body: JSON.stringify(timings, null, 2), contentType: 'application/json' });
 });
 

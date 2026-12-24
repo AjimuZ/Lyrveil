@@ -1,5 +1,6 @@
 // The conversation screen of P02.6b through nginx and the real backend: markup as text (T-SEC-03), edit and delete
-// (T-MSG-05, T-MSG-06), and history paging with recovery after a reload (T-MSG-08).
+// (T-MSG-05, T-MSG-06), history paging with recovery after a reload (T-MSG-08), and the search of the whole chat
+// (T-MSG-14).
 //
 // Replies, alternatives, a reload while streaming, simultaneous chats and reconnecting are in
 // conversation-stream.spec.mjs. The messages sent here also get a reply from the stack's fake runtime.
@@ -100,7 +101,7 @@ test('the composer sends with Enter, keeps a line break with Shift+Enter and cou
   await expect(send).toBeEnabled();
 });
 
-test('history loads page by page, with day separators, and a reload brings the newest page back (T-MSG-08)', async ({ page }) => {
+test('history loads page by page, with day separators, a reload brings the newest page back, and the find bar searches all of it (T-MSG-08, T-MSG-14)', async ({ page }) => {
   const name = uniqueName('Nora');
   await startChatWithNewCharacter(page, name);
   const id = await openChat(page, name);
@@ -144,6 +145,20 @@ test('history loads page by page, with day separators, and a reload brings the n
   await page.reload();
   await expect(page.getByText('Numero 30', { exact: true })).toBeVisible();
   await expect(page.getByText('Numero 30', { exact: true })).toHaveCount(1);
+
+  // The find bar also counts the messages that the reload left out, and takes the reader to them. "Numero 10" to
+  // "Numero 19" hold the text of "Numero 1" too; from the newest match Enter goes on with the oldest one.
+  await page.getByRole('button', { name: 'Cerca nella chat' }).click();
+  const find = page.getByRole('search', { name: 'Cerca nella conversazione' });
+  const field = find.getByRole('searchbox');
+  await field.fill('numero 1');
+  await expect(find.getByTestId('find-count')).toHaveText('11 di 11');
+  await expect(page.locator('li.message.current')).toContainText('Numero 19');
+  await field.press('Enter');
+  await expect(find.getByTestId('find-count')).toHaveText('1 di 11');
+  await expect(page.getByText('Numero 1', { exact: true })).toBeInViewport();
+  await field.fill('una frase mai scritta');
+  await expect(find.getByTestId('find-count')).toHaveText('Nessun risultato');
 });
 
 test('a chat that does not exist says so and leads back to the list', async ({ page }) => {

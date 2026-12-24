@@ -40,7 +40,7 @@ from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import settings as settings_repository
-from lyrveil.persistence.search import match_query, search_messages
+from lyrveil.persistence.search import messages_containing
 from lyrveil.services.images import MAX_REQUEST_CHARS, ImageService
 from lyrveil.services.invalidation import InvalidationService
 
@@ -192,20 +192,14 @@ class MessageService:
 
         return read(self._engine, load)
 
-    def search(self, conversation_id: str, q: str, limit: int = DEFAULT_PAGE_SIZE) -> list[Message]:
-        """Returns up to `limit` messages of the chat, not deleted, whose text contains every word of `q` with accents
-        ignored, newest first. `q` is plain text and never acts as search syntax; one with no letter or digit finds
-        nothing.
-
-        Raises ValueError for a `limit` outside 1 to MAX_PAGE_SIZE and NotFoundError for a missing or deleted chat.
+    def search(self, conversation_id: str, q: str) -> list[int]:
+        """Returns the `seq` of every message of the chat, not deleted, whose text contains `q` as one piece, case and
+        accents ignored, oldest first. A blank `q` finds nothing. Raises NotFoundError for a missing or deleted chat.
         """
-        if not 1 <= limit <= MAX_PAGE_SIZE:
-            raise ValueError(f"limit must be between 1 and {MAX_PAGE_SIZE}")
-        match = match_query(q)
 
-        def load(connection: Connection) -> list[Message]:
+        def load(connection: Connection) -> list[int]:
             _visible_conversation(connection, conversation_id)
-            return [] if match is None else search_messages(connection, conversation_id, match, limit)
+            return messages_containing(connection, conversation_id, q)
 
         return read(self._engine, load)
 

@@ -1,13 +1,14 @@
-"""Turns user search text into a safe FTS5 query and finds the messages that match it."""
+"""Finds messages by their text: a safe FTS5 query for the chat list, and the messages of one chat that hold a text."""
 
 import re
+import unicodedata
 
-from sqlalchemy import Connection
-
-from lyrveil.domain.messages import Message
-from lyrveil.persistence.messages import message_rows
+from sqlalchemy import Connection, text
 
 _WORD = re.compile(r"\w+")
+# The accents of a decomposed letter, and the selector that asks for an emoji in colour: some keyboards write it after a
+# heart and others do not.
+_IGNORED = re.compile("[\u0300-\u036f\ufe0f]")
 
 
 def match_query(user_text: str) -> str | None:
@@ -24,14 +25,25 @@ def match_query(user_text: str) -> str | None:
     return " ".join(f'"{word}"' for word in words)
 
 
-def search_messages(connection: Connection, conversation_id: str, match: str, limit: int) -> list[Message]:
-    """Returns up to `limit` messages of the conversation that are not deleted and match `match`, newest first.
+def messages_containing(connection: Connection, conversation_id: str, wanted: str) -> list[int]:
+    """Returns the `seq` of every message of the conversation that is not deleted and whose text contains `wanted`,
+    ascending. A blank `wanted` finds nothing.
 
-    `match` must come from `match_query`.
+    `wanted` is compared as one piece, so it can be a part of a word or an emoji, which the whole words of
+    `message_fts` would miss (ADR 0087). Case, accents and the shape of the apostrophe do not count. It reads every
+    text of the conversation, so its cost grows with the length of the chat.
     """
-    return message_rows(
-        connection,
-        "WHERE m.conversation_id = :id AND m.deleted_at IS NULL AND m.id IN "
-        "(SELECT message_id FROM message_fts WHERE message_fts MATCH :match) ORDER BY m.seq DESC LIMIT :limit",
-        {"id": conversation_id, "match": match, "limit": limit},
+    needle = _fold(wanted.strip())
+    if needle == "":
+        return []
+    rows = connection.execute(
+        text("SELECT seq, content FROM messages WHERE conversation_id = :id AND deleted_at IS NULL ORDER BY seq"),
+        {"id": conversation_id},
     )
+    return [row.seq for row in rows if needle in _fold(row.content)]
+
+
+def _fold(value: str) -> str:
+    """Returns `value` as `messages_containing` compares it: lowercase, without accents, with straight apostrophes (a
+    phone types the curly one). `lyrveil.memory.text.normalize` folds more alphabets, at several times the cost."""
+    return _IGNORED.sub("", unicodedata.normalize("NFKD", value)).lower().replace("\u2019", "'")

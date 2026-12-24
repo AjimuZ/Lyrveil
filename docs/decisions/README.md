@@ -46,7 +46,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0040](0040-load-failures-launch-levels-and-timed-recovery.md) | Load failures in the state document, launch levels in the backend, timed recovery | Accepted |
 | [0041](0041-shutdown-drain-and-stored-lifecycle-events.md) | Shutdown drain through the database, lifecycle events copied at each new GPU state | Accepted |
 | [0042](0042-profile-reload-as-a-queued-job-and-name-only-registration.md) | Profile reload as a queued maintenance job, the tier read by the backend, name-only registration | Accepted |
-| [0043](0043-windowed-message-list-without-cdk-virtual-scroll.md) | A windowed message list of our own instead of the CDK virtual scroll | Accepted |
+| [0043](0043-windowed-message-list-without-cdk-virtual-scroll.md) | A windowed message list of our own instead of the CDK virtual scroll | Accepted; the reach of its find bar amended by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0044](0044-accept-certifi-pillow-and-tslib-licenses.md) | Accept certifi (MPL-2.0), pillow (MIT-CMU) and tslib (0BSD) | Accepted |
 | [0045](0045-drop-gemma-4-rocinante-x-default.md) | Drop the Gemma 4 profiles, Rocinante X 12B the default on every tier | Accepted |
 | [0046](0046-test-only-orchestrator-for-the-gpu-level.md) | A test-only orchestrator drives the gpu level's real runtimes | Accepted |
@@ -61,6 +61,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0055](0055-prompts-follow-the-loaded-text-profile.md) | Prompts follow the format of the loaded text profile | Accepted |
 | [0056](0056-start-the-orchestrator-and-write-the-image-launch-file.md) | `start.cmd` starts the orchestrator, and the backend writes the image launch file | Accepted |
 | [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md) |
+| [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
 | [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
@@ -88,3 +89,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0083](0083-a-reply-knows-the-last-photo.md) | A reply knows the place (one hour) and the clothes (six hours) of the last photo of the character | Accepted |
 | [0084](0084-the-check-for-replies-in-person-reads-lei.md) | The recorded check V14 also reads the courtesy forms, for a character that says "lei" | Accepted |
 | [0086](0086-proactive-settings-in-the-api-and-the-screens.md) | The proactive settings in the API and the screens; a switch-off forgets the events that wait | Accepted |
+| [0087](0087-the-find-bar-searches-the-whole-chat.md) | The find bar searches the whole chat on the server, and the page loads back to the match | Accepted |

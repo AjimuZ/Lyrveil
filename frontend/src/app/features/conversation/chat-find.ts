@@ -6,17 +6,10 @@ import { Translator } from '../../core/i18n/translator';
 import { ObIcon } from '../../shared/ui/icon';
 
 /**
- * Returns `text` folded for comparison: lower case for `locale` and without accents, so "perche" finds "perché".
- * The same fold is applied to the query and to every message.
- */
-export function foldText(text: string, locale: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(locale);
-}
-
-/**
- * The bar is purely presentational: the conversation screen owns the query and the matches. `position` is the 1-based
- * place of the current match, 0 when there is none. Enter goes to the next match and Shift+Enter to the previous
- * one; Esc closes the bar. The count is a polite live region, so every step is read out as "2 di 5".
+ * The bar is purely presentational: `ChatFindStore` owns the query and the matches. `position` is the 1-based place of
+ * the current match, 0 when there is none. Enter goes to the next match and Shift+Enter to the previous one; Esc
+ * closes the bar. The count is a polite live region, so every step is read out as "2 di 5"; until the answer is here it
+ * says so, and never "no results" for a search that has not ended or has failed.
  *
  * It looks like the prototype's find bar: under the header on wide layouts; under 640 px the header's bar steps aside
  * (`lyr-conversation-header`, `finding`) and **Chiudi la ricerca** becomes a back arrow at the start, as in WhatsApp.
@@ -36,6 +29,7 @@ export function foldText(text: string, locale: string): string {
           autocomplete="off"
           spellcheck="false"
           enterkeyhint="search"
+          maxlength="200"
           [attr.aria-label]="'conv.find.label' | t"
           [placeholder]="'conv.find.placeholder' | t"
           [value]="query()"
@@ -70,6 +64,10 @@ export class ChatFind {
   readonly count = input.required<number>();
   /** The 1-based place of the current match, or 0. */
   readonly position = input.required<number>();
+  /** The answer, or the history that holds the current match, is on its way. */
+  readonly busy = input.required<boolean>();
+  /** The last search failed; Enter searches again. */
+  readonly failed = input.required<boolean>();
 
   readonly queryChange = output<string>();
   readonly step = output<-1 | 1>();
@@ -78,6 +76,12 @@ export class ChatFind {
   protected readonly countText = computed(() => {
     if (this.query().trim() === '') {
       return '';
+    }
+    if (this.busy()) {
+      return this.translator.t('conv.find.searching');
+    }
+    if (this.failed()) {
+      return this.translator.t('conv.find.failed');
     }
     return this.count() === 0
       ? this.translator.t('conv.find.none')

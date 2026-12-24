@@ -107,7 +107,7 @@ Error responses are generic. An unexpected exception answers `500` with the code
 | Upload | PNG, JPEG, WebP. 15 MB. Magic bytes checked, decoded by Pillow, re-encoded without metadata, maximum 8192 x 8192, `Image.MAX_IMAGE_PIXELS` set |
 | Character file | 64 MB. Strict schema, version check. A character picture also gets the checks of its row in [Version 1.1 inputs](#version-11-inputs-planned) |
 | Image parameters | Ranges and allowlists from [Configuration](configuration.md#images) |
-| Search text | Tokenized and quoted, so FTS5 query syntax cannot be injected |
+| Search text | Tokenized and quoted, so FTS5 query syntax cannot be injected. The search in one chat does not use FTS5: it compares plain text in Python, at most 200 characters |
 | Database | Parameterized through SQLAlchemy. Raw SQL only for FTS5 and migrations, with bound values |
 
 ## File safety

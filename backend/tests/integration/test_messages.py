@@ -1,4 +1,4 @@
-"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06 and T-MSG-08 (integration level)."""
+"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08 and T-MSG-14 (integration level)."""
 
 from typing import Any
 
@@ -8,9 +8,11 @@ from sqlalchemy import Connection, Engine, text
 
 from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.identifiers import new_id
+from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
+from lyrveil.persistence.messages import insert_message, take_seq
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.messages import MessageService
@@ -265,10 +267,32 @@ def test_history_pages_newest_first_without_gaps_and_shows_pending_replies(
     assert client.get(f"{API}/conversations/{chat}/messages", params={"limit": 0}).status_code == 422
 
 
-def search(client: TestClient, chat: str, q: str) -> list[str]:
+def add_messages(engine: Engine, chat: str, contents: list[str]) -> None:
+    """Writes finished messages of the user straight into the chat, without the replies a send queues."""
+
+    def work(connection: Connection) -> None:
+        for content in contents:
+            insert_message(
+                connection,
+                message_id=new_id(),
+                conversation_id=chat,
+                seq=take_seq(connection, chat, NOW),
+                client_message_id=None,
+                author=Author.USER,
+                status=MessageStatus.COMPLETE,
+                read_state="sent",
+                content=content,
+                now=NOW,
+            )
+
+    write(engine, work)
+
+
+def search(client: TestClient, chat: str, q: str) -> list[int]:
     response = client.get(f"{API}/conversations/{chat}/search", params={"q": q})
     assert response.status_code == 200, response.text
-    return [item["id"] for item in response.json()["items"]]
+    seqs: list[int] = response.json()["seqs"]
+    return seqs
 
 
 def listed_for(client: TestClient, q: str) -> list[str]:
@@ -277,39 +301,65 @@ def listed_for(client: TestClient, q: str) -> list[str]:
     return [item["id"] for item in response.json()["items"]]
 
 
-def test_search_finds_messages_ignoring_accents_and_follows_edits_and_deletes(client: TestClient, chat: str) -> None:
+def test_search_finds_a_text_ignoring_case_and_accents_and_follows_edits_and_deletes(
+    client: TestClient, chat: str
+) -> None:
+    # Each send takes two numbers, the message and its reply.
     first = send(client, chat, "Perché non ci vediamo più al porto?")["message"]
     second = send(client, chat, "La città è bellissima")["message"]
-    assert search(client, chat, "perche") == [first["id"]]
-    assert search(client, chat, "PERCHÉ porto") == [first["id"]]
-    assert search(client, chat, "citta bellissima") == [second["id"]]
-    assert search(client, chat, "porto bellissima") == []
+    assert (first["seq"], second["seq"]) == (1, 3)
+    assert search(client, chat, "perche") == [1]
+    assert search(client, chat, "PERCHÉ NON") == [1]
+    assert search(client, chat, " citta e bella ") == []
+    assert search(client, chat, " citta e bell ") == [3]
+    # The text is one piece: words that are not next to each other are not found.
+    assert search(client, chat, "perche porto") == []
     assert client.patch(f"{API}/messages/{first['id']}", json={"content": "Domani al mercato"}).status_code == 200
     assert search(client, chat, "porto") == []
-    assert search(client, chat, "mercato") == [first["id"]]
+    assert search(client, chat, "mercato") == [1]
     assert client.delete(f"{API}/messages/{first['id']}").status_code == 204
     assert search(client, chat, "mercato") == []
 
 
-def test_search_text_is_never_fts_syntax(client: TestClient, chat: str) -> None:
-    sent = send(client, chat, "porto AND mare")["message"]
-    hostile = ['"', '"porto', "porto OR", "NOT", "(", "porto)", "porto*", "^porto", "col:porto", "-porto", "NEAR(a b)"]
-    for query in hostile:
-        assert client.get(f"{API}/conversations/{chat}/search", params={"q": query}).status_code == 200, query
-    assert search(client, chat, "porto OR nave") == []
-    assert search(client, chat, "porto AND mare") == [sent["id"]]
-    assert search(client, chat, '"porto" (mare)') == [sent["id"]]
-    assert search(client, chat, "!!!") == []
-    assert client.get(f"{API}/conversations/{chat}/search").status_code == 422
+def test_search_finds_parts_of_words_and_emoji_and_no_wildcards(client: TestClient, engine: Engine, chat: str) -> None:
+    hearts = ["Ti aspetto domani \u2764\ufe0f", "Un bacio \u2764"]
+    add_messages(engine, chat, [*hearts, "Com\u2019è andata?", "Sconto del 100% da_non perdere!!!"])
+    assert search(client, chat, "mani") == [1]
+    # A phone writes the red heart with a selector after it, and the curly apostrophe.
+    assert search(client, chat, "\u2764") == search(client, chat, "\u2764\ufe0f") == [1, 2]
+    assert search(client, chat, "com'e") == [3]
+    assert search(client, chat, "!!!") == search(client, chat, "%") == search(client, chat, "_") == [4]
+    assert search(client, chat, "a%a") == search(client, chat, "") == search(client, chat, "   ") == []
 
 
-def test_search_refuses_a_missing_chat_and_the_chat_list_filters_by_q(
+def test_search_returns_every_match_of_the_chat_and_none_of_another(
     client: TestClient, engine: Engine, chat: str
 ) -> None:
+    other = ConversationService(engine).create(add_character(engine)).id
+    add_messages(engine, other, ["Il faro dell'altra chat"])
+    add_messages(engine, chat, [f"Il faro numero {number}" for number in range(250)])
+    assert search(client, chat, "faro") == list(range(1, 251))
+    assert search(client, chat, "altra chat") == []
+    assert search(client, other, "faro") == [1]
+
+
+def test_search_refuses_a_missing_chat_and_a_missing_or_long_text(client: TestClient, chat: str) -> None:
+    path = f"{API}/conversations/{chat}/search"
     assert client.get(f"{API}/conversations/{new_id()}/search", params={"q": "x"}).status_code == 404
+    assert client.get(path).status_code == 422
+    assert client.get(path, params={"q": "x" * 200}).status_code == 200
+    assert client.get(path, params={"q": "x" * 201}).status_code == 422
+
+
+def test_the_chat_list_filters_by_words_and_the_text_is_never_fts_syntax(
+    client: TestClient, engine: Engine, chat: str
+) -> None:
     other = ConversationService(engine).create(add_character(engine), title="Gita a Perché")
-    send(client, chat, "Il faro")
+    send(client, chat, "Il faro del porto AND mare")
     assert listed_for(client, "faro") == [chat]
     assert listed_for(client, "perche") == [other.id]
-    assert listed_for(client, "(") == []
     assert set(listed_for(client, "")) == {chat, other.id}
+    for hostile in ['"', "(", "!!!", "porto OR nave", "NEAR(a b)", "col:porto"]:
+        assert listed_for(client, hostile) == [], hostile
+    for hostile in ['"porto', "porto)", "porto*", "^porto", "-porto", "porto AND mare", '"porto" (mare)']:
+        assert listed_for(client, hostile) == [chat], hostile

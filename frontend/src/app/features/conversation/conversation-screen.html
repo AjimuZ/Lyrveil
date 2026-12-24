@@ -1,7 +1,7 @@
 <div class="conversation" [hidden]="details.page()">
   <lyr-conversation-header
     [panelShown]="details.shown()"
-    [finding]="findOpen()"
+    [finding]="find.open()"
     [selection]="selectionTools()"
     (find)="openFind()"
     (togglePanel)="details.toggle()"
@@ -9,13 +9,15 @@
     (selectionClosed)="clearSelection()"
   />
 
-  @if (findOpen()) {
+  @if (find.open()) {
     <lyr-chat-find
-      [query]="findQuery()"
-      [count]="matches().length"
-      [position]="matchIndex() + 1"
-      (queryChange)="onFindQuery($event)"
-      (step)="stepFind($event)"
+      [query]="find.query()"
+      [count]="find.matches().length"
+      [position]="find.position()"
+      [busy]="find.searching() || loadingMatch()"
+      [failed]="find.failed()"
+      (queryChange)="find.type($event)"
+      (step)="find.step($event)"
       (closed)="closeFind(true)"
     />
   }
@@ -69,8 +71,8 @@
                   [id]="'msg-' + row.key"
                   [class.mine]="row.mine"
                   [class.start]="row.groupStart"
-                  [class.found]="matchSet().has(row.key)"
-                  [class.current]="currentMatch() === row.key"
+                  [class.found]="find.matchSet().has(row.message.seq)"
+                  [class.current]="find.current() === row.message.seq"
                   [class.selected]="selected() === row.key"
                   [class.editing]="editingThis"
                   [attr.data-status]="row.message.status"

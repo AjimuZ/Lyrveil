@@ -31,6 +31,11 @@ export interface MessagePage {
   readonly next_before_seq: number | null;
 }
 
+/** The answer of `GET /conversations/{id}/search`: the `seq` of every message that matches, ascending. */
+export interface MessageSearch {
+  readonly seqs: readonly number[];
+}
+
 /** The answer of `POST /conversations/{id}/messages`. */
 export interface SendResult {
   readonly message: Message;

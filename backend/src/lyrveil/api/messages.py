@@ -45,9 +45,10 @@ class MessagePage(BaseModel):
 
 
 class MessageSearch(BaseModel):
-    """`items` are the matching messages, newest first."""
+    """`seqs` are the numbers of every matching message, ascending. The texts are not repeated here: the page reads them
+    from the history."""
 
-    items: list[MessageOut]
+    seqs: list[int]
 
 
 class JobOut(BaseModel):
@@ -160,12 +161,11 @@ def list_messages(
 def search_messages(
     conversation_id: str,
     q: str = Query(max_length=200),
-    limit: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
     service: MessageService = Service,
 ) -> MessageSearch:
-    """Returns the messages of one chat that contain every word of `q`, accents ignored, newest first. `q` is plain
-    text, never search syntax. 404 for a missing or deleted chat."""
-    return MessageSearch(items=[_message(item) for item in service.search(conversation_id, q, limit)])
+    """Finds every message of one chat that contains `q` as one piece, case and accents ignored. `q` is plain text,
+    never search syntax. 404 for a missing or deleted chat."""
+    return MessageSearch(seqs=service.search(conversation_id, q))
 
 
 @router.post("/conversations/{conversation_id}/messages", response_model=SendResult, status_code=202)

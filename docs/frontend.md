@@ -298,7 +298,7 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   closed find bar the caret returns to the composer; on a touch screen it leaves the composer instead, so the
   on-screen keyboard closes (P14.4). The chat stays at its newest message when the scroller's height changes (keyboard,
   rotation) and when a photo finishes loading. Since [ADR 0054](decisions/0054-photos-asked-for-in-words.md) the button writes **Mi mandi una foto?** into an empty composer, and photos are asked for in words; there is no image form. Character counter near the 8000 limit.
-- Search: a bar with next and previous match, using `GET /conversations/{id}/search`.
+- Search: a bar with next and previous match over the whole chat, using `GET /conversations/{id}/search`.
 - Editing an older message warns: "I ricordi collegati verranno rivalutati."
 - Details (the former context panel): profile summary, relationship in words, recent events, images, scenario, proactive settings and a link to the Memory Studio. Diagnostic mode adds a link per reply, and only when it is on.
 
@@ -379,8 +379,14 @@ provides its own `ConversationStore` and opens the chat named by the route.
     buttons.
   - **Find bar** (`lyr-chat-find`): a 56 px row under the header with the search box, **1 di 3**, **Risultato
     precedente** (`chevron-up`), **Risultato successivo** (`chevron-down`) and **Chiudi la ricerca** (`x`). Under 640 px
-    it takes the app bar's place and its close button is a back arrow at the start. It searches the loaded messages
-    only.
+    it takes the app bar's place and its close button is a back arrow at the start.
+  - **Search in the chat (P22.1, [ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md))**
+    (`chat-find-store.ts`, `ConversationStore.loadBackTo`): 250 ms after the last key the server is asked for every
+    message that holds the text, loaded or not, and the newest one becomes the current match. A match that is not
+    loaded is loaded first, with the history between it and the oldest message on screen, and then scrolled to the
+    middle. The count says **Cerco…** until the match can be shown and **Ricerca fallita** when the search failed
+    (Enter tries again). The search is repeated when the messages change, and the reader stays on the same match.
+    Written, not yet run.
   - **Wallpaper:** the chat placeholder's picture, dimmed deeper toward the composer, in a layer of the stage that
     stays put while the messages scroll.
   - **Messages:** bubbles with a 14 px radius and the time inline at the bottom right (room is kept on the last line,
@@ -407,8 +413,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
     is open the menu takes it.
   - **Not delivered, so no control is drawn:** **Ricorda questo** (no route remembers a chosen message), cancelling
-    an image and the per-bubble avatar. The server search route `GET /conversations/{id}/search` exists
-    ([API](api.md)), but the frontend does not call it yet, so **Cerca nella chat** searches only the loaded messages.
+    an image and the per-bubble avatar.
 - **Details (P13.9)** (`details/`, [ADR 0057](decisions/0057-obsidian-bloom-2.md), after the prototype's details,
   adapted). One view, `lyr-conversation-details`, driven by `ConversationDetailsStore` (provided by the screen: open
   state, the chat and the section). It has three forms, by width:
@@ -472,7 +477,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   within 800 px of the viewport, between two spacers; a row's height is measured once it has been drawn, and a row never
   drawn is assumed to be 96 px (48 px for a day separator). While the screen follows the bottom the window is the
   bottom, an older page keeps the reader's place, and the chat's find bar (Ctrl+F) moves the window to a match before it
-  scrolls there. A shorter list is drawn whole. Formatting the day and clock of a message is cached per message, so a
+  scrolls there, then scrolls again while the rows around it are measured. A shorter list is drawn whole.
+  Formatting the day and clock of a message is cached per message, so a
   streamed piece does not format thousands of dates again. A virtual list leaves the rows outside the window out of the
   DOM, so a screen reader and the browser's own find see only the window. Tests: `virtual-window.spec.ts` (unit) and the
   first test of `tests/e2e/specs/performance.spec.mjs` (10,000 synthetic messages over Playwright routes: the open, 199
@@ -489,9 +495,10 @@ provides its own `ConversationStore` and opens the chat named by the route.
   `conversation-composer.spec.ts` (the empty counter, the count and the refusal), `conversation-screen.spec.ts` (since
   P13.8: the header's search, Esc with and without an open popover, **Oggi** and **Ieri**, the tails of a run and the
   header menu's pin; then the header menu's delete and the **Debug** pill, and since P07.7 **Non scrivermi per
-  primo**), `details/details-proactive.spec.ts` (P07.7) and `details/details.spec.ts` (P13.9: the
+  primo**), `chat-find.spec.ts` and `chat-find-store.spec.ts` (P22.1: the bar's count and keys, and its search),
+  `details/details-proactive.spec.ts` (P07.7) and `details/details.spec.ts` (P13.9: the
   store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's switches and
-  delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
+  delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08, T-MSG-14) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
   [Testing](testing.md#messaging). `responsive.spec.mjs` checks the three forms of the details at eight sizes, and
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
   Studio and the gallery, and the page's Back. `proactive.spec.mjs` switches **Messaggi spontanei** on and off (P07.7,
@@ -1038,7 +1045,7 @@ Delivered in P08.3. `ShortcutService` (`features/shortcuts/`) listens once on th
 
 - `Ctrl+K` (`⌘` on a Mac) opens `/chats` when needed and focuses the search field. `Ctrl+N` opens `/chats` and the new-conversation dialog. A request waits in `ShortcutService.pending` until the list screen is drawn, and is dropped if a guard keeps the user on the current screen. From 900 px the list is already drawn beside a chat; the request still closes the chat first, so the list acts once no chat is open (P13.7).
 - `Alt+↑` and `Alt+↓` open the previous or next conversation of the list as `ChatsStore` holds it, so the tab and the search text in use apply. They stop at the ends, and from the list or from a chat that is not in it they open the first (down) or the last (up) row.
-- `Ctrl+F` acts only inside a conversation (focus in the screen, or nowhere while a chat is open) and opens a find bar over the **loaded** messages, ignoring case and accents. `Enter` and `Shift+Enter` go to the next and previous match, which is outlined and scrolled into view; the count ("1 di 3") is a live region. Older pages that were not loaded are not searched. Elsewhere the browser's own find stays.
+- `Ctrl+F` acts only inside a conversation (focus in the screen, or nowhere while a chat is open) and opens a find bar over every message of the chat, ignoring case and accents. `Enter` and `Shift+Enter` go to the next and previous match, which is loaded when it is not on the page yet, outlined and scrolled into view; the count ("1 di 3") is a live region. Elsewhere the browser's own find stays.
 - `Enter` sends and `Shift+Enter` adds a line. `↑` in an empty composer opens the editor of the user's latest message, with the caret at its end.
 - `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list (the popover's own light dismiss since P13.7), and in the search field of the list clears it and moves focus to the first conversation.
 - `←` and `→` move between the loaded images in the gallery lightbox, with two buttons for a pointer, and stop at the ends. The conversation has no lightbox yet (a thumbnail there still opens the original), so nothing answers the arrows in a chat.

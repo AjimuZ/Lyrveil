@@ -1,5 +1,6 @@
-// The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, the
-// day separators say "Oggi" and "Ieri", and a sent message keeps the caret on a desktop but closes a phone's keyboard.
+// The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, and a
+// match that is not loaded is loaded, marked and scrolled to. The day separators say "Oggi" and "Ieri", and a sent
+// message keeps the caret on a desktop but closes a phone's keyboard.
 // The header's menu pins the chat, stops its spontaneous messages and deletes it after one confirmation, and its pill
 // tells that debug mode is on.
 import { Location } from '@angular/common';
@@ -13,6 +14,7 @@ import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
+import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen } from './conversation-screen';
 import { Message } from './conversation.model';
 
@@ -93,7 +95,7 @@ describe('ConversationScreen', () => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   };
 
-  async function open(messages: Message[], conversation: Conversation = chat): Promise<void> {
+  async function open(messages: Message[], conversation: Conversation = chat, next: number | null = null): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -113,7 +115,7 @@ describe('ConversationScreen', () => {
     backend.expectOne((request) => request.url === '/api/v1/conversations/c1').flush(conversation);
     backend.expectOne((request) => request.url === '/api/v1/conversations/c1/messages').flush({
       items: messages,
-      next_before_seq: null,
+      next_before_seq: next,
     });
     await settle();
     // The read mark answers with the chat; the lore links of the details answer empty.
@@ -151,6 +153,90 @@ describe('ConversationScreen', () => {
     escape(root().querySelector('.scroller') as Element);
     await settle();
     expect(findBar()).toBeNull();
+  });
+
+  describe('the find bar over the whole chat (T-MSG-14)', () => {
+    const now = new Date().toISOString();
+    const isSearch = (request: { url: string }): boolean => request.url === '/api/v1/conversations/c1/search';
+    const isHistory = (request: { url: string; params: { has(name: string): boolean } }): boolean =>
+      request.url === '/api/v1/conversations/c1/messages' && request.params.has('before_seq');
+    const count = (): string | undefined => root().querySelector('[data-testid="find-count"]')?.textContent?.trim();
+    const current = (): string[] => Array.from(root().querySelectorAll('li.message.current')).map((item) => item.id);
+    let centred: string[] = [];
+
+    beforeEach(() => {
+      centred = [];
+      // jsdom has no layout and no `scrollIntoView`: the stub records which rows were scrolled to.
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+        centred.push(this.id);
+      };
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    });
+
+    /** Opens the bar, types `text` and answers the search with `seqs`. */
+    async function search(text: string, seqs: number[]): Promise<HTMLInputElement> {
+      root().querySelector<HTMLButtonElement>('button[aria-label="Cerca nella chat"]')?.click();
+      await settle();
+      const field = root().querySelector<HTMLInputElement>('#chat-find-field') as HTMLInputElement;
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, FIND_DELAY_MS + 50));
+      const request = backend.expectOne(isSearch);
+      expect(request.request.params.get('q')).toBe(text);
+      request.flush({ seqs });
+      await settle();
+      return field;
+    }
+
+    it('loads the history back to a match that is not loaded, marks it and scrolls to it', async () => {
+      await open([message('m90', 90, now), message('m91', 91, now)], chat, 90);
+      await search('faro', [7]);
+      expect(count()).toBe('Cerco…');
+      expect(centred).toEqual([]);
+
+      const history = backend.expectOne(isHistory);
+      expect(history.request.params.get('before_seq')).toBe('90');
+      history.flush({ items: [message('m7', 7, now), message('m89', 89, now)], next_before_seq: null });
+      await settle();
+      expect(root().querySelectorAll('li.message')).toHaveLength(4);
+      expect(count()).toBe('1 di 1');
+      expect(current()).toEqual(['msg-m7']);
+      expect(centred).toEqual(['msg-m7']);
+    });
+
+    it('steps between loaded matches without loading anything', async () => {
+      await open([message('m1', 1, now), message('m2', 2, now), message('m3', 3, now)]);
+      const field = await search('testo', [1, 3]);
+      expect(count()).toBe('2 di 2');
+      expect(current()).toEqual(['msg-m3']);
+      expect(root().querySelectorAll('li.message.found')).toHaveLength(2);
+
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      expect(count()).toBe('1 di 2');
+      expect(current()).toEqual(['msg-m1']);
+      expect(centred).toEqual(['msg-m3', 'msg-m1']);
+      expect(backend.match(isHistory)).toHaveLength(0);
+    });
+
+    it('stops loading when the bar closes, and leaves the reader where they are', async () => {
+      await open([message('m90', 90, now)], chat, 90);
+      const field = await search('faro', [7]);
+      const history = backend.expectOne(isHistory);
+      escape(field);
+      await settle();
+      expect(findBar()).toBeNull();
+
+      history.flush({ items: [message('m60', 60, now)], next_before_seq: 60 });
+      await settle();
+      expect(backend.match(isHistory)).toHaveLength(0);
+      expect(root().querySelectorAll('li.message')).toHaveLength(2);
+      expect(current()).toEqual([]);
+      expect(centred).toEqual([]);
+    });
   });
 
   it('names the separators of today and yesterday, and dates the older ones', async () => {

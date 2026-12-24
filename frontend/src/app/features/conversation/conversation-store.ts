@@ -24,6 +24,13 @@ import {
 /** How many messages one page of history holds. */
 export const PAGE_SIZE = 50;
 
+/** How many a page holds while history loads back to one message: the most the server gives. */
+export const JUMP_PAGE_SIZE = 200;
+
+/** Calls `merge`, which puts older messages in front of the list, exactly once before it returns. */
+export type AroundMerge = (merge: () => void) => void;
+const mergeOnly: AroundMerge = (merge) => merge();
+
 /** How long the store waits before it asks REST for the newest messages while events cannot be trusted. */
 export const CATCH_UP_MS = 2000;
 
@@ -86,6 +93,9 @@ function toMessage(value: unknown): Message | null {
  * reload during streaming: the text REST returns is at most one flush interval behind, so the live pieces that
  * start beyond it wait in `gaps` until a reload brings the text up to them.
  *
+ * The list is one run of messages that ends at the newest one: history is only ever added in front of it, page after
+ * page, so whatever reads the last message holds however far back the list reaches.
+ *
  * An answer that arrives after `open` was called again for another chat is dropped.
  */
 @Injectable()
@@ -100,6 +110,8 @@ export class ConversationStore {
   private latestProactiveRead = 0;
   /** The highest `seq` already reported to the server as read in this chat. */
   private reportedRead = 0;
+  /** The `seq` that the load of older messages under way must reach, or null when one page is enough. */
+  private backTo: number | null = null;
   private subscriptions: Subscription[] = [];
   private inbox: Delta[] = [];
   private gaps = new Map<string, Delta[]>();
@@ -282,32 +294,75 @@ export class ConversationStore {
     }
   }
 
-  /** Adds the page of messages before the oldest one loaded. */
-  async loadOlder(): Promise<void> {
+  /** True when the list reaches back to the message numbered `seq`, so it is in the list unless it was deleted. */
+  hasLoaded(seq: number): boolean {
     const before = this.nextBeforeState();
-    if (before === null || this.loadingOlderState()) {
-      return;
+    return before === null || before <= seq;
+  }
+
+  /**
+   * Adds the page of messages before the oldest one loaded, or does nothing while older messages are loading. `around`
+   * runs the one change of the list, so the screen can keep the reader's place. Never rejects: a failure sets
+   * `actionError`.
+   */
+  async loadOlder(around: AroundMerge = mergeOnly): Promise<void> {
+    if (this.hasOlder() && !this.loadingOlderState()) {
+      await this.loadHistory(PAGE_SIZE, around);
     }
+  }
+
+  /**
+   * Loads older messages until the list reaches back to `seq`, in pages of JUMP_PAGE_SIZE that join it in one change,
+   * so a jump over a whole chat draws once. Otherwise as `loadOlder`; the pages before a failed one are kept, and
+   * the next call goes on from them.
+   *
+   * Only the last call counts. During a load, which may be a page asked for by `loadOlder`, a call moves the place
+   * where that load ends, and null ends it with the page on its way: nobody waits for the rest any more.
+   */
+  async loadBackTo(seq: number | null, around: AroundMerge = mergeOnly): Promise<void> {
+    this.backTo = seq;
+    if (seq !== null && !this.hasLoaded(seq) && !this.loadingOlderState()) {
+      this.actionErrorState.set(null);
+      await this.loadHistory(JUMP_PAGE_SIZE, around);
+    }
+  }
+
+  /** Loads one page of `limit` messages before the oldest one loaded, then pages of JUMP_PAGE_SIZE up to `backTo`. */
+  private async loadHistory(limit: number, around: AroundMerge): Promise<void> {
     const ticket = this.generation;
+    const pages: (readonly Message[])[] = [];
+    let before = this.nextBeforeState();
     this.loadingOlderState.set(true);
     try {
-      const page = await firstValueFrom(
-        this.api.get<MessagePage>(`/conversations/${this.conversationId}/messages`, { before_seq: before, limit: PAGE_SIZE }),
-      );
-      if (ticket === this.generation) {
-        const known = new Set(page.items.map((item) => item.id));
-        this.messagesState.update((list) => [...page.items, ...list.filter((item) => !known.has(item.id))]);
-        this.nextBeforeState.set(page.next_before_seq);
-      }
+      do {
+        const page: MessagePage = await firstValueFrom(
+          this.api.get<MessagePage>(`/conversations/${this.conversationId}/messages`, {
+            before_seq: before,
+            limit: pages.length === 0 ? limit : JUMP_PAGE_SIZE,
+          }),
+        );
+        if (ticket !== this.generation) {
+          return;
+        }
+        pages.unshift(page.items);
+        before = page.next_before_seq;
+      } while (before !== null && this.backTo !== null && before > this.backTo);
     } catch (failure) {
-      if (ticket === this.generation) {
-        this.actionErrorState.set(toApiError(failure));
+      if (ticket !== this.generation) {
+        return;
       }
-    } finally {
-      if (ticket === this.generation) {
-        this.loadingOlderState.set(false);
-      }
+      this.actionErrorState.set(toApiError(failure));
     }
+    this.backTo = null;
+    if (pages.length > 0) {
+      around(() => {
+        const older = pages.flat();
+        const known = new Set(older.map((item) => item.id));
+        this.messagesState.update((list) => [...older, ...list.filter((item) => !known.has(item.id))]);
+        this.nextBeforeState.set(before);
+      });
+    }
+    this.loadingOlderState.set(false);
   }
 
   /**
@@ -579,6 +634,7 @@ export class ConversationStore {
     this.conversationId = conversationId;
     this.latestProactiveRead += 1;
     this.reportedRead = 0;
+    this.backTo = null;
     this.inbox = [];
     this.gaps.clear();
     this.conversationState.set(null);
