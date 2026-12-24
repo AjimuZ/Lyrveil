@@ -776,8 +776,8 @@ Delivered in P22.7: the two backup routes (`lyrveil/api/backups.py`,
 - `GET /backups` answers `{"items": [], "running": false, "failure": null}`, newest first. An item is `{"name",
   "created_at", "bytes", "stale"}`; `stale` is true when a chat or a character was deleted for good after the backup was
   written, so it may still hold it. `running` is true while a backup is being written, the daily one included. `failure`
-  says why the last one failed, `disk_full` or `failed`, and is null while one is running, after one that succeeded and
-  after a restart.
+  says why the last one failed, `disk_full` or `failed`, and is null while one is running and after one that succeeded.
+  A restart forgets it, but a backup that the stop cut is `failed` after the start.
 - `POST /backups` takes no body, starts a backup in a thread of its own and answers `202` with the same document, because
   a backup can take longer than a request may. Read `GET /backups` until `running` is false. `409 CONFLICT` while another
   one is being written.

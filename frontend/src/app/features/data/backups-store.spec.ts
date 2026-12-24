@@ -77,6 +77,24 @@ describe('BackupsStore', () => {
     expect(store.list()?.failure).toBe('disk_full');
   });
 
+  it('does not say the backup was made when Lyrveil stopped and started again during it', async () => {
+    await loaded(list(['a']));
+    const making = store.make();
+    start().flush(list(['a'], { running: true }));
+    await making;
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS);
+    read().error(new ProgressEvent('error'));
+    await settle();
+    expect(store.busy()).toBe(true);
+    // The server that answers next found what the cut backup left, and reports it as failed (ADR 0089).
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS);
+    read().flush(list(['a'], { failure: 'failed' }));
+    await settle();
+    expect(store.busy()).toBe(false);
+    expect(store.made()).toBe(false);
+    expect(store.list()?.failure).toBe('failed');
+  });
+
   it('shows the refusal and follows the backup that another tab or the daily rule started', async () => {
     await loaded(list(['a']));
     const making = store.make();

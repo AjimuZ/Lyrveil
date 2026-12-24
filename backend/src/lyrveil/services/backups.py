@@ -8,6 +8,7 @@ command of the scripts, because it stops the services. No name, path or content 
 
 import errno
 import shutil
+import sqlite3
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -60,8 +61,8 @@ class StoredBackup:
 
 @dataclass(frozen=True)
 class BackupOverview:
-    """The backups, newest first, whether one is being written now, and why the last one of this backend failed: None
-    when it did not, before the first one and while one is running."""
+    """The backups, newest first, whether one is being written now, and why the last one failed: None when it did not
+    and while one is running. Of the time before its start a backend knows only a backup that the stop cut."""
 
     backups: tuple[StoredBackup, ...]
     running: bool
@@ -72,10 +73,16 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _is_disk_full(error: BaseException | None) -> bool:
+    # SQLite, which copies the database, reports a full disk with an error of its own that is no OSError.
+    if isinstance(error, sqlite3.Error):
+        return getattr(error, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL
+    return isinstance(error, OSError) and error.errno == errno.ENOSPC
+
+
 def _reason(error: BaseException) -> BackupFailure:
-    # create_backup wraps the OSError of a copy, so the reason may be the cause of the error.
-    causes = (error, error.__cause__)
-    full = any(isinstance(cause, OSError) and cause.errno == errno.ENOSPC for cause in causes)
+    # create_backup wraps the error of a copy, so the reason may be the cause of the error.
+    full = _is_disk_full(error) or _is_disk_full(error.__cause__)
     return BackupFailure.DISK_FULL if full else BackupFailure.FAILED
 
 
@@ -91,7 +98,22 @@ class BackupService:
         self._clock = clock
         self._keep = keep
         self._lock = Lock()
-        self._failure: BackupFailure | None = None
+        # A backup that a stop cut could not report it, so the next start does.
+        self._failure = BackupFailure.FAILED if self._last_was_cut() else None
+
+    def _unfinished(self) -> list[Path]:
+        if not self.folder.is_dir():
+            return []
+        return [entry for entry in self.folder.iterdir() if entry.name.startswith(_UNFINISHED_PREFIX)]
+
+    def _last_was_cut(self) -> bool:
+        # The name of a backup without the leading dot and the last suffix sorts by its time. A backup cut between its
+        # rename and its cleanup has the name of the newest one: it was made.
+        try:
+            newest = max(backup_names(self.folder), default="")
+            return any(entry.name[1:].rpartition(".")[0] > newest for entry in self._unfinished())
+        except OSError:
+            return False
 
     def _take_turn(self) -> None:
         # Takes the lock, which the caller gives back, or raises BackupRunningError at once.
@@ -164,12 +186,8 @@ class BackupService:
         at startup; it waits for a backup that is being written, whose files look the same. An entry that cannot be
         deleted is skipped."""
         with self._lock:
-            if not self.folder.is_dir():
-                return 0
             removed = 0
-            for entry in self.folder.iterdir():
-                if not entry.name.startswith(_UNFINISHED_PREFIX):
-                    continue
+            for entry in self._unfinished():
                 with suppress(OSError):
                     if entry.is_dir() and not entry.is_symlink():
                         shutil.rmtree(entry)

@@ -38,7 +38,9 @@ is stale.
 - A backup just made reaches the Windows folder at the next start or stop, or with the backup command. Until then it is
   only in the Docker volume, and the page says so.
 - The page cannot tell the real Windows folder: the backend does not read `LYRVEIL_BACKUP_DIR`. It shows the usual one.
-- The reason of a failure is kept in memory and is gone after a restart.
+- The reason of a failure is kept in memory and is gone after a restart. Only a backup that the stop cut is still
+  reported as failed: the next start finds what it left. Without this the page, which was following that backup, would
+  read a list where nothing runs and nothing failed, and say that it was made.
 - An application that stops waits for a backup being written, within the time Docker gives it. A backup cut there
   leaves entries that the next start removes, as before.
 - Tests: the service, the routes, the store and the screen. They were written and have not run.

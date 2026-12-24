@@ -930,7 +930,8 @@ migrations.
   taken during writes is still consistent, because the SQLite backup API copies one snapshot; a media file that changes
   during the copy fails the archive's check, and nothing is kept. After a failure, such as a full volume, the next try
   waits one hour. A backup cut by a stop leaves `.lyrveil-*` entries in `backups/`, which the backend removes at its next
-  start. Then the oldest backups beyond the newest 7 are deleted from the volume; `backup` prunes the same way.
+  start, after which **Dati** says that the last backup failed. Then the oldest backups beyond the newest 7 are deleted
+  from the volume; `backup` prunes the same way.
 
 - The backup folder is `LYRVEIL_BACKUP_DIR` from `.env`, with `%VARIABLES%` expanded, or
   `%USERPROFILE%\Documents\Lyrveil\backups` when it is empty. A value that is not an absolute folder on a drive, or

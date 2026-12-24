@@ -1,7 +1,8 @@
 """Tests BackupService on temporary data folders: the list with its stale backups, one backup at a time for the user and
-the daily backup, and the reason of a failure."""
+the daily backup, the reason of a failure, and a backup that a stop cut."""
 
 import errno
+import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -98,7 +99,7 @@ def test_only_one_backup_is_written_at_a_time(data_root: Path, monkeypatch: pyte
 
 
 def test_a_failure_tells_its_reason_until_the_next_backup(data_root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def failing(cause: OSError | None) -> None:
+    def failing(cause: Exception | None) -> None:
         def fail(_root: Path, _now: datetime) -> tuple[Path, Manifest]:
             raise BackupError("The backup could not be written.") from cause
 
@@ -108,6 +109,15 @@ def test_a_failure_tells_its_reason_until_the_next_backup(data_root: Path, monke
     failing(OSError(errno.ENOSPC, "No space left on device"))
     service.request()
     assert ended(service).failure is BackupFailure.DISK_FULL
+    failing(sqlite3.OperationalError("database is locked"))
+    service.request()
+    assert ended(service).failure is BackupFailure.FAILED
+    # The database is copied first, so this is how a disk that is already full shows.
+    full = sqlite3.OperationalError("database or disk is full")
+    full.sqlite_errorcode = sqlite3.SQLITE_FULL
+    failing(full)
+    service.request()
+    assert ended(service).failure is BackupFailure.DISK_FULL
     failing(None)
     with pytest.raises(BackupError):
         service.write(NOW)
@@ -115,3 +125,20 @@ def test_a_failure_tells_its_reason_until_the_next_backup(data_root: Path, monke
     monkeypatch.setattr(backups, "create_backup", create_backup)
     service.write(NOW)
     assert service.overview().failure is None
+
+
+def test_a_backup_that_a_stop_cut_is_reported_by_the_next_start(data_root: Path) -> None:
+    put_backup(data_root, "20261106T120000Z")
+    folder = data_root / "backups"
+    (folder / ".lyrveil-20261107T090000Z.tar.staging").mkdir()
+    service = BackupService(data_root, clock=lambda: NOW)
+    assert service.overview().failure is BackupFailure.FAILED
+    assert service.clear_unfinished() == 1
+    assert service.overview().failure is BackupFailure.FAILED, "the page may read it after the cleanup"
+    service.write(NOW)
+    assert service.overview().failure is None
+
+    # Neither one cut after it got its name nor an older one says anything about the newest backup.
+    (folder / ".lyrveil-20261107T120000Z.tar.staging").mkdir()
+    (folder / ".lyrveil-20261107T090000Z.tar.part").write_bytes(b"partial")
+    assert BackupService(data_root).overview().failure is None
