@@ -71,7 +71,8 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
   the key.
 - Every request and WebSocket handshake to the LAN host without that cookie gets `403 FORBIDDEN_ORIGIN`. Static
   files carry no user data and are served without it.
-- The link is never logged: nginx has no access log for `/api/v1/lan/`, and uvicorn has none at all.
+- The link is never logged: nginx has no access log for `/api/v1/lan/` and keeps failed requests out of its error log,
+  and uvicorn has no access log at all.
 - A new key unpairs every device. The traffic is plain HTTP, so the home network must be trusted.
 - The Windows firewall must admit TCP 4200 from the local subnet. Docker Desktop's own inbound rule for
   `com.docker.backend.exe` may already do so; otherwise that rule is the owner's to add.
@@ -343,7 +344,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Telemetry | None. No analytics, crash reporting or update checks. `NG_CLI_ANALYTICS=false` at build. FastAPI's OpenTelemetry stays disabled. |
 | Network | Only setup and builds use the network. Runtime has no route out except the frontend's bridge, which serves the published port. |
 | Storage | Live data is in the `lyrveil-data` volume, inside Docker Desktop's disk image on the owner's drive, and copies are in the Windows backup folder. Lyrveil does not encrypt them. Use disk encryption such as BitLocker. |
-| Logs | No private text at any level. A test enforces this with marker strings. |
+| Logs | No private text at any level. A test enforces this with marker strings. nginx logs each request without its query string, where a search carries its text, and only errors of level `crit` and above, because an error line quotes the whole request. |
 | Image metadata | Prompts stay out of PNG files. |
 | Export | Character and conversation exports, plus full backups. |
 | Deletion | Removes database rows, search index entries and files. A deleted memory leaves only hashes. Deleting a chat or a character is definitive since P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): freed database pages are zeroed (`secure_delete`), the search indexes are optimized, the WAL is truncated, media is served `no-store`, and the backups written before the delete, in the volume and in the Windows folder, are removed once a newer backup exists. A copy made by hand elsewhere is out of reach. |

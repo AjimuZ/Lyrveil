@@ -475,7 +475,9 @@ It exits 0 when it printed the report, whatever the state of the services, and 2
 .\logs.cmd lyrveil-orchestrator -Since 10m
 ```
 
-A thin wrapper around `docker compose logs`. Logs hold no private text.
+A thin wrapper around `docker compose logs`. Logs hold no private text. `lyrveil-frontend` lists each request without its
+query string. A request that the backend did not answer has status 502 or 504 there and no reason; look for it in the log
+of `lyrveil-backend`.
 
 Delivered in P01.6b with `-Follow`, `-Since <time>` and `-Tail <lines>`, and any number of service names. It exits 0
 when Compose succeeds, 1 on an unknown argument, an option without its value or a Compose failure such as an unknown

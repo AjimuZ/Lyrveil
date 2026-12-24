@@ -711,6 +711,8 @@ pytest joins it when a Docker test needs Python. The files:
   Since P02.6c the test project's orchestrator is the test-only image `lyrveil/orchestrator-fakes:test`, so the file
   starts every service, builds the production `runtime` stage as `lyrveil/orchestrator:test` for the image checks, and
   takes the orchestrator-fakes image as a second control that must hold the fakes. This version has not run yet.
+  Since P22.1 it also searches the chats for a marker through the published port, once with the backend running and once
+  with it stopped, and finds the request but not the marker in the log of the frontend (T-SEC-06). Not run either.
 - `tests/docker/Orchestrator.Tests.ps1` (P02.6c) starts the production `runtime` image alone from
   `tests/docker/compose.orchestrator-test.yaml`, as the project `lyrveil-orchestrator-test`, with no Docker socket, no
   GPU, no published port and an empty env file. It checks that the image's command is `python -m
@@ -1416,7 +1418,7 @@ browser plays the notification routes and the event, because a silence is a reas
 | T-SEC-03 | Markup in messages renders as text. Delivered: the first test of `tests/e2e/specs/conversation.spec.mjs` | E2E | P02 |
 | T-SEC-04 | Path traversal attempts on media and asset routes. Delivered: `test_avatars.py` sends encoded `..`, `\` and absolute paths to `/media/assets/...` and to the asset routes, and a row with a tampered path is neither served nor deleted | Integration | P03 |
 | T-SEC-05 | Decompression bomb and disguised uploads are refused. Delivered: `test_avatars.py`, with PNG headers of 20000 x 20000, 9000 x 9000 and 9000 x 10 pixels, HTML, SVG, GIF, broken PNG and JPEG bytes, and types that disagree with the bytes | Integration | P03 |
-| T-SEC-06 | Marker strings never reach logs | Integration | P02 |
+| T-SEC-06 | Marker strings never reach logs. Since P22.1 also the text of a search in the log of the frontend container, with the backend running and stopped: two tests of `tests/docker/Security.Tests.ps1`. Written, not yet run | Integration, Docker | P02 |
 | T-SEC-07 | Content guard cases, including minors at each entry point. Delivered in P03.6a, and passed in the targeted runs named below the Character Creator table: `backend/tests/unit/test_content_guard.py` (each rule in Italian and English, the childhood phrases, durations and near words that pass, case, accents, invisible characters, spaced letters and digit swaps, every text field of a card, the draft description, every list entry written normalized, and that no setting, environment variable or file can change the minor safeguards), `backend/tests/integration/test_content_guard.py` (create in both body forms, save, proposal, restore and duplicate of a card stored past the guard, import, the age `CHECK` on insert and update, and the same refusals with non-default settings, hostile environment variables and `application_settings` rows) and the draft tests of `test_character_drafts.py` | Unit, integration | P03 |
 | T-SEC-08 | Delete refuses paths outside the media root. Delivered: `backend/tests/unit/test_media_store.py`: `..`, absolute paths, the root, files directly in it, the staging folder and a link that leads outside | Unit | P03 |
 | T-SEC-09 | Lint rule forbids `innerHTML` and `bypassSecurityTrust`. Delivered: `frontend/tools/eslint/unsafe-html.test.mjs` lints fixtures with the real configuration | Unit | P01 |

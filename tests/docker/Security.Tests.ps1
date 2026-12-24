@@ -1,6 +1,7 @@
 # Docker-level tests of the network and container rules of docs/security.md and ADR 0003: T-DCK-08 (the backend, the
 # orchestrator and the runtimes have no route to the Internet), T-DCK-09 (the production Compose file publishes only
 # 127.0.0.1:4200) and T-DCK-10 (the images hold no data, weights, .env or fakes, and every service runs as 10001:10001).
+# T-SEC-06 for the frontend: the text of a search never reaches the log of its container.
 # The running checks use compose.test.yaml, with the fake runtimes, as the project "lyrveil-security-test" on port
 # 14213, with an empty env file in Pester's temporary drive and the project's own volumes, which are removed afterwards.
 # compose.yaml is only resolved with "config", never started, so a real installation, its .env, its volumes
@@ -77,6 +78,21 @@ BeforeAll {
         finally {
             $null = & docker rm --force $container
         }
+    }
+
+    function Invoke-MarkedSearch {
+        # Searches the chat list for Marker through the published port and returns the status of the answer.
+        param([string]$Marker)
+        $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+        $uri = "http://127.0.0.1:$script:TestPort/api/v1/conversations?q=$Marker"
+        return (& $curl --silent --output NUL --max-time 90 --write-out '%{http_code}' $uri) -join ''
+    }
+
+    function Get-FrontendLog {
+        # Returns what the frontend container wrote, the access log (standard output) and the error log, as one text.
+        $ErrorActionPreference = 'Continue'
+        $lines = & docker logs (Get-ServiceContainer -Service 'lyrveil-frontend') 2>&1
+        return (@($lines) | ForEach-Object { "$_" }) -join "`n"
     }
 
     function Get-ForbiddenImagePath {
@@ -294,5 +310,21 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         @{ Image = 'lyrveil/orchestrator-fakes:test' }
     ) {
         @(Get-ForbiddenImagePath -Path @(Get-ImageFile -Image $Image)).Count | Should -BeGreaterThan 3
+    }
+
+    It 'keeps the text of a search out of the frontend log (T-SEC-06)' {
+        Invoke-MarkedSearch -Marker 'segretouno' | Should -Be '200'
+        $log = Get-FrontendLog
+        $log | Should -Match '"GET /api/v1/conversations" 200' -Because 'a log without the request would pass for the wrong reason'
+        $log | Should -Not -Match 'segretouno'
+    }
+
+    It 'keeps it out also when the backend does not answer (T-SEC-06)' {
+        # The last test of the project: nothing after it needs the backend.
+        $null = Invoke-Docker ((Get-TestComposeArgument) + @('stop', '--timeout', '5', 'lyrveil-backend'))
+        Invoke-MarkedSearch -Marker 'segretodue' | Should -BeIn @('502', '504')
+        $log = Get-FrontendLog
+        $log | Should -Match '"GET /api/v1/conversations" 50[24]' -Because 'a log without the request would pass for the wrong reason'
+        $log | Should -Not -Match 'segretodue'
     }
 }

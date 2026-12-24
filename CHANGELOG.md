@@ -119,6 +119,8 @@ an entry says "not yet run", the test was written and has not run.
   answer up. Written, not yet run or measured.
 - A spontaneous message about a long silence is no longer sent when someone wrote in the meantime (P07.8). Quiet hours
   could hold it back until the next morning, and it arrived even if you had written during the night. Written, not yet
+- The log of the frontend container no longer holds what is typed in a search: nginx writes each request without its
+  query string, and leaves failed requests out of its error log, whose lines quote the whole address. Written, not yet
   run.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their

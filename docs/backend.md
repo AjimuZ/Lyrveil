@@ -762,7 +762,8 @@ standard library records alike:
   message is left out, because messages such as validation errors can quote user text;
 - every other field is removed, and its name is listed in `dropped_fields`.
 
-The Uvicorn access log is off, because request paths and queries can carry user text.
+The Uvicorn access log is off, because request paths and queries can carry user text. The access log of nginx, in the
+frontend container, leaves the query string out ([Security](security.md#privacy)).
 
 ## Settings
 
