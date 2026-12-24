@@ -7,7 +7,7 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
 ## Context
 - Each chat has its own memories, so a second chat with the same character starts from nothing: it asks again what the
   user already told it.
-- `conversations.shares_memory` exists since P03, off by default, and the retriever reads the shared scope when it is
+- `conversations.shares_memory` exists since P02.5, off by default, and the retriever reads the shared scope when it is
   on. Nothing writes that scope: "Condividi" was never built, so the switch had no effect and no screen showed it.
 - The same fact can then come from several chats, in the same words, or with another value because time has passed.
 
