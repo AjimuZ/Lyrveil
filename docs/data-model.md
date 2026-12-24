@@ -1001,7 +1001,8 @@ expiry. A new memory that supersedes another is inserted after the old one leave
 index holds even when both have the same text, and `superseded_by_id` is set once the new row exists.
 
 Since P04.2c, `MemoryService` writes the user's changes ([Delivered in P04.2c](memory-engine.md#delivered-in-p042c)). An
-edit appends a revision with `actor = user` and `reason = edit` and moves the memory to the next version. A deletion
+edit appends a revision with `actor = user` and `reason = edit`, or `importance` when nothing else changes, and moves
+the memory to the next version. A deletion
 writes one `memory_tombstones` row and removes the `memories` row, its `memory_revisions` and `memory_sources` (their
 keys cascade) and its `memory_fts` row. The tombstone's `value_hash` is the fingerprint of the memory's value, its
 `source_hashes_json` the sorted distinct `content_hash` of its sources, and `source_max_seq` the newest source `seq`; for

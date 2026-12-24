@@ -147,6 +147,7 @@ const PROVENANCE_LABEL: Readonly<Record<MemoryProvenance, TextKey>> = {
 
 const REASON_LABEL: Readonly<Record<string, TextKey>> = {
   edit: 'memory.reason.edit',
+  importance: 'memory.reason.importance',
   confirm: 'memory.reason.confirm',
   update: 'memory.reason.update',
   correction: 'memory.reason.correction',

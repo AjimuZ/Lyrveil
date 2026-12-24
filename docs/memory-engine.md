@@ -53,7 +53,7 @@ Since P21.6 the conversations of one character and one persona that have `shares
 - A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
   BM25 of those it replaces.
 - "Affirmed" is the newest of the user's source messages, of the user's edits and confirmations, and of
-  `valid_from`. A repetition by the character does not count.
+  `valid_from`. A repetition by the character does not count, nor does a change of the importance alone.
 - A choice in **Conflitti** ([Contradictions](#contradictions)) holds in every chat of the pool against what the user
   affirmed before it (`overruled_memories` in `persistence/memory_retrieval.py`). A memory of another chat with the words
   of a refuted one, or with its value of a single-valued subject, stays out even when it is locked. When the user kept
@@ -399,7 +399,8 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
 User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 in `MemoryConsistencyService.apply`.
 
 - **Edit.** Changes the text, subject, value or importance (text 1 to 280 characters, importance 1 to 5). The whole row
-  as it was goes to `memory_revisions` with `actor = user`, `reason = edit` and no run; the memory moves to the next
+  as it was goes to `memory_revisions` with `actor = user`, `reason = edit` (`importance` when nothing
+  else changes) and no run; the memory moves to the next
   version, its fingerprint follows the new text and its index row is refreshed. Status, provenance, confidence, lock and
   sources are kept: a locked memory can be edited, since the lock only stops automation. An edit that alters nothing
   writes nothing. A new text equal to another memory in use of the same owner is refused with `ConflictError`.

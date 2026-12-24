@@ -874,6 +874,9 @@ async def test_editing_a_memory_creates_a_revision(migrated: Engine, clock: Cloc
 
     service.edit(old["id"], MemoryEdit(content="Lavora da Verdi & Co."))
     assert count(migrated, "memory_revisions") == 1, "a change that alters nothing writes nothing"
+    service.edit(old["id"], MemoryEdit(content="Lavora da Verdi & Co.", importance=2))
+    reasons = rows(migrated, "SELECT actor, reason FROM memory_revisions ORDER BY version")
+    assert [tuple(row.values()) for row in reasons] == [("user", "edit"), ("user", "importance")]
     with pytest.raises(ConflictError):
         service.edit(old["id"], MemoryEdit(content="Ha un gatto di nome Briciola."))
     with pytest.raises(ValidationFailedError):

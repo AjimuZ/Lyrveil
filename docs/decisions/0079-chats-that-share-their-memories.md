@@ -21,8 +21,8 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
 - **A fact in several chats enters the prompt once** (`settle_across_chats`, pure). Of the memories with the same words
   one stays: the locked one, then one the user stated or confirmed, then the most certain, then the chat's own. Of the
   values of one single-valued subject (the closed list of guard 3, such as the user's job) one stays: the locked one,
-  then a stated or confirmed one, then the one the user affirmed last by saying it, editing it or confirming it. A story
-  counts as stated only in the chat that tells it.
+  then a stated or confirmed one, then the one the user affirmed last by saying it, editing it or confirming it. A new
+  importance affirms nothing. A story counts as stated only in the chat that tells it.
 - **A choice about what is true holds in the whole pool.** When the user says in **Conflitti** that a memory is not true
   ([ADR 0080](0080-the-user-settles-a-contradiction.md)), the same fact of another chat stays out of the prompts, known
   by its words or by its value of a single-valued subject, and a lock does not hold it. When the user keeps several

@@ -25,6 +25,7 @@ from lyrveil.memory.text import fingerprint
 from lyrveil.persistence.memory_index import index_episode, index_memory
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
+from lyrveil.services.memories import MemoryEdit, MemoryService
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.memory_studio import MemoryStudioService
 
@@ -818,7 +819,7 @@ def test_a_fact_that_several_chats_hold_enters_once(migrated: Engine) -> None:
 def test_the_value_told_last_wins_over_the_chats(migrated: Engine) -> None:
     """T-MEM-25: of the user's jobs in two chats of the pool the one told last enters, even when only the old one
     matches the question. Saying the old one again, or editing the other by hand, makes it the last word; a character
-    that repeats it does not."""
+    that repeats it does not, nor does a new importance."""
 
     def seed(connection: Connection) -> dict[str, str]:
         character = add_character(connection)
@@ -873,16 +874,11 @@ def test_the_value_told_last_wins_over_the_chats(migrated: Engine) -> None:
         lambda connection: add_source(connection, made["first"], made["old"], 2, NOW - timedelta(hours=2)),
     )
     assert both() == [[made["old"]], [made["old"]]]
-    write(
-        migrated,
-        lambda connection: connection.execute(
-            text(
-                "INSERT INTO memory_revisions (id, memory_id, version, snapshot_json, actor, reason, created_at) "
-                "VALUES (:id, :memory, 1, '{}', 'user', 'edit', :at)"
-            ),
-            {"id": new_id(), "memory": made["new"], "at": to_utc_text(NOW - timedelta(hours=1))},
-        ),
-    )
+    # How much a memory counts says nothing about its truth: changing the importance is not the last word.
+    editor = MemoryService(migrated, lambda: NOW - timedelta(hours=1))
+    editor.edit(made["new"], MemoryEdit(content="Fa la giornalista a Torino.", importance=5))
+    assert both() == [[made["old"]], [made["old"]]]
+    editor.edit(made["new"], MemoryEdit(content="Fa la giornalista a Milano."))
     assert both() == [[made["new"]], [made["new"]]]
 
 

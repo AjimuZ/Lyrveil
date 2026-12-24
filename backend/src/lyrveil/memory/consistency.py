@@ -44,8 +44,9 @@ SUBJECT_CHANGE = "subject_change"
 SUBJECT_CONFLICT = "subject_conflict"
 INFERENCE_CONFLICT = "inference_conflict"
 EXPIRED = "expired"
-# The reason of the revision a user's edit records.
+# The reasons of the revision a user's edit records: the text, the subject or the value, and the importance alone.
 USER_EDIT = "edit"
+USER_IMPORTANCE = "importance"
 # Revision reasons of invalidation after a message change, and of re-evaluation.
 SOURCE_CHANGED = "source_changed"
 INVALIDATED = "invalidated"

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, text
 
 from lyrveil.domain.identifiers import new_id
-from lyrveil.memory.consistency import Tombstone
+from lyrveil.memory.consistency import USER_EDIT, USER_IMPORTANCE, Tombstone
 from lyrveil.persistence.memory_extraction import revise
 
 
@@ -81,10 +81,13 @@ def edit(
     fingerprint: str,
     now: str,
 ) -> None:
-    """Records a revision by `user` with reason `edit` (the whole row as it was, under its version) and writes the new
-    text, subject, value, importance and fingerprint; the memory moves to the next version. Its status, provenance,
-    sources and lock are kept. The caller refreshes the index row in the same transaction."""
-    revise(connection, memory.id, actor="user", reason="edit", run_id=None, now=now)
+    """Records a revision by `user` (the whole row as it was, under its version) and writes the new text, subject,
+    value, importance and fingerprint; the memory moves to the next version. The reason is `edit`, or `importance` when
+    only that changes: it says how much the memory counts, not that it is true. Its status, provenance, sources and
+    lock are kept. The caller refreshes the index row in the same transaction."""
+    same_fact = (content, subject_key, value_text) == (memory.content, memory.subject_key, memory.value_text)
+    reason = USER_IMPORTANCE if same_fact else USER_EDIT
+    revise(connection, memory.id, actor="user", reason=reason, run_id=None, now=now)
     connection.execute(
         text(
             "UPDATE memories SET content = :content, subject_key = :subject_key, value_text = :value_text, "

@@ -1212,8 +1212,9 @@ that other chat was deleted, which keeps its counts and no text; `test_conversat
 other chats that a delete clears and those it leaves; `memory-studio-screen.spec.ts` the line **Dalla chat «…»**.
 `test_memory_retrieval.py` (integration) covers the pool on a migrated database: who reads whom with the switch on both
 sides, on one, with an archived or a deleted chat, across two personas, two characters and chats without a persona; a
-fact held twice, the value affirmed last after a repetition and after an edit, a conflict of another chat, and 20
-standing memories elsewhere that do not hide the chat's own. `test_memory_retrieval.py` (unit) covers the settling rule
+fact held twice, the value affirmed last after a repetition and after an edit but not after a new importance, a
+conflict of another chat, and 20 standing memories elsewhere that do not hide the chat's own.
+`test_memory_retrieval.py` (unit) covers the settling rule
 alone. `test_memory_extraction.py` checks that two chats that share extract apart, and `test_proactive_evaluation.py`
 that an open thread shared with another persona, or of another chat, starts no message. The switch is in
 `conversation-store.spec.ts`, `chats-store.spec.ts`, `details/details.spec.ts` (saved, put back when refused, and the

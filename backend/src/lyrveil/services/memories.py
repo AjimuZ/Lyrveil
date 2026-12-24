@@ -58,9 +58,10 @@ class MemoryService:
 
     def edit(self, memory_id: str, change: MemoryEdit) -> StoredMemory:
         """Applies `change` and returns the memory as stored. When something differs, the row as it was is appended to
-        `memory_revisions` (actor `user`, reason `edit`, under its version), the memory moves to the next version, its
-        fingerprint follows the new text and its index row is refreshed. Status, provenance, lock and sources are kept,
-        and a locked memory can be edited: the lock only stops automation. A change that alters nothing writes nothing.
+        `memory_revisions` (actor `user`, reason `edit`, or `importance` when nothing else changes, under its version),
+        the memory moves to the next version, its fingerprint follows the new text and its index row is refreshed.
+        Status, provenance, lock and sources are kept, and a locked memory can be edited: the lock only stops
+        automation. A change that alters nothing writes nothing.
 
         Raises NotFoundError for an unknown memory, ValidationFailedError for text outside 1 to 280 characters, a
         blank subject or value, or an importance outside 1 to 5, and ConflictError when the new text is the same as

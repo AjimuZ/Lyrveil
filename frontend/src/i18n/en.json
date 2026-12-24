@@ -1004,6 +1004,7 @@
   "memory.actor.extraction": "Automatic extraction",
   "memory.actor.consistency": "Consistency check",
   "memory.reason.edit": "Edit",
+  "memory.reason.importance": "Importance changed",
   "memory.reason.confirm": "Confirmation",
   "memory.reason.update": "Update",
   "memory.reason.correction": "Correction",

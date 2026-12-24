@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
-from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS
+from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
 
 
@@ -88,12 +88,14 @@ _CONFLICT_MEMBERS = (
     "AND m.conflict_group_id IN :groups ORDER BY m.id"
 )
 # When the user last stood by a memory: the newest of its source messages the user wrote, of the user's edits and
-# confirmations, and of `valid_from`, which a repetition leaves alone. A repetition by the character does not count.
-_AFFIRMED_AT = """
+# confirmations, and of `valid_from`, which a repetition leaves alone. A repetition by the character does not count, nor
+# does a change of the importance alone.
+_AFFIRMED_AT = f"""
 NULLIF(max(
     coalesce((SELECT max(said.created_at) FROM memory_sources AS s JOIN messages AS said ON said.id = s.message_id
         WHERE s.memory_id = m.id AND said.author = 'user'), ''),
-    coalesce((SELECT max(r.created_at) FROM memory_revisions AS r WHERE r.memory_id = m.id AND r.actor = 'user'), ''),
+    coalesce((SELECT max(r.created_at) FROM memory_revisions AS r WHERE r.memory_id = m.id AND r.actor = 'user'
+        AND r.reason <> '{USER_IMPORTANCE}'), ''),
     coalesce(m.valid_from, '')), '')
 """
 _SUBJECT_VALUES = (
