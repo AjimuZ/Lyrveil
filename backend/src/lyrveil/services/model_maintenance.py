@@ -31,10 +31,15 @@ from lyrveil.orchestration.client import (
     ModeRefusedError,
     OrchestratorUnavailableError,
 )
-from lyrveil.services.model_profiles import CUSTOM_HASH, RELOAD, ModelProfiles, ProfileUnavailableError
+from lyrveil.services.model_profiles import (
+    CUSTOM_HASH,
+    MODEL_FILE_MISSING,
+    RELOAD,
+    ModelProfiles,
+    ProfileUnavailableError,
+)
 
-# docs/api.md (Errors), the job errors of these jobs.
-MODEL_FILE_MISSING = "MODEL_FILE_MISSING"
+# docs/api.md (Errors), the job errors of these jobs besides MODEL_FILE_MISSING.
 GPU_RELEASE_UNVERIFIED = "GPU_RELEASE_UNVERIFIED"
 ORCHESTRATOR_UNAVAILABLE = "ORCHESTRATOR_UNAVAILABLE"
 # How long a reload waits for the stop and the verified release. The orchestrator's own stop and settle limits are

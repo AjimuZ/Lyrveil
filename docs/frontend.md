@@ -878,19 +878,27 @@ modello…**, then **Ricarica avviata: il nuovo modello si sta caricando.** or t
 **Aggiungi file locale** lists the files of the model folders that no profile names, takes a prompt format for a text
 file, and sends `POST /settings/models/custom`; the hash job is followed the same way and the lists reload when it
 completes. **Rimuovi** (with a confirmation) removes a custom registration and never the file. The navigation links to
-**Modelli** and **Risorse AI**. Not delivered: the choice of the image profile, **Qualità immagini**, the short purpose
-of each profile (the catalog has none), the advanced values with **Ripristina predefiniti**, and the link from
-**Qualità verificata** to a summary; the backend has no route for the first four.
+**Modelli** and **Risorse AI**. Not delivered: the short purpose of each profile (the catalog has none), the advanced
+values with **Ripristina predefiniti**, and the link from **Qualità verificata** to a summary; the backend has no route
+for the first two.
 
 Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) the screen is titled **Modelli AI**. Each kind is a
 column (side by side from 1100 px) that opens with a card of the profile in use: **In uso**, the runtime's state in
 words with its status dot (`runtimeStatus` of `core/shell/runtime-status.ts`, over the reference-counted
 `ResourcesStore`, which the screen acquires while open), the name, the size and, for text, the context of the loaded
-model when `GET /system/resources` reports that profile loaded. The profiles follow as rows; a text profile that is
+model when `GET /system/resources` reports that profile loaded. The profiles follow as rows; a profile that is
 not in use has **Usa**, a short button whose accessible name stays **Usa questo modello** and whose description is the
 profile's name, so its behavior is unchanged (`PATCH /settings/models`, then **Applica ora**). **Aggiungi file locale**
 is an `ob-card` form. Under 640 px a back link **Torna alle impostazioni** leads to the hub. Not delivered: the VRAM
 each model needs (no route reports it per profile).
+
+Since P22.2 ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)) the image column has the same **Usa** on
+its rows, and under its card **Qualità immagini**: two chips, **Alta** and **Rapida**, with a line that says what the
+chosen one gives and that **Rigenera** keeps the model and the quality of its image. Both send `PATCH
+/settings/models` and hold from the next image, so **Applica ora** appears only after a text profile is chosen. While a
+change is sent the chips stay focusable and ignore a click.
+**Tests:** `model-settings-store.spec.ts` and `model-settings-screen.spec.ts` (unit) and `models.spec.mjs` (e2e), written
+and not yet run.
 
 ### 10. AI resources
 

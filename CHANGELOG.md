@@ -28,6 +28,12 @@ an entry says "not yet run", the test was written and has not run.
   write, the pauses and the limits. Both switches must be on. **Non scrivermi per primo** in the chat's menu stops them
   at once. Switching off forgets the messages that were waiting. No spontaneous message of a real model has been read
   yet, so how good they are is not known. Written, not yet run.
+- The image model and the image quality can be chosen
+  ([ADR 0088](docs/decisions/0088-the-user-chooses-the-image-profile.md), P22.2): **Modelli AI** has **Usa** on the image
+  profiles and on registered checkpoints, and **Qualità immagini** with **Alta** and **Rapida**, which takes less than
+  half the time and draws a smaller picture. The choice holds from the next image, avatars included, with nothing to
+  reload. An image being drawn is not affected, and **Rigenera** keeps the model and the quality of its image. Written,
+  not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has

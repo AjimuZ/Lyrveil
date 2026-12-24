@@ -6,7 +6,9 @@ chooses the seed, unless the request gave one, so a retried `render` reproduces 
 workflow of the quality preset, follows ComfyUI's progress under the image lease and stages the file at
 `.staging/<job id>/render`. `persist` validates the staged file with Pillow, writes the thumbnail and the original,
 then stores `generated_images`, links the variant and completes the message in one transaction. Each stage hands the
-next one the whole payload, so a restart continues from the last finished stage. Since P06.4 an out of memory on Alta
+next one the whole payload, so a restart continues from the last finished stage. The first stage that runs reads the
+image settings, which follow the user's choice of profile and quality, and saves them there: the tags, the checkpoint
+and the stored row of one image always belong to one profile (ADR 0088). Since P06.4 an out of memory on Alta
 that the tiled retry did not cure gets one last tiled try with Rapida (render_retry).
 
 The message stays `queued` while its job works, so the startup rule that interrupts `streaming` messages never touches
@@ -18,7 +20,7 @@ import json
 import secrets
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, tzinfo
 from typing import Any, Literal
 
@@ -32,7 +34,7 @@ from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
-from lyrveil.images.settings import ImageSettings
+from lyrveil.images.settings import ImageSettings, ImageSettingsSource, current_image_settings
 from lyrveil.images.workflows import (
     ALTA_SCALE,
     MAX_SEED,
@@ -81,6 +83,7 @@ from lyrveil.services.chat_inference import ReplySource, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.model_profiles import MODEL_FILE_MISSING, ProfileUnavailableError
 
 STAGE_PROMPT = "prompt"
 STAGE_RENDER = "render"
@@ -130,15 +133,17 @@ def job_error(error: Exception) -> Exception:
     """Returns the exception the scheduler should record for `error`.
 
     A JobFailedError, a TextRuntimeError (which the scheduler retries with its code) and anything unknown pass through.
-    A blocked scene is `CONTENT_POLICY_BLOCKED` and never retried; a request the card cannot satisfy is
-    `VALIDATION_ERROR`; a runtime that is out of memory, stopped answering or stalled is retried with the code of the
-    port's error; a node that failed, a file Pillow refuses and a defect of the templates are not. A disk error is
-    retried. No detail carries private text.
+    A blocked scene is `CONTENT_POLICY_BLOCKED` and never retried; a missing checkpoint is `MODEL_FILE_MISSING`, with
+    the command that brings it back; a request the card cannot satisfy is `VALIDATION_ERROR`; a runtime that is out of
+    memory, stopped answering or stalled is retried with the code of the port's error; a node that failed, a file Pillow
+    refuses and a defect of the templates are not. A disk error is retried. No detail carries private text.
     """
     if isinstance(error, JobFailedError | TextRuntimeError):
         return error
     if isinstance(error, ContentPolicyBlockedError):
         return JobFailedError("CONTENT_POLICY_BLOCKED", retryable=False)
+    if isinstance(error, ProfileUnavailableError):
+        return JobFailedError(MODEL_FILE_MISSING, error.detail, retryable=False)
     if isinstance(error, ImageRuntimeError):
         return JobFailedError(error.code, retryable=isinstance(error, _RETRYABLE_RUNTIME_ERRORS))
     if isinstance(error, WorkflowError | DomainError | MediaPathError):
@@ -178,10 +183,10 @@ class ImageGenerationService:
 
     `text_runtime` serves the `prompt` stage and `image_runtime` the `render` stage; each must be used only under the
     stage's lease, which the scheduler holds. `media` keeps the staged and final files, `events` receives each event
-    after the change it announces was committed. `settings` and `replies` give the image and reply defaults,
-    `retriever` finds the caption's memories (by default an FtsMemoryRetriever on `engine`), and `seed_source` and
-    `clock` are replaced in tests. `zone` is LYRVEIL_TZ: with it the caption and the scene read the time lines of a
-    reply while `chat.real_time` is on (ADR 0061); without it they have none.
+    after the change it announces was committed. `settings` and `replies` give the image and reply defaults, fixed or
+    read again for each job, `retriever` finds the caption's memories (by default an FtsMemoryRetriever on `engine`),
+    and `seed_source` and `clock` are replaced in tests. `zone` is LYRVEIL_TZ: with it the caption and the scene read
+    the time lines of a reply while `chat.real_time` is on (ADR 0061); without it they have none.
     """
 
     def __init__(
@@ -191,7 +196,7 @@ class ImageGenerationService:
         image_runtime: ImageRuntime,
         media: MediaStore,
         events: EventPublisher,
-        settings: ImageSettings | None = None,
+        settings: ImageSettingsSource | None = None,
         replies: ReplySource | None = None,
         *,
         context: ContextSettings | None = None,
@@ -205,7 +210,7 @@ class ImageGenerationService:
         self._images = image_runtime
         self._media = media
         self._events = events
-        self._settings = settings or ImageSettings()
+        self._settings: ImageSettingsSource = settings or ImageSettings()
         self._stage = ImagePromptStage(text_runtime, retriever or FtsMemoryRetriever(engine), replies, context=context)
         self._seed_source = seed_source
         self._clock = clock
@@ -255,18 +260,28 @@ class ImageGenerationService:
         self._media.discard_staged(job.id)
         return write(self._engine, lambda connection: remove_placeholder(connection, job, self._clock()))
 
+    def _settings_of(self, payload: Mapping[str, Any]) -> ImageSettings:
+        """Returns the image settings of a job: those its first stage saved in the payload, or, in that stage, what the
+        source gives now. A regeneration names the profile of its image; the source falls back to the active one when
+        that profile is gone. Blocks: run it in a thread. Raises ProfileUnavailableError as ModelProfiles does."""
+        saved = payload.get("image_settings")
+        if saved is not None:
+            return ImageSettings(**saved)
+        return current_image_settings(self._settings, payload.get("profile_id"))
+
     async def _prompt(self, job: Job, context: RunContext) -> JobOutcome:
         target = await to_thread.run_sync(self._load_target, job)
         if target is None:
             return JobDone({"skipped": True})
-        self._progress(job, "prompt")
         payload = job.payload
-        quality: QualityPreset = payload.get("quality") or self._settings.quality
+        settings = await to_thread.run_sync(self._settings_of, payload)
+        self._progress(job, "prompt")
+        quality: QualityPreset = payload.get("quality") or settings.quality
         aspect: RequestedAspect = payload.get("aspect") or "auto"
         request = ImagePromptRequest(
             card=target.card,
             request=payload["request"],
-            preset=self._settings.preset,
+            preset=settings.preset,
             quality=quality,
             aspect=aspect,
             outfit=payload.get("outfit"),
@@ -276,6 +291,7 @@ class ImageGenerationService:
         seed = payload.get("seed")
         saved: dict[str, Any] = {
             **payload,
+            "image_settings": asdict(settings),
             "quality": quality,
             "seed": self._seed_source() if seed is None else seed,
             "caption": prepared.caption.text,
@@ -335,6 +351,7 @@ class ImageGenerationService:
 
     async def _render(self, job: Job) -> JobOutcome:
         payload = job.payload
+        settings = await to_thread.run_sync(self._settings_of, payload)
         quality: QualityPreset = payload["quality"]
         aspect: Aspect = payload["aspect"]
         # The second attempt follows an out-of-memory failure or a stall, so it decodes in tiles (docs/backend.md,
@@ -342,7 +359,7 @@ class ImageGenerationService:
         # card has already run out twice. The preset used is the one stored with the image.
         tiled = job.attempt > 1 or payload.get("fallback_from") is not None
         workflow = build_workflow(
-            self._settings.workflow_spec(
+            settings.workflow_spec(
                 quality=quality,
                 aspect=aspect,
                 positive=payload["positive"],
@@ -372,6 +389,7 @@ class ImageGenerationService:
             STAGE_PERSIST,
             {
                 **payload,
+                "image_settings": asdict(settings),
                 "workflow": workflow,
                 "workflow_id": TEMPLATES[(quality, tiled)],
                 "comfyui_version": version,
@@ -446,7 +464,7 @@ class ImageGenerationService:
             raise JobFailedError(INTERNAL, "Il file dell'immagine non è più disponibile.", retryable=False)
         encoded = prepare_upload(data, _MEDIA_TYPE)
         payload = job.payload
-        settings = self._settings
+        settings = self._settings_of(payload)
         quality: QualityPreset = payload["quality"]
         now = self._clock()
         image_id = str(uuid.uuid5(uuid.UUID(job.id), "image"))

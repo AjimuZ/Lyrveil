@@ -1,6 +1,6 @@
 # Model catalog
 
-Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). Not delivered: the image profile and quality choice, and a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); the measurements of P04.10 and P05.8 have not run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
+Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). The image profile and the quality are chosen on the same screen since [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md) (P22.2). Not delivered: a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); the measurements of P04.10 and P05.8 have not run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
 
 The user chooses the active text and image models from verified profiles ([ADR 0024](decisions/0024-selectable-model-profiles.md)). One text model serves every text task, and it never shares the GPU with the image model ([ADR 0005](decisions/0005-exclusive-gpu-by-container-lifecycle.md)).
 
@@ -139,8 +139,8 @@ size, hash or default rules. It ignores the other fields, which the backend's va
 | Change | Effect |
 | --- | --- |
 | Text profile | The backend writes `MODEL_PROFILE`, `MODEL_FILE`, `CONTEXT_SIZE`, `MOE_CPU_LAYERS`, `USE_MMAP`, `KV_QUANT`, `SWA_PADDING` and `SMART_CACHE` to `runtime/llm-launch.env` in the data volume. **Applica ora** waits for the running reply, sets the desired mode to `none` and then to `llm`, so the runtime stops, the release is verified and the new file loads. Queued work continues with the new model |
-| Image profile | Stored in `images.profile_id`. The next image job uses it. ComfyUI loads checkpoints on demand, so no restart is needed |
-| Quality preset | `images.quality` sets the quality of chat images. `POST /conversations/{id}/images` can override it per request |
+| Image profile | Stored in `images.profile_id`. The next image that starts uses it; one already started keeps its own. ComfyUI loads checkpoints on demand, so no restart is needed |
+| Quality preset | `images.quality` sets the quality of every image whose request names none, avatars included. `POST /conversations/{id}/images` can override it per request |
 
 A text profile change also:
 
@@ -196,14 +196,27 @@ The backend side of the two sections above, in `backend/src/lyrveil/services/mod
   and on the target tier `SMART_CACHE` 2, measured with a gemma4 model of 26B
   ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Launch levels never change a custom
   profile's file.
-- **Not delivered.** Choosing the image profile and the quality preset (`images.profile_id` and `images.quality` are
-  not read or written). Replies, drafts, memories and summaries use the `mistral_v3_tekken` template and the `nemo`
+- **Not delivered.** Replies, drafts, memories and summaries use the `mistral_v3_tekken` template and the `nemo`
   sampler preset of the default profile whatever the active profile (ADR 0045), so a `chatml` profile, or a custom
   profile of another family, is not yet prompted in its own format. A hash runs in the job worker, so other jobs wait for it. Cached token counts are keyed by the
   loaded model's name, so they follow a change by themselves.
 - **Tests.** T-MOD-03 and T-MOD-04 in `backend/tests/integration/test_model_profiles.py`, with the orchestrator's side
   of T-MOD-03 in `orchestrator/tests/integration/test_profile_change.py`. Nothing has run against the real runtime or
   GPU.
+
+### Delivered in P22.2
+
+The choice of the image profile and of the quality
+([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)), in the same service, routes and screen:
+
+- `PATCH /settings/models` takes `images_profile_id` and `images_quality` beside `llm_profile_id`, any of them alone.
+  An image profile is checked like a text one: it exists, runs on the tier and has its file with the expected size.
+  One refusal changes nothing.
+- `ModelProfiles.image_settings` gives an image job its checkpoint, prompt preset and quality. A custom checkpoint gets
+  the `illustrious` preset. A stored value that names no known profile or preset means the default.
+- An active custom checkpoint cannot be unregistered, nor replaced by a file registered again under its name.
+- **Tests.** T-MOD-06 in `backend/tests/integration/test_image_profile_choice.py` and
+  `backend/tests/integration/test_model_profiles.py`. Written, not yet run.
 
 ## Memory estimates
 

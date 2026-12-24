@@ -4,7 +4,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { CustomTemplate, JobState, ModelKind, ModelSettings, QueuedJob } from './model-settings.model';
+import { CustomTemplate, ImageQuality, JobState, ModelKind, ModelSettings, QueuedJob } from './model-settings.model';
 
 /** How long the screen waits between two reads of a maintenance job it follows. */
 export const JOB_POLL_MS = 1000;
@@ -57,7 +57,7 @@ export class ModelSettingsStore {
   readonly reload = this.reloadState.asReadonly();
   /** The latest custom registration job, or null. */
   readonly registration = this.registrationState.asReadonly();
-  /** True once a profile was chosen in this visit and no reload has been applied since: **Applica ora** shows. */
+  /** True once a text profile was chosen in this visit and no reload has been applied since: **Applica ora** shows. */
   readonly changed = this.changedState.asReadonly();
 
   /** Requests the settings. */
@@ -72,19 +72,20 @@ export class ModelSettingsStore {
     }
   }
 
-  /** Makes the text profile the active one (the launch file is rewritten; the runtime loads it at its next start).
+  /** Makes the profile the active one of its kind. A text profile rewrites the launch file, which the runtime loads at
+   * its next start, so **Applica ora** is offered; an image profile is used by the next image, with nothing to apply.
    * Returns whether the server accepted it. */
-  async select(profileId: string): Promise<boolean> {
-    this.actionErrorState.set(null);
-    try {
-      const changed = this.api.patch<ModelSettings>('/settings/models', { llm_profile_id: profileId });
-      this.settingsState.set(await firstValueFrom(changed));
-    } catch (failure) {
-      this.actionErrorState.set(toApiError(failure));
-      return false;
+  async select(kind: ModelKind, profileId: string): Promise<boolean> {
+    const accepted = await this.change(kind === 'text' ? { llm_profile_id: profileId } : { images_profile_id: profileId });
+    if (accepted && kind === 'text') {
+      this.changedState.set(true);
     }
-    this.changedState.set(true);
-    return true;
+    return accepted;
+  }
+
+  /** Sets the quality of the next images. Returns whether the server accepted it. */
+  setQuality(quality: ImageQuality): Promise<boolean> {
+    return this.change({ images_quality: quality });
   }
 
   /** **Applica ora**: queues the reload and follows its job to the end. Returns the final job, or null when the
@@ -145,6 +146,17 @@ export class ModelSettingsStore {
       this.wakes.get(purpose)?.();
       this.wakes.delete(purpose);
     }
+  }
+
+  private async change(patch: Readonly<Record<string, string>>): Promise<boolean> {
+    this.actionErrorState.set(null);
+    try {
+      this.settingsState.set(await firstValueFrom(this.api.patch<ModelSettings>('/settings/models', patch)));
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return false;
+    }
+    return true;
   }
 
   private async queue(request: () => Observable<QueuedJob>): Promise<QueuedJob | null> {

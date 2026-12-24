@@ -39,6 +39,7 @@ function profile(id: string, displayName: string): ModelProfile {
     min_tier: 'reduced',
     custom: false,
     state: 'verified',
+    selectable: true,
     download_command: null,
   };
 }
@@ -46,6 +47,7 @@ function profile(id: string, displayName: string): ModelProfile {
 const MODELS: ModelSettings = {
   tier: 'reduced',
   active: { text: 'testo-b', image: 'img-a' },
+  image_quality: 'alta',
   text: [profile('testo-a', 'Testo A'), profile('testo-b', 'Testo B')],
   image: [profile('img-a', 'Immagini A')],
   local_files: [],

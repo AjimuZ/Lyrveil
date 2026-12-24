@@ -525,7 +525,8 @@ Indexes: `(character_id, created_at DESC)`, `(conversation_id, created_at DESC)`
 Delivered in revision `0013` (P05.4b) with `CHECK` lists for `purpose`, `aspect` and `quality_preset`, `json_valid` on
 `scene_json` and `workflow_json`, the unique index on `job_id`, an index on `message_id`, and every column above as
 `NOT NULL` except the checkpoint hash, `model_version`, `comfyui_version`, the three `hires_*` columns and `deleted_at`.
-`model_version` stays NULL until the settings store knows it. The id and both file names derive from the job id
+`model_version` stays NULL until the settings store knows it; `checkpoint_sha256` is filled since P22.2, from the catalog
+or the custom registration. The id and both file names derive from the job id
 (`images/YYYY/MM/<id>.png`, `thumbs/YYYY/MM/<id>.webp`), so a persist that restarts overwrites the same files and the
 unique `job_id` makes the insert a no-op. `message_variants.image_id` and `character_assets.generated_image_id` stay plain
 columns; the persistence layer sets the first. A character purge deletes its image rows, and the service removes their

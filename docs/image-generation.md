@@ -610,7 +610,10 @@ the default is **not measured** yet. The smoke run of 2026-11-26 is no result
 
 The active [image profile](models.md#image-profiles) selects the checkpoint and its preset
 ([ADR 0024](decisions/0024-selectable-model-profiles.md)). The quality preset selects one or two passes
-([ADR 0026](decisions/0026-two-pass-image-rendering.md)).
+([ADR 0026](decisions/0026-two-pass-image-rendering.md)). The user chooses both on **Modelli AI**
+([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). The first stage of a job reads them and saves them
+in the job, so the tags, the checkpoint and the stored row of one image belong to one profile, also when the choice
+changes while it is drawn.
 
 ### First pass
 
@@ -831,8 +834,8 @@ Delivered in P05.4b ([Backend](backend.md#image-job), [Data model](data-model.md
   `render`, or in `persist` before or after its commit resumes at the next start in the stage it was in, with one image
   message, one row, one original and one thumbnail. The cut run counts as an attempt of its stage, so a restarted
   `render` is the stage's second attempt and decodes in tiles, as after an out of memory.
-- Not delivered: the `waiting` phase,
-  the settings that choose the profile and the quality, and the browser test of T-IMG-07 and T-IMG-08. The retry with
+- Not delivered: the `waiting` phase and the browser test of T-IMG-07 and T-IMG-08. The settings that choose the
+  profile and the quality came with P22.2 ([Default parameters](#default-parameters)). The retry with
   **Rapida** after a second out of memory came with P06.4 ([Failures](#failures)). The explicit request route arrived with P05.5a
   ([Delivered in P05.5a](#delivered-in-p055a)).
 
@@ -849,7 +852,9 @@ true. In a conversation the result is a new variant of the same message, with th
 
 Delivered in P05.4b as `ImageService.regenerate`, without the route: it applies to the last visible message of an active
 conversation that is not being produced, keeps the image's caption as the new variant's text, and queues the job at
-the `render` stage, so no text model is needed. An image outside a conversation cannot be regenerated yet.
+the `render` stage, so no text model is needed. An image outside a conversation cannot be regenerated yet. Since P22.2 it
+keeps the image profile of the image, whose tags are in the stored prompt, and uses the active one only when that file
+is gone.
 
 The gallery's advanced dialog can edit positive and negative prompts. The [sanitizer](#sanitizer) rules for user weights apply, the
 safety negative is always appended and the guard always runs.
@@ -858,7 +863,7 @@ safety negative is always appended and the guard always runs.
 
 | Failure | Handling |
 | --- | --- |
-| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile and the download command |
+| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile and the download command. Since P22.2 the first stage checks it; a regeneration starts at `render`, so its check comes after the change |
 | Model returns an invalid scene | Repair attempt, then the fallback scene: `upper body`, the usual outfit, and the words of the request that match the vocabulary |
 | Caption fails | The image is sent without text |
 | `IMAGE_OOM` | Lease ends with `oom`. Runtime restarts. One retry with the tiled file of the same preset. If **Alta** fails again, one last try with **Rapida**. The message says which preset produced the image |

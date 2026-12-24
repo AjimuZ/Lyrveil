@@ -64,7 +64,8 @@ SCHEDULERS: Final = frozenset({"normal", "karras"})
 # The sampler's shape only. ComfyUI's own list (`KSAMPLER_NAMES`) is not copied here, so an unknown name that has this
 # shape is refused by ComfyUI at validation and surfaces as WorkflowRejectedError.
 _SAMPLER_SHAPE: Final = re.compile(r"^[a-z0-9_]{1,40}$")
-_CKPT_SHAPE: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}\.safetensors$")
+# The names lyrveil.model_files accepts for a checkpoint, so that every file that can be registered can be drawn with.
+_CKPT_SHAPE: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}\.safetensors$")
 
 # Node identifiers shared by the four files. A test checks each file against these classes.
 _LOADER, _CLIP_SKIP, _POSITIVE, _NEGATIVE, _LATENT, _FIRST_PASS, _SAVE = "1", "2", "3", "4", "5", "6", "8"

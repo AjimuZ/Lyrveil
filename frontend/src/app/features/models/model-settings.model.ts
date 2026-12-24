@@ -5,13 +5,17 @@ export type ModelKind = 'text' | 'image';
 export type Tier = 'target' | 'reduced';
 /** The local state of a profile's file: present with the expected size, present with another size, or absent. */
 export type FileState = 'verified' | 'size_mismatch' | 'missing';
+/** The quality presets of an image: two passes, or a single faster one (docs/image-generation.md, Quality presets). */
+export const IMAGE_QUALITIES = ['alta', 'rapida'] as const;
+export type ImageQuality = (typeof IMAGE_QUALITIES)[number];
 /** The prompt families a custom text file can use (docs/models.md, Custom profiles). */
 export const CUSTOM_TEMPLATES = ['gemma4', 'mistral_v3_tekken', 'chatml'] as const;
 export type CustomTemplate = (typeof CUSTOM_TEMPLATES)[number];
 
 /**
- * One profile of `GET /settings/models`. `selectable`, `template` and `quality_evidence` are present on text profiles
- * only; `sha256` on custom ones only. `download_command` is null once the file is verified and for custom files.
+ * One profile of `GET /settings/models`. `selectable` says whether it runs on this machine with its file in place;
+ * `template` and `quality_evidence` are present on text profiles only, `sha256` on custom ones only. `download_command`
+ * is null once the file is verified and for custom files.
  */
 export interface ModelProfile {
   readonly id: string;
@@ -23,10 +27,10 @@ export interface ModelProfile {
   readonly min_tier: Tier;
   readonly custom: boolean;
   readonly state: FileState;
+  readonly selectable: boolean;
   readonly download_command: string | null;
   readonly sha256?: string;
   readonly template?: string | null;
-  readonly selectable?: boolean;
   readonly quality_evidence?: string | null;
 }
 
@@ -40,6 +44,8 @@ export interface LocalFile {
 export interface ModelSettings {
   readonly tier: Tier;
   readonly active: { readonly text: string; readonly image: string };
+  /** The quality of an image whose request names none. */
+  readonly image_quality: ImageQuality;
   readonly text: readonly ModelProfile[];
   readonly image: readonly ModelProfile[];
   readonly local_files: readonly LocalFile[];

@@ -26,6 +26,7 @@ from lyrveil.domain.errors import ValidationFailedError
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.images.portrait import portrait
+from lyrveil.images.settings import ImageSettingsSource
 from lyrveil.jobs.handlers import JobFailedError, RunContext
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
@@ -116,9 +117,12 @@ class Events:
 
 
 class Harness:
-    """The service, the scheduler whose GPU mode the test sets, and the stores they share."""
+    """The service, the scheduler whose GPU mode the test sets, and the stores they share. `settings` are the image
+    settings, by default those of the default profile."""
 
-    def __init__(self, engine: Engine, media: MediaStore, seeds: list[int]) -> None:
+    def __init__(
+        self, engine: Engine, media: MediaStore, seeds: list[int], settings: ImageSettingsSource | None = None
+    ) -> None:
         self.engine = engine
         self.media = media
         self.text = FakeText(CAPTION)
@@ -132,6 +136,7 @@ class Harness:
             self.comfy,
             media,
             self.events,
+            settings,
             seed_source=lambda: seeds.pop(0),
         )
         self.scheduler = JobScheduler(

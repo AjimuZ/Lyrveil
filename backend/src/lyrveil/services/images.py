@@ -256,7 +256,8 @@ class ImageService:
 
     def regenerate(self, image_id: str, *, keep_seed: bool = False) -> Regeneration:
         """Adds a `generated` variant to the image's message, makes it the active one and queues an `image_request`
-        job that skips the `prompt` stage: it renders the stored prompt again, with a new seed unless `keep_seed`.
+        job that skips the `prompt` stage: it renders the stored prompt again, with a new seed unless `keep_seed`. The
+        job names the image profile of the image, whose tags the stored prompt carries (ADR 0088).
 
         The caption of the image stays the variant's text. The older variants stay selectable. Raises NotFoundError
         for an unknown or deleted image or message, and ConflictError when the image belongs to no conversation, the
@@ -302,6 +303,7 @@ class ImageService:
                 "request": row["user_request"],
                 "aspect": row["aspect"],
                 "outfit": None,
+                "profile_id": row["profile_id"],
                 "quality": row["quality_preset"],
                 "steps": row["steps"],
                 "cfg": row["cfg"],

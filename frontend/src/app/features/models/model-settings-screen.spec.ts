@@ -28,10 +28,11 @@ function profile(id: string, overrides: Partial<ModelProfile> = {}): ModelProfil
   };
 }
 
-function settings(active: string): ModelSettings {
+function settings(active: string, overrides: Partial<ModelSettings> = {}): ModelSettings {
   return {
     tier: 'reduced',
     active: { text: active, image: 'img' },
+    image_quality: 'alta',
     text: [
       profile('piccolo'),
       profile('altro'),
@@ -42,9 +43,14 @@ function settings(active: string): ModelSettings {
         download_command: '.\\scripts\\lyrveil.cmd models -Model grande',
       }),
     ],
-    image: [profile('img', { file: 'img.safetensors' })],
+    image: [
+      profile('img', { file: 'img.safetensors' }),
+      profile('disegno', { file: 'disegno.safetensors' }),
+      profile('assente', { file: 'assente.safetensors', state: 'missing', selectable: false }),
+    ],
     local_files: [{ kind: 'text', file: 'mio.gguf', bytes: 5 }],
     launch: null,
+    ...overrides,
   };
 }
 
@@ -157,13 +163,57 @@ describe('ModelSettingsScreen', () => {
     expect(image?.textContent).not.toContain('token');
   });
 
-  it('labels Usa with the full action and the profile it chooses, and offers it only on other text profiles', () => {
+  it('labels Usa with the full action and the profile it chooses, and offers it only on profiles not in use', () => {
     const use = button(card('Profilo altro'), 'Usa questo modello');
     expect(use.textContent?.trim()).toBe('Usa');
     const described = root.querySelector(`#${use.getAttribute('aria-describedby') ?? 'none'}`);
     expect(described?.textContent?.trim()).toBe('Profilo altro');
     expect(card('Profilo piccolo').querySelector('button')).toBeNull();
     expect(card('Profilo img').querySelector('button')).toBeNull();
+    const useImage = button(card('Profilo disegno'), 'Usa questo modello');
+    const describedImage = root.querySelector(`#${useImage.getAttribute('aria-describedby') ?? 'none'}`);
+    expect(describedImage?.textContent?.trim()).toBe('Profilo disegno');
+    expect(useImage.disabled).toBe(false);
+    expect(button(card('Profilo assente'), 'Usa questo modello').disabled).toBe(true);
+  });
+
+  it('chooses an image profile, which has nothing to apply', async () => {
+    button(card('Profilo disegno'), 'Usa questo modello').click();
+    const patch = backend.expectOne('/api/v1/settings/models');
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ images_profile_id: 'disegno' });
+    patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'disegno' } }));
+    await settle();
+
+    expect(card('Profilo disegno').textContent).toContain('In uso');
+    expect(card('Profilo img').textContent).not.toContain('In uso');
+    expect(root.querySelector('.apply')).toBeNull();
+  });
+
+  it('shows the quality of the next images, changes it and ignores the one already chosen', async () => {
+    const group = root.querySelector('[aria-labelledby="models-quality-title"]') as HTMLElement;
+    const high = button(group, 'Alta');
+    const fast = button(group, 'Rapida');
+    const hint = (): string => root.querySelector('#models-quality-hint')?.textContent ?? '';
+    expect(root.querySelector('#models-quality-title')?.textContent).toBe('Qualità immagini');
+    expect([high.getAttribute('aria-pressed'), fast.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+    expect(hint()).toContain('Due passate');
+    expect(hint()).toContain('Rigenera tiene il modello e la qualità');
+
+    high.click();
+    backend.expectNone('/api/v1/settings/models');
+
+    fast.click();
+    fast.click();
+    const patch = backend.expectOne('/api/v1/settings/models');
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ images_quality: 'rapida' });
+    patch.flush(settings('piccolo', { image_quality: 'rapida' }));
+    await settle();
+
+    expect([high.getAttribute('aria-pressed'), fast.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
+    expect(hint()).toContain('Una passata');
+    expect(root.querySelector('.apply')).toBeNull();
   });
 
   it('releases the resources store when it goes', () => {

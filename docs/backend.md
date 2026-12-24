@@ -292,7 +292,7 @@ The caption call always comes before the scene call.
 #### Image job
 
 Delivered in P05.4b: `services/image_generation.py` holds `ImageGenerationService`, the `JobHandler` of `image_request`
-(`Worker.image_runtime` and `Worker.images` give it its runtime and `ImageSettings`, which lives in `images/settings.py`
+(`Worker.image_runtime` and `Worker.images` give it its runtime and `ImageSettings`, the class in `images/settings.py`
 since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); without an image runtime the
 worker registers no handler and such jobs wait). Each stage hands the next one the whole payload:
 
@@ -316,7 +316,9 @@ it. A failure with no attempt left sets the message and the variant `failed` and
 `services/images.py` holds `ImageService`: `request` saves the user's request, the image placeholder and the job in one
 transaction (a full queue rolls all of it back), `regenerate` adds a `generated` variant and queues the job at the
 `render` stage with the stored prompt (`JobQueue.enqueue(..., stage=)`), `get` and `media_file` read the metadata and
-the files. No setting store chooses the profile or the quality yet. Since P05.7 the worker runs the jobs, and its
+the files. Since P22.2 `Worker.images` is `ModelProfiles.image_settings`, which reads the chosen profile and quality;
+the first stage that runs saves them in the payload as `image_settings`, and the later ones use those
+([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). Since P05.7 the worker runs the jobs, and its
 scheduler asks the orchestrator for the image mode ([Delivered in P05.7](image-generation.md#delivered-in-p057)).
 
 Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):

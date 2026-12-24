@@ -52,8 +52,8 @@ def test_tier_defaults_follow_adr_0045_and_adr_0051() -> None:
 
 
 @pytest.mark.parametrize("tier", ["target", "reduced"])
-def test_the_worker_image_settings_are_those_of_the_default_image_profile(tier: Tier) -> None:
-    # The worker renders with ImageSettings() while no settings store exists, so it must match the catalog's default.
+def test_the_image_settings_defaults_are_those_of_the_default_image_profile(tier: Tier) -> None:
+    # The Forgia portrait, and a worker without a catalog, draw with ImageSettings(), so it must match the default.
     default = ImageSettings.for_profile(load_catalog(find("config", CATALOG_NAME)).default_image(tier))
     settings = ImageSettings()
     assert (settings.profile_id, settings.checkpoint_file, settings.preset) == (

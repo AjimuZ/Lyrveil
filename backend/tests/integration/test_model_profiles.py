@@ -1,6 +1,7 @@
 """T-MOD-03 and T-MOD-04: profile changes and custom registration (docs/models.md, Selecting a profile and Custom
 profiles; docs/security.md, Model files), on a migrated database, through the /settings/models routes and the real
-JobScheduler, over a models folder and a launch file in a temporary folder.
+JobScheduler, over a models folder and a launch file in a temporary folder. It also holds the route side of T-MOD-06,
+the choice of the image profile and quality; test_image_profile_choice.py draws with it.
 
 The catalog is the shipped one with small sizes, so its files can be written here. The orchestrator is a fake that
 plays its text side: a desired mode `none` stops the runtime and reports the verified release as IDLE, and `llm` loads
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
 
 from integration.test_launch_levels import find_catalog, values
 from lyrveil.catalog import Catalog, Tier, parse_catalog
@@ -28,9 +29,21 @@ from lyrveil.main import create_app
 from lyrveil.model_files import ModelFileRefusedError, ModelFiles
 from lyrveil.orchestration.client import DesiredMode, GpuStatus, Lease, LeaseMode, LeaseOutcome
 from lyrveil.persistence.migrations import upgrade_to_head
-from lyrveil.persistence.settings import LLM_PROFILE_ID, MODELS_CUSTOM, get_value
-from lyrveil.services.model_maintenance import MODEL_FILE_MISSING, ModelMaintenance
-from lyrveil.services.model_profiles import ModelProfiles, machine_tier
+from lyrveil.persistence.settings import (
+    IMAGES_PROFILE_ID,
+    IMAGES_QUALITY,
+    LLM_PROFILE_ID,
+    MODELS_CUSTOM,
+    get_value,
+    set_value,
+)
+from lyrveil.services.model_maintenance import ModelMaintenance
+from lyrveil.services.model_profiles import (
+    MODEL_FILE_MISSING,
+    ModelProfiles,
+    ProfileUnavailableError,
+    machine_tier,
+)
 from lyrveil.settings import Settings
 
 API = "/api/v1"
@@ -46,8 +59,7 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-@pytest.fixture
-def catalog() -> Catalog:
+def small_catalog() -> Catalog:
     """The shipped catalog with every size set to a few kilobytes."""
     document = json.loads(find_catalog().read_text(encoding="utf-8"))
     for index, entry in enumerate(document["text"] + document["image"]):
@@ -55,12 +67,22 @@ def catalog() -> Catalog:
     return parse_catalog(document)
 
 
-@pytest.fixture
-def models(tmp_path: Path) -> Path:
+def models_folder(tmp_path: Path) -> Path:
+    """Makes the two empty model folders under `tmp_path` and returns their root."""
     root = tmp_path / "models"
     (root / "llm").mkdir(parents=True)
     (root / "image" / "checkpoints").mkdir(parents=True)
     return root
+
+
+@pytest.fixture
+def catalog() -> Catalog:
+    return small_catalog()
+
+
+@pytest.fixture
+def models(tmp_path: Path) -> Path:
+    return models_folder(tmp_path)
 
 
 @pytest.fixture
@@ -474,6 +496,159 @@ async def test_a_gemma4_custom_profile_keeps_two_smart_cache_slots_on_the_target
         "f16",
     )
     assert (launch["USE_MMAP"], launch["SWA_PADDING"], launch["SMART_CACHE"]) == ("0", "0", smart_cache)
+
+
+def chosen_images(engine: Engine) -> tuple[object, object]:
+    """Returns the stored image profile and quality, None for a key with no row."""
+
+    def work(connection: Connection) -> tuple[object, object]:
+        return get_value(connection, IMAGES_PROFILE_ID), get_value(connection, IMAGES_QUALITY)
+
+    return read(engine, work)
+
+
+def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1", "illustrious-xl-v2.0")
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    profiles.ensure_launch_file()
+    before = launch_file.read_bytes()
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+
+    listed = client.get(url).json()
+    assert (listed["active"]["image"], listed["image_quality"]) == ("noobai-xl-1.1", "alta")
+    assert {item["id"]: item["selectable"] for item in listed["image"]} == {
+        "illustrious-xl-v2.0": True,
+        "illustrious-xl-v1.0": False,
+        "noobai-xl-1.1": True,
+    }
+
+    changed = client.patch(url, json={"images_profile_id": "illustrious-xl-v2.0", "images_quality": "rapida"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["active"] == {"text": "rocinante-x-12b", "image": "illustrious-xl-v2.0"}
+    assert changed.json()["image_quality"] == "rapida"
+    assert client.get(url).json() == changed.json()
+    assert chosen_images(engine) == ("illustrious-xl-v2.0", "rapida")
+    # Nothing about the text model moved, and no job waits.
+    assert launch_file.read_bytes() == before
+    assert read(engine, lambda connection: get_value(connection, LLM_PROFILE_ID)) is None
+    assert depth(engine) == 0
+
+    chosen = next(profile for profile in catalog.image if profile.id == "illustrious-xl-v2.0")
+    drawn = profiles.image_settings()
+    assert (drawn.profile_id, drawn.checkpoint_file, drawn.checkpoint_sha256, drawn.preset, drawn.quality) == (
+        chosen.id,
+        chosen.file,
+        chosen.sha256,
+        "illustrious",
+        "rapida",
+    )
+    # One key alone leaves the other as it is.
+    assert client.patch(url, json={"images_quality": "alta"}).status_code == 200
+    assert chosen_images(engine) == ("illustrious-xl-v2.0", "alta")
+
+
+def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "rocinante-12b-v1.1", "noobai-xl-1.1")
+    older = next(profile for profile in catalog.image if profile.id == "illustrious-xl-v1.0")
+    (models / "image" / "checkpoints" / older.file).write_bytes(b"\0" * (older.bytes + 1))
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    profiles.ensure_launch_file()
+    before = launch_file.read_bytes()
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+
+    for profile_id, needle in (
+        ("illustrious-xl-v2.0", ".\\scripts\\lyrveil.cmd models -Model illustrious-xl-v2.0"),
+        ("illustrious-xl-v1.0", "dimensione diversa"),
+        ("not-a-profile", "non esiste"),
+        # A text profile never draws.
+        ("rocinante-12b-v1.1", "non esiste"),
+    ):
+        body = {"llm_profile_id": "rocinante-12b-v1.1", "images_profile_id": profile_id, "images_quality": "rapida"}
+        refused = client.patch(url, json=body)
+        assert (refused.status_code, refused.json()["code"]) == (409, "MODEL_PROFILE_UNAVAILABLE"), profile_id
+        assert needle in refused.json()["detail"]
+    late = client.patch(url, json={"llm_profile_id": "noobai-xl-1.1", "images_profile_id": "noobai-xl-1.1"})
+    assert late.status_code == 409
+    malformed: tuple[dict[str, object], ...] = (
+        {},
+        {"images_quality": None},
+        {"images_quality": "ultra"},
+        {"images_profile_id": "../x"},
+        {"images_steps": 20},
+    )
+    for wrong in malformed:
+        assert client.patch(url, json=wrong).status_code == 422, wrong
+
+    assert launch_file.read_bytes() == before
+    assert read(engine, lambda connection: get_value(connection, LLM_PROFILE_ID)) is None
+    assert chosen_images(engine) == (None, None)
+
+
+@pytest.mark.anyio
+async def test_a_custom_checkpoint_draws_with_its_own_hash_and_stays_registered_while_active(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1")
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+    content = b"custom checkpoint" * 50
+    path = models / "image" / "checkpoints" / CUSTOM_IMAGE
+    path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    image_id = "custom-" + digest[:12]
+    registration = {"kind": "image", "file": CUSTOM_IMAGE}
+    assert client.post(f"{url}/custom", json=registration).status_code == 202
+    hashed = await scheduler_for(engine, profiles, Orchestrator(launch_file)).run_once()
+    assert hashed is not None
+    assert hashed.status == JobStatus.COMPLETED
+
+    chosen = client.patch(url, json={"images_profile_id": image_id})
+    assert chosen.status_code == 200, chosen.text
+    drawn = profiles.image_settings()
+    assert (drawn.profile_id, drawn.checkpoint_file, drawn.checkpoint_sha256, drawn.preset) == (
+        image_id,
+        CUSTOM_IMAGE,
+        digest,
+        "illustrious",
+    )
+    busy = client.delete(f"{url}/custom/{image_id}")
+    assert (busy.status_code, busy.json()["code"]) == (409, "CONFLICT")
+
+    # A file that changed no longer draws, and it is registered again only once another profile is in use.
+    path.write_bytes(content + b"more")
+    with pytest.raises(ProfileUnavailableError, match="registralo di nuovo"):
+        profiles.image_settings()
+    assert client.post(f"{url}/custom", json=registration).status_code == 409
+    assert client.patch(url, json={"images_profile_id": "noobai-xl-1.1"}).status_code == 200
+    assert client.delete(f"{url}/custom/{image_id}").status_code == 204
+    # A job that asks for a profile that is gone gets the active one.
+    assert profiles.image_settings(image_id).profile_id == "noobai-xl-1.1"
+
+
+@pytest.mark.parametrize("value", ["custom-000000000000", "rocinante-x-12b", 7, ["noobai-xl-1.1"]])
+def test_a_stored_image_choice_that_names_nothing_reads_as_the_default(
+    engine: Engine, catalog: Catalog, models: Path, launch_file: Path, value: object
+) -> None:
+    place(models, catalog, "noobai-xl-1.1")
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+
+    def damage(connection: Connection) -> None:
+        set_value(connection, IMAGES_PROFILE_ID, value, "2026-12-24T10:00:00.000Z")
+        set_value(connection, IMAGES_QUALITY, value, "2026-12-24T10:00:00.000Z")
+
+    write(engine, damage)
+
+    drawn = profiles.image_settings()
+    assert (drawn.profile_id, drawn.quality) == ("noobai-xl-1.1", "alta")
+    listed = profiles.overview()
+    assert (listed["active"]["image"], listed["image_quality"]) == ("noobai-xl-1.1", "alta")
 
 
 def test_the_tier_follows_the_memory_docker_sees(tmp_path: Path) -> None:

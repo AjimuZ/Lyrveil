@@ -75,6 +75,34 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
   await expect(card(page, original.display_name)).toContainText('In uso');
 });
 
+test('an image profile and the quality are chosen and hold after a reload of the page', async ({ page }) => {
+  const settings = await (await page.request.get('/api/v1/settings/models')).json();
+  const original = settings.image.find((profile) => profile.id === settings.active.image);
+  const other = settings.image.find((profile) => profile.selectable && profile.id !== settings.active.image);
+  expect(other, 'the machine tier allows a second image profile').toBeDefined();
+  expect(settings.image_quality).toBe('alta');
+
+  await page.goto('/settings/models');
+  const quality = page.getByRole('group', { name: 'Qualità immagini' });
+  await expect(quality.getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'true');
+
+  await card(page, other.display_name).getByRole('button', { name: 'Usa questo modello' }).click();
+  await expect(card(page, other.display_name)).toContainText('In uso');
+  await quality.getByRole('button', { name: 'Rapida' }).click();
+  await expect(quality.getByRole('button', { name: 'Rapida' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Applica ora' })).toHaveCount(0);
+
+  await page.reload();
+  await expect(card(page, other.display_name)).toContainText('In uso');
+  await expect(quality.getByRole('button', { name: 'Rapida' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Put both back, so the other specs run on the default.
+  await card(page, original.display_name).getByRole('button', { name: 'Usa questo modello' }).click();
+  await expect(card(page, original.display_name)).toContainText('In uso');
+  await quality.getByRole('button', { name: 'Alta' }).click();
+  await expect(quality.getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'true');
+});
+
 // The tier of the e2e machine is whatever the host reports, so this test rewrites the response of the settings call to
 // a reduced machine with one missing file. The catalog has no text profile that needs the full tier, so the response
 // also gets one such profile, copied from a catalog profile. That makes the "above the tier" and "to download" cases

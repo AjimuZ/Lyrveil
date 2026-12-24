@@ -17,6 +17,7 @@ from lyrveil.images.workflows import (
     load_template,
     workflows_dir,
 )
+from lyrveil.model_files import check_name
 from lyrveil.runtimes.comfyui import ProgressMap
 
 # docs/image-generation.md (Quality presets): the final sizes, in the order square, portrait, landscape, tall, wide.
@@ -137,6 +138,12 @@ def test_ckpt_name_comes_from_the_spec_only_and_prompts_stay_data() -> None:
 def test_a_ckpt_name_that_is_not_a_plain_file_name_is_refused(name: str) -> None:
     with pytest.raises(WorkflowError):
         build_workflow(spec(ckpt_name=name))
+
+
+def test_a_custom_file_name_that_registration_accepts_is_accepted_here_too() -> None:
+    name = "_My-Checkpoint.v2.safetensors"
+    check_name("image", name)
+    assert build_workflow(spec(ckpt_name=name))["1"]["inputs"]["ckpt_name"] == name
 
 
 def test_clip_skip_sets_the_last_layer() -> None:

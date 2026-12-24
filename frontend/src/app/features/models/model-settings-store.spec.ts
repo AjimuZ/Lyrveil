@@ -28,6 +28,7 @@ function settings(active = 'a', overrides: Partial<ModelSettings> = {}): ModelSe
   return {
     tier: 'reduced',
     active: { text: active, image: 'img' },
+    image_quality: 'alta',
     text: [profile('a'), profile('b')],
     image: [profile('img', { file: 'img.safetensors' })],
     local_files: [],
@@ -78,7 +79,7 @@ describe('ModelSettingsStore', () => {
   });
 
   it('patches the chosen text profile, shows the new settings and offers Applica ora', async () => {
-    const chosen = store.select('b');
+    const chosen = store.select('text', 'b');
     const request = backend.expectOne(isSettings);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body).toEqual({ llm_profile_id: 'b' });
@@ -89,8 +90,41 @@ describe('ModelSettingsStore', () => {
     expect(store.changed()).toBe(true);
   });
 
+  it('patches the chosen image profile and offers no reload, since the next image uses it', async () => {
+    const chosen = store.select('image', 'img-b');
+    const request = backend.expectOne(isSettings);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ images_profile_id: 'img-b' });
+    request.flush(settings('a', { active: { text: 'a', image: 'img-b' } }));
+
+    expect(await chosen).toBe(true);
+    expect(store.settings()?.active.image).toBe('img-b');
+    expect(store.changed()).toBe(false);
+  });
+
+  it('patches the image quality alone, and keeps the old one when the server refuses', async () => {
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush(settings());
+    await loaded;
+
+    const chosen = store.setQuality('rapida');
+    const request = backend.expectOne(isSettings);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ images_quality: 'rapida' });
+    request.flush(settings('a', { image_quality: 'rapida' }));
+    expect(await chosen).toBe(true);
+    expect(store.settings()?.image_quality).toBe('rapida');
+    expect(store.changed()).toBe(false);
+
+    const refused = store.setQuality('alta');
+    backend.expectOne(isSettings).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    expect(await refused).toBe(false);
+    expect(store.settings()?.image_quality).toBe('rapida');
+    expect(store.actionError()?.code).toBe('INTERNAL');
+  });
+
   it('shows the refusal of a profile and changes nothing', async () => {
-    const chosen = store.select('b');
+    const chosen = store.select('text', 'b');
     backend
       .expectOne(isSettings)
       .flush({ code: 'MODEL_PROFILE_UNAVAILABLE', detail: 'Manca il file.' }, { status: 409, statusText: 'Conflict' });
@@ -124,7 +158,7 @@ describe('ModelSettingsStore', () => {
   });
 
   it('reports a failed reload with the server words and keeps Applica ora offered', async () => {
-    const chosen = store.select('b');
+    const chosen = store.select('text', 'b');
     backend.expectOne(isSettings).flush(settings('b'));
     await chosen;
 

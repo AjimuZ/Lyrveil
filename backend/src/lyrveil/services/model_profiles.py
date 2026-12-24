@@ -1,4 +1,5 @@
-"""ModelProfiles: the active text profile and its launch file, the reload request, and custom profile registration.
+"""ModelProfiles: the active text profile and its launch file, the reload request, the image profile and quality of the
+next image, and custom profile registration.
 
 docs/models.md (Selecting a profile, Custom profiles) and docs/security.md (Model files):
 
@@ -6,6 +7,9 @@ docs/models.md (Selecting a profile, Custom profiles) and docs/security.md (Mode
   models volume with the expected size. A refusal (`MODEL_PROFILE_UNAVAILABLE`) changes nothing: no setting, no launch
   file, no mode. An accepted change stores `llm.profile_id` and writes the whole launch file at level A in the same
   transaction; the text runtime reads it at its next load.
+- An image profile change is checked the same way and stores `images.profile_id` only: ComfyUI loads the checkpoint each
+  workflow names, so the next image job uses it and nothing is reloaded. `images.quality` is the quality of an image
+  whose request names none (ADR 0088).
 - **Applica ora** queues a `maintenance` job, `model_reload`, ahead of replies (lyrveil.services.model_maintenance). It
   runs once the running job ends, so it waits for the running reply.
 - A custom file is registered by name only (lyrveil.model_files). The `custom_model_hash` maintenance job hashes it
@@ -26,6 +30,8 @@ from sqlalchemy import Connection, Engine, text
 from lyrveil.catalog import TIERS, Catalog, ImageProfile, TextProfile, TextTemplate, Tier
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.images.settings import ImageSettings
+from lyrveil.images.workflows import QualityPreset
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import read, write
@@ -38,7 +44,14 @@ from lyrveil.model_files import (
     ModelKind,
 )
 from lyrveil.orchestration.launch_file import LaunchValues, catalog_values, read_launch_settings, write_launch_file
-from lyrveil.persistence.settings import LLM_PROFILE_ID, MODELS_CUSTOM, get_value, set_value
+from lyrveil.persistence.settings import (
+    IMAGES_PROFILE_ID,
+    IMAGES_QUALITY,
+    LLM_PROFILE_ID,
+    MODELS_CUSTOM,
+    get_value,
+    set_value,
+)
 
 # ADR 0027 and scripts/lib/Models.psm1: the memory Docker sees from which the machine is on the target tier.
 TARGET_TIER_BYTES = 20 * 1024**3
@@ -49,6 +62,8 @@ RELOAD = "model_reload"
 CUSTOM_HASH = "custom_model_hash"
 # Ahead of replies (priority 10), so the work queued behind a reload runs on the new model.
 RELOAD_PRIORITY = 5
+# docs/api.md (Errors): what a ProfileUnavailableError becomes when a job meets it.
+MODEL_FILE_MISSING = "MODEL_FILE_MISSING"
 # The values a custom text profile takes when the catalog has no reduced-tier profile of its family.
 _CUSTOM_FALLBACK = LaunchValues(
     profile_id="custom-000000000000",
@@ -66,6 +81,7 @@ _CUSTOM_FALLBACK = LaunchValues(
 # below the memory Docker sees (ADR 0067, rule of docs/gpu-orchestration.md). The reduced tier keeps 0.
 _CUSTOM_FALLBACK_TARGET_SMART_CACHE = 2
 _TEMPLATES: tuple[str, ...] = get_args(TextTemplate)
+_QUALITIES: tuple[str, ...] = get_args(QualityPreset)
 
 FileState = Literal["verified", "size_mismatch", "missing"]
 
@@ -189,6 +205,7 @@ class ModelProfiles:
         self._queue = queue or JobQueue()
         self._clock = clock
         self._text = {profile.id: profile for profile in catalog.text}
+        self._image = {profile.id: profile for profile in catalog.image}
 
     @property
     def tier(self) -> Tier:
@@ -208,12 +225,30 @@ class ModelProfiles:
     def active_text_id(self, connection: Connection) -> str:
         """Returns the stored `llm.profile_id` when it names a catalog text profile or a registered custom text
         profile, and otherwise the default text profile of the tier."""
-        stored = get_value(connection, LLM_PROFILE_ID)
+        return self._active_id(connection, "text")
+
+    def active_image_id(self, connection: Connection) -> str:
+        """Returns the stored `images.profile_id` when it names a catalog image profile or a registered custom
+        checkpoint, and otherwise the default image profile of the tier."""
+        return self._active_id(connection, "image")
+
+    def _active_id(self, connection: Connection, kind: ModelKind) -> str:
+        stored = get_value(connection, LLM_PROFILE_ID if kind == "text" else IMAGES_PROFILE_ID)
         if isinstance(stored, str) and (
-            stored in self._text or any(item.id == stored and item.kind == "text" for item in self.customs(connection))
+            self._catalog_profile(kind, stored) is not None
+            or any(item.id == stored and item.kind == kind for item in self.customs(connection))
         ):
             return stored
-        return self._catalog.default_text(self._tier).id
+        catalog = self._catalog
+        return catalog.default_text(self._tier).id if kind == "text" else catalog.default_image(self._tier).id
+
+    def _catalog_profile(self, kind: ModelKind, profile_id: str) -> TextProfile | ImageProfile | None:
+        return self._text.get(profile_id) if kind == "text" else self._image.get(profile_id)
+
+    def image_quality(self, connection: Connection) -> QualityPreset:
+        """Returns the stored `images.quality`, or `alta` when there is none or it names no preset."""
+        stored = get_value(connection, IMAGES_QUALITY)
+        return cast(QualityPreset, stored) if stored in _QUALITIES else "alta"
 
     def launch_settings(self) -> dict[str, str] | None:
         """Returns the KEY=VALUE values of the launch file, or None when it is missing or unreadable."""
@@ -244,13 +279,12 @@ class ModelProfiles:
         )
 
     def overview(self) -> dict[str, Any]:
-        """Returns what GET /settings/models answers: the tier, the active profiles, every catalog and custom profile
-        with its local state, the unregistered files of the two model folders, and the launch file's values (None
-        when it is missing)."""
+        """Returns what GET /settings/models answers: the tier, the active profiles, the image quality, every catalog
+        and custom profile with its local state, the unregistered files of the two model folders, and the launch
+        file's values (None when it is missing)."""
 
         def work(connection: Connection) -> dict[str, Any]:
             customs = self.customs(connection)
-            active = self.active_text_id(connection)
             registered = {(item.kind, item.file) for item in customs}
             catalog_files = {("text", profile.file) for profile in self._catalog.text} | {
                 ("image", profile.file) for profile in self._catalog.image
@@ -263,7 +297,8 @@ class ModelProfiles:
             ]
             return {
                 "tier": self._tier,
-                "active": {"text": active, "image": self._catalog.default_image(self._tier).id},
+                "active": {"text": self.active_text_id(connection), "image": self.active_image_id(connection)},
+                "image_quality": self.image_quality(connection),
                 "text": [self._text_entry(profile) for profile in self._catalog.text]
                 + [self._custom_entry(item) for item in customs if item.kind == "text"],
                 "image": [self._image_entry(profile) for profile in self._catalog.image]
@@ -285,7 +320,6 @@ class ModelProfiles:
         return {
             **self._catalog_entry(profile, state),
             "template": profile.template,
-            "selectable": self._tier in profile.runs_on and state == "verified",
             "quality_evidence": profile.quality_evidence,
         }
 
@@ -303,6 +337,7 @@ class ModelProfiles:
             "min_tier": profile.min_tier or TIERS[0],
             "custom": False,
             "state": state,
+            "selectable": self._tier in profile.runs_on and state == "verified",
             "download_command": None if state == "verified" else download_command(profile.id),
         }
 
@@ -319,13 +354,14 @@ class ModelProfiles:
             "min_tier": TIERS[0],
             "custom": True,
             "state": state,
+            "selectable": state == "verified",
             "download_command": None,
         }
         if item.kind == "text":
-            entry |= {"template": item.template, "selectable": state == "verified", "quality_evidence": None}
+            entry |= {"template": item.template, "quality_evidence": None}
         return entry
 
-    # The text profile and its launch file.
+    # The choice of a profile, and the text profile's launch file.
 
     def _launch_values(self, connection: Connection, profile_id: str) -> LaunchValues:
         """Returns the level-A launch values of a catalog or custom text profile, without looking at its file.
@@ -347,16 +383,16 @@ class ModelProfiles:
             return fallback
         return catalog_values(base, profile_id=custom.id, model_file=custom.file)
 
-    def _check_available(self, connection: Connection, profile_id: str) -> None:
-        """Raises ProfileUnavailableError unless the text profile runs on the tier and its file is present with the
-        expected size."""
-        profile = self._text.get(profile_id)
+    def _check_available(self, connection: Connection, kind: ModelKind, profile_id: str) -> None:
+        """Raises ProfileUnavailableError unless `profile_id` is a profile of `kind` that runs on the tier and whose
+        file is present with the expected size."""
+        profile = self._catalog_profile(kind, profile_id)
         if profile is not None:
             if self._tier not in profile.runs_on:
                 raise ProfileUnavailableError(
                     f"Il profilo {profile_id} richiede una macchina con almeno 20 GiB di memoria per Docker."
                 )
-            state = self._state("text", profile.file, profile.bytes)
+            state = self._state(kind, profile.file, profile.bytes)
             if state == "missing":
                 raise ProfileUnavailableError(
                     f"Il file del profilo {profile_id} non c'è. Scaricalo con {download_command(profile_id)}"
@@ -368,9 +404,9 @@ class ModelProfiles:
                 )
             return
         custom = next((item for item in self.customs(connection) if item.id == profile_id), None)
-        if custom is None or custom.kind != "text":
+        if custom is None or custom.kind != kind:
             raise ProfileUnavailableError(f"Il profilo {profile_id} non esiste.")
-        state = self._state("text", custom.file, custom.bytes)
+        state = self._state(kind, custom.file, custom.bytes)
         if state == "missing":
             raise ProfileUnavailableError(
                 f"Il file {custom.file} non c'è. Importalo con .\\scripts\\lyrveil.cmd import-model <file>"
@@ -378,23 +414,74 @@ class ModelProfiles:
         if state == "size_mismatch":
             raise ProfileUnavailableError(f"Il file {custom.file} è cambiato: registralo di nuovo.")
 
-    def select_text(self, profile_id: str) -> None:
-        """Makes `profile_id` the active text profile: stores `llm.profile_id` and writes the launch file at level A,
-        in one transaction. Selecting the active profile again rewrites the file, which returns it to level A.
+    def change(
+        self, *, text_id: str | None = None, image_id: str | None = None, quality: QualityPreset | None = None
+    ) -> None:
+        """Stores the choices given, all or none, in one transaction. `text_id` becomes the active text profile and
+        writes the launch file at level A; selecting the active one again returns it to level A. `image_id` becomes the
+        active image profile and `quality` the default quality; the image jobs that start from now on use them.
 
-        Raises ProfileUnavailableError, changing nothing, when the profile does not exist, needs a larger tier, or its
-        file is missing or of another size; OSError when the launch file cannot be written, and then the setting is
-        not stored either.
+        Raises ProfileUnavailableError, changing nothing, when a profile does not exist or is of the other kind, needs
+        a larger tier, or its file is missing or of another size; OSError when the launch file cannot be written, and
+        then nothing is stored either.
         """
 
         def work(connection: Connection) -> None:
-            self._check_available(connection, profile_id)
-            values = self._launch_values(connection, profile_id)
-            set_value(connection, LLM_PROFILE_ID, profile_id, to_utc_text(self._clock()))
-            write_launch_file(self._launch_file, values)
+            now = to_utc_text(self._clock())
+            if text_id is not None:
+                self._check_available(connection, "text", text_id)
+            if image_id is not None:
+                self._check_available(connection, "image", image_id)
+                set_value(connection, IMAGES_PROFILE_ID, image_id, now)
+            if quality is not None:
+                set_value(connection, IMAGES_QUALITY, quality, now)
+            if text_id is not None:
+                values = self._launch_values(connection, text_id)
+                set_value(connection, LLM_PROFILE_ID, text_id, now)
+                # Last, because the file does not go back with the transaction.
+                write_launch_file(self._launch_file, values)
 
         write(self._engine, work)
-        logger.info("model_profile_selected", state=profile_id)
+        for chosen in (text_id, image_id, quality):
+            if chosen is not None:
+                logger.info("model_profile_selected", state=chosen)
+
+    def image_settings(self, profile_id: str | None = None) -> ImageSettings:
+        """Returns the settings an image job draws with (ImageSettingsSource): the checkpoint and the preset of the
+        profile `profile_id` when it still exists with its file, and otherwise of the active image profile, with the
+        chosen quality. A custom checkpoint gets the `illustrious` preset (docs/image-generation.md,
+        Visual PromptBuilder).
+
+        Raises ProfileUnavailableError when the active profile is needed and its file is missing or of another size.
+        """
+
+        def work(connection: Connection) -> ImageSettings:
+            chosen = self.active_image_id(connection)
+            if profile_id is not None and self._is_available(connection, "image", profile_id):
+                chosen = profile_id
+            else:
+                self._check_available(connection, "image", chosen)
+            quality = self.image_quality(connection)
+            profile = self._image.get(chosen)
+            if profile is not None:
+                return ImageSettings.for_profile(profile, quality)
+            custom = next(item for item in self.customs(connection) if item.id == chosen)
+            return ImageSettings(
+                profile_id=custom.id,
+                checkpoint_file=custom.file,
+                checkpoint_sha256=custom.sha256,
+                preset="illustrious",
+                quality=quality,
+            )
+
+        return read(self._engine, work)
+
+    def _is_available(self, connection: Connection, kind: ModelKind, profile_id: str) -> bool:
+        try:
+            self._check_available(connection, kind, profile_id)
+        except ProfileUnavailableError:
+            return False
+        return True
 
     def ensure_launch_file(self) -> bool:
         """Writes the launch file of the active text profile when none exists, and returns whether it wrote one. The
@@ -492,7 +579,7 @@ class ModelProfiles:
             raise ConflictError(f"{name} è il file di un profilo del catalogo.")
 
         def work(connection: Connection) -> Job:
-            active = self.active_text_id(connection)
+            active = self._active_id(connection, kind)
             for item in self.customs(connection):
                 if item.kind == kind and item.file == name:
                     if item.id == active:
@@ -529,7 +616,7 @@ class ModelProfiles:
             same = next((item for item in customs if item.id == profile.id), None)
             if same is not None:
                 return same
-            active = self.active_text_id(connection)
+            active = self._active_id(connection, kind)
             kept = [item for item in customs if item.id == active or not (item.kind == kind and item.file == name)]
             set_value(connection, MODELS_CUSTOM, _stored([*kept, profile]), profile.registered_at)
             return profile
@@ -540,13 +627,13 @@ class ModelProfiles:
 
     def unregister_custom(self, profile_id: str) -> None:
         """Removes the registration `profile_id`, never its file. Raises NotFoundError for an unknown identifier and
-        ConflictError while it is the active text profile."""
+        ConflictError while it is the active text or image profile."""
 
         def work(connection: Connection) -> None:
             customs = self.customs(connection)
             if not any(item.id == profile_id for item in customs):
                 raise NotFoundError("Profilo non trovato.")
-            if self.active_text_id(connection) == profile_id:
+            if profile_id in (self.active_text_id(connection), self.active_image_id(connection)):
                 raise ConflictError("Il profilo è in uso: scegli prima un altro profilo.")
             rest = [item for item in customs if item.id != profile_id]
             set_value(connection, MODELS_CUSTOM, _stored(rest), to_utc_text(self._clock()))

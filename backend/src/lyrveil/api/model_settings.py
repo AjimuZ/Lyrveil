@@ -1,18 +1,19 @@
 """Model settings routes of docs/api.md (Jobs, scheduling, notifications, settings, data), over ModelProfiles.
 
-`GET /settings/models`, `PATCH /settings/models` (the active text profile), `POST /settings/models/apply` (**Applica
-ora**), `POST /settings/models/custom` and `DELETE /settings/models/custom/{id}`. The image profile, the quality preset
-and the runtime values of `PATCH` are planned. Not in the committed OpenAPI document yet, for the reason given in
+`GET /settings/models`, `PATCH /settings/models` (the active text and image profiles and the image quality), `POST
+/settings/models/apply` (**Applica ora**), `POST /settings/models/custom` and `DELETE /settings/models/custom/{id}`. The
+runtime values of `PATCH` are planned. Not in the committed OpenAPI document yet, for the reason given in
 lyrveil.api.conversations.
 """
 
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lyrveil.api.jobs import JobOut, wake_worker
 from lyrveil.catalog import ID_PATTERN, TextTemplate
+from lyrveil.images.workflows import QualityPreset
 from lyrveil.jobs.queue import Job
 from lyrveil.jobs.scheduler import read
 from lyrveil.persistence import messages as message_repository
@@ -22,11 +23,19 @@ router = APIRouter(prefix="/settings/models", tags=["settings"], include_in_sche
 
 
 class ModelSettingsPatch(BaseModel):
-    """The changes of PATCH /settings/models. Only the text profile can change so far; an unknown key is refused."""
+    """The changes of PATCH /settings/models: any of the three keys, and at least one. An unknown key is refused."""
 
     model_config = ConfigDict(extra="forbid")
 
-    llm_profile_id: str = Field(pattern=ID_PATTERN)
+    llm_profile_id: str | None = Field(default=None, pattern=ID_PATTERN)
+    images_profile_id: str | None = Field(default=None, pattern=ID_PATTERN)
+    images_quality: QualityPreset | None = None
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> Self:
+        if self.llm_profile_id is None and self.images_profile_id is None and self.images_quality is None:
+            raise ValueError("name at least one setting to change")
+        return self
 
 
 class CustomRegistration(BaseModel):
@@ -55,18 +64,20 @@ def _queued(request: Request, job: Job) -> JobOut:
 
 @router.get("")
 def read_model_settings(request: Request) -> dict[str, Any]:
-    """Returns the tier, the active profiles, every catalog and custom profile with its local state (`verified`,
-    `size_mismatch`, `missing`), the unregistered files of the two model folders and the launch values."""
+    """Returns the tier, the active profiles, the image quality, every catalog and custom profile with its local state
+    (`verified`, `size_mismatch`, `missing`), the unregistered files of the two model folders and the launch values."""
     return _profiles(request).overview()
 
 
 @router.patch("")
 def change_model_settings(body: ModelSettingsPatch, request: Request) -> dict[str, Any]:
     """Makes `llm_profile_id` the active text profile and writes its launch file; the runtime loads it at its next
-    start, or at once through /settings/models/apply. Answers the new settings, or 409 `MODEL_PROFILE_UNAVAILABLE`,
-    changing nothing, for a profile that does not exist, needs a larger tier, or whose file is missing."""
+    start, or at once through /settings/models/apply. Makes `images_profile_id` the active image profile and
+    `images_quality` the default quality, which the next image uses with nothing to apply. Answers the new settings, or
+    409 `MODEL_PROFILE_UNAVAILABLE`, changing nothing, for a profile that does not exist, needs a larger tier, or whose
+    file is missing."""
     profiles = _profiles(request)
-    profiles.select_text(body.llm_profile_id)
+    profiles.change(text_id=body.llm_profile_id, image_id=body.images_profile_id, quality=body.images_quality)
     return profiles.overview()
 
 
@@ -88,6 +99,6 @@ def register_custom_model(body: CustomRegistration, request: Request) -> JobOut:
 @router.delete("/custom/{profile_id}", status_code=204)
 def remove_custom_model(profile_id: str, request: Request) -> Response:
     """Removes the registration, never the file. Answers 404 for an unknown profile and 409 `CONFLICT` while it is
-    the active text profile."""
+    the active text or image profile."""
     _profiles(request).unregister_custom(profile_id)
     return Response(status_code=204)

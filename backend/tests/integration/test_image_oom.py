@@ -9,6 +9,7 @@ restart the runtime before the next try.
 """
 
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,7 @@ from integration.test_image_job import CAPTION, REQUEST, Events, FakeComfy, conv
 from integration.test_job_cancellation import QueueClock
 from integration.test_reply_streaming import Leases
 from lyrveil.domain.messages import MessageStatus
+from lyrveil.images.settings import ImageSettings
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import JobScheduler
@@ -133,6 +135,8 @@ async def test_alta_out_of_memory_twice_ends_with_one_rapida_try_that_is_stored_
     # The tiled retry used the kind's last attempt: the Rapida try starts its own count, with the preset changed.
     assert (second.status, second.error_code, second.attempt) == (JobStatus.QUEUED, "IMAGE_OOM", 0)
     assert (second.payload["quality"], second.payload["fallback_from"]) == ("rapida", "alta")
+    # The last try draws with the profile the job started with (ADR 0088).
+    assert second.payload["image_settings"] == asdict(ImageSettings())
     rendered = await harness.render_after_backoff()
     assert (rendered.status, rendered.stage) == (JobStatus.QUEUED, "persist")
     done = await harness.run(RequiredMode.NONE)

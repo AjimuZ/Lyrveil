@@ -1,6 +1,6 @@
 # Configuration
 
-Status: accepted (2026-11-01), revised 2026-11-05 for model profiles and operation from Windows. Implementation: the backend's reading of the deployment settings is delivered (P01.3a), and so is the creation of `.env` by `setup.cmd` (P01.6a). Reconciled on 2026-11-09: the text launch file and the model settings are delivered too (P02, P06.6), as are the `application_settings` keys that the sections below mark as delivered. The keys they mark as not read or written (`images.profile_id`, `images.quality` and the keys of the missing General settings screen) are not delivered.
+Status: accepted (2026-11-01), revised 2026-11-05 for model profiles and operation from Windows. Implementation: the backend's reading of the deployment settings is delivered (P01.3a), and so is the creation of `.env` by `setup.cmd` (P01.6a). Reconciled on 2026-11-09: the text launch file and the model settings are delivered too (P02, P06.6), as are the `application_settings` keys that the sections below mark as delivered. The keys they mark as not read or written (those of the missing General settings screen) are not delivered.
 
 Configuration has three levels:
 
@@ -118,7 +118,9 @@ screens.
 Delivered in P06.6a: `llm.profile_id`, written by `PATCH /settings/models` (a missing row, or one naming no known
 profile, means the default of the tier; `setup.cmd` does not write it yet), and `models.custom`, written by the
 registration job and `DELETE /settings/models/custom/{id}` ([Model catalog](models.md#delivered-in-p066a)).
-`images.profile_id` and `images.quality` are not read or written yet. `PATCH /settings` accepts none of these keys.
+Delivered in P22.2: `images.profile_id` and `images.quality`, written by the same `PATCH /settings/models` and read when
+an image starts ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). `PATCH /settings` accepts none of
+these keys.
 
 ### Text generation
 

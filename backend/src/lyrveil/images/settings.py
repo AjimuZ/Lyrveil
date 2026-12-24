@@ -2,6 +2,7 @@
 with no database import, so that a tool outside the backend, such as the Forgia personaggi app, draws with the same
 values (ADR 0073)."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Self
 
@@ -14,9 +15,10 @@ class ImageSettings:
     """What an image takes besides its request: the image profile's checkpoint, its prompt preset, the default quality
     and the sampler values of docs/image-generation.md (Default parameters).
 
-    P05 has no settings store yet, so the defaults are the documented ones of `noobai-xl-1.1`, the catalog's default
-    image profile on every tier (ADR 0051); a unit test keeps the two the same. `checkpoint_file` always comes from the
-    catalog or a registered custom profile, never from user text.
+    The defaults are the documented ones of `noobai-xl-1.1`, the catalog's default image profile on every tier (ADR
+    0051); a unit test keeps the two the same. The backend's own come from the user's choice, through
+    `ModelProfiles.image_settings` (ADR 0088). `checkpoint_file` always comes from the catalog or a registered custom
+    profile, never from user text.
     """
 
     profile_id: str = "noobai-xl-1.1"
@@ -74,3 +76,13 @@ class ImageSettings:
             preset=profile.defaults,
             quality=quality,
         )
+
+
+ImageSettingsSource = ImageSettings | Callable[[str | None], ImageSettings]
+"""Image settings, fixed or read again for each job: `ModelProfiles.image_settings` follows the user's choice. The
+callable takes the image profile a job asks for, or None for the active one."""
+
+
+def current_image_settings(source: ImageSettingsSource, profile_id: str | None = None) -> ImageSettings:
+    """Returns the settings `source` gives now for `profile_id`: the value itself, or what the callable returns."""
+    return source(profile_id) if callable(source) else source

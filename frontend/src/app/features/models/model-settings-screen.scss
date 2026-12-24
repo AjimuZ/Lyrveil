@@ -158,6 +158,19 @@
   }
 }
 
+// ---- Qualità immagini ---------------------------------------------------------------------------------------------
+.quality {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-2);
+}
+
+.quality-title {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+  font-weight: var(--ob-fw-semibold);
+}
+
 // ---- Catalog --------------------------------------------------------------------------------------------------------
 .catalog {
   margin: 0;

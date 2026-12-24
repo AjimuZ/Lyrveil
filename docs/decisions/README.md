@@ -90,3 +90,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0084](0084-the-check-for-replies-in-person-reads-lei.md) | The recorded check V14 also reads the courtesy forms, for a character that says "lei" | Accepted |
 | [0086](0086-proactive-settings-in-the-api-and-the-screens.md) | The proactive settings in the API and the screens; a switch-off forgets the events that wait | Accepted |
 | [0087](0087-the-find-bar-searches-the-whole-chat.md) | The find bar searches the whole chat on the server, and the page loads back to the match | Accepted |
+| [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted |

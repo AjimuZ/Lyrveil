@@ -644,7 +644,11 @@ the routes with the paths the frontend asks.
   chat** finds every message, not only the loaded ones, counts them all and loads the history back to the one the reader
   steps to (`persistence/search.py`, `chat-find-store.ts`, `ConversationStore.loadBackTo`). The frontend log no longer
   holds the text of a search (`nginx.conf`). Only the static checks ran; waiting on T-MSG-14 and the changed T-SEC-06.
-- [ ] P22.2 Planned: the user chooses the image profile and the quality.
+- [ ] P22.2 The user chooses the image profile and the quality
+  ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)): **Usa** on the image rows of **Modelli AI**, custom
+  checkpoints included, and **Qualità immagini** with **Alta** and **Rapida**. The next image uses them, a job keeps the
+  ones it started with, and **Rigenera** keeps those of its image. Only the static checks ran; waiting on the test levels
+  of the Exit line and on a real run that draws with two checkpoints one after the other.
 - [ ] P22.3 Planned: a switch for recognizing photo requests in the messages.
 - [ ] P22.4 Planned: an avatar can be deleted.
 - [ ] P22.5 Planned: a world can be imported and exported.

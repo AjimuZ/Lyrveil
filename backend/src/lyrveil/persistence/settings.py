@@ -28,6 +28,12 @@ JOBS_PAUSED = "jobs.paused"
 # docs/configuration.md (Models): the active text profile, a catalog identifier or `custom-<12 hex>`. No row means the
 # default text profile of the machine's tier.
 LLM_PROFILE_ID = "llm.profile_id"
+# docs/configuration.md (Models, ADR 0088): the active image profile, a catalog identifier or `custom-<12 hex>`. No row
+# means the default image profile of the machine's tier.
+IMAGES_PROFILE_ID = "images.profile_id"
+# docs/configuration.md (Models, ADR 0088): the quality of an image whose request names none, `alta` (the default) or
+# `rapida`.
+IMAGES_QUALITY = "images.quality"
 # docs/configuration.md (Models): the registered custom profiles, a JSON list (lyrveil.services.model_profiles).
 MODELS_CUSTOM = "models.custom"
 

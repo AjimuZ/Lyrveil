@@ -46,7 +46,7 @@ from lyrveil.cli import BACKUP_FOLDER
 from lyrveil.context.builder import ContextSettings
 from lyrveil.domain.errors import DomainError
 from lyrveil.events.hub import EventHub
-from lyrveil.images.settings import ImageSettings
+from lyrveil.images.settings import ImageSettings, ImageSettingsSource
 from lyrveil.jobs.drain import resume_queue
 from lyrveil.jobs.handlers import JobHandler
 from lyrveil.jobs.policy import JobKind, RequiredMode
@@ -150,7 +150,8 @@ class Worker:
     launch_levels: LaunchLevels | None = None
     maintenance: JobHandler | None = None
     image_runtime: Callable[[], AbstractAsyncContextManager[ImageRuntime]] | None = None
-    images: ImageSettings = field(default_factory=ImageSettings)
+    # Set by main(): each image job starts from the user's profile and quality (ADR 0088). Fixed in tests.
+    images: ImageSettingsSource = field(default_factory=ImageSettings)
     replies: ReplySettings = field(default_factory=ReplySettings)
     # Set by main(): the prompts follow the loaded text profile (ADR 0055). Without it, `replies` is fixed.
     prompting: ActivePrompting | None = None
@@ -485,6 +486,7 @@ def main() -> int:
         launch_levels=launch_levels,
         maintenance=None if model_profiles is None else ModelMaintenance(model_profiles, orchestrator),
         image_runtime=ComfyUiRuntime,
+        images=ImageSettings() if model_profiles is None else model_profiles.image_settings,
         prompting=None
         if model_profiles is None
         else ActivePrompting(ReplySettings(), model_profiles.launch_settings, model_profiles.template_of),

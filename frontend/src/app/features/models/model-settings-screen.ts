@@ -1,5 +1,5 @@
-// Screen 9 of docs/frontend.md: **Modelli AI**, the model profiles with their local state, the choice of the text
-// profile, **Applica ora**, and the registration of a custom file.
+// Screen 9 of docs/frontend.md: **Modelli AI**, the model profiles with their local state, the choice of the text and
+// image profiles, **Applica ora**, the image quality, and the registration of a custom file.
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 
 import { RouterLink } from '@angular/router';
@@ -14,6 +14,8 @@ import {
   CUSTOM_TEMPLATES,
   CustomTemplate,
   FileState,
+  IMAGE_QUALITIES,
+  ImageQuality,
   LocalFile,
   ModelKind,
   ModelProfile,
@@ -37,6 +39,11 @@ const TEMPLATE_TEXT = {
   chatml: 'models.template.chatml',
 } as const satisfies Record<CustomTemplate, TextKey>;
 
+const QUALITY_TEXT = {
+  alta: { label: 'models.imageQuality.alta', hint: 'models.imageQuality.altaHint' },
+  rapida: { label: 'models.imageQuality.rapida', hint: 'models.imageQuality.rapidaHint' },
+} as const satisfies Record<ImageQuality, { readonly label: TextKey; readonly hint: TextKey }>;
+
 /** One of the two lists on screen. */
 interface Section {
   readonly kind: ModelKind;
@@ -52,13 +59,13 @@ const GIGABYTE = 1024 ** 3;
  * the profile in use: its name, the runtime's state in words from the shared resources store (**Pronto**, **Si
  * avvia…**, **In pausa**), its size and, for text, the context the launch file gives it. Below it the list holds every
  * profile of the catalog and every registered custom file with its size, licence, tier and local state; a missing or
- * wrong-size file shows its exact download command with a copy button. A text profile above the machine's tier is
- * listed but cannot be chosen. **Usa** (named **Usa questo modello**, described by the profile's name) makes a text
- * profile the active one through `PATCH /settings/models`, which writes the launch file, and shows **Applica ora**,
- * which reloads the model once the running reply ends; the job is followed until it ends. The video memory one model
- * uses is not shown: no API gives it. **Aggiungi file locale** registers a file already in a model folder as a
- * custom profile, marked **non verificato**. The image profile and the quality preset are fixed by the backend, so the
- * screen offers no control for them.
+ * wrong-size file shows its exact download command with a copy button. A profile above the machine's tier is
+ * listed but cannot be chosen. **Usa** (named **Usa questo modello**, described by the profile's name) makes a profile
+ * the active one of its kind through `PATCH /settings/models`. For text that writes the launch file and shows
+ * **Applica ora**, which reloads the model once the running reply ends; the job is followed until it ends. An image
+ * profile and **Qualità immagini** (**Alta** or **Rapida**) hold from the next image, so they have nothing to apply
+ * (ADR 0088). The video memory one model uses is not shown: no API gives it. **Aggiungi file locale** registers a file
+ * already in a model folder as a custom profile, marked **non verificato**.
  */
 @Component({
   selector: 'lyr-model-settings-screen',
@@ -75,6 +82,8 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   private readonly counts = new Intl.NumberFormat(this.translator.locale());
 
   protected readonly templates = CUSTOM_TEMPLATES.map((value) => ({ value, label: TEMPLATE_TEXT[value] }));
+  protected readonly qualities = IMAGE_QUALITIES;
+  protected readonly qualityText = QUALITY_TEXT;
   protected readonly busy = signal(false);
   /** The id of the profile whose download command was just copied, or null. */
   protected readonly copied = signal<string | null>(null);
@@ -171,14 +180,24 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return this.store.settings()?.tier === 'reduced' && profile.min_tier === 'target';
   }
 
-  protected canChoose(kind: ModelKind, profile: ModelProfile, activeId: string): boolean {
-    return kind === 'text' && profile.selectable === true && profile.id !== activeId && !this.busy();
-  }
-
-  protected async choose(profile: ModelProfile): Promise<void> {
+  protected async choose(kind: ModelKind, profile: ModelProfile): Promise<void> {
     this.busy.set(true);
     try {
-      await this.store.select(profile.id);
+      await this.store.select(kind, profile.id);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Sends the chosen quality. The chips are never natively disabled, because a disabled element loses the keyboard
+   * focus; a click while another action runs does nothing. */
+  protected async chooseQuality(quality: ImageQuality): Promise<void> {
+    if (this.busy() || quality === this.store.settings()?.image_quality) {
+      return;
+    }
+    this.busy.set(true);
+    try {
+      await this.store.setQuality(quality);
     } finally {
       this.busy.set(false);
     }

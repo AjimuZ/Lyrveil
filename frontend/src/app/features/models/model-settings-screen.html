@@ -73,7 +73,31 @@
             }
 
             @if (section.kind === 'image') {
-              <p class="muted">{{ 'models.image.fixed' | t }}</p>
+              <div class="quality">
+                <h3 class="quality-title" id="models-quality-title">{{ 'models.imageQuality.title' | t }}</h3>
+                <div
+                  class="ob-chip-row"
+                  role="group"
+                  aria-labelledby="models-quality-title"
+                  aria-describedby="models-quality-hint"
+                >
+                  @for (quality of qualities; track quality) {
+                    <button
+                      type="button"
+                      class="ob-chip"
+                      [attr.aria-pressed]="settings.image_quality === quality"
+                      [attr.aria-disabled]="busy() ? 'true' : null"
+                      (click)="chooseQuality(quality)"
+                    >
+                      {{ qualityText[quality].label | t }}
+                    </button>
+                  }
+                </div>
+                <p class="profile-hint" id="models-quality-hint">
+                  {{ qualityText[settings.image_quality].hint | t }} {{ 'models.imageQuality.note' | t }}
+                </p>
+              </div>
+              <p class="muted">{{ 'models.image.hint' | t }}</p>
             }
 
             <ul class="catalog" role="list" [attr.aria-label]="section.title | t">
@@ -131,14 +155,14 @@
                     }
                   </div>
                   <div class="profile-actions">
-                    @if (section.kind === 'text' && profile.id !== section.activeId) {
+                    @if (profile.id !== section.activeId) {
                       <button
                         type="button"
                         class="ob-btn ob-btn--secondary ob-btn--sm"
                         [attr.aria-label]="'models.choose' | t"
                         [attr.aria-describedby]="'models-' + section.kind + '-' + $index"
-                        [disabled]="!canChoose(section.kind, profile, section.activeId)"
-                        (click)="choose(profile)"
+                        [disabled]="!profile.selectable || busy()"
+                        (click)="choose(section.kind, profile)"
                       >
                         {{ 'models.use' | t }}
                       </button>
