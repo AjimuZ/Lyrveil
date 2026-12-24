@@ -392,8 +392,9 @@ One invented person, Davide, texts Nerea for more than a year:
 - **Scene.** A second chat of 25 messages that opens in person, in Nerea's studio, and goes on by phone.
 
 An answer is right when it holds one of the fragments its question expects and states none of the old or wrong values.
-An abstention is right when the reply says that it was never told or does not know. The fragments ignore case and
-accents.
+An abstention is right when the reply says that it was never told or does not know, and invents none of the values its
+question rejects. The fragments ignore case and accents. Hedges are taken out first: "se non ricordo male" goes with a
+stated value and admits nothing.
 
 | Mode | Main chat | Scene | Replies |
 | --- | --- | --- | --- |

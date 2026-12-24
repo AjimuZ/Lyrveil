@@ -716,8 +716,9 @@ shares of right answers and the rates of V14 are written with their targets and 
 
 `test-results/quality/long-memory-<mode>-<time>.json`, which Git ignores, holds every invented message with its reply,
 the verdict and the way of the fact, the waits, what the backend remembered and both tables of scores. It is written
-again after each chapter, so a stopped run keeps what it measured. A person reads the wrong answers before a target
-becomes hard: a right answer in other words counts as wrong.
+again after each chapter, so a stopped run keeps what it measured. A person reads the wrong answers and the right
+abstentions before a target becomes hard: a right answer in other words counts as wrong, and a reply that says it does
+not know and then invents a value that no fragment names counts as right.
 
 [`scripts/lib/QualityStack.psm1`](../scripts/lib/QualityStack.psm1) holds the calls to the stack, and
 [`scripts/lib/LongMemory.psm1`](../scripts/lib/LongMemory.psm1) the plan and the scores.

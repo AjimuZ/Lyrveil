@@ -46,8 +46,10 @@ phone chat matter most.
   keeps what it measured.
 
 ## Consequences
-- Fragments make mistakes: a right answer in other words counts as wrong. A person has to read the wrong answers before
-  a target becomes hard.
+- Fragments make mistakes in both directions. A right answer in other words counts as wrong. An abstention counts as
+  right when the reply says it does not know and then invents a value that no fragment names. Hedges ("se non ricordo
+  male") do not count as admissions, and every such question rejects the likely inventions, but that list is never
+  whole. A person has to read the wrong answers and the right abstentions before a target becomes hard.
 - One question is worth 17 points of its category in a default run, and 6 in a `long` run. A single default run is an
   indication.
 - V14 is a lower bound (ADR 0076), and P1 to P4 with it. They describe a character that may tell gestures, not the demo

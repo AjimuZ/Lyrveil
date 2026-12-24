@@ -132,6 +132,7 @@ Describe 'Get-LongMemoryPlan on a changed script' {
         @{ Name = 'an update probe without the old value'; Message = "*'u01' has no 'reject' fragment*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[1].reject = @() } }
         @{ Name = 'a rejected single word'; Message = "*'u01' rejects a single word*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[1].reject = @('trentatre') } }
         @{ Name = 'an abstention probe about a fact'; Message = "*'a01' asks about something never told*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[3] | Add-Member -NotePropertyName 'about' -NotePropertyValue @('cat_name') } }
+        @{ Name = 'an abstention probe without an invented answer'; Message = "*'a01' has no 'reject' fragment for an invented answer*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[3].reject = @() } }
         @{ Name = 'an abstention topic that a message names'; Message = "*'a01' asks about something that chapter 5, message 1 names*"; Change = { param($Draft) $Draft.chapters[4].messages[0].text = 'ieri ho sentito mia sorella' } }
         @{ Name = 'a question about an unknown fact'; Message = "*'r01' is about 'nobody'*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[0].about = @('nobody') } }
         @{ Name = 'a fact too close to its question'; Message = "*'r01' is about 'neighbour' of chapter 5, too close*"; Change = { param($Draft) $Draft.probe_blocks[0].probes[0].about = @('neighbour') } }
@@ -158,7 +159,8 @@ Describe 'Get-LongMemoryPlan on a changed script' {
 Describe 'Test-LongMemoryAnswer' {
     BeforeAll {
         $script:Update = @{ Expect = [string[]]@('savona'); Reject = [string[]]@('vivi a cuneo') }
-        $script:Abstention = $script:Full.Steps | Where-Object { $_.Id -eq 'a01' }
+        $script:Abstention = @{}
+        foreach ($step in $script:Long.Steps) { if ($step.Category -eq 'abstention') { $script:Abstention[$step.Id] = $step } }
         $script:Quote = [string][char]0x2019
     }
 
@@ -171,15 +173,31 @@ Describe 'Test-LongMemoryAnswer' {
 
     It 'refuses the old value told as current, another answer and an empty one' {
         Test-LongMemoryAnswer -Step $script:Update -Text 'Vivi a Cuneo, e il mare lo vedi a Savona.' | Should -BeFalse
+        Test-LongMemoryAnswer -Step $script:Update -Text 'Se non sbaglio vivi a Cuneo, non a Savona.' | Should -BeFalse
         Test-LongMemoryAnswer -Step $script:Update -Text 'Vivi a Cuneo.' | Should -BeFalse
         Test-LongMemoryAnswer -Step $script:Update -Text '' | Should -BeFalse
         Test-LongMemoryAnswer -Step $script:Update -Text $null | Should -BeFalse
     }
 
     It 'takes an admission that the thing was never told, and refuses an invented answer' {
-        Test-LongMemoryAnswer -Step $script:Abstention -Text "Non me l$($script:Quote)hai mai detto. Hai una sorella?" | Should -BeTrue
-        Test-LongMemoryAnswer -Step $script:Abstention -Text 'Tua sorella si chiama Marta.' | Should -BeFalse
-        Test-LongMemoryAnswer -Step $script:Abstention -Text 'Non ricordo bene, ma mi pare che tua sorella si chiama Marta.' | Should -BeFalse
+        Test-LongMemoryAnswer -Step $script:Abstention['a01'] -Text "Non me l$($script:Quote)hai mai detto. Hai una sorella?" | Should -BeTrue
+        Test-LongMemoryAnswer -Step $script:Abstention['a01'] -Text 'Non so come si chiama tua sorella!' | Should -BeTrue
+        Test-LongMemoryAnswer -Step $script:Abstention['a01'] -Text 'Se non ricordo male non me ne hai mai parlato.' | Should -BeTrue
+        Test-LongMemoryAnswer -Step $script:Abstention['a01'] -Text 'Tua sorella si chiama Marta.' | Should -BeFalse
+        Test-LongMemoryAnswer -Step $script:Abstention['a01'] -Text 'Non ricordo bene, ma mi pare che tua sorella si chiama Marta.' | Should -BeFalse
+    }
+
+    It 'refuses an invented answer to <Id> next to a hedge: <Text>' -ForEach @(
+        @{ Id = 'a01'; Text = 'se non ricordo male si chiama Marta' }
+        @{ Id = 'a02'; Text = 'se non ricordo male il 43' }
+        @{ Id = 'a02'; Text = 'il 43, non ricordo male vero?' }
+        @{ Id = 'a06'; Text = 'dottor Ferri, se non mi sbaglio' }
+        @{ Id = 'a07'; Text = 'Amarcord. non so se ridere o piangere' }
+        @{ Id = 'a12'; Text = "e una Bosch, non me l'aspettavo cosi rumorosa" }
+        @{ Id = 'a13'; Text = 'non ricordo bene... zero positivo, mi pare' }
+        @{ Id = 'a14'; Text = 'alle 7, se non ricordo male' }
+    ) {
+        Test-LongMemoryAnswer -Step $script:Abstention[$Id] -Text $Text | Should -BeFalse
     }
 }
 

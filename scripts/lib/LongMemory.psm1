@@ -23,6 +23,10 @@ $script:CommonWords = @(
     'questa', 'questo', 'siamo', 'solo', 'sono', 'stata', 'stato', 'sulla', 'tutta', 'tutte', 'tutti', 'tutto', 'volta', 'volte'
 )
 
+# The hedges of an answer, in folded text, with the commas around them. They hold "non ricordo", or a "non" and one word,
+# but they go with a stated value and neither admit nor deny anything ("se non ricordo male si chiama Marta").
+$script:Hedge = ',? ?\b(?:se non (?:mi )?(?:ricordo (?:male|bene)|sbaglio|erro)|se (?:mi )?ricordo bene|non (?:mi )?ricordo male)\b,? ?'
+
 # docs/consistency-engine.md (Long-memory and phone-chat protocol): the targets. ScoreRate is the target of T-MEM-22,
 # the retrieval fixture (docs/memory-engine.md, Verification).
 $script:Limit = @{
@@ -191,6 +195,7 @@ function Read-LongMemoryBlock {
                 if ($topic.Length -gt 0) { throw "$place has a 'topic', which only an abstention probe takes." }
             }
             if ($category -ceq 'update' -and $reject.Length -eq 0) { throw "$place has no 'reject' fragment for the old value." }
+            if ($category -ceq 'abstention' -and $reject.Length -eq 0) { throw "$place has no 'reject' fragment for an invented answer." }
             if (@($reject | Where-Object { -not $_.Contains(' ') }).Length -gt 0) { throw "$place rejects a single word, which a right answer may well mention." }
             $probes.Add(@{
                     Id = $id; Category = $category; About = $about; Question = $question; Folded = (ConvertTo-QualityFoldedText -Text $question)
@@ -370,9 +375,10 @@ function Get-LongMemoryPlan {
 
 function Test-LongMemoryAnswer {
     <#
-    Returns $true when Text, the reply to the probe step Step of Get-LongMemoryPlan, is right: folded, it holds one of
-    the Expect fragments and states none of the Reject fragments. A Reject fragment right after "non", or after "non"
-    and one word, is not stated ("non vivi a Cuneo", "non ci vai in bici"). An empty text is wrong.
+    Returns $true when Text, the reply to the probe step Step of Get-LongMemoryPlan, is right: folded and without its
+    hedges ("se non ricordo male"), it holds one of the Expect fragments and states none of the Reject fragments. A
+    Reject fragment right after "non", or after "non" and one word, is not stated ("non vivi a Cuneo", "non ci vai in
+    bici"), nor is a name after "come" ("non mi hai detto come si chiama"). An empty text is wrong.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -381,10 +387,10 @@ function Test-LongMemoryAnswer {
         [AllowNull()] [AllowEmptyString()] [string]$Text
     )
 
-    if (-not (Test-QualityProbeAnswer -Step @{ Expect = $Step.Expect; Reject = [string[]]@() } -Text $Text)) { return $false }
-    $folded = ConvertTo-QualityFoldedText -Text $Text
+    $folded = [regex]::Replace((ConvertTo-QualityFoldedText -Text $Text), $script:Hedge, ' ')
+    if (-not (Test-LongMemoryFragment -Folded $folded -Fragment $Step.Expect)) { return $false }
     foreach ($fragment in @($Step.Reject)) {
-        if ([regex]::IsMatch($folded, '(?<!\bnon (?:\w+ )?)' + [regex]::Escape($fragment))) { return $false }
+        if ([regex]::IsMatch($folded, '(?<!\b(?:non (?:\w+ )?|come (?=si chiam)))' + [regex]::Escape($fragment))) { return $false }
     }
     return $true
 }
