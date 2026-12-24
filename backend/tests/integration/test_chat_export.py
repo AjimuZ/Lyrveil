@@ -110,7 +110,7 @@ def test_a_chat_is_downloaded_with_its_days_authors_and_captions(
     assert answer.headers["cache-control"] == "no-store"
     assert answer.headers["content-disposition"].startswith('attachment; filename="chat-alba-')
     heading, _, messages = answer.text.partition("## sabato 7 novembre 2026\n\n")
-    assert heading.startswith("# Serata al lago\n\nChat con Alba. Tu sei Marco.\n\nScaricato da Lyrveil il ")
+    assert heading.startswith("# Serata al lago\n\nChat con Alba. Tu sei Marco.\n\nScaricato da Lyrveil ")
     assert "Questo file non è cifrato" in heading
     assert messages == (
         "**Marco**, 11:00\n\nCiao\n\n"
@@ -133,7 +133,7 @@ def test_every_chat_is_in_one_file_by_character(client: TestClient, migrated: En
     answer = client.get(f"{API}/export")
     assert answer.status_code == 200
     assert answer.headers["content-disposition"].startswith('attachment; filename="lyrveil-chat-')
-    assert answer.text.startswith("# Le tue chat\n\nScaricato da Lyrveil il ")
+    assert answer.text.startswith("# Le tue chat\n\nScaricato da Lyrveil ")
     assert [line for line in answer.text.splitlines() if line.startswith("## ")] == ["## Con Alba", "## Con Zoe"]
     assert "## Con Alba\n\nChat con Alba. Tu sei Marco.\n\nNessun messaggio.\n\n## Con Zoe" in answer.text
     assert answer.text.endswith("### sabato 7 novembre 2026\n\n**Zoe**, 11:00\n\nCi sei?\n\n")

@@ -54,7 +54,9 @@ def test_the_headings_follow_the_language_and_the_level() -> None:
     assert chat_heading("Sera", "Alba", None, EN, level=2) == "## Sera\n\nChat with Alba.\n\n"
     assert day_heading(date(2026, 11, 7), IT, level=2) == "## sabato 7 novembre 2026\n\n"
     assert day_heading(date(2026, 11, 7), EN, level=3) == "### Saturday 7 November 2026\n\n"
-    assert file_note(AT, IT) == (
-        "Scaricato da Lyrveil il 7 novembre 2026 alle 09:05. "
+    assert file_note(AT, EN).startswith("Downloaded from Lyrveil on Saturday 7 November 2026 at 09:05. ")
+    # "il 8 novembre" would be wrong Italian.
+    assert file_note(datetime(2026, 11, 8, 9, 5), IT) == (
+        "Scaricato da Lyrveil domenica 8 novembre 2026 alle 09:05. "
         "Questo file non è cifrato: chi lo apre può leggere tutto.\n\n"
     )

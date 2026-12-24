@@ -53,7 +53,7 @@ _WORDS = {
         with_character="Chat con {name}.",
         you_are="Tu sei {name}.",
         you="Tu",
-        made="Scaricato da Lyrveil il {date} alle {time}.",
+        made="Scaricato da Lyrveil {date} alle {time}.",
         private="Questo file non è cifrato: chi lo apre può leggere tutto.",
         photo="Foto",
         photo_deleted="Foto eliminata",
@@ -113,7 +113,8 @@ def escaped_name(name: str) -> str:
 
 
 def _day(day: date, words: _Words) -> str:
-    return f"{day.day} {words.months[day.month - 1]} {day.year}"
+    # With the weekday an Italian date takes no article, which changes on the 1st, the 8th and the 11th.
+    return f"{words.weekdays[day.weekday()]} {day.day} {words.months[day.month - 1]} {day.year}"
 
 
 def file_note(made: datetime, language: FileLanguage) -> str:
@@ -138,8 +139,7 @@ def chat_heading(title: str, character: str, persona: str | None, language: File
 
 def day_heading(day: date, language: FileLanguage, *, level: int) -> str:
     """Returns the heading of a day of messages, such as `## sabato 7 novembre 2026`."""
-    words = _WORDS[language]
-    return f"{'#' * level} {words.weekdays[day.weekday()]} {_day(day, words)}\n\n"
+    return f"{'#' * level} {_day(day, _WORDS[language])}\n\n"
 
 
 def message_block(author: str | None, at: datetime, content: str, photo: bool | None, language: FileLanguage) -> str:
