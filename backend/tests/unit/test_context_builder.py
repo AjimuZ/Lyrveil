@@ -415,7 +415,10 @@ async def test_the_persona_names_every_block_and_block_10_follows_block_3(family
         "- Non puoi toccare o abbracciare Marta"
     )
     assert text.index(where) < text.index("Come funziona questa chat:")
-    assert "- Vale anche se la tua scheda, lo scenario, il primo messaggio o gli esempi" in text
+    # ADR 0074: the rule outranks every part of the prompt that may tell an in-person scene, and covers a gesture the
+    # user writes as if it were happening.
+    assert "Se Marta lo propone, o lo scrive come se stesse succedendo, rispondi come si fa per messaggio" in text
+    assert "gli esempi, i ricordi, il riassunto o i messaggi già scritti raccontano scene di persona" in text
     assert "Stai scrivendo a Marta dal telefono: non siete nello stesso posto." in text[len(assembly.prompt.prefix) :]
     assert text.count("Dai del tu a Marta.") == 2, "block 3 and the anchor"
     block = persona_block(MARTA)

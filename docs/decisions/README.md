@@ -76,3 +76,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0071](0071-a-photo-shows-what-was-asked.md) | A photo shows what was asked: its subject (the character, with others, others, no people) and its detail | Accepted |
 | [0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md) | The hands seen by the character, the toes in the feet, `bad feet` in the NoobAI negative | Accepted |
 | [0073](0073-the-character-picture-replaces-character-cards.md) | The character picture replaces the Character Cards | Accepted |
+| [0074](0074-the-phone-rule-outlasts-the-chat.md) | The phone rule outranks the memories, the summary and the earlier messages, and covers the gestures the user writes | Accepted |

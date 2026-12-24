@@ -19,6 +19,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
 | P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
+| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: written, not yet run |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -562,6 +563,22 @@ Lyrveil's own ([ADR 0073](decisions/0073-the-character-picture-replaces-characte
 
 Exit: T-CHR-15 passes. In the real app, a `.lyrveil.png` made by the Forgia personaggi app imports with its picture as
 the primary avatar and nothing is drawn, and **Esporta come immagine** gives a picture that imports again.
+
+## P21: Long-term coherence
+
+The owner reported on 2026-12-24 that at times the characters forget they are texting and the chat becomes a roleplay
+in person, and asked for coherence over long chats and for the memory of each character. The code and its tests were
+written on a PC without the GPU, where the app and the tests were not to be started, so no item is checked: each waits
+on `scripts/check.ps1` and on its measurement.
+
+- [ ] P21.1 The phone rule over the whole prompt ([ADR 0074](decisions/0074-the-phone-rule-outlasts-the-chat.md)): block
+  1 version 4, whose section `Dove siete:` also names the memories, the summary and the earlier messages, and the
+  gestures the user writes as happening (`blocks.py`). Only the static checks ran; waiting on the backend suite and on
+  a long chat.
+
+Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
+if they were happening keeps the character on the phone, on the two text models, and a chat that already became a
+scene in person returns to messages.
 
 ## After 1.0
 

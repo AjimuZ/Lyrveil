@@ -87,6 +87,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Characters stay on the phone in long chats too
+  ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
+  phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as
+  if it were happening ("\*ti abbraccio\*") is answered by message, like one the user proposes. Written, not yet run
+  or measured.
 - Better hands and bare feet in photos of a detail
   ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
   shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;

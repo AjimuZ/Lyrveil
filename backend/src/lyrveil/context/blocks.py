@@ -62,14 +62,18 @@ NARRATION_TEXTS: dict[Narration, str] = {
 }
 
 # ADR 0068: block 1's section on where the two are. The character and the user write to each other from their phones,
-# each in their own place, whatever the card, its first message or its examples describe. `{user}` is the persona.
+# each in their own place. ADR 0074: this holds whatever the prompt itself tells, so the last line names every part that
+# may hold an in-person scene, the memories, the summary and the earlier messages included, and a gesture the user
+# writes as if it were happening is answered like one the user proposes. `{user}` is the persona.
 WHERE_YOU_ARE = (
     "Dove siete:",
     "- Tu e {user} non siete nello stesso posto: vi scrivete dal telefono, ognuno da dove si trova.",
-    "- Non puoi toccare o abbracciare {user}, né fare qualcosa insieme lì dove sei. Se {user} lo propone, rispondi "
-    "come si fa per messaggio: un abbraccio mandato a parole, la voglia di vedervi.",
+    "- Non puoi toccare o abbracciare {user}, né fare qualcosa insieme lì dove sei. Se {user} lo propone, o lo "
+    "scrive come se stesse succedendo, rispondi come si fa per messaggio: un abbraccio mandato a parole, la voglia di "
+    "vedervi.",
     "- Se decidete di vedervi, l'incontro succede fuori da questa chat: qui vi scrivete prima o dopo.",
-    "- Vale anche se la tua scheda, lo scenario, il primo messaggio o gli esempi descrivono scene di persona.",
+    "- Vale anche se la tua scheda, lo scenario, gli esempi, i ricordi, il riassunto o i messaggi già scritti "
+    "raccontano scene di persona: da adesso vi scrivete dal telefono.",
 )
 # ADR 0068: the anchor's reminder of the same rule, right before the reply.
 PHONE_LINE = "Stai scrivendo a {user} dal telefono: non siete nello stesso posto."
@@ -171,14 +175,15 @@ def _full_name(card: CharacterCard) -> str:
 
 
 def global_instructions(card: CharacterCard, persona: ChatPersona, language: str) -> str:
-    """Returns block 1, version 3 of `system_global` (docs/prompting.md, Block 1), for a chat with `persona` in
+    """Returns block 1, version 4 of `system_global` (docs/prompting.md, Block 1), for a chat with `persona` in
     `language` (a code of LANGUAGE_NAMES, else Italian): the persona's name throughout, and its gender in the address
     line unless it is `non_indicato`. Never reduced.
 
     Version 2 adds the world to what the character knows and states the precedence of ADR 0049: the card, then a
     `[sicuro]` memory, then the lore, then an `[incerto]` memory. It is the same text with or without lore, so block 1
     never changes when a world is linked. Version 3 adds WHERE_YOU_ARE: the two write from their phones, each in their
-    own place (ADR 0068). The fiction frame and the closing limits are the content policy's
+    own place (ADR 0068). Version 4 extends it to the memories, the summary, the earlier messages and the gestures the
+    user writes (ADR 0074). The fiction frame and the closing limits are the content policy's
     (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062)."""
     name, first, you = _full_name(card), card.identity.first_name, persona.name
     language_name = LANGUAGE_NAMES.get(language, LANGUAGE_NAMES["it"])
