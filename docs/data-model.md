@@ -194,7 +194,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |
 | `last_extracted_seq`, `last_summarized_seq` | INTEGER | Pipeline cursors |
-| `proactive_json` | TEXT | Settings, see [Scheduler](scheduler.md#per-conversation-settings) |
+| `proactive_json` | TEXT | Settings, see [Scheduler](scheduler.md#per-conversation-settings). NULL until the first change; since P07.7 `ProactiveSettingsService` writes the whole document |
 | `created_at`, `updated_at`, `deleted_at` | TEXT | |
 
 Indexes: `(status, pinned_at, last_message_at DESC)`, `(character_id, status)`.
@@ -631,7 +631,9 @@ Delivered in revision `0016` (P07.1) with `CHECK` lists and `json_valid` on `rec
 (SET NULL); `message_id` is a plain column until the generation stage (P07.2) writes messages. A message counts against
 the limits from the moment its event is `running` (`updated_at` is that moment) and stays counted as `delivered`.
 Deleting a conversation deletes its events, whatever their status (P16.1; until then the delete set its `pending`
-events to `cancelled`, `outcome_reason` `conversation_deleted`); purging a character deletes its events.
+events to `cancelled`, `outcome_reason` `conversation_deleted`); purging a character deletes its events. Since P07.7 a
+switch-off deletes the `pending` events that `scheduler` created
+([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
 
 ### `notifications`
 

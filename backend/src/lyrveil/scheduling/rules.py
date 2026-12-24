@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # docs/scheduler.md (Evaluation): a user active within this long ago holds a message back, and the event moves later.
 RECENT_ACTIVITY = timedelta(minutes=2)
@@ -76,7 +76,9 @@ class Window:
 DEFAULT_WINDOWS = (Window(time(8, 30), time(22, 30)),)
 
 
-class _WindowDocument(BaseModel):
+class WindowDocument(BaseModel):
+    """One allowed span of the local day, stored as `{"from": "HH:MM", "to": "HH:MM"}`."""
+
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     start: str = Field(alias="from")
@@ -100,12 +102,17 @@ class ProactiveSettingsDocument(BaseModel):
     min_interval_minutes: Annotated[int, Field(ge=60, le=10080)] = 360
     max_per_day: Annotated[int, Field(ge=1, le=6)] = 2
     max_unanswered: Annotated[int, Field(ge=1, le=5)] = 2
-    windows: Annotated[list[_WindowDocument], Field(min_length=1, max_length=4)] = Field(
-        default_factory=lambda: [_WindowDocument(**{"from": "08:30", "to": "22:30"})]
+    windows: Annotated[list[WindowDocument], Field(min_length=1, max_length=4)] = Field(
+        default_factory=lambda: [WindowDocument(**{"from": "08:30", "to": "22:30"})]
     )
     inactivity_hours: Annotated[int, Field(ge=1, le=720)] = 24
     kinds: Annotated[list[EventKind], Field(min_length=1)] = Field(default_factory=lambda: list(EventKind))
     missed_policy: MissedPolicy = MissedPolicy.SKIP
+
+    @field_validator("kinds")
+    @classmethod
+    def _each_kind_once(cls, value: list[EventKind]) -> list[EventKind]:
+        return [kind for kind in EventKind if kind in value]
 
 
 @dataclass(frozen=True)
@@ -143,15 +150,22 @@ def to_settings(document: ProactiveSettingsDocument) -> ProactiveSettings:
     )
 
 
-def parse_settings(stored: str | None) -> ProactiveSettings:
-    """Returns the settings in the stored `proactive_json`. NULL, text that is not valid, or a value out of range gives
+def parse_document(stored: str | None) -> ProactiveSettingsDocument:
+    """Returns the document in the stored `proactive_json`. NULL, text that is not valid, or a value out of range gives
     the defaults, which are off: a damaged row never turns proactive messages on."""
     if stored is None:
-        return ProactiveSettings()
+        return ProactiveSettingsDocument()
     try:
-        return to_settings(ProactiveSettingsDocument.model_validate(json.loads(stored)))
-    except (ValueError, ValidationError):
-        return ProactiveSettings()
+        document = ProactiveSettingsDocument.model_validate(json.loads(stored))
+        to_settings(document)
+    except ValueError:  # pydantic's ValidationError is one too.
+        return ProactiveSettingsDocument()
+    return document
+
+
+def parse_settings(stored: str | None) -> ProactiveSettings:
+    """Returns the settings in the stored `proactive_json`, as parse_document reads it."""
+    return to_settings(parse_document(stored))
 
 
 def parse_global_cap(stored: object) -> int:

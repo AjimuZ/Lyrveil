@@ -1397,7 +1397,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-SCH-05 | Repetition check discards similar messages | Unit | P07 |
 | T-SCH-06 | Never causes a mode change | Unit | P07 |
 | T-SCH-07 | Time context values in Italian | Unit | P07 |
-| T-SCH-08 | Planned. The proactive settings are read and changed through the API and the screens, and the scheduler follows them | Integration, unit, E2E | P07 |
+| T-SCH-08 | The proactive settings are read and changed through the API and the screens, and the scheduler follows them. API: `backend/tests/integration/test_proactive_settings.py` (from both switches off to a queued job, the defaults, each refusal, what a switch-off forgets) and the stored document in `test_proactive_rules.py`. Written, not yet run; the screens' part is planned | Integration, unit, E2E | P07 |
 | T-SCH-09 | Planned. An event about a silence is dropped when the user wrote after it was created | Integration | P07 |
 
 Tests of the in-app notifications (P07.5) have no catalog identifier of their own (`test_notifications.py` and `notifications.spec.mjs`); they ran with the levels of the [P07 exit](verification/2026-11-09-p07-exit.md).

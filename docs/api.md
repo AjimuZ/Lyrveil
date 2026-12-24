@@ -322,7 +322,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat. |
 | `GET /conversations/{id}/export?format=json\|md` | Export. |
-| `GET`, `PATCH /conversations/{id}/proactive` | Proactive settings. |
+| `GET`, `PATCH /conversations/{id}/proactive` | Proactive settings. Written in P07.7 (see below). |
 
 Delivered in P02.5a: `GET` and `POST /conversations`, `GET`, `PATCH` and `DELETE /conversations/{id}`, and `undelete`,
 which [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md) removed (see below). `GET` takes `status`
@@ -371,6 +371,32 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   `typing` while a text reply is produced, `drawing` while an image is, else null.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
+
+Written in P07.7, not yet run: the proactive settings of a chat
+([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
+
+- `GET /conversations/{id}/proactive` answers the whole document, with the
+  [defaults](scheduler.md#per-conversation-settings) while nothing was stored:
+
+  ```json
+  {
+    "enabled": false,
+    "min_interval_minutes": 360,
+    "max_per_day": 2,
+    "max_unanswered": 2,
+    "windows": [{"from": "08:30", "to": "22:30"}],
+    "inactivity_hours": 24,
+    "kinds": ["scheduled_message", "inactivity_check", "follow_up", "contextual_initiative"],
+    "missed_policy": "skip"
+  }
+  ```
+
+- `PATCH` takes any of these fields and answers the whole document. A list replaces the stored one, and `kinds` is stored
+  once each, in the order above. An unknown field, a null and a value out of its range are `422`; a window whose two times
+  are equal is `422 VALIDATION_ERROR`. Nothing changes then. Switching the chat off, or taking a kind out, also deletes
+  the events that wait for that reason ([Scheduler](scheduler.md)).
+- Both answer `404 NOT_FOUND` for an unknown or deleted chat.
+- A row holds `proactive_enabled`, whether the chat's own switch is on; it says nothing about the global one.
 
 Delivered in P02.5d: search. `q` (on the list) keeps the chats whose title or non-deleted messages contain every word
 of it. `GET /conversations/{id}/search?q=&limit=` answers `{"items": [message, ...]}`, newest first, `limit` as for
@@ -466,8 +492,11 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the
   Studio its choice list.
-- `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true}` and `PATCH /settings` takes the
-  same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md)). These two routes
+- `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
+  "proactive.max_per_day_global": 6}` and `PATCH /settings` takes the
+  same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since
+  P07.7, [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md); a daily maximum that is not a
+  whole number from 1 to 24 is `422`). These two routes
   hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 

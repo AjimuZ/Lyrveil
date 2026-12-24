@@ -7,12 +7,27 @@ P07.2: the `proactive_message` job handler (`ProactiveMessageService`) with the 
 repetition check. Delivered with P07.3: the missed-event policies at startup (`SchedulerService.resolve_missed`) and the
 stored `missed_events` notification. Delivered with P07.4: the time context lines of block 4. Delivered with P07.5: the
 in-app notifications (see [Notifications](#notifications)). Not delivered yet: `scheduled_message` events made by the
-user (the handler already serves them), recurrence rules, and the API and screens that switch the feature on. Until then the two switches can only be changed in the database, and both are off.
+user (the handler already serves them), recurrence rules, and the screens that switch the feature on. Written with
+P07.7, not yet run: the routes that read and change the settings.
+
+How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)):
+
+- `GET` and `PATCH /conversations/{id}/proactive` serve the settings of a chat, `GET` and `PATCH /settings` the two
+  global ones ([API](api.md#conversations)). A chat with no stored settings answers the defaults of
+  [the table below](#per-conversation-settings).
+- Switching a chat off deletes the `pending` events the scheduler made for it, switching the global setting off those of
+  every chat, and taking a kind out of `kinds` those of that kind. They are deleted, not ended, because an event counts
+  as created in any status: an ended one would keep the same silence or open thread from being considered again after a
+  new switch-on. An event the user made stays `pending`. A job that has not started ends its event `skipped`
+  (`switched_off`), and a message already being written still arrives.
+- Nothing delays the first message after a switch-on: a chat that has been silent for `inactivity_hours` gets its event
+  at the next pass, and every limit applies to it.
 
 How P07.3 settles points the text leaves open:
 
 - The step runs once, before the first 60-second pass, in the same process. It does nothing while `proactive.enabled` is
-  off, and it leaves the `pending` events of a conversation whose own switch is off as they are. Each event follows the
+  off, and it leaves the `pending` events of a conversation whose own switch is off as they are (since P07.7 only those
+  the user made: a switch-off deletes the others). Each event follows the
   `missed_policy` it was created with, not the conversation's current one.
 - "Missed" is read literally: any `pending` event with `due_at` more than 10 minutes old at startup, including one the
   limits held back (quiet hours, interval) while the backend was running. The notification text therefore says the
@@ -85,7 +100,8 @@ character's memory and state.
 
 ## Per-conversation settings
 
-Stored in `conversations.proactive_json`.
+Stored in `conversations.proactive_json`, and changed with `PATCH /conversations/{id}/proactive`. A row whose text is
+damaged reads as the defaults, so it never turns the feature on.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -93,17 +109,17 @@ Stored in `conversations.proactive_json`.
 | `min_interval_minutes` | 360 | 60 to 10080 |
 | `max_per_day` | 2 | 1 to 6 |
 | `max_unanswered` | 2 | 1 to 5 |
-| `windows` | `[{"from": "08:30", "to": "22:30"}]` | Local time |
+| `windows` | `[{"from": "08:30", "to": "22:30"}]` | 1 to 4, local time, each with two different times |
 | `inactivity_hours` | 24 | 1 to 720 |
-| `kinds` | All four | Subset |
+| `kinds` | All four | Subset, at least one |
 | `missed_policy` | `skip` | `skip`, `deliver_once`, `next_window` |
 
-Global settings:
+Global settings, changed with `PATCH /settings`:
 
-| Setting | Default |
-| --- | --- |
-| `proactive.enabled` | `false` |
-| `proactive.max_per_day_global` | 6 |
+| Setting | Default | Range |
+| --- | --- | --- |
+| `proactive.enabled` | `false` | |
+| `proactive.max_per_day_global` | 6 | 1 to 24 |
 
 `initiative_frequency` sets how often `contextual_initiative` is evaluated: `raramente` once a week, `a_volte` twice a week, `spesso` four times a week.
 These never exceed the limits above. The day and hour are computed from the conversation's hash and the week, so they are stable and do not depend on a random

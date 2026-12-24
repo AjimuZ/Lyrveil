@@ -195,8 +195,11 @@ Evidence:
 - [x] P07.4 Time context in prompts.
 - [x] P07.5 Notifications.
 - [x] P07.6 Read state, unread counts and final messaging details.
-- [ ] P07.7 Planned: the routes and the screens that turn proactive messages on and set their limits. The scheduler reads
-  both switches since P07.1, but no route writes them, so AC-17 ("Configure proactive messages") never held for a user.
+- [ ] P07.7 The routes and the screens that turn proactive messages on and set their limits
+  ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). The scheduler reads both switches since
+  P07.1, but nothing wrote them, so AC-17 ("Configure proactive messages") never held for a user. The routes are written,
+  and a switch-off forgets the events that wait; the screens are planned. Only the static checks ran; waiting on the
+  screens and on a run of the tests.
 - [ ] P07.8 Planned: a message about a long silence is dropped when the user wrote in the meantime.
 
 Exit: T-MSG-10 and T-SCH-01 to T-SCH-09 pass. AC-17 holds.

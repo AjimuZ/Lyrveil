@@ -4,10 +4,11 @@ Every function works on a connection the caller owns and never commits. A messag
 event is `running` or `delivered`; the event's `updated_at` is that moment, so the counts need no join with `messages`.
 """
 
+from collections.abc import Set
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.scheduling.rules import Activity, EventKind, MissedPolicy
@@ -62,6 +63,34 @@ def enabled_conversations(connection: Connection) -> list[ConversationRow]:
         )
         for row in rows
     ]
+
+
+def stored_settings(connection: Connection, conversation_id: str) -> str | None:
+    """Returns the conversation's `proactive_json` as stored: None when it was never set or no row has that id."""
+    stored: str | None = connection.execute(
+        text("SELECT proactive_json FROM conversations WHERE id = :id"), {"id": conversation_id}
+    ).scalar()
+    return stored
+
+
+def forget_pending(
+    connection: Connection, conversation_id: str | None = None, *, keep: Set[EventKind] = frozenset()
+) -> int:
+    """Deletes the `pending` events the scheduler made, of the conversation or of all of them, except those of a kind in
+    `keep`. Returns how many. What a switch-off leaves pending would otherwise be sent, for an old reason, whenever the
+    user switches it on again.
+
+    They are deleted and not ended, because has_event counts an event in any status: an ended one would keep the same
+    silence or open thread from ever being considered again. An event the user made is left alone.
+    """
+    result = connection.execute(
+        text(
+            "DELETE FROM scheduled_events WHERE status = 'pending' AND created_by = 'scheduler' "
+            "AND (:conversation_id IS NULL OR conversation_id = :conversation_id) AND kind NOT IN :keep"
+        ).bindparams(bindparam("keep", expanding=True)),
+        {"conversation_id": conversation_id, "keep": [kind.value for kind in keep]},
+    )
+    return int(result.rowcount)
 
 
 def insert_event(

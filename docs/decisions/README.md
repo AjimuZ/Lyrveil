@@ -23,7 +23,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0017](0017-local-only-security-model.md) | Local-only security model without authentication | Accepted |
 | [0018](0018-adult-only-characters-and-content-safeguards.md) | Adult-only characters and deterministic content safeguards | Accepted |
 | [0019](0019-hardware-tiers.md) | Target and reduced hardware tiers | Superseded by [0027](0027-hardware-tiers-after-ram-upgrade.md) |
-| [0020](0020-proactive-messages-default-off.md) | Proactive messages off by default, missed events skipped | Accepted |
+| [0020](0020-proactive-messages-default-off.md) | Proactive messages off by default, missed events skipped | Accepted; a switch-off forgets what waits since [0086](0086-proactive-settings-in-the-api-and-the-screens.md) |
 | [0021](0021-character-format-and-card-v2.md) | Own versioned JSON format, Character Card V2 after 1.0 | Accepted; its Character Card part superseded by [0047](0047-character-card-import-and-export.md); amended by [0073](0073-the-character-picture-replaces-character-cards.md) |
 | [0022](0022-root-scripts-and-repository-layout.md) | Thin root scripts, implementations in `scripts/` | Superseded by [0029](0029-windows-operation-with-docker-volumes.md) |
 | [0023](0023-obsidian-bloom-accessibility-extensions.md) | Control border and semantic tokens added to the palette | Accepted; its palette and pixel-font rule superseded by [0057](0057-obsidian-bloom-2.md) |
@@ -87,3 +87,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0082](0082-the-character-knows-its-looks.md) | The character knows its looks: the Italian texts of the Aspetto tab in block 2 | Accepted |
 | [0083](0083-a-reply-knows-the-last-photo.md) | A reply knows the place (one hour) and the clothes (six hours) of the last photo of the character | Accepted |
 | [0084](0084-the-check-for-replies-in-person-reads-lei.md) | The recorded check V14 also reads the courtesy forms, for a character that says "lei" | Accepted |
+| [0086](0086-proactive-settings-in-the-api-and-the-screens.md) | The proactive settings in the API and the screens; a switch-off forgets the events that wait | Accepted |

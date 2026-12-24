@@ -87,18 +87,25 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
     client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
 
     off = await reply_to(migrated, chat, f"Come sta Briciola il gatto? {MARKER}")
-    assert client.get(f"{API}/settings").json() == {"app.diagnostic_mode": False, "chat.real_time": True}, (
-        "the documented defaults: diagnostic mode off, real time on"
+    defaults = {
+        "app.diagnostic_mode": False,
+        "chat.real_time": True,
+        "proactive.enabled": False,
+        "proactive.max_per_day_global": 6,
+    }
+    assert client.get(f"{API}/settings").json() == defaults, (
+        "the documented defaults: diagnostic mode off, real time on, proactive messages off, at most 6 a day"
     )
     assert client.get(f"{API}/messages/{off}/diagnostics").status_code == 404
     assert client.get(f"{API}/conversations/{chat}/diagnostics").status_code == 404
     assert assembly_count(migrated, chat) == 1, "the counts are recorded even while the mode is off"
 
     assert client.patch(f"{API}/settings", json={"app.diagnostic_mode": True}).json() == {
+        **defaults,
         "app.diagnostic_mode": True,
-        "chat.real_time": True,
     }
     assert client.patch(f"{API}/settings", json={"chat.real_time": False}).json() == {
+        **defaults,
         "app.diagnostic_mode": True,
         "chat.real_time": False,
     }, "ADR 0061: real time can be turned off"

@@ -1,15 +1,18 @@
 """Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, and the
-application settings the settings hub writes (`GET` and `PATCH /settings`: `app.diagnostic_mode` and, since ADR 0061,
-`chat.real_time`).
+application settings the settings hub writes (`GET` and `PATCH /settings`: `app.diagnostic_mode`, `chat.real_time`
+since ADR 0061, and `proactive.enabled` and `proactive.max_per_day_global` since ADR 0086).
 
 Like the other routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with
 the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off.
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from lyrveil.scheduling.rules import MAX_MAX_PER_DAY_GLOBAL, MIN_MAX_PER_DAY_GLOBAL
 from lyrveil.services.app_settings import AppSettingsService
 from lyrveil.services.diagnostics import DiagnosticsService
 
@@ -106,15 +109,22 @@ class Settings(BaseModel):
 
     diagnostic_mode: bool = Field(alias="app.diagnostic_mode")
     real_time: bool = Field(alias="chat.real_time")
+    proactive_enabled: bool = Field(alias="proactive.enabled")
+    proactive_daily_cap: int = Field(alias="proactive.max_per_day_global")
 
 
 class SettingsPatch(BaseModel):
-    """Only the keys present change; an unknown key is refused with 422."""
+    """Only the keys present change; an unknown key is refused with 422. The daily maximum is strict, so `true` is not
+    read as 1."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     diagnostic_mode: bool | None = Field(default=None, alias="app.diagnostic_mode")
     real_time: bool | None = Field(default=None, alias="chat.real_time")
+    proactive_enabled: bool | None = Field(default=None, alias="proactive.enabled")
+    proactive_daily_cap: (
+        Annotated[int, Field(strict=True, ge=MIN_MAX_PER_DAY_GLOBAL, le=MAX_MAX_PER_DAY_GLOBAL)] | None
+    ) = Field(default=None, alias="proactive.max_per_day_global")
 
 
 def get_service(request: Request) -> DiagnosticsService:
@@ -150,20 +160,34 @@ def conversation_diagnostics(conversation_id: str, service: DiagnosticsService =
     return DiagnosticReplies(items=[DiagnosticReply(**item) for item in service.replies(conversation_id)])
 
 
+def _settings(service: DiagnosticsService, switches: AppSettingsService) -> Settings:
+    return Settings(
+        diagnostic_mode=service.enabled(),
+        real_time=switches.real_time(),
+        proactive_enabled=switches.proactive_enabled(),
+        proactive_daily_cap=switches.proactive_daily_cap(),
+    )
+
+
 @router.get("/settings", response_model=Settings, response_model_by_alias=True)
 def get_settings(service: DiagnosticsService = Service, switches: AppSettingsService = Switches) -> Settings:
-    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, and `chat.real_time`, true
-    by default."""
-    return Settings(diagnostic_mode=service.enabled(), real_time=switches.real_time())
+    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, `chat.real_time`, true by
+    default, `proactive.enabled`, false by default, and `proactive.max_per_day_global`, 6 by default."""
+    return _settings(service, switches)
 
 
 @router.patch("/settings", response_model=Settings, response_model_by_alias=True)
 def patch_settings(
     body: SettingsPatch, service: DiagnosticsService = Service, switches: AppSettingsService = Switches
 ) -> Settings:
-    """Changes the settings present in the body and returns all of them. 422 for a key that does not exist."""
+    """Changes the settings present in the body and returns all of them. 422 for a key that does not exist and for a
+    daily maximum outside 1 to 24."""
     if body.diagnostic_mode is not None:
         service.set_enabled(body.diagnostic_mode)
     if body.real_time is not None:
         switches.set_real_time(body.real_time)
-    return Settings(diagnostic_mode=service.enabled(), real_time=switches.real_time())
+    if body.proactive_daily_cap is not None:
+        switches.set_proactive_daily_cap(body.proactive_daily_cap)
+    if body.proactive_enabled is not None:
+        switches.set_proactive_enabled(body.proactive_enabled)
+    return _settings(service, switches)

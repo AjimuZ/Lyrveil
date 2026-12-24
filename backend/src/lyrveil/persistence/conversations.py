@@ -26,6 +26,7 @@ SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, c
        c.pinned_at, c.shares_memory, c.next_seq, c.last_read_seq, c.last_message_at, c.created_at, c.updated_at,
        c.deleted_at, c.scenario_id, json_extract(c.scenario_snapshot_json, '$.title') AS scenario_title,
        c.persona_id, c.persona_note, c.debug_mode,
+       json_extract(c.proactive_json, '$.enabled') IS 1 AS proactive_enabled,
        (SELECT p.name FROM user_personas AS p WHERE p.id = c.persona_id) AS persona_name,
        (SELECT a.id FROM character_assets AS a
         WHERE a.character_id = c.character_id AND a.kind = 'avatar' AND a.is_primary = 1 AND a.deleted_at IS NULL
@@ -92,6 +93,7 @@ def _conversation(row: RowMapping) -> Conversation:
         persona_name=row["persona_name"],
         persona_note=row["persona_note"],
         debug_mode=bool(row["debug_mode"]),
+        proactive_enabled=bool(row["proactive_enabled"]),
     )
 
 

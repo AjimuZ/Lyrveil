@@ -98,7 +98,8 @@ Values are validated against a Pydantic model. `PATCH /settings` rejects unknown
 
 Version 1.1 (P11, [ADR 0048](decisions/0048-user-personas.md)): the former keys `user.display_name` (default `Utente`, 1 to 40 characters) and `user.grammatical_gender` (default `non_indicato`; `femminile`, `maschile` or `non_indicato`, [ADR 0033](decisions/0033-card-fields-for-a-model-independent-voice.md)) became the name and gender of the default persona. Delivered in P11.1a: migration `0020` creates that persona from the two rows, or from those defaults when a row is missing or out of range, and deletes the two keys ([Data model](data-model.md#p11-user-personas)). Delivered in P11.2: every prompt reads the conversation's own persona, so nothing reads the two keys or their defaults any more ([Prompting](prompting.md#blocks-10-to-12)). **Le tue persone** takes their place: the main navigation linked to it from P11.4 to P13.5, the settings hub shows the default persona and links to it since P13.5, and since P13.6 it is reached only from **Impostazioni**.
 
-Delivered so far: `app.diagnostic_mode` and, since ADR 0061, `chat.real_time`, through `GET` and `PATCH /settings`
+Delivered so far: `app.diagnostic_mode`, since ADR 0061 `chat.real_time`, and since ADR 0086 the two
+[proactive](#proactive) keys, through `GET` and `PATCH /settings`
 ([API](api.md#messages)), read from `application_settings` on every use and applied at once. A missing row means the
 default. Since P13.5 the settings hub writes `app.diagnostic_mode` with its **Modalità diagnostica** switch and shows
 `ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`. The other keys
@@ -199,7 +200,8 @@ it to `true` before a shutdown, the job worker starts nothing while it is, and e
 
 Listed in [Scheduler](scheduler.md#per-conversation-settings). Since P07.1 the backend reads `proactive.enabled` (default
 `false`) and `proactive.max_per_day_global` (default 6, valid 1 to 24; any other value gives 6) from
-`application_settings`; `PATCH /settings` does not accept them yet.
+`application_settings`. Since P07.7 `PATCH /settings` changes both, and a value out of range is refused
+([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
 
 ## Example `.env`
 

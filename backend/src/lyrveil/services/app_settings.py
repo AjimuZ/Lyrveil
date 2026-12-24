@@ -1,17 +1,19 @@
-"""The application settings that are plain switches and belong to no other service (docs/configuration.md, Application
-settings): today `chat.real_time` (ADR 0061). Each read goes to `application_settings`, so a change applies from the
-next prompt.
+"""The application settings that are plain values and belong to no other service (docs/configuration.md, Application
+settings): `chat.real_time` (ADR 0061), and the switch and the daily maximum of proactive messages (ADR 0086). Each read
+goes to `application_settings`, so a change applies from the next prompt or the next evaluation of the scheduler.
 """
 
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
 
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import settings as settings_repository
-from lyrveil.persistence.settings import CHAT_REAL_TIME
+from lyrveil.persistence.settings import CHAT_REAL_TIME, PROACTIVE_ENABLED, PROACTIVE_MAX_PER_DAY_GLOBAL
+from lyrveil.scheduling import store
+from lyrveil.scheduling.rules import parse_global_cap
 
 # ADR 0061: characters live in real time unless the user turns it off.
 REAL_TIME_DEFAULT = True
@@ -22,7 +24,7 @@ def _utc_now() -> datetime:
 
 
 class AppSettingsService:
-    """Reads and writes the switches of `engine`. `clock` returns the aware current time; tests pass a fake one."""
+    """Reads and writes these settings of `engine`. `clock` returns the aware current time; tests pass a fake one."""
 
     def __init__(self, engine: Engine, clock: Callable[[], datetime] = _utc_now) -> None:
         self._engine = engine
@@ -41,3 +43,40 @@ class AppSettingsService:
         now = to_utc_text(self._clock())
         write(self._engine, lambda connection: settings_repository.set_flag(connection, CHAT_REAL_TIME, enabled, now))
         return enabled
+
+    def proactive_enabled(self) -> bool:
+        """Tells whether characters may write first at all (ADR 0020): off when no row was ever written. Each chat has
+        its own switch too, off by default."""
+        return read(self._engine, lambda connection: settings_repository.get_flag(connection, PROACTIVE_ENABLED, False))
+
+    def set_proactive_enabled(self, enabled: bool) -> bool:
+        """Turns proactive messages on or off for all chats and returns the new state. Each chat keeps its own settings.
+        Off also forgets, in the same transaction, every event the scheduler left waiting, so that a later switch-on
+        does not send a message for an old reason."""
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> None:
+            settings_repository.set_flag(connection, PROACTIVE_ENABLED, enabled, now)
+            if not enabled:
+                store.forget_pending(connection)
+
+        write(self._engine, work)
+        return enabled
+
+    def proactive_daily_cap(self) -> int:
+        """Returns the most proactive messages of all chats together in a local day, 6 when no valid value is stored."""
+        return read(
+            self._engine,
+            lambda connection: parse_global_cap(
+                settings_repository.get_value(connection, PROACTIVE_MAX_PER_DAY_GLOBAL)
+            ),
+        )
+
+    def set_proactive_daily_cap(self, cap: int) -> int:
+        """Stores the daily maximum, which the caller has checked to be in its range, and returns it."""
+        now = to_utc_text(self._clock())
+        write(
+            self._engine,
+            lambda connection: settings_repository.set_value(connection, PROACTIVE_MAX_PER_DAY_GLOBAL, cap, now),
+        )
+        return cap

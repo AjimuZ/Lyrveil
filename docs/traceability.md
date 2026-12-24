@@ -51,7 +51,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-GPU-06, R-GPU-07 | Release, external programs | [Verification](gpu-orchestration.md#verifying-gpu-release) | P06 | T-ORC-04, T-ORC-05, T-GPU-09 |
 | R-GPU-08 | No `down` | [Operations](operations.md#scripts), [ADR 0005](decisions/0005-exclusive-gpu-by-container-lifecycle.md) | P06 | T-GPU-07 |
 | R-GPU-09, R-GPU-10 | Concurrency | [Scheduling](gpu-orchestration.md#selection) | P06 | T-ORC-12, T-ORC-13, T-MSG-09, T-GPU-08 |
-| R-SCH-01 to R-SCH-04 | Proactive | [Scheduler](scheduler.md), [ADR 0020](decisions/0020-proactive-messages-default-off.md) | P07 | T-SCH-01, T-SCH-02, T-SCH-04, T-SCH-05 |
+| R-SCH-01 to R-SCH-04 | Proactive | [Scheduler](scheduler.md), [ADR 0020](decisions/0020-proactive-messages-default-off.md), [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md) | P07 | T-SCH-01, T-SCH-02, T-SCH-04, T-SCH-05, T-SCH-08 |
 | R-SCH-05 | Time context | [Time context](scheduler.md#time-context) | P07 | T-SCH-07 |
 | R-SCH-06, R-SCH-07 | Missed events | [Missed events](scheduler.md#missed-events) | P07 | T-SCH-03 |
 | R-SCH-08 | Real time | [Time context](scheduler.md#time-context), [ADR 0061](decisions/0061-real-time-on-by-default.md) | P15 | T-SCH-07 |
@@ -102,7 +102,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | AC-13, AC-14 | T-IMG-07, T-GPU-06 |
 | AC-15 | T-IMG-04, T-GPU-07 |
 | AC-16 | T-DCK-04, T-CHR-07, T-MEM-18 |
-| AC-17 | T-SCH-01 to T-SCH-03 |
+| AC-17 | T-SCH-01 to T-SCH-03, T-SCH-08 |
 | AC-18 | T-DCK-08, T-GPU-12 |
 | AC-19 | T-ORC-02, T-GPU-07 |
 | AC-20 | Pre-publication audit, T-DCK-10 |

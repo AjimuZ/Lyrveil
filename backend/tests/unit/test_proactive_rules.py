@@ -19,14 +19,17 @@ from lyrveil.scheduling.rules import (
     Limit,
     MissedPolicy,
     ProactiveSettings,
+    ProactiveSettingsDocument,
     Window,
     blocking_limit,
     in_allowed_window,
     initiative_slots,
     local_day_bounds,
     next_window_start,
+    parse_document,
     parse_global_cap,
     parse_settings,
+    to_settings,
     user_recently_active,
     week_start,
 )
@@ -59,6 +62,18 @@ def test_proactive_messages_are_off_by_default() -> None:
 )
 def test_damaged_settings_give_the_defaults_so_they_never_turn_the_feature_on(stored: str) -> None:
     assert parse_settings(stored) == ProactiveSettings()
+    assert parse_document(stored) == ProactiveSettingsDocument()
+
+
+def test_the_stored_document_and_its_settings_hold_the_same_defaults() -> None:
+    assert to_settings(ProactiveSettingsDocument()) == ProactiveSettings()
+    assert parse_document(None) == ProactiveSettingsDocument()
+
+
+def test_a_document_lists_each_kind_once_in_the_documented_order() -> None:
+    document = parse_document(json.dumps({"kinds": ["follow_up", "scheduled_message", "follow_up"]}))
+
+    assert document.kinds == [EventKind.SCHEDULED_MESSAGE, EventKind.FOLLOW_UP]
 
 
 def test_stored_settings_override_the_defaults() -> None:

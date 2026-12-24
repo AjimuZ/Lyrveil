@@ -58,6 +58,8 @@ class Conversation:
     `persona_id` is the user's persona (ADR 0048), fixed at creation and None only for a row written outside the
     service; `persona_name` is its current name; `persona_note` is what the character knows of the user at the start.
     `debug_mode` makes the character agree to everything the user asks in this chat (ADR 0063); it is off by default.
+    `proactive_enabled` lets the character write first in this chat (ADR 0020); it is off by default, and the global
+    switch and the limits still apply.
     """
 
     id: str
@@ -83,6 +85,7 @@ class Conversation:
     persona_name: str | None = None
     persona_note: str = ""
     debug_mode: bool = False
+    proactive_enabled: bool = False
 
     @property
     def pinned(self) -> bool:

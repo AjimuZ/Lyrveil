@@ -1,0 +1,77 @@
+"""ProactiveSettingsService: reads and changes the proactive settings of a conversation, `conversations.proactive_json`
+(docs/scheduler.md, Per-conversation settings; ADR 0086).
+
+SchedulerService and ProactiveMessageService read the same column on every pass and at the start of every message, so a
+change applies from the next one.
+"""
+
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import Connection, Engine
+
+from lyrveil.domain.conversations import ConversationStatus
+from lyrveil.domain.errors import NotFoundError, ValidationFailedError
+from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.jobs.scheduler import read, write
+from lyrveil.persistence import conversations as conversation_repository
+from lyrveil.scheduling import store
+from lyrveil.scheduling.rules import ProactiveSettingsDocument, parse_document, to_settings
+
+_NO_CHAT = "Conversazione non trovata."
+_EQUAL_TIMES = "Una fascia oraria deve avere due orari diversi."
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _stored(connection: Connection, conversation_id: str) -> ProactiveSettingsDocument:
+    """Returns the settings in force: the defaults, which are off, when none were stored or the row is damaged. Raises
+    NotFoundError when the conversation does not exist or is deleted."""
+    conversation = conversation_repository.get(connection, conversation_id)
+    if conversation is None or conversation.status is ConversationStatus.DELETED:
+        raise NotFoundError(_NO_CHAT)
+    return parse_document(store.stored_settings(connection, conversation_id))
+
+
+class ProactiveSettingsService:
+    """Reads and writes the proactive settings of the conversations of `engine`. `clock` returns the aware current time;
+    tests pass a fake one."""
+
+    def __init__(self, engine: Engine, clock: Callable[[], datetime] = _utc_now) -> None:
+        self._engine = engine
+        self._clock = clock
+
+    def get(self, conversation_id: str) -> ProactiveSettingsDocument:
+        """Returns the settings of the conversation. Raises NotFoundError when it does not exist or is deleted."""
+        return read(self._engine, lambda connection: _stored(connection, conversation_id))
+
+    def update(self, conversation_id: str, changes: Mapping[str, Any]) -> ProactiveSettingsDocument:
+        """Changes the fields present in `changes`, whose values are already in their ranges, and returns all of them.
+
+        The events the scheduler left waiting for a reason the new settings no longer allow are forgotten in the same
+        transaction: every one when the conversation is switched off, else those of a kind taken out of `kinds`. A
+        message already being written is not one of them. Raises NotFoundError as `get` does, and ValidationFailedError
+        for a window whose two times are equal; nothing is written then.
+        """
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> ProactiveSettingsDocument:
+            current = _stored(connection, conversation_id)
+            if not changes:
+                return current
+            merged = {**current.model_dump(mode="json", by_alias=True), **changes}
+            document = ProactiveSettingsDocument.model_validate(merged)
+            try:
+                settings = to_settings(document)
+            except ValueError:
+                raise ValidationFailedError(_EQUAL_TIMES) from None
+            conversation_repository.update(
+                connection, conversation_id, now, proactive_json=document.model_dump_json(by_alias=True)
+            )
+            store.forget_pending(connection, conversation_id, keep=settings.kinds if settings.enabled else frozenset())
+            return document
+
+        return write(self._engine, work)

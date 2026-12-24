@@ -28,7 +28,7 @@ from typing import Any
 import anyio
 from anyio import to_thread
 from pydantic import ValidationError
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine
 
 from lyrveil.consistency.checks import (
     BLOCKING,
@@ -367,10 +367,7 @@ class ProactiveMessageService:
         """Tells whether the global switch and the conversation's own setting are both still on."""
         if not settings_repository.get_flag(connection, settings_repository.PROACTIVE_ENABLED, False):
             return False
-        stored = connection.execute(
-            text("SELECT proactive_json FROM conversations WHERE id = :id"), {"id": conversation_id}
-        ).scalar()
-        return parse_settings(stored).enabled
+        return parse_settings(store.stored_settings(connection, conversation_id)).enabled
 
     # Stage decide
 
