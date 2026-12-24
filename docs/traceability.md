@@ -22,13 +22,13 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-MSG-01 to R-MSG-03 | Chat list | [Frontend screen 1](frontend.md#1-conversation-list), [API](api.md#conversations) | P02, P07 | T-MSG-01, T-MSG-10, T-MSG-11 |
 | R-MSG-04 to R-MSG-07 | Conversation | [Frontend screen 2](frontend.md#2-conversation), [API](api.md#messages), [Data model](data-model.md#messages) | P02, P05, P07 | T-MSG-02 to T-MSG-09, T-MSG-13 |
 | R-MSG-08 | Images as messages | [Image persistence](image-generation.md#persistence) | P05 | T-IMG-06 to T-IMG-08 |
-| R-MSG-09 to R-MSG-11 | Independent conversations | [Data model](data-model.md#conversations), [Memory](memory-engine.md#retrieval-contract), [Consistency](consistency-engine.md) | P03, P04 | T-MSG-09, T-CON-02, T-CON-03, T-MEM-15 |
+| R-MSG-09 to R-MSG-11 | Independent conversations | [Data model](data-model.md#conversations), [Memory](memory-engine.md#retrieval-contract), [Consistency](consistency-engine.md) | P03, P04, P21 | T-MSG-09, T-CON-02, T-CON-03, T-MEM-15, T-MEM-24 |
 | R-CHR-01 to R-CHR-06 | Card | [Character system](character-system.md#card-schema), [Frontend screen 3](frontend.md#3-character-creator), [ADR 0033](decisions/0033-card-fields-for-a-model-independent-voice.md), [ADR 0035](decisions/0035-structured-visual-identity-and-wardrobe.md) | P03 | T-CHR-01 to T-CHR-04, T-CHR-07, T-CHR-13, T-CHR-14 |
 | R-CHR-07, R-CHR-08 | Assisted creation | [Character system](character-system.md#assisted-creation) | P03 | T-CHR-10, T-GPU-05 |
 | R-CHR-09, R-CHR-10 | Avatars | [Character system](character-system.md#avatars-and-images) | P03, P05 | T-CHR-11, T-CHR-12 |
 | R-CHR-11, R-CHR-12 | Exchange | [Format](character-system.md#exchange-format), [ADR 0021](decisions/0021-character-format-and-card-v2.md), [ADR 0047](decisions/0047-character-card-import-and-export.md), [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) | P03, P10, P20 | T-CHR-05, T-CHR-06, T-CHR-15 |
 | R-CHR-13 | Character picture | [The character picture](character-system.md#the-character-picture), [API](api.md#characters), [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) | P20 | T-CHR-15 |
-| R-MEM-01 to R-MEM-09 | Layers | [Memory layers](memory-engine.md#memory-layers), [ADR 0012](decisions/0012-memory-provenance-and-history.md) | P04 | T-MEM-15, T-MEM-18, T-CON-04 |
+| R-MEM-01 to R-MEM-09 | Layers | [Memory layers](memory-engine.md#memory-layers), [ADR 0012](decisions/0012-memory-provenance-and-history.md), [ADR 0079](decisions/0079-chats-that-share-their-memories.md) | P04, P21 | T-MEM-15, T-MEM-18, T-MEM-24, T-MEM-25, T-CON-04 |
 | R-MEM-10 to R-MEM-14 | Extraction | [Pipeline](memory-engine.md#extraction-pipeline), [ADR 0013](decisions/0013-structured-output-grammar-and-validation.md) | P04 | T-MEM-01 to T-MEM-04, T-MEM-14 |
 | R-MEM-15 to R-MEM-17 | Retrieval | [Retrieval](memory-engine.md#retrieval), [ADR 0011](decisions/0011-memory-retrieval-fts5-without-embeddings.md) | P04 | T-MEM-05 to T-MEM-07, T-MEM-22 |
 | R-MEM-18 to R-MEM-20 | Contradictions | [Contradictions](memory-engine.md#contradictions) | P04 | T-MEM-10 to T-MEM-13 |
@@ -80,7 +80,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-CRD-05 | Retired by ADR 0073: card export and round trip | [Character cards](character-system.md#character-cards), [API](api.md#character-cards-removed) | P10 | T-CRD-07, T-CRD-08 |
 | R-CRD-06 | Retired by ADR 0073: greetings and lorebook | [Character cards](character-system.md#character-cards), [ADR 0049](decisions/0049-worlds-and-lore-entries.md) | P10, P12 | T-CRD-03, T-LOR-05 |
 | R-PSN-01, R-PSN-04 | Personas | [ADR 0048](decisions/0048-user-personas.md), [Frontend](frontend.md#12-personas) | P11 | T-PSN-01, T-PSN-02, T-PSN-06 |
-| R-PSN-02, R-PSN-03 | Persona per conversation, knowledge | [ADR 0048](decisions/0048-user-personas.md), [Prompting](prompting.md#blocks-10-to-12), [Memory](memory-engine.md#shared-memory) | P11 | T-PSN-03 to T-PSN-05 |
+| R-PSN-02, R-PSN-03 | Persona per conversation, knowledge | [ADR 0048](decisions/0048-user-personas.md), [Prompting](prompting.md#blocks-10-to-12), [Memory](memory-engine.md#shared-memory) | P11, P21 | T-PSN-03 to T-PSN-05, T-PSN-07 |
 | R-LOR-01, R-LOR-02 | Lore books, entries and links | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [Data model](data-model.md#version-11-tables-planned), [Frontend](frontend.md#11-worlds-and-lore-partly-built) | P12 | T-LOR-02, T-LOR-04, T-LOR-07 |
 | R-LOR-03, R-LOR-04 | Activation, budget, prefix, diagnostics | [Prompting](prompting.md#blocks-10-to-12), [Context composition](memory-engine.md#planned-for-version-11) | P12 | T-LOR-01, T-LOR-03, T-LOR-06, T-QLT-05 |
 | R-LOR-05 | Lorebook exchange | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [API](api.md#lore-planned) | P12 | T-LOR-05, T-LOR-08 |

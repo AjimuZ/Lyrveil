@@ -7,6 +7,7 @@ counters are recorded separately, after the reply is committed.
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 
 from sqlalchemy import Connection, Engine
@@ -22,9 +23,11 @@ from lyrveil.memory.retrieval import (
     RetrievalWeights,
     estimate_tokens,
     has_relative_date,
+    holds_single_value,
     render_line,
     score_all,
     select,
+    settle_across_chats,
 )
 from lyrveil.memory.text import match_query, stems
 from lyrveil.persistence import memory_retrieval as repository
@@ -64,10 +67,12 @@ class FtsMemoryRetriever:
         """Return the best memories and episodes that fit `token_budget`.
 
         Results always belong to `character_id`, and to `conversation_id` or, when `include_shared` is true and the
-        conversation has `shares_memory = 1`, to the shared scope. Candidates are up to 64 FTS matches of the query's
-        stems, up to 16 standing memories, the other members of any conflict group they reach, and up to 16 matching
-        episodes. Each item holds its score parts. With a `zone`, an item whose text counts from the day it was said
-        shows that day. An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
+        conversation has `shares_memory = 1`, to its pool (ADR 0079) or the shared scope. Candidates are up to 64 FTS
+        matches of the query's stems, up to 16 standing memories, the other members of any conflict group they reach,
+        and up to 16 matching episodes. A fact that several chats of the pool hold comes from one of them
+        (lyrveil.memory.retrieval.settle_across_chats). Each item holds its score parts. With a `zone`, an item whose
+        text counts from the day it was said shows that day. An empty result is valid. Raises only on a database
+        failure, and ValueError for a naive `now`.
         """
         scope = Scope(
             character_id=query.character_id,
@@ -94,6 +99,12 @@ class FtsMemoryRetriever:
             )
             for candidate in repository.conflict_members(connection, scope, groups):
                 found.setdefault(candidate.id, candidate)
+            if scope.include_shared:
+                # Another chat may hold a newer value in words the query does not have: every value is compared.
+                subjects = {item.subject_key for item in found.values() if holds_single_value(item)}
+                for value in repository.subject_values(connection, scope, sorted(filter(None, subjects))):
+                    known = found.get(value.id)
+                    found[value.id] = value if known is None else replace(value, bm25=known.bm25)
             if match is not None:
                 episodes = repository.matching_episodes(
                     connection, scope, match, MAX_EPISODE_CANDIDATES, query.language
@@ -102,7 +113,7 @@ class FtsMemoryRetriever:
                     found[candidate.id] = candidate
             return list(found.values())
 
-        candidates = read(self._engine, work)
+        candidates = settle_across_chats(read(self._engine, work), query.conversation_id)
         scored = score_all(
             candidates,
             topic_stems=frozenset(stems(query.topic or "", query.language)),

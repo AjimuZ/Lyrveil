@@ -2,7 +2,8 @@
 
 Checks that nothing is created while the global switch or the conversation's own switch is off, the events each trigger
 creates once, that a due event becomes a `proactive_message` job under the limits, the postponement after recent user
-activity, that a job needs only the text mode, and that deleting a conversation cancels its pending events.
+activity, that a job needs only the text mode, that a chat follows up its own open threads and those shared with its
+persona only, and that deleting a conversation cancels its pending events.
 """
 
 import json
@@ -291,6 +292,89 @@ def test_a_follow_up_is_created_once_per_open_thread(migrated: Engine, clock: Fa
     assert (first.events_created, first.jobs_queued) == (1, 1)
     assert second.events_created == 0
     assert [(kind, status) for kind, status, _ in events(migrated)] == [("follow_up", "running")]
+
+
+def add_expired_thread(
+    engine: Engine, conversation: str, *, shared: bool = False, persona_id: str | None = None
+) -> None:
+    """Stores an open thread of the conversation, or of the shared scope of its character with `persona_id`, whose day
+    passed two hours before NOW."""
+
+    def work(connection: Connection) -> None:
+        connection.execute(
+            text(
+                "INSERT INTO memories (id, character_id, scope, conversation_id, persona_id, kind, content, "
+                "provenance, importance, confidence, expires_at, fingerprint, language, created_at, updated_at) "
+                "SELECT :id, c.character_id, :scope, CASE :scope WHEN 'conversation' THEN c.id END, :persona, "
+                "'open_thread', 'esame di giovedi', 'stated', 3, 0.9, :due, :id, 'it', :due, :due "
+                "FROM conversations AS c WHERE c.id = :conversation"
+            ),
+            {
+                "id": new_id(),
+                "scope": "shared" if shared else "conversation",
+                "persona": persona_id,
+                "conversation": conversation,
+                "due": to_utc_text(NOW - timedelta(hours=2)),
+            },
+        )
+
+    write(engine, work)
+
+
+def test_a_shared_open_thread_starts_a_message_only_with_its_own_persona(migrated: Engine, clock: FakeClock) -> None:
+    """T-PSN-07: the thread shared with another persona starts nothing in a chat that shares memory."""
+    switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
+    conversation = add_chat(
+        migrated, proactive_json=json.dumps({"enabled": True, "kinds": ["follow_up"]}), silent_for=timedelta(hours=1)
+    )
+    marco, anna = new_id(), new_id()
+
+    def work(connection: Connection) -> None:
+        for persona_id, name in ((marco, "Marco"), (anna, "Anna")):
+            connection.execute(
+                text(
+                    "INSERT INTO user_personas (id, name, grammatical_gender, is_default, status, created_at, "
+                    "updated_at) VALUES (:id, :name, 'non_indicato', 0, 'active', :now, :now)"
+                ),
+                {"id": persona_id, "name": name, "now": to_utc_text(NOW)},
+            )
+        connection.execute(
+            text("UPDATE conversations SET shares_memory = 1, persona_id = :persona WHERE id = :id"),
+            {"persona": marco, "id": conversation},
+        )
+
+    write(migrated, work)
+    add_expired_thread(migrated, conversation, shared=True, persona_id=anna)
+    assert service(migrated, clock).evaluate().events_created == 0
+
+    add_expired_thread(migrated, conversation, shared=True, persona_id=marco)
+    assert service(migrated, clock).evaluate().events_created == 1
+
+
+def test_an_open_thread_of_another_sharing_chat_starts_nothing(migrated: Engine, clock: FakeClock) -> None:
+    """T-MEM-24 and ADR 0079: each chat of a pool follows up its own threads, so one thread never writes twice."""
+    switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
+    enabled = json.dumps({"enabled": True, "kinds": ["follow_up"]})
+    conversation = add_chat(migrated, proactive_json=enabled, silent_for=timedelta(hours=1))
+    other = new_id()
+
+    def work(connection: Connection) -> None:
+        connection.execute(
+            text(
+                "INSERT INTO conversations (id, character_id, title, language, last_message_at, created_at, "
+                "updated_at) SELECT :other, character_id, 'Chat', 'it', last_message_at, created_at, updated_at "
+                "FROM conversations WHERE id = :id"
+            ),
+            {"other": other, "id": conversation},
+        )
+        connection.execute(text("UPDATE conversations SET shares_memory = 1"))
+
+    write(migrated, work)
+    add_expired_thread(migrated, other)
+    assert service(migrated, clock).evaluate().events_created == 0
+
+    add_expired_thread(migrated, conversation)
+    assert service(migrated, clock).evaluate().events_created == 1
 
 
 def test_deleting_a_conversation_removes_its_pending_events(migrated: Engine, clock: FakeClock) -> None:

@@ -1,8 +1,10 @@
-"""T-MEM-05, T-MEM-15, T-MEM-22, T-CON-01 and T-CON-02: FtsMemoryRetriever on a migrated database.
+"""T-MEM-05, T-MEM-15, T-MEM-22, T-MEM-24, T-MEM-25, T-CON-01, T-CON-02 and T-PSN-07: FtsMemoryRetriever on a
+migrated database.
 
 Checks the ranking and its score parts, the token budget, the maximum of items and the caps per kind, the subject and
 conflict-group rules, the statuses each query may see, the episodes, the isolation of characters and conversations
-with shared memory only on opt-in, the use counters, and recall at 8 on the synthetic set of
+with shared memory only on opt-in, the pool of the chats that share theirs and the facts that several of them hold
+(ADR 0079), the use counters, and recall at 8 on the synthetic set of
 `tests/fixtures/memory_retrieval/evaluation.json`.
 """
 
@@ -87,6 +89,7 @@ def add_memory(
     *,
     kind: str = "user_fact",
     subject: str | None = None,
+    value: str | None = None,
     status: str = "active",
     importance: int = 3,
     provenance: str = "stated",
@@ -95,18 +98,20 @@ def add_memory(
     locked: bool = False,
     conflict_group_id: str | None = None,
     updated_at: datetime = NOW,
+    said_at: datetime | None = None,
     persona_id: str | None = None,
 ) -> str:
     """Inserts and indexes a memory (shared when `conversation_id` is None, then with `persona_id`) and returns its
-    id."""
+    id. `said_at` is its `valid_from`."""
     memory_id = new_id()
     connection.execute(
         text(
-            "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, subject_key, provenance, "
-            "durability, status, importance, confidence, locked, expires_at, conflict_group_id, fingerprint, "
-            "language, persona_id, created_at, updated_at) VALUES (:id, :character_id, :scope, :conversation_id, "
-            ":kind, :content, :subject, :provenance, :durability, :status, :importance, :confidence, :locked, "
-            ":expires_at, :group, :fingerprint, 'it', :persona, :updated, :updated)"
+            "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, subject_key, value_text, "
+            "provenance, durability, status, importance, confidence, locked, valid_from, expires_at, "
+            "conflict_group_id, fingerprint, language, persona_id, created_at, updated_at) VALUES (:id, "
+            ":character_id, :scope, :conversation_id, :kind, :content, :subject, :value, :provenance, :durability, "
+            ":status, :importance, :confidence, :locked, :said, :expires_at, :group, :fingerprint, 'it', :persona, "
+            ":updated, :updated)"
         ),
         {
             "persona": persona_id,
@@ -117,6 +122,8 @@ def add_memory(
             "kind": kind,
             "content": content,
             "subject": subject,
+            "value": value,
+            "said": None if said_at is None else to_utc_text(said_at),
             "provenance": provenance,
             "durability": durability,
             "status": status,
@@ -163,6 +170,37 @@ def add_episode(
     )
     index_episode(connection, episode_id, title, description, "it")
     return episode_id
+
+
+def add_source(
+    connection: Connection, conversation_id: str, memory_id: str, seq: int, at: datetime, author: str = "user"
+) -> None:
+    """Stores a message that `author` wrote at `at` as one more source of the memory, as a repetition does."""
+    params = {
+        "message": new_id(),
+        "variant": new_id(),
+        "conversation": conversation_id,
+        "memory": memory_id,
+        "seq": seq,
+        "author": author,
+        "at": to_utc_text(at),
+    }
+    for sql in (
+        "INSERT INTO messages (id, conversation_id, seq, author, status, created_at) "
+        "VALUES (:message, :conversation, :seq, :author, 'complete', :at)",
+        "INSERT INTO message_variants (id, message_id, variant_no, content_hash, source, status, created_at) "
+        "VALUES (:variant, :message, 1, 'h', 'user', 'complete', :at)",
+        "INSERT INTO memory_sources (memory_id, message_id, variant_id, content_hash) "
+        "VALUES (:memory, :message, :variant, 'h')",
+    ):
+        connection.execute(text(sql), params)
+
+
+def set_chat(connection: Connection, conversation_id: str, **columns: Any) -> None:
+    assignments = ", ".join(f"{name} = :{name}" for name in columns)
+    connection.execute(
+        text(f"UPDATE conversations SET {assignments} WHERE id = :id"), {**columns, "id": conversation_id}
+    )
 
 
 def query(character_id: str, conversation_id: str, words: str, **overrides: Any) -> RetrievalQuery:
@@ -580,6 +618,267 @@ def test_a_fact_told_to_one_character_never_reaches_another(migrated: Engine) ->
         assert result.candidate_count == 0
     own = retriever.retrieve_relevant_memories(query(made["a"], made["a_chat"], words, include_shared=True))
     assert len(own.items) == 3
+
+
+def test_chats_that_share_their_memories_read_each_others(migrated: Engine) -> None:
+    """T-MEM-24 and ADR 0079: two chats that both share read each other's memories, standing ones and episodes, each
+    with the chat it comes from. One chat that shares alone reads nothing and gives nothing, an archived chat stays in
+    the pool, and a deleted one or one that stops sharing leaves it at once."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        made = {
+            "character": character,
+            "first": add_chat(connection, character, shares_memory=True),
+            "second": add_chat(connection, character, shares_memory=True),
+            "private": add_chat(connection, character),
+        }
+        made["dog"] = add_memory(connection, character, made["first"], "Ha un cane di nome Fido.")
+        made["rule"] = add_memory(connection, character, made["first"], "Odia le sorprese.", importance=5)
+        made["walk"] = add_episode(connection, character, made["first"], "Il bosco", "Fido si è perso nel bosco.")
+        made["secret"] = add_memory(connection, character, made["private"], "Fido russa di notte.", importance=5)
+        return made
+
+    made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(chat: str, *, include_shared: bool = True) -> RetrievalResult:
+        return retriever.retrieve_relevant_memories(
+            query(made["character"], made[chat], "Come sta Fido?", include_shared=include_shared)
+        )
+
+    pooled = {made["dog"], made["rule"], made["walk"]}
+    assert set(ids(found("first"))) == pooled
+    assert set(ids(found("second"))) == pooled
+    assert {item.conversation_id for item in found("second").items} == {made["first"]}
+    assert ids(found("second", include_shared=False)) == []
+    # A wrong flag of the caller opens nothing: the private chat keeps its own and gives none.
+    assert ids(found("private")) == [made["secret"]]
+
+    write(migrated, lambda connection: set_chat(connection, made["first"], status="archived"))
+    assert set(ids(found("second"))) == pooled
+    write(migrated, lambda connection: set_chat(connection, made["first"], status="active", shares_memory=0))
+    assert ids(found("second")) == []
+    write(
+        migrated,
+        lambda connection: set_chat(
+            connection, made["first"], status="deleted", shares_memory=1, deleted_at=to_utc_text(NOW)
+        ),
+    )
+    assert ids(found("second")) == []
+
+
+def test_a_pool_never_crosses_a_persona_or_a_character(migrated: Engine) -> None:
+    """T-PSN-07: every chat shares its memories, and still each reads only those of its own character and persona. Two
+    chats stored without a persona form a pool of their own."""
+    cities = {
+        "marco_one": "Lisbona",
+        "marco_two": "Torino",
+        "anna": "Genova",
+        "bare_one": "Napoli",
+        "bare_two": "Trieste",
+        "other_character": "Palermo",
+    }
+
+    def seed(connection: Connection) -> tuple[dict[str, str], dict[str, str], dict[str, set[str]]]:
+        alba, other = add_character(connection), add_character(connection)
+        marco, anna = add_persona(connection, "Marco"), add_persona(connection, "Anna")
+        owners = {
+            "marco_one": (alba, marco),
+            "marco_two": (alba, marco),
+            "anna": (alba, anna),
+            "bare_one": (alba, None),
+            "bare_two": (alba, None),
+            "other_character": (other, marco),
+        }
+        chats: dict[str, str] = {}
+        made: dict[str, set[str]] = {}
+        for key, (character, persona) in owners.items():
+            chats[key] = add_chat(connection, character, shares_memory=True, persona_id=persona)
+            made[key] = {
+                add_memory(connection, character, chats[key], f"Il cane Fido vive a {cities[key]}.", importance=5),
+                add_episode(connection, character, chats[key], cities[key], "Fido corre sul molo."),
+            }
+        return {key: character for key, (character, _) in owners.items()}, chats, made
+
+    characters, chats, made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+    for pool in (("marco_one", "marco_two"), ("anna",), ("bare_one", "bare_two"), ("other_character",)):
+        expected = set().union(*(made[key] for key in pool))
+        for key in pool:
+            result = retriever.retrieve_relevant_memories(
+                query(characters[key], chats[key], "Dove corre Fido?", include_shared=True, past_intent=True)
+            )
+            assert set(ids(result)) == expected, key
+            assert result.candidate_count == len(expected), key
+
+
+def test_a_fact_that_several_chats_hold_enters_once(migrated: Engine) -> None:
+    """T-MEM-25: the same words in two chats of the pool give one item, the stated one and not the inferred echo, in
+    both chats. Both rows stay in use, and without sharing each chat reads its own."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        stated = add_memory(
+            connection, character, first, "Ha un gatto di nome Briciola.", updated_at=NOW - timedelta(days=40)
+        )
+        echo = add_memory(connection, character, second, "Ha un gatto di nome Briciola.", provenance="inferred")
+        return {"character": character, "first": first, "second": second, "stated": stated, "echo": echo}
+
+    made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(chat: str, *, include_shared: bool) -> RetrievalResult:
+        return retriever.retrieve_relevant_memories(
+            query(made["character"], made[chat], "Come sta Briciola?", include_shared=include_shared)
+        )
+
+    for chat in ("first", "second"):
+        result = found(chat, include_shared=True)
+        assert [(item.id, item.label) for item in result.items] == [(made["stated"], "[sicuro]")], chat
+        assert result.candidate_count == 1
+    assert ids(found("second", include_shared=False)) == [made["echo"]]
+    with migrated.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM memories WHERE status = 'active'")).scalar_one() == 2
+
+
+def test_the_value_told_last_wins_over_the_chats(migrated: Engine) -> None:
+    """T-MEM-25: of the user's jobs in two chats of the pool the one told last enters, even when only the old one
+    matches the question. Saying the old one again, or editing the other by hand, makes it the last word; a character
+    that repeats it does not."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        old = add_memory(
+            connection,
+            character,
+            first,
+            "Lavora come cuoco.",
+            subject="user.job",
+            value="cuoco",
+            said_at=NOW - timedelta(days=30),
+        )
+        new = add_memory(
+            connection,
+            character,
+            second,
+            "Fa la giornalista a Torino.",
+            subject="user.job",
+            value="giornalista",
+            said_at=NOW - timedelta(days=2),
+            updated_at=NOW - timedelta(days=2),
+        )
+        return {"character": character, "first": first, "second": second, "old": old, "new": new}
+
+    made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(chat: str, *, include_shared: bool = True) -> RetrievalResult:
+        return retriever.retrieve_relevant_memories(
+            query(made["character"], made[chat], "Com'è il mestiere di cuoco?", include_shared=include_shared)
+        )
+
+    def both() -> list[list[str]]:
+        return [ids(found("first")), ids(found("second"))]
+
+    assert both() == [[made["new"]], [made["new"]]]
+    # The value that enters takes the match of the one it replaces.
+    assert found("first").items[0].parts.fts == 1.0
+    assert ids(found("first", include_shared=False)) == [made["old"]]
+
+    write(
+        migrated,
+        lambda connection: add_source(
+            connection, made["first"], made["old"], 1, NOW - timedelta(hours=3), author="character"
+        ),
+    )
+    assert both() == [[made["new"]], [made["new"]]]
+    write(
+        migrated,
+        lambda connection: add_source(connection, made["first"], made["old"], 2, NOW - timedelta(hours=2)),
+    )
+    assert both() == [[made["old"]], [made["old"]]]
+    write(
+        migrated,
+        lambda connection: connection.execute(
+            text(
+                "INSERT INTO memory_revisions (id, memory_id, version, snapshot_json, actor, reason, created_at) "
+                "VALUES (:id, :memory, 1, '{}', 'user', 'edit', :at)"
+            ),
+            {"id": new_id(), "memory": made["new"], "at": to_utc_text(NOW - timedelta(hours=1))},
+        ),
+    )
+    assert both() == [[made["new"]], [made["new"]]]
+
+
+def test_a_conflict_of_another_chat_enters_whole_or_not_at_all(migrated: Engine) -> None:
+    """T-MEM-25: two uncertain values of one chat reach the other chats of the pool together, both `[incerto]`, and
+    neither when only one fits the budget."""
+
+    def seed(connection: Connection) -> tuple[str, str, set[str]]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        group = new_id()
+        members = {
+            add_memory(
+                connection,
+                character,
+                first,
+                content,
+                subject="user.city",
+                value=value,
+                status="uncertain",
+                conflict_group_id=group,
+            )
+            for content, value in (("Vive a Roma.", "Roma"), ("Si è trasferita a Bari.", "Bari"))
+        }
+        return character, second, members
+
+    character, chat, members = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated, token_cost=flat_cost)
+    whole = retriever.retrieve_relevant_memories(
+        query(character, chat, "Com'è Roma?", include_shared=True, token_budget=20)
+    )
+    assert set(ids(whole)) == members
+    assert {item.label for item in whole.items} == {"[incerto]"}
+    short = retriever.retrieve_relevant_memories(
+        query(character, chat, "Com'è Roma?", include_shared=True, token_budget=19)
+    )
+    assert short.items == ()
+
+
+def test_a_large_pool_never_hides_the_standing_memories_of_the_chat(migrated: Engine) -> None:
+    """T-MEM-24: the 16 standing candidates start from the chat's own, so a boundary said here is always weighed."""
+
+    def seed(connection: Connection) -> tuple[str, str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        for number in range(20):
+            add_memory(connection, character, first, f"Il gatto numero {number} dorme.", importance=5, locked=True)
+        boundary = add_memory(
+            connection,
+            character,
+            second,
+            "Non vuole parlare del suo ex.",
+            kind="boundary",
+            importance=1,
+            updated_at=NOW - timedelta(days=300),
+        )
+        return character, second, boundary
+
+    character, chat, boundary = write(migrated, seed)
+    result = FtsMemoryRetriever(migrated).retrieve_relevant_memories(
+        query(character, chat, "il la di", include_shared=True)
+    )
+    assert boundary in ids(result)
+    assert result.candidate_count == 16
+    assert len(result.items) == MAX_PER_KIND + 1
 
 
 def use_counters(connection: Connection) -> tuple[Any, ...]:

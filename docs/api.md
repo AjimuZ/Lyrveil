@@ -315,7 +315,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | Method and path | Purpose |
 | --- | --- |
 | `GET /conversations?q=&status=&character_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. |
-| `POST /conversations` | Body `{"character_id": "...", "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. |
+| `POST /conversations` | Body `{"character_id": "...", "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |

@@ -80,8 +80,9 @@ These always hold. Tests check each one ([Testing](testing.md)).
 7. **Canonical protection.** Only an explicit user operation changes the canonical
    character definition.
 8. **Conversation isolation.** Every memory query takes a mandatory scope. No
-   repository method reads across conversations, except for the configured shared
-   memory of the same character.
+   repository method reads across conversations, except for the memories of the
+   chats of the same character and persona that all opted in to shared memory
+   ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)).
 9. **Local only.** No component calls a host outside the Docker networks at runtime.
 10. **No private text in logs.** Logs carry identifiers, sizes and codes, never message
     content, prompts or memory text.

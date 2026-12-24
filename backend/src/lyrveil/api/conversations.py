@@ -31,6 +31,8 @@ class ConversationOut(BaseModel):
     the finished character messages after the read mark. `last_message` is null until a message has finished.
     `activity` is `typing`, `drawing` or `queued` while the character has a reply in that state, else null.
     `debug_mode` is true while the character agrees to everything the user asks in this chat (ADR 0063).
+    `shares_memory` is true while this chat and the others of the same character and persona that have it true read each
+    other's memories (ADR 0079).
     """
 
     id: str
@@ -83,8 +85,8 @@ class ReadMark(BaseModel):
 class PatchConversation(BaseModel):
     """Only the fields present in the body change; `title` null or blank restores the character's name and `language`
     null inherits the character's. `persona_note` null or blank clears the note. `debug_mode` turns the debug mode on
-    or off from the next reply. `persona_id` is declared only so that sending it is refused with `VALIDATION_ERROR` by
-    the service: a conversation's persona never changes."""
+    or off from the next reply, and `shares_memory` the shared memory. `persona_id` is declared only so that sending
+    it is refused with `VALIDATION_ERROR` by the service: a conversation's persona never changes."""
 
     model_config = ConfigDict(extra="forbid")
 

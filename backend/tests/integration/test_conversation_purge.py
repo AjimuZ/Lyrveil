@@ -1,5 +1,6 @@
 """Checks the definitive delete of a conversation and its debug mode on a migrated database (ADR 0063, P15.2)."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -14,8 +15,10 @@ from lyrveil.media.store import MediaStore
 from lyrveil.persistence.images import NewImage, insert
 from lyrveil.persistence.memory_index import index_episode, index_memory, match_memory_ids
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.ports.memory_retriever import RetrievalQuery
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.erasure import Erasure
+from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.settings import Settings
 
 API = "/api/v1/conversations"
@@ -286,6 +289,45 @@ def test_a_delete_clears_the_prompt_texts_of_other_chats_that_held_its_memories(
         "older": (True, 410),
         "empty": (True, 410),
     }
+
+
+def test_a_deleted_chat_leaves_the_pool_with_its_memories(migrated: Engine) -> None:
+    """T-MEM-24 and ADR 0079: a chat that shares its memories with the deleted one no longer finds any of them."""
+
+    def seed(connection: Connection) -> None:
+        seed_character(connection, "one")
+        connection.execute(
+            text(
+                "INSERT INTO conversations (id, character_id, title, created_at, updated_at) "
+                "VALUES ('one-other', 'one', 'T', :now, :now)"
+            ),
+            {"now": NOW},
+        )
+        connection.execute(text("UPDATE conversations SET shares_memory = 1"))
+
+    def found() -> set[str]:
+        result = FtsMemoryRetriever(migrated).retrieve_relevant_memories(
+            RetrievalQuery(
+                character_id="one",
+                conversation_id="one-other",
+                text="Milano, la notte al faro",
+                topic=None,
+                language="it",
+                token_budget=900,
+                now=datetime(2026, 11, 7, 10, 0, tzinfo=UTC),
+                include_shared=True,
+                past_intent=False,
+                previous_ids=frozenset(),
+            )
+        )
+        return {item.id for item in result.items}
+
+    write(migrated, seed)
+    assert found() == {"one-1", "one-e1"}
+
+    ConversationService(migrated).delete("one-chat")
+
+    assert found() == set()
 
 
 def test_a_delete_with_images_removes_their_rows_and_files_but_keeps_the_character_photos(

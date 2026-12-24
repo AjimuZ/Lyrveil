@@ -1014,8 +1014,8 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-21 | `ContextBuilder`: budgets at 8192 and 4096, reduction order, mandatory blocks kept, runtime token counts used | Integration | P04 |
 | T-MEM-22 | Retrieval evaluation reaches recall at 8 of at least 80 % | Quality | P04 |
 | T-MEM-23 | Property: random edit and delete sequences keep state equal to replaying history | Unit | P04 |
-| T-MEM-24 | Planned. Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes; with one of the two off nothing crosses | Integration | P21 |
-| T-MEM-25 | Planned. The same fact in several chats enters the prompt once, and of two values of one fact the one said last wins | Unit, integration | P21 |
+| T-MEM-24 | Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes, also when one is archived; with one of the two off, or after a delete, nothing crosses; each chat extracts and follows up only its own; its own standing memories come first (`test_memory_retrieval.py`, `test_conversation_purge.py`, `test_memory_extraction.py`, `test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
+| T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
 | T-MEM-26 | Planned. The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing | Integration | P21 |
 | T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
 
@@ -1100,6 +1100,12 @@ Written in P21.6 and not yet run: `test_diagnostics.py` also covers the origin o
 chat, nothing for the reply's own chat, for the shared scope and for a row stored before) and a reply recorded after
 that other chat was deleted, which keeps its counts and no text; `test_conversation_purge.py` the prompt texts of
 other chats that a delete clears and those it leaves; `memory-studio-screen.spec.ts` the line **Dalla chat «…»**.
+`test_memory_retrieval.py` (integration) covers the pool on a migrated database: who reads whom with the switch on both
+sides, on one, with an archived or a deleted chat, across two personas, two characters and chats without a persona; a
+fact held twice, the value affirmed last after a repetition and after an edit, a conflict of another chat, and 20
+standing memories elsewhere that do not hide the chat's own. `test_memory_retrieval.py` (unit) covers the settling rule
+alone. `test_memory_extraction.py` checks that two chats that share extract apart, and `test_proactive_evaluation.py`
+that an open thread shared with another persona, or of another chat, starts no message.
 
 Written in P21.5 and not yet run: in the same files as P04.3 below, a text with a relative date shows the day it was
 said in the zone of the query, other texts and queries without a zone show none; the day in words is in
@@ -1514,7 +1520,7 @@ written; all of them passed in the P11 exit run, with T-MOD-05 and block 10
 | T-PSN-04 | `persona_id` cannot change after creation, the note can, and a persona edit changes block 10 from the next reply only | Integration | P11 |
 | T-PSN-05 | With `shares_memory`, a conversation reads the shared memories of its own persona and never those of another | Integration | P11 |
 | T-PSN-06 | In the browser: create a second persona, start a chat with it and a note, see both in the context panel | E2E | P11 |
-| T-PSN-07 | Planned. Shared memory never crosses two personas or two characters | Integration | P21 |
+| T-PSN-07 | Shared memory never crosses two personas or two characters, in the prompt (`test_memory_retrieval.py`) and in the messages the character writes first (`test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
 
 ### Lore
 

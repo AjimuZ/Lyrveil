@@ -15,8 +15,9 @@ class RetrievalQuery:
     """What one reply needs to remember.
 
     `text` is the latest user message and the two turns before it. `include_shared` is the conversation's
-    `shares_memory`; `past_intent` tells that the user asks about the past (lyrveil.memory.retrieval.is_past_intent),
-    which lets superseded memories in. `previous_ids` is the selection of the previous reply. `now` must be aware.
+    `shares_memory`, which lets in the memories of the chats that share theirs with it (ADR 0079); `past_intent` tells
+    that the user asks about the past (lyrveil.memory.retrieval.is_past_intent), which lets superseded memories in.
+    `previous_ids` is the selection of the previous reply. `now` must be aware.
     With a `zone`, a memory whose text counts from the day it was said ("domani") shows that day in the zone (ADR
     0078); None, the value while real time is off, shows no day.
     """
@@ -97,7 +98,8 @@ class MemoryRetriever(Protocol):
         """Return the best memories and episodes that fit `token_budget`.
 
         Results always belong to `character_id`, and to `conversation_id` or, when
-        `include_shared` is true, to the shared scope. Each item holds its score parts
-        for diagnostics. An empty result is valid. Raises only on a database failure.
+        `include_shared` is true, to the chats that share their memories with it or to
+        the shared scope. Each item holds its score parts for diagnostics. An empty
+        result is valid. Raises only on a database failure.
         """
         ...

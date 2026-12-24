@@ -188,7 +188,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `language` | TEXT | NULL inherits `characters.primary_language` |
 | `status` | TEXT | `active`, `archived`, `deleted` (only rows left by the soft delete before revision `0024`) |
 | `pinned_at` | TEXT | NULL when not pinned |
-| `shares_memory` | BOOLEAN | Default 0. Reads shared memory only when 1. Nothing is written to the shared scope automatically |
+| `shares_memory` | BOOLEAN | Default 0. When 1, this conversation and the others of the same character and persona that have 1 read each other's memories ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Nothing is written to the shared scope automatically |
 | `debug_mode` | INTEGER | Default 0, `CHECK` 0 or 1. Since revision `0024`: the character goes along with everything the user asks ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)) |
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |

@@ -22,7 +22,7 @@ what reaches the user, so the character stays the same whichever verified profil
 | --- | --- |
 | Canonical identity prevails over uncertain memories | Identity is block 2 of the prompt and is never reduced. Block 9, the anchor, repeats the name, age, gender and main traits right before each reply ([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). `identity_candidate` memories never enter a prompt. The global instructions state the priority. |
 | The same identity, voice, register and gender on every verified profile | The anchor, the [length bands](prompting.md#length-bands), the [reply normalizer](#reply-normalization) and the [corrected checks](#corrected) work the same way for every profile. The [consistency protocol](#consistency-protocol) verifies each catalog profile ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)). |
-| No automatic knowledge from other chats | `RetrievalQuery` needs a conversation. SQL filters on scope. No repository method reads another conversation's memories. |
+| No automatic knowledge from other chats | `RetrievalQuery` needs a conversation. SQL filters on scope. No repository method reads another conversation's memories, except those of a pool that the user opened on both sides ([Shared memory](memory-engine.md#shared-memory)). |
 | A relationship does not change drastically after one message | Bounded deltas per event, per run and per day. See below. |
 | Past events are respected | Episodes and memories reach the prompt, with labels. Superseded facts are hidden unless the past is in question. |
 | Earlier decisions influence replies | `decision` and `promise` kinds have high kind weights. Open promises are standing candidates. |

@@ -1,11 +1,13 @@
-"""Pure rules of memory retrieval: the score of a candidate, the selection within a token budget, the prompt labels
-and the past-intent cues (docs/memory-engine.md, Retrieval; ADR 0011). No I/O except the cached cue lists."""
+"""Pure rules of memory retrieval: the facts that several chats hold, the score of a candidate, the selection within a
+token budget, the prompt labels and the past-intent cues (docs/memory-engine.md, Retrieval; ADR 0011 and 0079). No I/O
+except the cached cue lists."""
 
 import math
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
+from lyrveil.memory.consistency import PROTECTED_PROVENANCES, SINGLE_VALUED_SUBJECTS
 from lyrveil.memory.text import stems
 from lyrveil.memory.window import is_significant, phrase_patterns
 from lyrveil.ports.memory_retriever import ItemType, RetrievedMemory, ScoreParts
@@ -85,7 +87,8 @@ class Candidate:
     `episode`. `bm25` is `-bm25()` of the item's index row for the query, higher is better, or None when the row does
     not match. `confidence` is 1.0 for an episode, which stores none. `said_at` is when the newest message that proves
     the item was written, None when unknown. `conversation_id` is the chat it was learned in, None for a memory of the
-    shared scope.
+    shared scope. `fingerprint` and `value_text` are the stored ones, empty and None for an episode. `affirmed_at` is
+    when the user last said, edited or confirmed the memory, None when unknown or not read.
     """
 
     id: str
@@ -105,6 +108,9 @@ class Candidate:
     bm25: float | None
     said_at: datetime | None = None
     conversation_id: str | None = None
+    fingerprint: str = ""
+    value_text: str | None = None
+    affirmed_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -120,6 +126,59 @@ def is_past_intent(text: str, language: str | None) -> bool:
     """Tells whether the user's message asks about the past: it holds a cue of `prompts/<code>/past_cues.txt`.
     A language without a list never has past intent."""
     return is_significant(text, phrase_patterns(language, PAST_CUE_FILE))
+
+
+def holds_single_value(candidate: Candidate) -> bool:
+    """Tells whether the candidate is a value in use of a subject that has one at a time, such as the user's job: what
+    guard 3 of the consistency rules compares inside one chat."""
+    return (
+        candidate.status == "active"
+        and candidate.durability == "lasting"
+        and candidate.value_text is not None
+        and candidate.subject_key in SINGLE_VALUED_SUBJECTS
+    )
+
+
+def settle_across_chats(candidates: Sequence[Candidate], conversation_id: str) -> list[Candidate]:
+    """Returns the candidates of a reply in `conversation_id`, in input order, without the memories that another chat's
+    memory replaces (ADR 0079). Candidates of one chat come back as they are: extraction keeps those consistent.
+
+    Of the values of one single-valued subject, the locked one wins, then one the user stated or confirmed, then the one
+    affirmed last. Of the active memories with the same words, the locked one, then a stated one, then the most certain,
+    then this chat's. A story counts as stated only in the chat that tells it. The winner takes the best `bm25` of what
+    it replaces, so a question about the old value finds the new one. Uncertain and superseded memories and episodes are
+    never compared. Nothing is written: a memory left out stays in use in its own chat.
+    """
+    kept = {candidate.id: candidate for candidate in candidates}
+
+    def rank(candidate: Candidate, measure: float) -> tuple[bool, bool, float, bool, str]:
+        own = candidate.conversation_id == conversation_id
+        stated = candidate.provenance in PROTECTED_PROVENANCES or (own and candidate.provenance == "fictional")
+        return candidate.locked, stated, measure, own, candidate.id
+
+    def settle(key_of: Callable[[Candidate], str | None], measure: Callable[[Candidate], float]) -> None:
+        groups: dict[str, list[Candidate]] = {}
+        for candidate in kept.values():
+            if key := key_of(candidate):
+                groups.setdefault(key, []).append(candidate)
+        for group in groups.values():
+            winner = max(group, key=lambda candidate: rank(candidate, measure(candidate)))
+            replaced = [candidate for candidate in group if candidate.conversation_id != winner.conversation_id]
+            matches = [candidate.bm25 for candidate in (winner, *replaced) if candidate.bm25 is not None]
+            kept[winner.id] = replace(winner, bm25=max(matches, default=None))
+            for candidate in replaced:
+                del kept[candidate.id]
+
+    # The values first: they are compared by date, and the same words can be older in the chat that would win on them.
+    settle(
+        lambda candidate: candidate.subject_key if holds_single_value(candidate) else None,
+        lambda candidate: (candidate.affirmed_at or candidate.said_at or candidate.updated_at).timestamp(),
+    )
+    settle(
+        lambda candidate: candidate.fingerprint if candidate.status == "active" else None,
+        lambda candidate: candidate.confidence,
+    )
+    return list(kept.values())
 
 
 def fts_parts(candidates: Iterable[Candidate]) -> dict[str, float]:

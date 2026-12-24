@@ -3,7 +3,7 @@
 Status: accepted (2026-11-01), revised 2026-11-06 for the prompt layout. Implementation (2026-11-09): delivered in
 phase P04 and passed by its automated exit, which used scripted runtimes. No real model has written memories yet: the
 extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: the Memory Studio tabs **Conflitti** and
-**Proposte** (so "Applica al profilo" has no screen), shared memories and manual creation in the interface. Delivered in
+**Proposte** (so "Applica al profilo" has no screen), "Condividi" and manual creation in the interface. Delivered in
 P04.1: the memory tables of layers B to E, the `memory_fts` and `episode_fts` indexes, and the text preparation of
 [Stemming](#stemming). Delivered in P04.2a: the extraction pipeline without the consistency rules
 ([Delivered in P04.2a](#delivered-in-p042a)). Delivered in P04.2b: the consistency rules without tombstones
@@ -24,8 +24,8 @@ conversations.
 | Layer | Content | Storage | Changed by |
 | --- | --- | --- | --- |
 | A. Identity | Canonical definition | `characters`, `character_traits`, `character_visual_profiles`, `character_versions` | The user only |
-| B. Shared | Facts valid across chats of one character | `memories` with `scope = shared` | The user only, with "Condividi" |
-| C. Conversation | Facts learned in one chat | `memories` with `scope = conversation` | Extraction, the user |
+| B. Shared | Facts valid across chats of one character | `memories` with `scope = shared` | The user only, with "Condividi" (not built) |
+| C. Conversation | Facts learned in one chat, read by the chats of its pool | `memories` with `scope = conversation` | Extraction, the user |
 | D. Episodic | Significant events | `episodic_memories`, `episodic_sources`, `episode_links` | Extraction, the user |
 | E. Relationship | How the relationship developed | `relationship_states`, `character_state_history` | `CharacterStateManager` |
 | F. Working | Context of the current message | Rebuilt per message. Trace in `prompt_assemblies` | `ContextBuilder` |
@@ -35,9 +35,30 @@ what is useful.
 
 ### Shared memory
 
-Sharing is opt-in on both sides:
+Sharing is opt-in on both sides, with `shares_memory`. The default is 0.
 
-- A conversation reads shared memories only when `shares_memory = 1`. The default is 0.
+Since P21.6 the conversations of one character and one persona that have `shares_memory = 1` form a **pool**
+([ADR 0079](decisions/0079-chats-that-share-their-memories.md)):
+
+- Each one reads the memories and episodes of all of them. They stay where they were learned, so turning the switch
+  off or deleting a chat takes effect at the next reply. An archived conversation stays in the pool.
+- `settle_across_chats` (`memory/retrieval.py`) runs before the scoring and leaves one memory for each fact that
+  several chats hold. It writes nothing.
+
+| Active memories of several chats with | The one that stays |
+| --- | --- |
+| One single-valued subject (guard 3 of [Consistency rules](#consistency-rules)), lasting, with a value | Locked, then `stated` or `user_confirmed`, then the one the user affirmed last |
+| The same fingerprint | Locked, then `stated` or `user_confirmed`, then the highest confidence, then the chat's own |
+
+- A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
+  BM25 of those it replaces.
+- "Affirmed" is the newest of the user's source messages, of the user's edits and confirmations, and of
+  `valid_from`. A repetition by the character does not count.
+- Extraction, deduplication, tombstones, contradictions, summaries, the relationship and the persona note stay per
+  conversation, and an open thread starts a message only in its own.
+
+The shared scope (layer B) is read and never written:
+
 - A memory enters the shared scope only through the user's "Condividi" action, which
   copies it and sets `origin_conversation_id`.
 - Extraction never writes to the shared scope.
@@ -206,7 +227,7 @@ Windows and triggers are `lyrveil/memory/window.py`, the SQL is `lyrveil/persist
   characters, so a line break cannot start a fake numbered message and long messages cannot push the rules out.
 - **Shown memories.** Up to 12 active or uncertain memories of the conversation: those that share a stem with the
   window (the first 64 distinct stems, ranked by bm25), then the most recently changed. Up to 5 recent active episodes.
-  Shared memories are not shown.
+  Shared memories and those of the other chats of a pool are not shown.
 - **Idempotency.** A run row is written `running` before generation, or an existing `failed`, `superseded` or
   interrupted `running` row is restarted with `attempt + 1`. A window whose run is `completed` is not generated again:
   the cursor moves past it and the job ends `already_extracted`. A job run again after its commit finds the next window
@@ -436,7 +457,7 @@ class RetrievalQuery:
     language: str
     token_budget: int
     now: datetime
-    include_shared: bool            # conversations.shares_memory
+    include_shared: bool            # conversations.shares_memory: opens the pool and the shared scope
     past_intent: bool               # The user is asking about the past
     previous_ids: frozenset[str]    # Selection used for the previous reply
     max_items: int = 24
@@ -448,8 +469,9 @@ class MemoryRetriever(Protocol):
         """Return the best memories and episodes that fit `token_budget`.
 
         Results always belong to `character_id`, and to `conversation_id` or, when
-        `include_shared` is true, to the shared scope. Each item holds its score parts
-        for diagnostics. An empty result is valid. Raises only on a database failure.
+        `include_shared` is true, to the chats that share their memories with it or to
+        the shared scope. Each item holds its score parts for diagnostics. An empty
+        result is valid. Raises only on a database failure.
         """
 ```
 
@@ -460,14 +482,17 @@ A semantic or hybrid retriever implements the same Protocol. No caller changes.
 SQL filters always apply, before any ranking:
 
 - `character_id` matches;
-- `conversation_id` matches, or `scope = shared` when `include_shared` is true;
+- `conversation_id` matches, or is in the pool of [Shared memory](#shared-memory), or `scope = shared`, the last two
+  only when `include_shared` is true;
 - `status IN ('active', 'uncertain')`, plus `superseded` when `past_intent` is true;
 - not expired;
 - `kind <> 'identity_candidate'`.
 
 Candidates come from two routes: up to 64 FTS matches, and up to 16 standing memories that
 apply regardless of the words used (locked memories, importance 5, `boundary`, and active
-`promise` and `open_thread` kinds).
+`promise` and `open_thread` kinds). In a pool the standing memories of the chat itself come
+first, and the values of every single-valued subject that a candidate has are added, so that
+a newer value in other words is not missed.
 
 ### Scoring
 
@@ -536,10 +561,12 @@ The contract is `ports/memory_retriever.py` (`RetrievalQuery`, `RetrievalResult`
 `MemoryRetriever`). `FtsMemoryRetriever` is `services/memory_retrieval.py`, over the SQL of
 `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`.
 
-- **Scope.** Every candidate query filters in SQL by character, then by conversation, or by `scope = shared` when
-  `include_shared` is true **and** the conversation belongs to the character with `shares_memory = 1`, so a wrong flag
-  alone reads nothing shared; the shared memory's `persona_id` must also equal the conversation's. Statuses, expiry (`expires_at` after `now`) and `identity_candidate` are filtered in the
-  same query. Episodes have no shared scope and are read only for their own conversation.
+- **Scope.** Every candidate query filters in SQL by character, then by conversation, or by its pool (P21.6) and
+  `scope = shared` when `include_shared` is true **and** the conversation belongs to the character with
+  `shares_memory = 1`, so a wrong flag alone reads nothing shared; the persona of the other conversation, or the
+  shared memory's `persona_id`, must also equal the conversation's. Statuses, expiry (`expires_at` after `now`) and
+  `identity_candidate` are filtered in the same query. Episodes have no shared scope and are read for their own
+  conversation and its pool.
 - **Candidates.** Up to 64 FTS matches of the query's stems (at most 48 distinct stems), up to 16 standing memories, the
   other uncertain members of any conflict group a candidate belongs to, and up to 16 matching active episodes. A query
   with no searchable word gets the standing memories only.
@@ -889,7 +916,8 @@ for a single system text.
   humor, habits, fears, flaws, preferences and motivations, then biography, setting and occupation. A locked trait of any
   category stays.
 - **Retrieval.** The query is the current message and the two turns before it, with past intent from the Italian cue
-  list, the conversation's `shares_memory`, and the previous reply's selection as `previous_ids`, kept in memory per
+  list, the conversation's `shares_memory`, which opens its pool, and the previous reply's selection as
+  `previous_ids`, kept in memory per
   chat by `ChatInferenceService` (a restart loses only that bonus). The retriever runs in a worker thread. Use counters
   are recorded after the reply is announced.
 - **Record.** `Assembly` holds the prompt, `max_length`, the limit, `available`, `token_total`, the runtime count of
@@ -1027,7 +1055,7 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   lasting, active, in the chat's language, no source, indexed in the same transaction; a text equal to a memory in use is
   refused).
 - **Not delivered.** `POST /memories/{id}/resolve` (so a contradiction can only be seen and labeled, not settled, from
-  the Studio), sharing, applying an `identity_candidate` to the profile, edits of episodes and of the relationship
+  the Studio), "Condividi", applying an `identity_candidate` to the profile, edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 
 `tests/integration/test_memory_studio_api.py` holds the API half of T-MEM-08 and T-MEM-11 ([Testing](testing.md#memory)).

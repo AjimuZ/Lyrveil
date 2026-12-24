@@ -128,14 +128,17 @@ def has_event(
 
 
 def expired_open_threads(connection: Connection, conversation: ConversationRow, since: str, until: str) -> list[str]:
-    """Returns the text of the active `open_thread` memories of the conversation, or shared with its character when it
-    shares memory, whose `expires_at` (their `valid_until`) fell in `[since, until]`. Oldest first."""
+    """Returns the text of the active `open_thread` memories of the conversation, or of the shared scope of its
+    character and persona when it shares memory, whose `expires_at` (their `valid_until`) fell in `[since, until]`.
+    Oldest first. The threads of the chats it shares memories with are not among them: each chat follows up its own
+    (ADR 0079)."""
     rows = connection.execute(
         text(
             "SELECT content FROM memories WHERE kind = 'open_thread' AND status = 'active' "
             "AND expires_at IS NOT NULL AND expires_at >= :since AND expires_at <= :until "
             "AND ((scope = 'conversation' AND conversation_id = :conversation_id) "
-            "OR (:shares = 1 AND scope = 'shared' AND character_id = :character_id)) "
+            "OR (:shares = 1 AND scope = 'shared' AND character_id = :character_id "
+            "AND persona_id IS (SELECT persona_id FROM conversations WHERE id = :conversation_id))) "
             "ORDER BY expires_at, id"
         ),
         {

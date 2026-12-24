@@ -1,4 +1,5 @@
-"""The pure retrieval rules of lyrveil.memory.retrieval: BM25 normalization, recency, labels, weights, past intent."""
+"""The pure retrieval rules of lyrveil.memory.retrieval: BM25 normalization, recency, labels, weights, past intent,
+and the facts that several chats hold (T-MEM-25, ADR 0079)."""
 
 import math
 from dataclasses import replace
@@ -16,6 +17,7 @@ from lyrveil.memory.retrieval import (
     recency_part,
     render_line,
     score_all,
+    settle_across_chats,
 )
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -127,3 +129,73 @@ def test_past_intent_reads_the_italian_cues(message: str, expected: bool) -> Non
 def test_a_language_without_cues_never_has_past_intent() -> None:
     assert not is_past_intent("Do you remember when we met?", "en")
     assert not is_past_intent("Ti ricordi quando?", None)
+
+
+HERE = replace(BASE, id="here", conversation_id="here", fingerprint="one", value_text="Rossi", said_at=NOW)
+THERE = replace(HERE, id="there", conversation_id="there")
+
+
+def settled(*candidates: Candidate) -> list[str]:
+    """The ids left for a reply in the chat `here`, the same whatever the order of the candidates."""
+    left = [candidate.id for candidate in settle_across_chats(candidates, "here")]
+    assert sorted(left) == sorted(candidate.id for candidate in settle_across_chats(candidates[::-1], "here"))
+    return left
+
+
+def test_the_candidates_of_one_chat_stay_as_they_are() -> None:
+    candidates = [HERE, replace(HERE, id="second", bm25=2.0), replace(HERE, id="third", fingerprint="other")]
+    assert settle_across_chats(candidates, "here") == candidates
+    assert settle_across_chats([], "here") == []
+
+
+def test_the_same_words_in_two_chats_leave_the_most_reliable_memory() -> None:
+    """T-MEM-25, for a memory of no single-valued subject: the locked one, then a stated one, then the most certain,
+    then this chat's."""
+    here, there = replace(HERE, subject_key=None), replace(THERE, subject_key=None)
+    assert settled(here, there) == ["here"]
+    assert settled(here, replace(there, locked=True)) == ["there"]
+    assert settled(replace(here, provenance="inferred", confidence=0.6), there) == ["there"]
+    assert settled(replace(here, confidence=0.7), there) == ["there"]
+    # A date changes nothing here, and other words are another memory.
+    assert settled(replace(here, said_at=NOW - timedelta(days=90)), there) == ["here"]
+    assert settled(here, replace(there, fingerprint="two")) == ["here", "there"]
+
+
+def test_the_value_affirmed_last_is_the_one_left() -> None:
+    """T-MEM-25, for a subject that holds one value: the affirmation counts before the day it was first said, and the
+    winner keeps the best match among those it replaces."""
+    old = replace(HERE, bm25=3.0, said_at=NOW - timedelta(days=30))
+    new = replace(THERE, fingerprint="two", value_text="Verdi", bm25=1.0)
+    (left,) = settle_across_chats([old, new], "here")
+    assert (left.id, left.bm25) == ("there", 3.0)
+    assert settled(replace(old, affirmed_at=NOW + timedelta(hours=1)), new) == ["here"]
+    assert settled(replace(old, said_at=None, updated_at=NOW - timedelta(days=30)), new) == ["there"]
+    # The same value told again in a third chat keeps the date of that chat, whoever would win on the words alone.
+    again = replace(old, id="again", conversation_id="third", provenance="stated", said_at=NOW + timedelta(days=1))
+    assert settled(old, new, again) == ["again"]
+
+
+def test_a_value_counts_by_what_supports_it_before_its_date() -> None:
+    """T-MEM-25: a lock beats a later word, a stated value beats a later inference, and a story told in another chat
+    is never taken for what the user said."""
+    old = replace(HERE, said_at=NOW - timedelta(days=30))
+    new = replace(THERE, fingerprint="two", value_text="Verdi")
+    assert settled(replace(old, locked=True), new) == ["here"]
+    assert settled(old, replace(new, provenance="inferred", confidence=0.6)) == ["here"]
+    assert settled(old, replace(new, provenance="user_confirmed", confidence=1.0)) == ["there"]
+    assert settled(old, replace(new, provenance="fictional")) == ["here"]
+    # In the chat that tells it, the story holds.
+    assert settled(replace(HERE, provenance="fictional"), replace(new, said_at=NOW - timedelta(days=30))) == ["here"]
+
+
+def test_only_values_in_use_are_compared() -> None:
+    """Uncertain, superseded, temporary and value-less memories, other subjects and episodes of another chat stay."""
+    for other in (
+        replace(THERE, status="uncertain", conflict_group_id="g"),
+        replace(THERE, status="superseded"),
+        replace(THERE, fingerprint="two", durability="temporary"),
+        replace(THERE, fingerprint="two", value_text=None),
+        replace(THERE, fingerprint="two", subject_key="user.pet"),
+        replace(THERE, item_type="episode", kind="episode", subject_key=None, fingerprint="", value_text=None),
+    ):
+        assert settled(HERE, other) == ["here", "there"], other

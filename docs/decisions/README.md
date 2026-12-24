@@ -51,7 +51,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0045](0045-drop-gemma-4-rocinante-x-default.md) | Drop the Gemma 4 profiles, Rocinante X 12B the default on every tier | Accepted |
 | [0046](0046-test-only-orchestrator-for-the-gpu-level.md) | A test-only orchestrator drives the gpu level's real runtimes | Accepted |
 | [0047](0047-character-card-import-and-export.md) | Character Card V1, V2 and V3 import and export, with the Lyrveil card embedded | Superseded by [0073](0073-the-character-picture-replaces-character-cards.md) |
-| [0048](0048-user-personas.md) | User personas, one per conversation | Accepted, planned for 1.1 (P11) |
+| [0048](0048-user-personas.md) | User personas, one per conversation | Accepted, planned for 1.1 (P11); its shared memory extended by [0079](0079-chats-that-share-their-memories.md) |
 | [0049](0049-worlds-and-lore-entries.md) | Worlds and lore entries activated by keywords | Accepted, planned for 1.1 (P12) |
 | [0050](0050-solo-after-the-subject-tag.md) | `solo` after the subject tag of every image prompt | Accepted |
 | [0051](0051-noobai-default-image-profile.md) | NoobAI-XL 1.1 as the default image profile | Accepted |
@@ -82,3 +82,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0077](0077-the-old-story-in-the-prompt-of-long-chats.md) | A prompt takes one summary of each level first, so the rollups of a long chat reach the model | Accepted |
 | [0078](0078-a-memory-shows-the-day-it-was-said.md) | A memory that says "domani" shows the day it was said | Accepted |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
+| [0079](0079-chats-that-share-their-memories.md) | The chats of one character and persona that opt in read each other's memories, and a fact they all hold enters the prompt once | Accepted |

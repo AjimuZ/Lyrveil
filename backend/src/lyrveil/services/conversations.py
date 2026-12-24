@@ -130,7 +130,8 @@ class ConversationService:
     ) -> Conversation:
         """Returns a new active conversation with the character. The title defaults to the character's name and the
         language to the scenario's, else to inheriting the character's. A character can have any number of
-        conversations; each one has its own history, so none reads another's.
+        conversations; each one has its own history, so none reads another's. With `shares_memory` it and the others of
+        the same character and persona that have it too read each other's memories (ADR 0079).
 
         With a `scenario_id` the conversation stores a copy of the scenario (Scenario.snapshot) and a copy of its world
         links (ADR 0049), and a non-empty opening message becomes its first message, written by the character.
@@ -212,10 +213,9 @@ class ConversationService:
 
         `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores the character's name),
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
-        inherits), `shares_memory`, `persona_note` (blank clears it; it applies from the next reply) and `debug_mode`
-        (ADR 0063; it applies from the next reply). Raises
-        ValidationFailedError for `persona_id`, which never changes, or an invalid note, and ValueError for any other
-        key.
+        inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it) and `debug_mode` (ADR 0063). The last
+        three apply from the next reply. Raises ValidationFailedError for `persona_id`, which never changes, or an
+        invalid note, and ValueError for any other key.
         """
         if "persona_id" in changes:
             raise ValidationFailedError("La persona di una conversazione non si cambia dopo la creazione.")

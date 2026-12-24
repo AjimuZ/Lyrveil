@@ -1,5 +1,5 @@
-"""T-MEM-01 to T-MEM-03, T-MEM-08 to T-MEM-13, T-CON-05 and the scheduler half of T-MEM-17: memory extraction and
-the user's edits and deletions on a real database.
+"""T-MEM-01 to T-MEM-03, T-MEM-08 to T-MEM-13, T-CON-05, the scheduler half of T-MEM-17 and the extraction part of
+T-MEM-24: memory extraction and the user's edits and deletions on a real database.
 
 The extraction job runs through the real JobScheduler under a granted llm lease, or by calling the handler directly,
 with MemoryExtractionService and a scripted in-process text runtime. Checks that valid output stores its items with
@@ -7,7 +7,7 @@ their sources, index rows, run and cursor; that invalid output stores nothing, k
 the backoff; that the same window twice gives one result; that the job waits in image mode; that the trigger queues one
 job when a chat is due; and that the consistency rules hold over consecutive windows: an update supersedes with
 history, a contradiction stays uncertain and labeled, a temporary memory expires beside the lasting one, a user
-correction wins, and an identity candidate changes nothing.
+correction wins, and an identity candidate changes nothing. Two chats that share their memories extract apart.
 """
 
 import json
@@ -400,6 +400,41 @@ async def test_valid_output_stores_its_items_with_their_sources(migrated: Engine
     assert (run["prompt_version"], run["schema_version"], run["raw_output"]) == ("extraction.v5", "1", VALID)
     assert cursor(migrated, conversation_id) == 10
     assert count(migrated, "generation_jobs") == 1, "nothing is left after the window, so no other job is queued"
+
+
+@pytest.mark.anyio
+async def test_chats_that_share_their_memories_extract_apart(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-24 and ADR 0079: extraction in one chat of a pool neither sees nor changes the memories of another, and
+    stores its own copy of a fact that the other already has."""
+    first, _ = seeded_chat(migrated)
+    character = rows(migrated, "SELECT character_id FROM conversations WHERE id = :id", id=first)[0]["character_id"]
+    chats = ConversationService(migrated)
+    chats.update(first, {"shares_memory": True})
+    second = chats.create(character, shares_memory=True).id
+    for author, line in CHAT:
+        add_message(migrated, second, author, line)
+    queue = JobQueue(clock=clock)
+    runtime = ScriptedRuntime(VALID, output([memory()]))
+    runner = scheduler(migrated, runtime, queue, clock, Leases())
+
+    def stored(conversation_id: str) -> list[dict[str, Any]]:
+        found = rows(migrated, "SELECT * FROM memories WHERE conversation_id = :id ORDER BY id", id=conversation_id)
+        return [dict(row) for row in found]
+
+    enqueue(migrated, queue, first)
+    assert (finished := await runner.run_once()) is not None
+    assert finished.status is JobStatus.COMPLETED
+    before = stored(first)
+    assert len(before) == 3
+    enqueue(migrated, queue, second)
+    assert (finished := await runner.run_once()) is not None
+    assert finished.status is JobStatus.COMPLETED
+
+    # The last section: the examples before it list memories of their own.
+    known = runtime.requests[1].prompt.rsplit("Ricordi esistenti:\n", 1)[1]
+    assert known.startswith("nessuno\nEpisodi recenti:\nnessuno\n")
+    assert stored(first) == before
+    assert [(row["content"], row["status"]) for row in stored(second)] == [("Lavora allo Studio Rossi.", "active")]
 
 
 @pytest.mark.anyio

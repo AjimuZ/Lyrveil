@@ -594,9 +594,11 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   from the day it was said shows that day in block 5 (`memory/retrieval.py`, `prompts/it/relative_dates.txt`). Only the
   static checks ran; waiting on the backend suite and on a chat that goes on after the date passed.
 - [ ] P21.6 Planned: shared memory. The chats of one character with one persona that have the switch on read each
-  other's memories; off by default. Built so far: the prompt record names the chat of each memory, shown in
-  **Diagnostica**, and deleting a chat clears the prompt texts of other chats that held its memories
-  (`services/diagnostics.py`, `persistence/conversations.py`). Only the static checks ran.
+  other's memories; off by default ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Built so far: the
+  pool in the retrieval queries and the rule that leaves one memory for a fact of several chats
+  (`persistence/memory_retrieval.py`, `memory/retrieval.py`), reachable from the API only; the prompt record names
+  the chat of each memory, shown in **Diagnostica**, and deleting a chat clears the prompt texts of other chats that
+  held its memories (`services/diagnostics.py`, `persistence/conversations.py`). Only the static checks ran.
 - [ ] P21.7 Planned: the user settles a contradiction in the Memory Studio.
 - [ ] P21.8 Planned: a memory that changes the character becomes a proposal the user applies to one field of the card.
 - [ ] P21.9 Planned: the character knows its own looks in the chat, not only in the photos.

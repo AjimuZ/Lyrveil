@@ -1,13 +1,14 @@
 """SQL of memory retrieval: the candidates of one query under the hard scope filters, and the use counters.
 
 Every read applies the filters of docs/memory-engine.md (Candidates) in SQL, before any ranking: the character, the
-conversation or (when shared memory is on for it) the shared scope, the statuses a prompt may use, no expiry passed and
-no identity candidate. So no row of another character or another conversation ever reaches the ranking code.
+conversation or (when shared memory is on for it) its pool and the shared scope, the statuses a prompt may use, no
+expiry passed and no identity candidate. So no row of another character, of another persona or of a conversation outside
+the pool ever reaches the ranking code.
 Functions work on a connection the caller owns and never commit.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
@@ -17,9 +18,10 @@ from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS,
 
 @dataclass(frozen=True)
 class Scope:
-    """Whose memories a query may read. `include_shared` adds the character's shared scope, and only takes effect when
-    the conversation belongs to the character and has `shares_memory = 1`. `past_intent` adds superseded memories.
-    `now` is UTC text (to_utc_text): a memory whose `expires_at` is not after it is left out."""
+    """Whose memories a query may read. `include_shared` adds the memories and episodes of the conversation's pool
+    (ADR 0079) and the character's shared scope, and only takes effect when the conversation belongs to the character
+    and has `shares_memory = 1`. `past_intent` adds superseded memories. `now` is UTC text (to_utc_text): a memory
+    whose `expires_at` is not after it is left out."""
 
     character_id: str
     conversation_id: str
@@ -30,16 +32,34 @@ class Scope:
 
 _MEMORY_COLUMNS = """
 m.id, m.kind, m.content, m.subject_key, m.provenance, m.durability, m.status, m.importance, m.confidence, m.locked,
-m.conflict_group_id, m.language, m.updated_at, m.valid_from, m.conversation_id
+m.conflict_group_id, m.language, m.updated_at, m.valid_from, m.conversation_id, m.fingerprint, m.value_text
 """
-# The shared scope needs both the caller's flag and the conversation's own opt-in, so a wrong flag alone leaks nothing.
-# It is also per persona (ADR 0048): a shared memory is read only by a conversation of the persona it was shared with.
+# The pool of ADR 0079: the chats of the same character and persona that share their memories with this one, which must
+# share its own too. A wrong flag of the caller, or one chat alone, opens nothing. An archived chat stays in the pool.
 # `IS` compares NULL safely, so rows written outside the services, with no persona on either side, still match.
-_MEMORY_FILTER = """
-m.character_id = :character_id
-AND (m.conversation_id = :conversation_id OR (:include_shared = 1 AND m.scope = 'shared' AND EXISTS (
-    SELECT 1 FROM conversations AS c WHERE c.id = :conversation_id AND c.character_id = :character_id
-    AND c.shares_memory = 1 AND m.persona_id IS c.persona_id)))
+_POOL_CHATS = """
+SELECT other.id FROM conversations AS own JOIN conversations AS other
+ON other.character_id = own.character_id AND other.persona_id IS own.persona_id
+WHERE own.id = :conversation_id AND own.character_id = :character_id AND own.shares_memory = 1
+AND other.shares_memory = 1 AND other.status <> 'deleted'
+"""
+# The shared scope is also per persona (ADR 0048): a shared memory is read only by a conversation of the persona it was
+# shared with. Nothing writes this scope yet.
+_SHARED_SCOPE = """
+m.scope = 'shared' AND EXISTS (
+    SELECT 1 FROM conversations AS own WHERE own.id = :conversation_id AND own.character_id = :character_id
+    AND own.shares_memory = 1 AND m.persona_id IS own.persona_id)
+"""
+_MEMORY_OWNER = f"""
+m.character_id = :character_id AND (m.conversation_id = :conversation_id
+    OR (:include_shared = 1 AND (m.conversation_id IN ({_POOL_CHATS}) OR ({_SHARED_SCOPE}))))
+"""
+_EPISODE_OWNER = f"""
+e.character_id = :character_id AND (e.conversation_id = :conversation_id
+    OR (:include_shared = 1 AND e.conversation_id IN ({_POOL_CHATS})))
+"""
+_MEMORY_FILTER = f"""
+{_MEMORY_OWNER}
 AND m.status IN :statuses
 AND (m.expires_at IS NULL OR m.expires_at > :now)
 AND m.kind <> 'identity_candidate'
@@ -55,20 +75,35 @@ _MATCHING_MEMORIES = (
     f"JOIN memories AS m ON m.id = memory_fts.memory_id WHERE memory_fts MATCH :match AND {_MEMORY_FILTER} "
     "ORDER BY bm25(memory_fts, 0.0, 2.0, 1.0), m.id LIMIT :limit"
 )
+# The chat's own come first, so those of a large pool never push them out of the limit.
 _STANDING_MEMORIES = (
     f"SELECT {_MEMORY_COLUMNS} FROM memories AS m WHERE {_MEMORY_FILTER} AND {_STANDING} "
-    "ORDER BY m.locked DESC, m.importance DESC, m.updated_at DESC, m.id LIMIT :limit"
+    "ORDER BY (m.conversation_id IS :conversation_id) DESC, m.locked DESC, m.importance DESC, m.updated_at DESC, m.id "
+    "LIMIT :limit"
 )
 _CONFLICT_MEMBERS = (
     f"SELECT {_MEMORY_COLUMNS} FROM memories AS m WHERE {_MEMORY_FILTER} AND m.status = 'uncertain' "
     "AND m.conflict_group_id IN :groups ORDER BY m.id"
 )
+# When the user last stood by a memory: the newest of its source messages the user wrote, of the user's edits and
+# confirmations, and of `valid_from`, which a repetition leaves alone. A repetition by the character does not count.
+_AFFIRMED_AT = """
+NULLIF(max(
+    coalesce((SELECT max(said.created_at) FROM memory_sources AS s JOIN messages AS said ON said.id = s.message_id
+        WHERE s.memory_id = m.id AND said.author = 'user'), ''),
+    coalesce((SELECT max(r.created_at) FROM memory_revisions AS r WHERE r.memory_id = m.id AND r.actor = 'user'), ''),
+    coalesce(m.valid_from, '')), '')
+"""
+_SUBJECT_VALUES = (
+    f"SELECT {_MEMORY_COLUMNS}, {_AFFIRMED_AT} AS affirmed_at FROM memories AS m WHERE {_MEMORY_FILTER} "
+    "AND m.status = 'active' AND m.durability = 'lasting' AND m.value_text IS NOT NULL AND m.subject_key IN :subjects "
+    "ORDER BY m.id"
+)
 _MATCHING_EPISODES = (
     "SELECT e.id, e.title, e.description, e.importance, e.locked, e.updated_at, e.occurred_at, e.conversation_id, "
     "-bm25(episode_fts, 0.0, 2.0, 1.0) AS relevance FROM episode_fts "
     "JOIN episodic_memories AS e ON e.id = episode_fts.episode_id "
-    "WHERE episode_fts MATCH :match AND e.character_id = :character_id "
-    "AND e.conversation_id = :conversation_id AND e.status = 'active' "
+    f"WHERE episode_fts MATCH :match AND {_EPISODE_OWNER} AND e.status = 'active' "
     "ORDER BY bm25(episode_fts, 0.0, 2.0, 1.0), e.id LIMIT :limit"
 )
 _RECORD_USE = "UPDATE memories SET last_used_at = :now, use_count = use_count + 1 WHERE id IN :ids"
@@ -78,14 +113,16 @@ def _statuses(scope: Scope) -> list[str]:
     return [*IN_USE_STATUSES, PAST_STATUS] if scope.past_intent else list(IN_USE_STATUSES)
 
 
-def _params(scope: Scope) -> dict[str, object]:
+def _owner_params(scope: Scope) -> dict[str, object]:
     return {
         "character_id": scope.character_id,
         "conversation_id": scope.conversation_id,
         "include_shared": int(scope.include_shared),
-        "statuses": _statuses(scope),
-        "now": scope.now,
     }
+
+
+def _params(scope: Scope) -> dict[str, object]:
+    return {**_owner_params(scope), "statuses": _statuses(scope), "now": scope.now}
 
 
 def _memory(row: RowMapping, bm25: float | None) -> Candidate:
@@ -107,6 +144,8 @@ def _memory(row: RowMapping, bm25: float | None) -> Candidate:
         bm25=bm25,
         said_at=None if row["valid_from"] is None else from_utc_text(row["valid_from"]),
         conversation_id=row["conversation_id"],
+        fingerprint=row["fingerprint"],
+        value_text=row["value_text"],
     )
 
 
@@ -120,7 +159,8 @@ def matching_memories(connection: Connection, scope: Scope, match: str, limit: i
 
 def standing_memories(connection: Connection, scope: Scope, limit: int) -> list[Candidate]:
     """Returns up to `limit` standing memories in scope (locked, importance 5, `boundary`, or an active `promise` or
-    `open_thread`), locked first, then the most important and most recently changed, with no BM25."""
+    `open_thread`), the conversation's own before those of its pool, then locked first, then the most important and most
+    recently changed, with no BM25."""
     statement = text(_STANDING_MEMORIES).bindparams(bindparam("statuses", expanding=True))
     rows = connection.execute(statement, {**_params(scope), "limit": limit}).mappings().all()
     return [_memory(row, None) for row in rows]
@@ -138,20 +178,34 @@ def conflict_members(connection: Connection, scope: Scope, group_ids: Sequence[s
     return [_memory(row, None) for row in rows]
 
 
+def subject_values(connection: Connection, scope: Scope, subjects: Sequence[str]) -> list[Candidate]:
+    """Returns the values in scope of these subjects (active, lasting memories with a value), with no BM25 and with
+    `affirmed_at`, so that a value the query did not reach can still be compared. An empty `subjects` reads nothing."""
+    if not subjects:
+        return []
+    statement = text(_SUBJECT_VALUES).bindparams(
+        bindparam("statuses", expanding=True), bindparam("subjects", expanding=True)
+    )
+    rows = connection.execute(statement, {**_params(scope), "subjects": list(subjects)}).mappings().all()
+    return [
+        replace(
+            _memory(row, None),
+            affirmed_at=None if row["affirmed_at"] is None else from_utc_text(row["affirmed_at"]),
+        )
+        for row in rows
+    ]
+
+
 def matching_episodes(connection: Connection, scope: Scope, match: str, limit: int, language: str) -> list[Candidate]:
-    """Returns up to `limit` active episodes of the character's conversation whose index row matches `match`, best
-    BM25 first, with `bm25` set to `-bm25(episode_fts, 0.0, 2.0, 1.0)`.
+    """Returns up to `limit` active episodes of the conversation, and of its pool when the scope reads it, whose index
+    row matches `match`, best BM25 first, with `bm25` set to `-bm25(episode_fts, 0.0, 2.0, 1.0)`.
 
     Episodes have no shared scope and store no language, provenance or confidence: their content is
-    `title: description`, their language is `language` (the conversation's, which extraction indexed them with), and
-    they count as stated, lasting items of confidence 1.0.
+    `title: description`, their language is `language` (the conversation's, which extraction indexed them with; an
+    episode of a pooled chat in another language is taken for one in this one), and they count as stated, lasting items
+    of confidence 1.0.
     """
-    params = {
-        "character_id": scope.character_id,
-        "conversation_id": scope.conversation_id,
-        "match": match,
-        "limit": limit,
-    }
+    params = {**_owner_params(scope), "match": match, "limit": limit}
     rows = connection.execute(text(_MATCHING_EPISODES), params).mappings().all()
     return [
         Candidate(
