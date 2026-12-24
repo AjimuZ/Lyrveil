@@ -208,7 +208,7 @@ describe('AvatarTools and the deletion of a variant', () => {
   it('offers no deletion of the primary avatar and says how to get there', () => {
     expect(named('Elimina la variante 1')).toBeUndefined();
     expect(named('Elimina la variante 2')).toBeDefined();
-    expect(root.textContent).toContain("Per eliminare l'avatar principale, rendi prima principale un'altra variante.");
+    expect(root.textContent).toContain("Per eliminare l'avatar principale, scegli prima un'altra variante come principale.");
   });
 
   it('says what each deletion loses, and Annulla changes nothing and gives the focus back', async () => {
