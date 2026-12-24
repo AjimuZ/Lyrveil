@@ -420,6 +420,23 @@ describe('MemoryStudioStore', () => {
     expect(store.proposals().data.items).toEqual([]);
   });
 
+  it('drops the contradictions and proposals of a chat that answer after another one was chosen', async () => {
+    await open([], 'chat1');
+    const reads = [store.loadConflicts(), store.loadProposals()];
+    const conflicts = backend.expectOne(isConflicts);
+    const late = backend.expectOne(isProposals);
+
+    const chosen = store.selectConversation('chat2');
+    conflicts.flush({ items: [doubt('a', 'b')] });
+    late.flush(proposals('p'));
+    await Promise.all(reads);
+    expect(store.conflicts()).toEqual({ data: [], loading: true, error: null });
+    expect(store.proposals().data.items).toEqual([]);
+
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await chosen;
+  });
+
   it('reads the relationship and its history of the chosen chat only, and nothing without one', async () => {
     await open([], 'chat1');
 

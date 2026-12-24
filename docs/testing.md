@@ -1403,8 +1403,8 @@ locked field, a tag of another field, a fifth tag, a field outside the list, a c
 proposal and an unknown one leave every row as it was. Ignoring leaves a tombstone and the card alone. The frontend
 specs cover the requests, the form (the start text and the line that asks to remove what no longer holds, another field,
 the tag, a locked field, a text typed before the list is read again), the way from **Ricordi**, the notice and the
-focus, a refusal in its card and over the list, and the confirmation of **Ignora**; the end-to-end spec opens the empty
-tab.
+focus, a refusal in its card and over the list, the answer of another chat that comes late, and the confirmation of
+**Ignora**; the end-to-end spec opens the empty tab.
 
 Delivered in P04.8a: `backend/tests/unit/test_reply_normalizer.py` holds T-CON-09. Six fixed raw replies, two per
 template family and written in the habits of its profiles (Markdown, labels with a colon, a dash or bold, asterisk

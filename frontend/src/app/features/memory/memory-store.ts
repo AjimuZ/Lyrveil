@@ -153,13 +153,7 @@ export class MemoryStudioStore {
     this.openedState.set({});
     this.actionErrorState.set(null);
     this.memoriesState.set(part([], true));
-    this.conflictsState.set(part([], true));
-    this.proposalsState.set(part(NO_PROPOSALS, true));
-    this.episodesState.set(part([], true));
-    this.relationshipState.set(part(null, true));
-    this.historyState.set([]);
-    this.summariesState.set(part([], true));
-    this.resetDiagnostics();
+    this.resetTabs();
     void this.loadConversations(characterId);
     void this.loadDiagnosticMode(characterId);
     await this.reloadMemories();
@@ -170,13 +164,7 @@ export class MemoryStudioStore {
     this.conversationState.set(conversationId);
     this.onlyState.set(null);
     this.actionErrorState.set(null);
-    this.conflictsState.set(part([], true));
-    this.proposalsState.set(part(NO_PROPOSALS, true));
-    this.episodesState.set(part([], true));
-    this.relationshipState.set(part(null, true));
-    this.historyState.set([]);
-    this.summariesState.set(part([], true));
-    this.resetDiagnostics();
+    this.resetTabs();
     await this.reloadMemories();
   }
 
@@ -560,9 +548,21 @@ export class MemoryStudioStore {
     };
   }
 
-  private resetDiagnostics(): void {
+  /** Forgets the rows of every tab but the memories, and drops the reads of them that have not answered yet. */
+  private resetTabs(): void {
+    this.tickets.conflicts++;
+    this.tickets.proposals++;
+    this.tickets.episodes++;
+    this.tickets.relationship++;
+    this.tickets.summaries++;
     this.tickets.replies++;
     this.tickets.diagnostics++;
+    this.conflictsState.set(part([], true));
+    this.proposalsState.set(part(NO_PROPOSALS, true));
+    this.episodesState.set(part([], true));
+    this.relationshipState.set(part(null, true));
+    this.historyState.set([]);
+    this.summariesState.set(part([], true));
     this.repliesState.set(part([]));
     this.replyState.set(null);
     this.diagnosticsState.set(part(null));
