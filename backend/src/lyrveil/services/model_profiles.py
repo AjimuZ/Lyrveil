@@ -29,11 +29,20 @@ from typing import Any, Literal, cast, get_args
 
 from sqlalchemy import Connection, Engine, text
 
-from lyrveil.catalog import CUSTOM_IMAGE_PRESETS, TIERS, Catalog, ImageProfile, TextProfile, TextTemplate, Tier
+from lyrveil.catalog import (
+    CUSTOM_IMAGE_PRESETS,
+    TIERS,
+    Catalog,
+    ImageProfile,
+    TextProfile,
+    TextTemplate,
+    Tier,
+    stored_files,
+)
 from lyrveil.domain.card import RenderStyle
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
-from lyrveil.images.settings import ImageSettings
+from lyrveil.images.settings import ImageSettings, can_draw
 from lyrveil.images.workflows import QualityPreset
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue
@@ -329,8 +338,9 @@ class ModelProfiles:
         def work(connection: Connection) -> dict[str, Any]:
             customs = self.customs(connection)
             registered = {(item.kind, item.file) for item in customs}
+            # The files of a profile that has several are in folders of their own, which `listing` does not read.
             catalog_files = {("text", profile.file) for profile in self._catalog.text} | {
-                ("image", profile.file) for profile in self._catalog.image
+                ("image", profile.file) for profile in self._catalog.image if profile.file is not None
             }
             local = [
                 {"kind": item.kind, "file": item.name, "bytes": item.size}
@@ -362,24 +372,33 @@ class ModelProfiles:
             return "missing"
         return "verified" if size == expected else "size_mismatch"
 
+    def _catalog_state(self, profile: TextProfile | ImageProfile) -> FileState:
+        """Returns the state of every file of `profile` together: `size_mismatch` when one has another size, else
+        `missing` when one is not there."""
+        sizes = [(self._files.stored_size(item.path), item.bytes) for item in stored_files(profile)]
+        if any(size not in (None, expected) for size, expected in sizes):
+            return "size_mismatch"
+        return "missing" if any(size is None for size, _ in sizes) else "verified"
+
     def _text_entry(self, profile: TextProfile) -> dict[str, Any]:
-        state = self._state("text", profile.file, profile.bytes)
         return {
-            **self._catalog_entry(profile, state),
+            **self._catalog_entry(profile),
             "template": profile.template,
             "quality_evidence": profile.quality_evidence,
         }
 
     def _image_entry(self, profile: ImageProfile) -> dict[str, Any]:
-        entry = self._catalog_entry(profile, self._state("image", profile.file, profile.bytes))
-        return {**entry, "style": profile.style}
+        entry = self._catalog_entry(profile)
+        return entry | {"style": profile.style, "selectable": entry["selectable"] and can_draw(profile)}
 
-    def _catalog_entry(self, profile: TextProfile | ImageProfile, state: FileState) -> dict[str, Any]:
+    def _catalog_entry(self, profile: TextProfile | ImageProfile) -> dict[str, Any]:
+        state = self._catalog_state(profile)
         return {
             "id": profile.id,
             "display_name": profile.display_name,
+            # None for a profile with several files, whose sizes `bytes` adds up.
             "file": profile.file,
-            "bytes": profile.bytes,
+            "bytes": sum(item.bytes for item in stored_files(profile)),
             "license": profile.license,
             "license_url": profile.license_url,
             "min_tier": profile.min_tier or TIERS[0],
@@ -442,7 +461,9 @@ class ModelProfiles:
                 raise ProfileUnavailableError(
                     f"Il profilo {profile_id} richiede una macchina con almeno 20 GiB di memoria per Docker."
                 )
-            state = self._state(kind, profile.file, profile.bytes)
+            if isinstance(profile, ImageProfile) and not can_draw(profile):
+                raise ProfileUnavailableError(f"Questa versione non sa ancora disegnare con il profilo {profile_id}.")
+            state = self._catalog_state(profile)
             if state == "missing":
                 raise ProfileUnavailableError(
                     f"Il file del profilo {profile_id} non c'è. Scaricalo con {download_command(profile_id)}"

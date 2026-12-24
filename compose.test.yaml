@@ -115,11 +115,17 @@ services:
 
         catalog = json.loads(Path("/app/config/model-catalog.json").read_text(encoding="utf-8"))
         root = Path("/models")
+        roles = {"diffusion_model": "image/diffusion_models", "text_encoder": "image/text_encoders", "vae": "image/vae"}
         for kind, folder in (("text", "llm"), ("image", "image/checkpoints")):
             (root / folder).mkdir(parents=True, exist_ok=True)
             for profile in catalog[kind]:
-                with open(root / folder / profile["file"], "wb") as handle:
-                    handle.truncate(profile["bytes"])
+                items = [(folder, profile)]
+                if profile.get("files"):
+                    items = [(f"{roles[item['role']]}/{profile['id']}", item) for item in profile["files"]]
+                for place, item in items:
+                    (root / place).mkdir(parents=True, exist_ok=True)
+                    with open(root / place / item["file"], "wb") as handle:
+                        handle.truncate(item["bytes"])
         (root / "llm" / "e2e-custom.Q4_K_M.gguf").write_bytes(b"a file for the end-to-end registration test")
         checkpoint = root / "image" / "checkpoints" / "e2e-custom.safetensors"
         checkpoint.write_bytes(b"a checkpoint for the end-to-end registration test")

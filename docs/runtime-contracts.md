@@ -179,6 +179,21 @@ On 2026-11-07 the image of P05.1 started with every flag above plus `--cpu`, wit
 `GET /system_stats` answered with them in `system.argv`
 ([evidence](verification/2026-11-07-image-runtime.md)). That run loaded no model.
 
+### Model folders
+
+Read in `folder_paths.py` and `nodes.py` at the pinned commit on 2026-12-24.
+
+| Loader input | Folders under `/opt/ComfyUI/models` | Folder of the models volume |
+| --- | --- | --- |
+| `ckpt_name` | `checkpoints` | `image/checkpoints` |
+| `unet_name` | `unet`, `diffusion_models` | `image/diffusion_models` |
+| `clip_name` | `text_encoders`, `clip` | `image/text_encoders` |
+| `vae_name` | `vae` | `image/vae` |
+
+- The lists include the folders below, and a file there is named with its folder: `<profile>/<file>`.
+- A list is read again when the time of a folder that it covered has changed, so a downloaded file appears without a
+  restart. It fails when such a folder is gone, so the download tool never deletes the folder of an image profile.
+
 ### Endpoints
 
 | Method and path | Use | Contract |

@@ -17,13 +17,14 @@ from collections.abc import AsyncIterator
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine
 
 from integration.test_launch_levels import find_catalog, values
-from lyrveil.catalog import Catalog, Tier, parse_catalog
+from lyrveil.catalog import IMAGE_ROLES, Catalog, Tier, parse_catalog, stored_files
 from lyrveil.jobs.handlers import JobDone, JobOutcome, RunContext
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
@@ -65,6 +66,8 @@ OTHER_IMAGE = "other-xl-2.0"
 OLDER_IMAGE = "other-xl-1.0"
 # The realistic default of the shipped catalog (ADR 0104).
 REALISTIC = "juggernaut-xl-ragnarok"
+# The test-only profile of with_split_image.
+SPLIT_IMAGE = "split-image"
 
 
 @pytest.fixture
@@ -76,7 +79,8 @@ def small_catalog() -> Catalog:
     """The shipped catalog with every size set to a few kilobytes."""
     document = json.loads(find_catalog().read_text(encoding="utf-8"))
     for index, entry in enumerate(document["text"] + document["image"]):
-        entry["bytes"] = 1000 + index
+        for item in entry.get("files") or [entry]:
+            item["bytes"] = 1000 + index
     return parse_catalog(document)
 
 
@@ -104,11 +108,11 @@ def launch_file(tmp_path: Path) -> Path:
 
 
 def place(models: Path, catalog: Catalog, *profile_ids: str) -> None:
-    """Writes the file of each catalog profile with its catalog size."""
-    for profile in (*catalog.text, *catalog.image):
-        if profile.id in profile_ids:
-            folder = "llm" if profile.file.endswith(".gguf") else "image/checkpoints"
-            (models / folder / profile.file).write_bytes(b"\0" * profile.bytes)
+    """Writes the files of each catalog profile with their catalog sizes."""
+    for profile in catalog.profiles:
+        for item in stored_files(profile) if profile.id in profile_ids else ():
+            (models / item.path).parent.mkdir(parents=True, exist_ok=True)
+            (models / item.path).write_bytes(b"\0" * item.bytes)
 
 
 def with_target_only(catalog: Catalog) -> Catalog:
@@ -152,6 +156,26 @@ def with_image_profiles(catalog: Catalog, *profile_ids: str) -> Catalog:
                 "default_tiers": [],
             }
         )
+    return parse_catalog(document)
+
+
+def with_split_image(catalog: Catalog) -> Catalog:
+    """Returns `catalog` with one more image profile, SPLIT_IMAGE, that has a file for each role and no checkpoint."""
+    document = catalog.model_dump(mode="json")
+    extra = dict(document["image"][0])
+    extra |= {"id": SPLIT_IMAGE, "display_name": "Split", "default_tiers": []}
+    extra |= {"file": None, "url": None, "bytes": None, "sha256": None}
+    extra["files"] = [
+        {
+            "role": role,
+            "file": f"{role}.safetensors",
+            "url": f"https://huggingface.co/owner/repo/resolve/{'0' * 40}/{role}.safetensors",
+            "bytes": 100 * (index + 1),
+            "sha256": "a" * 64,
+        }
+        for index, role in enumerate(IMAGE_ROLES)
+    ]
+    document["image"].append(extra)
     return parse_catalog(document)
 
 
@@ -741,7 +765,8 @@ def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
     catalog = with_image_profiles(catalog, OTHER_IMAGE, OLDER_IMAGE)
     place(models, catalog, "rocinante-x-12b", "rocinante-12b-v1.1", "noobai-xl-1.1")
     older = next(profile for profile in catalog.image if profile.id == OLDER_IMAGE)
-    (models / "image" / "checkpoints" / older.file).write_bytes(b"\0" * (older.bytes + 1))
+    (older_file,) = stored_files(older)
+    (models / older_file.path).write_bytes(b"\0" * (older_file.bytes + 1))
     profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
     profiles.ensure_launch_file()
     before = launch_file.read_bytes()
@@ -775,6 +800,53 @@ def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
     assert launch_file.read_bytes() == before
     assert read(engine, lambda connection: get_value(connection, LLM_PROFILE_ID)) is None
     assert chosen_images(engine) == (None, None)
+
+
+def test_an_image_profile_with_several_files_is_ready_with_all_of_them_and_cannot_be_chosen_yet(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    catalog = with_split_image(catalog)
+    place(models, catalog, "noobai-xl-1.1", SPLIT_IMAGE)
+    profiles = profiles_for(engine, catalog, models, launch_file, "target")
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+
+    def entry() -> dict[str, Any]:
+        found: dict[str, Any] = next(item for item in client.get(url).json()["image"] if item["id"] == SPLIT_IMAGE)
+        return found
+
+    listed = entry()
+    assert (listed["file"], listed["bytes"], listed["state"]) == (None, 600, "verified")
+    # No graph of this version draws with it, so it is refused where a choice is made, not in the middle of a job.
+    assert (listed["selectable"], listed["download_command"]) == (False, None)
+    refused = client.patch(url, json={"images_profile_id": SPLIT_IMAGE})
+    assert (refused.status_code, refused.json()["code"]) == (409, "MODEL_PROFILE_UNAVAILABLE")
+    assert "non sa ancora disegnare" in refused.json()["detail"]
+    assert profiles.image_settings(SPLIT_IMAGE).profile_id == "noobai-xl-1.1"
+    # Its files are in folders of their own, so none is offered as a file to register.
+    assert client.get(url).json()["local_files"] == []
+
+    encoder = models / "image" / "text_encoders" / SPLIT_IMAGE / "text_encoder.safetensors"
+    encoder.write_bytes(b"\0")
+    assert entry()["state"] == "size_mismatch"
+    encoder.unlink()
+    assert (entry()["state"], entry()["download_command"]) == (
+        "missing",
+        f".\\scripts\\lyrveil.cmd models -Model {SPLIT_IMAGE}",
+    )
+
+
+def test_a_catalog_file_reached_through_a_link_counts_as_missing(models: Path, tmp_path: Path) -> None:
+    files = ModelFiles(models)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "vae.safetensors").write_bytes(b"x")
+    (models / "image" / "vae").mkdir()
+    os.symlink(outside, models / "image" / "vae" / "split")
+    assert files.stored_size("image/vae/split/vae.safetensors") is None
+    os.symlink(outside / "vae.safetensors", models / "llm" / "model.gguf")
+    assert files.stored_size("llm/model.gguf") is None
+    assert files.stored_size("image/vae") is None
 
 
 @pytest.mark.anyio

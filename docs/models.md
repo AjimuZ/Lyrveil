@@ -54,6 +54,40 @@ Illustrious XL v2.0 and v1.0 left the catalog on 2026-12-24 by an owner decision
 
 Generation defaults per profile are in [Image generation](image-generation.md#default-parameters). The render flow is the same for all of them ([ADR 0026](decisions/0026-two-pass-image-rendering.md)).
 
+### Image profiles with several files
+
+Some image models are published as a diffusion model, a text encoder and a VAE instead of one checkpoint. Since P27.1 an
+image profile can hold these three files. No profile of the catalog does yet (P27.2), and none can be chosen until the
+image job has a graph for it: until then the backend answers `MODEL_PROFILE_UNAVAILABLE`, although the files can be
+downloaded, checked and removed. The code and its tests are written and have not run.
+
+The entry has `files` in the place of `file`, `url`, `bytes` and `sha256`, and never both. Each file has a `role`, and
+each role appears once:
+
+| `role` | Folder in the models volume | ComfyUI's list |
+| --- | --- | --- |
+| `diffusion_model` | `image/diffusion_models/<profile>/` | `diffusion_models` |
+| `text_encoder` | `image/text_encoders/<profile>/` | `text_encoders` |
+| `vae` | `image/vae/<profile>/` | `vae` |
+
+```text
+"files": [
+  {"role": "diffusion_model", "file": "model.safetensors", "url": "https://huggingface.co/<repo>/resolve/<revision>/split_files/model.safetensors", "bytes": 1, "sha256": "..."},
+  {"role": "text_encoder", "file": "encoder.safetensors", "url": "...", "bytes": 1, "sha256": "..."},
+  {"role": "vae", "file": "vae.safetensors", "url": "...", "bytes": 1, "sha256": "..."}
+]
+```
+
+- ComfyUI looks for each role in a folder of its own ([contract](runtime-contracts.md#model-folders)), and
+  `lyrveil-image` mounts the three. The folder of the profile below it keeps two models with the same file name apart. A
+  graph names the file `<profile>/<file>`.
+- The profile is `verified` only when every file is there with its size, `size_mismatch` when one has another size, and
+  `missing` otherwise. The download tool checks the SHA-256 of each file before it gives the file its name.
+- Two profiles that need the same text encoder download it twice. One shared copy would save the space, and would need
+  to know who else uses a file before it can be deleted.
+- The files of a profile are listed in a table below this line, with the columns profile, role, path in the repository,
+  repository at its revision, bytes and SHA-256. A unit test compares it with the catalog.
+
 ## Speech profiles
 
 Two optional models for voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). They run on
@@ -175,7 +209,8 @@ loads the catalog through the validator (`main.py`) and refuses to start on an e
 Rules checked by the validator:
 
 - Identifiers are unique and match `^[a-z0-9][a-z0-9.-]{1,47}$`. File names match `^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$`.
-- Every URL is `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`. Moving branches are refused.
+- Every URL is `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`, and the file can be in folders of the
+  repository. Moving branches are refused.
 - `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles. `prediction` is `epsilon` in 1.0.
 - `sampler` and `defaults` name presets defined in code, so the catalog cannot carry arbitrary parameters.
 - `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai` or `photo`. It also gives the style of the profile: `photo` is realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
@@ -186,6 +221,8 @@ Rules checked by the validator:
   anime profile lists both tiers. `min_tier` is absent for a profile that runs on every tier, as for every image profile.
 - Exactly one image profile has `realistic_default` true, and it must be a realistic one. A realistic profile lists no
   default tier, because setup downloads the profiles that do.
+- An image profile has one checkpoint, or [`files`](#image-profiles-with-several-files) with one file for each role,
+  whose names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$`.
 - A speech profile has a `task`, `transcription` or `speech`, and one or more `files`, each with its own URL, size and
   hash. The names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$` and are distinct. Exactly one
   profile exists for each task, and none has a tier.
@@ -193,7 +230,7 @@ Rules checked by the validator:
 `scripts\lyrveil.cmd models` (P01.6c) reads only `id`, `display_name`, `file`, `url`, `bytes`, `sha256`, `license`,
 `license_url`, `min_tier` and `default_tiers`, and refuses a catalog that breaks the identifier, file name, HTTPS,
 size, hash or default rules. It ignores the other fields, which the backend's validator checks. Of a speech profile it
-reads `task` and `files` as well.
+reads `task` and `files` as well, and of an image profile `files` with the `role` of each.
 
 ## Selecting a profile
 

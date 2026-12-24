@@ -338,6 +338,7 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
   A first container with no capability reads the owner of each volume root. Only when it is not `10001:10001`, a
   second container with no network, a read-only root and only `CAP_CHOWN` changes it. Files inside are never changed.
   Since 2026-12-09 the same step also handles the folders `llm`, `image` and `image/checkpoints` of the models volume,
+  and since P27.1 `image/diffusion_models`, `image/text_encoders` and `image/vae`, written and not yet run,
   which `compose.yaml` mounts as volume subpaths: a missing one is created by a container that runs as `10001:10001`
   with no capability, and one with another owner gets `10001:10001` from the `CAP_CHOWN` container. Docker creates a
   missing subpath as root when step 8 creates a runtime container, and the models command could then not write into it.
@@ -357,7 +358,8 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 container with a route out, and it mounts only the models volume. URLs, sizes and hashes come from
 `config/model-catalog.json`, which is part of the backend image ([Model catalog](models.md#catalog-file)). Text files go
 to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each speech profile to a folder of its own,
-`speech/<profile>/`.
+`speech/<profile>/`. The files of an [image profile that has several](models.md#image-profiles-with-several-files) go to
+`image/diffusion_models/<profile>/`, `image/text_encoders/<profile>/` and `image/vae/<profile>/`.
 
 | Option | Downloads |
 | --- | --- |
@@ -899,6 +901,9 @@ services:
       HOME: /tmp/comfy/home
     volumes:
       - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/checkpoints, read_only: true, volume: {subpath: image/checkpoints}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/diffusion_models, read_only: true, volume: {subpath: image/diffusion_models}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/text_encoders, read_only: true, volume: {subpath: image/text_encoders}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/vae, read_only: true, volume: {subpath: image/vae}}
       - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: runtime}}
       - type: tmpfs
         target: /tmp/comfy
@@ -962,8 +967,8 @@ Notes:
   It mounts `lan-tls/` of the data volume read-only, and nginx reads the
   certificate only at the start, so a new certificate needs a new container. When it stops, the app on the HTTP port
   goes on.
-- The volume subpaths `llm/`, `image/checkpoints/`, `runtime/` and `cache/cuda-llm/` must exist when a runtime
-  container starts. Setup creates `cache/cuda-llm/` owned by 10001:10001, builds the runtime images and creates their
+- The volume subpaths `llm/`, `image/checkpoints/`, `image/diffusion_models/`, `image/text_encoders/`, `image/vae/`,
+  `runtime/` and `cache/cuda-llm/` must exist when a runtime container starts. Setup creates `cache/cuda-llm/` owned by 10001:10001, builds the runtime images and creates their
   containers without starting them. An installation from before ADR 0067 gets the folder and the new container with
   `setup.cmd -Rebuild`.
 - `compose.test.yaml` (delivered in P01.8b) replaces the runtimes with the fakes of `tests/fakes/` and has no `gpus`
@@ -1107,6 +1112,8 @@ Volume lyrveil-data, mounted at /data in the backend
 Volume lyrveil-models, mounted read-only at /models in the backend
   llm/                       Text model files, for example TheDrummer_Rocinante-X-12B-v1-Q4_K_M.gguf
   image/checkpoints/         Image checkpoints, for example NoobAI-XL-v1.1.safetensors
+  image/diffusion_models/<profile>/, image/text_encoders/<profile>/, image/vae/<profile>/
+                             The files of an image profile that has several
   speech/<profile>/          The files of an optional speech profile, for example supertonic-3
   .verified.json             Size, modification time and hash of each verified file
 Windows

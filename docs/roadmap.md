@@ -884,7 +884,10 @@ The owner decided on 2026-12-24 that exactly four image models can be chosen, tw
 downloads a model that is missing, so that nobody needs a command. NoobAI-XL 1.1 and Juggernaut XL Ragnarok stay the
 defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
 
-- [ ] P27.1 Planned: a profile of the catalog can have several files, each with its folder, size and hash.
+- [ ] P27.1 A profile of the image list can have several files instead of one checkpoint: a diffusion model, a text
+  encoder and a VAE, each with its folder, size and hash ([Model catalog](models.md#image-profiles-with-several-files)).
+  The download command, the states and the mounts of the image runtime know them; no profile of the catalog uses it yet.
+  Only the static checks ran; waiting on the tests of T-MOD-07 and on a start of the image runtime with the new mounts.
 - [ ] P27.2 Planned: Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt.
 - [ ] P27.3 Planned: **Modelli AI** downloads a missing model, shows how far it is, and can pause it and go on. The app
   itself keeps no route to the Internet.

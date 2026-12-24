@@ -12,6 +12,12 @@ from lyrveil.domain.card import RenderStyle
 from lyrveil.images.workflows import Aspect, QualityPreset, WorkflowSpec
 
 
+def can_draw(profile: ImageProfile) -> bool:
+    """Returns whether a graph of lyrveil.images.workflows draws with `profile`: the only one there is loads a single
+    checkpoint, so a profile with several files cannot be chosen yet."""
+    return profile.files is None
+
+
 @dataclass(frozen=True)
 class ImageSettings:
     """What an image takes besides its request: the image profile's checkpoint, its prompt preset, the default quality
@@ -76,7 +82,10 @@ class ImageSettings:
 
     @classmethod
     def for_profile(cls, profile: ImageProfile, quality: QualityPreset = "alta") -> Self:
-        """Returns the settings of a catalog image profile, with the documented sampler values."""
+        """Returns the settings of a catalog image profile, with the documented sampler values. Raises ValueError for a
+        profile that `can_draw` refuses."""
+        if profile.file is None:
+            raise ValueError(f"no graph draws with the files of the image profile {profile.id}")
         return cls(
             profile_id=profile.id,
             checkpoint_file=profile.file,

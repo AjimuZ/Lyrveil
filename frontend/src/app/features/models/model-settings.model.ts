@@ -23,7 +23,8 @@ export type CustomTemplate = (typeof CUSTOM_TEMPLATES)[number];
 export interface ModelProfile {
   readonly id: string;
   readonly display_name: string;
-  readonly file: string;
+  /** Null for an image profile with several files, whose sizes `bytes` adds up. */
+  readonly file: string | null;
   readonly bytes: number;
   readonly license: string | null;
   readonly license_url: string | null;

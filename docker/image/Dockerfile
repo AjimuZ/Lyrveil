@@ -4,7 +4,7 @@
 #   docker build -f docker/image/Dockerfile --target lockfile --output type=local,dest=docker/image .
 # The build fails unless the fetched tree is the pinned commit, every installed package is a wheel pinned with its hash
 # in requirements.lock, the lock satisfies the commit's own requirements.txt, and PyTorch is the CUDA 13.0 build. The
-# image holds no model and no launch file, which arrive read-only at /opt/ComfyUI/models/checkpoints and /run/lyrveil
+# image holds no model and no launch file, which arrive read-only in the folders of /opt/ComfyUI/models and at /run/lyrveil
 # when the container starts (docs/operations.md, Runtime images). Changing the pin needs docs/runtime-contracts.md
 # verified again at the new tag (docs/technology.md, Version policy).
 # Run "/usr/local/bin/lyrveil-image-entrypoint --print-command" in a container to see the command a launch file gives.

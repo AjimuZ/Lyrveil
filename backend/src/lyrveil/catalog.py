@@ -4,6 +4,7 @@ no default and no tier: they are downloaded only on request (ADR 0092)."""
 import json
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import Any, Literal, Self, get_args
@@ -11,6 +12,7 @@ from typing import Any, Literal, Self, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from lyrveil.domain.card import RenderStyle
+from lyrveil.model_files import FOLDERS
 
 SCHEMA_VERSION = 1
 # Hardware tiers in increasing order of the memory they need (ADR 0027).
@@ -48,15 +50,27 @@ CUSTOM_SAMPLER_PRESET: SamplerPreset = "generic"
 # What a speech profile does: a recording into text, or text into a voice.
 SpeechTask = Literal["transcription", "speech"]
 SPEECH_TASKS: tuple[SpeechTask, ...] = get_args(SpeechTask)
+# What each file of an image model without a single checkpoint is.
+ImageRole = Literal["diffusion_model", "text_encoder", "vae"]
+IMAGE_ROLES: tuple[ImageRole, ...] = get_args(ImageRole)
+# The folder of each role in the models volume, and of the speech profiles. A profile has a folder of its own in each,
+# so two models can use the same file name. compose.yaml mounts the three image folders where ComfyUI looks for them,
+# and it then knows a file as `<profile id>/<file>` (docs/runtime-contracts.md, ComfyUI).
+IMAGE_ROLE_FOLDERS: Mapping[ImageRole, str] = MappingProxyType(
+    {"diffusion_model": "image/diffusion_models", "text_encoder": "image/text_encoders", "vae": "image/vae"}
+)
+SPEECH_FOLDER = "speech"
 
 ID_PATTERN = r"^[a-z0-9][a-z0-9.-]{1,47}$"
 _FILE_STEM = r"[A-Za-z0-9._-]{1,128}"
 _URL = re.compile(
     r"^https://huggingface\.co/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+)"
-    r"/resolve/(?P<revision>[0-9a-f]{40})/(?P<file>[A-Za-z0-9._-]+)$"
+    r"/resolve/(?P<revision>[0-9a-f]{40})/(?P<folder>(?:[A-Za-z0-9._-]+/)*)(?P<file>[A-Za-z0-9._-]+)$"
 )
 # The files of a speech profile: a GGUF, or the ONNX graphs of a voice model with their tables.
 _SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
+# A file of an image profile that has several.
+_IMAGE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$")
 _EVIDENCE_ROOT = PurePosixPath("docs/verification")
 _EVIDENCE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -73,11 +87,11 @@ def _check_pinned_url(url: str, file: str) -> None:
     match = _URL.match(url)
     if match is None:
         raise ValueError(
-            "url must be https://huggingface.co/<owner>/<repo>/resolve/<40-hex revision>/<file>;"
-            " a branch or tag name is refused because it can move"
+            "url must be https://huggingface.co/<owner>/<repo>/resolve/<40-hex revision>/<file>, with the folders of"
+            " the file before it; a branch or tag name is refused because it can move"
         )
-    if {match["owner"], match["repo"]} & _DOT_NAMES:
-        raise ValueError("url has an invalid repository name")
+    if {match["owner"], match["repo"], *match["folder"].split("/")} & _DOT_NAMES:
+        raise ValueError("url has an invalid repository or folder name")
     if match["file"] != file:
         raise ValueError(f"url names the file {match['file']!r}, not {file!r}")
 
@@ -100,13 +114,16 @@ class _Licensed(BaseModel):
         return value
 
 
-class _Profile(_Licensed):
-    """Fields shared by the text and the image profiles, which have one file each."""
+def _check_model_file(file: str, url: str, extension: str) -> None:
+    """Raises ValueError unless `file` is a name with `extension` and `url` pins that file."""
+    if not re.fullmatch(rf"{_FILE_STEM}\.{extension}", file):
+        raise ValueError(f"file {file!r} must match {_FILE_STEM}.{extension}")
+    _check_pinned_url(url, file)
 
-    file: str
-    url: str
-    bytes: int = Field(gt=0)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+class _Profile(_Licensed):
+    """Fields shared by the text and the image profiles: the tiers that run them and those they are the default of."""
+
     # Absent when the profile runs on every tier, as for every image profile.
     min_tier: Tier | None = None
     # The tiers on which this profile is the default; empty for a profile that is never one.
@@ -119,17 +136,6 @@ class _Profile(_Licensed):
             raise ValueError("must list each tier once")
         return value
 
-    @model_validator(mode="after")
-    def _file_and_url_agree(self) -> Self:
-        extension = self._file_extension()
-        if not re.fullmatch(rf"{_FILE_STEM}\.{extension}", self.file):
-            raise ValueError(f"file {self.file!r} must match {_FILE_STEM}.{extension}")
-        _check_pinned_url(self.url, self.file)
-        return self
-
-    def _file_extension(self) -> str:
-        raise NotImplementedError
-
     @property
     def runs_on(self) -> tuple[Tier, ...]:
         """The tiers that run this profile: its minimum tier and every tier above it."""
@@ -139,6 +145,10 @@ class _Profile(_Licensed):
 class TextProfile(_Profile):
     """A GGUF model of the text runtime, with the launch values and presets that profile needs."""
 
+    file: str
+    url: str
+    bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     template: TextTemplate
     context_size: Literal[4096, 6144, 8192, 12288, 16384, 24576]
     moe: bool
@@ -153,8 +163,10 @@ class TextProfile(_Profile):
     # A path under docs/verification/ once a quality protocol has been run for the profile (ADR 0034).
     quality_evidence: str | None
 
-    def _file_extension(self) -> str:
-        return "gguf"
+    @model_validator(mode="after")
+    def _file_and_url_agree(self) -> Self:
+        _check_model_file(self.file, self.url, "gguf")
+        return self
 
     @field_validator("quality_evidence")
     @classmethod
@@ -187,9 +199,39 @@ class TextProfile(_Profile):
         return self
 
 
-class ImageProfile(_Profile):
-    """An SDXL checkpoint of the image runtime."""
+class _PinnedFile(BaseModel):
+    """One file of a profile that lists several, at its pinned revision."""
 
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    file: str
+    url: str
+    bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ImageFile(_PinnedFile):
+    """One file of an image profile without a single checkpoint, in the folder of its role."""
+
+    role: ImageRole
+
+    @model_validator(mode="after")
+    def _file_and_url_agree(self) -> Self:
+        if not _IMAGE_FILE.fullmatch(self.file):
+            raise ValueError(f"file {self.file!r} must match {_IMAGE_FILE.pattern}")
+        _check_pinned_url(self.url, self.file)
+        return self
+
+
+class ImageProfile(_Profile):
+    """A model of the image runtime: one SDXL checkpoint, with `file`, `url`, `bytes` and `sha256` as a text profile
+    has them, or `files`, one for each role. The fields of the other form are None."""
+
+    file: str | None = None
+    url: str | None = None
+    bytes: int | None = Field(default=None, gt=0)
+    sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    files: list[ImageFile] | None = None
     architecture: Literal["sdxl"]
     prediction: Literal["epsilon"]
     defaults: ImagePreset
@@ -210,19 +252,23 @@ class ImageProfile(_Profile):
             raise ValueError("realistic_default is allowed only for a realistic profile")
         return self
 
-    def _file_extension(self) -> str:
-        return "safetensors"
+    @model_validator(mode="after")
+    def _one_checkpoint_or_one_file_for_each_role(self) -> Self:
+        given = [name for name in ("file", "url", "bytes", "sha256") if getattr(self, name) is not None]
+        if self.files is not None:
+            if given:
+                raise ValueError(f"a profile with files has no {given[0]} of its own")
+            if sorted(item.role for item in self.files) != sorted(IMAGE_ROLES):
+                raise ValueError(f"files must hold exactly one file for each of {', '.join(IMAGE_ROLES)}")
+        elif self.file is None or self.url is None or len(given) != 4:
+            raise ValueError("a profile needs file, url, bytes and sha256, or files")
+        else:
+            _check_model_file(self.file, self.url, "safetensors")
+        return self
 
 
-class SpeechFile(BaseModel):
+class SpeechFile(_PinnedFile):
     """One file of a speech profile, at its pinned revision."""
-
-    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
-
-    file: str
-    url: str
-    bytes: int = Field(gt=0)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
 
     @model_validator(mode="after")
     def _file_and_url_agree(self) -> Self:
@@ -247,6 +293,39 @@ class SpeechProfile(_Licensed):
         return self
 
 
+CatalogProfile = TextProfile | ImageProfile | SpeechProfile
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """One file of a catalog profile as the models volume holds it: its path under the root of the volume, its size in
+    bytes and its SHA-256."""
+
+    path: str
+    bytes: int
+    sha256: str
+
+
+def stored_files(profile: CatalogProfile) -> tuple[StoredFile, ...]:
+    """Returns every file of `profile`, where the download tool puts it (lyrveil.tools.models). A profile is usable
+    only when all of them are there."""
+    if isinstance(profile, TextProfile):
+        return (StoredFile(f"{FOLDERS['text']}/{profile.file}", profile.bytes, profile.sha256),)
+    if isinstance(profile, SpeechProfile):
+        folder = f"{SPEECH_FOLDER}/{profile.id}"
+        return tuple(StoredFile(f"{folder}/{item.file}", item.bytes, item.sha256) for item in profile.files)
+    if profile.files is not None:
+        return tuple(
+            StoredFile(f"{IMAGE_ROLE_FOLDERS[item.role]}/{profile.id}/{item.file}", item.bytes, item.sha256)
+            for item in profile.files
+        )
+    # The validator let the profile through, so the three are there.
+    assert profile.file is not None
+    assert profile.bytes is not None
+    assert profile.sha256 is not None
+    return (StoredFile(f"{FOLDERS['image']}/{profile.file}", profile.bytes, profile.sha256),)
+
+
 class Catalog(BaseModel):
     """The whole catalog: unique identifiers, exactly one default text and anime image profile for each tier, exactly
     one realistic default image profile, and exactly one speech profile for each task."""
@@ -260,7 +339,7 @@ class Catalog(BaseModel):
 
     @model_validator(mode="after")
     def _identifiers_and_defaults(self) -> Self:
-        identifiers = [profile.id for profile in (*self.text, *self.image, *self.speech)]
+        identifiers = [profile.id for profile in self.profiles]
         repeated = sorted({name for name in identifiers if identifiers.count(name) > 1})
         if repeated:
             raise ValueError(f"identifiers must be unique; repeated: {', '.join(repeated)}")
@@ -290,6 +369,11 @@ class Catalog(BaseModel):
                     + (f": {', '.join(found)}" if found else "")
                 )
         return self
+
+    @property
+    def profiles(self) -> tuple[CatalogProfile, ...]:
+        """Every profile: the text ones, the image ones, then the speech ones, each in file order."""
+        return (*self.text, *self.image, *self.speech)
 
     def default_text(self, tier: Tier) -> TextProfile:
         """Returns the default text profile of tier. Exactly one exists, because validation requires it."""

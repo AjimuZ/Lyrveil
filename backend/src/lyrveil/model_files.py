@@ -4,7 +4,8 @@ docs/security.md (Model files): the backend accepts a file name, never a path. T
 `^[A-Za-z0-9._-]{1,128}\\.(gguf|safetensors)$` with the extension of its kind, and the file must be a regular file
 directly in that kind's folder, `/models/llm/` for text and `/models/image/checkpoints/` for images. A symbolic link is
 refused wherever it points, which also refuses every link out of the folder; the resolved path is checked again, so a
-folder replaced by a link cannot lead elsewhere either. The volume is mounted read-only, and nothing here writes to it.
+folder replaced by a link cannot lead elsewhere either. `stored_size` takes a path under the volume instead, which comes
+from the catalog and never from a request. The volume is mounted read-only, and nothing here writes to it.
 """
 
 import hashlib
@@ -102,6 +103,18 @@ class ModelFiles:
             return self.resolve(kind, name).stat().st_size
         except (ModelFileRefusedError, ModelFileMissingError, OSError):
             return None
+
+    def stored_size(self, path: str) -> int | None:
+        """Returns the size of the regular file at `path`, a path under the root that `catalog.stored_files` gave, or
+        None when it is missing, is not a regular file, or is reached through a link. Reads no content."""
+        full = self._root / path
+        try:
+            info = full.lstat()
+            if not stat.S_ISREG(info.st_mode) or full.resolve(strict=True) != self._root.resolve(strict=True) / path:
+                return None
+        except (OSError, RuntimeError):
+            return None
+        return info.st_size
 
     def listing(self, kind: ModelKind) -> list[ModelFile]:
         """Returns the regular files of the folder of `kind` that `resolve` accepts, sorted by name; an empty list when

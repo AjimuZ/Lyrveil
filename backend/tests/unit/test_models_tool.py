@@ -124,6 +124,24 @@ def speech_entry(profile_id: str, task: str, files: dict[str, bytes], **fields: 
     return entry
 
 
+def image_files_entry(profile_id: str, files: dict[str, tuple[str, bytes]], **fields: Any) -> dict[str, Any]:
+    """An image profile with several files: a (name, content) for each role."""
+    entry = catalog_entry(profile_id, "", b"", default_tiers=[], **fields)
+    for name in ("file", "url", "bytes", "sha256"):
+        del entry[name]
+    entry["files"] = [
+        {
+            "role": role,
+            "file": name,
+            "url": f"https://models.example/split/{name}",
+            "bytes": len(content),
+            "sha256": hashlib.sha256(content).hexdigest(),
+        }
+        for role, (name, content) in files.items()
+    ]
+    return entry
+
+
 def write_catalog(
     path: Path, text: list[dict[str, Any]], image: list[dict[str, Any]], speech: list[dict[str, Any]] | None = None
 ) -> Path:
@@ -407,6 +425,96 @@ def test_remove_deletes_every_file_of_a_speech_profile(speech_context: Context) 
     assert run(["remove", "voice-model"], context) == 0
     assert not folder.exists()
     assert set(load_records(context.root)) == {"speech/words-model/words.gguf"}
+
+
+# An image profile without a single checkpoint. Two of its files have the same name, in the folders of their roles.
+SPLIT_FILES = {
+    "diffusion_model": ("model.safetensors", b"d" * 9000),
+    "text_encoder": ("encoder.safetensors", b"t" * 4000),
+    "vae": ("model.safetensors", b"d" * 9000),
+}
+
+
+@pytest.fixture
+def split_context(context: Context) -> Context:
+    """The catalog of `context` with one more image profile, of three files."""
+    write_catalog(
+        context.catalog_path,
+        [catalog_entry("text-model", "text.gguf", CONTENT)],
+        [catalog_entry("image-model", "image.safetensors", OTHER), image_files_entry("split-model", SPLIT_FILES)],
+    )
+    return context
+
+
+def test_an_image_profile_with_several_files_is_downloaded_file_by_file(
+    split_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked: list[str] = []
+    context = answering(split_context, dict(SPLIT_FILES.values()), asked)
+    paths = {
+        role: context.root / folder / "split-model" / SPLIT_FILES[role][0]
+        for role, folder in models_tool.IMAGE_ROLE_FOLDERS.items()
+    }
+
+    def state() -> str:
+        capsys.readouterr()
+        assert run(["plan", "--tier", "target", "--model", "split-model"], context) == 0
+        plan = json.loads(capsys.readouterr().out)
+        assert plan["defaults"] == ["text-model", "image-model"]
+        (item,) = plan["profiles"]
+        assert (item["kind"], item["bytes"]) == ("image", 22000)
+        assert item["file"] == (
+            "image/diffusion_models/split-model, image/text_encoders/split-model, image/vae/split-model"
+        )
+        return str(item["state"])
+
+    assert state() == "missing"
+    assert run(["download", "--tier", "target", "--model", "split-model", "--accept-licenses"], context) == 0
+    assert asked == [name for name, _ in SPLIT_FILES.values()]
+    assert {role: path.read_bytes() for role, path in paths.items()} == {
+        role: content for role, (_, content) in SPLIT_FILES.items()
+    }
+    assert len(load_records(context.root)) == 3
+    assert state() == "verified"
+
+    paths["vae"].unlink()
+    assert state() == "incomplete"
+    asked.clear()
+    assert run(["download", "--tier", "target", "--model", "split-model", "--accept-licenses"], context) == 0
+    assert asked == ["model.safetensors"]
+
+    paths["vae"].write_bytes(b"short")
+    assert state() == "wrong_size"
+    assert run(["verify"], context) == EXIT_INVALID_FILE
+    assert run(["remove", "split-model"], context) == 0
+    assert load_records(context.root) == {}
+    # ComfyUI cannot list its models again when a folder that it has read is gone.
+    assert all(path.parent.is_dir() and not list(path.parent.iterdir()) for path in paths.values())
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"files": []}, "files"),
+        ({"file": "model.safetensors"}, "not both"),
+        ({"role": "lora"}, "role must be one of"),
+        ({"role": "vae"}, "one file for each of"),
+        ({"name": "../model.safetensors"}, "does not match"),
+        ({"name": "model.ckpt"}, "does not match"),
+        ({"name": ".model.safetensors"}, "does not match"),
+    ],
+)
+def test_the_catalog_refuses_an_invalid_list_of_image_files(
+    tmp_path: Path, change: dict[str, Any], message: str
+) -> None:
+    entry = image_files_entry("split-model", SPLIT_FILES)
+    entry |= {key: value for key, value in change.items() if key in ("file", "files")}
+    if "role" in change:
+        entry["files"][0]["role"] = change["role"]
+    if "name" in change:
+        entry["files"][0]["file"] = change["name"]
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [entry]))
 
 
 def test_the_plan_never_names_a_speech_profile_as_a_default(

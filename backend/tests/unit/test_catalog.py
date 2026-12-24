@@ -9,9 +9,10 @@ from typing import Any
 
 import pytest
 
-from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog
+from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog, stored_files
 from lyrveil.domain.card import RenderStyle
-from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings
+from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings, can_draw
+from lyrveil.tools import models as models_tool
 
 CATALOG_NAME = "model-catalog.json"
 MODELS_PAGE = "models.md"
@@ -37,6 +38,39 @@ def refused(document: dict[str, Any], fragment: str) -> None:
     with pytest.raises(CatalogError) as raised:
         parse_catalog(document)
     assert fragment in str(raised.value)
+
+
+REVISION = "d1c082be9cf3c8a514acf63b8761f4b41935842e"
+
+
+def split_profile(document: dict[str, Any], **fields: Any) -> dict[str, Any]:
+    """Adds an image profile with one file for each role to `document` and returns its entry."""
+    entry: dict[str, Any] = {
+        "id": "split-model",
+        "display_name": "Split model",
+        "license": "Apache-2.0",
+        "license_url": "https://example.org/license",
+        "files": [
+            {
+                "role": role,
+                "file": name,
+                "url": f"https://huggingface.co/owner/repo/resolve/{REVISION}/split_files/{role}/{name}",
+                "bytes": size,
+                "sha256": digit * 64,
+            }
+            for role, name, size, digit in (
+                ("diffusion_model", "model-fp8.safetensors", 3000, "a"),
+                ("text_encoder", "encoder.safetensors", 2000, "b"),
+                ("vae", "vae.safetensors", 100, "c"),
+            )
+        ],
+        "architecture": "sdxl",
+        "prediction": "epsilon",
+        "defaults": "noobai",
+        **fields,
+    }
+    document["image"].append(entry)
+    return entry
 
 
 def test_the_shipped_catalog_validates() -> None:
@@ -112,7 +146,8 @@ def documented_rows(section_title: str) -> dict[str, dict[str, str]]:
 def test_every_pin_equals_the_documented_table(title: str, kind: str) -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
     documented = documented_rows(title)
-    profiles = {profile.id: profile for profile in getattr(catalog, kind)}
+    # The image profiles with several files have a table of their own.
+    profiles = {profile.id: profile for profile in getattr(catalog, kind) if profile.file is not None}
     assert documented.keys() == profiles.keys()
     for name, expected in documented.items():
         profile = profiles[name]
@@ -122,6 +157,25 @@ def test_every_pin_equals_the_documented_table(title: str, kind: str) -> None:
         ), name
         assert str(profile.bytes) == expected["bytes"], name
         assert profile.sha256 == expected["sha256"], name
+
+
+def test_every_file_of_a_split_image_profile_equals_the_documented_table() -> None:
+    page = find("docs", MODELS_PAGE).read_text(encoding="utf-8")
+    section = page.split("### Image profiles with several files\n", 1)[1].split("\n## ", 1)[0]
+    # The rows "| `<profile>` | `<role>` | `<path in repository>` | `<repo>` at `<revision>` | <bytes> | `<hash>` |".
+    rows = re.findall(
+        r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` \| `([^`]+)` at `([0-9a-f]{40})` \| ([\d,]+) \| `([0-9a-f]{64})` \|$",
+        section,
+        re.MULTILINE,
+    )
+    assert [
+        (profile, role, f"https://huggingface.co/{repo}/resolve/{revision}/{path}", int(size.replace(",", "")), digest)
+        for profile, role, path, repo, revision, size, digest in rows
+    ] == [
+        (profile.id, item.role, item.url, item.bytes, item.sha256)
+        for profile in load_catalog(find("config", CATALOG_NAME)).image
+        for item in profile.files or []
+    ]
 
 
 def test_every_speech_file_equals_the_documented_table() -> None:
@@ -263,6 +317,83 @@ def test_a_checkpoint_needs_the_safetensors_extension(document: dict[str, Any]) 
     image["file"] = "NoobAI-XL-v1.1.gguf"
     image["url"] = image["url"].replace(".safetensors", ".gguf")
     refused(document, "image.0")
+
+
+def test_an_image_profile_can_have_a_file_for_each_role(document: dict[str, Any]) -> None:
+    split_profile(document)
+    profile = parse_catalog(document).image[-1]
+    assert (profile.file, profile.bytes, profile.sha256, profile.runs_on) == (None, None, None, ("reduced", "target"))
+    assert [(item.path, item.bytes, item.sha256[0]) for item in stored_files(profile)] == [
+        ("image/diffusion_models/split-model/model-fp8.safetensors", 3000, "a"),
+        ("image/text_encoders/split-model/encoder.safetensors", 2000, "b"),
+        ("image/vae/split-model/vae.safetensors", 100, "c"),
+    ]
+
+
+def test_no_graph_draws_with_a_split_image_profile_yet(document: dict[str, Any]) -> None:
+    split_profile(document)
+    catalog = parse_catalog(document)
+    assert [can_draw(profile) for profile in catalog.image] == [True] * (len(catalog.image) - 1) + [False]
+    with pytest.raises(ValueError, match="split-model"):
+        ImageSettings.for_profile(catalog.image[-1])
+
+
+def test_an_image_profile_has_a_checkpoint_or_files_never_both_nor_half(document: dict[str, Any]) -> None:
+    broken = copy.deepcopy(document)
+    broken["image"][0]["files"] = split_profile(broken)["files"]
+    refused(broken, "a profile with files has no file of its own")
+    broken = copy.deepcopy(document)
+    del broken["image"][0]["sha256"]
+    refused(broken, "a profile needs file, url, bytes and sha256, or files")
+    # A text model is one GGUF.
+    broken = copy.deepcopy(document)
+    broken["text"][0]["files"] = split_profile(broken)["files"]
+    refused(broken, "text.0.files")
+
+
+@pytest.mark.parametrize("roles", [[], ["vae"], ["diffusion_model", "text_encoder", "vae", "vae"]])
+def test_a_split_image_profile_has_each_role_once(document: dict[str, Any], roles: list[str]) -> None:
+    entry = split_profile(document)
+    by_role = {item["role"]: item for item in entry["files"]}
+    entry["files"] = [by_role[role] for role in roles]
+    refused(document, "files must hold exactly one file for each of diffusion_model, text_encoder, vae")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("role", "lora"),
+        ("file", "../vae.safetensors"),
+        ("file", "vae.ckpt"),
+        ("file", ".vae.safetensors"),
+        ("bytes", 0),
+        ("sha256", "ab"),
+        ("url", "https://huggingface.co/owner/repo/resolve/main/vae.safetensors"),
+        ("url", f"https://huggingface.co/owner/repo/resolve/{REVISION}/other.safetensors"),
+        ("url", f"https://huggingface.co/owner/repo/resolve/{REVISION}/../vae.safetensors"),
+        ("url", f"https://huggingface.co/owner/repo/resolve/{REVISION}/a//vae.safetensors"),
+    ],
+)
+def test_an_invalid_file_of_a_split_image_profile_is_refused(
+    document: dict[str, Any], field: str, value: object
+) -> None:
+    split_profile(document)["files"][2][field] = value
+    refused(document, f"image.{len(document['image']) - 1}.files.2")
+
+
+def test_the_download_tool_and_the_backend_look_for_the_same_files(document: dict[str, Any], tmp_path: Path) -> None:
+    # Both read the catalog by themselves, because the tool imports the standard library only.
+    split_profile(document)
+    path = tmp_path / CATALOG_NAME
+    path.write_text(json.dumps(document), encoding="utf-8")
+    catalog = parse_catalog(document)
+    assert {
+        profile.id: [(item.path, item.bytes, item.sha256) for item in stored_files(profile)]
+        for profile in catalog.profiles
+    } == {
+        profile.id: [(item.relative_path, item.size, item.sha256) for item in profile.files]
+        for profile in models_tool.load_catalog(path)
+    }
 
 
 @pytest.mark.parametrize(

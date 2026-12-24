@@ -151,11 +151,16 @@ Describe 'The image lyrveil/image:test' {
             Should -BeNullOrEmpty
     }
 
-    It 'keeps only the upstream placeholder in the checkpoints folder, the mount point of the models volume' {
+    It 'keeps only the upstream placeholder in the folder <Folder>, a mount point of the models volume' -ForEach @(
+        @{ Folder = 'checkpoints'; Placeholder = 'put_checkpoints_here' }
+        @{ Folder = 'diffusion_models'; Placeholder = 'put_diffusion_model_files_here' }
+        @{ Folder = 'text_encoders'; Placeholder = 'put_text_encoder_files_here' }
+        @{ Folder = 'vae'; Placeholder = 'put_vae_here' }
+    ) {
         $run = Invoke-DockerCapture @('run', '--rm', '--network', 'none', '--entrypoint', 'ls', $script:Image, '-A',
-            '/opt/ComfyUI/models/checkpoints')
+            "/opt/ComfyUI/models/$Folder")
         $run.Status | Should -Be 0 -Because $run.Text
-        $run.Text | Should -Be 'put_checkpoints_here'
+        $run.Text | Should -Be $Placeholder
     }
 }
 

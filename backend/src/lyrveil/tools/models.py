@@ -56,6 +56,13 @@ VERIFIED_FILE = ".verified.json"
 PART_SUFFIX = ".part"
 KIND_FOLDERS = {"text": "llm", "image": "image/checkpoints"}
 KIND_EXTENSIONS = {"text": ".gguf", "image": ".safetensors"}
+# The folder of each file of an image profile that has several, by role (lyrveil.catalog). The profile has a folder of
+# its own in each.
+IMAGE_ROLE_FOLDERS = {
+    "diffusion_model": "image/diffusion_models",
+    "text_encoder": "image/text_encoders",
+    "vae": "image/vae",
+}
 # The third list of the catalog. Its profiles have a folder of their own, and are never a tier's default.
 SPEECH = "speech"
 SPEECH_TASKS = ("transcription", "speech")
@@ -89,6 +96,7 @@ STATE_TEXT = {
 _ID = re.compile(r"^[a-z0-9][a-z0-9.-]{1,47}$")
 _FILE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$")
 _SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
+_IMAGE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+|\*)$")
 
@@ -132,7 +140,8 @@ class ModelFile:
 @dataclass(frozen=True)
 class Profile:
     """One catalog entry, reduced to what downloads need. A text or image profile has one file, `llm/<file>` or
-    `image/checkpoints/<file>`; a speech profile has one or more, `speech/<id>/<file>`."""
+    `image/checkpoints/<file>`; an image profile can instead have one for each role, `<role folder>/<id>/<file>`; a
+    speech profile has one or more, `speech/<id>/<file>`."""
 
     id: str
     kind: str
@@ -150,10 +159,10 @@ class Profile:
 
     @property
     def location(self) -> str:
-        """Where the profile is under the volume root: the path of its file, or its folder when it has several."""
+        """Where the profile is under the volume root: the path of its file, or its folders when it has several."""
         if len(self.files) == 1:
             return self.files[0].relative_path
-        return self.files[0].relative_path.rsplit("/", 1)[0]
+        return ", ".join(dict.fromkeys(file.relative_path.rsplit("/", 1)[0] for file in self.files))
 
 
 @dataclass(frozen=True)
@@ -225,6 +234,47 @@ def _parse_head(kind: str, index: int, entry: object) -> tuple[dict[str, Any], s
     return entry, profile_id, f"{kind} {profile_id}"
 
 
+def _parse_listed_files(
+    entry: dict[str, Any],
+    where: str,
+    profile_id: str,
+    pattern: re.Pattern[str],
+    folder_of: Callable[[dict[str, Any]], str],
+) -> tuple[ModelFile, ...]:
+    """Returns the files that `files` of entry lists, each in the folder that folder_of gives for its item. Raises
+    CatalogError when the list is empty, or one of its items has a name off pattern, an invalid field or the path of
+    another."""
+    listed = entry.get("files")
+    if not isinstance(listed, list) or not listed or not all(isinstance(value, dict) for value in listed):
+        raise CatalogError(f"Catalog entry {where}: files must be a list of one or more objects.")
+    files: list[ModelFile] = []
+    for value in listed:
+        name = _text_field(value, where, "file")
+        if not pattern.fullmatch(name):
+            raise CatalogError(f"Catalog entry {where}: file {name!r} does not match {pattern.pattern}.")
+        label = profile_id if len(listed) == 1 else f"{profile_id} ({name})"
+        files.append(_parse_file(value, where, folder_of(value), label))
+    if len({file.relative_path for file in files}) != len(files):
+        raise CatalogError(f"Catalog entry {where}: files lists the same name twice.")
+    return tuple(files)
+
+
+def _parse_image_files(entry: dict[str, Any], where: str, profile_id: str) -> tuple[ModelFile, ...]:
+    # The files of an image profile without a single checkpoint: exactly one for each role.
+    def folder_of(value: dict[str, Any]) -> str:
+        role = _text_field(value, where, "role")
+        if role not in IMAGE_ROLE_FOLDERS:
+            raise CatalogError(f"Catalog entry {where}: role must be one of {', '.join(IMAGE_ROLE_FOLDERS)}.")
+        return f"{IMAGE_ROLE_FOLDERS[role]}/{profile_id}"
+
+    if entry.get("file") is not None:
+        raise CatalogError(f"Catalog entry {where}: a profile has file or files, not both.")
+    files = _parse_listed_files(entry, where, profile_id, _IMAGE_FILE, folder_of)
+    if sorted(value["role"] for value in entry["files"]) != sorted(IMAGE_ROLE_FOLDERS):
+        raise CatalogError(f"Catalog entry {where}: files needs one file for each of {', '.join(IMAGE_ROLE_FOLDERS)}.")
+    return files
+
+
 def _parse_profile(kind: str, index: int, item: object) -> Profile:
     """Returns the text or image profile of one catalog entry. Raises CatalogError naming the entry and the field that
     is wrong.
@@ -232,10 +282,13 @@ def _parse_profile(kind: str, index: int, item: object) -> Profile:
     Fields this tool does not use are ignored; the backend's validator (lyrveil.catalog) checks the whole entry.
     """
     entry, profile_id, where = _parse_head(kind, index, item)
-    file_name = _text_field(entry, where, "file")
-    if not _FILE.match(file_name) or not file_name.endswith(KIND_EXTENSIONS[kind]):
-        raise CatalogError(f"Catalog entry {where}: file {file_name!r} is not a valid {KIND_EXTENSIONS[kind]} name.")
-    file = _parse_file(entry, where, KIND_FOLDERS[kind], profile_id)
+    if kind == "image" and entry.get("files") is not None:
+        files = _parse_image_files(entry, where, profile_id)
+    else:
+        name = _text_field(entry, where, "file")
+        if not _FILE.match(name) or not name.endswith(KIND_EXTENSIONS[kind]):
+            raise CatalogError(f"Catalog entry {where}: file {name!r} is not a valid {KIND_EXTENSIONS[kind]} name.")
+        files = (_parse_file(entry, where, KIND_FOLDERS[kind], profile_id),)
     min_tier = _text_field(entry, where, "min_tier", "reduced")
     if min_tier not in TIERS:
         raise CatalogError(f"Catalog entry {where}: min_tier must be one of {', '.join(TIERS)}.")
@@ -250,7 +303,7 @@ def _parse_profile(kind: str, index: int, item: object) -> Profile:
         id=profile_id,
         kind=kind,
         display_name=_text_field(entry, where, "display_name", profile_id),
-        files=(file,),
+        files=files,
         license=_text_field(entry, where, "license"),
         license_url=_text_field(entry, where, "license_url"),
         min_tier=min_tier,
@@ -264,23 +317,12 @@ def _parse_speech_profile(index: int, item: object) -> Profile:
     entry, profile_id, where = _parse_head(SPEECH, index, item)
     if entry.get("task") not in SPEECH_TASKS:
         raise CatalogError(f"Catalog entry {where}: task must be one of {', '.join(SPEECH_TASKS)}.")
-    listed = entry.get("files")
-    if not isinstance(listed, list) or not listed or not all(isinstance(value, dict) for value in listed):
-        raise CatalogError(f"Catalog entry {where}: files must be a list of one or more objects.")
-    files: list[ModelFile] = []
-    for value in listed:
-        name = _text_field(value, where, "file")
-        if not _SPEECH_FILE.fullmatch(name):
-            raise CatalogError(f"Catalog entry {where}: file {name!r} does not match {_SPEECH_FILE.pattern}.")
-        label = profile_id if len(listed) == 1 else f"{profile_id} ({name})"
-        files.append(_parse_file(value, where, f"{SPEECH}/{profile_id}", label))
-    if len({file.relative_path for file in files}) != len(files):
-        raise CatalogError(f"Catalog entry {where}: files lists the same name twice.")
+    files = _parse_listed_files(entry, where, profile_id, _SPEECH_FILE, lambda _value: f"{SPEECH}/{profile_id}")
     return Profile(
         id=profile_id,
         kind=SPEECH,
         display_name=_text_field(entry, where, "display_name", profile_id),
-        files=tuple(files),
+        files=files,
         license=_text_field(entry, where, "license"),
         license_url=_text_field(entry, where, "license_url"),
         min_tier=TIERS[0],
@@ -790,7 +832,8 @@ def command_remove(args: argparse.Namespace, context: Context) -> int:
         if records.pop(file.relative_path, None) is not None:
             save_records(root, records)
     if profile.kind == SPEECH:
-        # The folder is this profile's own. It stays when it holds a file the catalog does not name.
+        # The folder is this profile's own. It stays when it holds a file the catalog does not name. The folders of an
+        # image profile always stay: ComfyUI cannot list its models again when a folder that it has read is gone.
         with contextlib.suppress(OSError):
             (root / SPEECH / profile.id).rmdir()
     _out(f"{profile.id}: {profile.location} deleted" if removed else f"{profile.id}: no file to delete")

@@ -177,9 +177,10 @@ services:
       start_interval: 2s
 
   # The image runtime, ComfyUI, built by docker/image/Dockerfile. The orchestrator starts and stops it, so nothing
-  # depends on it and it never restarts by itself. It reads its settings from runtime/image-launch.env and the
-  # checkpoints from image/checkpoints/, both read-only, and exits 78 for an invalid launch file. Everything it writes,
-  # including HOME and TMPDIR, stays in the tmpfs /tmp/comfy, so it keeps no state. The two subpaths must exist.
+  # depends on it and it never restarts by itself. It reads its settings from runtime/image-launch.env, the checkpoints
+  # from image/checkpoints/ and the models with several files from the three folders beside it, all read-only, and exits
+  # 78 for an invalid launch file. Everything it writes, including HOME and TMPDIR, stays in the tmpfs /tmp/comfy, so it
+  # keeps no state. The five subpaths must exist.
   lyrveil-image:
     <<: *common
     profiles: [ai]
@@ -194,6 +195,9 @@ services:
       HOME: /tmp/comfy/home
     volumes:
       - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/checkpoints, read_only: true, volume: {subpath: image/checkpoints}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/diffusion_models, read_only: true, volume: {subpath: image/diffusion_models}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/text_encoders, read_only: true, volume: {subpath: image/text_encoders}}
+      - {type: volume, source: lyrveil-models, target: /opt/ComfyUI/models/vae, read_only: true, volume: {subpath: image/vae}}
       - {type: volume, source: lyrveil-data, target: /run/lyrveil, read_only: true, volume: {subpath: runtime}}
       - type: tmpfs
         target: /tmp/comfy

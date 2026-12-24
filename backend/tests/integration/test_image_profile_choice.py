@@ -25,7 +25,7 @@ from integration.test_model_profiles import (
     small_catalog,
     with_image_profiles,
 )
-from lyrveil.catalog import ImageProfile
+from lyrveil.catalog import ImageProfile, stored_files
 from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.policy import JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job
@@ -57,7 +57,8 @@ class Choice:
         return self._images[profile_id]
 
     def remove_file(self, profile_id: str) -> None:
-        (self._folder / "image" / "checkpoints" / self._images[profile_id].file).unlink()
+        for item in stored_files(self._images[profile_id]):
+            (self._folder / item.path).unlink()
 
     def drawn(self, image_id: str) -> tuple[str, str, str, str]:
         """Returns what the image's row says drew it: profile, checkpoint file, its hash and the quality preset."""
@@ -71,6 +72,8 @@ class Choice:
 
     def expected(self, profile_id: str, quality: str) -> tuple[str, str, str, str]:
         profile = self.profile(profile_id)
+        assert profile.file is not None
+        assert profile.sha256 is not None
         return profile.id, profile.file, profile.sha256, quality
 
 
@@ -255,9 +258,9 @@ async def test_two_styles_in_one_queue_draw_with_two_checkpoints(choice: Choice)
 
     assert choice.drawn(image_of(ended[anime.job.id].result)) == choice.expected(DEFAULT, "alta")
     assert choice.drawn(image_of(ended[realistic.job.id].result)) == choice.expected(REALISTIC, "alta")
-    assert sorted(graph_of(workflow)[0] for workflow in harness.comfy.workflows) == sorted(
-        [choice.profile(DEFAULT).file, choice.profile(REALISTIC).file]
-    )
+    drawn = {graph_of(workflow)[0] for workflow in harness.comfy.workflows}
+    assert len(harness.comfy.workflows) == 2
+    assert drawn == {choice.profile(DEFAULT).file, choice.profile(REALISTIC).file}
     styles = "SELECT group_concat(render_style) FROM (SELECT render_style FROM generated_images ORDER BY render_style)"
     assert scalar(choice.engine, styles) == "anime,realistic"
 

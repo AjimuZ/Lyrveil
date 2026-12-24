@@ -888,8 +888,9 @@ catalog](models.md#delivered-in-p066a)), not in the committed OpenAPI document y
 
 - `GET /settings/models` answers `{"tier", "active": {"text", "image", "realistic_image"}, "image_quality", "text",
   "image", "local_files", "launch"}`.
-  Each profile has `id`, `display_name`, `file`, `bytes`, `license`, `license_url` (null for a custom one),
-  `min_tier`, `custom`, `state`, `selectable` (runs on the tier and verified; image profiles have it since P22.2) and
+  Each profile has `id`, `display_name`, `file` (null for an image profile with
+  [several files](models.md#image-profiles-with-several-files), whose sizes `bytes` adds up), `bytes`, `license`,
+  `license_url` (null for a custom one), `min_tier`, `custom`, `state`, `selectable` (runs on the tier and verified; image profiles have it since P22.2) and
   `download_command` (null when the file is verified, and for a custom profile); a text profile adds `template` and
   `quality_evidence`, an image profile `style`, and a custom one `sha256`. `active.image` is the image profile of the
   anime characters and `active.realistic_image` that of the realistic ones, with `style` since P26.4
