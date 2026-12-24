@@ -81,3 +81,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0076](0076-a-recorded-check-for-replies-in-person.md) | A recorded check, V14, for replies that act as if the two were together, with an adaptive note | Accepted |
 | [0077](0077-the-old-story-in-the-prompt-of-long-chats.md) | A prompt takes one summary of each level first, so the rollups of a long chat reach the model | Accepted |
 | [0078](0078-a-memory-shows-the-day-it-was-said.md) | A memory that says "domani" shows the day it was said | Accepted |
+| [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |

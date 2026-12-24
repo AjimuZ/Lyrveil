@@ -28,7 +28,7 @@ receives generated messages and images.
 
 - Multi-user accounts, remote access and LAN access.
 - Group conversations with several characters in one chat.
-- Additional AI models for embeddings, summaries, translation, speech or vision.
+- Additional AI models for embeddings, summaries, translation or vision. Speech was here too, until the owner asked for voice messages on 2026-12-24 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [section 23](#23-voice-messages)).
 - Active LoRA, ControlNet or reference-image workflows (prepared).
 - User personas and lore. They are planned for version 1.1 ([section 22](#22-version-11)). Character Card import and export were planned for 1.1 too, then removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md).
 - Native mobile apps. Mobile use means a responsive layout.
@@ -54,7 +54,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-STK-01 | Frontend: Angular 19 or a later compatible version, TypeScript, standalone components, signals, SCSS, Angular Router, reusable components, modular architecture, WebSocket events, responsive desktop and mobile layouts, zoneless when stable. |
 | R-STK-02 | Backend: Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic, SQLite in WAL mode, SQLite FTS5, WebSocket, typed REST APIs, persistent background jobs, asynchronous operations. |
 | R-STK-03 | Infrastructure: Docker, Docker Compose, WSL2, NVIDIA CUDA, persistent volumes, health checks, structured logging, Windows management scripts: PowerShell with `.cmd` entry points, revised from Bash on 2026-11-05 at the owner's request. |
-| R-STK-04 | AI runtimes: KoboldCpp for text and ComfyUI for images. |
+| R-STK-04 | AI runtimes: KoboldCpp for text and ComfyUI for images. Revised on 2026-12-24 at the owner's request: a third, optional runtime for speech, on the CPU ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). |
 | R-STK-05 | No Redis, PostgreSQL, vector database or other infrastructure service without a concrete technical need. The architecture allows adding one later. |
 
 ## 4. Models
@@ -66,7 +66,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-MOD-03 | Parameters stay compatible with the available VRAM. Context, batch and offload are optimized after measuring real consumption. |
 | R-MOD-04 | The image model is chosen by the user from a catalog of SDXL checkpoints of the Illustrious family. The default is NoobAI-XL 1.1 from `Laxhar/noobai-XL-1.1` ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). The catalog also offers Illustrious XL v2.0 and v1.0. |
 | R-MOD-05 | Initial image settings: 1024x1024, vertical and horizontal resolutions, batch size 1, configurable seed, steps and CFG, SDXL workflow, positive and negative prompts, stored generation metadata. A second refinement pass at 1.5 times the size is the default quality preset. |
-| R-MOD-06 | One text model and one image model are active at a time, and the text model serves every text task. Lyrveil never changes the active model by itself, and no other model is added for embeddings, summaries, translation, upscaling or detection. |
+| R-MOD-06 | One text model and one image model are active at a time, and the text model serves every text task. Lyrveil never changes the active model by itself, and no other model is added for embeddings, summaries, translation, upscaling or detection. Revised on 2026-12-24 at the owner's request: two small speech models, one that writes what the user says and one that speaks for the characters, run on the CPU beside them ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). |
 | R-MOD-07 | Modular adapters allow changing models later. A new model in the catalog needs a profile and its verification, not new code, unless it needs a new prompt format. |
 | R-MOD-08 | The user can select the active text and image profiles in the model settings, see which catalog files are present, and register a GGUF or SDXL checkpoint already placed in `models/` as an unverified custom profile. The application never downloads models itself. |
 | R-MOD-09 | Image quality has two presets: **Alta**, a two-pass render, and **Rapida**, a single pass. The user can choose the default and override it per request. |
@@ -398,3 +398,16 @@ in `docs/verification/`. AC-21 and AC-22 were retired with the Character Cards o
 | AC-22 | **Retired** on 2026-12-17 by ADR 0073. Was: Export a character as a PNG card and import it again with no change to the card. |
 | AC-23 | Start conversations with two different personas, and see that neither character knows the other persona. |
 | AC-24 | Link a world to two characters and see one of its entries reach a reply in diagnostic mode. |
+
+## 23. Voice messages
+
+Added on 2026-12-24 at the owner's request ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+
+| ID | Requirement |
+| --- | --- |
+| R-VOC-01 | The user can record and send a voice message in a chat, from the computer and from a paired phone on the home network. |
+| R-VOC-02 | A voice message is transcribed on this computer. Its text is a normal message for search, memory and replies, can be corrected, and stays beside the sound. |
+| R-VOC-03 | A character can answer with a voice message, when the user chose so. Any text of a character can be listened to on request. |
+| R-VOC-04 | Each character has one voice that suits its gender, age and temperament. Only the user changes it, and the messages already received keep the voice they had. |
+| R-VOC-05 | Speech uses only local models, on the CPU, and never delays or replaces the text: when it fails, the text remains. |
+| R-VOC-06 | No function accepts a sample of a person's voice. Every voice is adult, and the voice of a character is shown as generated. |

@@ -1338,6 +1338,23 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-ORC-12 | Scheduling rules: priorities, batching, fairness, preemption. The rules in `backend/tests/unit/test_scheduling_rules.py` (P06.3), with plain values for the queue, the batch and the idle time; the preemption through the scheduler, with the runtime's abort and the attempt given back, in `backend/tests/integration/test_job_cancellation.py`; the batch and idle clocks through the mode switch in `test_image_mode_switch.py` | Unit | P06 |
 | T-ORC-13 | A text message during image work is saved, queued, shown and answered. Integration part in `backend/tests/integration/test_image_mode_switch.py` (P06.3): sent while the render holds the image lease, the reply is stored `queued` and first in line, waits for the image, takes the GPU back and is answered by the real reply handler. Screen part in `conversation-store.spec.ts` ("says a reply queued behind image work…") and the T-ORC-13 test of `tests/e2e/specs/image-request.spec.mjs`, both written and not run in P06.3 | Integration, E2E | P06 |
 
+### Voice messages
+
+| ID | Test | Level | Phase |
+| --- | --- | --- | --- |
+| T-VOC-01 | Planned. HTTPS on the home network: the certificate names only the LAN address and its root key is gone, a paired phone passes on both addresses, an unpaired one gets only the certificate | Unit, integration, Docker, E2E | P24 |
+| T-VOC-02 | Planned. The speech container: its routes, limits and errors, silence without words, the fixed voice list, an unload after idle | Unit, Docker | P24 |
+| T-VOC-03 | Planned. The speech profiles of the catalog, their download only on request, the port and its client, a start that goes on without the container | Unit, integration, Docker | P24 |
+| T-VOC-04 | Planned. An upload is accepted only as the documented WAV, and its duration and waveform are right | Unit, integration | P24 |
+| T-VOC-05 | Planned. A recording becomes text and then gets its reply, once, also after a restart; a failure keeps the sound and can be repeated or typed | Integration | P24 |
+| T-VOC-06 | Planned. The speech lane runs beside a reply or a drawing and never stops background work | Unit, integration | P24 |
+| T-VOC-07 | Planned. Deleting a message, a chat or a character removes rows and files; a backup and a restore keep them | Integration | P24 |
+| T-VOC-08 | Planned. The ranking of the voices: gender first, the same result every time, voices of other characters last | Unit | P24 |
+| T-VOC-09 | Planned. A voice stays the same after an edit of the card, a restart and a restore, and changes only by the user's choice | Integration | P24 |
+| T-VOC-10 | Planned. When a reply is spoken, its prompt and its fallback to text | Unit, integration | P24 |
+| T-VOC-11 | Planned. The text to be spoken: gestures, emoji and links go, numbers, times, dates and short forms become words | Unit | P24 |
+| T-VOC-12 | Planned. Recording, preview, sending, playing and the choice of a voice in the browser, with a refused microphone and without HTTPS | Unit, E2E | P24 |
+
 ### Proactive messages
 
 | ID | Test | Level | Phase |

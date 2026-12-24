@@ -22,6 +22,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.5 written, not yet run; P21.6 to P21.13 planned |
 | P22 | Backend functions that no screen offers | Planned |
 | P23 | Group conversations | Planned: a proposed decision and its measurement, no product code before the result |
+| P24 | Voice messages | Planned: the decision and the two models are accepted, no code yet |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -639,6 +640,30 @@ apart, and what a change of speaker costs.
 - [ ] P23.3 Planned: the product, only if the measurement passes and the decision is accepted.
 
 Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepted or rejected with its numbers.
+
+## P24: Voice messages
+
+**Depends on:** P21, P22. **Areas:** speech runtime, messaging, prompts, characters, network, frontend.
+
+The user records, also from the phone, and the character can answer with its own voice, with two local models on the CPU
+([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+
+- [ ] P24.1 Planned: HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
+  microphone.
+- [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
+- [ ] P24.3 Planned: the two models in the catalog and in the download command, and the port of the backend.
+- [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.
+- [ ] P24.5 Planned: the recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
+  repeated or typed.
+- [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.
+- [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
+- [ ] P24.8 Planned: the recorder, the voice bubble and the player, on the computer and on the phone.
+- [ ] P24.9 Planned: the choice of the voice and the voice settings.
+
+Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app, from an iPhone and an
+Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is
+the same after a restart. The owner listens to the ten voices and confirms which is which. The time from the end of a
+recording to its text, and the memory of the container beside the owner's text model, are written down.
 
 ## After 1.0
 
