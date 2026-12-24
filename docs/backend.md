@@ -370,8 +370,8 @@ spoken replies with P24.7. Its tests are written, not yet run.
 
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
 - `state` says which of the two models are there. It is the way to know before asking for something: it loads nothing.
-- `transcribe` takes a WAV and a language, and returns the text, how much speech there was, and whether the text stops
-  early. An empty text means that nobody spoke.
+- `transcribe` takes a WAV and a language, and returns the text, how much speech there was, and whether the text lacks
+  some of the recording. An empty text means that nobody spoke.
 - `speak` takes a `SpeakRequest`, whose fields and limits are those of `POST /v1/speak`, and returns a WAV. The voice is
   one of ten names, and no field takes a sample of a voice.
 - The adapter calls only the three paths in its `ENDPOINTS`. The client ignores proxy settings and follows no redirect.

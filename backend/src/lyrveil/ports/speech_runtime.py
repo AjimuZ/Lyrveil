@@ -29,7 +29,7 @@ class Transcript:
     """The text of a recording.
 
     `text` is empty and `speech_ms` is 0 when nobody spoke. `speech_ms` is how much of the recording stood out from its
-    quiet. `truncated` is True when the text stops before the recording does.
+    quiet. `truncated` is True when the text lacks some of the recording, at its end or in the middle.
     """
 
     text: str

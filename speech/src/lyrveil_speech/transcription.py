@@ -28,7 +28,7 @@ _POLL_S = 0.25
 @dataclass(frozen=True)
 class Transcript:
     """What was said. `speech_ms` is how much of the recording stood out as sound, 0 when no speech was found.
-    `truncated` means the text stops before the recording does."""
+    `truncated` means the text lacks some of the recording: its end, or the rest of a piece at the engine's limit."""
 
     text: str
     speech_ms: int

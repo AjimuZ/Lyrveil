@@ -278,8 +278,9 @@ service with its tables. It has not run yet, neither with a model nor without. T
 | `POST /v1/speak` | A text into a voice | The body is the JSON object below. Response `audio/wav`: 16-bit mono samples at 44.1 kHz. |
 
 `speech_ms` is how much of the recording stood out from its quiet. When that is less than 250 ms, the recording counts as
-silence: the answer has an empty text and `speech_ms` 0, and the model never hears it. `truncated` is true when the text stops
-before the recording does.
+silence: the answer has an empty text and `speech_ms` 0, and the model never hears it. `truncated` is true when the text lacks
+some of the recording: its end, after a stop, or the rest of a piece that reached the engine's limit. The text of the pieces
+after that one is there.
 
 Every field of `POST /v1/speak` is required, and no other is accepted:
 
@@ -317,7 +318,7 @@ Read in the published packages on 2026-12-24. No model has run.
 | Fact | Value | Source |
 | --- | --- | --- |
 | Transcription package | `transcribe-cpp` 0.6.0 with `transcribe-cpp-native` 0.6.0. `Model(path, backend="cpu")`, `session(n_threads=)`, `run(samples, language=, timestamps="none")` with 32-bit float samples. `backend="cpu"` keeps it off Vulkan, whose library is in the same package | Package source |
-| How a transcription ends | The engine cuts the sound into pieces of at most 35 s and writes at most 512 tokens for each. At that limit it raises `OutputTruncated`, and after `Session.cancel()` from another thread it raises `Aborted`. Both carry the text so far | Package source |
+| How a transcription ends | The engine cuts the sound into pieces of at most 35 s and writes at most 512 tokens for each. When a piece reaches that limit it goes on with the next ones and raises `OutputTruncated` at the end, with the text of all of them. After `Session.cancel()` from another thread it raises `Aborted`, with the text so far | Package source |
 | Voice package | `sherpa-onnx` 2.0.4 with `sherpa-onnx-core` 2.0.4. `OfflineTts(config).generate(text, config, callback)`. The callback gets the samples of each part, and 0 from it ends the run | Package source |
 | Language and seed of a voice | Strings in `GenerationConfig.extra`, `lang` and `seed`. The attribute gives a copy, so the whole dictionary has to be assigned. Without `lang` the text is read as English | Package source |
 | Order of the voices | The place in the voice file: `F1` to `F5`, then `M1` to `M5`. It follows from the script that writes the file, which sorts the names. It has to be confirmed by ear | Conversion script of the model |
