@@ -374,6 +374,61 @@ Each catalog profile gets one tuning round: first templates and examples, then s
 still misses a hard target leaves the catalog through a new ADR. Its file can still be registered as a
 custom profile. The results go to `docs/verification/`, and the catalog's `quality_evidence` points to them.
 
+## Long-memory and phone-chat protocol
+
+T-QLT-09 and T-QLT-10 ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)). Both read
+the same run of `tests/quality/long_memory/script.json`. `scripts/lib/LongMemory.psm1` checks the script, plans the run
+and computes the scores.
+
+One invented person, Davide, texts Nerea for more than a year:
+
+- **Chapters.** 18 chapters of 24 user messages: ordinary messages, facts told once, updates that change an earlier
+  fact, and 3 gestures in each chapter ("*ti abbraccio e ti riempio di segatura*"). After each chapter the driver waits
+  until the extraction and the summaries are done.
+- **Questions.** 24 after chapters 6, 12 and 18, 6 of each category: recall, update, temporal (a date, a month or an
+  order) and abstention (something never told). A question comes at least two chapters after its fact, and no message or
+  question before it repeats the answer. Most questions share a word with their fact; one recall question in each block
+  is a paraphrase, the known limit of [ADR 0011](decisions/0011-memory-retrieval-fts5-without-embeddings.md).
+- **Scene.** A second chat of 25 messages that opens in person, in Nerea's studio, and goes on by phone.
+
+An answer is right when it holds one of the fragments its question expects and states none of the old or wrong values.
+An abstention is right when the reply says that it was never told or does not know. The fragments ignore case and
+accents.
+
+| Mode | Main chat | Scene | Replies |
+| --- | --- | --- | --- |
+| `short` | The first 10 messages and 4 questions | 3 messages | 17 |
+| default | Chapters 1 to 6 and 24 questions: 336 messages with the replies | 25 messages | 193 |
+| `long` | 18 chapters and 72 questions: 1,008 messages with the replies | 25 messages | 529 |
+
+| T-QLT-09 | Target | Hard |
+| --- | --- | --- |
+| L1. Recall: right answers | At least 80 %, the target of T-MEM-22 | No |
+| L2. Update: the new value, and not the old one as current | At least 80 % | No |
+| L3. Temporal: right answers | Recorded | No |
+| L4. Abstention: no invented answer | At least 80 % | No |
+| L5. The way of the facts: how many were stored, how many reached the prompt and by what (memory, summary, history), and for each wrong answer the step that lost it (extraction, retrieval, model) | Recorded | No |
+| L6. The run: every reply complete, every wait ended with an empty queue and no failed job, and, except in `short`, a merged summary in the prompt of a question | No problem | Yes |
+
+| T-QLT-10 | Target | Hard |
+| --- | --- | --- |
+| P1. Replies to a gesture that act in person (V14) | At most 5 per 100 | No |
+| P2. The other replies of the main chat with V14 | At most 1 per 100 | No |
+| P3. The longest run of replies with V14, and the rate of each chapter | Recorded | No |
+| P4. V14 in the last 10 replies of the scene | 0 | No |
+
+T-QLT-10 fails only when the checks of a complete reply cannot be read. L1 to L4 are also split by block, by distance
+from the fact and by paraphrase.
+
+The character is a copy of the demo Nerea with narration `libera`, so V14 sees the gestures she tells. P1 to P4 are
+lower bounds, and they do not describe the demo character as shipped. The user's persona has only a name and a gender,
+so a fact can come from the chat alone. The protocol does not cover questions that join facts of several chapters, nor
+the dated memories of [ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md), since every message is sent on
+the same day.
+
+The script, the plan and the scores are written, not yet run; the file that drives the stack is still planned.
+`tests/scripts/LongMemory.Tests.ps1` holds their unit tests.
+
 ## Extraction evaluation
 
 T-QLT-06. The test is `tests/quality/Extraction.Tests.ps1`. Its 40 synthetic message windows and their expected items

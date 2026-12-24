@@ -1136,3 +1136,7 @@ copied into its test stage. Each conversation has 20 memories, including a super
 episode. Most questions share at least one word stem with their target among distractors that share others; three are
 paraphrases with no shared stem. The first run (P04.3) found 58 of 61 relevant items, 95.1 %; the three misses are the
 paraphrases, the known limit of [ADR 0011](decisions/0011-memory-retrieval-fts5-without-embeddings.md).
+
+T-QLT-09 asks the same of the whole path, from the message to the answer: extraction, summaries, search and model, over
+a chat of 336 or 1,008 messages
+([Long-memory and phone-chat protocol](consistency-engine.md#long-memory-and-phone-chat-protocol)). It has not run yet.
