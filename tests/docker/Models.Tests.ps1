@@ -1,7 +1,7 @@
 # Docker-level test of the models command, T-DCK-11: a download resumes with a range request, a size or hash mismatch
 # keeps nothing and exits 4, a file recorded in .verified.json is skipped, only HTTPS is followed, and -List, -Verify
 # and -Remove behave as documented. Licenses come first: with no console input and no -AcceptModelLicenses nothing is
-# downloaded and the command exits 5.
+# downloaded and the command exits 5. The speech profiles are downloaded only with -Speech (T-VOC-03).
 # The command runs against the project "lyrveil-models-test" of tests/docker/compose.models-test.yaml, with its own
 # volumes and image tags, a test catalog and a local HTTPS server, models-server, on the download network. A real
 # installation, its volumes "lyrveil-data" and "lyrveil-models", its .env and its backup folder are never touched, and
@@ -270,9 +270,39 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         Get-VolumeFile | Should -Not -Contain 'llm/test-redirect.gguf'
     }
 
+    It 'has downloaded no speech profile until now, and asks for their license like for any other (T-VOC-03)' {
+        @(Get-ServerRequest | Where-Object { $_ -match 'words\.gguf|graph\.onnx|voice\.bin' }).Length | Should -Be 0
+        $run = Invoke-ModelsCommand -Arguments @('-Speech')
+        $run.Status | Should -Be 5 -Because $run.Text
+        $run.Text | Should -Match 'License: Test-Voice-License-1\.0'
+        $run.Text | Should -Not -Match 'resume-model'
+        @(Get-VolumeFile | Where-Object { $_ -like 'speech/*' }).Length | Should -Be 0
+    }
+
+    It 'downloads every file of the speech profiles with -Speech, each in the folder of its profile (T-VOC-03)' {
+        $run = Invoke-ModelsCommand -Arguments @('-Speech', '-AcceptModelLicenses')
+        $run.Status | Should -Be 0 -Because $run.Text
+        (@(Get-VolumeFile | Where-Object { $_ -like 'speech/*' }) -join ',') | Should -BeExactly 'speech/voice-model/graph.onnx,speech/voice-model/voice.bin,speech/words-model/words.gguf'
+        Get-VerifiedPath | Should -Contain 'speech/voice-model/voice.bin'
+        $run = Invoke-ModelsCommand -Arguments @('-List')
+        $run.Text | Should -Match 'voice-model\s+speech\s+[\d.]+ GB\s+present, verified\s+Test-Voice-License-1\.0 \(optional\)'
+    }
+
+    It 'says that some files are missing, and downloads only those (T-VOC-03)' {
+        $null = Invoke-ModelsVolume -Command 'rm /models/speech/voice-model/voice.bin'
+        (Invoke-ModelsCommand -Arguments @('-List')).Text | Should -Match 'voice-model\s+speech\s+[\d.]+ GB\s+some files missing'
+        $before = @(Get-ServerRequest).Length
+        $run = Invoke-ModelsCommand -Arguments @('-Speech', '-AcceptModelLicenses')
+        $run.Status | Should -Be 0 -Because $run.Text
+        (@(Get-ServerRequest | Select-Object -Skip $before) -join ',') | Should -BeExactly 'REQUEST /files/voice.bin range=-'
+    }
+
     It 'refuses conflicting options with exit status 1 before any Docker call' {
         (Invoke-ModelsCommand -Arguments @('-List', '-Verify')).Status | Should -Be 1
         (Invoke-ModelsCommand -Arguments @('-All', '-Model', 'resume-model')).Status | Should -Be 1
+        (Invoke-ModelsCommand -Arguments @('-Speech', '-All')).Status | Should -Be 1
+        (Invoke-ModelsCommand -Arguments @('-Speech', '-Model', 'voice-model')).Status | Should -Be 1
+        (Invoke-ModelsCommand -Arguments @('-Speech', '-List')).Status | Should -Be 1
         (Invoke-ModelsCommand -Arguments @('-NoSuchOption')).Status | Should -Be 1
     }
 }

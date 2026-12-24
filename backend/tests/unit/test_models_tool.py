@@ -5,6 +5,7 @@ import email.message
 import hashlib
 import io
 import json
+import os
 import sys
 import urllib.error
 import urllib.request
@@ -22,9 +23,9 @@ from lyrveil.tools.models import (
     Context,
     DownloadError,
     MismatchError,
-    Profile,
+    ModelFile,
     default_profiles,
-    download_profile,
+    download_file,
     follow_https_redirects,
     load_catalog,
     load_records,
@@ -69,19 +70,13 @@ def no_sleep(_seconds: float) -> None:
     raise AssertionError("no retry was expected")
 
 
-def make_profile(content: bytes = CONTENT, *, size: int | None = None, sha256: str | None = None) -> Profile:
-    return Profile(
-        id="test-model",
-        kind="text",
-        display_name="Test model",
-        file="model.gguf",
+def make_file(content: bytes = CONTENT, *, size: int | None = None, sha256: str | None = None) -> ModelFile:
+    return ModelFile(
+        label="test-model",
+        relative_path="llm/model.gguf",
         url="https://models.example/model.gguf",
         size=len(content) if size is None else size,
         sha256=hashlib.sha256(content).hexdigest() if sha256 is None else sha256,
-        license="Apache-2.0",
-        license_url="https://example.org/license",
-        min_tier="reduced",
-        default_tiers=("reduced", "target"),
     )
 
 
@@ -108,8 +103,34 @@ def catalog_entry(profile_id: str, file_name: str, content: bytes, **fields: Any
     return entry
 
 
-def write_catalog(path: Path, text: list[dict[str, Any]], image: list[dict[str, Any]]) -> Path:
-    path.write_text(json.dumps({"schema_version": 1, "text": text, "image": image}), encoding="utf-8")
+def speech_entry(profile_id: str, task: str, files: dict[str, bytes], **fields: Any) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "id": profile_id,
+        "display_name": profile_id,
+        "task": task,
+        "license": "Voice-License",
+        "license_url": "https://example.org/voice",
+        "files": [
+            {
+                "file": name,
+                "url": f"https://models.example/{name}",
+                "bytes": len(content),
+                "sha256": hashlib.sha256(content).hexdigest(),
+            }
+            for name, content in files.items()
+        ],
+    }
+    entry.update(fields)
+    return entry
+
+
+def write_catalog(
+    path: Path, text: list[dict[str, Any]], image: list[dict[str, Any]], speech: list[dict[str, Any]] | None = None
+) -> Path:
+    document: dict[str, Any] = {"schema_version": 1, "text": text, "image": image}
+    if speech is not None:
+        document["speech"] = speech
+    path.write_text(json.dumps(document), encoding="utf-8")
     return path
 
 
@@ -125,6 +146,37 @@ def context(tmp_path: Path) -> Context:
     return Context(root=root, catalog_path=catalog, fetch_factory=no_network, sleep=no_sleep)
 
 
+# The files of the two speech profiles of `speech_context`, by name.
+SPEECH_FILES = {"words.gguf": b"w" * 5000, "graph.onnx": b"g" * 7000, "voice.bin": b"v" * 300, "tts.json": b"{}"}
+
+
+@pytest.fixture
+def speech_context(context: Context) -> Context:
+    """The catalog of `context` with a transcription profile of one file and a speech profile of three."""
+    words, *voice = SPEECH_FILES
+    write_catalog(
+        context.catalog_path,
+        [catalog_entry("text-model", "text.gguf", CONTENT)],
+        [catalog_entry("image-model", "image.safetensors", OTHER)],
+        [
+            speech_entry("words-model", "transcription", {words: SPEECH_FILES[words]}),
+            speech_entry("voice-model", "speech", {name: SPEECH_FILES[name] for name in voice}),
+        ],
+    )
+    return context
+
+
+def answering(context: Context, files: dict[str, bytes], requested: list[str]) -> Context:
+    """Returns context with a server that has `files` by the last part of their URL, and notes each name asked for."""
+
+    def fetch(request: urllib.request.Request) -> FakeResponse:
+        name = request.full_url.rsplit("/", 1)[1]
+        requested.append(name)
+        return FakeResponse(200, files[name], {"Content-Length": str(len(files[name]))})
+
+    return Context(root=context.root, catalog_path=context.catalog_path, fetch_factory=lambda: fetch, sleep=no_sleep)
+
+
 def test_an_interrupted_download_resumes_with_a_range_request(tmp_path: Path) -> None:
     half = len(CONTENT) // 2
     ranges: list[str | None] = []
@@ -138,7 +190,7 @@ def test_an_interrupted_download_resumes_with_a_range_request(tmp_path: Path) ->
         return FakeResponse(206, CONTENT[half:], headers)
 
     delays: list[float] = []
-    download_profile(make_profile(), tmp_path, fetch, sleep=delays.append)
+    download_file(make_file(), tmp_path, fetch, sleep=delays.append)
 
     assert ranges == [None, f"bytes={half}-"]
     assert delays == [5.0]
@@ -156,22 +208,22 @@ def test_a_part_file_left_by_an_interruption_is_resumed(tmp_path: Path) -> None:
         headers = {"Content-Length": str(len(CONTENT) - 1000), "Content-Range": f"bytes 1000-{len(CONTENT) - 1}/*"}
         return FakeResponse(206, CONTENT[1000:], headers)
 
-    download_profile(make_profile(), tmp_path, fetch, sleep=no_sleep)
+    download_file(make_file(), tmp_path, fetch, sleep=no_sleep)
     assert (tmp_path / "llm" / "model.gguf").read_bytes() == CONTENT
 
 
 @pytest.mark.parametrize(
-    "profile",
+    "file",
     [
-        make_profile(sha256="0" * 64),
-        make_profile(size=len(CONTENT) + 10),
-        make_profile(size=len(CONTENT) - 10),
+        make_file(sha256="0" * 64),
+        make_file(size=len(CONTENT) + 10),
+        make_file(size=len(CONTENT) - 10),
     ],
     ids=["hash", "larger-size", "smaller-size"],
 )
-def test_a_size_or_hash_mismatch_keeps_nothing(tmp_path: Path, profile: Profile) -> None:
+def test_a_size_or_hash_mismatch_keeps_nothing(tmp_path: Path, file: ModelFile) -> None:
     with pytest.raises(MismatchError) as caught:
-        download_profile(profile, tmp_path, serve(CONTENT), sleep=no_sleep)
+        download_file(file, tmp_path, serve(CONTENT), sleep=no_sleep)
     assert caught.value.status == EXIT_INVALID_FILE
     assert list((tmp_path / "llm").iterdir()) == []
 
@@ -187,7 +239,7 @@ def test_exhausted_retries_fail_and_delete_the_part_file(tmp_path: Path) -> None
 
     delays: list[float] = []
     with pytest.raises(DownloadError, match="Gave up after 5 retries"):
-        download_profile(make_profile(), tmp_path, fetch, sleep=delays.append)
+        download_file(make_file(), tmp_path, fetch, sleep=delays.append)
     assert len(calls) == 6
     assert delays == [5.0] * 5
     assert list((tmp_path / "llm").iterdir()) == []
@@ -288,9 +340,122 @@ def test_remove_deletes_the_file_and_its_record(context: Context) -> None:
     assert load_records(context.root) == {}
 
 
+def test_the_speech_profiles_are_downloaded_only_when_asked(
+    speech_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The defaults of a tier stay the text and the image model, and nothing else is requested.
+    asked: list[str] = []
+    everything = {"text.gguf": CONTENT, "image.safetensors": OTHER, **SPEECH_FILES}
+    context = answering(speech_context, everything, asked)
+    assert run(["download", "--tier", "target", "--accept-licenses"], context) == 0
+    assert asked == ["text.gguf", "image.safetensors"]
+    assert not (context.root / "speech").exists()
+
+    asked.clear()
+    assert run(["download", "--tier", "target", "--speech"], context) == EXIT_DECLINED
+    assert asked == []
+    assert run(["download", "--tier", "target", "--speech", "--accept-licenses"], context) == 0
+    assert asked == list(SPEECH_FILES)
+    assert (context.root / "speech/words-model/words.gguf").read_bytes() == SPEECH_FILES["words.gguf"]
+    assert (context.root / "speech/voice-model/voice.bin").read_bytes() == SPEECH_FILES["voice.bin"]
+    assert {name for name in load_records(context.root) if name.startswith("speech/")} == {
+        "speech/words-model/words.gguf",
+        "speech/voice-model/graph.onnx",
+        "speech/voice-model/voice.bin",
+        "speech/voice-model/tts.json",
+    }
+
+    asked.clear()
+    assert run(["download", "--tier", "target", "--all", "--accept-licenses"], context) == 0
+    assert asked == []
+
+
+def test_a_speech_profile_downloads_only_the_files_it_lacks(
+    speech_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked: list[str] = []
+    context = answering(speech_context, SPEECH_FILES, asked)
+    present = context.root / "speech/voice-model/graph.onnx"
+    present.parent.mkdir(parents=True)
+    present.write_bytes(SPEECH_FILES["graph.onnx"])
+
+    def state() -> str:
+        capsys.readouterr()
+        assert run(["plan", "--tier", "target", "--model", "voice-model"], context) == 0
+        (item,) = json.loads(capsys.readouterr().out)["profiles"]
+        assert (item["file"], item["bytes"], item["license"]) == ("speech/voice-model", 7302, "Voice-License")
+        return str(item["state"])
+
+    assert state() == "incomplete"
+    assert run(["download", "--tier", "target", "--model", "voice-model", "--accept-licenses"], context) == 0
+    assert asked == ["voice.bin", "tts.json"]
+    assert state() == "verified"
+
+    present.write_bytes(b"short")
+    assert state() == "wrong_size"
+    present.write_bytes(b"x" * len(SPEECH_FILES["graph.onnx"]))
+    # A time of its own, because two writes within one clock tick of the file system would share theirs.
+    os.utime(present, ns=(1, 1))
+    assert state() == "unverified"
+
+
+def test_remove_deletes_every_file_of_a_speech_profile(speech_context: Context) -> None:
+    context = answering(speech_context, SPEECH_FILES, [])
+    assert run(["download", "--tier", "target", "--speech", "--accept-licenses"], context) == 0
+    folder = context.root / "speech" / "voice-model"
+    (folder / "graph.onnx.part").write_bytes(b"x")
+    assert run(["remove", "voice-model"], context) == 0
+    assert not folder.exists()
+    assert set(load_records(context.root)) == {"speech/words-model/words.gguf"}
+
+
+def test_the_plan_never_names_a_speech_profile_as_a_default(
+    speech_context: Context, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(["plan", "--tier", "target", "--speech"], speech_context) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["defaults"] == ["text-model", "image-model"]
+    assert [(item["id"], item["kind"], item["state"], item["above_tier"]) for item in plan["profiles"]] == [
+        ("words-model", "speech", "missing", False),
+        ("voice-model", "speech", "missing", False),
+    ]
+    assert run(["list", "--tier", "target"], speech_context) == 0
+    assert "Voice-License (optional)" in capsys.readouterr().out
+
+
+def test_a_catalog_without_speech_profiles_says_so(context: Context, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(["plan", "--tier", "target", "--speech"], context) == 1
+    assert "no speech profile" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"task": "cloning"}, "task"),
+        ({"files": []}, "files"),
+        ({"files": ["voice.bin"]}, "files"),
+        ({"files": [{"file": "../voice.bin"}]}, "does not match"),
+        ({"files": [{"file": "voice.pt"}]}, "does not match"),
+        ({"files": [{"file": "voice.bin", "url": "http://models.example/voice.bin"}]}, "https"),
+    ],
+)
+def test_the_catalog_refuses_invalid_speech_entries(tmp_path: Path, fields: dict[str, Any], message: str) -> None:
+    entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"}, **fields)
+    with pytest.raises(CatalogError, match=message):
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], [entry]))
+
+
+def test_a_file_named_twice_in_a_speech_profile_is_refused(tmp_path: Path) -> None:
+    entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"})
+    entry["files"] *= 2
+    with pytest.raises(CatalogError, match="twice"):
+        load_catalog(write_catalog(tmp_path / "catalog.json", [], [], [entry]))
+
+
 def test_an_unknown_profile_or_option_exits_1(context: Context) -> None:
     assert run(["plan", "--tier", "target", "--model", "nope"], context) == 1
     assert run(["download", "--tier", "target", "--model", "text-model", "--all"], context) == 1
+    assert run(["download", "--tier", "target", "--speech", "--all"], context) == 1
 
 
 def test_the_tool_imports_only_the_standard_library() -> None:

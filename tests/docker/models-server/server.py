@@ -68,6 +68,9 @@ FILES = {
     "redirected.gguf": generated("redirected", MIB + 6),
     "bad-hash.gguf": generated("bad-hash", MIB),
     "bad-size.gguf": generated("bad-size", MIB),
+    "words.gguf": generated("words", MIB + 7),
+    "graph.onnx": generated("graph", MIB + 8),
+    "voice.bin": generated("voice", 4096),
 }
 # Files whose first request without a range is cut halfway; the set records which ones were cut already.
 CUT_ONCE = {"resume.gguf"}
@@ -90,6 +93,26 @@ def entry(profile_id: str, file: str, path: str, content: bytes, **fields: objec
     }
     item.update(fields)
     return item
+
+
+def speech_entry(profile_id: str, task: str, *names: str) -> dict[str, object]:
+    """A profile of the speech list, whose files are the generated ones of the same names."""
+    return {
+        "id": profile_id,
+        "display_name": f"Test {profile_id}",
+        "task": task,
+        "license": "Test-Voice-License-1.0",
+        "license_url": f"https://{HOST}:{PORT}/voice-license",
+        "files": [
+            {
+                "file": name,
+                "url": f"https://{HOST}:{PORT}/files/{name}",
+                "bytes": len(FILES[name]),
+                "sha256": hashlib.sha256(FILES[name]).hexdigest(),
+            }
+            for name in names
+        ],
+    }
 
 
 def catalog() -> dict[str, object]:
@@ -123,6 +146,10 @@ def catalog() -> dict[str, object]:
                 FILES["image.safetensors"],
                 default_tiers=both,
             )
+        ],
+        "speech": [
+            speech_entry("words-model", "transcription", "words.gguf"),
+            speech_entry("voice-model", "speech", "graph.onnx", "voice.bin"),
         ],
     }
 

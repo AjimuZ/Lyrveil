@@ -1,6 +1,6 @@
 # Licensing
 
-Status: verified from upstream sources on 2026-11-01. Runtimes and models verified again on 2026-11-05. This page is engineering documentation, not legal advice.
+Status: verified from upstream sources on 2026-11-01. Runtimes and models verified again on 2026-11-05. The speech models were added on 2026-12-24. This page is engineering documentation, not legal advice.
 
 ## Lyrveil
 
@@ -39,6 +39,8 @@ it does not use the catalog, which is in the image since P02.1a.
 | `illustrious-xl-v2.0` | OnomaAI Research | Card field `creativeml-openrail-m` | SDXL lineage |
 | `illustrious-xl-v1.0` | OnomaAI Research | CreativeML Open RAIL++-M, dated July 26, 2023 | SDXL Base 1.0 |
 | `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
+| `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
+| `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
 
 The Apache 2.0 Gemma 4 profiles (`gemma-4-26b-a4b`, `gemma-4-12b`) and `orion-26b-a4b` left the catalog on
 2026-11-25 ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)).
@@ -75,6 +77,21 @@ Summary in our words. Read the license itself.
 The Fair AI Public License 1.0-SD has its own list of prohibited uses, similar in kind to the one above. A modified
 model that is distributed must carry the same license and make its source available, and notices must be kept.
 Lyrveil uses the file unmodified and does not distribute it.
+
+### Supertonic 3
+
+The catalog links the license of the original model, at a fixed commit. The converted files are in another repository,
+which carries an MIT text of its author: the weights stay under the terms of the original model. Read the license
+itself. Summary in our words:
+
+- **Use restrictions apply to every user.** They are those of the Open RAIL family above, and two more matter for a
+  voice. The model must not be used to impersonate a person without consent. Content it generates must not be spread
+  without a clear statement that a machine made it.
+- **Output.** The licensor claims no rights in the generated sound. Users are responsible for their output and its use.
+- **Distribution.** Distributing the model, or hosting it for third parties, requires passing on the restrictions, a copy
+  of the license and modification notices. Lyrveil downloads the files unmodified and does not distribute them.
+
+Lyrveil accepts no sample of a voice, so it cannot imitate a person (R-VOC-06).
 
 Lyrveil's safeguards support the restrictions on minors ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)).
 They do not replace the user's obligations.
@@ -133,8 +150,8 @@ Docker Desktop and the NVIDIA driver are prerequisites that the user installs. T
 
 ## Names
 
-KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Mistral, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
+KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Mistral, Cohere, Supertonic, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Inter, JetBrains Mono, and Lucide with its Feather part.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.

@@ -77,6 +77,10 @@ an entry says "not yet run", the test was written and has not run.
   state, the address, the fingerprint, the certificate to download and the steps for iPhone and Android; the longer guide,
   with what to check when it does not work, is in [Operations](docs/operations.md#4-turn-on-the-microphone). Nothing
   records yet. Written, not yet run.
+- The two speech models can be downloaded ([ADR 0092](docs/decisions/0092-voice-messages-with-two-local-speech-models.md),
+  P24.3): `scripts\lyrveil.cmd models -Speech` shows the licenses of Cohere Transcribe 2 Nano and Supertonic 3, 0.67 GB
+  together, and downloads them after a yes. They are optional: without `-Speech` the command downloads what it did
+  before, and `-All` now includes them. Lyrveil does not use them yet. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has

@@ -6,19 +6,22 @@ imports the standard library only: none of the backend's dependencies runs next 
 
 Commands, each returning an exit status of docs/operations.md (Scripts):
 
-    plan --tier TIER [--model ID ... | --all]      JSON of the chosen profiles, their licenses and local state
-    download --tier TIER [--model ID ... | --all] --accept-licenses
+    plan --tier TIER [--model ID ... | --all | --speech]      JSON of the chosen profiles, licenses and local state
+    download --tier TIER [--model ID ... | --all | --speech] --accept-licenses
     list --tier TIER                              the catalog with sizes, licenses and local state
     verify                                        recomputes the SHA-256 of every present file
-    remove ID                                     deletes the file of one profile
+    remove ID                                     deletes the files of one profile
 
-Without --model or --all, the chosen profiles are the default text and image profiles of TIER. Statuses: 0 success,
+Without --model, --all or --speech, the chosen profiles are the default text and image profiles of TIER: the speech
+profiles are optional and come only with one of these options (ADR 0092). A speech profile can have several files, in
+the folder `speech/<id>/` of the volume; each one is downloaded, checked and recorded by itself. Statuses: 0 success,
 1 any other failure, 2 not enough free space, 4 a file whose size or SHA-256 differs from the catalog, 5 licenses
 not accepted. Human-readable lines go to standard output, failures to standard error; `plan` prints only its JSON to
 standard output, so the caller can parse it.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -53,6 +56,9 @@ VERIFIED_FILE = ".verified.json"
 PART_SUFFIX = ".part"
 KIND_FOLDERS = {"text": "llm", "image": "image/checkpoints"}
 KIND_EXTENSIONS = {"text": ".gguf", "image": ".safetensors"}
+# The third list of the catalog. Its profiles have a folder of their own, and are never a tier's default.
+SPEECH = "speech"
+SPEECH_TASKS = ("transcription", "speech")
 # Hardware tiers in increasing order of the memory they need (ADR 0027).
 TIERS = ("reduced", "target")
 
@@ -71,8 +77,10 @@ STATE_MISSING = "missing"
 STATE_VERIFIED = "verified"
 STATE_UNVERIFIED = "unverified"
 STATE_WRONG_SIZE = "wrong_size"
+STATE_INCOMPLETE = "incomplete"
 STATE_TEXT = {
     STATE_MISSING: "missing",
+    STATE_INCOMPLETE: "some files missing",
     STATE_VERIFIED: "present, verified",
     STATE_UNVERIFIED: "present, not verified",
     STATE_WRONG_SIZE: "present, wrong size",
@@ -80,6 +88,7 @@ STATE_TEXT = {
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9.-]{1,47}$")
 _FILE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$")
+_SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CONTENT_RANGE = re.compile(r"^bytes (\d+)-(\d+)/(\d+|\*)$")
 
@@ -109,25 +118,42 @@ class _InterruptedError(Exception):
 
 
 @dataclass(frozen=True)
+class ModelFile:
+    """One file to download. `label` names it in messages, `relative_path` is its path under the volume root, and
+    `size` is its exact number of bytes."""
+
+    label: str
+    relative_path: str
+    url: str
+    size: int
+    sha256: str
+
+
+@dataclass(frozen=True)
 class Profile:
-    """One catalog entry, reduced to what downloads need. `size` is the exact number of bytes of the file."""
+    """One catalog entry, reduced to what downloads need. A text or image profile has one file, `llm/<file>` or
+    `image/checkpoints/<file>`; a speech profile has one or more, `speech/<id>/<file>`."""
 
     id: str
     kind: str
     display_name: str
-    file: str
-    url: str
-    size: int
-    sha256: str
+    files: tuple[ModelFile, ...]
     license: str
     license_url: str
     min_tier: str
     default_tiers: tuple[str, ...]
 
     @property
-    def relative_path(self) -> str:
-        """The file's path under the volume root: `llm/<file>` for text, `image/checkpoints/<file>` for images."""
-        return f"{KIND_FOLDERS[self.kind]}/{self.file}"
+    def size(self) -> int:
+        """The bytes of all its files together."""
+        return sum(item.size for item in self.files)
+
+    @property
+    def location(self) -> str:
+        """Where the profile is under the volume root: the path of its file, or its folder when it has several."""
+        if len(self.files) == 1:
+            return self.files[0].relative_path
+        return self.files[0].relative_path.rsplit("/", 1)[0]
 
 
 @dataclass(frozen=True)
@@ -172,21 +198,9 @@ def _text_field(entry: dict[str, Any], where: str, name: str, default: str | Non
     return value
 
 
-def _parse_profile(kind: str, index: int, entry: object) -> Profile:
-    """Returns the profile of one catalog entry. Raises CatalogError naming the entry and the field that is wrong.
-
-    Fields this tool does not use are ignored; the backend's validator (lyrveil.catalog) checks the whole entry.
-    """
-    where = f"{kind}[{index}]"
-    if not isinstance(entry, dict):
-        raise CatalogError(f"Catalog entry {where} is not an object.")
-    profile_id = _text_field(entry, where, "id")
-    if not _ID.match(profile_id):
-        raise CatalogError(f"Catalog entry {where}: id {profile_id!r} does not match {_ID.pattern}.")
-    where = f"{kind} {profile_id}"
-    file_name = _text_field(entry, where, "file")
-    if not _FILE.match(file_name) or not file_name.endswith(KIND_EXTENSIONS[kind]):
-        raise CatalogError(f"Catalog entry {where}: file {file_name!r} is not a valid {KIND_EXTENSIONS[kind]} name.")
+def _parse_file(entry: dict[str, Any], where: str, folder: str, label: str) -> ModelFile:
+    """Returns the file that `file`, `url`, `bytes` and `sha256` of entry describe, in folder. The caller has checked
+    the name. Raises CatalogError naming the field that is wrong."""
     url = _text_field(entry, where, "url")
     parts = urllib.parse.urlsplit(url)
     if parts.scheme != "https" or not parts.hostname:
@@ -197,6 +211,31 @@ def _parse_profile(kind: str, index: int, entry: object) -> Profile:
     digest = _text_field(entry, where, "sha256")
     if not _SHA256.match(digest):
         raise CatalogError(f"Catalog entry {where}: sha256 must be 64 lowercase hexadecimal characters.")
+    return ModelFile(label=label, relative_path=f"{folder}/{entry['file']}", url=url, size=size, sha256=digest)
+
+
+def _parse_head(kind: str, index: int, entry: object) -> tuple[dict[str, Any], str, str]:
+    # The entry as an object, its identifier, and the name that messages give it.
+    where = f"{kind}[{index}]"
+    if not isinstance(entry, dict):
+        raise CatalogError(f"Catalog entry {where} is not an object.")
+    profile_id = _text_field(entry, where, "id")
+    if not _ID.match(profile_id):
+        raise CatalogError(f"Catalog entry {where}: id {profile_id!r} does not match {_ID.pattern}.")
+    return entry, profile_id, f"{kind} {profile_id}"
+
+
+def _parse_profile(kind: str, index: int, item: object) -> Profile:
+    """Returns the text or image profile of one catalog entry. Raises CatalogError naming the entry and the field that
+    is wrong.
+
+    Fields this tool does not use are ignored; the backend's validator (lyrveil.catalog) checks the whole entry.
+    """
+    entry, profile_id, where = _parse_head(kind, index, item)
+    file_name = _text_field(entry, where, "file")
+    if not _FILE.match(file_name) or not file_name.endswith(KIND_EXTENSIONS[kind]):
+        raise CatalogError(f"Catalog entry {where}: file {file_name!r} is not a valid {KIND_EXTENSIONS[kind]} name.")
+    file = _parse_file(entry, where, KIND_FOLDERS[kind], profile_id)
     min_tier = _text_field(entry, where, "min_tier", "reduced")
     if min_tier not in TIERS:
         raise CatalogError(f"Catalog entry {where}: min_tier must be one of {', '.join(TIERS)}.")
@@ -211,10 +250,7 @@ def _parse_profile(kind: str, index: int, entry: object) -> Profile:
         id=profile_id,
         kind=kind,
         display_name=_text_field(entry, where, "display_name", profile_id),
-        file=file_name,
-        url=url,
-        size=size,
-        sha256=digest,
+        files=(file,),
         license=_text_field(entry, where, "license"),
         license_url=_text_field(entry, where, "license_url"),
         min_tier=min_tier,
@@ -222,8 +258,39 @@ def _parse_profile(kind: str, index: int, entry: object) -> Profile:
     )
 
 
+def _parse_speech_profile(index: int, item: object) -> Profile:
+    """Returns the speech profile of one catalog entry, with all its files in `speech/<id>/`. It runs on every tier and
+    is the default of none. Raises CatalogError like _parse_profile."""
+    entry, profile_id, where = _parse_head(SPEECH, index, item)
+    if entry.get("task") not in SPEECH_TASKS:
+        raise CatalogError(f"Catalog entry {where}: task must be one of {', '.join(SPEECH_TASKS)}.")
+    listed = entry.get("files")
+    if not isinstance(listed, list) or not listed or not all(isinstance(value, dict) for value in listed):
+        raise CatalogError(f"Catalog entry {where}: files must be a list of one or more objects.")
+    files: list[ModelFile] = []
+    for value in listed:
+        name = _text_field(value, where, "file")
+        if not _SPEECH_FILE.fullmatch(name):
+            raise CatalogError(f"Catalog entry {where}: file {name!r} does not match {_SPEECH_FILE.pattern}.")
+        label = profile_id if len(listed) == 1 else f"{profile_id} ({name})"
+        files.append(_parse_file(value, where, f"{SPEECH}/{profile_id}", label))
+    if len({file.relative_path for file in files}) != len(files):
+        raise CatalogError(f"Catalog entry {where}: files lists the same name twice.")
+    return Profile(
+        id=profile_id,
+        kind=SPEECH,
+        display_name=_text_field(entry, where, "display_name", profile_id),
+        files=tuple(files),
+        license=_text_field(entry, where, "license"),
+        license_url=_text_field(entry, where, "license_url"),
+        min_tier=TIERS[0],
+        default_tiers=(),
+    )
+
+
 def load_catalog(path: Path) -> list[Profile]:
-    """Returns the text profiles, then the image profiles, of the catalog at path, in file order.
+    """Returns the text profiles, then the image profiles, then the speech profiles of the catalog at path, in file
+    order. A catalog without a speech list has no speech profile.
 
     Raises CatalogError when the file is missing or unreadable, is not JSON with `schema_version` 1, or holds an
     invalid entry or a repeated identifier.
@@ -244,12 +311,12 @@ def load_catalog(path: Path) -> list[Profile]:
         raise CatalogError(f"The model catalog {path} must be a JSON object with schema_version 1.")
     profiles: list[Profile] = []
     seen: set[str] = set()
-    for kind in KIND_FOLDERS:
+    for kind in (*KIND_FOLDERS, SPEECH):
         entries = document.get(kind, [])
         if not isinstance(entries, list):
             raise CatalogError(f"The model catalog {path}: {kind} must be a list.")
         for index, entry in enumerate(entries):
-            profile = _parse_profile(kind, index, entry)
+            profile = _parse_speech_profile(index, entry) if kind == SPEECH else _parse_profile(kind, index, entry)
             if profile.id in seen:
                 raise CatalogError(f"The model catalog {path} lists the profile {profile.id} twice.")
             seen.add(profile.id)
@@ -273,9 +340,12 @@ def default_profiles(profiles: Sequence[Profile], tier: str) -> list[Profile]:
     return chosen
 
 
-def select_profiles(profiles: Sequence[Profile], tier: str, model_ids: Sequence[str], every: bool) -> list[Profile]:
-    """Returns the profiles a command works on: model_ids in the given order without repeats, else every profile
-    allowed on tier when every is set, else the defaults of tier. Raises ToolError for an unknown identifier."""
+def select_profiles(
+    profiles: Sequence[Profile], tier: str, model_ids: Sequence[str], every: bool, speech: bool = False
+) -> list[Profile]:
+    """Returns the profiles a command works on: model_ids in the given order without repeats, else every speech profile
+    when speech is set, else every profile allowed on tier, the speech ones included, when every is set, else the
+    defaults of tier. Raises ToolError for an unknown identifier, and when speech finds no profile."""
     if model_ids:
         by_id = {profile.id: profile for profile in profiles}
         unknown = [model_id for model_id in model_ids if model_id not in by_id]
@@ -284,6 +354,11 @@ def select_profiles(profiles: Sequence[Profile], tier: str, model_ids: Sequence[
                 f"Unknown profile {', '.join(unknown)}. scripts\\lyrveil.cmd models -List shows the catalog."
             )
         return [by_id[model_id] for model_id in dict.fromkeys(model_ids)]
+    if speech:
+        chosen = [profile for profile in profiles if profile.kind == SPEECH]
+        if not chosen:
+            raise ToolError("The catalog has no speech profile.")
+        return chosen
     if every:
         return [profile for profile in profiles if TIERS.index(profile.min_tier) <= TIERS.index(tier)]
     return default_profiles(profiles, tier)
@@ -326,27 +401,38 @@ def save_records(root: Path, records: dict[str, Record]) -> None:
     os.replace(temporary, root / VERIFIED_FILE)
 
 
-def _remember(root: Path, profile: Profile, records: dict[str, Record]) -> None:
+def _remember(root: Path, file: ModelFile, records: dict[str, Record]) -> None:
     # Called only after the file's SHA-256 matched the catalog.
-    info = (root / profile.relative_path).stat()
-    records[profile.relative_path] = Record(size=info.st_size, mtime_ns=info.st_mtime_ns, sha256=profile.sha256)
+    info = (root / file.relative_path).stat()
+    records[file.relative_path] = Record(size=info.st_size, mtime_ns=info.st_mtime_ns, sha256=file.sha256)
 
 
-def file_state(root: Path, profile: Profile, records: dict[str, Record]) -> str:
-    """Returns the state of profile's file under root without reading its content.
+def file_state(root: Path, file: ModelFile, records: dict[str, Record]) -> str:
+    """Returns the state of file under root without reading its content.
 
     STATE_VERIFIED only when a record holds the file's current size and modification time and the catalog's size and
     SHA-256; STATE_UNVERIFIED when the size is right but no such record exists; STATE_WRONG_SIZE or STATE_MISSING
     otherwise.
     """
     try:
-        info = (root / profile.relative_path).stat()
+        info = (root / file.relative_path).stat()
     except FileNotFoundError:
         return STATE_MISSING
-    if info.st_size != profile.size:
+    if info.st_size != file.size:
         return STATE_WRONG_SIZE
-    expected = Record(size=profile.size, mtime_ns=info.st_mtime_ns, sha256=profile.sha256)
-    return STATE_VERIFIED if records.get(profile.relative_path) == expected else STATE_UNVERIFIED
+    expected = Record(size=file.size, mtime_ns=info.st_mtime_ns, sha256=file.sha256)
+    return STATE_VERIFIED if records.get(file.relative_path) == expected else STATE_UNVERIFIED
+
+
+def profile_state(root: Path, profile: Profile, records: dict[str, Record]) -> str:
+    """Returns the state of profile's files together, without reading their content: the state they all share, else
+    STATE_WRONG_SIZE when one has the wrong size, STATE_INCOMPLETE when one is missing, or STATE_UNVERIFIED."""
+    states = {file_state(root, file, records) for file in profile.files}
+    if len(states) == 1:
+        return states.pop()
+    if STATE_WRONG_SIZE in states:
+        return STATE_WRONG_SIZE
+    return STATE_INCOMPLETE if STATE_MISSING in states else STATE_UNVERIFIED
 
 
 def sha256_of(path: Path) -> str:
@@ -418,19 +504,19 @@ def _part_size(part: Path) -> int:
 class _Progress:
     """Prints a line each time a download crosses another PROGRESS_STEP_PERCENT of its size."""
 
-    def __init__(self, profile: Profile, done: int) -> None:
-        self._profile = profile
-        self._next = (done * 100 // profile.size) // PROGRESS_STEP_PERCENT * PROGRESS_STEP_PERCENT
+    def __init__(self, file: ModelFile, done: int) -> None:
+        self._file = file
+        self._next = (done * 100 // file.size) // PROGRESS_STEP_PERCENT * PROGRESS_STEP_PERCENT
         self._next += PROGRESS_STEP_PERCENT
 
     def update(self, done: int) -> None:
-        percent = done * 100 // self._profile.size
+        percent = done * 100 // self._file.size
         if percent >= self._next:
-            _out(f"  {self._profile.id}: {percent}% of {_gb(self._profile.size)}")
+            _out(f"  {self._file.label}: {percent}% of {_gb(self._file.size)}")
             self._next = percent // PROGRESS_STEP_PERCENT * PROGRESS_STEP_PERCENT + PROGRESS_STEP_PERCENT
 
 
-def _open(profile: Profile, request: urllib.request.Request, fetch: Fetch, part: Path, offset: int) -> Any:
+def _open(file: ModelFile, request: urllib.request.Request, fetch: Fetch, part: Path, offset: int) -> Any:
     # Opens request and sorts its failures into resumable (_InterruptedError) and final (DownloadError) ones.
     try:
         return fetch(request)
@@ -441,47 +527,47 @@ def _open(profile: Profile, request: urllib.request.Request, fetch: Fetch, part:
             raise _InterruptedError(f"the server refused to resume at byte {offset}, so it starts again") from error
         if error.code in RETRY_STATUSES:
             raise _InterruptedError(f"HTTP {error.code}") from error
-        raise DownloadError(f"{profile.id}: the server answered HTTP {error.code} for {profile.url}.") from error
+        raise DownloadError(f"{file.label}: the server answered HTTP {error.code} for {file.url}.") from error
     except urllib.error.URLError as error:
         if isinstance(error.reason, ssl.SSLCertVerificationError):
-            raise DownloadError(f"{profile.id}: the TLS certificate could not be verified: {error.reason}.") from error
+            raise DownloadError(f"{file.label}: the TLS certificate could not be verified: {error.reason}.") from error
         raise _InterruptedError(str(error.reason)) from error
     except (HTTPException, OSError) as error:
         raise _InterruptedError(str(error) or type(error).__name__) from error
 
 
-def _transfer_once(profile: Profile, part: Path, fetch: Fetch) -> None:
-    """Appends the rest of profile's file to part with one request, resuming at part's size with a Range header.
+def _transfer_once(file: ModelFile, part: Path, fetch: Fetch) -> None:
+    """Appends the rest of file to part with one request, resuming at part's size with a Range header.
 
     Returns when the server sent the whole body it announced. Raises _InterruptedError when a retry can resume,
     MismatchError when the server sends more than the catalog's size, and DownloadError when it answers in a way a
     retry cannot fix. A server that ignores the range and answers 200 restarts the file from its first byte.
     """
     offset = _part_size(part)
-    if offset > profile.size:
+    if offset > file.size:
         part.unlink()
         offset = 0
-    if offset == profile.size:
+    if offset == file.size:
         return
-    request = urllib.request.Request(profile.url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
+    request = urllib.request.Request(file.url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
     if offset > 0:
         request.add_header("Range", f"bytes={offset}-")
-    response = _open(profile, request, fetch, part, offset)
+    response = _open(file, request, fetch, part, offset)
     with response:
         status = int(response.status)
         if status == 206:
             start = _range_start(response.headers.get("Content-Range"))
             if start != offset:
-                raise DownloadError(f"{profile.id}: the server resumed at byte {start}, not at byte {offset}.")
+                raise DownloadError(f"{file.label}: the server resumed at byte {start}, not at byte {offset}.")
             mode = "ab"
         elif status == 200:
             offset, mode = 0, "wb"
         else:
-            raise DownloadError(f"{profile.id}: unexpected HTTP status {status} for {profile.url}.")
+            raise DownloadError(f"{file.label}: unexpected HTTP status {status} for {file.url}.")
         length = response.headers.get("Content-Length")
         announced = int(length) if length and length.isdigit() else None
         received = 0
-        progress = _Progress(profile, offset)
+        progress = _Progress(file, offset)
         with part.open(mode) as sink:
             while True:
                 try:
@@ -490,18 +576,18 @@ def _transfer_once(profile: Profile, part: Path, fetch: Fetch) -> None:
                     raise _InterruptedError(str(error) or type(error).__name__) from error
                 if not chunk:
                     break
-                if offset + received + len(chunk) > profile.size:
-                    raise MismatchError(f"{profile.id}: the server sent more than the catalog's {profile.size} bytes.")
+                if offset + received + len(chunk) > file.size:
+                    raise MismatchError(f"{file.label}: the server sent more than the catalog's {file.size} bytes.")
                 sink.write(chunk)
                 received += len(chunk)
                 progress.update(offset + received)
     # http.client returns an empty read when the connection closes early, so the announced length is checked here.
     if announced is not None and received < announced:
-        raise _InterruptedError(f"the connection closed at byte {offset + received} of {profile.size}")
+        raise _InterruptedError(f"the connection closed at byte {offset + received} of {file.size}")
 
 
-def download_profile(
-    profile: Profile,
+def download_file(
+    file: ModelFile,
     root: Path,
     fetch: Fetch,
     *,
@@ -509,7 +595,7 @@ def download_profile(
     retries: int = RETRIES,
     retry_delay: float = RETRY_DELAY_SECONDS,
 ) -> None:
-    """Downloads profile's file into `<file>.part` under root, checks it, and moves it to its final name.
+    """Downloads file into `<file>.part` under root, checks it, and moves it to its final name.
 
     On return the file is at its final path with the catalog's size and SHA-256; an older file there is replaced in one
     rename. An interrupted transfer is resumed with a Range request up to `retries` times, `retry_delay` seconds apart.
@@ -517,31 +603,31 @@ def download_profile(
     Every failure deletes the `.part` file first, so nothing unverified is kept. Only a signal or KeyboardInterrupt
     leaves it, and the next run resumes from it.
     """
-    final = root / profile.relative_path
+    final = root / file.relative_path
     part = final.with_name(final.name + PART_SUFFIX)
     final.parent.mkdir(parents=True, exist_ok=True)
     try:
         attempt = 0
         while True:
             try:
-                _transfer_once(profile, part, fetch)
+                _transfer_once(file, part, fetch)
                 break
             except _InterruptedError as error:
                 if attempt >= retries:
-                    raise DownloadError(f"{profile.id}: {error}. Gave up after {retries} retries.") from error
+                    raise DownloadError(f"{file.label}: {error}. Gave up after {retries} retries.") from error
                 attempt += 1
                 _out(
-                    f"  {profile.id}: {error}. Retry {attempt} of {retries} in {retry_delay:g} s,"
+                    f"  {file.label}: {error}. Retry {attempt} of {retries} in {retry_delay:g} s,"
                     f" resuming at byte {_part_size(part)}."
                 )
                 sleep(retry_delay)
         size = _part_size(part)
-        if size != profile.size:
-            raise MismatchError(f"{profile.id}: the file has {size} bytes, the catalog says {profile.size}.")
-        _out(f"  {profile.id}: checking SHA-256")
+        if size != file.size:
+            raise MismatchError(f"{file.label}: the file has {size} bytes, the catalog says {file.size}.")
+        _out(f"  {file.label}: checking SHA-256")
         digest = sha256_of(part)
-        if digest != profile.sha256:
-            raise MismatchError(f"{profile.id}: SHA-256 {digest} differs from the catalog's {profile.sha256}.")
+        if digest != file.sha256:
+            raise MismatchError(f"{file.label}: SHA-256 {digest} differs from the catalog's {file.sha256}.")
         os.replace(part, final)
     except Exception:
         part.unlink(missing_ok=True)
@@ -553,7 +639,7 @@ def _profile_json(profile: Profile, tier: str, state: str) -> dict[str, Any]:
         "id": profile.id,
         "kind": profile.kind,
         "display_name": profile.display_name,
-        "file": profile.relative_path,
+        "file": profile.location,
         "bytes": profile.size,
         "license": profile.license,
         "license_url": profile.license_url,
@@ -567,9 +653,9 @@ def command_plan(args: argparse.Namespace, context: Context) -> int:
     """Prints, as one JSON object, the tier, the identifiers of its default profiles and the chosen profiles with their
     licenses and states. Reads only, and opens no connection."""
     profiles = load_catalog(context.catalog_path)
-    chosen = select_profiles(profiles, args.tier, args.model, args.all)
+    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.speech)
     records = load_records(context.root)
-    states = [file_state(context.root, profile, records) for profile in chosen]
+    states = [profile_state(context.root, profile, records) for profile in chosen]
     document = {
         "tier": args.tier,
         "defaults": [profile.id for profile in default_profiles(profiles, args.tier)],
@@ -580,7 +666,7 @@ def command_plan(args: argparse.Namespace, context: Context) -> int:
 
 
 def command_download(args: argparse.Namespace, context: Context) -> int:
-    """Downloads the chosen profiles that are not verified yet, after the licenses were accepted.
+    """Downloads the files of the chosen profiles that are not verified yet, after the licenses were accepted.
 
     A present file of the right size is hashed first and kept when it matches. Stops before any download when the
     files to fetch need more space than the volume has free (status 2), and at the first file that fails (status 4
@@ -590,32 +676,31 @@ def command_download(args: argparse.Namespace, context: Context) -> int:
         _err("No model was downloaded: the licenses of the chosen profiles were not accepted (docs/licensing.md).")
         return EXIT_DECLINED
     profiles = load_catalog(context.catalog_path)
-    chosen = select_profiles(profiles, args.tier, args.model, args.all)
+    chosen = select_profiles(profiles, args.tier, args.model, args.all, args.speech)
     root = context.root
     records = load_records(root)
-    pending: list[Profile] = []
-    for profile in chosen:
-        state = file_state(root, profile, records)
+    pending: list[ModelFile] = []
+    for file in (file for profile in chosen for file in profile.files):
+        state = file_state(root, file, records)
         if state == STATE_VERIFIED:
-            _out(f"  {profile.id}: present and verified, skipped")
+            _out(f"  {file.label}: present and verified, skipped")
             continue
         if state == STATE_UNVERIFIED:
-            _out(f"  {profile.id}: present, checking SHA-256")
-            if sha256_of(root / profile.relative_path) == profile.sha256:
-                _remember(root, profile, records)
+            _out(f"  {file.label}: present, checking SHA-256")
+            if sha256_of(root / file.relative_path) == file.sha256:
+                _remember(root, file, records)
                 save_records(root, records)
-                _out(f"  {profile.id}: verified, skipped")
+                _out(f"  {file.label}: verified, skipped")
                 continue
-            _out(f"  {profile.id}: SHA-256 differs from the catalog, downloading it again")
-        pending.append(profile)
+            _out(f"  {file.label}: SHA-256 differs from the catalog, downloading it again")
+        pending.append(file)
     if not pending:
         _out("Every chosen model file is present and verified.")
         return EXIT_OK
 
-    part_sizes = {
-        profile.id: min(_part_size(root / f"{profile.relative_path}{PART_SUFFIX}"), profile.size) for profile in pending
-    }
-    required = sum(profile.size - part_sizes[profile.id] for profile in pending)
+    required = sum(
+        file.size - min(_part_size(root / f"{file.relative_path}{PART_SUFFIX}"), file.size) for file in pending
+    )
     free = shutil.disk_usage(root).free
     _out(f"Space required: {_gb(required)}. Free in the models volume: {_gb(free)}.")
     if required > free:
@@ -623,12 +708,12 @@ def command_download(args: argparse.Namespace, context: Context) -> int:
         return EXIT_NO_SPACE
 
     fetch = context.fetch_factory()
-    for profile in pending:
-        _out(f"Downloading {profile.id} ({_gb(profile.size)}) to {profile.relative_path}")
-        download_profile(profile, root, fetch, sleep=context.sleep, retry_delay=context.retry_delay)
-        _remember(root, profile, records)
+    for file in pending:
+        _out(f"Downloading {file.label} ({_gb(file.size)}) to {file.relative_path}")
+        download_file(file, root, fetch, sleep=context.sleep, retry_delay=context.retry_delay)
+        _remember(root, file, records)
         save_records(root, records)
-        _out(f"  {profile.id}: downloaded and verified")
+        _out(f"  {file.label}: downloaded and verified")
     _out("Downloads complete.")
     return EXIT_OK
 
@@ -645,9 +730,11 @@ def command_list(args: argparse.Namespace, context: Context) -> int:
             notes.append("default")
         if TIERS.index(profile.min_tier) > TIERS.index(args.tier):
             notes.append(f"needs the {profile.min_tier} tier")
-        state = STATE_TEXT[file_state(context.root, profile, records)]
+        if profile.kind == SPEECH:
+            notes.append("optional")
+        state = STATE_TEXT[profile_state(context.root, profile, records)]
         note = f" ({', '.join(notes)})" if notes else ""
-        _out(f"  {profile.id:<24} {profile.kind:<5} {_gb(profile.size):>9}  {state:<22} {profile.license}{note}")
+        _out(f"  {profile.id:<26} {profile.kind:<6} {_gb(profile.size):>9}  {state:<22} {profile.license}{note}")
     return EXIT_OK
 
 
@@ -662,22 +749,23 @@ def command_verify(_args: argparse.Namespace, context: Context) -> int:
     records = load_records(root)
     failures = 0
     present = 0
-    for profile in profiles:
-        path = root / profile.relative_path
+    listed = [(profile.id, file) for profile in profiles for file in profile.files]
+    for profile_id, file in listed:
+        path = root / file.relative_path
         if not path.is_file():
-            records.pop(profile.relative_path, None)
+            records.pop(file.relative_path, None)
             continue
         present += 1
-        _out(f"  {profile.id}: checking SHA-256 of {profile.relative_path}")
-        if path.stat().st_size == profile.size and sha256_of(path) == profile.sha256:
-            _remember(root, profile, records)
-            _out(f"  {profile.id}: verified")
+        _out(f"  {file.label}: checking SHA-256 of {file.relative_path}")
+        if path.stat().st_size == file.size and sha256_of(path) == file.sha256:
+            _remember(root, file, records)
+            _out(f"  {file.label}: verified")
         else:
-            records.pop(profile.relative_path, None)
+            records.pop(file.relative_path, None)
             failures += 1
             _err(
-                f"FAILURE  {profile.id}: {profile.relative_path} differs from the catalog. Download it again with"
-                f" scripts\\lyrveil.cmd models -Model {profile.id}"
+                f"FAILURE  {file.label}: {file.relative_path} differs from the catalog. Download it again with"
+                f" scripts\\lyrveil.cmd models -Model {profile_id}"
             )
     save_records(root, records)
     if present == 0:
@@ -686,21 +774,26 @@ def command_verify(_args: argparse.Namespace, context: Context) -> int:
 
 
 def command_remove(args: argparse.Namespace, context: Context) -> int:
-    """Deletes the file of one profile, and its `.part` file, and forgets its record. The caller decides whether the
-    profile may be removed; this command does not ask. A profile with no file succeeds and changes nothing."""
+    """Deletes the files of one profile, and their `.part` files, and forgets their records. The caller decides whether
+    the profile may be removed; this command does not ask. A profile with no file succeeds and changes nothing."""
     profiles = load_catalog(context.catalog_path)
     (profile,) = select_profiles(profiles, TIERS[-1], [args.profile], every=False)
     root = context.root
-    final = root / profile.relative_path
-    removed = False
-    for path in (final, final.with_name(final.name + PART_SUFFIX)):
-        if path.is_file():
-            path.unlink()
-            removed = True
     records = load_records(root)
-    if records.pop(profile.relative_path, None) is not None:
-        save_records(root, records)
-    _out(f"{profile.id}: {profile.relative_path} deleted" if removed else f"{profile.id}: no file to delete")
+    removed = False
+    for file in profile.files:
+        final = root / file.relative_path
+        for path in (final, final.with_name(final.name + PART_SUFFIX)):
+            if path.is_file():
+                path.unlink()
+                removed = True
+        if records.pop(file.relative_path, None) is not None:
+            save_records(root, records)
+    if profile.kind == SPEECH:
+        # The folder is this profile's own. It stays when it holds a file the catalog does not name.
+        with contextlib.suppress(OSError):
+            (root / SPEECH / profile.id).rmdir()
+    _out(f"{profile.id}: {profile.location} deleted" if removed else f"{profile.id}: no file to delete")
     return EXIT_OK
 
 
@@ -719,6 +812,7 @@ def _parser() -> _Parser:
         choice = command.add_mutually_exclusive_group()
         choice.add_argument("--model", action="append", default=[], metavar="ID")
         choice.add_argument("--all", action="store_true")
+        choice.add_argument("--speech", action="store_true")
         if name == "download":
             command.add_argument("--accept-licenses", action="store_true")
         command.set_defaults(handler=handler)

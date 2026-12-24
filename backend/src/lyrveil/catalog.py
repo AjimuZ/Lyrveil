@@ -1,10 +1,11 @@
-"""Validates config/model-catalog.json and resolves the default profile of each hardware tier."""
+"""Validates config/model-catalog.json and resolves the default profile of each hardware tier. The speech profiles have
+no default and no tier: they are downloaded only on request (ADR 0092)."""
 
 import json
 import re
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
@@ -30,6 +31,9 @@ SamplerPreset = Literal["nemo", "generic"]
 ImagePreset = Literal["illustrious", "noobai"]
 # The preset of every custom profile, whatever its template family (docs/prompting.md, Sampler presets).
 CUSTOM_SAMPLER_PRESET: SamplerPreset = "generic"
+# What a speech profile does: a recording into text, or text into a voice.
+SpeechTask = Literal["transcription", "speech"]
+SPEECH_TASKS: tuple[SpeechTask, ...] = get_args(SpeechTask)
 
 ID_PATTERN = r"^[a-z0-9][a-z0-9.-]{1,47}$"
 _FILE_STEM = r"[A-Za-z0-9._-]{1,128}"
@@ -37,6 +41,8 @@ _URL = re.compile(
     r"^https://huggingface\.co/(?P<owner>[A-Za-z0-9._-]+)/(?P<repo>[A-Za-z0-9._-]+)"
     r"/resolve/(?P<revision>[0-9a-f]{40})/(?P<file>[A-Za-z0-9._-]+)$"
 )
+# The files of a speech profile: a GGUF, or the ONNX graphs of a voice model with their tables.
+_SPEECH_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$")
 _EVIDENCE_ROOT = PurePosixPath("docs/verification")
 _EVIDENCE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
@@ -48,23 +54,29 @@ class CatalogError(Exception):
     """The catalog is missing, unreadable or breaks a rule. The message lists every problem found."""
 
 
-class _Profile(BaseModel):
-    """Fields shared by both kinds. Strict, frozen, and closed: an unknown field is an error."""
+def _check_pinned_url(url: str, file: str) -> None:
+    """Raises ValueError unless url names `file` in a public repository at a revision that cannot move."""
+    match = _URL.match(url)
+    if match is None:
+        raise ValueError(
+            "url must be https://huggingface.co/<owner>/<repo>/resolve/<40-hex revision>/<file>;"
+            " a branch or tag name is refused because it can move"
+        )
+    if {match["owner"], match["repo"]} & _DOT_NAMES:
+        raise ValueError("url has an invalid repository name")
+    if match["file"] != file:
+        raise ValueError(f"url names the file {match['file']!r}, not {file!r}")
+
+
+class _Licensed(BaseModel):
+    """Fields shared by every profile. Strict, frozen, and closed: an unknown field is an error."""
 
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     id: str = Field(pattern=ID_PATTERN)
     display_name: str = Field(min_length=1, max_length=80)
-    file: str
-    url: str
-    bytes: int = Field(gt=0)
-    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     license: str = Field(min_length=1)
     license_url: str
-    # Absent when the profile runs on every tier, as for every image profile.
-    min_tier: Tier | None = None
-    # The tiers on which this profile is the default; empty for a profile that is never one.
-    default_tiers: list[Tier] = Field(default_factory=list)
 
     @field_validator("license_url")
     @classmethod
@@ -72,6 +84,19 @@ class _Profile(BaseModel):
         if not _LICENSE_URL.match(value):
             raise ValueError("must be an https:// URL")
         return value
+
+
+class _Profile(_Licensed):
+    """Fields shared by the text and the image profiles, which have one file each."""
+
+    file: str
+    url: str
+    bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    # Absent when the profile runs on every tier, as for every image profile.
+    min_tier: Tier | None = None
+    # The tiers on which this profile is the default; empty for a profile that is never one.
+    default_tiers: list[Tier] = Field(default_factory=list)
 
     @field_validator("default_tiers")
     @classmethod
@@ -85,16 +110,7 @@ class _Profile(BaseModel):
         extension = self._file_extension()
         if not re.fullmatch(rf"{_FILE_STEM}\.{extension}", self.file):
             raise ValueError(f"file {self.file!r} must match {_FILE_STEM}.{extension}")
-        match = _URL.match(self.url)
-        if match is None:
-            raise ValueError(
-                "url must be https://huggingface.co/<owner>/<repo>/resolve/<40-hex revision>/<file>;"
-                " a branch or tag name is refused because it can move"
-            )
-        if {match["owner"], match["repo"]} & _DOT_NAMES:
-            raise ValueError("url has an invalid repository name")
-        if match["file"] != self.file:
-            raise ValueError(f"url names the file {match['file']!r}, not {self.file!r}")
+        _check_pinned_url(self.url, self.file)
         return self
 
     def _file_extension(self) -> str:
@@ -168,18 +184,53 @@ class ImageProfile(_Profile):
         return "safetensors"
 
 
+class SpeechFile(BaseModel):
+    """One file of a speech profile, at its pinned revision."""
+
+    model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
+
+    file: str
+    url: str
+    bytes: int = Field(gt=0)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+    @model_validator(mode="after")
+    def _file_and_url_agree(self) -> Self:
+        if not _SPEECH_FILE.fullmatch(self.file):
+            raise ValueError(f"file {self.file!r} must match {_SPEECH_FILE.pattern}")
+        _check_pinned_url(self.url, self.file)
+        return self
+
+
+class SpeechProfile(_Licensed):
+    """A model of the speech runtime, one or more files in `speech/<id>/` of the models volume. It has no tier and is
+    no tier's default, because it is optional and runs on the processor (ADR 0092)."""
+
+    task: SpeechTask
+    files: list[SpeechFile] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _file_names_are_distinct(self) -> Self:
+        names = [item.file for item in self.files]
+        if len(set(names)) != len(names):
+            raise ValueError("files must have distinct names")
+        return self
+
+
 class Catalog(BaseModel):
-    """The whole catalog: unique identifiers and exactly one default profile of each kind for each tier."""
+    """The whole catalog: unique identifiers, exactly one default text and image profile for each tier, and exactly one
+    speech profile for each task."""
 
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
     schema_version: Literal[1]
     text: list[TextProfile]
     image: list[ImageProfile]
+    speech: list[SpeechProfile]
 
     @model_validator(mode="after")
     def _identifiers_and_defaults(self) -> Self:
-        identifiers = [profile.id for profile in (*self.text, *self.image)]
+        identifiers = [profile.id for profile in (*self.text, *self.image, *self.speech)]
         repeated = sorted({name for name in identifiers if identifiers.count(name) > 1})
         if repeated:
             raise ValueError(f"identifiers must be unique; repeated: {', '.join(repeated)}")
@@ -195,6 +246,13 @@ class Catalog(BaseModel):
             for tier in profile.default_tiers:
                 if tier not in profile.runs_on:
                     raise ValueError(f"{profile.id} is the {tier} default but needs the {profile.min_tier} tier")
+        for task in SPEECH_TASKS:
+            found = [profile.id for profile in self.speech if profile.task == task]
+            if len(found) != 1:
+                raise ValueError(
+                    f"the speech list needs exactly one {task} profile, found {len(found)}"
+                    + (f": {', '.join(found)}" if found else "")
+                )
         return self
 
     def default_text(self, tier: Tier) -> TextProfile:

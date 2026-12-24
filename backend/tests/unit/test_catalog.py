@@ -41,6 +41,10 @@ def test_the_shipped_catalog_validates() -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
     assert [profile.id for profile in catalog.text] == ["rocinante-x-12b", "rocinante-12b-v1.1"]
     assert [profile.id for profile in catalog.image] == ["illustrious-xl-v2.0", "illustrious-xl-v1.0", "noobai-xl-1.1"]
+    assert [(profile.id, profile.task) for profile in catalog.speech] == [
+        ("cohere-transcribe-2.0-nano", "transcription"),
+        ("supertonic-3", "speech"),
+    ]
 
 
 def test_tier_defaults_follow_adr_0045_and_adr_0051() -> None:
@@ -107,6 +111,82 @@ def test_every_pin_equals_the_documented_table(title: str, kind: str) -> None:
         ), name
         assert str(profile.bytes) == expected["bytes"], name
         assert profile.sha256 == expected["sha256"], name
+
+
+def test_every_speech_file_equals_the_documented_table() -> None:
+    page = find("docs", MODELS_PAGE).read_text(encoding="utf-8")
+    section = page.split("## Speech profiles\n", 1)[1].split("\n## ", 1)[0]
+    # The rows "| `<profile>` | `<file>` | `<repo>` at `<revision>` | <bytes> | `<sha256>` |".
+    rows = re.findall(
+        r"^\| `([^`]+)` \| `([^`]+)` \| `([^`]+)` at `([0-9a-f]{40})` \| ([\d,]+) \| `([0-9a-f]{64})` \|$",
+        section,
+        re.MULTILINE,
+    )
+    documented = [
+        (profile, file, f"https://huggingface.co/{repo}/resolve/{revision}/{file}", int(size.replace(",", "")), digest)
+        for profile, file, repo, revision, size, digest in rows
+    ]
+    catalog = load_catalog(find("config", CATALOG_NAME))
+    assert documented == [
+        (profile.id, item.file, item.url, item.bytes, item.sha256)
+        for profile in catalog.speech
+        for item in profile.files
+    ]
+    for profile in catalog.speech:
+        assert profile.license_url in section, profile.id
+
+
+def test_the_speech_profiles_link_the_license_of_the_original_model() -> None:
+    # The voice files are a conversion; its folder carries another license text, so the model's own one is linked.
+    licenses = {profile.id: profile for profile in load_catalog(find("config", CATALOG_NAME)).speech}
+    assert licenses["cohere-transcribe-2.0-nano"].license == "Apache-2.0"
+    assert licenses["supertonic-3"].license == "BigScience Open RAIL-M"
+    assert licenses["supertonic-3"].license_url.startswith("https://huggingface.co/Supertone/supertonic-3/blob/")
+
+
+@pytest.mark.parametrize("name", ["voice.pt", "../voice.bin", "voice", ".bin", "a b.onnx", "voice.safetensors"])
+def test_invalid_speech_file_names_are_refused(document: dict[str, Any], name: str) -> None:
+    document["speech"][1]["files"][0]["file"] = name
+    refused(document, "speech.1.files.0")
+
+
+def test_a_speech_file_at_a_moving_revision_is_refused(document: dict[str, Any]) -> None:
+    item = document["speech"][1]["files"][0]
+    item["url"] = f"https://huggingface.co/Supertone/supertonic-3/resolve/main/{item['file']}"
+    refused(document, "speech.1.files.0")
+
+
+def test_a_speech_profile_has_a_known_task_and_distinct_files(document: dict[str, Any]) -> None:
+    broken = copy.deepcopy(document)
+    broken["speech"][0]["task"] = "cloning"
+    refused(broken, "speech.0.task")
+    broken = copy.deepcopy(document)
+    broken["speech"][1]["files"].append(broken["speech"][1]["files"][0])
+    refused(broken, "files must have distinct names")
+    document["speech"][1]["files"] = []
+    refused(document, "speech.1.files")
+
+
+def test_each_speech_task_has_exactly_one_profile(document: dict[str, Any]) -> None:
+    second = copy.deepcopy(document["speech"][0])
+    second["id"] = "another-transcriber"
+    refused(
+        {**document, "speech": [*document["speech"], second]},
+        "the speech list needs exactly one transcription profile, found 2",
+    )
+    refused({**document, "speech": document["speech"][:1]}, "the speech list needs exactly one speech profile, found 0")
+    refused({key: value for key, value in document.items() if key != "speech"}, "speech")
+
+
+def test_a_speech_profile_cannot_claim_a_tier(document: dict[str, Any]) -> None:
+    # It is optional, so no tier downloads it without being asked.
+    document["speech"][0]["default_tiers"] = ["target"]
+    refused(document, "speech.0.default_tiers")
+
+
+def test_a_speech_identifier_cannot_repeat_a_text_one(document: dict[str, Any]) -> None:
+    document["speech"][0]["id"] = document["text"][0]["id"]
+    refused(document, "identifiers must be unique")
 
 
 def test_documented_tiers_and_templates_match_the_catalog() -> None:

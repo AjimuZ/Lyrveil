@@ -350,16 +350,18 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 `scripts\lyrveil.cmd models` runs the one-shot `lyrveil-models` service of the `tools` profile. It is the only
 container with a route out, and it mounts only the models volume. URLs, sizes and hashes come from
 `config/model-catalog.json`, which is part of the backend image ([Model catalog](models.md#catalog-file)). Text files go
-to `llm/` in the volume, image checkpoints to `image/checkpoints/`.
+to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each speech profile to a folder of its own,
+`speech/<profile>/`.
 
 | Option | Downloads |
 | --- | --- |
 | None | The default text and image profiles of the machine's tier: 21.38 GB on the target tier, 13.91 GB on the reduced tier |
 | `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given |
-| `-All` | Every profile allowed on the machine's tier |
+| `-Speech` | The two optional [speech profiles](models.md#speech-profiles), 0.67 GB. Asks for license acceptance like `-Model` |
+| `-All` | Every profile allowed on the machine's tier, the speech profiles included |
 | `-List` | Prints the catalog with sizes, licenses and local state. Downloads nothing |
 | `-Verify` | Recomputes the hash of every present file. Downloads nothing |
-| `-Remove <id>` | Deletes the file of a profile that is not active. Asks for confirmation |
+| `-Remove <id>` | Deletes the files of a profile that is not active. Asks for confirmation |
 
 Behavior, in Python with the standard library only:
 
@@ -397,14 +399,19 @@ against the real catalog: the behavior below was verified only with a test catal
   and the next run resumes from it.
 - `-List` prints every catalog profile with kind, size, state (`missing`, `present, verified`, `present, not verified`
   or `present, wrong size`) and license, and marks the tier's defaults and the profiles above the tier. It reads the
-  sizes and `.verified.json` only and hashes nothing.
+  sizes and `.verified.json` only and hashes nothing. A speech profile is marked as optional, and one that has only
+  some of its files shows `some files missing`.
 - `-Verify` hashes every present catalog file and rewrites `.verified.json`. A file that differs loses its record, is
   kept for the user to replace, and makes the command exit 4.
 - `-Remove <id>` refuses the active profiles with exit status 1. Until the launch file (P02) and the image setting
   (P05) exist, the active profiles are the defaults of the tier. For any other profile with a file it asks, then
   deletes the file, its `.part` file and its record; no answer exits 5 and deletes nothing.
-- `-List`, `-Verify`, `-Remove`, `-Model` and `-All` exclude each other, except that `-Model` can be repeated. A
-  conflict, an unknown option or an unknown profile exits 1.
+- `-List`, `-Verify`, `-Remove`, `-Model`, `-Speech` and `-All` exclude each other, except that `-Model` can be
+  repeated. A conflict, an unknown option or an unknown profile exits 1.
+- `-Speech` (P24.3, [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) downloads each file of a
+  profile by itself: a file already verified is skipped, and an interrupted one resumes. Without `-Speech`, `-Model` or
+  `-All` no speech profile is downloaded. Its tests are written, not yet run, and the real files have not been
+  downloaded with the command.
 
 ### `scripts\lyrveil.cmd import-model`
 
@@ -1039,6 +1046,7 @@ Volume lyrveil-data, mounted at /data in the backend
 Volume lyrveil-models, mounted read-only at /models in the backend
   llm/                       Text model files, for example TheDrummer_Rocinante-X-12B-v1-Q4_K_M.gguf
   image/checkpoints/         Image checkpoints, for example Illustrious-XL-v2.0.safetensors
+  speech/<profile>/          The files of an optional speech profile, for example supertonic-3
   .verified.json             Size, modification time and hash of each verified file
 Windows
   <repository>\              Code, compose.yaml and .env

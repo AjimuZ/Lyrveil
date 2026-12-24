@@ -715,7 +715,11 @@ The user records, also from the phone, and the character can answer with its own
   checks ran, and the chain was checked with openssl outside the project; waiting on T-SEC-01, T-SEC-02, T-DCK-08 to
   T-DCK-10 and T-VOC-01, and on one real iPhone and one real Android phone.
 - [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
-- [ ] P24.3 Planned: the two models in the catalog and in the download command, and the port of the backend.
+- [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
+  ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
+  profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and
+  nothing else does unless they are named or `-All` is given. The port is still planned. Only the static checks ran;
+  waiting on T-VOC-03 and on a download of the real files.
 - [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.
 - [ ] P24.5 Planned: the recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
   repeated or typed.

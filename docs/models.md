@@ -42,6 +42,32 @@ Only the single-file checkpoint of NoobAI-XL is downloaded. The repository's dif
 
 Generation defaults per profile are in [Image generation](image-generation.md#default-parameters). The render flow is the same for all of them ([ADR 0026](decisions/0026-two-pass-image-rendering.md)).
 
+## Speech profiles
+
+Two optional models for voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). They run on
+the processor, never on the graphics card, so they belong to no tier and are no tier's default.
+`scripts\lyrveil.cmd models` downloads them only when asked, with `-Speech` for both. The interface does not show them
+yet. The files of a profile are in `speech/<profile>/` of the models volume.
+
+| Profile | File | Source, pinned revision | Bytes | SHA-256 |
+| --- | --- | --- | --- | --- |
+| `cohere-transcribe-2.0-nano` | `cohere-transcribe-2.0-nano-Q8_0.gguf` | `handy-computer/cohere-transcribe-2.0-nano-gguf` at `e964315c3683c5c767418452ccce0819f455ac11` | 527,797,280 | `2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89` |
+| `supertonic-3` | `duration_predictor.int8.onnx` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 3,700,147 | `c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db` |
+| `supertonic-3` | `text_encoder.int8.onnx` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 36,416,150 | `c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff` |
+| `supertonic-3` | `vector_estimator.int8.onnx` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 78,400,833 | `20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd` |
+| `supertonic-3` | `vocoder.int8.onnx` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 25,991,073 | `e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152` |
+| `supertonic-3` | `tts.json` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 8,253 | `42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09` |
+| `supertonic-3` | `unicode_indexer.bin` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 262,144 | `8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30` |
+| `supertonic-3` | `voice.bin` | `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` at `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4` | 517,168 | `67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8` |
+
+| Profile | What it is for |
+| --- | --- |
+| `cohere-transcribe-2.0-nano` | Turns a recording into text. Cohere Transcribe 2 Nano, 14 languages, Italian included, in the 8-bit GGUF of the engine's authors. License: Apache 2.0, <https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano> |
+| `supertonic-3` | Reads a text aloud with one of ten fixed voices, five female and five male. Supertonic 3, in the 8-bit ONNX conversion for sherpa-onnx, 145 MB in seven files. License: BigScience Open RAIL-M of the original model, <https://huggingface.co/Supertone/supertonic-3/blob/3cadd1ee6394adea1bd021217a0e650ede09a323/LICENSE> ([restrictions](licensing.md#supertonic-3)) |
+
+Sizes and hashes were read from the Hugging Face API on 2026-12-24, except the hash of `tts.json`, which the API does
+not give: it was computed from the file. The models themselves have not been downloaded or run yet.
+
 ## Defaults and how they can change
 
 | Tier | Text | Image | Download at setup |
@@ -63,9 +89,9 @@ Lyrveil never changes the active profile by itself, not even after a failure. A 
 ## Catalog file
 
 `config/model-catalog.json` is part of the repository and is reviewed like code. The backend validates it at startup with a Pydantic model and refuses to start on an error. `scripts\lyrveil.cmd models` reads it with the Python standard library. Delivered in P02.1a: the file and the validator `lyrveil.catalog` in the backend (`load_catalog`, `parse_catalog`).
-Since [ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md) the file holds five profiles: the two text
-profiles and the three image profiles. The backend's startup
-loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry and one image entry:
+Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds seven profiles: the two text
+profiles, the three image profiles and the two speech profiles. The backend's startup
+loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry, one image entry and one speech entry:
 
 ```json
 {
@@ -111,6 +137,23 @@ loads the catalog through the validator (`main.py`) and refuses to start on an e
       "defaults": "illustrious",
       "default_tiers": []
     }
+  ],
+  "speech": [
+    {
+      "id": "cohere-transcribe-2.0-nano",
+      "display_name": "Cohere Transcribe 2 Nano",
+      "task": "transcription",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano",
+      "files": [
+        {
+          "file": "cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "url": "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q8_0.gguf",
+          "bytes": 527797280,
+          "sha256": "2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89"
+        }
+      ]
+    }
   ]
 }
 ```
@@ -127,10 +170,14 @@ Rules checked by the validator:
 - Exactly one default text profile per tier and one default image profile exist. `default_tiers` lists the tiers
   (`reduced`, `target`) on which a profile is the default, and is empty or absent for the others; the default image
   profile lists both tiers. `min_tier` is absent for a profile that runs on every tier, as for every image profile.
+- A speech profile has a `task`, `transcription` or `speech`, and one or more `files`, each with its own URL, size and
+  hash. The names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$` and are distinct. Exactly one
+  profile exists for each task, and none has a tier.
 
 `scripts\lyrveil.cmd models` (P01.6c) reads only `id`, `display_name`, `file`, `url`, `bytes`, `sha256`, `license`,
 `license_url`, `min_tier` and `default_tiers`, and refuses a catalog that breaks the identifier, file name, HTTPS,
-size, hash or default rules. It ignores the other fields, which the backend's validator checks.
+size, hash or default rules. It ignores the other fields, which the backend's validator checks. Of a speech profile it
+reads `task` and `files` as well.
 
 ## Selecting a profile
 
