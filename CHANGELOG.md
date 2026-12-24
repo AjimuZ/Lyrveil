@@ -228,6 +228,9 @@ an entry says "not yet run", the test was written and has not run.
   Written, not yet run.
 - A screen reader no longer hears an earlier reply again when the last one is deleted, or when a new version of it is
   asked for or stopped. Written, not yet run.
+- A text model chosen in **Modelli AI** changes how the prompts are written only once it is loaded (P25.11). Before, the
+  replies between the choice and **Applica ora** went to the old model in the format of the new one, and could come out
+  with stray markers. Written, not yet run.
 - Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
   locked or another memory still says something different (P21.7). Written, not yet run.
 - A character that says "lei" is also noticed when it acts as if it were with the user (`*Le prende la mano*`), check V14

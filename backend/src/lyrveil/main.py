@@ -2,9 +2,10 @@
 
 import sys
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import anyio
@@ -157,7 +158,7 @@ class Worker:
     # Set by main(): each image job starts from the user's profile and quality (ADR 0088). Fixed in tests.
     images: ImageSettingsSource = field(default_factory=ImageSettings)
     replies: ReplySettings = field(default_factory=ReplySettings)
-    # Set by main(): the prompts follow the loaded text profile (ADR 0055). Without it, `replies` is fixed.
+    # Set by main(): the prompts follow the loaded text model (ADR 0055). Without it, `replies` is fixed.
     prompting: ActivePrompting | None = None
     memory: ExtractionSettings = field(default_factory=ExtractionSettings)
     summaries: SummarySettings = field(default_factory=SummarySettings)
@@ -209,9 +210,11 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             image_runtime = await stack.enter_async_context(worker.image_runtime())
         reply_source: ReplySource = worker.replies
         template_source: TemplateSource = worker.replies.template
+        before_text: Callable[[], Awaitable[None]] | None = None
         if worker.prompting is not None:
             reply_source = worker.prompting.replies
             template_source = worker.prompting.template
+            before_text = partial(worker.prompting.observe, runtime)
         replies = ChatInferenceService(
             engine,
             runtime,
@@ -269,6 +272,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             text_runtime=runtime,
             image_runtime=image_runtime,
             launch_levels=worker.launch_levels,
+            before_text=before_text,
         )
         async with anyio.create_task_group() as group:
             group.start_soon(scheduler.run_forever)
@@ -512,7 +516,9 @@ def main() -> int:
         images=ImageSettings() if model_profiles is None else model_profiles.image_settings,
         prompting=None
         if model_profiles is None
-        else ActivePrompting(ReplySettings(), model_profiles.launch_settings, model_profiles.template_of),
+        else ActivePrompting(
+            ReplySettings(), model_profiles.launch_settings, model_profiles.template_of, model_profiles.loaded_template
+        ),
     )
     daily_backup = DailyBackup(backups, settings.zone)
     uvicorn.run(

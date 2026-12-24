@@ -187,8 +187,13 @@ quality protocols. The `gemma4` preset left with the Gemma 4 profiles
 
 Delivered: replies and image captions send the `nemo` chat values (`ReplySettings` in
 `backend/src/lyrveil/services/chat_inference.py`), the same for every profile, since `generic` holds the same values.
-Since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md) the prompt format follows the profile that
-the launch file names (`ActivePrompting`), so a `gemma4` custom profile gets the `gemma4` format. The structured tasks send only their temperature, 0.3, with `max_length` and the grammar; the other
+Since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md) the prompt format, with its stop sequences,
+follows the loaded text model (`ActivePrompting`), so a `gemma4` custom profile gets the `gemma4` format. Since P25.11,
+written and not yet run, the runtime itself says which model that is: the launch file, which that decision read, names
+the model of the next load, and a profile change rewrites it at once, before **Applica ora**
+([the evidence](verification/2026-12-17-p19-2-phone-chat.md#a-false-alarm)). The scheduler asks the runtime before each
+text stage, under its lease, and the profile with that file gives the format. The launch file decides only when the
+runtime does not answer or no profile has the file. The structured tasks send only their temperature, 0.3, with `max_length` and the grammar; the other
 structured values of the table are not sent yet.
 
 Structured tasks use a low temperature because the grammar already fixes the form, and the content

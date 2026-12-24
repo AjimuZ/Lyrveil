@@ -786,7 +786,11 @@ Chat:
   block 4 tells the day of a history that starts within one; a marker the model copies is removed from the reply (rule
   N6). Only the static checks ran; waiting on the `unit` and `integration` levels, and on `test quality LongMemory`
   before and after.
-- [ ] P25.11 Planned: a text model chosen but not applied yet never changes the prompt format of the one that runs.
+- [ ] P25.11 A text model chosen but not applied yet never changes the prompt format of the one that runs
+  ([Sampler presets](prompting.md#sampler-presets)): before each text stage the scheduler asks the runtime which model it
+  has loaded, and the prompt format and the stop sequences are those of that model. The launch file, which names the next
+  one, decides only when the runtime cannot tell. Only the static checks ran; waiting on the `unit` and `integration`
+  levels.
 - [ ] P25.12 Planned: each reply records the model, the sampler and the times that made it.
 - [ ] P25.13 Planned: a reply can be written again with a direction, such as "più breve".
 

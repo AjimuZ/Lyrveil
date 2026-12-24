@@ -1,7 +1,8 @@
 """T-MOD-03 and T-MOD-04: profile changes and custom registration (docs/models.md, Selecting a profile and Custom
 profiles; docs/security.md, Model files), on a migrated database, through the /settings/models routes and the real
 JobScheduler, over a models folder and a launch file in a temporary folder. It also holds the route side of T-MOD-06,
-the choice of the image profile and quality; test_image_profile_choice.py draws with it.
+the choice of the image profile and quality; test_image_profile_choice.py draws with it, and the integration half of
+T-MSG-18, the prompt format of the model that is loaded.
 
 The catalog is the shipped one with small sizes, so its files can be written here. The orchestrator is a fake that
 plays its text side: a desired mode `none` stops the runtime and reports the verified release as IDLE, and `llm` loads
@@ -12,7 +13,9 @@ verified and the start that follows, is in orchestrator/tests/integration/test_p
 import hashlib
 import json
 import os
+from collections.abc import AsyncIterator
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -37,6 +40,9 @@ from lyrveil.persistence.settings import (
     get_value,
     set_value,
 )
+from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
+from lyrveil.services.active_prompting import ActivePrompting
+from lyrveil.services.chat_inference import ReplySettings
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import (
     MODEL_FILE_MISSING,
@@ -179,6 +185,28 @@ class Reply:
         return JobDone()
 
 
+class LoadedModel:
+    """A TextRuntime that reports the model the orchestrator loaded last, named as KoboldCpp names it."""
+
+    def __init__(self, orchestrator: Orchestrator) -> None:
+        self.orchestrator = orchestrator
+
+    async def count_tokens(self, text: str, *, special: bool = False) -> int:
+        return len(text.split())
+
+    async def stream(self, request: TextRequest) -> AsyncIterator[TextChunk]:
+        yield TextChunk("", "stop", "")
+
+    async def generate(self, request: TextRequest) -> str:
+        return ""
+
+    async def abort(self, genkey: str) -> bool:
+        return True
+
+    async def info(self) -> TextRuntimeInfo:
+        return TextRuntimeInfo(self.orchestrator.loaded[-1].removesuffix(".gguf"), "1.124.2", 8192)
+
+
 def scheduler_for(engine: Engine, profiles: ModelProfiles, orchestrator: Orchestrator) -> JobScheduler:
     return JobScheduler(
         engine,
@@ -258,6 +286,60 @@ async def test_a_text_profile_change_writes_the_launch_file_and_the_reload_stops
     assert answered is not None
     assert (answered.id, answered.status) == (reply.id, JobStatus.COMPLETED)
     assert orchestrator.leased == [(reply.id, [small.file])]
+
+
+@pytest.mark.anyio
+async def test_a_chosen_profile_changes_the_prompt_format_only_once_it_is_loaded(
+    engine: Engine, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    """T-MSG-18: the choice rewrites the launch file at once, and the replies before **Applica ora** still go to the
+    model that was loaded."""
+    place(models, catalog, "rocinante-x-12b", "rocinante-12b-v1.1")
+    profiles = profiles_for(engine, catalog, models, launch_file, "target")
+    profiles.ensure_launch_file()
+    orchestrator = Orchestrator(launch_file)
+    orchestrator.loaded.append(values(launch_file)["MODEL_FILE"])
+    prompting = ActivePrompting(
+        ReplySettings(), profiles.launch_settings, profiles.template_of, profiles.loaded_template
+    )
+    seen: list[str] = []
+
+    class Prompted:
+        """A reply handler that keeps the template its prompt would have."""
+
+        async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
+            seen.append(prompting.template())
+            return JobDone()
+
+    scheduler = JobScheduler(
+        engine,
+        JobQueue(),
+        {JobKind.MAINTENANCE: ModelMaintenance(profiles, orchestrator), JobKind.CHAT_REPLY: Prompted()},
+        orchestrator,
+        lambda: RequiredMode.LLM,
+        mode_switch=orchestrator,
+        before_text=partial(prompting.observe, LoadedModel(orchestrator)),
+    )
+
+    async def reply() -> None:
+        write(engine, lambda connection: JobQueue().enqueue(connection, JobKind.CHAT_REPLY))
+        ran = await scheduler.run_once()
+        assert ran is not None
+        assert (ran.kind, ran.status) == (JobKind.CHAT_REPLY, JobStatus.COMPLETED)
+
+    await reply()
+    profiles.change(text_id="rocinante-12b-v1.1")
+    assert values(launch_file)["MODEL_PROFILE"] == "rocinante-12b-v1.1"
+    await reply()
+    assert seen == ["mistral_v3_tekken", "mistral_v3_tekken"]
+
+    profiles.request_reload()
+    reloaded = await scheduler.run_once()
+    assert reloaded is not None
+    assert reloaded.kind is JobKind.MAINTENANCE
+    await reply()
+    assert seen == ["mistral_v3_tekken", "mistral_v3_tekken", "chatml"]
+    assert profiles.loaded_template("fake-model") is None
 
 
 @pytest.mark.anyio
@@ -416,6 +498,7 @@ async def test_the_hash_job_stores_the_custom_profile_which_can_then_be_selected
         True,
         "chatml",
     )
+    assert profiles.loaded_template(CUSTOM_TEXT.removesuffix(".gguf")) == "chatml"
     assert client.post(f"{API}/settings/models/custom", json=text_body).status_code == 409
 
     # The custom profile takes the launch values of the reduced-tier catalog profile of its family, levers off.

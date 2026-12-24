@@ -268,6 +268,17 @@ class ModelProfiles:
             None,
         )
 
+    def loaded_template(self, model: str) -> TextTemplate | None:
+        """Returns the template family of the catalog or registered custom text profile whose file the text runtime
+        reports as `model`, the file name without its extension, or None when no profile has that file. Of two entries
+        of one file name, which a file replaced while its profile was active leaves, the newest counts."""
+        name = f"{model}.gguf"
+        catalog = next((profile.template for profile in self._catalog.text if profile.file == name), None)
+        if catalog is not None:
+            return catalog
+        customs = [item for item in read(self._engine, self.customs) if item.kind == "text" and item.file == name]
+        return customs[-1].template if customs else None
+
     def text_name(self, profile_id: str) -> str | None:
         """Returns the display name of a catalog or registered custom text profile, or None for any other id."""
         profile = self._text.get(profile_id)

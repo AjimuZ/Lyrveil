@@ -17,7 +17,7 @@ mode, and a run cut by the shutdown aborts its runtime work and releases its lea
 """
 
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Protocol
@@ -256,6 +256,10 @@ class JobScheduler:
     its last load retry for a queued image job, that job ends with IMAGE_LOAD_FAILED, not retried, as the VRAM wait
     ends one; the orchestrator has already given the GPU back to mode `llm`, and the next image job asks again.
 
+    `before_text` is awaited at the start of each text stage, under its lease and its heartbeat, before the handler:
+    `main` reads there which model the runtime has loaded (ActivePrompting.observe). An error it raises fails the run
+    as the handler's would.
+
     Shutdown (P06.5): while the queue is paused (JobQueue.paused), a pass does nothing. When the worker is cancelled
     in the middle of a GPU stage, the run's work is aborted and its lease released with `ok`, shielded from the
     cancellation, so a drain in the orchestrator does not wait for the lease's TTL. The job stays `running` in the
@@ -275,6 +279,7 @@ class JobScheduler:
         text_runtime: TextRuntime | None = None,
         image_runtime: ImageRuntime | None = None,
         launch_levels: LaunchLevelLowering | None = None,
+        before_text: Callable[[], Awaitable[None]] | None = None,
         heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S,
         idle_poll_s: float = IDLE_POLL_S,
         vram_wait_s: float = VRAM_WAIT_S,
@@ -290,6 +295,7 @@ class JobScheduler:
         self._text_runtime = text_runtime
         self._image_runtime = image_runtime
         self._launch_levels = launch_levels
+        self._before_text = before_text
         kinds = tuple(self._handlers)
         self._foreground_kinds = tuple(kind for kind in kinds if policy_for(kind).job_class is JobClass.FOREGROUND)
         self._other_kinds = tuple(kind for kind in kinds if kind not in self._foreground_kinds)
@@ -595,6 +601,8 @@ class JobScheduler:
                 group.start_soon(self._heartbeat, context.lease, run, group.cancel_scope)
                 group.start_soon(self._watch, job, context, group.cancel_scope)
             try:
+                if self._before_text is not None and job.required_mode is RequiredMode.LLM:
+                    await self._before_text()
                 run.outcome = await handler(job, context)
             except Exception as error:
                 run.error = error

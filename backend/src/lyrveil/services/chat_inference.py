@@ -176,7 +176,7 @@ class ReplySettings:
 
 
 ReplySource = ReplySettings | Callable[[], ReplySettings]
-"""Reply settings, fixed or read again for each job: `ActivePrompting.replies` follows the loaded text profile."""
+"""Reply settings, fixed or read again for each job: `ActivePrompting.replies` follows the loaded text model."""
 
 
 def current_settings(source: ReplySource | None) -> ReplySettings:

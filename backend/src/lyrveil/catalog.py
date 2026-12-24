@@ -15,7 +15,7 @@ TIERS: tuple[Literal["reduced"], Literal["target"]] = ("reduced", "target")
 Tier = Literal["reduced", "target"]
 # No catalog profile uses `gemma4` since ADR 0045; it stays for the custom profiles that name it (docs/prompting.md).
 TextTemplate = Literal["gemma4", "mistral_v3_tekken", "chatml"]
-# A template fixed when a service is built, or read again for each job so it follows the loaded text profile
+# A template fixed when a service is built, or read again for each job so it follows the loaded text model
 # (`ActivePrompting.template`, ADR 0055).
 TemplateSource = TextTemplate | Callable[[], TextTemplate]
 
