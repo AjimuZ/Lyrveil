@@ -1,8 +1,8 @@
 # Tests of scripts/lib/DataFiles.psm1 and scripts/lib/ToolContainer.psm1 that need no Docker: the one-off containers
 # have no network and mount the Windows folder read-only, the backup folder comes from LYRVEIL_BACKUP_DIR and the number
 # of its copies from LYRVEIL_BACKUP_KEEP, or both from the defaults, the backup copy of start and stop passes that
-# number on and turns an invalid value into a warning, and import-model and restore refuse a wrong argument, extension
-# or name before any Docker call.
+# number on and turns an invalid value into a warning, import-model and restore refuse a wrong argument, extension or
+# name before any Docker call, and the stop of a restore keeps every copy.
 
 BeforeAll {
     Set-StrictMode -Version Latest
@@ -91,6 +91,14 @@ Describe 'Export-LyrveilBackup' {
             ($Argument -join ' ') -match '-m lyrveil\.cli export-backups /export --keep 14$'
         }
     }
+
+    It 'tells the container to delete nothing with CopyOnly' {
+        Mock -ModuleName ToolContainer Invoke-ToolContainer { 0 }
+        Export-LyrveilBackup -Image 'lyrveil/backend:test' -DataVolume 'lyrveil-test-data' -Folder "$TestDrive" -Keep 14 -CopyOnly | Should -Be 0
+        Should -Invoke -ModuleName ToolContainer Invoke-ToolContainer -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '-m lyrveil\.cli export-backups /export --keep 14 --copy-only$'
+        }
+    }
 }
 
 Describe 'Copy-BackupToWindows' {
@@ -122,6 +130,25 @@ Describe 'Get-ModelImportFolder' {
         foreach ($name in @('model.bin', 'model.GGUF', 'with space.gguf', '.gguf', ('a' * 129) + '.gguf')) {
             Get-ModelImportFolder -Name $name 6>$null | Should -BeNullOrEmpty -Because $name
         }
+    }
+}
+
+Describe 'Invoke-LyrveilRestore' {
+    It 'keeps every copy in the Windows folder until the backup is restored (T-DCK-15)' {
+        # The stop can bring a new backup into the folder, and the file to restore can then be the oldest one there.
+        Mock -ModuleName DataFiles Test-DockerReachable { $true }
+        Mock -ModuleName DataFiles Get-ComposeProject { [pscustomobject]@{} }
+        Mock -ModuleName DataFiles Get-ToolTarget { @{ Volume = 'lyrveil-test-data'; Image = 'lyrveil/backend:test' } }
+        Mock -ModuleName DataFiles Read-Confirmation { $true }
+        Mock -ModuleName DataFiles Invoke-ToolContainer { 0 }
+        Mock -ModuleName DataFiles Invoke-LyrveilStop { 0 }
+        Mock -ModuleName DataFiles Invoke-LyrveilStart { 0 }
+        $file = Join-Path $TestDrive 'lyrveil-20261107T120000Z.tar'
+        Set-Content -LiteralPath $file -Value 'x' -Encoding Ascii
+        $run = Invoke-Captured -Name 'Invoke-LyrveilRestore' -Parameters @{ Root = $script:Root; Argument = @($file) }
+        $run.Status | Should -Be 0 -Because $run.Text
+        Should -Invoke -ModuleName DataFiles Invoke-LyrveilStop -Times 1 -Exactly -ParameterFilter { $KeepBackups }
+        Should -Invoke -ModuleName DataFiles Invoke-LyrveilStart -Times 1 -Exactly
     }
 }
 

@@ -576,8 +576,9 @@ function Invoke-LyrveilStop {
     folder lacks (Copy-BackupToWindows); both warn and never fail the stop. Then it stops the containers with
     "docker compose --profile ai --profile https stop --timeout 40" and keeps them, their volumes and their data: it
     never runs "docker compose down", with or without -v. When that stop fails after a drain, the queue and the
-    orchestrator are resumed, so the services that still run keep answering. The parameters after Argument are for
-    tests (see Invoke-LyrveilStart).
+    orchestrator are resumed, so the services that still run keep answering. KeepBackups is for restore: the copy
+    deletes nothing from the Windows backup folder, because the backup to restore may be one it would delete. The other
+    parameters after Argument are for tests (see Invoke-LyrveilStart).
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -588,7 +589,8 @@ function Invoke-LyrveilStop {
         [string[]]$ComposeFile = @('compose.yaml'),
         [string]$EnvPath = '',
         [string]$ExamplePath = '',
-        [string]$BackupFolder = ''
+        [string]$BackupFolder = '',
+        [switch]$KeepBackups
     )
 
     $options = Read-CommandOption -Command 'stop' -Argument $Argument
@@ -602,7 +604,7 @@ function Invoke-LyrveilStop {
     $warnings = New-Object System.Collections.Generic.List[string]
     $drained = Invoke-ShutdownDrain -Context $context -Collector $warnings
     Write-Host 'Backups'
-    $backupProblem = Copy-BackupToWindows -Context $context -Folder $BackupFolder
+    $backupProblem = Copy-BackupToWindows -Context $context -Folder $BackupFolder -CopyOnly:$KeepBackups
     if ($backupProblem) { Write-WarningRow -Collector $warnings -Name 'Backups' -Detail $backupProblem }
 
     Write-Host 'Services'

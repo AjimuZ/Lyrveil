@@ -154,8 +154,8 @@ function Export-LyrveilBackup {
     missing, and returns the exit status of the copy, 0 when it succeeded. Keep is how many copies Folder holds, the
     newest ones, and 0 means every one (ADR 0102). Nothing in Folder is overwritten. Two kinds of backup are deleted
     from it, each named in the output: those that a definitive deletion made stale (ADR 0063) and, after a new one was
-    copied, those beyond Keep. The copy runs "python -m lyrveil.cli export-backups" in a container with no network, the
-    data volume read-only and Folder as its only writable mount; its output is printed.
+    copied, those beyond Keep. With CopyOnly nothing is deleted. The copy runs "python -m lyrveil.cli export-backups" in
+    a container with no network, the data volume read-only and Folder as its only writable mount; its output is printed.
     #>
     [CmdletBinding()]
     [OutputType([int])]
@@ -163,7 +163,8 @@ function Export-LyrveilBackup {
         [Parameter(Mandatory = $true)] [string]$Image,
         [Parameter(Mandatory = $true)] [string]$DataVolume,
         [Parameter(Mandatory = $true)] [string]$Folder,
-        [Parameter(Mandatory = $true)] [int]$Keep
+        [Parameter(Mandatory = $true)] [int]$Keep,
+        [switch]$CopyOnly
     )
 
     if (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
@@ -173,7 +174,9 @@ function Export-LyrveilBackup {
         @{ Type = 'volume'; Source = $DataVolume; Target = '/data'; ReadOnly = $true },
         @{ Type = 'bind'; Source = $Folder; Target = '/export'; ReadOnly = $false }
     )
-    return [int](Invoke-ToolContainer -Argument (Get-ToolContainerArgument -Image $Image -Mount $mounts -Module 'lyrveil.cli' -ToolArgument @('export-backups', '/export', '--keep', "$Keep")))
+    $command = @('export-backups', '/export', '--keep', "$Keep")
+    if ($CopyOnly) { $command += '--copy-only' }
+    return [int](Invoke-ToolContainer -Argument (Get-ToolContainerArgument -Image $Image -Mount $mounts -Module 'lyrveil.cli' -ToolArgument $command))
 }
 
 function Copy-BackupToWindows {
@@ -181,13 +184,14 @@ function Copy-BackupToWindows {
     Copies the backups of the data volume of the Compose project of Context that the Windows backup folder lacks:
     step 11 of start.cmd and step 3 of stop.cmd (docs/operations.md, Backup and restore). Folder is the backup folder;
     when empty, it is Get-BackupFolder of the installation's .env, which also says how many copies stay
-    (Get-BackupKeep). Returns $null after printing a PASS line when the copy succeeded, and otherwise the reason as one
-    line, so the caller prints it as a warning: an invalid LYRVEIL_BACKUP_DIR or LYRVEIL_BACKUP_KEEP, a missing or
-    unlabelled data volume, a missing image, a failed copy or a Compose error. Never throws.
+    (Get-BackupKeep); with CopyOnly every copy in it stays (Export-LyrveilBackup). Returns $null after printing a PASS
+    line when the copy succeeded, and otherwise the reason as one line, so the caller prints it as a warning: an invalid
+    LYRVEIL_BACKUP_DIR or LYRVEIL_BACKUP_KEEP, a missing or unlabelled data volume, a missing image, a failed copy or a
+    Compose error. Never throws.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory = $true)] [hashtable]$Context, [string]$Folder = '')
+    param([Parameter(Mandatory = $true)] [hashtable]$Context, [string]$Folder = '', [switch]$CopyOnly)
 
     try {
         if (-not $Folder) { $Folder = Get-BackupFolder -EnvPath $Context.InstallationEnvPath }
@@ -200,7 +204,7 @@ function Copy-BackupToWindows {
             $reason = @($found | Where-Object { $null -ne $_ -and $_ -isnot [hashtable] } | ForEach-Object { ([string]$_) -replace '^FAILURE\s+', '' }) -join ' '
             return "not copied to $Folder. $reason"
         }
-        $status = Export-LyrveilBackup -Image $target[0].Image -DataVolume $target[0].Volume -Folder $Folder -Keep $keep
+        $status = Export-LyrveilBackup -Image $target[0].Image -DataVolume $target[0].Volume -Folder $Folder -Keep $keep -CopyOnly:$CopyOnly
         if ($status -ne 0) { return "not copied to $Folder (exit $status, see the output above). scripts\lyrveil.cmd backup copies them too" }
     }
     catch {

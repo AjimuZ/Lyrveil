@@ -1129,7 +1129,7 @@ Restore steps:
 
 1. Verify the manifest in a container with no network and the file's folder mounted read-only. Refuse a schema newer
    than the installed app.
-2. Run `stop.cmd`.
+2. Run `stop.cmd`. Here it deletes no copy from the Windows backup folder.
 3. Move `db` and `media` in the data volume to `pre-restore-<time>/`.
 4. Extract and verify hashes.
 5. Run `start.cmd`, which applies any pending migrations.
@@ -1178,7 +1178,8 @@ before a migration and the limit of the Windows folder.
   value that is not a whole number up to 9999 exits 1. The older copies are deleted after a new one was copied, never
   while no new one comes, and each is named in the output. Only files named `lyrveil-<UTC time>.tar` count, so a renamed
   copy stays. Nothing is deleted when none of the copies that would stay passes `restore-check`: the command says so in a
-  `WARNING` line, and the copy itself succeeded.
+  `WARNING` line, and the copy itself succeeded. The stop of a `restore` runs `export-backups` with `--copy-only`, which
+  deletes nothing: the backup to restore can be the oldest copy, or one from before a definitive deletion.
 - `backup` takes no argument. Docker not running, a missing or unlabelled data volume and a missing backend image
   exit 2. `python -m lyrveil.cli backup`, with only the data volume mounted, copies `db/lyrveil.sqlite3` with the SQLite
   backup API, so the backend may keep running, and adds every file of `media/`, except `media/.staging`, and of

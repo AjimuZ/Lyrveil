@@ -4,9 +4,10 @@ The Windows scripts run the backup commands in one-off containers with no networ
 restore):
 
     backup                  writes a consistent backup of the data volume to /data/backups, keeping the newest 7
-    export-backups FOLDER [--keep N]
+    export-backups FOLDER [--keep N] [--copy-only]
                             copies every backup of /data/backups that FOLDER lacks, by name; with N above 0, only those
-                            among the newest N, and after it copied one it deletes the older copies of FOLDER
+                            among the newest N, and after it copied one it deletes the older copies of FOLDER; with
+                            --copy-only it deletes nothing from FOLDER, which may hold the backup to restore next
     restore-check FILE      verifies a backup's manifest, sizes, SHA-256 hashes and schema revision; changes nothing
     restore FILE            checks FILE, then replaces db, media and runtime of /data with its content
 
@@ -92,6 +93,8 @@ def command_export(args: argparse.Namespace, data_root: Path, _now: datetime) ->
     for name in copied:
         _out(f"Copied {name}")
     _out(f"Backups copied to the backup folder: {len(copied)}; already there: {present}")
+    if args.copy_only:
+        return EXIT_OK
     for name in remove_erased_copies(data_root / BACKUP_FOLDER, Path(args.folder)):
         _out(f"Removed {name}: it was written before a definitive deletion")
     # ADR 0102: old copies go only when a new one came, so while backups fail the folder keeps what it has. The copy is
@@ -212,6 +215,7 @@ def _parser() -> _Parser:
     export = commands.add_parser("export-backups")
     export.add_argument("folder")
     export.add_argument("--keep", type=_whole_number, default=0, metavar="N")
+    export.add_argument("--copy-only", action="store_true")
     export.set_defaults(handler=command_export)
     for name, handler in (("restore-check", command_restore_check), ("restore", command_restore)):
         command = commands.add_parser(name)

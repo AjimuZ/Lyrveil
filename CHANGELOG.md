@@ -538,6 +538,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- A restore no longer deletes the backup it is about to read. It stops Lyrveil first, and that stop could remove the
+  chosen file from the Windows folder: a copy from before a definitive deletion, or the oldest copy when the folder is
+  full. Written, not yet run.
 - A character drawn as `1other` and older than 64 is tagged `elderly, wrinkles` instead of `old, wrinkles` ([ADR
   0062](docs/decisions/0062-content-policy-in-two-mirrored-files.md)): with NoobAI-XL, `old` is a date tag that the
   preset's negative also holds, so the age tag cancelled itself. On NoobAI every render is now older, and one of three

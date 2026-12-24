@@ -313,6 +313,17 @@ def test_export_keeps_the_newest_copies_and_names_the_ones_it_removes(
     assert len(list(target.iterdir())) == 3 + len(others)
 
 
+def test_a_copy_only_export_deletes_nothing(data_root: Path, tmp_path: Path) -> None:
+    """T-DCK-15: `restore` stops Lyrveil first, and that stop copies a new backup into the folder. The backup to restore
+    can be the oldest one there, or one from before a definitive deletion."""
+    path, _manifest = create_backup(data_root, NOW)
+    write_erasure_mark(data_root / "backups", NOW - (LATER - NOW))
+    target = tmp_path / "windows"
+    names = old_copies(path, target, 3)
+    assert run(["export-backups", str(target), "--keep", "2", "--copy-only"], data_root) == 0
+    assert sorted(item.name for item in target.iterdir()) == [*names, path.name]
+
+
 def test_export_leaves_out_the_backups_it_would_remove_again(
     data_root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

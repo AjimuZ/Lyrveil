@@ -264,7 +264,18 @@ Describe 'Invoke-LyrveilStop' {
         Should -Invoke -ModuleName Lifecycle Invoke-NativeShown -Times 1 -Exactly -ParameterFilter {
             ($Argument -join ' ') -match '--profile ai --profile https stop --timeout 40$'
         }
+        Should -Invoke -ModuleName Lifecycle Copy-BackupToWindows -Times 1 -Exactly -ParameterFilter { -not $CopyOnly }
         $run.Text | Should -Not -Match 'WARNING'
+    }
+
+    It 'deletes no copy from the Windows folder with KeepBackups, as in a restore (T-DCK-15)' {
+        Mock -ModuleName Lifecycle Test-DockerReachable { $true }
+        Mock -ModuleName Lifecycle Get-ServiceContainer { @{} }
+        Mock -ModuleName Lifecycle Copy-BackupToWindows { $null }
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 0 }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStop' -Parameters @{ Root = $TestDrive; KeepBackups = $true }
+        $run.Status | Should -Be 0 -Because $run.Text
+        Should -Invoke -ModuleName Lifecycle Copy-BackupToWindows -Times 1 -Exactly -ParameterFilter { $CopyOnly }
     }
 }
 

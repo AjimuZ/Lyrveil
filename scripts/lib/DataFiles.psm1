@@ -193,7 +193,8 @@ function Invoke-LyrveilRestore {
       1. "python -m lyrveil.cli restore-check" in a container with no network and the file's folder mounted
          read-only, which refuses a damaged backup or one with a schema newer than the installed app;
       2. a confirmation, since Lyrveil stops and the data is replaced;
-      3. stop.cmd, which copies the backups missing from the Windows backup folder first;
+      3. stop.cmd, which copies the backups missing from the Windows backup folder first, and here deletes none from it,
+         because the file to restore may be the oldest one there;
       4. "python -m lyrveil.cli restore" in a container with no network, the folder read-only and the data volume:
          it checks again, extracts with the hashes checked, moves db, media and runtime to pre-restore-<UTC time>/
          and puts the backup's in their place, or puts everything back on a failure;
@@ -241,7 +242,7 @@ function Invoke-LyrveilRestore {
     }
 
     Write-Host 'Stop'
-    $stopStatus = [int](Invoke-LyrveilStop @common -BackupFolder $BackupFolder)
+    $stopStatus = [int](Invoke-LyrveilStop @common -BackupFolder $BackupFolder -KeepBackups)
     if ($stopStatus -ne 0) {
         Write-Host "Restore stopped, because stop exited with status $stopStatus. Nothing was changed."
         return $stopStatus
