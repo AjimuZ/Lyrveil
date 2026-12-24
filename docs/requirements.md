@@ -177,7 +177,7 @@ reference machine was measured at 32 GB on 2026-11-05.
 | R-STU-01 | An interface section shows what each character remembers: memories by category, search, filters, history, provenance, editing, deletion, locking, contradiction correction, events, relationship state and conversation summaries. |
 | R-STU-02 | A memory deleted by the user cannot be recreated immediately from the same source without new information. |
 | R-STU-03 | When earlier messages are edited or deleted, derived memories and summaries are re-evaluated or invalidated. |
-| R-STU-04 | An optional diagnostic mode shows which memories entered the prompt of a given reply. It is not visible in the normal chat experience. |
+| R-STU-04 | An optional diagnostic mode shows the prompt assembly of a given reply: its blocks, tokens, memories with their scores, and text. It is not visible in the normal chat experience. The chat only names, on request and in plain words, the memories a reply had (**Perché questa risposta**, P25.15). |
 
 ## 11. Image generation
 

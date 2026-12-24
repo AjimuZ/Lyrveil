@@ -472,7 +472,7 @@ Index: `(conversation_id, created_at)`.
 
 ### `prompt_assemblies`
 
-Diagnostic record of a reply.
+Diagnostic record of a reply. The chat reads only its memories, for **Perché questa risposta** (P25.15).
 
 | Column | Type | Rules |
 | --- | --- | --- |

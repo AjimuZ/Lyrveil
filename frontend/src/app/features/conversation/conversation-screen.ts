@@ -43,6 +43,7 @@ import { ConversationDetailsStore } from './details/conversation-details-store';
 import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { startsGroup } from './message-group';
+import { ReplyMemories } from './reply-memories';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
 
@@ -96,6 +97,8 @@ export interface MessageRow {
   readonly canEdit: boolean;
   readonly canDelete: boolean;
   readonly canRegenerate: boolean;
+  /** A finished text of the character: **Perché questa risposta** can say which memories it had. */
+  readonly canExplain: boolean;
   readonly isLast: boolean;
   /** The first message of a run by one author under one day separator: its bubble has the tail (`message-group.ts`). */
   readonly groupStart: boolean;
@@ -128,7 +131,7 @@ export interface DayRow {
  * The look is the prototype's (ADR 0057, P13.8): the header (`lyr-conversation-header`), the dimmed wallpaper in a
  * layer that stays put behind the scrolling messages, bubbles with the time inline and a tail on the first bubble of a
  * run, and the composer (`lyr-conversation-composer`). Bubble actions are copy, edit, regenerate (latest text reply),
- * alternatives (latest text reply) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
+ * alternatives (latest text reply), **Perché questa risposta** (`lyr-reply-memories`) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
  * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
  * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
@@ -172,6 +175,7 @@ export interface DayRow {
     ObIcon,
     ObLongPress,
     ObSkeleton,
+    ReplyMemories,
     VirtualSpacer,
   ],
   providers: [ConversationStore, ConversationDetailsStore, ChatFindStore],
@@ -196,6 +200,7 @@ export class ConversationScreen {
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly finder = viewChild(ChatFind);
   private readonly header = viewChild(ConversationHeader);
+  private readonly why = viewChild.required(ReplyMemories);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
@@ -285,6 +290,7 @@ export class ConversationScreen {
         canDelete: !active,
         // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
+        canExplain: message.author === 'character' && message.kind === 'text' && !active && message.status !== 'failed',
         isLast: index === messages.length - 1,
         groupStart,
         read: message.author === 'user' && (message.read_state === 'read' || message.seq < answeredUpTo),
@@ -691,6 +697,8 @@ export class ConversationScreen {
       this.startEdit(row.message);
     } else if (action === 'regenerate') {
       void this.store.regenerate(row.message);
+    } else if (action === 'why') {
+      this.why().open(row.message.id);
     } else {
       this.askDelete(row.message);
     }
@@ -1011,5 +1019,5 @@ export class ConversationScreen {
 
 /** The actions a message offers: what its tools and the selection bar show. */
 function toolsOf(row: MessageRow): SelectionTools {
-  return { copy: row.text !== '', edit: row.canEdit, regenerate: row.canRegenerate, delete: row.canDelete };
+  return { copy: row.text !== '', edit: row.canEdit, regenerate: row.canRegenerate, why: row.canExplain, delete: row.canDelete };
 }

@@ -111,6 +111,41 @@ describe('MemoryStudioStore', () => {
     backend.expectOne((request) => request.url === '/api/v1/episodes').flush({ items: [] });
   });
 
+  it('lists one memory alone when a chat opened it, until the user asks for all (T-MSG-21)', async () => {
+    const opened = store.open('c1', 'chat1', 'old');
+    backend.expectOne(isChats).flush({ items: [] });
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    const source = { message_id: 'm1', conversation_id: 'chat1', seq: 1, author: 'user', excerpt: 'Ciao', valid: true };
+    const detail: MemoryDetail = { ...memory('old', { status: 'superseded', source_count: 0 }), sources: [source], conflict: [] };
+    backend.expectOne('/api/v1/memories/old').flush(detail);
+    await opened;
+    expect(store.only()).toBe('old');
+    expect(store.memories().data.map((item) => [item.id, item.source_count])).toEqual([['old', 1]]);
+    expect(store.hasMore()).toBe(false);
+
+    const all = store.showAll();
+    backend.expectOne(isMemories).flush({ items: [memory('a'), memory('b')], next_cursor: null });
+    await all;
+    expect(store.only()).toBeNull();
+    expect(store.memories().data).toHaveLength(2);
+  });
+
+  it('shows every memory again after the one opened from a chat is deleted (T-MSG-21)', async () => {
+    const opened = store.open('c1', null, 'old');
+    backend.expectOne(isChats).flush({ items: [] });
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false });
+    backend.expectOne('/api/v1/memories/old').flush({ ...memory('old'), sources: [], conflict: [] });
+    await opened;
+
+    const removed = store.remove(memory('old'));
+    backend.expectOne((request) => request.method === 'DELETE').flush(null, { status: 204, statusText: 'No Content' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isMemories).flush({ items: [memory('a')], next_cursor: null });
+    expect(await removed).toBe(true);
+    expect(store.only()).toBeNull();
+    expect(store.memories().data.map((item) => item.id)).toEqual(['a']);
+  });
+
   it('appends the next page with its cursor', async () => {
     const opened = store.open('c1', null);
     backend.expectOne(isChats).flush({ items: [] });

@@ -457,6 +457,7 @@ more than 200 characters, `404` for a missing or deleted chat.
 | `POST /messages/{id}/variants/{variant_id}/activate` | Last character message only. |
 | `POST /messages/{id}/remember` | "Ricorda questo": runs extraction on this message. |
 | `GET /messages/{id}/diagnostics` | Prompt assembly. `404` unless diagnostic mode is on. |
+| `GET /messages/{id}/memories` | The memories behind the reply, in plain words (P25.15). Works without diagnostic mode. |
 
 Send a message:
 
@@ -530,6 +531,13 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the
   Studio its choice list.
+- `GET /messages/{id}/memories` (P25.15) answers `{"recorded": true, "memories": []}` for **Perché questa risposta**:
+  the memories that were in the prompt of the version of the message shown now, each with `id`, `type` (`memory` or
+  `episode`), `kind`, the current `content` (null once it is deleted), the chat it was learned in (`conversation_id`) and
+  `origin_title`, as above. It gives no prompt text, score or token count, and works with diagnostic mode off, because
+  the record itself is always stored. `recorded` is false when nothing is stored for that version: a text written by
+  hand, a stopped reply, a photo, a message of the user, or a reply older than the newest 200 of the chat. Another
+  version's record never stands in for it. `404` for a message that does not exist or was deleted.
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
   "proactive.max_per_day_global": 6, "images.auto_detect_requests": true}` and `PATCH /settings` takes the
   same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since

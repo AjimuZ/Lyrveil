@@ -777,7 +777,9 @@ Screens and data:
 - [ ] P25.14 A photo opens full screen inside the app, in the chat, in its details and in the gallery: it closes with
   `Esc`, a tap and the back button of the phone, steps among the loaded photos, and has **Salva**, **Apri in Immagini**
   and, where the server accepts it, **Rigenera**. Only the static checks ran; waiting on T-IMG-20.
-- [ ] P25.15 Planned: **Perché questa risposta** shows, in plain words, the memories a reply used.
+- [ ] P25.15 **Perché questa risposta**, on a finished text of the character, names in plain words the memories that
+  version had in its prompt, each with its place in the Memory Studio, without diagnostic mode; it says when there were
+  none and when nothing is stored. Only the static checks ran; waiting on T-MSG-21.
 - [ ] P25.16 Planned: a chat, or all of them, can be saved as a readable file.
 - [ ] P25.17 Planned: the size of the text of the messages.
 - [ ] P25.18 Planned: the data volume is backed up before a new version changes the database, and the copies in the

@@ -573,6 +573,87 @@ describe('ConversationScreen', () => {
     });
   });
 
+  describe('Perché questa risposta (T-MSG-21)', () => {
+    const now = new Date().toISOString();
+    const sheet = (): HTMLDialogElement => root().querySelector('lyr-reply-memories dialog') as HTMLDialogElement;
+    const words = (): string => sheet().textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const asks = (id: string): HTMLButtonElement | null =>
+      root().querySelector(`#msg-${id} button[aria-label="Perché questa risposta"]`);
+
+    async function explain(id: string, answer: object): Promise<void> {
+      asks(id)?.click();
+      backend.expectOne(`/api/v1/messages/${id}/memories`).flush(answer);
+      await settle();
+      await settle();
+    }
+
+    it('names the memories the reply had, each with its place in the Memory Studio', async () => {
+      await open([message('m1', 1, now)]);
+      const cat = { id: 'r1', type: 'memory', kind: 'user_fact', content: 'Ha un gatto.', conversation_id: 'c1', origin_title: null };
+      await explain('m1', {
+        recorded: true,
+        memories: [
+          cat,
+          { ...cat, id: 'e1', type: 'episode', kind: 'episode', content: 'La gita al lago', conversation_id: 'c2', origin_title: 'Vacanze' },
+          { ...cat, id: 'r2', kind: 'promise', content: null },
+        ],
+      });
+      expect(sheet().open).toBe(true);
+      expect(words()).toContain('I ricordi che Alba aveva davanti');
+      const items = Array.from(sheet().querySelectorAll('li')).map((item) =>
+        Array.from(item.querySelectorAll('span, .content, a')).map((part) => part.textContent?.trim()),
+      );
+      expect(items).toEqual([
+        ["Fatto sull'utente", 'Ha un gatto.', 'Apri nella memoria'],
+        ['Evento della storia', 'Dalla chat «Vacanze»', 'La gita al lago', 'Apri nella memoria'],
+        ['Promessa', 'Questo ricordo è stato eliminato.'],
+      ]);
+      const links = Array.from(sheet().querySelectorAll('li a')).map((link) => link.getAttribute('href'));
+      expect(links).toEqual([
+        '/characters/ch1/memory?conversation=c1&memory=r1',
+        '/characters/ch1/memory?conversation=c2&tab=events',
+      ]);
+
+      Array.from(sheet().querySelectorAll<HTMLButtonElement>('button')).at(-1)?.click();
+      await settle();
+      expect(sheet().open).toBe(false);
+    });
+
+    it('tells a reply without memories from a version with nothing stored', async () => {
+      await open([message('m1', 1, now), message('m2', 2, now)]);
+      await explain('m1', { recorded: true, memories: [] });
+      expect(words()).toContain('Per questa risposta Alba non aveva davanti nessun ricordo.');
+      await explain('m2', { recorded: false, memories: [] });
+      expect(words()).toContain('Per questo testo non è rimasto scritto quali ricordi c');
+      expect(sheet().querySelectorAll('li')).toHaveLength(0);
+    });
+
+    it('says why the memories could not be read and tries again', async () => {
+      await open([message('m1', 1, now)]);
+      asks('m1')?.click();
+      backend.expectOne('/api/v1/messages/m1/memories').flush({ code: 'NOT_FOUND', detail: 'Il messaggio non esiste.' }, { status: 404, statusText: 'Not Found' });
+      await settle();
+      await settle();
+      expect(sheet().querySelector('[role="alert"] p')?.textContent?.trim()).toBe('Il messaggio non esiste.');
+      sheet().querySelector<HTMLButtonElement>('[role="alert"] button')?.click();
+      backend.expectOne('/api/v1/messages/m1/memories').flush({ recorded: true, memories: [] });
+      await settle();
+      await settle();
+      expect(sheet().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it('is offered only on a finished text of the character', async () => {
+      await open([
+        message('m1', 1, now, { author: 'user' }),
+        message('m2', 2, now, { kind: 'image', content: '', image_id: 'i2' }),
+        message('m3', 3, now, { status: 'failed' }),
+        message('m4', 4, now, { status: 'interrupted' }),
+        message('m5', 5, now, { status: 'streaming', job_id: 'j5' }),
+      ]);
+      expect(['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => asks(id) !== null)).toEqual([false, false, false, true, false]);
+    });
+  });
+
   describe('after a message is sent', () => {
     const originalMatchMedia = window.matchMedia;
     let touch = false;

@@ -31,6 +31,11 @@
         <ob-icon name="refresh-cw" />
       </button>
     }
+    @if (tools.why) {
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.why.title' | t" (click)="selectionAction.emit('why')">
+        <ob-icon name="info" />
+      </button>
+    }
     @if (tools.delete) {
       <button
         type="button"

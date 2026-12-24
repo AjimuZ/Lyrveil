@@ -1,13 +1,14 @@
-"""Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, and the
-application settings the settings hub writes (`GET` and `PATCH /settings`: `app.diagnostic_mode`, `chat.real_time`
-since ADR 0061, `proactive.enabled` and `proactive.max_per_day_global` since ADR 0086, and
-`images.auto_detect_requests`).
+"""Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, the
+memories behind a reply for the chat, and the application settings the settings hub writes (`GET` and `PATCH
+/settings`: `app.diagnostic_mode`, `chat.real_time` since ADR 0061, `proactive.enabled` and
+`proactive.max_per_day_global` since ADR 0086, and `images.auto_detect_requests`).
 
 Like the other routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with
-the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off.
+the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off; the
+memories behind a reply are read in any case, because the chat shows them.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -103,6 +104,27 @@ class DiagnosticReplies(BaseModel):
     items: list[DiagnosticReply]
 
 
+class MemoryBehind(BaseModel):
+    """A memory or episode that was in the prompt of a reply, in plain words. `content` is its text now, null once it
+    was deleted. `conversation_id` is the chat it was learned in, and `origin_title` that chat's title when it is not
+    the reply's own."""
+
+    id: str
+    type: Literal["memory", "episode"]
+    kind: str
+    content: str | None
+    conversation_id: str
+    origin_title: str | None
+
+
+class ReplyMemories(BaseModel):
+    """The memories behind the version of a message that is shown now. `recorded` is false when nothing is stored for
+    it, which is not the same as a reply that had no memory."""
+
+    recorded: bool
+    memories: list[MemoryBehind]
+
+
 class Settings(BaseModel):
     """The application settings delivered so far."""
 
@@ -161,6 +183,13 @@ def conversation_diagnostics(conversation_id: str, service: DiagnosticsService =
     """Lists the replies of the conversation that have a stored assembly, newest first. 404 while diagnostic mode is off
     and for an unknown conversation."""
     return DiagnosticReplies(items=[DiagnosticReply(**item) for item in service.replies(conversation_id)])
+
+
+@router.get("/messages/{message_id}/memories", response_model=ReplyMemories)
+def message_memories(message_id: str, service: DiagnosticsService = Service) -> ReplyMemories:
+    """Returns the memories the shown version of the reply had in its prompt, without the prompt, the scores or the
+    other parts of the record. Works with diagnostic mode off. 404 for a message that does not exist or was deleted."""
+    return ReplyMemories.model_validate(service.memories_behind(message_id))
 
 
 def _settings(service: DiagnosticsService, switches: AppSettingsService) -> Settings:

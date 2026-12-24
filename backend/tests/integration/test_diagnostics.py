@@ -1,6 +1,7 @@
 """Diagnostic mode (P04.9b, T-MEM-21 diagnostics): the prompt assembly of a delivered reply is stored, shown through the
 API only while `app.diagnostic_mode` is on, keeps the prompt text only for replies built while it was on, is trimmed to
-the newest 200 per conversation, and no message text reaches the logs.
+the newest 200 per conversation, and no message text reaches the logs. The memories behind a reply are named in the chat
+with the mode off too (T-MSG-21), and only those of the version on screen.
 
 The reply is produced by the real ChatInferenceService and ContextBuilder on a migrated database; only the text runtime
 is the fake of test_reply_streaming. The origin of the memories (ADR 0063) is checked on assemblies the test writes.
@@ -293,6 +294,86 @@ async def test_a_memory_of_another_chat_names_the_chat_it_was_learned_in(migrate
 
     write(migrated, forget_origins)
     assert [ref["origin_title"] for ref in service.reply(reply)["memories"]] == [None, None, None]
+
+
+@pytest.mark.anyio
+async def test_the_chat_names_the_memories_behind_a_reply_without_diagnostic_mode(
+    migrated: Engine, settings: Settings
+) -> None:
+    """T-MSG-21: the route gives the memories and nothing else of the record."""
+    chat = new_chat(migrated)
+    cat = MemoryStudioService(migrated).create(chat, CAT, "character_fact", 4)["id"]
+    client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
+    reply = await reply_to(migrated, chat, "Come sta Briciola il gatto?")
+
+    shown = client.get(f"{API}/messages/{reply}/memories")
+    assert shown.status_code == 200, shown.text
+    named = {
+        "id": cat,
+        "type": "memory",
+        "kind": "character_fact",
+        "content": CAT,
+        "conversation_id": chat,
+        "origin_title": None,
+    }
+    assert shown.json() == {"recorded": True, "memories": [named]}
+    assert client.get(f"{API}/messages/{reply}/diagnostics").status_code == 404, "the mode is off"
+
+    assert client.delete(f"{API}/memories/{cat}").status_code == 204
+    assert client.get(f"{API}/messages/{reply}/memories").json() == {
+        "recorded": True,
+        "memories": [{**named, "content": None}],
+    }, "a deleted memory is counted without its words"
+
+    nothing = {"recorded": False, "memories": []}
+    question = MessageService(migrated).history(chat).items[0].id
+    assert client.get(f"{API}/messages/{question}/memories").json() == nothing, "a message of the user"
+    assert client.patch(f"{API}/messages/{reply}", json={"content": "Scritta da me."}).status_code == 200
+    assert client.get(f"{API}/messages/{reply}/memories").json() == nothing, "the version on screen was written by hand"
+
+    assert client.delete(f"{API}/messages/{reply}").status_code == 204
+    assert client.get(f"{API}/messages/{reply}/memories").status_code == 404
+    assert client.get(f"{API}/messages/unknown/memories").status_code == 404
+
+
+@pytest.mark.anyio
+async def test_each_version_of_a_reply_names_its_own_memories(migrated: Engine) -> None:
+    """T-MSG-21."""
+    chat = new_chat(migrated)
+    character = ConversationService(migrated).get(chat).character_id
+    other = ConversationService(migrated).create(character, title="Vacanze").id
+    studio = MemoryStudioService(migrated)
+    cat = studio.create(chat, CAT, "character_fact", 4)["id"]
+    trip = studio.create(other, "Vuole tornare a Genova.", "user_fact", 4)["id"]
+    messages = MessageService(migrated)
+    service = DiagnosticsService(migrated)
+
+    def behind() -> list[tuple[str, str | None]]:
+        found = service.memories_behind(reply)
+        assert found["recorded"]
+        return [(memory["id"], memory["origin_title"]) for memory in found["memories"]]
+
+    reply = await reply_to(migrated, chat, "Come sta Briciola il gatto?")
+    [first] = messages.variants(reply)
+    assert behind() == [(cat, None)]
+
+    messages.regenerate(reply)
+    _, scheduler = worker_for(migrated, FakeRuntime(), EventHub("boot"), Ticks())
+    finished = await scheduler.run_once()
+    assert finished is not None
+    second = messages.variants(reply)[-1]
+    service.record(
+        assembly_with((trip, other)),
+        ContextSettings(),
+        conversation_id=chat,
+        message_id=reply,
+        variant_id=second.id,
+        notes=(),
+    )
+    assert behind() == [(trip, "Vacanze")]
+
+    messages.activate_variant(reply, first.id)
+    assert behind() == [(cat, None)]
 
 
 @pytest.mark.anyio

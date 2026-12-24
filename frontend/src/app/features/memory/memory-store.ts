@@ -81,6 +81,7 @@ export class MemoryStudioStore {
   private readonly characterState = signal<string | null>(null);
   private readonly conversationState = signal<string | null>(null);
   private readonly conversationsState = signal<readonly Conversation[]>([]);
+  private readonly onlyState = signal<string | null>(null);
   private readonly filtersState = signal<MemoryFilters>(DEFAULT_FILTERS);
   private readonly queryState = signal('');
   private readonly cursorState = signal<string | null>(null);
@@ -102,6 +103,8 @@ export class MemoryStudioStore {
   /** The chosen conversation, or null for all of the character's. */
   readonly conversationId = this.conversationState.asReadonly();
   readonly conversations = this.conversationsState.asReadonly();
+  /** The one memory the list is limited to, whatever the filters say, or null. */
+  readonly only = this.onlyState.asReadonly();
   readonly filters = this.filtersState.asReadonly();
   readonly query = this.queryState.asReadonly();
   /** True while a next page of memories exists. */
@@ -127,11 +130,14 @@ export class MemoryStudioStore {
   /**
    * Starts the screen for a character: forgets the previous character's rows, reads the character's active
    * conversations and the first page of memories. `conversationId` (from the link of a chat) chooses a conversation.
+   * `memoryId` (from **Perché questa risposta**) limits the list to that memory, also one no prompt uses any more, until
+   * a filter, a search, another conversation or `showAll` ends it.
    */
-  async open(characterId: string, conversationId: string | null): Promise<void> {
+  async open(characterId: string, conversationId: string | null, memoryId: string | null = null): Promise<void> {
     clearTimeout(this.searchTimer);
     this.characterState.set(characterId);
     this.conversationState.set(conversationId);
+    this.onlyState.set(memoryId);
     this.filtersState.set(DEFAULT_FILTERS);
     this.queryState.set('');
     this.openedState.set({});
@@ -151,6 +157,7 @@ export class MemoryStudioStore {
   /** Chooses a conversation (null: all) and reads again what depends on it. */
   async selectConversation(conversationId: string | null): Promise<void> {
     this.conversationState.set(conversationId);
+    this.onlyState.set(null);
     this.actionErrorState.set(null);
     this.conflictsState.set(part([], true));
     this.episodesState.set(part([], true));
@@ -209,12 +216,19 @@ export class MemoryStudioStore {
 
   async setFilters(filters: Partial<MemoryFilters>): Promise<void> {
     this.filtersState.update((current) => ({ ...current, ...filters }));
+    await this.showAll();
+  }
+
+  /** Lists the memories the filters allow again, after `open` limited the list to one. */
+  async showAll(): Promise<void> {
+    this.onlyState.set(null);
     await this.reloadMemories();
   }
 
   /** Records the search text and reads the memories and episodes once typing has rested. */
   search(text: string): void {
     this.queryState.set(text);
+    this.onlyState.set(null);
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => {
       void this.reloadMemories();
@@ -230,7 +244,11 @@ export class MemoryStudioStore {
     const ticket = ++this.tickets.memories;
     this.memoriesState.update((current) => ({ ...current, loading: true }));
     try {
-      const page = await firstValueFrom(this.api.get<MemoryPage>('/memories', this.memoryQuery(characterId, null)));
+      const only = this.onlyState();
+      const page =
+        only === null
+          ? await firstValueFrom(this.api.get<MemoryPage>('/memories', this.memoryQuery(characterId, null)))
+          : await this.pageOf(only);
       if (ticket === this.tickets.memories) {
         this.memoriesState.set(part(page.items));
         this.cursorState.set(page.next_cursor);
@@ -422,12 +440,19 @@ export class MemoryStudioStore {
       return false;
     }
     this.closeDetails(memory.id);
-    await this.reloadMemories();
+    // Nothing is left of a list limited to the memory just deleted.
+    await (this.onlyState() === memory.id ? this.showAll() : this.reloadMemories());
     return true;
   }
 
   clearActionError(): void {
     this.actionErrorState.set(null);
+  }
+
+  /** Reads one memory as a page of its own. */
+  private async pageOf(id: string): Promise<MemoryPage> {
+    const memory = await firstValueFrom(this.api.get<MemoryDetail>(`/memories/${encodeURIComponent(id)}`));
+    return { items: [{ ...memory, source_count: memory.sources.length }], next_cursor: null };
   }
 
   private memoryQuery(characterId: string, cursor: string | null): ApiQuery {

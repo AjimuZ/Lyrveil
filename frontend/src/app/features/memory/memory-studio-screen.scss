@@ -69,6 +69,15 @@
   gap: 0 var(--ob-sp-3);
 }
 
+// One memory opened from a chat stands alone, whatever the filters say.
+.filters[hidden] {
+  display: none;
+}
+
+.all {
+  margin-bottom: var(--ob-sp-3);
+}
+
 .form {
   display: flex;
   flex-direction: column;

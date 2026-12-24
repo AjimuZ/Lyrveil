@@ -1438,7 +1438,7 @@ woman, the character that tells of itself, the past, a wish or the ending of a f
 | T-MSG-18 | Planned. The prompt format follows the model that is loaded, also when another one is chosen | Unit, integration | P25 |
 | T-MSG-19 | Planned. A reply records its model, sampler and times, and the details show them | Integration | P25 |
 | T-MSG-20 | Planned. A direction changes one new version of the reply and leaves no trace in the later prompts | Integration | P25 |
-| T-MSG-21 | Planned. **Perché questa risposta** names the memories of that version, and works without the diagnostic mode | Integration, unit | P25 |
+| T-MSG-21 | **Perché questa risposta** names the memories of the version on screen, and no other version's, with diagnostic mode off; a deleted memory has no words, and a text written by hand, a message of the user and a reply with nothing stored say so instead of an empty list. In `backend/tests/integration/test_diagnostics.py`; in `conversation-screen.spec.ts` the sheet, its links and where it is offered; in `memory-store.spec.ts` and `memory-studio-screen.spec.ts` the one memory it opens (P25.15). Written, not yet run | Integration, unit | P25 |
 | T-MSG-22 | Planned. The export holds every visible message with its day and its author, and nothing deleted | Integration | P25 |
 
 The browser tests of the conversation screen use the Compose test project, where the orchestrator grants a lease and the

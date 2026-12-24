@@ -213,7 +213,8 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
 ];
 
 /**
- * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>` and `?tab=`).
+ * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>`, `?tab=` and
+ * `?memory=<memory id>`, which shows only that memory until the user asks for all of them).
  * **Ricordi** lists the memories with search and filters; each card shows its text, origin, importance, confidence and
  * state, and can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it
  * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note, and leads to
@@ -248,6 +249,8 @@ export class MemoryStudioScreen {
    * `events`, `relationship` or `summaries`. Any other value, Diagnostica included, starts on Ricordi.
    */
   readonly tab = input<string | undefined>();
+  /** The one memory to show in Ricordi, from the `memory` query parameter (**Perché questa risposta** in a chat). */
+  readonly memory = input<string | undefined>();
 
   protected readonly tabs = computed(() => (this.store.diagnosticMode() ? [...TABS, DIAGNOSTICS_TAB] : TABS));
   protected readonly blocks = PROMPT_BLOCKS;
@@ -284,7 +287,8 @@ export class MemoryStudioScreen {
       const character = this.id();
       const conversation = this.conversation() ?? null;
       const tab = TABS.find((candidate) => candidate.id === this.tab())?.id ?? 'memories';
-      untracked(() => void this.start(character, conversation, tab));
+      const memory = this.memory() ?? null;
+      untracked(() => void this.start(character, conversation, tab, memory));
     });
   }
 
@@ -298,6 +302,13 @@ export class MemoryStudioScreen {
     const value = this.valueOf(event);
     await this.store.selectConversation(value === '' ? null : value);
     await this.loadTab();
+  }
+
+  /** **Mostra tutti i ricordi**: ends the list of one memory. The button goes with it, so the focus moves to the filters. */
+  protected async showAll(): Promise<void> {
+    const all = this.store.showAll();
+    afterNextRender(() => document.getElementById('memory-status')?.focus(), { injector: this.injector });
+    await all;
   }
 
   protected search(event: Event): void {
@@ -529,13 +540,13 @@ export class MemoryStudioScreen {
     return (event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement).value;
   }
 
-  private async start(character: string, conversation: string | null, tab: TabId): Promise<void> {
+  private async start(character: string, conversation: string | null, tab: TabId, memory: string | null): Promise<void> {
     this.activeTab.set(tab);
     this.editing.set(null);
     this.confirmingDelete.set(null);
     this.ticked.set({});
     this.confirmingFalse.set(null);
-    await this.store.open(character, conversation);
+    await this.store.open(character, conversation, memory);
     await this.loadTab();
   }
 

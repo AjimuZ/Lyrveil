@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- **Perché questa risposta** (P25.15), among the actions of a character's message, names the memories the character had at
+  hand for that version of the reply, in plain words, with the text they have now. **Apri nella memoria** opens each one in
+  the Memory Studio. It needs no diagnostic mode, shows no score and no prompt, and says so when nothing is stored: the
+  oldest replies, the stopped ones and those edited by hand. Written, not yet run.
 - A photo opens full screen inside the app (P25.14). In a chat and in its details it was a link to another browser tab,
   which left the app when it was opened from the Home Screen. It closes with **Chiudi**, `Esc`, a tap or the back button
   of the phone, and steps to the previous and next photo among the loaded ones. **Salva** downloads it, **Apri in

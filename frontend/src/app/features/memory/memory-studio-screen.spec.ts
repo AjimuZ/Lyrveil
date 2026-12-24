@@ -192,6 +192,25 @@ describe('MemoryStudioScreen', () => {
     expect(details).toContain('Diceva: Lavora allo Studio Rossi.');
   });
 
+  it('shows only the memory a chat named, and all of them on request (T-MSG-21)', async () => {
+    fixture.componentRef.setInput('memory', 'old');
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    backend.expectOne('/api/v1/conversations?character_id=c1').flush({ items: [CHAT] });
+    backend.expectOne('/api/v1/settings').flush({ 'app.diagnostic_mode': false });
+    backend.expectOne('/api/v1/memories/old').flush({ ...memory('old', { status: 'superseded' }), sources: [], conflict: [] });
+    await settle();
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]?.textContent).toContain('Ricordo old');
+    expect(root.querySelector('.filters')?.hasAttribute('hidden')).toBe(true);
+
+    await click(root, 'Mostra tutti i ricordi');
+    backend.expectOne(isMemories).flush({ items: [memory('a'), memory('b')], next_cursor: null });
+    await settle();
+    expect(cards()).toHaveLength(2);
+    expect(root.querySelector('.filters')?.hasAttribute('hidden')).toBe(false);
+  });
+
   it('leads from an uncertain memory to its contradiction, where the user ticks the true one (T-MEM-26)', async () => {
     const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
     const rossi = doubted('rossi', 'Lavora allo Studio Rossi.', 1);

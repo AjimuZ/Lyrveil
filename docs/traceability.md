@@ -42,7 +42,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-STU-01 | Memory Studio | [Frontend screen 5](frontend.md#5-character-memory-studio), [API](api.md#memory) | P04, P21 | T-MEM-08, T-MEM-11, T-MEM-26 |
 | R-STU-02 | No recreation | [Tombstones](memory-engine.md#deletion-and-tombstones) | P04 | T-MEM-09 |
 | R-STU-03 | Invalidation | [Invalidation](memory-engine.md#invalidation-after-message-changes) | P04 | T-MEM-19, T-MEM-20 |
-| R-STU-04 | Diagnostics | [Data model](data-model.md#prompt_assemblies), [API](api.md#messages) | P04 | T-MEM-21 |
+| R-STU-04 | Diagnostics | [Data model](data-model.md#prompt_assemblies), [API](api.md#messages) | P04, P25 | T-MEM-21, T-MSG-21 |
 | R-IMG-01 to R-IMG-04 | Modes | [Modes](image-generation.md#modes) | P05 | T-IMG-03, T-IMG-07, T-IMG-13 |
 | R-IMG-05 to R-IMG-08 | Prompt and consistency | [PromptBuilder](image-generation.md#visual-promptbuilder), [Consistency](image-generation.md#visual-consistency) | P05 | T-IMG-01, T-IMG-02, T-IMG-15, T-CON-07, T-QLT-02, T-QLT-07 |
 | R-IMG-09, R-IMG-10 | Persistence | [Persistence](image-generation.md#persistence) | P05, P22 | T-IMG-06, T-IMG-08, T-MOD-06 |

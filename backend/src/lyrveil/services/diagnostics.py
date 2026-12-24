@@ -1,11 +1,13 @@
 """DiagnosticsService: the diagnostic mode of docs/frontend.md (Memory Studio, Diagnostica) over the stored prompt
 assemblies of docs/data-model.md.
 
-The mode is the application setting `app.diagnostic_mode`, off by default. While it is off nothing is shown: the reads
-answer 404 as if the records did not exist. `assembly_record` is the one place that turns a built prompt into the
-stored row; it keeps token counts, ids, scores and the corrective notes, and the prompt text only while the mode is on.
-Reads open one read transaction and the switch one write transaction. No text of a message, memory or prompt is ever
-logged here.
+The mode is the application setting `app.diagnostic_mode`, off by default. While it is off the reads answer 404 as if
+the records did not exist. One read works without it, `memories_behind`: it names the memories of a reply in plain
+words, for **Perché questa risposta** in the chat, and nothing else of the record.
+
+`assembly_record` is the one place that turns a built prompt into the stored row; it keeps token counts, ids, scores and
+the corrective notes, and the prompt text only while the mode is on. Reads open one read transaction and the switch one
+write transaction. No text of a message, memory or prompt is ever logged here.
 """
 
 from collections.abc import Callable, Sequence
@@ -29,6 +31,7 @@ from lyrveil.persistence.settings import DIAGNOSTIC_MODE
 _MODE_OFF = "La modalità diagnostica non è attiva."
 _NO_RECORD = "Per questa risposta non c'è nessuna traccia diagnostica."
 _NO_CONVERSATION = "La conversazione non esiste."
+_NO_MESSAGE = "Il messaggio non esiste."
 
 
 def _utc_now() -> datetime:
@@ -167,16 +170,7 @@ class DiagnosticsService:
             stored = repository.for_message(connection, message_id)
             if stored is None:
                 raise NotFoundError(_NO_RECORD)
-            refs: list[dict[str, Any]] = stored["memory_refs"]
-            lines = repository.memory_lines(connection, [ref["id"] for ref in refs])
-            own = stored["conversation_id"]
-            # A row stored before P21.6 names no chat: its memories were all of the reply's own.
-            origins = [ref.get("conversation_id") or own for ref in refs]
-            titles = repository.conversation_titles(connection, sorted({origin for origin in origins if origin != own}))
-            memories = [
-                {**ref, "content": lines.get(ref["id"]), "origin_title": titles.get(origin)}
-                for ref, origin in zip(refs, origins, strict=True)
-            ]
+            memories = _memories_now(connection, stored["memory_refs"], stored["conversation_id"])
             stored_lore: list[dict[str, Any]] = stored["lore_refs"]
             names = repository.lore_names(connection, [ref["entry_id"] for ref in stored_lore])
             lore = [
@@ -201,6 +195,26 @@ class DiagnosticsService:
                 "summaries": repository.summary_rows(connection, stored["summary_ids"]),
                 "prompt_text": stored["prompt_text"],
             }
+
+        return read(self._engine, work)
+
+    def memories_behind(self, message_id: str) -> dict[str, Any]:
+        """Returns the memories that were in the prompt of the version of the message shown now, whatever the mode.
+
+        `recorded` is false when nothing is stored for that version: it was written by hand or stopped, it is older
+        than the assemblies a chat keeps, or the message is not a text reply. `memories` holds, in the order of the
+        prompt, each one's `id`, `type` (`memory` or `episode`), `kind`, the current `content` (null once it is
+        deleted), the chat it was learned in (`conversation_id`) and `origin_title`, that chat's title when it is not
+        the reply's own. Raises NotFoundError for a message that does not exist or was deleted."""
+
+        def work(connection: Connection) -> dict[str, Any]:
+            found = repository.memories_of_shown_version(connection, message_id)
+            if found is None:
+                raise NotFoundError(_NO_MESSAGE)
+            conversation_id, refs = found
+            if refs is None:
+                return {"recorded": False, "memories": []}
+            return {"recorded": True, "memories": _memories_now(connection, refs, conversation_id)}
 
         return read(self._engine, work)
 
@@ -238,6 +252,20 @@ class DiagnosticsService:
             return keep
 
         return write(self._engine, work)
+
+
+def _memories_now(connection: Connection, refs: Sequence[dict[str, Any]], own: str) -> list[dict[str, Any]]:
+    """Returns the stored references of a reply of the chat `own` with what is true now: the memory's `content`, null
+    once it is deleted, the chat it was learned in (`conversation_id`), and `origin_title`, the title of that chat when
+    it is another one and still exists."""
+    lines = repository.memory_lines(connection, [ref["id"] for ref in refs])
+    # A row stored before P21.6 names no chat: its memories were all of the reply's own.
+    origins = [ref.get("conversation_id") or own for ref in refs]
+    titles = repository.conversation_titles(connection, sorted({origin for origin in origins if origin != own}))
+    return [
+        {**ref, "content": lines.get(ref["id"]), "conversation_id": origin, "origin_title": titles.get(origin)}
+        for ref, origin in zip(refs, origins, strict=True)
+    ]
 
 
 def _require_enabled(connection: Connection) -> None:

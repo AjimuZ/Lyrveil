@@ -1,0 +1,58 @@
+// The sheet of "Perché questa risposta": a short text and the memories, one under the other.
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: var(--ob-sp-3) 0;
+  border-top: 1px solid var(--ob-divider);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  margin: 0;
+}
+
+.origin {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+}
+
+.content {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+  overflow-wrap: anywhere;
+}
+
+.gone {
+  color: var(--ob-text-muted);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--ob-sp-4);
+}

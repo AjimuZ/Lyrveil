@@ -111,6 +111,29 @@ def for_message(connection: Connection, message_id: str) -> dict[str, Any] | Non
     return None if row is None else _decoded(row)
 
 
+def memories_of_shown_version(
+    connection: Connection, message_id: str
+) -> tuple[str, list[dict[str, Any]] | None] | None:
+    """Returns the message's conversation and the `memory_refs` stored for the version it shows now, or None for a
+    message that does not exist or was deleted.
+
+    The refs are None when that version has no stored assembly. Unlike `for_message`, another version's never stands in:
+    its memories say nothing about the text on screen.
+    """
+    row = connection.execute(
+        text(
+            "SELECT m.conversation_id, a.memory_refs_json FROM messages AS m "
+            "LEFT JOIN message_variants AS v ON v.id = m.active_variant_id "
+            "LEFT JOIN prompt_assemblies AS a ON a.id = v.prompt_assembly_id "
+            "WHERE m.id = :id AND m.deleted_at IS NULL"
+        ),
+        {"id": message_id},
+    ).first()
+    if row is None:
+        return None
+    return row[0], None if row[1] is None else json.loads(row[1])
+
+
 def for_conversation(connection: Connection, conversation_id: str) -> list[dict[str, Any]]:
     """Returns the conversation's stored assemblies, newest first, as the choice list of the diagnostic view: the
     message and its `seq`, the start of the reply's text, the token count and the window. Messages that were deleted are

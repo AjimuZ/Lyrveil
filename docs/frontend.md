@@ -62,7 +62,7 @@ All feature routes load lazily.
 | `/characters/new` | 3. Character Creator |
 | `/characters/:id` | 4. Character Profile |
 | `/characters/:id/edit` | 3. Character Creator |
-| `/characters/:id/memory` | 5. Character Memory Studio. Query `conversation` filters by chat, `tab` picks the first tab (P13.9) |
+| `/characters/:id/memory` | 5. Character Memory Studio. Query `conversation` filters by chat, `tab` picks the first tab (P13.9), `memory` shows one memory alone (P25.15) |
 | `/gallery` | 6. Image gallery. Query `character` filters by character (P13.9), `image` opens that image (P25.14) |
 | `/scenarios` | 7. Scenario management |
 | `/settings` | 8. General settings: the settings hub (P13.5) |
@@ -290,7 +290,7 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 
 - Header: avatar, name, status (typing, queued, drawing), search, details toggle, menu.
 - Messages: virtual scrolling (our own window, [ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)), upward paging, day separators in Italian such as `sabato 1 novembre`, and timestamps. User messages show a simulated read state: one check `sent`, two checks `read`.
-- Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), delete, "Ricorda questo", copy.
+- Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), "Perché questa risposta", delete, "Ricorda questo", copy.
 - Images: thumbnail in the bubble. A lightbox shows the original full screen, with metadata in a collapsible section and regenerate. Arrow keys move between images.
 - Placeholders: typing indicator, queued state, image progress with phase text, and **Ferma** on each.
 - Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. After a send, a closed edit or a
@@ -506,6 +506,14 @@ provides its own `ConversationStore` and opens the chat named by the route.
   details open the same viewer with **Salva** and **Apri in Immagini**. Tests: `photo-viewer.spec.ts`,
   `photo.model.spec.ts`, `back-step.spec.ts`, `conversation-screen.spec.ts`, `conversation-store.spec.ts` and
   `details.spec.ts` (unit), `tests/e2e/specs/image-request.spec.mjs` (end to end). Written, not yet run.
+- **Perché questa risposta (P25.15, T-MSG-21)** (`reply-memories.ts`). A finished text of the character has it among its
+  actions, and in the selection bar of a phone. It opens a sheet with the memories that were in the prompt of the version on
+  screen (`GET /messages/{id}/memories`): the kind, the text as it is now, and **Dalla chat «…»** for one learned in another
+  chat. **Apri nella memoria** opens that memory alone in the Memory Studio, whatever its state, or the **Eventi** tab
+  for an event. It works without diagnostic mode, and shows no score and no prompt. The text says that the character had
+  these memories at hand, not that each one made the reply. A reply without memories says so, and so does a text with
+  nothing stored: an old reply, a stopped one or one edited by hand. Tests: `conversation-screen.spec.ts`,
+  `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit). Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card and "Ricorda questo". The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
@@ -737,7 +745,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   **Fonti e cronologia** opens, under the card, the source messages (number, the start of the text read, a flag when the
   message was changed or deleted, and a link to the chat), the memories it contradicts, and its history from the
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
-  nothing. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
+  nothing. The `memory` query parameter (P25.15) lists one memory alone, also one no prompt uses any more, until
+  **Mostra tutti i ricordi**. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
   0079](decisions/0079-chats-that-share-their-memories.md)) and manual creation (the API has it).
 - **Conflitti** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). One card for each contradiction,
   oldest first, with its memories one under the other: text, pills, confidence, time of the last change and source

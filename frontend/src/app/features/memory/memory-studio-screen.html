@@ -44,7 +44,11 @@
     @case ('memories') {
       <h2 class="subtitle">{{ 'memory.tab.memories' | t }}</h2>
 
-      <div class="filters">
+      @if (store.only() !== null) {
+        <p class="note">{{ 'memory.only.text' | t }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary all" (click)="showAll()">{{ 'memory.only.all' | t }}</button>
+      }
+      <div class="filters" [hidden]="store.only() !== null">
         <div class="field">
           <label for="memory-status">{{ 'memory.filter.status' | t }}</label>
           <span class="ob-select">

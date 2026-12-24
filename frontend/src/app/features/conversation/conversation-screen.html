@@ -202,6 +202,11 @@
                             <ob-icon name="refresh-cw" [size]="16" />
                           </button>
                         }
+                        @if (row.canExplain) {
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.why.title' | t" (click)="why.open(row.message.id)">
+                            <ob-icon name="info" [size]="16" />
+                          </button>
+                        }
                         @if (row.canDelete) {
                           <button
                             type="button"
@@ -263,6 +268,7 @@
 </div>
 
 <lyr-chat-photos #chatPhotos (redrawn)="photoRedrawn()" />
+<lyr-reply-memories #why />
 
 @if (store.conversation() !== null) {
   @switch (details.mode()) {
