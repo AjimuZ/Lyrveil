@@ -69,10 +69,11 @@ function withStored(presets: readonly number[], stored: number): readonly number
  * accepts. While a change is saving the controls are only `aria-disabled`, which keeps the keyboard focus, and another
  * change is put back.
  *
- * A change the server refuses is put back, and so are the two choices refused here: a window with two equal times and
- * no reason at all. The reason shows beside the control, not in the screen's banner, which the phone page hides. When the
- * global switch of **Impostazioni** is off a note says that nothing arrives, with the way there. It reads the chat's
- * settings and the application's when it is shown.
+ * A change the server refuses is put back, and so is the choice of no reason at all. A window with two equal times is not
+ * sent but stays on screen until another choice is made: the arrow keys save a closed menu at every step, so one that
+ * was put back could never get past the other end. The reason shows beside the control, not in the screen's banner,
+ * which the phone page hides. When the global switch of **Impostazioni** is off a note says that nothing arrives, with
+ * the way there. It reads the chat's settings and the application's when it is shown.
  */
 @Component({
   selector: 'lyr-details-proactive',
@@ -90,9 +91,12 @@ export class DetailsProactive {
   /** The failure of the last read, or null. */
   protected readonly readError = signal<ApiError | null>(null);
   protected readonly saving = signal(false);
-  /** Why the last change was put back, and the control it belongs to; null when it was saved. */
+  /** Why the last change was not saved, and the control it belongs to; null when it was. */
   private readonly refusal = signal<{ readonly control: string; readonly text: string } | null>(null);
+  /** The windows as chosen on screen while the server does not have them; null when it has. */
+  private readonly unsaved = signal<readonly ProactiveWindow[] | null>(null);
 
+  protected readonly windows = computed(() => this.unsaved() ?? this.settings()?.windows ?? []);
   protected readonly reasons = REASONS;
   protected readonly on = computed(
     () => this.settings()?.enabled ?? this.conversation.conversation()?.proactive_enabled ?? false,
@@ -152,6 +156,7 @@ export class DetailsProactive {
       if (this.chatId() !== null) {
         untracked(() => {
           this.refusal.set(null);
+          this.unsaved.set(null);
           void this.load();
         });
       }
@@ -169,7 +174,7 @@ export class DetailsProactive {
     }
   }
 
-  /** Why the last change of `control` was put back, or null. */
+  /** Why the last change of `control` was not saved, or null. */
   protected refused(control: string): string | null {
     const refusal = this.refusal();
     return refusal?.control === control ? refusal.text : null;
@@ -189,20 +194,22 @@ export class DetailsProactive {
     await this.save(menu.field, patch, () => (select.value = String(this.settings()?.[menu.field] ?? '')));
   }
 
-  /** Changes one end of a window; the whole list is sent, because the server replaces it. */
+  /**
+   * Changes one end of a window; the whole list is sent, because the server replaces it. While a window has two equal
+   * times nothing is sent and the choices stay on screen, so the next one, of either end, starts from them.
+   */
   protected async moveWindow(index: number, end: keyof ProactiveWindow, event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
-    const stored = this.settings()?.windows ?? [];
-    const windows = stored.map((item, position) => (position === index ? { ...item, [end]: select.value } : item));
-    const control = `window-${index}`;
-    const restore = (): void => {
-      select.value = this.settings()?.windows[index]?.[end] ?? '';
-    };
-    if (windows[index]?.from === windows[index]?.to) {
-      this.refuse(control, this.translator.t('conv.details.proactive.windowEqual'), restore);
+    const windows = this.windows().map((item, position) =>
+      position === index ? { ...item, [end]: select.value } : item,
+    );
+    const equal = windows.findIndex((item) => item.from === item.to);
+    if (equal !== -1 && !this.saving()) {
+      this.unsaved.set(windows);
+      this.refusal.set({ control: `window-${equal}`, text: this.translator.t('conv.details.proactive.windowEqual') });
       return;
     }
-    await this.save(control, { windows }, restore);
+    await this.save(`window-${index}`, { windows }, () => (select.value = this.windows()[index]?.[end] ?? ''));
   }
 
   /** Adds or removes a reason; the last one the tab shows cannot be removed. The hidden kind stays as it is stored. */
@@ -243,9 +250,12 @@ export class DetailsProactive {
     }
     const chat = this.chatId();
     this.refusal.set(null);
+    // A change of anything else gives up windows left with two equal times: the stored ones show again.
+    this.unsaved.set(patch.windows ?? null);
     this.saving.set(true);
     try {
       await this.conversation.changeProactive(patch);
+      this.unsaved.set(null);
     } catch (failure) {
       // The panel can show another chat by now, whose controls this reason is not about.
       if (chat === this.chatId()) {
@@ -258,6 +268,7 @@ export class DetailsProactive {
   }
 
   private refuse(control: string, text: string, restore: () => void): void {
+    this.unsaved.set(null);
     this.refusal.set({ control, text });
     restore();
   }

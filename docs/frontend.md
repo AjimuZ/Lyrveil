@@ -462,8 +462,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
     sua**) and one menu each for the silence, the time between two messages, the daily maximum, the messages without an
     answer and what happens to a message that was due while Lyrveil was off. A choice is saved at once with `PATCH
     /conversations/{id}/proactive`; a value only the API can set stays in its menu. Two equal times and no reason at all
-    are refused without a request. A change that is not saved is put back, and the reason shows under its control, not
-    in the screen's banner, which the page on phones hides. When the switch of **Impostazioni** is off, a note says
+    are refused without a request. The two times stay on screen until another choice, because the arrow keys save a
+    closed menu at every step and must be able to pass the other end. Any other change that is not saved is put back.
+    The reason shows under the control, not in the screen's banner, which the page on phones hides. When the switch of **Impostazioni** is off, a note says
     that nothing arrives, with **Apri le Impostazioni**. `ConversationStore.proactive` holds the settings, so **Non
     scrivermi per primo** in the header's menu, there only while the switch is on, stops the messages and the tab
     follows.

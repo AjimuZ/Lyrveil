@@ -1,6 +1,6 @@
 // **Messaggi spontanei** of one chat (P07.7, ADR 0086): the rules show only while the switch is on, a choice sends its own
 // field and nothing else, a stored value outside the choices stays, and a change that is not saved is put back with the
-// reason beside its control.
+// reason beside its control, but for two equal times, which the arrow keys must be able to pass.
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -218,13 +218,43 @@ describe('DetailsProactive', () => {
 
     pick(time(0, 'from'), '22:30');
     await settle();
-    expect(time(0, 'from').value).toBe('08:30');
+    expect(time(0, 'from').value).toBe('22:30');
     expect(alerts()).toEqual(['I due orari devono essere diversi.']);
 
+    // Another choice gives the window up: the stored times show again.
     reason('Qualcosa rimasto in sospeso').click();
     await settle();
+    expect(time(0, 'from').value).toBe('08:30');
     expect(reason('Qualcosa rimasto in sospeso').checked).toBe(true);
     expect(alerts()).toEqual(['Serve almeno un motivo. Per non ricevere messaggi, spegni Messaggi spontanei.']);
+  });
+
+  it('lets the arrow keys pass through two equal times, and starts the next choice from them', async () => {
+    await show({ ...rules, windows: [{ from: '22:00', to: '22:30' }] });
+    // Each press of an arrow key on a closed menu is a change of its own.
+    pick(time(0, 'from'), '22:30');
+    await settle();
+    pick(time(0, 'from'), '23:00');
+    const night = [{ from: '23:00', to: '22:30' }];
+    const passed = change();
+    expect(passed.request.body).toEqual({ windows: night });
+    passed.flush({ ...rules, windows: night });
+    await settle();
+    expect([time(0, 'from').value, time(0, 'to').value]).toEqual(['23:00', '22:30']);
+    expect(alerts()).toEqual([]);
+
+    // The other end can be the one that settles it.
+    pick(time(0, 'to'), '23:00');
+    await settle();
+    expect(alerts()).toEqual(['I due orari devono essere diversi.']);
+    pick(time(0, 'from'), '21:00');
+    const evening = [{ from: '21:00', to: '23:00' }];
+    const settled = change();
+    expect(settled.request.body).toEqual({ windows: evening });
+    settled.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect([time(0, 'from').value, time(0, 'to').value]).toEqual(['23:00', '22:30']);
+    expect(alerts()).toEqual(['Errore interno di Lyrveil. I dettagli sono nei log.']);
   });
 
   it('keeps the values only the API can set, and numbers the windows when there are several', async () => {

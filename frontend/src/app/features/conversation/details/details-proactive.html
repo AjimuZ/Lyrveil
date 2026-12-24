@@ -37,11 +37,11 @@
 
   @if (settings(); as rules) {
     @if (rules.enabled) {
-      @for (window of rules.windows; track $index; let index = $index) {
+      @for (window of windows(); track $index; let index = $index) {
         <li>
           <div class="ob-list-row">
             <div class="ob-list-row__body">
-              <span class="ob-list-row__label wrap" [id]="'dtl-proactive-window-' + index">{{ windowTitle(index, rules.windows.length) }}</span>
+              <span class="ob-list-row__label wrap" [id]="'dtl-proactive-window-' + index">{{ windowTitle(index, windows().length) }}</span>
               <span class="ob-list-row__sublabel wrap">{{ 'conv.details.proactive.windowHint' | t }}</span>
               <div class="span">
                 <span [id]="'dtl-proactive-from-' + index">{{ 'conv.details.proactive.from' | t }}</span>

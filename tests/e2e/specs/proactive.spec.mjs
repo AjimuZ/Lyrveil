@@ -109,9 +109,14 @@ test.describe('on a phone', () => {
 
     const to = page.getByRole('combobox', { name: 'Fascia oraria Alle' });
     await to.selectOption('08:30');
-    await expect(page.getByRole('alert').filter({ hasText: 'I due orari devono essere diversi.' })).toBeVisible();
-    await expect(to).toHaveValue('22:30');
+    const refusal = page.getByRole('alert').filter({ hasText: 'I due orari devono essere diversi.' });
+    await expect(refusal).toBeVisible();
+    await expect(to).toHaveValue('08:30');
     expect(await axeViolations(page)).toEqual([]);
+    // Nothing was sent: the choice that follows is the first one the server gets.
+    await saved(page, `/conversations/${chatId}/proactive`, to, () => to.selectOption('09:00'));
+    await expect(refusal).toHaveCount(0);
+    await expect(to).toHaveValue('09:00');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });
