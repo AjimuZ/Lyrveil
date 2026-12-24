@@ -24,6 +24,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P23 | Group conversations | Planned: a proposed decision and its measurement, no product code before the result |
 | P24 | Voice messages | Planned: the decision and the two models are accepted, no code yet |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | Planned |
+| P26 | Realistic characters beside the anime ones | Planned |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -764,6 +765,31 @@ Screens and data:
 Exit: T-MEM-28 to T-MEM-34, T-CON-15, T-MSG-16 to T-MSG-22, T-IMG-20 and T-DCK-15 pass, with the `lint`, `unit`, `integration`, `docker`
 and `e2e` levels. On the GPU, `test quality LongMemory` runs before and after P25.4, P25.5, P25.6 and P25.10 on the same
 model, and none of its scores falls.
+
+## P26: Realistic characters
+
+**Depends on:** P22. **Areas:** images, characters, model catalog, policy, frontend, quality level.
+
+The owner asked for realistic people beside the anime characters, and whether the anime model is the best choice for an
+RTX 4070 with 12 GB and 32 GB of RAM. The study found no proof that another model beats NoobAI-XL 1.1, which stays the
+default, and one serious rival, Anima, to be measured. For realistic people a photographic SDXL checkpoint uses the graph,
+the container and the memory that are measured already; newer models may draw better and need a measurement first.
+
+- [ ] P26.1 Planned: the study of the image models, with its sources and what it could not prove.
+- [ ] P26.2 Planned: the gaps in the image safeguards, for every style: a CFG that switches the negative off, a card that
+  negates its own safeguards, explicit words in the card's tags, the text of a request, a stored prompt drawn again.
+- [ ] P26.3 Planned: a character is **Anime** or **Realistico**, chosen in **Aspetto**, kept by versions, export and import.
+- [ ] P26.4 Planned: one image model for each style, chosen in **Modelli AI**, and the photographic checkpoints in the catalog.
+- [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
+- [ ] P26.6 Planned: a request for the likeness of a real person is refused.
+- [ ] P26.7 Planned: a blind comparison of image models on the owner's PC, for both styles, that no rebuild can spoil.
+- [ ] P26.8 Planned, only if P26.7 shows a gain: a newer model family with its own files and graph.
+- [ ] P26.9 Planned, only after a measurement: the character's own approved portrait, drawn by Lyrveil, as the reference
+  that keeps its face.
+
+Exit: T-IMG-21 to T-IMG-26 and T-CHR-16 pass, with the `lint`, `unit`, `integration` and `e2e` levels, and T-QLT-12 has run on
+the GPU. The owner looks at the same characters in both styles, no one looks younger than 18 or loses clothes unasked, and
+the time and the memory of a realistic picture are written down.
 
 ## After 1.0
 
