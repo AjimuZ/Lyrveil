@@ -101,3 +101,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0106](0106-a-blind-comparison-decides-the-default-image-models.md) | A blind comparison of its two models decides the default image model of each style, by a rule fixed before anybody looks | Accepted |
 | [0099](0099-the-written-language-is-told-and-the-user-decides.md) | The chat tells that the user writes in another language than the one it is set to, and the user decides; English lists for photo requests | Accepted |
+| [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted |

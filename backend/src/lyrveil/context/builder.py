@@ -60,6 +60,9 @@ MEMORY_MAX_TOKENS = 1400
 SUMMARY_MAX_TOKENS = 900
 HISTORY_FLOOR_TOKENS = 800
 CURRENT_MAX_TOKENS = 2048
+# The most text of a burst of messages that one reply answers (split_messages): under CURRENT_MAX_TOKENS at 3 characters
+# a token, so the cut of block 8, which keeps the start, does not take the newest message away.
+BURST_MAX_CHARS = 6000
 # "while total > available (at most 3 rounds)": the most whole-prompt counts after the first.
 MAX_ROUNDS = 3
 # The retrieval query is the current message and the turns just before it (docs/memory-engine.md, Retrieval contract).
@@ -259,19 +262,35 @@ class Assembly:
         return self.token_total <= self.available
 
 
-def split_messages(messages: Sequence[Message]) -> tuple[list[Message], Message] | None:
+def split_messages(
+    messages: Sequence[Message], answered_seq: int | None = None
+) -> tuple[list[Message], Message] | None:
     """Returns the history and the user message a reply answers, from the chat's messages before the reply, oldest
     first.
 
     The newest user message is the current one and the messages before it are the history; character messages after
     it, which only a deleted user message can leave, are dropped. System messages and empty texts are never part of
     either. Returns None when no user message has text.
+
+    `answered_seq` is the number of the newest character message before the reply, also one that `messages` leaves out,
+    such as a photo still being made. With it, the user's messages after that number are one burst (ADR 0100): the
+    current message holds their texts, one under the other, and the number of the first. A burst over BURST_MAX_CHARS
+    keeps the newest messages that fit, at least one; the earlier ones are the end of the history.
     """
     readable = [message for message in messages if message.author is not Author.SYSTEM and message.content]
-    for index in range(len(readable) - 1, -1, -1):
-        if readable[index].author is Author.USER:
-            return readable[:index], readable[index]
-    return None
+    newest = next((i for i in range(len(readable) - 1, -1, -1) if readable[i].author is Author.USER), None)
+    if newest is None:
+        return None
+    first, size = newest, len(readable[newest].content)
+    while answered_seq is not None and first > 0:
+        earlier = readable[first - 1]
+        size += len(earlier.content) + 1
+        if earlier.author is not Author.USER or earlier.seq <= answered_seq or size > BURST_MAX_CHARS:
+            break
+        first -= 1
+    burst = readable[first : newest + 1]
+    text = "\n".join(message.content for message in burst)
+    return readable[:first], replace(burst[-1], seq=burst[0].seq, content=text)
 
 
 def _turn(message: Message) -> Turn:

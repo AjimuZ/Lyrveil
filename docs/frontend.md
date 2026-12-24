@@ -134,7 +134,9 @@ The error interceptor of `provideApi` also reports every failure's code to `LanP
 
 1. Generate `client_message_id` and show the message at once as pending.
 2. `POST` it. Retrying with the same identifier is safe.
-3. On `202`, replace it with the server's message and show the reply placeholder.
+3. On `202`, replace it with the server's message and show the reply placeholder. A message that joins a waiting reply
+   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)) gets the same reply back with a higher `seq`, so
+   the one placeholder moves under it. A page read before that never puts it back.
 4. A failure keeps the text with a retry action. Nothing typed is ever lost.
 
 ## Shell

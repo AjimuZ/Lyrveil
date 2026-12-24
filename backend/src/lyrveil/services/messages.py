@@ -2,9 +2,11 @@
 
 A send saves first (docs/architecture.md, invariant 5): the user's message and the reply placeholder are committed in
 one transaction, and the reply job is queued in a second one. A crash between the two leaves a message without a job,
-and a retry with the same `client_message_id` queues the missing job without writing the message again. An edit, a
-deletion, a regeneration and a variant switch invalidate the memories, episodes, state rows and summaries derived from
-the message in their own transaction (InvalidationService), and queue the jobs that rebuild them.
+and a retry with the same `client_message_id` queues the missing job without writing the message again. A message sent
+while the reply to the one before it has shown nothing joins that reply instead of getting its own (ADR 0100).
+
+An edit, a deletion, a regeneration and a variant switch invalidate the memories, episodes, state rows and summaries
+derived from the message in their own transaction (InvalidationService), and queue the jobs that rebuild them.
 """
 
 from collections.abc import Callable
@@ -84,6 +86,11 @@ class MessageService:
         """Saves the user's message and queues a `chat_reply` job for the character's reply, or an `image_request`
         job when the message asks for an image.
 
+        When the newest message of the chat is a reply that still waits, or runs and has shown no text (`_open_reply`),
+        the message joins it (ADR 0100): it takes the reply's number, the reply moves to the next one, after it, and
+        the reply and its job are returned. The run that produces the reply reads both messages, also when it had
+        already begun (ChatInferenceService).
+
         Returns the stored user message, the reply placeholder (status `queued`, empty text, one `streaming` variant
         the job fills) and the job. Sending the same `client_message_id` again to the conversation returns the first
         result and writes nothing new; if the first attempt died before queuing its job, the retry queues it.
@@ -111,12 +118,17 @@ class MessageService:
             if client_message_id is not None:
                 stored = repository.find_by_client_id(connection, conversation_id, client_message_id)
                 if stored is not None:
-                    # The user message and its reply take consecutive numbers in one transaction.
-                    reply = repository.find_by_seq(connection, conversation_id, stored.seq + 1)
+                    # Between a message and its reply stand only the messages that joined the same reply later.
+                    reply = repository.next_character_message(connection, conversation_id, stored.seq)
                     assert reply is not None
                     assert reply.active_variant_id is not None
                     return stored, reply, conversation.character_id
             _require_active(conversation)
+            joined = _open_reply(connection, conversation_id)
+            if joined is not None:
+                # The reply moves first: two messages never hold one number.
+                seq = repository.take_seq(connection, conversation_id, now)
+                repository.update_message(connection, joined.id, seq=seq, created_at=now)
             user = _insert(
                 connection,
                 conversation_id,
@@ -127,7 +139,10 @@ class MessageService:
                 VariantStatus.COMPLETE,
                 now,
                 client_message_id=client_message_id,
+                seq=None if joined is None else joined.seq,
             )
+            if joined is not None:
+                return user, _reload(connection, joined.id), conversation.character_id
             reply = _insert(
                 connection,
                 conversation_id,
@@ -144,7 +159,7 @@ class MessageService:
         assert reply.active_variant_id is not None
         job = self._queue_job(
             JobKind.CHAT_REPLY,
-            f"chat_reply:{user.id}",
+            f"chat_reply:{reply.id}",
             conversation_id,
             character_id,
             reply,
@@ -455,6 +470,28 @@ def _require_last_reply(connection: Connection, message: Message) -> None:
         raise ConflictError(_ONLY_LAST_REPLY)
 
 
+def _open_reply(connection: Connection, conversation_id: str) -> Message | None:
+    """Returns the reply that a message sent now joins (ADR 0100), or None when it gets a reply of its own.
+
+    That is the newest visible message, when it is the first version of a text reply that waits, or runs and has shown
+    no text, and its job neither ended nor was asked to stop. A reply without a job counts: its send is about to queue
+    it, or died before that, and this send then queues it. A photo, a proactive message or a new version of an earlier
+    reply is never joined.
+    """
+    last = repository.last_visible(connection, conversation_id)
+    if (
+        last is None
+        or last.author is not Author.CHARACTER
+        or last.kind != "text"
+        or last.status not in PENDING
+        or last.content
+        or last.variant_count != 1
+        or repository.reply_job_ending(connection, last.id)
+    ):
+        return None
+    return last
+
+
 def _reload(connection: Connection, message_id: str) -> Message:
     message = repository.get_message(connection, message_id)
     assert message is not None
@@ -472,15 +509,17 @@ def _insert(
     now: str,
     *,
     client_message_id: str | None = None,
+    seq: int | None = None,
 ) -> Message:
-    """Adds a message with its first variant, active, and returns it. Only a user message starts `sent`."""
+    """Adds a message with its first variant, active, and returns it. It takes the number `seq`, which must be free, or
+    the conversation's next one when that is None. Only a user message starts `sent`."""
     message_id = new_id()
     variant_id = new_id()
     repository.insert_message(
         connection,
         message_id=message_id,
         conversation_id=conversation_id,
-        seq=repository.take_seq(connection, conversation_id, now),
+        seq=repository.take_seq(connection, conversation_id, now) if seq is None else seq,
         client_message_id=client_message_id,
         author=author,
         status=status,

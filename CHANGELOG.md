@@ -51,6 +51,10 @@ an entry says "not yet run", the test was written and has not run.
   downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
   picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
   default changes by itself. Written, not yet run.
+- Several messages in a row get one reply
+  ([ADR 0100](docs/decisions/0100-several-messages-in-a-row-get-one-reply.md), P25.9): a message sent before the character
+  has shown a word of its answer joins that answer, which then comes after the last message and reads them all. Nothing
+  waits for a fixed time, and a reply that has started to show is never thrown away. Written, not yet run.
 - A chat says when the user writes in another language than the one it is set to
   ([ADR 0099](docs/decisions/0099-the-written-language-is-told-and-the-user-decides.md), P25.8): one line offers to set
   the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides

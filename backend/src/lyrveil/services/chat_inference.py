@@ -17,6 +17,10 @@ see the normalized reply. Each released sentence is checked (lyrveil.consistency
 generates once more with the matching note in the anchor; an empty reply (V1) is generated once more too. No message
 text, prompt or token is ever logged: the assembly is logged as counts, and the checks by their ids.
 
+A reply answers every message the user wrote since the character's last one (ADR 0100). A message sent before the reply
+shows any text joins it (lyrveil.services.messages.MessageService.send), and the run then generates again from a prompt
+that holds it.
+
 Right after a finished reply is stored, its prompt assembly is recorded for the diagnostic view
 (lyrveil.services.diagnostics); a failure there is logged and never fails the reply. After the reply is announced, the
 use of its memories is recorded and the memory extraction trigger
@@ -228,6 +232,15 @@ class _Pass:
     stopped: str | None = None
 
 
+class _JoinedError(Exception):
+    """A message joined the reply before a generation showed any text, so its prompt lacks it: `seq` is the reply's new
+    number. Never leaves `_generate`."""
+
+    def __init__(self, seq: int) -> None:
+        super().__init__(seq)
+        self.seq = seq
+
+
 class _CheckFailedError(JobFailedError):
     """A reply check ended the run for good: `check` is V1 (empty twice) or V4 (blocked). `text` is what the reply
     keeps, "" or BLOCKED_NOTICE, and `checks` its `checks_json`. Never retried by the scheduler."""
@@ -249,6 +262,13 @@ def _checks_record(normalized: Mapping[str, int], checks: Mapping[str, int], res
         "restarts": list(restarts),
         "regenerations": len(restarts),
     }
+
+
+def _anchor_notes(wanted: ContextRequest, corrected: str | None) -> tuple[str, ...]:
+    """Returns the notes of the anchor, MAX_NOTES at most: the one of `corrected`, the check that discarded a generation
+    of this reply, when there is one, then the adaptive ones."""
+    correction = () if corrected is None else (note_text(corrected, wanted.card, wanted.persona, wanted.language),)
+    return (*correction, *wanted.notes)[:MAX_NOTES]
 
 
 def _presence(reply: _Reply) -> dict[str, str]:
@@ -326,6 +346,7 @@ def load_context_request(
     instruction: str | None = None,
     hint: str = "",
     zone: tzinfo | None = None,
+    burst: bool = False,
 ) -> ContextRequest | None:
     """Reads what the reply at `before_seq` is built from: the character's whole card, the conversation's persona with
     its note as they are now (lyrveil.persistence.personas.chat_persona), the newest MAX_HISTORY_MESSAGES readable
@@ -337,6 +358,9 @@ def load_context_request(
     memories are read later by the builder, under the same scope. The notes read only replies before `before_seq`, so a
     regenerated reply gets the notes its first variant had. Returns None when no user message has text. The
     conversation must exist.
+
+    The current message is the newest one of the user. With `burst`, as for a reply, it holds every message the user
+    wrote after the character's last one (split_messages, ADR 0100).
 
     With an `instruction` the request is a proactive message's: it has no current message, every readable message
     before `before_seq` is history, and `hint` joins the memory query. It then never returns None.
@@ -364,7 +388,8 @@ def load_context_request(
     messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES)
     current: Message | None = None
     if instruction is None:
-        split = split_messages(messages)
+        answered_seq = repository.last_character_seq(connection, conversation_id, before_seq) if burst else None
+        split = split_messages(messages, answered_seq)
         if split is None:
             return None
         history, current = split
@@ -481,9 +506,10 @@ class ChatInferenceService:
       generation ended changes nothing: the reply is finished as above (`_deliver`).
 
     One run makes at most three generations: the first, one corrective generation after a V6, V10 or V11 hit, and one
-    more after an empty reply. Each discarded generation that had shown text is announced with `message.restarted` and
-    its text is cleared from the database before the next one starts. Text the normalizer still held back when a run
-    failed or was cancelled is dropped with it.
+    more after an empty reply. Each time a message joins the reply before it shows any text (ADR 0100), the generation
+    under way is dropped and made again, with nothing to announce. Each discarded generation that had shown text is
+    announced with `message.restarted` and its text is cleared from the database before the next one starts. Text the
+    normalizer still held back when a run failed or was cancelled is dropped with it.
     """
 
     def __init__(
@@ -598,7 +624,8 @@ class ChatInferenceService:
                 # Use counters only tune recency of use; the stored reply must not become a failed job over them.
                 logger.error("memory_use_failed", job_id=job.id, exc_info=True)
         try:
-            await to_thread.run_sync(self._queue_extraction, reply.conversation_id, reply.seq)
+            # The number of the stored message: a message that joined the reply moved it after the claim.
+            await to_thread.run_sync(self._queue_extraction, reply.conversation_id, message.seq)
         except Exception:
             # The reply is already stored and announced: a failing trigger must not turn it into a failed job. The next
             # reply checks the trigger again.
@@ -687,13 +714,28 @@ class ChatInferenceService:
         return write(self._engine, work)
 
     async def _generate(self, job: Job, reply: _Reply, context: RunContext, streamed: list[str]) -> _Generated:
+        """Returns the reply that `_answer` generates, begun again from the stored messages each time one joins it. The
+        checks that discarded its earlier generations stay known, so the corrective generation is still the only one."""
+        restarts: list[str] = []
+        while True:
+            try:
+                return await self._answer(job, reply, context, restarts, streamed)
+            except _JoinedError as joined:
+                reply = replace(reply, seq=joined.seq)
+                logger.info("reply_joined", job_id=job.id, conversation_id=reply.conversation_id)
+
+    async def _answer(
+        self, job: Job, reply: _Reply, context: RunContext, restarts: list[str], streamed: list[str]
+    ) -> _Generated:
         """Builds the prompt and streams generations (`_stream`) until one is delivered, under the reply checks.
 
         A V6, V10 or V11 hit in the first generation discards it (`_restart`), and the prompt is built again with the
         check's note first in the anchor, then the adaptive notes, MAX_NOTES at most. Only V4 stops that corrective
         generation, so a second hit is delivered and recorded. An empty reply (V1) is generated once more from the same
-        prompt. Raises _CheckFailedError REPLY_EMPTY for a second empty reply and CONTENT_POLICY_BLOCKED for a V4 hit.
-        `streamed` collects the text the current generation released, so a failure handler sees what is shown.
+        prompt. Raises _CheckFailedError REPLY_EMPTY for a second empty reply and CONTENT_POLICY_BLOCKED for a V4 hit,
+        and _JoinedError when a message joined the reply after its prompt was read.
+        `restarts` collects the checks that discarded a generation of this run, and `streamed` the text the current
+        generation released, so a failure handler sees what is shown.
         """
         wanted = await to_thread.run_sync(self._load_context, reply)
         if wanted is None:
@@ -701,10 +743,9 @@ class ChatInferenceService:
         formatter = formatter_for(self._settings.template)
         rules = CheckRules.for_chat(wanted.card, wanted.persona, wanted.language)
         previous = [message.content for message in wanted.history if message.author is Author.CHARACTER]
-        restarts: list[str] = []
-        corrected = False
-        assembly = await self._assemble(job, reply, wanted, formatter)
-        used_notes = tuple(wanted.notes)
+        corrected = next((check for check in restarts if check != "V1"), None)
+        used_notes = _anchor_notes(wanted, corrected)
+        assembly = await self._assemble(job, reply, replace(wanted, notes=used_notes), formatter)
         request = self._request(assembly, formatter, context.genkey, wanted)
         while True:
             pipeline = _Pipeline(
@@ -712,17 +753,17 @@ class ChatInferenceService:
                 ReplyNormalizer(NormalizerRules.for_card(wanted.card)),
                 SentenceSplitter(),
             )
-            done = await self._stream(reply, request, pipeline, rules, BLOCKING if corrected else STOPPING, streamed)
+            stop_on = STOPPING if corrected is None else BLOCKING
+            done = await self._stream(reply, request, pipeline, rules, stop_on, streamed)
             stopped = done.stopped
             if stopped is not None and stopped in BLOCKING:
                 record = _checks_record({}, {stopped: 1}, restarts)
                 raise _CheckFailedError(CONTENT_POLICY_BLOCKED, stopped, BLOCKED_NOTICE, record)
             if stopped is not None:
                 restarts.append(stopped)
-                corrected = True
+                corrected = stopped
                 await self._restart(job, reply, stopped, streamed)
-                notes = (note_text(stopped, wanted.card, wanted.persona, wanted.language), *wanted.notes)
-                used_notes = notes[:MAX_NOTES]
+                used_notes = _anchor_notes(wanted, corrected)
                 assembly = await self._assemble(job, reply, replace(wanted, notes=used_notes), formatter)
                 request = self._request(assembly, formatter, context.genkey, wanted)
                 continue
@@ -772,7 +813,9 @@ class ChatInferenceService:
         flushed to the database every `flush_interval_s` seconds, so nothing the normalizer holds back or removes is
         ever shown or stored. A sentence that breaks a check of `stop_on` stops the generation: the text that
         completed it is not published, the runtime is asked to abort, the rest of the stream is read and dropped, and
-        the pass names the check. A cut aborts the runtime too, and the reply ends at the cut with the finish reason
+        the pass names the check. The first text of the generation is stored before it is published (`_open_text`);
+        when a message joined the reply before it, the generation is dropped in the same way, nothing is shown and
+        _JoinedError is raised. A cut aborts the runtime too, and the reply ends at the cut with the finish reason
         `stop`. At the end the held text is checked and published as well, and the pass holds the delivered text and
         the finish reason. When N4 cuts a reply that the length limit stopped, no delta can take back text already
         shown: `message.completed` carries the delivered text, which replaces it. Raises RuntimeStreamDroppedError
@@ -781,6 +824,7 @@ class ChatInferenceService:
         offset = 0
         finish: FinishReason | None = None
         stopped: str | None = None
+        moved_to: int | None = None
         ended = False  # This run asked the runtime to abort: the rest of the stream is dropped.
         last_flush = self._monotonic()
         async for chunk in self._runtime.stream(request):
@@ -791,9 +835,11 @@ class ChatInferenceService:
                 continue
             released = pipeline.normalizer.feed(pipeline.cutoff.feed(chunk.token))
             stopped = first_stop(pipeline.sentences.feed(released), rules, stop_on)
-            if stopped is None:
+            if stopped is None and released and not streamed:
+                moved_to = await to_thread.run_sync(self._open_text, reply, released)
+            if stopped is None and moved_to is None:
                 offset = self._publish(reply, released, offset, streamed)
-            if stopped is not None or pipeline.cutoff.cut is not None:
+            if stopped is not None or moved_to is not None or pipeline.cutoff.cut is not None:
                 ended = True
                 await self._runtime.abort(request.genkey)
             elif self._monotonic() - last_flush >= self._flush_interval_s:
@@ -801,6 +847,8 @@ class ChatInferenceService:
                 last_flush = self._monotonic()
         if finish is None:
             raise RuntimeStreamDroppedError("the stream ended without its final chunk")
+        if moved_to is not None:
+            raise _JoinedError(moved_to)
         if stopped is not None:
             return _Pass(None, finish, stopped)
         if pipeline.cutoff.cut is not None:
@@ -811,6 +859,10 @@ class ChatInferenceService:
         stopped = first_stop([*pipeline.sentences.feed(last), *pipeline.sentences.finish()], rules, stop_on)
         if stopped is not None:
             return _Pass(None, finish, stopped)
+        if last and not streamed:
+            moved_to = await to_thread.run_sync(self._open_text, reply, last)
+            if moved_to is not None:
+                raise _JoinedError(moved_to)
         self._publish(reply, last, offset, streamed)
         return _Pass(normalized, finish)
 
@@ -849,8 +901,25 @@ class ChatInferenceService:
                 now=self._clock(),
                 previous_memory_ids=previous,
                 zone=self._zone,
+                burst=True,
             ),
         )
+
+    def _open_text(self, reply: _Reply, text: str) -> int | None:
+        """Stores `text`, the first of a generation, before it is shown: from now on a message gets a reply of its own.
+        When one joined the reply since its prompt was read, stores nothing and returns the reply's new number; returns
+        None otherwise. One write transaction, so a send comes wholly before it or after it. Blocks: run it in a
+        thread."""
+
+        def work(connection: Connection) -> int | None:
+            message = repository.get_message(connection, reply.message_id)
+            assert message is not None
+            if message.seq != reply.seq:
+                return message.seq
+            _store(connection, reply, text, MessageStatus.STREAMING, VariantStatus.STREAMING)
+            return None
+
+        return write(self._engine, work)
 
     def _write(
         self,

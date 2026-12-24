@@ -193,6 +193,35 @@ def find_by_seq(connection: Connection, conversation_id: str, seq: int) -> Messa
     return None if row is None else _message(row)
 
 
+def next_character_message(connection: Connection, conversation_id: str, seq: int) -> Message | None:
+    """Returns the first character message after the number `seq`, deleted included, or None."""
+    row = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :conversation_id AND m.author = 'character' "
+                "AND m.seq > :seq ORDER BY m.seq LIMIT 1"
+            ),
+            {"conversation_id": conversation_id, "seq": seq},
+        )
+        .mappings()
+        .first()
+    )
+    return None if row is None else _message(row)
+
+
+def last_character_seq(connection: Connection, conversation_id: str, before_seq: int) -> int:
+    """Returns the number of the newest character message below `before_seq` that is not deleted, whatever its kind and
+    status, or 0 when there is none."""
+    seq: int = connection.execute(
+        text(
+            "SELECT coalesce(max(m.seq), 0) FROM messages AS m WHERE m.conversation_id = :id AND m.deleted_at IS NULL "
+            "AND m.author = 'character' AND m.seq < :before_seq"
+        ),
+        {"id": conversation_id, "before_seq": before_seq},
+    ).scalar_one()
+    return seq
+
+
 def last_visible(connection: Connection, conversation_id: str) -> Message | None:
     """Returns the newest message that is not deleted, or None when the conversation has none."""
     row = (
@@ -303,6 +332,20 @@ def running_reply_jobs(connection: Connection, message_id: str) -> list[str]:
         {"id": message_id},
     ).all()
     return [row[0] for row in rows]
+
+
+def reply_job_ending(connection: Connection, message_id: str) -> bool:
+    """Tells whether a `chat_reply` job of the message has ended or was asked to stop."""
+    return (
+        connection.execute(
+            text(
+                "SELECT 1 FROM generation_jobs WHERE message_id = :id AND kind = 'chat_reply' "
+                "AND (status NOT IN ('queued', 'running') OR cancel_requested_at IS NOT NULL) LIMIT 1"
+            ),
+            {"id": message_id},
+        ).first()
+        is not None
+    )
 
 
 def get_variant(connection: Connection, variant_id: str) -> Variant | None:

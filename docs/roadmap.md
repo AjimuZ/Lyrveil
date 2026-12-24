@@ -776,7 +776,11 @@ Chat:
   ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)): `written_language` on the open
   conversation, told from the user's last messages, and one line in the chat that sets the language or goes away. The
   photo detector also has English lists. Only the static checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P25.9 Planned: several messages in a row get one reply.
+- [ ] P25.9 Several messages in a row get one reply, with no fixed wait
+  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): a message sent while the reply before it is
+  queued, or runs and has shown no text, joins it, and the prompt holds every message since the character's last one. A
+  reply that shows text is never thrown away. Only the static checks ran; waiting on the `unit`, `integration` and `e2e`
+  levels.
 - [ ] P25.10 Planned: the recent history says when the day changes.
 - [ ] P25.11 Planned: a text model chosen but not applied yet never changes the prompt format of the one that runs.
 - [ ] P25.12 Planned: each reply records the model, the sampler and the times that made it.

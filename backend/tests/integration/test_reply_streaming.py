@@ -1,7 +1,8 @@
 """Checks reply streaming on a real database: T-MSG-03, T-MSG-09, T-MSG-12, T-MSG-13, T-SEC-06 (integration level),
-that the reply normalizer stands between the runtime and both the client and the database (P04.8a), and T-CON-10:
-the corrective generation after a V6, V10 or V11 hit, the adaptive notes, and the V1 and V4 endings (P04.8b). Since
-P06.1, also that the job worker publishes each GPU state the orchestrator reports as `gpu.state` on the same socket.
+the replies of T-MSG-16, that the reply normalizer stands between the runtime and both the client and the database
+(P04.8a), and T-CON-10: the corrective generation after a V6, V10 or V11 hit, the adaptive notes, and the V1 and V4
+endings (P04.8b). Since P06.1, also that the job worker publishes each GPU state the orchestrator reports as
+`gpu.state` on the same socket.
 Since P06.2, also that a reply whose text load the orchestrator holds back for VRAM fails after the wait (T-ORC-05).
 
 The text runtime is a fake that keeps the TextRuntime contract; the job worker, the event hub, the WebSocket
@@ -46,7 +47,7 @@ from lyrveil.ports.text_runtime import (
     TextRuntime,
     TextRuntimeInfo,
 )
-from lyrveil.services.chat_inference import ChatInferenceService
+from lyrveil.services.chat_inference import ChatInferenceService, recover_interrupted_replies
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.messages import MessageService
 from lyrveil.settings import Settings
@@ -337,7 +338,7 @@ async def test_a_reply_streams_its_tokens_in_order_flushes_every_two_seconds_and
     seen: list[tuple[str, str, str, str]] = []
 
     def after_token(_index: int) -> None:
-        # The next token takes 0.9 s; meanwhile the database holds what the last flush wrote.
+        # The next token takes 0.9 s; meanwhile the database holds what the last write left.
         ticks.now += 0.9
         seen.append(stored(migrated, reply.id))
 
@@ -348,9 +349,10 @@ async def test_a_reply_streams_its_tokens_in_order_flushes_every_two_seconds_and
     assert finished is not None
     assert finished.status is JobStatus.COMPLETED
 
-    # Flushes at 2.7 s and 5.4 s, the first moments 2 s or more after the previous write.
+    # The first text is stored before it is shown (ADR 0100); then flushes at 2.7 s and 5.4 s, the first moments 2 s or
+    # more after the start and after the previous flush.
     first, second, whole = "t0 t1 t2 t3", "t0 t1 t2 t3 t4 t5 t6", "t0 t1 t2 t3 t4 t5 t6 t7"
-    assert [message_text for _, message_text, _, _ in seen] == ["", "", "", first, first, first, second, second]
+    assert [message_text for _, message_text, _, _ in seen] == ["t0", "t0", "t0", first, first, first, second, second]
     assert {(row[0], row[2]) for row in seen} == {("streaming", "streaming")}
     assert all(row[1] == row[3] for row in seen)
     assert stored(migrated, reply.id) == ("complete", whole, "complete", whole)
@@ -445,6 +447,133 @@ async def test_a_runtime_failure_requeues_the_reply_empty_and_the_retry_overwrit
     assert stored(migrated, reply.id) == ("complete", "Seconda prova riuscita", "complete", "Seconda prova riuscita")
     variants = MessageService(migrated).variants(reply.id)
     assert [variant.id for variant in variants] == [reply.active_variant_id]
+
+
+@pytest.mark.anyio
+async def test_messages_sent_before_a_reply_shows_text_get_one_reply_that_reads_them_all(migrated: Engine) -> None:
+    """T-MSG-16: one message joins the queued reply and one the running reply, whose generation is made again."""
+    chat = new_chat(migrated)
+    service = MessageService(migrated)
+    reply = service.send(chat, "Ciao").reply
+    service.send(chat, "Ti ho pensato oggi")
+    runtime = FakeRuntime()
+
+    def answer(current: str) -> str:
+        # Runs when the generation starts, before its first token.
+        if len(runtime.requests) == 1:
+            assert service.send(chat, "Com'è andata?").reply.id == reply.id
+        return f"Risposta a {current}"
+
+    runtime.answer = answer
+    hub = EventHub("boot")
+    _, scheduler = worker_for(migrated, runtime, hub)
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+
+    assert [current_message(request.prompt) for request in runtime.requests] == [
+        "Ciao\nTi ho pensato oggi",
+        "Ciao\nTi ho pensato oggi\nCom'è andata?",
+    ]
+    assert runtime.aborted == [finished.genkey]
+    whole = "Risposta a Ciao\nTi ho pensato oggi\nCom'è andata?"
+    assert stored(migrated, reply.id) == ("complete", whole, "complete", whole)
+    # Nothing of the dropped generation was shown, so nothing is taken back.
+    published = events(hub)
+    kinds = [kind for kind, _ in published if kind != "message.delta"]
+    assert kinds == ["typing.started", "typing.stopped", "message.completed"]
+    assert "".join(delta["text"] for delta in deltas_of(published, reply.id)) == whole
+    assert published[-1][1]["message"]["seq"] == 4
+    history = service.history(chat).items
+    assert [(item.seq, item.author.value) for item in history] == [
+        (1, "user"),
+        (2, "user"),
+        (3, "user"),
+        (4, "character"),
+    ]
+    assert await scheduler.run_once() is None, "one job made the one reply"
+
+
+@pytest.mark.anyio
+async def test_a_message_sent_after_the_first_words_of_a_reply_gets_its_own(migrated: Engine) -> None:
+    """T-MSG-16: what has been shown is never thrown away."""
+    chat = new_chat(migrated)
+    service = MessageService(migrated)
+    first = service.send(chat, "Ciao").reply
+    runtime = FakeRuntime()
+    later: list[Message] = []
+
+    def after_token(index: int) -> None:
+        if index == 0 and not later:
+            later.append(service.send(chat, "Com'è andata?").reply)
+
+    runtime.after_token = after_token
+    _, scheduler = worker_for(migrated, runtime, EventHub("boot"))
+    for _ in range(2):
+        finished = await scheduler.run_once()
+        assert finished is not None
+        assert finished.status is JobStatus.COMPLETED
+
+    assert runtime.aborted == []
+    assert [current_message(request.prompt) for request in runtime.requests] == ["Ciao", "Com'è andata?"]
+    assert stored(migrated, first.id)[1] == "Risposta a Ciao"
+    assert stored(migrated, later[0].id)[1] == "Risposta a Com'è andata?"
+    assert (first.seq, later[0].seq) == (2, 4)
+
+
+@pytest.mark.anyio
+async def test_a_message_that_joins_a_corrected_reply_keeps_its_note_and_its_record(migrated: Engine) -> None:
+    """T-MSG-16 with T-CON-10: the words of the discarded generation are already taken back, so the reply is open."""
+    chat = new_chat(migrated)
+    service = MessageService(migrated)
+    reply = service.send(chat, "Ciao").reply
+    runtime = FakeRuntime()
+
+    def answer(_current: str) -> str:
+        if len(runtime.requests) == 2:
+            assert service.send(chat, "Come ti chiami?").reply.id == reply.id
+        return "Ciao! Mi chiamo Luca. Come stai?" if len(runtime.requests) == 1 else DELIVERED
+
+    runtime.answer = answer
+    hub = EventHub("boot")
+    _, scheduler = worker_for(migrated, runtime, hub, flush_interval_s=0.0)
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+
+    first, second, third = (request.prompt for request in runtime.requests)
+    assert current_message(third) == "Ciao\nCome ti chiami?"
+    note = "Ti chiami Alba."
+    assert second.count(note) == third.count(note) == first.count(note) + 1
+    assert stored(migrated, reply.id) == ("complete", DELIVERED, "complete", DELIVERED)
+    assert checks_of(migrated, reply.id)["restarts"] == ["V6"]
+    assert [kind for kind, _ in events(hub)].count("message.restarted") == 1
+
+
+@pytest.mark.anyio
+async def test_a_restart_loses_no_message_of_a_burst(migrated: Engine) -> None:
+    """T-MSG-16: the run was cut before it showed text; the reply is interrupted and its new version answers both."""
+    chat = new_chat(migrated)
+    service, queue = MessageService(migrated), JobQueue()
+    first = service.send(chat, "Ciao")
+
+    def claimed(connection: Connection) -> None:
+        connection.execute(text("UPDATE messages SET status = 'streaming' WHERE id = :id"), {"id": first.reply.id})
+        assert queue.start(connection, first.job.id, None, "genkey") is not None
+
+    write(migrated, claimed)
+    assert service.send(chat, "Com'è andata?").reply.id == first.reply.id
+    assert recover_interrupted_replies(migrated, queue) == [first.reply.id]
+    texts = [(item.content, item.status.value) for item in service.history(chat).items]
+    assert texts == [("Ciao", "complete"), ("Com'è andata?", "complete"), ("", "interrupted")]
+
+    service.regenerate(first.reply.id)
+    runtime = FakeRuntime()
+    _, scheduler = worker_for(migrated, runtime, EventHub("boot"))
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+    assert [current_message(request.prompt) for request in runtime.requests] == ["Ciao\nCom'è andata?"]
 
 
 def checks_of(engine: Engine, message_id: str) -> Any:

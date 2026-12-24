@@ -21,6 +21,7 @@ from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import characters as character_repository
+from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.image_runtime import ImageEvent, ImageOutput, ImageProgress, ImageRequest, RenderFinished
@@ -447,10 +448,19 @@ class Proposals:
         return str(scalar(self.harness.engine, sql, c=chat))
 
     def fill(self, chat: str, count: int) -> None:
-        """Adds `count` text exchanges (two messages each) whose reply jobs the image-only scheduler never takes."""
+        """Adds `count` text exchanges (two messages each). The image-only scheduler never takes their reply jobs, so
+        each reply is completed here: the next message would join one that waits (ADR 0100)."""
         service = messages(self.harness)
         for number in range(count):
-            service.send(chat, f"Messaggio {number}", intent="text")
+            self.complete(service.send(chat, f"Messaggio {number}", intent="text").reply.id)
+
+    def complete(self, message_id: str) -> None:
+        def work(connection: Connection) -> None:
+            message_repository.update_message(
+                connection, message_id, content="Risposta", status=MessageStatus.COMPLETE.value
+            )
+
+        write(self.harness.engine, work)
 
     def queue(self, chat: str) -> Any:
         return write(self.harness.engine, lambda connection: self.service.queue_if_due(connection, chat))

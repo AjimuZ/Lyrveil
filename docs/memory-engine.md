@@ -814,6 +814,12 @@ main traits, values, the core style description, the anchor and the current mess
 truncated in the prompt only, with a visible note in the interface. The API limit of 8000
 characters keeps this rare.
 
+Since P25.9 the current message of a reply holds every message the user wrote after the character's last one, one under
+the other in the order they were sent ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)). The
+messages that would take it over 6000 characters, the oldest first, stay at the end of the history instead
+(`BURST_MAX_CHARS`). Any character message that is not deleted closes the burst, also a photo still being made and a
+reply that failed. The caption of a photo reads only the newest message, as before.
+
 ### Planned for version 1.1
 
 Block 10 is delivered in P11.2, from [ADR 0048](decisions/0048-user-personas.md); blocks 11 and 12 and the reduction

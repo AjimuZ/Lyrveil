@@ -1,7 +1,7 @@
 """Tests of lyrveil/context/blocks.py and lyrveil/context/builder.py without a database: T-CON-11 (length bands, the
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
-stable text and the history), the prefix of a scripted conversation (P08.4), and the unit half of T-PSN-03 (block 10,
-its budget and its cut order).
+stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
+budget and its cut order), and the messages one reply answers (T-MSG-16).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -24,6 +24,7 @@ from lyrveil.context.blocks import (
     reply_length,
 )
 from lyrveil.context.builder import (
+    BURST_MAX_CHARS,
     COMMUNICATION_MAX_TOKENS,
     CURRENT_MAX_TOKENS,
     EXAMPLES,
@@ -385,6 +386,38 @@ async def test_under_pressure_block_2_loses_the_interests_then_the_clothes_then_
         assert squeezed.reductions == (IDENTITY,)
         shown = [part in squeezed.prompt.text for part in parts]
         assert shown == [False] * removed + [True] * (len(parts) - removed)
+
+
+def test_the_messages_written_since_the_last_answer_are_one_current_message() -> None:
+    """T-MSG-16: a burst is what the user wrote after the character's newest message, whatever that one is."""
+    burst = [message(5, Author.USER, "Ciao"), message(6, Author.USER, "Com'è andata?"), message(8, Author.USER, "Ehi")]
+    messages = [*chat(4), *burst]
+
+    split = split_messages(messages, 4)
+    assert split is not None
+    history, current = split
+    assert [item.seq for item in history] == [1, 2, 3, 4]
+    assert (current.id, current.seq, current.content) == ("message-8", 5, "Ciao\nCom'è andata?\nEhi")
+
+    # Number 7 is a photo still being made, which the prompt does not read: it closed the burst before it.
+    split = split_messages(messages, 7)
+    assert split is not None
+    assert ([item.seq for item in split[0]], split[1]) == ([1, 2, 3, 4, 5, 6], burst[2])
+    # Without a number, as for a photo's caption, only the newest message is the current one.
+    assert split_messages(messages) == split
+    assert split_messages([], 0) is None
+
+
+def test_a_burst_over_its_limit_keeps_the_newest_messages() -> None:
+    sizes = (3000, 3000, 2999)
+    messages = [message(seq, Author.USER, "x" * size) for seq, size in enumerate(sizes, start=1)]
+    split = split_messages(messages, 0)
+    assert split is not None
+    assert ([item.seq for item in split[0]], split[1].seq) == ([1], 2)
+    assert len(split[1].content) == BURST_MAX_CHARS
+
+    alone = message(4, Author.USER, "x" * 8000)
+    assert split_messages([*messages, alone], 0) == (messages, alone)
 
 
 @pytest.mark.anyio

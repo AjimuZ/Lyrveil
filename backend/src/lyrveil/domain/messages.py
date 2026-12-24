@@ -64,7 +64,8 @@ class Variant:
 class Message:
     """One message row. `content` is a copy of the active variant's text; it is empty while the reply is queued.
 
-    `seq` is the message's number in its conversation, from 1 and never reused, so a gap marks a deleted message.
+    `seq` is the message's number in its conversation, from 1 and never reused, so a gap marks a deleted message. Only
+    a reply that has shown nothing changes it: it moves after a message that joins it (ADR 0100).
     `variant_count` is how many versions exist. `read_state` is set for user messages only. `image_id` names the image
     of the active variant, None for a message that shows no image; the image's metadata is `GET /images/{id}`.
     `job_id` is the queued or running job that produces the message while it is pending, None otherwise.

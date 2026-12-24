@@ -1,5 +1,5 @@
-"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08, T-MSG-14 and T-MSG-15 (integration
-level)."""
+"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08, T-MSG-14, T-MSG-15 and the sends of
+T-MSG-16 (integration level)."""
 
 from typing import Any
 
@@ -59,6 +59,10 @@ def finish_reply(engine: Engine, message: dict[str, Any], content: str) -> None:
     write(engine, work)
 
 
+def execute(engine: Engine, sql: str) -> None:
+    write(engine, lambda connection: connection.execute(text(sql)))
+
+
 @pytest.fixture
 def chat(settings: Settings, engine: Engine) -> str:
     upgrade_to_head(engine)
@@ -103,6 +107,7 @@ def test_sending_twice_with_one_client_id_returns_the_first_result_and_writes_no
     again = send(client, chat, "Testo diverso", client_message_id="c-1")
     assert again == first
     assert (count(engine, "messages"), count(engine, "message_variants"), count(engine, "generation_jobs")) == (2, 2, 1)
+    finish_reply(engine, first["reply"], "Ciao a te")
     other = send(client, chat, client_message_id="c-2")
     assert other["message"]["seq"] == 3
 
@@ -119,6 +124,78 @@ def test_the_message_is_saved_before_its_job_and_a_retry_queues_the_missing_job(
     assert (retried.message.id, retried.reply.id) == (saved[0].id, saved[1].id)
     assert retried.reply.status.value == "queued"
     assert (count(engine, "messages"), count(engine, "generation_jobs")) == (2, 1)
+
+
+def test_a_message_sent_while_the_reply_waits_or_has_shown_nothing_joins_it(
+    client: TestClient, engine: Engine, chat: str
+) -> None:
+    """T-MSG-16: one reply and one job stand after the last message, whichever send is repeated."""
+    first = send(client, chat, "Ciao", client_message_id="c-1")
+    second = send(client, chat, "Com'è andata?", client_message_id="c-2")
+    assert (second["message"]["seq"], second["reply"]["seq"]) == (2, 3)
+    assert (second["reply"]["id"], second["job"]) == (first["reply"]["id"], first["job"])
+
+    # The run has claimed the reply and still shows no text.
+    execute(engine, "UPDATE messages SET status = 'streaming' WHERE author = 'character'")
+    execute(engine, "UPDATE generation_jobs SET status = 'running'")
+    third = send(client, chat, "Ci sei?", client_message_id="c-3")
+    assert (third["message"]["seq"], third["reply"]["seq"], third["job"]["id"]) == (3, 4, first["job"]["id"])
+    shown = [(item["seq"], item["id"]) for item in history(client, chat)["items"]]
+    assert shown == [
+        (1, first["message"]["id"]),
+        (2, second["message"]["id"]),
+        (3, third["message"]["id"]),
+        (4, first["reply"]["id"]),
+    ]
+
+    for number, sent in enumerate((first, second, third), start=1):
+        again = send(client, chat, "Testo diverso", client_message_id=f"c-{number}")
+        assert again["message"]["id"] == sent["message"]["id"]
+        assert (again["reply"], again["job"]) == (third["reply"], third["job"])
+    assert (count(engine, "messages"), count(engine, "message_variants"), count(engine, "generation_jobs")) == (4, 4, 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "UPDATE messages SET status = 'streaming', content = 'Be' WHERE author = 'character'",
+        "UPDATE messages SET status = 'failed' WHERE author = 'character'",
+        "UPDATE messages SET kind = 'image' WHERE author = 'character'",
+        "UPDATE generation_jobs SET status = 'running', cancel_requested_at = '2026-11-07T10:00:00.000Z'",
+        "UPDATE generation_jobs SET status = 'failed'",
+    ],
+    ids=["shown", "failed", "image", "stopping", "ended"],
+)
+def test_a_message_never_joins_a_reply_that_shows_text_or_will_not_be_made(
+    client: TestClient, engine: Engine, chat: str, change: str
+) -> None:
+    """T-MSG-16."""
+    first = send(client, chat)
+    execute(engine, change)
+    second = send(client, chat)
+    assert (second["message"]["seq"], second["reply"]["seq"]) == (3, 4)
+    assert second["job"]["id"] != first["job"]["id"]
+
+
+def test_a_message_never_joins_a_new_version_of_an_earlier_reply(client: TestClient, engine: Engine, chat: str) -> None:
+    """T-MSG-16: the version answers the message before it, and the new message gets its own reply."""
+    first = send(client, chat)
+    finish_reply(engine, first["reply"], "Ciao a te")
+    assert client.post(f"{API}/messages/{first['reply']['id']}/regenerate").status_code == 202
+    second = send(client, chat)
+    assert (second["message"]["seq"], second["reply"]["seq"]) == (3, 4)
+    assert count(engine, "generation_jobs") == 3
+
+
+def test_a_message_that_joins_a_reply_without_a_job_queues_the_job(engine: Engine, chat: str) -> None:
+    """T-MSG-16: the first send died between its two transactions."""
+    service = MessageService(engine)
+    first = service.send(chat, "Ciao", client_message_id="c-1")
+    execute(engine, "DELETE FROM generation_jobs")
+    second = service.send(chat, "Ci sei?")
+    assert (second.reply.id, second.job.status) == (first.reply.id, "queued")
+    assert service.send(chat, "Ciao", client_message_id="c-1").job.id == second.job.id
+    assert count(engine, "generation_jobs") == 1
 
 
 def test_a_send_is_refused_for_blank_or_oversized_text_and_unusable_chats(
@@ -272,6 +349,7 @@ def test_a_deleted_message_leaves_the_history_but_its_row_stays(client: TestClie
             text("SELECT deleted_at FROM messages WHERE id = :id"), {"id": user["id"]}
         ).scalar_one()
     assert deleted_at is not None
+    finish_reply(engine, reply, "Risposta")
     next_message = send(client, chat)
     assert next_message["message"]["seq"] == 3
 
@@ -281,7 +359,9 @@ def test_history_pages_newest_first_without_gaps_and_shows_pending_replies(
 ) -> None:
     service = MessageService(engine)
     for number in range(30):
-        service.send(chat, f"Messaggio {number}", client_message_id=f"c-{number}")
+        reply = service.send(chat, f"Messaggio {number}", client_message_id=f"c-{number}").reply
+        if number < 29:
+            finish_reply(engine, {"id": reply.id, "active_variant_id": reply.active_variant_id}, "Risposta")
     first = history(client, chat, limit=25)
     assert [item["seq"] for item in first["items"]] == list(range(36, 61))
     assert first["next_before_seq"] == 36
@@ -333,10 +413,12 @@ def listed_for(client: TestClient, q: str) -> list[str]:
 
 
 def test_search_finds_a_text_ignoring_case_and_accents_and_follows_edits_and_deletes(
-    client: TestClient, chat: str
+    client: TestClient, engine: Engine, chat: str
 ) -> None:
-    # Each send takes two numbers, the message and its reply.
-    first = send(client, chat, "Perché non ci vediamo più al porto?")["message"]
+    # Each send after a finished reply takes two numbers, the message and its reply.
+    sent = send(client, chat, "Perché non ci vediamo più al porto?")
+    finish_reply(engine, sent["reply"], "Va bene.")
+    first = sent["message"]
     second = send(client, chat, "La città è bellissima")["message"]
     assert (first["seq"], second["seq"]) == (1, 3)
     assert search(client, chat, "perche") == [1]

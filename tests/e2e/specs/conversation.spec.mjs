@@ -102,15 +102,24 @@ test('the composer sends with Enter, keeps a line break with Shift+Enter and cou
 });
 
 test('history loads page by page, with day separators, a reload brings the newest page back, and the find bar searches all of it (T-MSG-08, T-MSG-14)', async ({ page }) => {
+  // 30 replies are made one after the other.
+  test.setTimeout(120_000);
   const name = uniqueName('Nora');
   await startChatWithNewCharacter(page, name);
   const id = await openChat(page, name);
 
-  // 30 messages and their 30 reply placeholders are 60 messages: the newest page holds 50 and the oldest 5 messages
-  // of the user are on the next one.
+  // 30 messages and their 30 replies are 60 messages: the newest page holds 50 and the oldest 5 messages of the user are
+  // on the next one. Each message waits for the reply before it to end, or it would join that reply (ADR 0100).
   await page.evaluate(
     async ({ conversation, count }) => {
+      const pending = async () => {
+        const latest = await (await fetch(`/api/v1/conversations/${conversation}/messages?limit=1`)).json();
+        return ['queued', 'streaming'].includes(latest.items[0]?.status);
+      };
       for (let number = 1; number <= count; number += 1) {
+        while (await pending()) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
         const response = await fetch(`/api/v1/conversations/${conversation}/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

@@ -264,6 +264,27 @@ describe('ConversationStore', () => {
     expect(store.hasOlder()).toBe(false);
   });
 
+  it('puts a message that joined a waiting reply before it, also against a page read earlier (T-MSG-16)', async () => {
+    await openWith([message('u1', 1, { author: 'user' }), message('r1', 2, { status: 'queued', content: '' })]);
+    const list = (): [string, number][] => store.messages().map((item) => [item.id, item.seq]);
+    socket.receive({ v: 1, id: 99, type: 'resync.required', ts: '2026-11-07T10:00:00Z', data: {} });
+    const earlier = backend.expectOne(isNewest);
+
+    const sending = store.send('E tu?');
+    backend.expectOne((request) => request.method === 'POST').flush({
+      message: message('u2', 2, { author: 'user' }),
+      reply: message('r1', 3, { status: 'queued', content: '' }),
+      job: { id: 'j1', kind: 'chat_reply', status: 'queued', queue_position: 1 },
+    });
+    await sending;
+    expect(list()).toEqual([['u1', 1], ['u2', 2], ['r1', 3]]);
+
+    // The page left the server before the second message was sent.
+    earlier.flush(page([message('u1', 1, { author: 'user' }), message('r1', 2, { status: 'queued', content: '' })]));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list()).toEqual([['u1', 1], ['u2', 2], ['r1', 3]]);
+  });
+
   describe('loading back to a message (T-MSG-14)', () => {
     const ids = (): string[] => store.messages().map((item) => item.id);
     /** The request for the messages before the one numbered `seq`. */

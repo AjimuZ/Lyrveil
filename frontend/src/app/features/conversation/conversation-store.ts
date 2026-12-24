@@ -942,10 +942,15 @@ export class ConversationStore {
    * Merges the newest page into the list: the messages in the page's `seq` range are replaced by the page's, older
    * ones stay, and newer ones that an event delivered stay, except those in `stopped`, which the server removed. Then
    * it settles the streaming state against the new text.
+   *
+   * A reply that waits takes a higher number when a message joins it (ADR 0100), so a page read before that shows it
+   * where the joined message now stands: the page's older copy is left out.
    */
   private mergeNewest(page: MessagePage, stopped: ReadonlySet<string> = new Set()): void {
-    const first = page.items[0];
-    const last = page.items.at(-1);
+    const known = new Map(this.messagesState().map((item) => [item.id, item.seq]));
+    const items = page.items.filter((item) => item.seq >= (known.get(item.id) ?? 0));
+    const first = items[0];
+    const last = items.at(-1);
     const kept =
       first === undefined || last === undefined
         ? []
@@ -953,7 +958,7 @@ export class ConversationStore {
             (item) => item.seq < first.seq || (item.seq > last.seq && !stopped.has(item.id)),
           );
     const hasOlderLoaded = kept.some((item) => first !== undefined && item.seq < first.seq);
-    this.messagesState.set([...kept, ...page.items].sort((a, b) => a.seq - b.seq));
+    this.messagesState.set([...kept, ...items].sort((a, b) => a.seq - b.seq));
     if (!hasOlderLoaded) {
       this.nextBeforeState.set(page.next_before_seq);
     }

@@ -507,7 +507,11 @@ Delivered in P02.5b, all except `remember` and `diagnostics` (P04, P06):
 - **Send** answers `202`. It saves the user message (`complete`, `read_state` `sent`) and the reply placeholder (`queued`,
   empty text, one `streaming` variant that the job fills) in one transaction, and queues the `chat_reply` job in a second
   one, so the text is never lost to a full queue. Sending the same `client_message_id` to the same chat again returns the
-  first result and writes nothing; if the first attempt died before queuing its job, the retry queues it. A chat that is
+  first result and writes nothing; if the first attempt died before queuing its job, the retry queues it. Since P25.9
+  a message sent while the reply to the one before it is queued, or runs and has shown no text, joins that reply
+  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): `reply` and `job` are the ones the earlier send
+  answered, the message takes the `seq` the reply had, and the reply's `seq` and `created_at` move after it. A client
+  replaces a message by its `id` and orders by `seq`. A chat that is
   deleted answers `404`, an archived one `409`, blank text `422` and text over 8000 characters `413`. `queue_position`
   counts the queued and running jobs that run before the job, itself included. Since P05.5a the `image` intent, and an
   `auto` message of at most 1000 characters that the [request detector](image-generation.md#manual-mode) reads as a

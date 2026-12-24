@@ -445,7 +445,8 @@ While a reply streams, deltas go to the WebSocket as soon as `ReplyNormalizer` r
 It holds back only what a later character can still change: the start of the reply while it may be a speaker label
 or a wrapping quote (up to the first 40 characters), the start of a line that may be Markdown, an asterisk span that
 may be removed, and whitespace that may be trailing. The variant text is written to
-the database every 2 seconds, and at the end. A corrected check that fires publishes `message.restarted`,
+the database before its first piece is shown, then every 2 seconds, and at the end. A corrected check that fires
+publishes `message.restarted`,
 and the second generation overwrites the same variant. After a crash the reply keeps what was
 written, its status becomes `interrupted` and the interface offers regeneration.
 
@@ -469,11 +470,19 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
 - A cancellation during a run is a lost lease (`LEASE_LOST`), unless the lifespan has called `close()` first, which
   marks the shutdown, or `RunContext.stop` names the user's cancellation or a preemption (P06.3). A reply job cancelled
   while its reply was still `queued` loses its placeholder through `cancelled` (`CancellingHandler`).
+- Since P25.9 a message sent before the reply has shown any text joins it
+  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)). `MessageService.send` moves the reply to the
+  next `seq` and gives its old one to the message, in the transaction that saves the message. Before the first piece of
+  each generation is published, the run stores it in one transaction (`_open_text`) that first compares the reply's
+  `seq` with the one its prompt was read for. When it moved, nothing is stored or shown, the runtime is asked to abort
+  and the run begins again from the stored messages, keeping the checks that had already discarded a generation. It
+  publishes no event for it. A reply that holds text is never joined, so the message after it gets its own reply and job.
 - A run whose variant is no longer waiting (finished by a run whose job state a restart lost, replaced, or deleted) is
   done at once with `{"skipped": true}`, without touching the runtime. A reply whose chat was deleted ends `failed`.
 - Since P04.5 the prompt is built by `ContextBuilder` ([Delivered in P04.5](memory-engine.md#delivered-in-p045)) from
   `load_context_request`: the whole card, the chat's `complete` and `interrupted` messages with text before the reply
-  (at most the newest 100), the newest user message among them as the current one, the scenario copy and the active
+  (at most the newest 100), the newest user message among them as the current one, since P25.9 with the user's other
+  messages after the character's last one, the scenario copy and the active
   summary checkpoints, all in one read transaction. The request sends the band's `max_length` and the context size the
   runtime reports. After the reply is announced, the memories of block 5 get their use recorded
   (`FtsMemoryRetriever.record_use`, its own transaction; a failure is logged and leaves the reply complete), and the
@@ -521,7 +530,8 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
 
 `tests/integration/test_reply_streaming.py` holds T-MSG-03 (token order, the flush times against a fake clock, the
 stored text), T-MSG-09, T-MSG-12 through the application's `/ws` with its lifespan worker, T-MSG-13 through a restart
-of `main()`, the retry path, T-SEC-06, a reply normalized before it is shown or stored, with its `checks_json`, and
+of `main()`, the replies of T-MSG-16, the retry path, T-SEC-06, a reply normalized before it is shown or stored, with
+its `checks_json`, and
 T-CON-10 with the V1 and V4 endings.
 `tests/unit/test_event_hub.py` covers the replay rules and the bounded queue.
 

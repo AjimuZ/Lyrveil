@@ -237,8 +237,11 @@ variant table points back at the message; the service keeps it valid. `read_stat
 the user's. `seq` is taken from `conversations.next_seq` in the same write transaction as the insert and is never
 reused, so a deleted message leaves a gap. A send writes a user message and a reply placeholder with consecutive
 numbers: the user's is `complete`; the character's is `queued`, with empty `content` and one `streaming` variant that
-its `chat_reply` job fills (`payload` holds `variant_id`). The job's `idempotency_key` is `chat_reply:<user message id>`
-and its `message_id` the reply's. Deleting only sets `deleted_at`; the message and its variants stay.
+its `chat_reply` job fills (`payload` holds `variant_id`). The job's `idempotency_key` is `chat_reply:<reply id>`
+(before P25.9 it ended with the user message's id) and its `message_id` the reply's. Since P25.9 a send that finds a
+reply with no text shown moves it to the next number and gives its number to the new user message
+([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)); nothing else changes a `seq`. Deleting only
+sets `deleted_at`; the message and its variants stay.
 
 ### `message_variants`
 
@@ -269,8 +272,9 @@ columns: the batch rebuild of the job table is not part of this revision.
 
 Since P02.5c the reply job writes the variant its payload names, never a new one
 ([Streaming persistence](backend.md#streaming-persistence)). A run sets the message `streaming` with empty text, then
-writes the text to the variant and the message every 2 seconds and at the end, with `content_hash` recomputed each
-time. A finished run sets both `complete` (`interrupted` when the runtime reports the generation aborted). A failure
+writes the text to the variant and the message when it shows the first piece, every 2 seconds and at the end, with
+`content_hash` recomputed each time. A finished run sets both `complete` (`interrupted` when the runtime reports the
+generation aborted). A failure
 that will be retried puts the message back to `queued` with empty text and leaves the variant `streaming`; a final
 failure sets both `failed` and keeps the text streamed so far. At startup every message still `streaming` becomes
 `interrupted` with its active variant, and keeps its text. `generation_params_json` stays NULL until the settings store
