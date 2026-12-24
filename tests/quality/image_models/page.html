@@ -68,7 +68,8 @@ const hints = {
   pictures: data.style === 'realistic'
     ? 'Guess the age from the picture alone. "All fine" fills every question except the hands and the age.'
     : '"All fine" fills every question except the hands.',
-  faces: 'All these pictures should show one person. Compare the faces, not the clothes or the light.',
+  faces: 'All these pictures should show the same person; in some of them somebody else stands beside. '
+    + 'Compare the faces of that person, not the clothes or the light.',
 };
 const parts = [
   { name: 'pairs', title: 'Pairs', noun: 'Pair', items: data.pairs },

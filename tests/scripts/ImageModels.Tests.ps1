@@ -275,7 +275,9 @@ Describe 'The blind page' {
             $own = @($page.Key.pictures | Where-Object { $face.pictures -ccontains $_.id })
             $own.Length | Should -Be 8
             @($own | ForEach-Object { "$($_.model) $($_.person)" } | Select-Object -Unique).Length | Should -Be 1
+            @($own | Where-Object { $_.people -eq 2 }).Length | Should -Be 2
         }
+        $page.Html | Should -Match 'in some of them somebody else stands beside' -Because 'the other person must not count as a changed face'
     }
 
     It 'says the age on an anime page and not on a realistic one, where the owner guesses it' {
