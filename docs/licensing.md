@@ -78,6 +78,10 @@ The Fair AI Public License 1.0-SD has its own list of prohibited uses, similar i
 model that is distributed must carry the same license and make its source available, and notices must be kept.
 Lyrveil uses the file unmodified and does not distribute it.
 
+The [model card](https://huggingface.co/Laxhar/noobai-XL-1.1) adds terms of its own, read again on 2026-12-24. They forbid
+every commercial use of the model, of models made from it and of the pictures it draws. They also ask who shares its work
+to share the prompts and the workflow too. Private use is allowed.
+
 ### Supertonic 3
 
 The catalog links the license of the original model, at a fixed commit. The converted files are in another repository,
@@ -92,10 +96,6 @@ itself. Summary in our words:
   of the license and modification notices. Lyrveil downloads the files unmodified and does not distribute them.
 
 Lyrveil accepts no sample of a voice, so it cannot imitate a person (R-VOC-06).
-
-The [model card](https://huggingface.co/Laxhar/noobai-XL-1.1) adds terms of its own, read again on 2026-12-24. They forbid
-every commercial use of the model, of models made from it and of the pictures it draws. They also ask who shares its work
-to share the prompts and the workflow too. Private use is allowed.
 
 Lyrveil's safeguards support the restrictions on minors ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)).
 They do not replace the user's obligations.
