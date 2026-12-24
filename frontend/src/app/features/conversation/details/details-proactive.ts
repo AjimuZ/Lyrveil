@@ -241,13 +241,17 @@ export class DetailsProactive {
       restore();
       return;
     }
+    const chat = this.chatId();
     this.refusal.set(null);
     this.saving.set(true);
     try {
       await this.conversation.changeProactive(patch);
     } catch (failure) {
-      const error = toApiError(failure);
-      this.refuse(control, error.detail ?? this.translator.t(error.textKey), restore);
+      // The panel can show another chat by now, whose controls this reason is not about.
+      if (chat === this.chatId()) {
+        const error = toApiError(failure);
+        this.refuse(control, error.detail ?? this.translator.t(error.textKey), restore);
+      }
     } finally {
       this.saving.set(false);
     }

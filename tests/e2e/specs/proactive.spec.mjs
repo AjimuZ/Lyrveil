@@ -22,13 +22,17 @@ async function createChat(page, name) {
   return (await chat.json()).id;
 }
 
-/** Does `act` and waits until the server has stored the change it sends to `path`. */
-async function saved(page, path, act) {
+/**
+ * Does `act`, waits until the server has stored the change it sends to `path`, then until the screen has taken the
+ * answer: while `control` is aria-disabled the screen puts another change back.
+ */
+async function saved(page, path, control, act) {
   const answer = page.waitForResponse(
     (response) => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/v1${path}`,
   );
   await act();
   expect((await answer).status()).toBe(200);
+  await expect(control).not.toHaveAttribute('aria-disabled', 'true');
 }
 
 test.describe('beside the chat', () => {
@@ -44,9 +48,9 @@ test.describe('beside the chat', () => {
       await expect(everywhere).toBeEnabled();
       await expect(everywhere).not.toBeChecked();
       await expect(cap).toHaveCount(0);
-      await saved(page, '/settings', () => everywhere.click());
+      await saved(page, '/settings', everywhere, () => everywhere.click());
       await expect(cap).toHaveValue('6');
-      await saved(page, '/settings', () => cap.selectOption('3'));
+      await saved(page, '/settings', cap, () => cap.selectOption('3'));
       expect(await axeViolations(page)).toEqual([]);
       await page.reload();
       await expect(everywhere).toBeChecked();
@@ -61,10 +65,10 @@ test.describe('beside the chat', () => {
       await expect(here).toBeEnabled();
       await expect(here).not.toBeChecked();
       await expect(from).toHaveCount(0);
-      await saved(page, `/conversations/${chatId}/proactive`, () => here.click());
+      await saved(page, `/conversations/${chatId}/proactive`, here, () => here.click());
       await expect(from).toHaveValue('08:30');
       await expect(aside.getByRole('link', { name: 'Apri le Impostazioni' })).toHaveCount(0);
-      await saved(page, `/conversations/${chatId}/proactive`, () => from.selectOption('10:30'));
+      await saved(page, `/conversations/${chatId}/proactive`, from, () => from.selectOption('10:30'));
       expect(await axeViolations(page)).toEqual([]);
 
       await page.reload();
@@ -75,7 +79,7 @@ test.describe('beside the chat', () => {
       const more = page.locator('lyr-conversation-header').getByRole('button', { name: 'Altre azioni' });
       const stop = page.getByRole('menuitem', { name: 'Non scrivermi per primo' });
       await more.click();
-      await saved(page, `/conversations/${chatId}/proactive`, () => stop.click());
+      await saved(page, `/conversations/${chatId}/proactive`, here, () => stop.click());
       await expect(here).not.toBeChecked();
       await expect(from).toHaveCount(0);
       await more.click();

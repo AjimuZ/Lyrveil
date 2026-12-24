@@ -284,6 +284,26 @@ describe('DetailsProactive', () => {
     expect(rule('max_unanswered').hasAttribute('aria-disabled')).toBe(false);
   });
 
+  it('says nothing in the next chat about a change of the previous one that failed', async () => {
+    await show(rules);
+    pick(rule('max_per_day'), '5');
+    const patch = change();
+    const opened = TestBed.inject(ConversationStore).open('c2');
+    backend.expectOne('/api/v1/conversations/c2').flush({ ...chat, id: 'c2', proactive_enabled: true });
+    backend
+      .expectOne((request) => request.url === '/api/v1/conversations/c2/messages')
+      .flush({ items: [], next_before_seq: null });
+    await opened;
+    fixture.detectChanges();
+    backend.expectOne('/api/v1/settings').flush({ 'proactive.enabled': true });
+    backend.expectOne('/api/v1/conversations/c2/proactive').flush({ ...rules, max_per_day: 4 });
+    patch.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(rule('max_per_day').value).toBe('4');
+    expect(rule('max_per_day').hasAttribute('aria-disabled')).toBe(false);
+    expect(alerts()).toEqual([]);
+  });
+
   it('says that nothing arrives while the switch of Impostazioni is off, with the way there', async () => {
     await show(rules, { 'proactive.enabled': false });
     expect(element('#dtl-proactive-global').textContent).toContain('Nelle Impostazioni i messaggi spontanei sono spenti');
