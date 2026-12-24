@@ -959,6 +959,28 @@ def test_a_fact_refuted_in_one_chat_stays_out_of_every_chat_that_shares(migrated
     assert found("first") == found("second") == {made["kept"], made["copy"]}
 
 
+def test_the_opposite_of_a_refuted_fact_stays(migrated: Engine) -> None:
+    """T-MEM-26 with ADR 0079: "Ama il jazz" and "Non ama il jazz" have one fingerprint, so refuting the first in a chat
+    must not take the second away from the pool."""
+
+    def seed(connection: Connection) -> tuple[str, str, str, str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        said_at = NOW - timedelta(days=9)
+        doubt = add_memory(connection, character, first, "Ama il jazz.", status="uncertain", said_at=said_at)
+        opposite = add_memory(connection, character, second, "Non ama il jazz.", said_at=said_at)
+        return character, first, second, doubt, opposite
+
+    character, first, second, doubt, opposite = write(migrated, seed)
+    MemoryStudioService(migrated, lambda: NOW).resolve(doubt, keep=[], refute=[doubt])
+    for chat in (first, second):
+        result = FtsMemoryRetriever(migrated).retrieve_relevant_memories(
+            query(character, chat, "Il jazz?", include_shared=True)
+        )
+        assert ids(result) == [opposite], chat
+
+
 @pytest.mark.parametrize("both_true", [False, True])
 def test_a_choice_about_the_city_beats_the_older_city_of_another_chat(migrated: Engine, both_true: bool) -> None:
     """T-MEM-26 with ADR 0079: the refuted city stays out also when another chat holds it in other words and locked, and

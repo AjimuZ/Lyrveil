@@ -57,7 +57,8 @@ Since P21.6 the conversations of one character and one persona that have `shares
   `valid_from`. A repetition by the character does not count, nor does a change of the importance alone.
 - A choice in **Conflitti** ([Contradictions](#contradictions)) holds in every chat of the pool against what the user
   affirmed before it (`overruled_memories` in `persistence/memory_retrieval.py`). A memory of another chat with the words
-  of a refuted one, or with its value of a single-valued subject, stays out even when it is locked. When the user kept
+  of a refuted one, or with its value of a single-valued subject, stays out even when it is locked, while one that
+  says the opposite stays. When the user kept
   several values of a single-valued subject, an older unlocked value of another chat stays out too. Once the user says,
   edits or confirms the memory again, it comes back.
 - A doubt, the `uncertain` memories of one conflict group, counts from the last thing affirmed in it. When one of them is

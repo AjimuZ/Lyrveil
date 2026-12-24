@@ -25,7 +25,7 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
   importance affirms nothing. A story counts as stated only in the chat that tells it.
 - **A choice about what is true holds in the whole pool.** When the user says in **Conflitti** that a memory is not true
   ([ADR 0080](0080-the-user-settles-a-contradiction.md)), the same fact of another chat stays out of the prompts, known
-  by its words or by its value of a single-valued subject, and a lock does not hold it. When the user keeps several
+  by its words or by its value of a single-valued subject, and a lock does not hold it; its opposite stays. When the user keeps several
   values of such a subject, an older value of another chat stays out unless it is locked. What the user affirms after
   the choice counts again.
 - **A sentence and its negation are two facts.** The fingerprint drops `non`, so "Mangia la carne" and "Non mangia la

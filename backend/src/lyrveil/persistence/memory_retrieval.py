@@ -12,11 +12,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import Connection, RowMapping, bindparam, text
+from sqlalchemy import BindParameter, Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
+from lyrveil.memory.text import negated_stems
 
 
 @dataclass(frozen=True)
@@ -111,23 +112,27 @@ AND m.subject_key IN ({", ".join(f"'{subject}'" for subject in sorted(SINGLE_VAL
 """
 # The choices of ADR 0080 made in another chat of the pool after the user last stood by the memory. The memory's own
 # chat is left out: a choice there already changed every memory it was about.
-_OVERRULED = f"""
-SELECT m.id FROM memories AS m WHERE m.id IN :ids AND m.status IN ('active', 'uncertain') AND (
-    EXISTS (
-        SELECT 1 FROM memories AS refuted WHERE refuted.character_id = :character_id
-        AND refuted.scope = 'conversation' AND refuted.conversation_id IN ({_POOL_CHATS})
-        AND refuted.status = 'contradicted' AND refuted.conversation_id IS NOT m.conversation_id
-        AND (refuted.fingerprint = m.fingerprint OR ({_ONE_VALUE} AND refuted.durability = 'lasting'
-            AND refuted.subject_key = m.subject_key AND refuted.value_text = m.value_text COLLATE NOCASE))
-        AND refuted.valid_to > coalesce({_AFFIRMED_AT}, m.updated_at))
-    OR (m.status = 'active' AND m.locked = 0 AND {_ONE_VALUE} AND EXISTS (
-        SELECT 1 FROM memories AS kept JOIN memory_revisions AS choice ON choice.memory_id = kept.id
-        WHERE kept.character_id = :character_id
-        AND kept.scope = 'conversation' AND kept.conversation_id IN ({_POOL_CHATS})
-        AND kept.status = 'active' AND kept.conversation_id IS NOT m.conversation_id
-        AND kept.subject_key IS NULL AND choice.reason = 'resolve_kept'
-        AND json_extract(choice.snapshot_json, '$.subject_key') = m.subject_key
-        AND choice.created_at > coalesce({_AFFIRMED_AT}, m.updated_at))))
+_REFUTED_ELSEWHERE = f"""
+SELECT m.id, m.content, m.language, refuted.content AS refuted_content, refuted.language AS refuted_language,
+    refuted.fingerprint = m.fingerprint AS same_words
+FROM memories AS m JOIN memories AS refuted ON refuted.character_id = :character_id
+    AND refuted.scope = 'conversation' AND refuted.conversation_id IN ({_POOL_CHATS})
+    AND refuted.status = 'contradicted' AND refuted.conversation_id IS NOT m.conversation_id
+    AND (refuted.fingerprint = m.fingerprint OR ({_ONE_VALUE} AND refuted.durability = 'lasting'
+        AND refuted.subject_key = m.subject_key AND refuted.value_text = m.value_text COLLATE NOCASE))
+WHERE m.id IN :ids AND m.status IN ('active', 'uncertain')
+    AND refuted.valid_to > coalesce({_AFFIRMED_AT}, m.updated_at)
+"""
+_KEPT_ELSEWHERE = f"""
+SELECT m.id FROM memories AS m WHERE m.id IN :ids AND m.status = 'active' AND m.locked = 0 AND {_ONE_VALUE}
+AND EXISTS (
+    SELECT 1 FROM memories AS kept JOIN memory_revisions AS choice ON choice.memory_id = kept.id
+    WHERE kept.character_id = :character_id
+    AND kept.scope = 'conversation' AND kept.conversation_id IN ({_POOL_CHATS})
+    AND kept.status = 'active' AND kept.conversation_id IS NOT m.conversation_id
+    AND kept.subject_key IS NULL AND choice.reason = 'resolve_kept'
+    AND json_extract(choice.snapshot_json, '$.subject_key') = m.subject_key
+    AND choice.created_at > coalesce({_AFFIRMED_AT}, m.updated_at))
 """
 _MATCHING_EPISODES = (
     "SELECT e.id, e.title, e.description, e.importance, e.locked, e.updated_at, e.occurred_at, e.conversation_id, "
@@ -235,19 +240,26 @@ def overruled_memories(connection: Connection, scope: Scope, memory_ids: Sequenc
     because it came after the user last said, edited or confirmed them.
 
     A memory is overruled by one that the user marked as not true, with the same words or the same value of a
-    single-valued subject, even when it is locked. An unlocked value of a single-valued subject is also overruled by
-    memories that the user kept together with different values of it, which have no subject to be compared by any more.
-    An empty `memory_ids` reads nothing, and a conversation that does not share its memories overrules nothing.
+    single-valued subject, even when it is locked; the opposite of what was refuted, which may have the same
+    fingerprint, stays. An unlocked value of a single-valued subject is also overruled by memories that the user kept
+    together with different values of it, which have no subject to be compared by any more. An empty `memory_ids` reads
+    nothing, and a conversation that does not share its memories overrules nothing.
     """
     if not memory_ids:
         return frozenset()
-    statement = text(_OVERRULED).bindparams(bindparam("ids", expanding=True))
+    ids: BindParameter[str] = bindparam("ids", expanding=True)
     params = {
         "character_id": scope.character_id,
         "conversation_id": scope.conversation_id,
         "ids": list(memory_ids),
     }
-    return frozenset(connection.execute(statement, params).scalars())
+    overruled = set(connection.execute(text(_KEPT_ELSEWHERE).bindparams(ids), params).scalars())
+    for row in connection.execute(text(_REFUTED_ELSEWHERE).bindparams(ids), params).mappings():
+        denied = negated_stems(row["content"], row["language"])
+        refuted = negated_stems(row["refuted_content"], row["refuted_language"])
+        if denied == refuted if row["same_words"] else bool(denied) == bool(refuted):
+            overruled.add(row["id"])
+    return frozenset(overruled)
 
 
 def matching_episodes(connection: Connection, scope: Scope, match: str, limit: int, language: str) -> list[Candidate]:
