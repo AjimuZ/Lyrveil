@@ -4,6 +4,7 @@ and the facts that several chats hold (T-MEM-25, ADR 0079)."""
 import math
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -19,6 +20,7 @@ from lyrveil.memory.retrieval import (
     score_all,
     settle_across_chats,
 )
+from lyrveil.memory.text import fingerprint
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
 BASE = Candidate(
@@ -159,6 +161,39 @@ def test_the_same_words_in_two_chats_leave_the_most_reliable_memory() -> None:
     # A date changes nothing here, and other words are another memory.
     assert settled(replace(here, said_at=NOW - timedelta(days=90)), there) == ["here"]
     assert settled(here, replace(there, fingerprint="two")) == ["here", "there"]
+
+
+def told(chat: str, content: str, days: int, **changes: Any) -> Candidate:
+    """What the user said `days` ago in `chat`, about no single-valued subject, with its real fingerprint."""
+    said = replace(HERE, id=chat, conversation_id=chat, content=content, fingerprint=fingerprint(content, "it"))
+    return replace(said, subject_key=None, value_text=None, said_at=NOW - timedelta(days=days), **changes)
+
+
+def test_a_sentence_and_its_negation_are_settled_by_what_was_said_last() -> None:
+    """T-MEM-25: the fingerprint drops "non", so the two look like one fact, and the surer one must not hide what the
+    user said later."""
+    no = told("here", "Non mangia la carne.", 1, confidence=0.7)
+    yes = told("there", "Mangia la carne.", 60)
+    assert no.fingerprint == yes.fingerprint
+    assert settled(no, yes) == ["here"]
+    assert settled(no, replace(yes, said_at=NOW)) == ["there"]
+    assert settled(no, replace(yes, affirmed_at=NOW)) == ["there"]
+    assert settled(no, replace(yes, said_at=NOW, provenance="inferred")) == ["here"]
+    # Two chats that deny it say the same, and the most certain stays.
+    assert settled(no, told("there", "La carne non la mangia.", 60)) == ["there"]
+    # What is denied counts, not only that something is.
+    dogs = told("here", "Ama i cani ma non i gatti.", 1, confidence=0.7)
+    assert settled(dogs, told("there", "Ama i gatti ma non i cani.", 60)) == ["here"]
+
+
+def test_a_lock_elsewhere_never_hides_a_later_limit() -> None:
+    """T-MEM-25: a locked memory and the opposite one said later are both left, and a limit said before gives way."""
+    limit = told("here", "Non vuole parlare del suo ex.", 1, kind="boundary")
+    locked = told("there", "Vuole parlare del suo ex.", 60, locked=True)
+    assert settled(limit, locked) == ["here", "there"]
+    assert settled(limit, replace(locked, said_at=NOW)) == ["there"]
+    # The same limit, said and locked elsewhere, is still one fact.
+    assert settled(limit, told("there", "Non vuole parlare del suo ex.", 60, locked=True)) == ["there"]
 
 
 def test_the_value_affirmed_last_is_the_one_left() -> None:

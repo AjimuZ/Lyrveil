@@ -21,6 +21,15 @@ _ALGORITHMS = {
     "es": "spanish",
 }
 
+# The stop words that deny what follows them. A fingerprint drops them; `negated_stems` tells where they were. The
+# English ones are not stop words, so they change the fingerprint by themselves.
+_NEGATIONS = {
+    "it": frozenset({"non", "no"}),
+    "fr": frozenset({"n", "ne", "pas"}),
+    "de": frozenset({"nicht"}),
+    "es": frozenset({"no", "sin"}),
+}
+
 # Letters and digits only. The underscore is left out because the index tokenizer treats it as a separator.
 _WORD = re.compile(r"[^\W_]+")
 
@@ -125,3 +134,19 @@ def fingerprint(text: str, language: str | None) -> str:
     """
     tokens = sorted(set(stems(text, language))) or sorted(set(_WORD.findall(normalize(text))))
     return hashlib.sha256(" ".join(tokens).encode("utf-8")).hexdigest()
+
+
+def negated_stems(text: str, language: str | None) -> frozenset[str]:
+    """Returns the first stem after each negation of `text` that the stop words drop, or an empty string for one with no
+    stem after it.
+
+    It tells apart two texts with one fingerprint that say the opposite: "Mangia la carne" and "Non mangia la carne", or
+    "Ama i cani ma non i gatti" and "Ama i gatti ma non i cani".
+    """
+    negations = _NEGATIONS.get(language_code(language) or "", frozenset())
+    words = _WORD.findall(normalize(text))
+    return frozenset(
+        next(iter(stems(" ".join(words[index + 1 :]), language)), "")
+        for index, word in enumerate(words)
+        if word in negations
+    )

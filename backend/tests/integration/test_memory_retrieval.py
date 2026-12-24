@@ -949,7 +949,7 @@ def test_a_fact_refuted_in_one_chat_stays_out_of_every_chat_that_shares(migrated
         )
         return set(ids(result))
 
-    assert found("first") == found("second") == {made["refuted"], made["kept"], made["copy"]}
+    assert found("first") == found("second") == {made["copy"]}, "a lock elsewhere settles the doubt"
     MemoryStudioService(migrated, lambda: NOW).resolve(made["kept"], keep=[made["kept"]], refute=[made["refuted"]])
     assert found("first") == found("second") == {made["kept"]}
     assert found("private") == {made["own"]}
@@ -1001,6 +1001,30 @@ def test_a_choice_about_the_city_beats_the_older_city_of_another_chat(migrated: 
             )
             assert set(ids(result)) == expected, (chat, words)
             assert {item.label for item in result.items} == {"[sicuro]"}
+
+
+def test_what_a_chat_says_is_never_replaced_by_its_older_opposite(migrated: Engine) -> None:
+    """T-MEM-25: "Mangia" in one chat and "Non mangia" said later in another give the later one in both, and saying the
+    first again makes it the last word."""
+
+    def seed(connection: Connection) -> tuple[str, str, str, str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        yes = add_memory(connection, character, first, "Mangia la carne.", said_at=NOW - timedelta(days=60))
+        no = add_memory(connection, character, second, "Non mangia la carne.", said_at=NOW - timedelta(days=2))
+        return character, first, second, yes, no
+
+    character, first, second, yes, no = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def both() -> list[list[str]]:
+        questions = [query(character, chat, "Stasera carne?", include_shared=True) for chat in (first, second)]
+        return [ids(retriever.retrieve_relevant_memories(question)) for question in questions]
+
+    assert both() == [[no], [no]]
+    write(migrated, lambda connection: add_source(connection, first, yes, 1, NOW - timedelta(days=1)))
+    assert both() == [[yes], [yes]]
 
 
 def test_a_doubt_and_an_older_sure_value_of_another_chat(migrated: Engine) -> None:

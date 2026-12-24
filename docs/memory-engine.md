@@ -48,7 +48,8 @@ Since P21.6 the conversations of one character and one persona that have `shares
 | Memories in use of several chats with | The one that stays |
 | --- | --- |
 | One single-valued subject (guard 3 of [Consistency rules](#consistency-rules)), lasting, with a value | Locked, then `stated` or `user_confirmed`, then the one the user affirmed last |
-| The same fingerprint | Locked, then `stated` or `user_confirmed`, then the highest confidence, then the chat's own; the one affirmed last instead of the highest confidence when one of them is `uncertain` |
+| The same fingerprint, but one denies what the other says (`negated_stems`) | `stated` or `user_confirmed`, then the one the user affirmed last; a locked one stays beside it |
+| The same fingerprint and the same negations | Locked, then `stated` or `user_confirmed`, then the highest confidence, then the chat's own; the one affirmed last instead of the highest confidence when one of them is `uncertain` |
 
 - A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
   BM25 of those it replaces.
@@ -304,7 +305,9 @@ Guards applied after the table:
 
 The fingerprint is a SHA-256 of normalized content: lowercase, accents removed, punctuation
 removed, stop words removed, stemmed, tokens sorted. Two memories of the same kind and
-subject with a stem-set Jaccard similarity of at least 0.8 also count as duplicates.
+subject with a stem-set Jaccard similarity of at least 0.8 also count as duplicates. A negation such as `non` is a stop
+word, so a sentence and its negation have one fingerprint. `negated_stems` tells them apart where memories of several
+chats meet ([Shared memory](#shared-memory)).
 
 ### Deletion and tombstones
 

@@ -8,9 +8,11 @@ import pytest
 
 from lyrveil.memory.text import (
     STOPWORD_DIR,
+    fingerprint,
     index_text,
     language_code,
     match_query,
+    negated_stems,
     normalize,
     stems,
     stop_words,
@@ -78,6 +80,33 @@ def test_stop_words_are_dropped_before_stemming() -> None:
     assert stems("the cat and the dog", "en") == stems("cat dog", "en")
     assert stems("il la di", "it") == []
     assert index_text("Il gatto", "it") == " ".join(stems("gatto", "it"))
+
+
+@pytest.mark.parametrize(
+    ("language", "text", "denial"),
+    [
+        ("it", "Mangia la carne.", "Non mangia la carne."),
+        ("it-IT", "Vuole parlare del suo ex.", "Del suo ex non vuole parlare."),
+        ("fr", "Mange la viande.", "Ne mange pas la viande."),
+        ("fr", "Aime la mer.", "N'aime pas la mer."),
+        ("de", "Isst Fleisch.", "Isst nicht Fleisch."),
+        ("es", "Come carne.", "No come carne."),
+    ],
+)
+def test_a_denial_has_the_same_fingerprint_and_is_told_apart(language: str, text: str, denial: str) -> None:
+    assert fingerprint(text, language) == fingerprint(denial, language)
+    assert negated_stems(text, language) == frozenset()
+    assert negated_stems(denial, language)
+
+
+def test_a_negation_is_told_by_the_stem_it_falls_on() -> None:
+    assert negated_stems("Non mangia la carne", "it") == negated_stems("La carne non la mangia", "it")
+    assert negated_stems("Ama i cani ma non i gatti", "it") == frozenset(stems("gatti", "it"))
+    assert negated_stems("Il caffè no.", "it") == frozenset({""})
+    # An English negation stays in the text, and an unknown language drops no word: the fingerprints differ already.
+    assert negated_stems("She does not eat meat", "en") == frozenset()
+    assert fingerprint("Not a vegetarian", "en") != fingerprint("A vegetarian", "en")
+    assert negated_stems("Non mangia", "xx") == negated_stems("Non mangia", None) == frozenset()
 
 
 def test_the_other_languages_stem_with_their_own_algorithm() -> None:

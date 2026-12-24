@@ -3,12 +3,12 @@ token budget, the prompt labels and the past-intent cues (docs/memory-engine.md,
 except the cached cue lists."""
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
 from lyrveil.memory.consistency import PROTECTED_PROVENANCES, SINGLE_VALUED_SUBJECTS
-from lyrveil.memory.text import stems
+from lyrveil.memory.text import negated_stems, stems
 from lyrveil.memory.window import is_significant, phrase_patterns
 from lyrveil.ports.memory_retriever import ItemType, RetrievedMemory, ScoreParts
 
@@ -147,6 +147,10 @@ def _doubt(candidate: Candidate) -> str | None:
     return candidate.conflict_group_id if candidate.status == "uncertain" else None
 
 
+def _denied(candidate: Candidate) -> frozenset[str]:
+    return negated_stems(candidate.content, candidate.language)
+
+
 def settle_across_chats(
     candidates: Sequence[Candidate], conversation_id: str, overruled: frozenset[str] = frozenset()
 ) -> list[Candidate]:
@@ -160,6 +164,10 @@ def settle_across_chats(
     stated only in the chat that tells it. An overruled memory never wins, locked or not. The winner takes the best
     `bm25` of what it replaces, so a question about the old value finds the new one.
 
+    Two memories that differ only in what they deny have the same fingerprint and say the opposite. A stated one wins,
+    then the one affirmed last, and a locked one stays beside it: a lock elsewhere never hides a limit the user set
+    later.
+
     A doubt, the uncertain memories of one conflict group, counts from the last thing affirmed in it and leaves whole:
     when one of its memories is replaced the others go too, except one that itself replaced another chat's memory, so
     that no fact is lost. Superseded memories and episodes are never compared. Nothing is written: a memory left out
@@ -171,15 +179,20 @@ def settle_across_chats(
         if doubt := _doubt(candidate):
             doubt_dates[doubt] = max(doubt_dates.get(doubt, 0.0), _affirmed(candidate))
 
-    def rank(candidate: Candidate, by_date: bool) -> tuple[bool, bool, bool, float, bool, str]:
+    def rank(candidate: Candidate, by_date: bool) -> tuple[bool, float, bool, str]:
         own = candidate.conversation_id == conversation_id
         stated = candidate.provenance in PROTECTED_PROVENANCES or (own and candidate.provenance == "fictional")
         affirmed = doubt_dates.get(_doubt(candidate) or "", _affirmed(candidate))
         measure = affirmed if by_date else candidate.confidence
-        return candidate.id not in overruled, candidate.locked, stated, measure, own, candidate.id
+        return stated, measure, own, candidate.id
 
-    def settle(key_of: Callable[[Candidate], str | None], by_date: Callable[[list[Candidate]], bool]) -> None:
-        groups: dict[str, list[Candidate]] = {}
+    def settle(
+        key_of: Callable[[Candidate], Hashable],
+        by_date: Callable[[list[Candidate]], bool] = lambda group: True,
+        *,
+        opposites: bool = False,
+    ) -> None:
+        groups: dict[Hashable, list[Candidate]] = {}
         for candidate in kept.values():
             if candidate.status in IN_USE_STATUSES and (key := key_of(candidate)):
                 groups.setdefault(key, []).append(candidate)
@@ -187,8 +200,20 @@ def settle_across_chats(
         lost_doubts: set[str] = set()
         for group in groups.values():
             dated = by_date(group)
-            winner = max(group, key=lambda candidate: rank(candidate, dated))
+            winner = max(
+                group,
+                key=lambda candidate: (
+                    candidate.id not in overruled,
+                    candidate.locked and not opposites,
+                    *rank(candidate, dated),
+                ),
+            )
             replaced = [candidate for candidate in group if candidate.conversation_id != winner.conversation_id]
+            if opposites:
+                denied = _denied(winner)
+                replaced = [
+                    candidate for candidate in replaced if not candidate.locked and _denied(candidate) != denied
+                ]
             if not replaced:
                 continue
             matches = [candidate.bm25 for candidate in (winner, *replaced) if candidate.bm25 is not None]
@@ -201,10 +226,12 @@ def settle_across_chats(
             if _doubt(candidate) in lost_doubts and candidate.id not in winners:
                 del kept[candidate.id]
 
-    # The values first: they are compared by date, and the same words can be older in the chat that would win on them.
-    settle(lambda candidate: candidate.subject_key if holds_single_value(candidate) else None, lambda group: True)
+    # The values and the opposites first: they are compared by date, and the same words can be older in the chat that
+    # would win on them.
+    settle(lambda candidate: candidate.subject_key if holds_single_value(candidate) else None)
+    settle(lambda candidate: candidate.fingerprint, opposites=True)
     settle(
-        lambda candidate: candidate.fingerprint,
+        lambda candidate: (candidate.fingerprint, _denied(candidate)) if candidate.fingerprint else None,
         lambda group: any(candidate.status == "uncertain" for candidate in group),
     )
     return [candidate for candidate in kept.values() if candidate.id not in overruled]

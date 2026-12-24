@@ -28,6 +28,9 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
   by its words or by its value of a single-valued subject, and a lock does not hold it. When the user keeps several
   values of such a subject, an older value of another chat stays out unless it is locked. What the user affirms after
   the choice counts again.
+- **A sentence and its negation are two facts.** The fingerprint drops `non`, so "Mangia la carne" and "Non mangia la
+  carne" would be the same words. Of the two one stays: a stated or confirmed one, then the one the user affirmed last.
+  A locked one stays beside it, because a lock in one chat must not hide a limit the user sets later in another.
 - **A doubt is settled by date too.** The memories in doubt of one chat ([ADR
   0080](0080-the-user-settles-a-contradiction.md)) count from the last thing the user said in them. So a doubt replaces
   the older sure memory of another chat with the same subject or the same words, and a sure one said later replaces the

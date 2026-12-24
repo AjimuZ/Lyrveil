@@ -1103,7 +1103,7 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-22 | Retrieval evaluation reaches recall at 8 of at least 80 % | Quality | P04 |
 | T-MEM-23 | Property: random edit and delete sequences keep state equal to replaying history | Unit | P04 |
 | T-MEM-24 | Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes, also when one is archived; with one of the two off, or after a delete, nothing crosses; each chat extracts and follows up only its own; its own standing memories come first (`test_memory_retrieval.py`, `test_conversation_purge.py`, `test_memory_extraction.py`, `test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
-| T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated, also when one side is in doubt; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
+| T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated, also when one side is in doubt or denies the other; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
 | T-MEM-26 | The user settles a contradiction: one kept, all kept, none kept, or a lone doubt accepted or refuted; a stale page writes nothing; the choice holds in every chat that shares its memories. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py` (unit and integration), `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
 | T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
 | T-MEM-28 | Planned. The idle flush: 15 quiet minutes and at least 4 unread messages start one extraction, never while a reply waits, and never twice | Unit, integration | P25 |
@@ -1214,8 +1214,9 @@ other chats that a delete clears and those it leaves; `memory-studio-screen.spec
 sides, on one, with an archived or a deleted chat, across two personas, two characters and chats without a persona; a
 fact held twice, the value affirmed last after a repetition and after an edit but not after a new importance, a
 conflict of another chat, a doubt beside a sure value said before or after it, also when the question names only one of
-the two, and 20 standing memories elsewhere that do not hide the chat's own. `test_memory_retrieval.py` (unit) covers
-the settling rule alone. `test_memory_extraction.py` checks that two chats that share extract apart, and `test_proactive_evaluation.py`
+the two, a sentence and its negation, and 20 standing memories elsewhere that do not hide the chat's own.
+`test_memory_retrieval.py` (unit) covers the settling rule alone, and `test_memory_text.py` the negations of each
+language. `test_memory_extraction.py` checks that two chats that share extract apart, and `test_proactive_evaluation.py`
 that an open thread shared with another persona, or of another chat, starts no message. The switch is in
 `conversation-store.spec.ts`, `chats-store.spec.ts`, `details/details.spec.ts` (saved, put back when refused, and the
 note in **Memoria**) and `new-chat-dialog.spec.ts` (off at every opening, sent when on).
