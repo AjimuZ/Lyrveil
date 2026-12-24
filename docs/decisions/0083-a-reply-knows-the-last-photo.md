@@ -21,7 +21,8 @@ the text to the photo and from one photo to the next, and [ADR 0082](0082-the-ch
   next photo starts from this one. The lines stand nearer to the reply than the history, so a character that wrote "esco"
   could be called back into the room of the photo. Hence the short life of the place, and a second line that leaves the
   last word to the messages. The age is the clock's, also with real time off; the lines then name neither the hour nor
-  how long ago.
+  how long ago. It counts from the message, not from the image: a photo drawn again hours later (**Rigenera**) stays as
+  old as it was.
 - **Which photo.** The one that the newest live message shows, among those that show the character. A detail (hands,
   feet, eyes), other people or a view are passed over, since they do not say where the character is. A new variant, a
   deleted photo or a deleted message count from the next prompt.

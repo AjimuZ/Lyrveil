@@ -33,12 +33,12 @@ UNTIL_LINE = "Vale finché {source} non dicono che {changes}. Se ne parli, usa p
 @dataclass(frozen=True)
 class SentPhoto:
     """The last photo of the character as its image row holds it: the stored scene, the outfit that was drawn
-    (`outfit_key`), the positive prompt and when the image was made, an aware time."""
+    (`outfit_key`), the positive prompt and when its message was sent, an aware time."""
 
     scene: Mapping[str, Any]
     outfit_key: str
     positive: str
-    made_at: datetime
+    sent_at: datetime
 
 
 def _drawn(tags: Iterable[object], positive: str) -> list[str]:
@@ -79,7 +79,7 @@ def photo_lines(
     then say how long ago the photo was sent and let the hour count as a change; with None they do neither. The age is
     the clock's in both cases. No word depends on the character's gender.
     """
-    minutes = int((now - photo.made_at).total_seconds() // 60)
+    minutes = int((now - photo.sent_at).total_seconds() // 60)
     if not 0 <= minutes <= PREVIOUS_PHOTO_MAX_MINUTES:
         return ()
     place = ", ".join(_drawn(photo.scene.get("location") or (), photo.positive))
@@ -90,7 +90,7 @@ def photo_lines(
         return ()
     shown = [*([f"Luogo: {place}."] if place else []), *([f"Abiti: {clothes}."] if clothes else [])]
     changes = [*(["sei altrove"] if place else []), *(["hai cambiato abiti"] if clothes else [])]
-    elapsed = "" if zone is None else elapsed_human(now, photo.made_at, zone)
+    elapsed = "" if zone is None else elapsed_human(now, photo.sent_at, zone)
     return (
         PHOTO_LINE.format(user=user_name, when=f" {elapsed}" if elapsed else "", shown=" ".join(shown)),
         UNTIL_LINE.format(

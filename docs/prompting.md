@@ -363,7 +363,7 @@ carry them too, because the image job loads the reply context in `LYRVEIL_TZ`, a
 
 Written in P21.10 and not yet run ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): the two photo lines, from
 `photo_lines` in `lyrveil/context/photo_context.py`. They tell what the last photo of the character shows:
-`photo.place` while the photo is less than 60 minutes old, `photo.clothes` up to 6 hours, and only tags that its prompt
+`photo.place` while its message is less than 60 minutes old, `photo.clothes` up to 6 hours, and only tags that its prompt
 holds. `photo.changes` names what is told: `sei altrove`, `hai cambiato abiti`. They come after the details and before
 the time lines, so the hour keeps the last word, and are never reduced. Replies and proactive messages have them; image
 captions do not. Which photo counts is in [Image generation](image-generation.md#input-to-the-model).

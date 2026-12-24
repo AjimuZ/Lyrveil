@@ -6,7 +6,7 @@ and `persist` (none); the test moves the GPU mode between the runs as the orches
 import io
 import json
 from collections.abc import AsyncIterator, Mapping
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -63,6 +63,10 @@ PHOTO_SHOWN = "ti si vede così. Luogo: harbor, pier. Abiti: canvas jacket."
 PHOTO_RECENT = (
     f"{PHOTO_START} poco fa {PHOTO_SHOWN}",
     "Vale finché i messaggi o l'ora non dicono che sei altrove o che hai cambiato abiti. Se ne parli, usa parole tue.",
+)
+PHOTO_LATER = (
+    f"{PHOTO_START} qualche ora fa ti si vede così. Abiti: canvas jacket.",
+    "Vale finché i messaggi o l'ora non dicono che hai cambiato abiti. Se ne parli, usa parole tue.",
 )
 
 
@@ -328,10 +332,7 @@ async def test_a_reply_knows_the_last_photo_of_the_character_until_it_is_old_or_
     done = await harness.run_all()
 
     assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
-    assert photo_lines_of(harness, conversation_id, minutes=70) == (
-        f"{PHOTO_START} qualche ora fa ti si vede così. Abiti: canvas jacket.",
-        "Vale finché i messaggi o l'ora non dicono che hai cambiato abiti. Se ne parli, usa parole tue.",
-    )
+    assert photo_lines_of(harness, conversation_id, minutes=70) == PHOTO_LATER
     assert photo_lines_of(harness, conversation_id, minutes=361) == ()
     assert photo_lines_of(harness, conversation_id, before=sent.reply.seq) == ()
 
@@ -405,6 +406,29 @@ async def test_a_regenerated_photo_tells_the_same_and_an_avatar_tells_nothing(ha
     assert photo_lines_of(harness, conversation_id) == PHOTO_RECENT
 
 
+async def draw_again_after(harness: Harness, conversation_id: str, hours: int) -> None:
+    """Sends a photo, moves the messages `hours` back and draws the photo again now."""
+    harness.images.request(conversation_id, REQUEST)
+    done = await harness.run_all()
+    assert done.result is not None
+    stamp = to_utc_text(datetime.now(UTC) - timedelta(hours=hours))
+    write(harness.engine, lambda c: c.execute(text("UPDATE messages SET created_at = :stamp"), {"stamp": stamp}))
+    harness.images.regenerate(done.result["image_id"])
+    await harness.run_stage(RequiredMode.IMAGE)
+    await harness.run_stage(RequiredMode.NONE)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("hours", "told"), [(2, PHOTO_LATER), (9, ())])
+async def test_a_photo_drawn_again_hours_later_is_as_old_as_its_message(
+    harness: Harness, hours: int, told: tuple[str, ...]
+) -> None:
+    """T-CON-14: the new image is minutes old, but the photo was sent hours ago, so its place is not told again."""
+    conversation_id = conversation_of(harness.engine)
+    await draw_again_after(harness, conversation_id, hours)
+    assert photo_lines_of(harness, conversation_id) == told
+
+
 @pytest.mark.anyio
 async def test_the_caption_of_the_next_photo_does_not_read_the_photo_lines(harness: Harness) -> None:
     """T-CON-14: the request may ask for another place, and the scene follows the caption (ADR 0070)."""
@@ -423,16 +447,15 @@ async def test_the_caption_of_the_next_photo_does_not_read_the_photo_lines(harne
 
 @pytest.mark.anyio
 async def test_a_proactive_message_reads_the_photo_lines_and_its_decision_does_not(harness: Harness) -> None:
-    """T-CON-14: the message is written like a reply; the prompt that decides whether to write stays as it was. The
-    service has no zone here, so the lines say nothing about time."""
+    """T-CON-14: the message is written like a reply; the prompt that decides whether to write stays as it was."""
     conversation_id = conversation_of(harness.engine)
     harness.images.request(conversation_id, REQUEST)
     await harness.run_all()
 
     def prepare(connection: Connection) -> None:
-        stamp = to_utc_text(NOW)
-        connection.execute(text("UPDATE generated_images SET created_at = :now"), {"now": stamp})
-        settings_repository.set_value(connection, settings_repository.PROACTIVE_ENABLED, True, stamp)
+        sent = to_utc_text(NOW - timedelta(minutes=5))
+        connection.execute(text("UPDATE messages SET created_at = :sent"), {"sent": sent})
+        settings_repository.set_value(connection, settings_repository.PROACTIVE_ENABLED, True, to_utc_text(NOW))
 
     write(harness.engine, prepare)
     set_proactive(harness.engine, conversation_id, ENABLED)
@@ -440,7 +463,7 @@ async def test_a_proactive_message_reads_the_photo_lines_and_its_decision_does_n
     runtime = ProactiveText([decision(True)], ["Ciao Utente, ti penso. Come stai?"])
     await run(service(harness.engine, runtime), job)
 
-    assert f"{PHOTO_START} {PHOTO_SHOWN}" in runtime.requests[0].prompt
+    assert PHOTO_RECENT[0] in runtime.requests[0].prompt
     assert PHOTO_START not in runtime.decision_requests[0].prompt
 
 

@@ -388,7 +388,7 @@ def load_context_request(
             scene=json.loads(sent["scene_json"]),
             outfit_key=sent["outfit_key"],
             positive=sent["prompt_positive"],
-            made_at=from_utc_text(sent["created_at"]),
+            sent_at=from_utc_text(sent["sent_at"]),
         )
         photo = photo_lines(shown, stored.card, persona.name, now, zone if real_time else None)
     sources = [
