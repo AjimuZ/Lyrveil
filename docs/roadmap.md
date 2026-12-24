@@ -792,7 +792,9 @@ RTX 4070 with 12 GB and 32 GB of RAM. The study found no proof that another mode
 default, and one serious rival, Anima, to be measured. For realistic people a photographic SDXL checkpoint uses the graph,
 the container and the memory that are measured already; newer models may draw better and need a measurement first.
 
-- [ ] P26.1 Planned: the study of the image models, with its sources and what it could not prove.
+- [ ] P26.1 The study of the image models is written, with its sources, what is measured and what nobody could prove
+  ([2026-12-24](verification/2026-12-24-image-models.md)). No model was run for it. Only the static checks ran; waiting on
+  the comparison of P26.7.
 - [ ] P26.2 Planned: the gaps in the image safeguards, for every style: a CFG that switches the negative off, a card that
   negates its own safeguards, explicit words in the card's tags, the text of a request, a stored prompt drawn again.
 - [ ] P26.3 Planned: a character is **Anime** or **Realistico**, chosen in **Aspetto**, kept by versions, export and import.

@@ -93,6 +93,10 @@ itself. Summary in our words:
 
 Lyrveil accepts no sample of a voice, so it cannot imitate a person (R-VOC-06).
 
+The [model card](https://huggingface.co/Laxhar/noobai-XL-1.1) adds terms of its own, read again on 2026-12-24. They forbid
+every commercial use of the model, of models made from it and of the pictures it draws. They also ask who shares its work
+to share the prompts and the workflow too. Private use is allowed.
+
 Lyrveil's safeguards support the restrictions on minors ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)).
 They do not replace the user's obligations.
 
