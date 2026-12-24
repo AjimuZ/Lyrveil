@@ -90,9 +90,32 @@ def test_a_single_word_is_a_hair_color_only_when_the_subject_is_the_hair() -> No
     assert suggested(LOOK, "rossi", "Tessa ha i capelli rossi.") == Suggestion(None, "rossi")
 
 
-@pytest.mark.parametrize("content", ["Bruno non porta più la barba.", "Bruno è senza barba.", "Bruno has no beard."])
+@pytest.mark.parametrize(
+    "content",
+    [
+        "Bruno non porta più la barba.",
+        "Bruno è senza barba.",
+        "Bruno has no beard.",
+        "Bruno si è rasato la barba.",
+        "Bruno si è tolto la barba.",
+        "Bruno shaved his beard.",
+    ],
+)
 def test_what_the_character_no_longer_has_never_becomes_a_photo_tag(content: str) -> None:
     assert suggested(LOOK, "barba", content) == Suggestion("visual.face", content)
+
+
+@pytest.mark.parametrize(
+    ("value", "content", "field", "tag"),
+    [
+        ("capelli corti", "Tessa si è tagliata i capelli corti.", "visual.hair", "short hair"),
+        ("rasato ai lati", "Bruno ha i capelli rasati ai lati.", "visual.hair", "undercut"),
+        ("magro", "Dario ha perso peso e ora è magro.", "visual.body", "slim"),
+        ("barba", "Bruno si è lasciato crescere la barba.", "visual.face", "beard"),
+    ],
+)
+def test_a_cut_of_the_hair_or_a_lost_weight_keeps_the_photo_tag(value: str, content: str, field: str, tag: str) -> None:
+    assert suggested(LOOK, value, content) == Suggestion(field, value, tag)
 
 
 def test_a_subject_about_the_looks_names_the_field_without_a_tag() -> None:

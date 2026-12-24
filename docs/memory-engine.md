@@ -654,8 +654,9 @@ it but the user, in the Memory Studio's **Proposte** tab (P21.8,
   `lavoro`); the value is only an age ("40 anni", "trent'anni"); the value is exactly a tag of the vocabulary or an
   Italian alias of it ("barba" is **Viso** with `beard`; a name such as "Viola" is no hair color unless the subject is
   the hair); a text with no subject states one adult age after a verb. When the subject is the age and the memory gives
-  no clear adult one, the text starts empty. A memory that says what the character no longer has gets no tag. When no
-  rule fits there is no field. Nothing is stored.
+  no clear adult one, the text starts empty. A memory that says what the character no longer has gets no tag: one with a
+  negation or, for the face, the accessories and the distinctive marks, with a verb such as "si è rasato la barba". When
+  no rule fits there is no field. Nothing is stored.
 - **Fields.** First and last name, age, occupation, setting, narrative identity, a new trait, and the seven texts of the
   look. The box of a description starts from the text of the card with the new one after it.
 - **Applied.** One transaction (`services/profile_proposals.py`) writes the reviewed text in the field and the tag in

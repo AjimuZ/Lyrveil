@@ -80,6 +80,12 @@ _WORD = re.compile(r"[^\W_]+")
 _NEGATION = re.compile(
     r"(?<!\w)(?:non|senza|no|mai|not|without|never|nicht|kein|keine|keinen|ohne|sans|pas|sin|nunca)(?!\w)|n't(?!\w)"
 )
+# The same with a verb, such as "si è rasato la barba". It is read only for what a person can take off: a cut gives the
+# hair its look, and "ha perso peso" goes with a new body.
+_REMOVAL = re.compile(
+    r"(?<!\w)(?:(?:rasat|tagliat|tolt|rimoss|pers|smess)[oaie]|rade|toglie|smette|shaved|removed|lost|stopped)(?!\w)"
+)
+_REMOVABLE = frozenset({"visual.face", "visual.accessories", "visual.distinctive_marks"})
 
 
 @dataclass(frozen=True)
@@ -121,7 +127,8 @@ def suggest(
         found = _tag(value_text, bool(words & _HAIR), vocabulary)
         if found is not None:
             field, tag = found
-            if _NEGATION.search(fold(content)):
+            folded = fold(content)
+            if _NEGATION.search(folded) or (field in _REMOVABLE and _REMOVAL.search(folded)):
                 return Suggestion(field, content)
             return Suggestion(field, value_text, tag)
     for field, names in _VISUAL:
