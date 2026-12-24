@@ -437,7 +437,7 @@ class ProactiveMessageService:
             character_id=wanted.character_id,
             conversation_id=wanted.conversation_id,
             text="\n".join([*recent, wanted.hint]),
-            topic=None,
+            topic=wanted.topic,
             language=wanted.language,
             token_budget=DECISION_MEMORY_TOKENS,
             now=wanted.now,

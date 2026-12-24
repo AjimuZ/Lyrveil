@@ -96,7 +96,8 @@ class RelationshipState:
     """The state of one conversation: `relationship_states` without `recent_event_ids_json` and `updated_at`.
 
     The four values are internal: they never reach a prompt or the chat as numbers. Lists are oldest first.
-    `last_history_id` is the newest row the fold read, None for the starting state.
+    `last_history_id` is the newest row the fold read, None for the starting state. No fold sets `current_topic`: the
+    topic is read from the extraction runs (lyrveil.services.memory_extraction.topic_of_the_moment).
     """
 
     familiarity: int = INITIAL_VALUES["familiarity"]

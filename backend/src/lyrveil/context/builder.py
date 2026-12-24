@@ -160,9 +160,10 @@ class ContextRequest:
     `history` holds the readable messages before `current`, oldest first, with no system message and no empty text;
     `current` is the user message the reply answers. `summaries` are the conversation's active checkpoints. `now` must
     be aware. `notes` are the corrective notes of the anchor (at most two are used); `previous_memory_ids` the memory
-    selection of the previous reply, which keeps block 5 stable. `extra_line`, when not empty, is one more line of the
-    dynamic context after the anchor, never reduced: the image caption's request (image_caption_line), or the direction
-    of a new version of a reply (lyrveil.context.direction, ADR 0101).
+    selection of the previous reply, which keeps block 5 stable. `topic`, what the chat is about or None, only scores
+    the memories. `extra_line`, when not empty, is one more line of the dynamic context after the anchor, never reduced:
+    the image caption's request (image_caption_line), or the direction of a new version of a reply
+    (lyrveil.context.direction, ADR 0101).
 
     `length`, when not None, is the length band of this reply instead of the card's: the anchor's length text and the
     reply's reserve follow it. Block 3 keeps the card's own words, so the stable text is the same bytes.

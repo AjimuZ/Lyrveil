@@ -133,7 +133,7 @@ from lyrveil.services.generation_record import generation_record, recorded_direc
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
-from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation
+from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.summaries import queue_summary_if_due
 
@@ -399,6 +399,9 @@ def load_context_request(
     read, so the text of a message never changes from one prompt to the next. Without a zone, or with the setting off,
     it has none of them.
 
+    `topic` is what the last extraction run said the chat is about
+    (lyrveil.services.memory_extraction.topic_of_the_moment). It only scores the memories: no prompt line shows it.
+
     `photo` tells the place and the clothes of the last photo of the character that this chat shows before
     `before_seq`, while it is recent (lyrveil.context.photo_context.photo_lines, ADR 0083). Nothing is stored for it: a
     deleted photo or message, or another variant, changes it at the next prompt.
@@ -458,6 +461,7 @@ def load_context_request(
         for book in lore_repository.reply_books(connection, conversation.character_id, conversation_id)
     ]
     window = [message.content for message in (*history, *([] if current is None else [current]))]
+    topic = topic_of_the_moment(connection, conversation_id, messages[-1].seq) if messages else None
     return ContextRequest(
         character_id=conversation.character_id,
         conversation_id=conversation_id,
@@ -472,6 +476,7 @@ def load_context_request(
             for summary in summary_repository.active_summaries(connection, conversation_id)
         ],
         now=now,
+        topic=topic,
         scenario=scenario_repository.snapshot_of(connection, conversation_id),
         state=state,
         notes=notes,

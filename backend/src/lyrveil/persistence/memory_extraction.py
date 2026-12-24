@@ -53,6 +53,17 @@ class Run:
 
 
 @dataclass(frozen=True)
+class RunTopic:
+    """What the conversation was about in the window of a completed run: `topic` is the `current_topic` of its state
+    update as the model wrote it, None when it gave none. The range and the hash are the window's."""
+
+    from_seq: int
+    to_seq: int
+    window_hash: str
+    topic: str | None
+
+
+@dataclass(frozen=True)
 class ShownMemory:
     """An existing memory a run shows to the model (as `E1`...). `status` is `active` or `uncertain`."""
 
@@ -207,6 +218,21 @@ def find_run(
         to_seq=row["to_seq"],
         finished_at=row["finished_at"],
     )
+
+
+def run_topics(connection: Connection, conversation_id: str, oldest: int, newest: int, limit: int) -> list[RunTopic]:
+    """Returns the topics of up to `limit` completed runs whose window ends from seq `oldest` to `newest`, the last
+    window first and, of the runs of one window, the last finished first."""
+    rows = connection.execute(
+        text(
+            "SELECT from_seq, to_seq, window_hash, "
+            "CASE WHEN json_valid(raw_output) THEN json_extract(raw_output, '$.state.current_topic') END AS topic "
+            "FROM memory_extraction_runs WHERE conversation_id = :id AND status = 'completed' "
+            "AND to_seq BETWEEN :oldest AND :newest ORDER BY to_seq DESC, finished_at DESC, id LIMIT :limit"
+        ),
+        {"id": conversation_id, "oldest": oldest, "newest": newest, "limit": limit},
+    ).mappings()
+    return [RunTopic(row["from_seq"], row["to_seq"], row["window_hash"], row["topic"]) for row in rows]
 
 
 def insert_run(

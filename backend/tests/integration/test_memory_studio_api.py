@@ -5,6 +5,7 @@ deleted and the user's choice in it (T-MEM-26), a manual memory, and the episode
 with their sources.
 """
 
+import json
 from datetime import timedelta
 from typing import Any
 
@@ -486,7 +487,9 @@ async def test_episodes_the_relationship_and_summaries_show_their_sources(
     migrated: Engine, clock: Clock, settings: Settings
 ) -> None:
     chat = Chat(migrated, clock)
-    await chat.extract(VALID)
+    named = json.loads(VALID)
+    named["state"]["current_topic"] = "il nuovo lavoro"
+    await chat.extract(json.dumps(named, ensure_ascii=False))
     client = client_for(settings, migrated)
     character_id = character_of(migrated, chat.conversation_id)
 
@@ -506,6 +509,7 @@ async def test_episodes_the_relationship_and_summaries_show_their_sources(
     state = client.get(f"{API}/conversations/{chat.conversation_id}/relationship").json()
     assert state["written"] is True
     assert (state["values"]["trust"], state["bands"]["trust"]) == (22, "è prudente con te")
+    assert state["current_topic"] == "il nuovo lavoro", "read from the run, not from the state row"
     assert state["description"] == ("vi siete appena conosciuti, è prudente con te, parla poco di sé, nessuna tensione")
     assert [event["title"] for event in state["recent_events"]] == [episode["title"]]
     assert set(state["values"]) == {"familiarity", "trust", "confidence", "tension"}

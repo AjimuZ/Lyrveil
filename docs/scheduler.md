@@ -92,7 +92,8 @@ How P07.2 settles points the text leaves open:
   generations before it are invisible, so a discarded one needs no `message.restarted`.
 - The `decide` prompt shows the relationship state lines, up to 6 memories found with the event's note and the newest
   messages, the open threads of the state and, for a `follow_up`, the thread as the note. `hook_ref` is read and checked
-  but not stored. The time context joins it in P07.4.
+  but not stored. The time context joins it in P07.4, and since P25.6 the goals and the last changes of the story follow
+  the open threads.
 - Before it starts, the run checks that both switches are still on and that the chat is active; otherwise the event ends
   `skipped` (`switched_off`) or `cancelled` (`conversation_unavailable`) and nothing is generated. Since P07.7 it checks
   the other rules above too, and all of them again before it delivers.

@@ -4,7 +4,8 @@ migrated SQLite file.
 Extraction runs call MemoryExtractionService directly with a scripted in-process text runtime, as
 test_memory_extraction.py does. Checks that a run's relationship events and state update become bounded history rows
 with a reason and sources, and a state row equal to the replay of those rows; that the next extraction prompt and the
-reply's block 4 show the state; that a change in one chat leaves the other chat's rows, state and prompt as they were;
+reply's block 4 show the state; that the topic a run named scores the memories of the next reply (T-MEM-33); that a
+change in one chat leaves the other chat's rows, state and prompt as they were;
 and that random invalidations by message keep the stored state equal to a replay of what remains.
 """
 
@@ -38,7 +39,12 @@ from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.services.character_state import CharacterStateManager, StateRun
 from lyrveil.services.chat_inference import load_context_request
 from lyrveil.services.conversations import ConversationService
-from lyrveil.services.memory_extraction import MemoryExtractionService, queue_extraction_if_due
+from lyrveil.services.memory_extraction import (
+    TOPIC_SPAN,
+    MemoryExtractionService,
+    queue_extraction_if_due,
+    topic_of_the_moment,
+)
 
 ROME = ZoneInfo("Europe/Rome")
 START = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -232,6 +238,16 @@ class Chat:
 
         return read(self.engine, load)
 
+    def topic(self, before_seq: int = 10_000) -> str | None:
+        """The topic that scores the memories of a reply at `before_seq`."""
+
+        def load(connection: Connection) -> str | None:
+            request = load_context_request(connection, self.conversation_id, before_seq, now=START)
+            assert request is not None
+            return request.topic
+
+        return read(self.engine, load)
+
     def replayed(self) -> RelationshipState:
         def load(connection: Connection) -> RelationshipState:
             return replay(state_repository.applied_events(connection, self.conversation_id), ROME).state
@@ -366,6 +382,54 @@ async def test_a_state_change_in_one_chat_leaves_another_chat_unchanged(migrated
 
     assert write(migrated, invalidate_across) == (0, 0), "a chat's rows never cite another chat's messages"
     assert second.state_row() == second_state
+
+
+@pytest.mark.anyio
+async def test_the_topic_of_a_reply_is_the_one_of_the_last_run(migrated: Engine) -> None:
+    """T-MEM-33: the topic comes from the newest run before the reply, on one line, and only of this chat."""
+    character_id = new_character(migrated)
+    chat, other = Chat(migrated, character_id), Chat(migrated, character_id)
+    assert chat.topic() is None, "no run yet"
+    await chat.extract(output(current_topic="il lavoro\ne il progetto", goals=["Vuole dormire di più."]))
+
+    assert chat.topic() == "il lavoro e il progetto"
+    assert chat.block_four().details == ("Obiettivi di cui avete parlato: Vuole dormire di più.",)
+    assert other.topic() is None
+
+    await chat.extract(
+        output(current_topic="Marta"),
+        (Author.USER, "Con Marta è andata benissimo, alla fine."),
+        (Author.CHARACTER, "Che bella notizia!"),
+    )
+    assert chat.topic() == "Marta"
+    assert chat.topic(before_seq=12) == "il lavoro e il progetto", "a reply written again has the topic of its time"
+
+    await chat.extract(output(), (Author.USER, "Va bene, a dopo."), (Author.CHARACTER, "A dopo."))
+    assert chat.topic() is None, "the last run named no topic, and an older one is not of the moment"
+
+
+@pytest.mark.anyio
+async def test_a_topic_goes_when_its_messages_change_or_are_far(migrated: Engine) -> None:
+    """T-MEM-33: a run whose window holds a deleted message, or another text, gives no topic, and neither does one that
+    ends more than TOPIC_SPAN messages before the newest."""
+    chat = Chat(migrated, new_character(migrated))
+    await chat.extract(output(current_topic="il lavoro"))
+
+    def topic_at(last_seq: int) -> str | None:
+        return read(migrated, lambda connection: topic_of_the_moment(connection, chat.conversation_id, last_seq))
+
+    assert topic_at(10) == "il lavoro"
+    assert topic_at(10 + TOPIC_SPAN) == "il lavoro"
+    assert topic_at(10 + TOPIC_SPAN + 1) is None
+    assert topic_at(9) is None, "a window that ends after the message"
+
+    def delete(connection: Connection) -> None:
+        connection.execute(
+            text("UPDATE messages SET deleted_at = :now WHERE id = :id"), {"now": STAMP, "id": chat.message_ids[2]}
+        )
+
+    write(migrated, delete)
+    assert topic_at(10) is None
 
 
 # One change the T-MEM-23 test asked for: its run, dimension, requested delta, local day and source messages.

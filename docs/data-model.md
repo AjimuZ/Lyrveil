@@ -470,7 +470,7 @@ Layer E and the Character State Manager's current state. One row per conversatio
 | `narrative` | TEXT | Description of the relationship. Primary |
 | `expectations`, `boundaries` | TEXT | Stated by the user or established in the story |
 | `emotional_state` | TEXT | Contextual, descriptive |
-| `current_topic` | TEXT | |
+| `current_topic` | TEXT | Always NULL: the topic is read from `memory_extraction_runs.raw_output` (P25.6) |
 | `open_threads_json`, `goals_json`, `recent_event_ids_json`, `narrative_changes_json` | TEXT | Lists |
 | `last_history_id` | TEXT | FK, SET NULL |
 | `updated_at` | TEXT | |

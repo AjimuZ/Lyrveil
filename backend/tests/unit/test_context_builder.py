@@ -615,6 +615,16 @@ async def test_the_photo_lines_close_block_4_before_the_time_and_leave_the_prefi
     assert f"{FRAME}\nIl vostro rapporto: x.\n{photo[0]}\n{photo[1]}\n{time[0]}\n" in tight.prompt.text
 
 
+@pytest.mark.anyio
+async def test_the_topic_reaches_the_retrieval_and_no_line_of_the_prompt() -> None:
+    """T-MEM-33: the topic of the last extraction run scores the memories; the prompt itself never says it."""
+    retriever = Retriever([memory(1, "Suona il violoncello.")])
+    with_topic = await build(card(), chat(5), retriever=retriever, topic="il conservatorio")
+    without = await build(card(), chat(5), retriever=Retriever([memory(1, "Suona il violoncello.")]))
+    assert {query.topic for query in retriever.queries} == {"il conservatorio"}
+    assert with_topic.prompt.text == without.prompt.text
+
+
 def test_block_10_holds_the_age_appearance_about_and_note_and_an_empty_one_adds_nothing() -> None:
     assert persona_block(MARTA).splitlines() == [
         "Cosa sai di Marta:",

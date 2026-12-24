@@ -139,6 +139,11 @@ STATE_BANDS: dict[str, tuple[str, str, str, str]] = {
     "tension": ("nessuna tensione", "qualche attrito", "tensione evidente", "rapporto molto teso"),
 }
 
+# The newest goals and changes of the story that block 4 shows. A goal is never closed, so an old one says little about
+# today, and the changes before the last two are in the memories and the summary.
+GOALS_SHOWN = 3
+CHANGES_SHOWN = 2
+
 _SENTENCE_END = (".", "!", "?", "…")
 _FIRST_SENTENCE = re.compile(r".*?[.!?…](?=\s|$)", re.DOTALL)
 
@@ -338,25 +343,34 @@ def lore_block(header: str, lines: Sequence[str]) -> str:
     return "\n".join([header, *lines]) if lines else ""
 
 
+def _listed(header: str, items: Sequence[str]) -> str:
+    joined = "; ".join(text for item in items if (text := item.rstrip(" .;")))
+    return f"{header}: {_ended(joined)}" if joined else ""
+
+
 def state_lines(state: RelationshipState, persona: ChatPersona) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Returns block 4's lines and details for a conversation state (docs/prompting.md, Block 4), naming `persona`
     where the bands name the user.
 
     The lines, always kept, are the relationship (its narrative, or else the words of the four bands), the emotional
-    state, the topic and the boundaries; the details, which the budget removes last, are the open threads. A value
-    never appears as a number, and an empty field leaves its line out. The time lines are P07.4's.
+    state and the boundaries. The details, which the budget removes last, are the open threads, the newest GOALS_SHOWN
+    goals and the newest CHANGES_SHOWN changes of the story, each list on one line. A value never appears as a number,
+    and an empty field leaves its line out. The topic has no line: the history already shows it, and an old one would
+    pull the reply back to it. The time lines are P07.4's.
     """
     bands = ", ".join(STATE_BANDS[dimension][band(state.value(dimension))] for dimension in DIMENSIONS)
     relationship = state.narrative or bands.replace("{user}", persona.name)
     lines = (
         f"Il vostro rapporto: {_ended(relationship)}",
         f"Come ti senti ora: {_ended(state.emotional_state)}" if state.emotional_state else "",
-        f"Di cosa state parlando: {_ended(state.current_topic)}" if state.current_topic else "",
         f"Limiti da rispettare: {_ended(state.boundaries)}" if state.boundaries else "",
     )
-    threads = "; ".join(thread.rstrip(" .;") for thread in state.open_threads)
-    details = (f"Discorsi lasciati in sospeso: {_ended(threads)}",) if threads else ()
-    return tuple(line for line in lines if line), details
+    details = (
+        _listed("Discorsi lasciati in sospeso", state.open_threads),
+        _listed("Obiettivi di cui avete parlato", state.goals[-GOALS_SHOWN:]),
+        _listed("Ultimi cambiamenti nella vostra storia", state.narrative_changes[-CHANGES_SHOWN:]),
+    )
+    return tuple(line for line in lines if line), tuple(line for line in details if line)
 
 
 def state_block(

@@ -23,10 +23,12 @@ from lyrveil.memory.doubts import DoubtMemory, find_doubts, subjects_to_clear
 from lyrveil.memory.text import fingerprint
 from lyrveil.persistence import memories as stored_memories
 from lyrveil.persistence import memory_studio as repository
+from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence.memory_extraction import NewMemory, insert_memory
 from lyrveil.persistence.memory_index import index_memory, match_memory_ids
 from lyrveil.persistence.memory_studio import MemoryFilter
 from lyrveil.services.memories import CONTENT_LABEL, leave_tombstone
+from lyrveil.services.memory_extraction import topic_of_the_moment
 from lyrveil.services.personas import guard_text
 
 DEFAULT_PAGE = 50
@@ -340,11 +342,16 @@ class MemoryStudioService:
         """Returns the conversation's relationship state: `written` (false before any run wrote one), the narrative,
         expectations, boundaries, emotional state, topic, open threads, goals, narrative changes, recent events, the
         `description` in words, the `bands` per dimension and the four `values`, which the Studio shows as advanced.
+        The topic is the one that scores the memories of the next reply (topic_of_the_moment), not a stored column.
         Raises NotFoundError for an unknown or deleted conversation."""
 
         def work(connection: Connection) -> dict[str, Any]:
             _require_conversation(connection, conversation_id)
-            return _relationship(repository.relationship_row(connection, conversation_id))
+            row = repository.relationship_row(connection, conversation_id)
+            newest = message_repository.last_visible(connection, conversation_id)
+            if row is not None and newest is not None:
+                row["current_topic"] = topic_of_the_moment(connection, conversation_id, newest.seq)
+            return _relationship(row)
 
         return read(self._engine, work)
 

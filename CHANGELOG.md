@@ -249,6 +249,10 @@ an entry says "not yet run", the test was written and has not run.
   them draws with NoobAI-XL 1.1, the default. The files stay on disk: they can be registered as custom models, and
   [Operations](docs/operations.md#a-model-that-left-the-catalog) says how to delete them. The pictures already made stay.
   Written, not yet run.
+- The character keeps in mind the goals you talked about and the last changes of your story (P25.6): the newest three
+  goals and the newest two changes reach every reply, after the talks left open. The topic of the last messages now helps
+  to choose which memories come to mind, and the chat's details and the Memory Studio show it. All of this was read from
+  the messages before, and no reply used it. Written, not yet run.
 - Pictures keep their safeguards in every case
   ([ADR 0103](docs/decisions/0103-nothing-switches-off-an-image-safeguard.md), P26.2). An outfit or an extra tag for
   nudity, or for underwear worn alone, is refused when a character is saved, copied or imported, with the name of the

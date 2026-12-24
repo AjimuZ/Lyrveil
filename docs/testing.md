@@ -1249,7 +1249,7 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-30 | Planned. A repeated fact becomes recent and stronger, and is not stored twice | Integration | P25 |
 | T-MEM-31 | Planned. The profile of the user: which facts enter it, its size, the change only when a fact changes, nothing of another persona | Unit, integration | P25 |
 | T-MEM-32 | Planned. The old words beside a recalled memory: their size, their day, none that the history still shows, none of a deleted message | Unit, integration | P25 |
-| T-MEM-33 | Planned. The topic scores the memories, and the goals and changes of the story reach the state block | Unit, integration | P25 |
+| T-MEM-33 | The topic of the last extraction run scores the memories of a reply and shows in the Memory Studio, and goes when a message of its window changes, when the run is more than 20 messages old and when the last run named none; the newest three goals and two changes of the story follow the open threads in block 4. In `backend/tests/unit/test_character_state.py`, `backend/tests/unit/test_context_builder.py`, `backend/tests/integration/test_character_state.py` and `backend/tests/integration/test_memory_studio_api.py`. Written, not yet run | Unit, integration | P25 |
 | T-MEM-34 | Planned. **Ricorda questo** makes a memory of one message, once, and says so | Unit, integration, E2E | P25 |
 
 Delivered in P04.2a: `backend/tests/integration/test_memory_extraction.py` runs the extraction job through the real

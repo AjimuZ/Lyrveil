@@ -10,8 +10,8 @@ CharacterStateManager, the run and the new cursor. Invalid output, a runtime fai
 memory, no state, no message and no cursor; the job retries with the backoff of its kind.
 
 An item with an unknown E/P label or a source outside the window is dropped and counted; a proposed `current_topic` has
-no state event yet and is counted as deferred. No message, prompt, memory, state text or model output is ever logged;
-`raw_output` stays in the run row.
+no state event and is counted as deferred: `topic_of_the_moment` reads it from the run row, for the retrieval. No
+message, prompt, memory, state text or model output is ever logged; `raw_output` stays in the run row.
 
 The same service runs `memory_reevaluation` (docs/memory-engine.md, Invalidation after message changes): the window of
 the range around a changed message, read again after the cursor has passed it. It never moves the cursor, brings
@@ -29,7 +29,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
-from lyrveil.consistency.state import LARGE_MIN_EPISODE_IMPORTANCE
+from lyrveil.consistency.state import LARGE_MIN_EPISODE_IMPORTANCE, one_line
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.memory_extraction import (
@@ -92,6 +92,10 @@ MAX_PARTICIPANT_CHARS = 80
 # docs/memory-engine.md (Invalidation after message changes): a re-evaluation reads this many messages on each side of
 # the changed one.
 REEVALUATION_SPAN = 6
+# The topic of a run is still the one of the moment while its window ends at most this many messages before the newest
+# one, two windows of the default size; and the runs read to find one whose messages did not change.
+TOPIC_SPAN = 20
+TOPIC_RUNS = 3
 EPISODE_LINK = "related"
 _NOT_A_RESULT = "La risposta non è un risultato di estrazione valido."
 
@@ -124,6 +128,24 @@ def validate_result(raw: dict[str, Any]) -> ExtractionResult:
         return ExtractionResult.model_validate(raw)
     except ValidationError as error:
         raise OutputRejectedError(_describe(error)) from None
+
+
+def topic_of_the_moment(connection: Connection, conversation_id: str, last_seq: int) -> str | None:
+    """Returns what the conversation is about around the message `last_seq`, on one line, or None: the `current_topic`
+    that the last extraction run up to there proposed.
+
+    The run row is its only store, so what makes a state change go away must make it go too: a run whose messages are no
+    longer the ones it read, after an edit, a deletion or another variant, is passed over, and so is one whose window
+    ends more than TOPIC_SPAN messages earlier.
+    """
+    for run in repository.run_topics(connection, conversation_id, last_seq - TOPIC_SPAN, last_seq, TOPIC_RUNS):
+        found = repository.messages_after(
+            connection, conversation_id, run.from_seq - 1, limit=SCAN_LIMIT, up_to_seq=run.to_seq
+        )
+        window = select_window(found, run.from_seq - 1)
+        if window is not None and window.hash == run.window_hash:
+            return one_line(run.topic)
+    return None
 
 
 def queue_extraction_if_due(

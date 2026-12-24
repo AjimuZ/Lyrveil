@@ -360,3 +360,26 @@ def test_block_four_words_the_state_without_numbers() -> None:
     assert details == ("Discorsi lasciati in sospeso: Deve dirti come è andato il colloquio; Vuole sapere del libro.",)
     assert not any(character.isdigit() for character in "".join(lines + details)), "numbers never reach the prompt"
     assert [band(value) for value in (0, 19, 20, 39, 40, 69, 70, 100)] == [0, 0, 1, 1, 2, 2, 3, 3]
+
+
+def test_block_four_shows_the_newest_goals_and_changes_after_the_open_threads() -> None:
+    """T-MEM-33: three goals and two changes at most, the newest, one line per list, with no line for an empty list and
+    none for the topic, which only scores the memories."""
+    sara = ChatPersona(name="Sara")
+    state = RelationshipState(
+        current_topic="il trasloco",
+        open_threads=("Deve dirti come è andato il colloquio.",),
+        goals=("Imparare a nuotare.", "Dormire di più", "Finire la mappa.", "Trovare una casa"),
+        narrative_changes=("Vi siete dati del tu.", "Avete litigato per il treno.", "Avete fatto pace!"),
+    )
+
+    lines, details = state_lines(state, sara)
+
+    assert details == (
+        "Discorsi lasciati in sospeso: Deve dirti come è andato il colloquio.",
+        "Obiettivi di cui avete parlato: Dormire di più; Finire la mappa; Trovare una casa.",
+        "Ultimi cambiamenti nella vostra storia: Avete litigato per il treno; Avete fatto pace!",
+    )
+    assert "trasloco" not in "".join(lines + details)
+    _, only_goals = state_lines(RelationshipState(goals=("Dormire di più.",)), sara)
+    assert only_goals == ("Obiettivi di cui avete parlato: Dormire di più.",)

@@ -767,8 +767,10 @@ Memory:
 - [ ] P25.4 Planned: a short profile of the user (work, city, family, tastes) is always in the prompt, also when no word
   of the message recalls it.
 - [ ] P25.5 Planned: the strongest recalled memory brings the user's own words with it, with their day.
-- [ ] P25.6 Planned: the topic of the moment helps to choose memories, and the goals and changes of the story reach the
-  prompt.
+- [ ] P25.6 The topic that the last extraction run named scores the memories of a reply, while the messages it was read
+  from are unchanged and recent, and the newest three goals and two changes of the story follow the open threads in
+  [block 4](prompting.md#block-4-state-and-time). Only the static checks ran; waiting on T-MEM-33 and on
+  `test quality LongMemory` before and after.
 - [ ] P25.7 Planned: **Ricorda questo** on a message.
 
 Chat:

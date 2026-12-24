@@ -470,7 +470,7 @@ class RetrievalQuery:
     character_id: str
     conversation_id: str
     text: str                       # Latest user message and the two turns before it
-    topic: str | None
+    topic: str | None               # What the last extraction run said the chat is about
     language: str
     token_budget: int
     now: datetime
@@ -524,7 +524,7 @@ score = min(1, score + 0.10 if locked + 0.05 if in previous_ids)
 | `fts` | 0 without a match. With a match, `0.5 + 0.5 × (s - s_min) / (s_max - s_min)`, where `s = -bm25(memory_fts, 0.0, 2.0, 1.0)` over this candidate set (one weight per column, including the unindexed identifier), and 1.0 when all are equal. BM25 gives near-zero values on small tables, so absolute values cannot be used. |
 | `importance` | `(importance - 1) / 4` |
 | `recency` | `exp(-ln2 × age_days / 30)` on `updated_at`. Floor 0.5 for locked memories and importance 5. |
-| `topic` | Share of the current topic's stems found in the memory. |
+| `topic` | Share of the current topic's stems found in the memory. The topic is the one the last extraction run named, or none ([Delivered in P04.6](consistency-engine.md#delivered-in-p046)). |
 | `kind` | `boundary` 1.0, `promise` 0.9, `open_thread` 0.9, `user_preference` 0.8, `user_fact` 0.8, `decision` 0.7, `narrative_event` 0.6, `character_fact` 0.6 |
 | `confidence` | The stored value. |
 | `status_factor` | `active` 1.0, `uncertain` 0.8, `superseded` 0.7 |

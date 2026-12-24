@@ -346,9 +346,10 @@ Part of the dynamic context.
 ```jinja
 Il vostro rapporto: {{ state.narrative or state.bands_text }}
 {% if state.emotional_state %}Come ti senti ora: {{ state.emotional_state }}.{% endif %}
-{% if state.current_topic %}Di cosa state parlando: {{ state.current_topic }}.{% endif %}
 {% if state.boundaries %}Limiti da rispettare: {{ state.boundaries }}.{% endif %}
 {% if state.open_threads %}Discorsi lasciati in sospeso: {{ state.open_threads | join("; ") }}.{% endif %}
+{% if state.goals %}Obiettivi di cui avete parlato: {{ state.goals[-3:] | join("; ") }}.{% endif %}
+{% if state.narrative_changes %}Ultimi cambiamenti nella vostra storia: {{ state.narrative_changes[-2:] | join("; ") }}.{% endif %}
 {% if scenario %}Scenario: {{ scenario.description }}{% endif %}
 {% if photo %}Nella foto che hai mandato a {{ user.display_name }}{% if real_time %} {{ photo.elapsed_human }}{% endif %} ti si vede così.{% if photo.place %} Luogo: {{ photo.place | join(", ") }}.{% endif %}{% if photo.clothes %} Abiti: {{ photo.clothes }}.{% endif %}
 Vale finché {{ "i messaggi o l'ora" if real_time else "i messaggi" }} non dicono che {{ photo.changes | join(" o che ") }}. Se ne parli, usa parole tue.{% endif %}
@@ -372,10 +373,19 @@ user's side, while this block speaks to the character, so block 4 turns them to 
 | Confidence | parli poco di te | ti apri su cose leggere | racconti a {user} cose personali | con {user} parli di tutto |
 | Tension | nessuna tensione | qualche attrito | tensione evidente | rapporto molto teso |
 
-A line whose value already ends a sentence gets no second period. The relationship, emotional state, topic and
+A line whose value already ends a sentence gets no second period. The relationship, emotional state and
 boundaries lines are always kept; the open threads, each without its final period and joined with `; `, are the
 details that the budget removes last. The scenario line is left out, because the scenario copy is already in the stable
-text. The topic and boundaries are always empty for now.
+text. The boundaries are always empty for now.
+
+Written in P25.6 and not yet run: the goals and the changes of the story follow the open threads, in the same form, and
+the budget removes them with the threads. Only the newest three goals and the newest two changes are shown: nothing
+closes a goal, so an old one says little about today, and the older changes are in the memories and the summary. A text
+is at most 200 characters, so the two lines take at most about 260 tokens, and with the usual short texts about 60, from
+the room of the history. The topic has no line. It reaches the prompt only through the memories it helps to choose
+([Scoring](memory-engine.md#scoring)): the history already shows what the chat is about, and a topic up to twenty
+messages old, read as the topic of now, would pull the reply back to it. The effect on the replies is not measured:
+`test quality LongMemory` runs before and after on the same model.
 
 Delivered in P07.4: the two time lines come from `lyrveil/context/time_context.py` (`time_lines`) and close block 4,
 after the details, never reduced. They are in the block even for a chat with no `relationship_states` row. The date

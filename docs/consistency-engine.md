@@ -127,12 +127,18 @@ memories and episodes, so the state rows are written with the run or not at all.
   same phrases turned to the second person with the user's name ("ti fidi di Sara"). A chat whose state was never
   written has no block 4, so the starting values never contradict a scenario that sets none. The extraction prompt
   (`extraction.v3`, now `extraction.v5`) lists the open threads, so the model can close one by repeating it.
-- **Not delivered.** `current_topic`: no event kind exists for it, so a proposed topic is counted in `deferred_items`
-  and the column stays empty; adding one needs a migration of the `event_kind` list, which is open. A scenario's
-  starting narrative and values (scenarios have no such fields), the user's corrections and the relationship routes
-  (P04.9), and the use of `expectations`, goals and narrative changes in a prompt: block 4's template has no line for
-  goals and narrative changes, and nothing writes the narrative, expectations or boundaries yet. `recent_event_ids_json`
-  holds the newest 5 active episodes and is not shown anywhere.
+- **Topic (P25.6, written, not yet run).** `current_topic` has no event kind, so a proposed topic is counted in
+  `deferred_items` and the column of `relationship_states` stays empty. It does not need one: the output of each
+  completed run is stored, and `topic_of_the_moment` (`services/memory_extraction.py`) reads the topic of the last run
+  before the reply, for the [scoring](memory-engine.md#scoring) of the memories and for the Memory Studio. A run counts
+  while its window ends at most 20 messages before the newest one and its messages are still the ones it read, so an
+  edit, a deletion or another variant removes the topic as it removes a history row. When the last run named no topic
+  there is none, and the 30-day limit of `raw_output` will end an old topic too.
+- **Goals and changes (P25.6, written, not yet run).** Block 4 shows the newest three goals and the newest two narrative
+  changes after the open threads, and the budget removes them together ([Block 4](prompting.md#block-4-state-and-time)).
+- **Not delivered.** A scenario's starting narrative and values (scenarios have no such fields), the user's corrections
+  and the relationship routes (P04.9), and the use of `expectations` in a prompt: nothing writes the narrative,
+  expectations or boundaries yet. `recent_event_ids_json` holds the newest 5 active episodes and is not shown anywhere.
 
 `tests/unit/test_character_state.py` holds T-CON-06 and the pure half of T-MEM-23; `tests/integration/test_character_state.py`
 holds T-CON-03, the extraction half of T-CON-06 and the database half of T-MEM-23 ([Testing](testing.md#consistency)).

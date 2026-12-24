@@ -773,8 +773,8 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
   `relation`, the other episode's id and title).
 - **Chat data.** `summaries` lists every checkpoint in any status with `level`, `from_seq`, `to_seq`, `version`, `status`,
   `text` and `content` (its lists and `source_seqs`). `relationship` answers `written` (false before a run wrote the
-  state), `description` (the narrative, or the four bands in words), the narrative, expectations, boundaries, mood, topic,
-  threads, goals, story changes, `recent_events`, `bands` and `values`, the four numbers, which a screen shows only as
+  state), `description` (the narrative, or the four bands in words), the narrative, expectations, boundaries, mood, the
+  topic of the last extraction run (since P25.6), threads, goals, story changes, `recent_events`, `bands` and `values`, the four numbers, which a screen shows only as
   advanced. `relationship/history` answers the newest 200 change rows with `event_kind`, `dimension`, `reason`, `status`
   and `sources`. All three answer `404` for an unknown or deleted chat.
 - **Events.** The WebSocket event `memory.updated` is not published by these routes yet.
