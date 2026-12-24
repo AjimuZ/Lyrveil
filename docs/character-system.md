@@ -232,7 +232,7 @@ Delivered in P03.3, with these limits and choices:
 | Generate | `POST /characters/{id}/assets/generate`. Creates `image_request` with `purpose = avatar`, using the same pipeline as chat. Square by default. |
 | Regenerate | Same request with a new seed. Each result is a new variant. |
 | Crop | The browser chooses a rectangle. The backend crops with Pillow and saves a new asset at 512 x 512. The original stays. |
-| Variants | Every asset stays until deleted. The profile shows them all. |
+| Variants | Every asset stays until deleted. The profile shows them all, and deletes any but the primary one. |
 | Primary | `POST .../primary`. A partial unique index enforces one. |
 
 Uploads show this note: "Carica solo immagini che hai il diritto di usare. Non usare foto di persone reali senza il loro

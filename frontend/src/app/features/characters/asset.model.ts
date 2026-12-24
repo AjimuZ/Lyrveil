@@ -11,6 +11,8 @@ export interface CharacterAsset {
   readonly width: number;
   readonly height: number;
   readonly byte_size: number;
+  /** The square of another asset this one was cut from, or null. */
+  readonly crop: (CropRect & { readonly source_asset_id: string }) | null;
   readonly is_primary: boolean;
   readonly created_at: string;
   readonly url: string;

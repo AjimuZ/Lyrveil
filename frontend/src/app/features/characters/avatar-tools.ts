@@ -1,5 +1,20 @@
-// Avatar tools shared by the Creator and the profile: upload with preview, crop, variant choice and primary avatar.
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+// Avatar tools shared by the Creator and the profile: upload with preview, crop, variant choice, primary avatar and
+// deletion.
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
@@ -26,9 +41,12 @@ interface Generation {
 /**
  * Shows the avatars of `characterId` as variants, marks the primary one and offers: choosing a file and seeing it
  * before it is sent, generating an avatar, cropping a variant to a square (saved as a new variant, the original
- * stays) and making a variant primary. The server is the source of truth: every action is followed by reading the
- * list again. A refused upload or crop shows the catalog text of its error code, never raw server text. Deleting a
- * variant is not offered here.
+ * stays), making a variant primary and deleting one. The server is the source of truth: every action is followed by
+ * reading the list again. A refused action shows the catalog text of its error code, never raw server text.
+ *
+ * The server never deletes the primary avatar, so that variant has no **Elimina** and a note says to choose another
+ * one first. The confirmation says what is lost: an uploaded image or a crop goes for good, a drawn image stays in the
+ * gallery, whose files it shares.
  *
  * Generating queues the shared image job and follows it by reading `GET /jobs/{id}` every second (the backend
  * publishes no `job.updated` yet), showing the queue place or the stage that runs. When the job completes the list is
@@ -45,6 +63,9 @@ interface Generation {
 })
 export class AvatarTools {
   private readonly store = inject(CharactersStore);
+  private readonly injector = inject(Injector);
+  private readonly title = viewChild<ElementRef<HTMLElement>>('title');
+  private readonly cancelDelete = viewChild<ElementRef<HTMLButtonElement>>('cancelDelete');
   private latestLoad = 0;
   private latestGeneration = 0;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
@@ -75,6 +96,11 @@ export class AvatarTools {
   protected readonly cropSize = signal(100);
   protected readonly cropX = signal(50);
   protected readonly cropY = signal(50);
+
+  /** The variant whose deletion waits for a confirmation, or null. */
+  protected readonly deleting = signal<CharacterAsset | null>(null);
+  /** The **Elimina** button that asked for the confirmation, which takes the focus back on **Annulla**. */
+  private deleteButton: HTMLElement | null = null;
 
   protected readonly cropRect = computed<CropRect | null>(() => {
     const asset = this.cropping();
@@ -234,10 +260,52 @@ export class AvatarTools {
   }
 
   protected async makePrimary(asset: CharacterAsset): Promise<void> {
+    this.deleting.set(null);
     await this.run(async () => {
       await this.store.setPrimaryAvatar(this.characterId(), asset.id);
       await this.reload();
     });
+  }
+
+  /** Opens the confirmation under the variant and moves the focus to its **Annulla**; a second press closes it. */
+  protected askDelete(asset: CharacterAsset, event: Event): void {
+    if (this.deleting()?.id === asset.id) {
+      this.deleting.set(null);
+      return;
+    }
+    this.error.set(null);
+    this.deleteButton = event.currentTarget as HTMLElement;
+    this.deleting.set(asset);
+    afterNextRender(() => this.cancelDelete()?.nativeElement.focus(), { injector: this.injector });
+  }
+
+  protected keep(): void {
+    this.deleting.set(null);
+    this.deleteButton?.focus();
+  }
+
+  /** Tells whether deleting the variant leaves its image in the gallery: a crop has files of its own. */
+  protected staysInGallery(asset: CharacterAsset): boolean {
+    return asset.source === 'generated' && asset.crop === null;
+  }
+
+  /**
+   * Deletes the variant, then reads the list again, also after a refusal: another window may have deleted the variant
+   * or made it the primary avatar. The buttons that had the focus are gone, so the focus goes to the title.
+   */
+  protected async remove(asset: CharacterAsset): Promise<void> {
+    await this.run(async () => {
+      try {
+        await this.store.deleteAvatar(this.characterId(), asset.id);
+        if (this.cropping()?.id === asset.id) {
+          this.cropping.set(null);
+        }
+      } finally {
+        this.deleting.set(null);
+        await this.reload();
+      }
+    });
+    this.title()?.nativeElement.focus();
   }
 
   protected numberOf(event: Event): number {
@@ -279,6 +347,7 @@ export class AvatarTools {
     this.generationFailure.set(null);
     this.avatars.set([]);
     this.cropping.set(null);
+    this.deleting.set(null);
     try {
       const found = await this.store.avatars(id);
       if (ticket === this.latestLoad) {

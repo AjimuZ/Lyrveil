@@ -261,7 +261,7 @@ Delivered in P03.2b: duplicate, archive, unarchive and purge.
 | `POST /characters/{id}/assets/generate` | Body `{"purpose": "avatar", "scene": "", "aspect": "square", "outfit": null, "seed": null}`. Starts `image_request`. `aspect` and `outfit` take the same values as a chat image request. |
 | `POST /characters/{id}/assets/{asset_id}/crop` | Body `{"x":0,"y":0,"width":512,"height":512}`. Saves a new variant. |
 | `POST /characters/{id}/assets/{asset_id}/primary` | Sets the primary avatar. |
-| `DELETE /characters/{id}/assets/{asset_id}` | Removes the file. |
+| `DELETE /characters/{id}/assets/{asset_id}` | Removes the asset and its file. |
 
 Delivered in P03.4a, all but `generate`, and not in `backend/openapi.json`:
 
@@ -275,7 +275,8 @@ Delivered in P03.4a, all but `generate`, and not in `backend/openapi.json`:
 - `POST .../crop` answers `201` with a new 512 x 512 asset of the same kind. `x` and `y` are at least 0, `width` and
   `height` at least 1; a rectangle that leaves the image is `422`, a non-square one is trimmed to its centred square.
 - `POST .../primary` answers `200` with the asset; `422` for an asset that is not an avatar.
-- `DELETE` answers `204` and removes the file and the thumbnail; `409 CONFLICT` for the primary avatar.
+- `DELETE` answers `204` and removes the file and the thumbnail, but a drawn asset leaves them to its image, which stays
+  in the gallery; `409 CONFLICT` for the primary avatar.
 - Every route answers `404 NOT_FOUND` for an unknown character, and for an asset that is deleted or belongs to another
   character.
 

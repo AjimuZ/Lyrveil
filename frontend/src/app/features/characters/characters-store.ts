@@ -182,6 +182,14 @@ export class CharactersStore {
   }
 
   /**
+   * Deletes an avatar with its files; those of a drawn image stay with the image, in the gallery. The server refuses
+   * the primary avatar with 409.
+   */
+  async deleteAvatar(id: string, assetId: string): Promise<void> {
+    await firstValueFrom(this.api.delete<null>(`${this.path(id)}/assets/${encodeURIComponent(assetId)}`));
+  }
+
+  /**
    * Queues the drawing of an avatar through the shared image job (`POST /characters/{id}/assets/generate`) and returns
    * the job. When it completes the image joins the avatars; it is the primary one only if the character had none.
    */

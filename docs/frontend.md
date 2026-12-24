@@ -668,7 +668,10 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
 - **Avatar tools** (`avatar-tools.ts`, also in the Creator's Images tab for a saved character): file choice with a
   preview before sending, crop of a variant by size and position sliders (a new 512 x 512 variant; the original stays),
   variant list and **Rendi principale**. Errors show the catalog text of the code. The conversation list shows the
-  primary avatar. Deleting a variant is not offered.
+  primary avatar. Since P22.4 every variant but the primary one has **Elimina**, with a confirmation under it: an
+  uploaded image or a crop goes for good, an image that Lyrveil drew stays in **Immagini**. The server refuses to delete
+  the primary avatar, so a note says to make another variant the main one first. A refusal shows its error and reads
+  the list again. Tests: `avatar-tools.spec.ts` and `avatar.spec.mjs`, written and not yet run.
 - **Memoria** opens the [Memory Studio](#5-character-memory-studio) of the character.
 - **Not delivered, so no control is drawn for it:** generating images other than the avatar (profile image, scenes,
   variants, the gallery: P05.6) and the proposals for the profile. Avatar generation is described under screen 2.

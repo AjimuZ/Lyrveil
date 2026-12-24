@@ -107,6 +107,18 @@ input[type='range'] {
   border-radius: var(--ob-r-lg);
 }
 
+.confirm {
+  max-width: 260px;
+}
+
+.confirm-text {
+  margin: 0 0 var(--ob-sp-2);
+}
+
+.primary-note {
+  margin-top: var(--ob-sp-3);
+}
+
 .thumb {
   width: 96px;
   height: 96px;

@@ -1,5 +1,6 @@
 // The avatar tools of P03.4b in the browser through nginx and the real backend: upload with preview, crop, primary
-// avatar choice, the avatar in the conversation list, and the Italian message of a refused upload.
+// avatar choice, the avatar in the conversation list, the deletion of a variant, and the Italian message of a refused
+// upload.
 import { deflateSync, crc32 } from 'node:zlib';
 
 import { expect, test } from '@playwright/test';
@@ -82,6 +83,18 @@ test('an avatar is uploaded, cropped and made primary, and the conversation list
       return after.items.find((item) => item.is_primary)?.id;
     })
     .toBe(cropped.id);
+
+  // The primary variant has no Elimina; the other one goes after the confirmation, which names what is lost.
+  const remove = page.getByRole('button', { name: /^Elimina la variante/ });
+  await expect(remove).toHaveCount(1);
+  await remove.click();
+  const question = page.getByRole('group', { name: /^Eliminare la variante \d per sempre\?$/ });
+  await expect(question.getByRole('button', { name: 'Annulla' })).toBeFocused();
+  await question.getByRole('button', { name: 'Sì, elimina' }).click();
+  await expect(variants).toHaveCount(1);
+  await expect(remove).toHaveCount(0);
+  const left = await (await page.request.get(`/api/v1/characters/${id}/assets?kind=avatar`)).json();
+  expect(left.items.map((item) => item.id)).toEqual([cropped.id]);
 
   await page.goto('/chats');
   const row = page.getByRole('list', { name: 'Conversazioni' }).getByRole('listitem').filter({ hasText: name });

@@ -33,6 +33,7 @@ const AVATAR: CharacterAsset = {
   width: 1024,
   height: 1024,
   byte_size: 2048,
+  crop: null,
   is_primary: true,
   created_at: '2026-12-17T10:01:00.000Z',
   url: '/api/v1/media/assets/a1',
@@ -148,5 +149,125 @@ describe('AvatarTools and the avatar drawing an import queued (ADR 0066)', () =>
 
     expect(status(root)).toBeNull();
     backend.expectNone('/api/v1/jobs/j1');
+  });
+});
+
+describe('AvatarTools and the deletion of a variant', () => {
+  const LIST = '/api/v1/characters/c9/assets?kind=avatar';
+  const variant = (id: string, overrides: Partial<CharacterAsset> = {}): CharacterAsset => ({
+    ...AVATAR,
+    id,
+    is_primary: false,
+    ...overrides,
+  });
+  const DRAWN = variant('a2');
+  const UPLOADED = variant('a3', { source: 'upload' });
+  const CROPPED = variant('a4', { crop: { source_asset_id: 'a2', x: 0, y: 0, width: 512, height: 512 } });
+
+  let backend: HttpTestingController;
+  let fixture: ComponentFixture<AvatarTools>;
+  let root: HTMLElement;
+
+  async function settle(): Promise<void> {
+    for (let round = 0; round < 3; round++) {
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    }
+  }
+
+  const named = (name: string): HTMLButtonElement | undefined =>
+    [...root.querySelectorAll('button')].find(
+      (item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name,
+    );
+  const button = (name: string): HTMLButtonElement => {
+    const found = named(name);
+    if (found === undefined) {
+      throw new Error(`no button ${name}`);
+    }
+    return found;
+  };
+  const question = (): string | undefined => root.querySelector('#avatar-delete-question')?.textContent?.trim();
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClient(), provideHttpClientTesting()] });
+    backend = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(AvatarTools);
+    fixture.componentRef.setInput('characterId', 'c9');
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    backend.expectOne(LIST).flush({ items: [AVATAR, DRAWN, UPLOADED, CROPPED] });
+    await settle();
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    backend.verify();
+  });
+
+  it('offers no deletion of the primary avatar and says how to get there', () => {
+    expect(named('Elimina la variante 1')).toBeUndefined();
+    expect(named('Elimina la variante 2')).toBeDefined();
+    expect(root.textContent).toContain("Per eliminare l'avatar principale, rendi prima principale un'altra variante.");
+  });
+
+  it('says what each deletion loses, and Annulla changes nothing and gives the focus back', async () => {
+    button('Elimina la variante 2').click();
+    await settle();
+    expect(question()).toBe("Eliminare la variante 2? L'immagine disegnata resta in Immagini.");
+    expect(button('Elimina la variante 2').getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(button('Annulla'));
+
+    button('Annulla').click();
+    await settle();
+    expect(question()).toBeUndefined();
+    expect(document.activeElement).toBe(button('Elimina la variante 2'));
+
+    // An uploaded image and a crop, even of a drawn image, have files that go with the variant.
+    for (const n of [3, 4]) {
+      button(`Elimina la variante ${n}`).click();
+      await settle();
+      expect(question()).toBe(`Eliminare la variante ${n} per sempre?`);
+    }
+  });
+
+  it('deletes the confirmed variant, closes its crop and reads the list again', async () => {
+    button('Ritaglia la variante 3').click();
+    button('Elimina la variante 3').click();
+    await settle();
+    expect(root.querySelector('#avatar-crop-title')).not.toBeNull();
+
+    button('Sì, elimina').click();
+    const request = backend.expectOne('/api/v1/characters/c9/assets/a3');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    backend.expectOne(LIST).flush({ items: [AVATAR, DRAWN, CROPPED] });
+    await settle();
+
+    expect(root.querySelectorAll('.variant')).toHaveLength(3);
+    expect(question()).toBeUndefined();
+    expect(root.querySelector('#avatar-crop-title')).toBeNull();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('#avatar-title'));
+  });
+
+  it('shows a refusal and the list as it is now when another window made the variant primary', async () => {
+    button('Elimina la variante 2').click();
+    await settle();
+    button('Sì, elimina').click();
+    backend
+      .expectOne('/api/v1/characters/c9/assets/a2')
+      .flush({ code: 'CONFLICT', detail: 'Scegli prima un altro avatar.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    backend.expectOne(LIST).flush({
+      items: [{ ...AVATAR, is_primary: false }, { ...DRAWN, is_primary: true }, UPLOADED, CROPPED],
+    });
+    await settle();
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'operazione non è possibile");
+    expect(question()).toBeUndefined();
+    expect(named('Elimina la variante 2')).toBeUndefined();
+    expect(named('Elimina la variante 1')).toBeDefined();
   });
 });

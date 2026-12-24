@@ -653,7 +653,9 @@ the routes with the paths the frontend asks.
   default, over `GET` and `PATCH /settings`. With it off a message never draws a photo, and the screen says so and what
   still does ([ADR 0054](decisions/0054-photos-asked-for-in-words.md)). Only the static checks ran; waiting on the
   `unit` and `integration` levels.
-- [ ] P22.4 Planned: an avatar can be deleted.
+- [ ] P22.4 An avatar can be deleted: **Elimina** on every variant but the main one, with a confirmation that says
+  whether the image is lost or stays in **Immagini**. The main avatar goes only after another one becomes main, and the
+  screen says so. Only the static checks ran; waiting on the `unit` level and on `avatar.spec.mjs` in `e2e`.
 - [ ] P22.5 Planned: a world can be imported and exported.
 - [ ] P22.6 Planned: a reply or a drawing that is running can be stopped.
 - [ ] P22.7 Planned: the **Dati** page lists the backups and makes one.

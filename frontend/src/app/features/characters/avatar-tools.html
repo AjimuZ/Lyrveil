@@ -1,5 +1,5 @@
 <section class="tools" aria-labelledby="avatar-title">
-  <h2 class="section" id="avatar-title">{{ 'avatar.title' | t }}</h2>
+  <h2 #title class="section" id="avatar-title" tabindex="-1">{{ 'avatar.title' | t }}</h2>
   <p class="note">{{ 'avatar.note' | t }}</p>
 
   @if (error(); as failure) {
@@ -113,9 +113,37 @@
             >
               {{ 'avatar.cropButton' | t }}
             </button>
+            @if (!avatar.is_primary) {
+              <button
+                type="button"
+                class="ob-btn ob-btn--danger"
+                [disabled]="busy()"
+                [attr.aria-label]="'avatar.delete.aria' | t: { n: $index + 1 }"
+                [attr.aria-expanded]="deleting()?.id === avatar.id"
+                (click)="askDelete(avatar, $event)"
+              >
+                {{ 'avatar.delete' | t }}
+              </button>
+            }
           </div>
+          @if (!avatar.is_primary && deleting()?.id === avatar.id) {
+            <div class="confirm" role="group" aria-labelledby="avatar-delete-question">
+              <p class="confirm-text" id="avatar-delete-question">
+                {{ (staysInGallery(avatar) ? 'avatar.delete.confirmGenerated' : 'avatar.delete.confirm') | t: { n: $index + 1 } }}
+              </p>
+              <div class="actions">
+                <button #cancelDelete type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="keep()">
+                  {{ 'avatar.cancel' | t }}
+                </button>
+                <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="remove(avatar)">
+                  {{ 'avatar.delete.yes' | t }}
+                </button>
+              </div>
+            </div>
+          }
         </li>
       }
     </ul>
+    <p class="note primary-note">{{ 'avatar.delete.primary' | t }}</p>
   }
 </section>
