@@ -743,7 +743,8 @@ other, and draws a third of its pictures after each start, so the first load is 
 
 **The blind page.** Each style gets a new folder, `test-results/quality/models-<style>-<mode>-<time>/`. The owner opens
 its `page.html` in the browser; it loads nothing from the network. It names no model, and every picture has a random
-number.
+number. The page of a short run, or of a run with a missing picture, says at the top that its answers cannot choose a new
+default.
 
 | Part | Shows | Questions |
 | --- | --- | --- |

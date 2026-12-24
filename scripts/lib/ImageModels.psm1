@@ -243,7 +243,8 @@ function Get-ImageModelPage {
     person, scene and seed, on a random side; part two each picture alone; part three, for the anime style, all the
     pictures of one person by one model. A realistic page never says the age that was asked for, because the owner
     guesses it. Key is the only record of what each id is, with the rule of the verdict. evidence is 'protocol' when Mode
-    is Full and Planned pictures all rendered, and 'smoke' otherwise. The same Seed and input give the same page.
+    is Full and Planned pictures all rendered, and 'smoke' otherwise; the page then says that its answers cannot
+    choose a new default, before anybody gives hundreds of them. The same Seed and input give the same page.
     Throws when no pair can be made or the template has not exactly one place for the data.
     #>
     [CmdletBinding()]
@@ -264,6 +265,7 @@ function Get-ImageModelPage {
     $random = New-Object System.Random $Seed
     $style = $Run.Style
     $usable = @(@($Cell) | Where-Object { $_.Status -eq 'success' -and $_.Path })
+    $evidence = if ($Mode -eq 'Full' -and $Planned -gt 0 -and $usable.Length -ge $Planned) { 'protocol' } else { 'smoke' }
 
     $files = New-Object System.Collections.Generic.List[object]
     $pictureKeys = New-Object System.Collections.Generic.List[object]
@@ -308,7 +310,7 @@ function Get-ImageModelPage {
     }
 
     $data = [ordered]@{
-        page_id   = $PageId; kind = $script:AnswerKind; style = $style; smoke = ($Mode -ne 'Full')
+        page_id   = $PageId; kind = $script:AnswerKind; style = $style; smoke = ($evidence -ne 'protocol')
         questions = [ordered]@{
             pairs    = [object[]]@(Get-ImageModelQuestion -Style $style -Part 'pairs')
             pictures = [object[]]@(Get-ImageModelQuestion -Style $style -Part 'pictures')
@@ -324,7 +326,7 @@ function Get-ImageModelPage {
         Pictures = $files.ToArray()
         Key      = [ordered]@{
             protocol = 'image-models'; version = 1; page_id = $PageId; page_sha256 = ''; style = $style; mode = $Mode; seed = $Seed
-            evidence = $(if ($Mode -eq 'Full' -and $Planned -gt 0 -and $usable.Length -ge $Planned) { 'protocol' } else { 'smoke' })
+            evidence = $evidence
             rule = [ordered]@{ pairs = $rule.Pairs; wins = $rule.Wins; p95_seconds = $rule.P95Seconds }
             reference = $Run.Reference; challenger = $Run.Challenger; machine = $Machine
             pairs = $pairKeys.ToArray(); pictures = $pictureKeys.ToArray(); faces = $faceKeys.ToArray()

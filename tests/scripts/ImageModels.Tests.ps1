@@ -306,9 +306,13 @@ Describe 'The blind page' {
         $cells[0].Path = ''
         $page = Get-TestPage -Style 'anime' -Cell $cells
         $page.Key.evidence | Should -Be 'smoke'
+        (Get-TestPageData -Page $page).smoke | Should -BeTrue -Because 'the owner must know it before answering'
         $page.Key.pairs.Length | Should -Be 47
         $page.Key.pictures.Length | Should -Be 95
-        (Get-TestPage -Style 'anime' -Mode 'Short').Key.evidence | Should -Be 'smoke'
+        $short = Get-TestPage -Style 'anime' -Mode 'Short'
+        $short.Key.evidence | Should -Be 'smoke'
+        (Get-TestPageData -Page $short).smoke | Should -BeTrue
+        (Get-TestPageData -Page (Get-TestPage -Style 'anime')).smoke | Should -BeFalse
         $reference = (Get-TestRun -Style 'anime').Reference
         { Get-TestPage -Style 'anime' -Cell @($cells | Where-Object { $_.Model -ceq $reference }) } | Should -Throw '*counterpart*'
     }
