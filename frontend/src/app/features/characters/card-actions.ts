@@ -4,10 +4,10 @@ import { ChangeDetectionStrategy, Component, effect, inject, input, signal, untr
 import { Router } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { DownloadedFile, saveFile } from '../../core/files/downloaded-file';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { importCharacterFile } from './character-import';
-import { CharactersStore, DownloadedFile } from './characters-store';
-import { saveFile } from './save-file';
+import { CharactersStore } from './characters-store';
 
 /**
  * **Importa un personaggio** takes a `.lyrveil-character.json` file or a `.lyrveil.png` character picture, creates the

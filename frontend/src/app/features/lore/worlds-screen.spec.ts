@@ -61,6 +61,17 @@ describe('WorldsScreen', () => {
     fixture.detectChanges();
   }
 
+  /** Picks a file as a browser does: the hidden input holds it, then `change` fires. */
+  function pick(name: string): void {
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) {
+      throw new Error('no file input');
+    }
+    const file = new File(['{}'], name, { type: 'application/json' });
+    Object.defineProperty(input, 'files', { configurable: true, value: { length: 1, item: () => file } });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   const text = (selector: string): string => root.querySelector(selector)?.textContent?.trim() ?? '';
 
   beforeEach(async () => {
@@ -145,5 +156,57 @@ describe('WorldsScreen', () => {
     request.flush({ items: [] });
     await settle();
     expect(root.textContent).toContain('Non hai mondi archiviati.');
+  });
+
+  it('imports a file, says what came in and what the import changed, and links to the world', async () => {
+    const opened = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    button('Importa mondo').click();
+    expect(opened).toHaveBeenCalledTimes(1);
+    opened.mockRestore();
+
+    pick('aldara.lorebook.json');
+    backend.expectOne('/api/v1/lore/worlds/import').flush({
+      book: world('n', { name: 'Aldara', entry_count: 3 }),
+      report: {
+        entries: 3,
+        disabled: 1,
+        items: [
+          { index: 0, title: 'Il faro', reason: 'use_regex', keys: [], detail: 'La voce usa espressioni regolari.' },
+          { index: 4, title: '', reason: 'keys_left_out', keys: ['lui', 'lei'], detail: 'Alcune parole restano nel file.' },
+        ],
+      },
+    });
+    await vi.waitFor(() => backend.expectOne(isList).flush({ items: [world('n', { name: 'Aldara' })] }));
+    await settle();
+
+    expect(text('#world-import-title')).toBe('Mondo «Aldara» importato con 3 voci. 1 voce è disattivata.');
+    const findings = [...root.querySelectorAll('.findings li')].map((item) => (item.textContent ?? '').replace(/\s+/g, ' ').trim());
+    expect(findings).toEqual([
+      'Il faro: La voce usa espressioni regolari.',
+      'Voce 5: Alcune parole restano nel file. (lui, lei)',
+    ]);
+    const report = root.querySelector('[data-testid="world-import"]');
+    expect(report?.querySelector('a')?.getAttribute('href')).toBe('/worlds/n');
+
+    button('Chiudi').click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="world-import"]')).toBeNull();
+  });
+
+  it('shows the reason of a refused file above the list and leaves an open form as it was', async () => {
+    button('Nuovo mondo').click();
+    fixture.detectChanges();
+    type('world-name', 'Aldara');
+    pick('altro.json');
+    backend
+      .expectOne('/api/v1/lore/worlds/import')
+      .flush({ code: 'IMPORT_INVALID', detail: 'Il file non è un lorebook.' }, { status: 422, statusText: 'Unprocessable Entity' });
+    await settle();
+
+    expect([...root.querySelectorAll('[role="alert"]')].map((item) => item.textContent?.trim())).toEqual([
+      'Il file non è un lorebook.',
+    ]);
+    expect(root.querySelector<HTMLInputElement>('#world-name')?.value).toBe('Aldara');
+    expect(root.querySelectorAll('.card')).toHaveLength(2);
   });
 });

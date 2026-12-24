@@ -1,10 +1,10 @@
-// Worlds list state: the worlds of a tab and a search, and the actions that create, archive and delete one.
+// Worlds list state: the worlds of a tab and a search, and the actions that create, import, archive and delete one.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { BookFields, BookStatus, LoreBook, LoreBookList } from './lore.model';
+import { BookFields, BookStatus, LoreBook, LoreBookList, WorldImport } from './lore.model';
 
 /** How long typing in a search box rests before the list is requested again. */
 export const LORE_SEARCH_DELAY_MS = 250;
@@ -85,6 +85,18 @@ export class WorldsStore {
       this.actionErrorState.set(toApiError(failure));
       return null;
     }
+  }
+
+  /**
+   * Makes a new active world from a `lorebook_v3` file and reloads the list. Rejects with an `ApiError` for a file the
+   * server refuses, and leaves `actionError` alone, because the form of a new world may be showing one of its own.
+   */
+  async importWorld(file: File): Promise<WorldImport> {
+    const body = new FormData();
+    body.append('file', file, file.name);
+    const imported = await firstValueFrom(this.api.post<WorldImport>('/lore/worlds/import', body));
+    await this.reload();
+    return imported;
   }
 
   /** Archives an active world or brings an archived one back. */

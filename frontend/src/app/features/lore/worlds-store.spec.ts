@@ -100,4 +100,25 @@ describe('WorldsStore', () => {
     backend.expectOne(isList).flush({ items: [] });
     expect(await removed).toBe(true);
   });
+
+  it('imports a file as multipart and reloads, or rejects with the reason and leaves the form\'s error alone', async () => {
+    const file = new File(['{}'], 'aldara.lorebook.json', { type: 'application/json' });
+    const imported = store.importWorld(file);
+    const post = backend.expectOne('/api/v1/lore/worlds/import');
+    expect(post.request.method).toBe('POST');
+    expect(((post.request.body as FormData).get('file') as File).name).toBe('aldara.lorebook.json');
+    post.flush({ book: world('n'), report: { entries: 0, disabled: 0, items: [] } });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isList).flush({ items: [world('n')] });
+    expect((await imported).book.id).toBe('n');
+    expect(store.items().map((item) => item.id)).toEqual(['n']);
+
+    const refused = store.importWorld(file);
+    const outcome = expect(refused).rejects.toMatchObject({ code: 'IMPORT_INVALID', detail: 'Non è un lorebook.' });
+    backend
+      .expectOne('/api/v1/lore/worlds/import')
+      .flush({ code: 'IMPORT_INVALID', detail: 'Non è un lorebook.' }, { status: 422, statusText: 'Unprocessable Entity' });
+    await outcome;
+    expect(store.actionError()).toBeNull();
+  });
 });

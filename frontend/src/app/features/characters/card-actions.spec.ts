@@ -6,7 +6,6 @@ import { Router, provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { CardActions } from './card-actions';
-import { fileNameFrom } from './characters-store';
 
 @Component({ selector: 'lyr-stub', template: '' })
 class Stub {}
@@ -158,12 +157,5 @@ describe('CardActions', () => {
       expect(root.querySelector('[role="alert"]')?.textContent).toContain(reason);
     });
     expect(saved.names).toEqual([]);
-  });
-});
-
-describe('fileNameFrom', () => {
-  it('reads a quoted name and falls back without a header', () => {
-    expect(fileNameFrom('attachment; filename="mara.lyrveil.png"', 'x.png')).toBe('mara.lyrveil.png');
-    expect(fileNameFrom(null, 'x.json')).toBe('x.json');
   });
 });

@@ -660,7 +660,9 @@ the routes with the paths the frontend asks.
 - [ ] P22.4 An avatar can be deleted: **Elimina** on every variant but the main one, with a confirmation that says
   whether the image is lost or stays in **Immagini**. The main avatar goes only after another one becomes main, and the
   screen says so. Only the static checks ran; waiting on the `unit` level and on `avatar.spec.mjs` in `e2e`.
-- [ ] P22.5 Planned: a world can be imported and exported.
+- [ ] P22.5 Import and export of a world: **Importa mondo** in **Mondi**, with the import report, and **Esporta** in the
+  editor of a world or an own book, over the routes of P12.4. Only the static checks ran; waiting on the `unit` and
+  `e2e` levels.
 - [ ] P22.6 Planned: a reply or a drawing that is running can be stopped.
 - [ ] P22.7 Planned: the **Dati** page lists the backups and makes one.
 - [ ] P22.8 Planned: the demo characters can be added from an empty character list.

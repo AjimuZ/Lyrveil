@@ -50,6 +50,10 @@ an entry says "not yet run", the test was written and has not run.
   never told. The result says how many answers were right, where each lost fact was lost, and how often the character
   acts as if the two were together. It needs about half an hour for each text model (an estimate), so a plain
   `test quality` leaves it out. Written, not yet run.
+- A world can be imported and exported (P22.5): **Importa mondo** in **Mondi** makes a new world from a `lorebook_v3`
+  file and says how many entries came in, how many are disabled and what the import changed or left out, entry by
+  entry. **Esporta**, in the editor of a world or of a character's own book, saves the book as such a file. Written,
+  not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has

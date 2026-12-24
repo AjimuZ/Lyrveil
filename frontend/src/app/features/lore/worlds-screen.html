@@ -2,14 +2,69 @@
   <header class="ob-page__header">
     <h1 class="ob-page__title">{{ 'screen.worlds' | t }}</h1>
     <div class="ob-page__actions">
+      <button
+        type="button"
+        class="ob-btn ob-btn--secondary ob-hide-phone"
+        [attr.aria-disabled]="importing() ? 'true' : null"
+        (click)="pickFile()"
+      >
+        <ob-icon name="upload" [size]="18" />{{ 'worlds.import' | t }}
+      </button>
       <button type="button" class="ob-btn ob-btn--primary ob-hide-phone" (click)="newWorld()">
         <ob-icon name="plus" [size]="18" />{{ 'worlds.new' | t }}
+      </button>
+      <button
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost ob-only-phone"
+        [attr.aria-label]="'worlds.import' | t"
+        [attr.aria-disabled]="importing() ? 'true' : null"
+        (click)="pickFile()"
+      >
+        <ob-icon name="upload" />
       </button>
     </div>
   </header>
 
+  <input #file type="file" accept=".json,application/json" hidden (change)="picked($event)" />
+
   <div class="ob-page__body body">
     <lyr-stories-switch current="worlds" />
+
+    @if (importing()) {
+      <p class="muted" role="status">{{ 'worlds.importing' | t }}</p>
+    }
+    @if (importError(); as failure) {
+      <div class="failure">
+        <p role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="importError.set(null)">
+          {{ 'worlds.import.close' | t }}
+        </button>
+      </div>
+    }
+    @if (imported(); as done) {
+      <section class="ob-card form" aria-labelledby="world-import-title" data-testid="world-import">
+        <h2 class="form-title" id="world-import-title">{{ importedText(done) }}</h2>
+        @if (done.report.items.length > 0) {
+          <ul class="findings">
+            @for (item of done.report.items; track $index) {
+              <li>
+                <strong>{{ item.title || ('worlds.import.entry' | t: { number: item.index + 1 }) }}</strong>:
+                {{ item.detail }}
+                @if (item.keys.length > 0) {
+                  <span class="muted">({{ item.keys.join(', ') }})</span>
+                }
+              </li>
+            }
+          </ul>
+        }
+        <div class="form-actions">
+          <button type="button" class="ob-btn ob-btn--ghost" (click)="imported.set(null)">
+            {{ 'worlds.import.close' | t }}
+          </button>
+          <a class="ob-btn ob-btn--tonal" [routerLink]="['/worlds', done.book.id]">{{ 'worlds.import.open' | t }}</a>
+        </div>
+      </section>
+    }
 
     @if (creating()) {
       <form class="ob-card form" novalidate aria-labelledby="world-form-title" (submit)="submit($event)">

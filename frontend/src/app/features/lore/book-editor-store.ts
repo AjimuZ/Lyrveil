@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
 import { BookFields, EntryFields, LoreBook, LoreEntry, LoreEntryList } from './lore.model';
 import { LORE_SEARCH_DELAY_MS } from './worlds-store';
 
@@ -121,6 +122,20 @@ export class BookEditorStore {
     return this.act(async () => {
       await firstValueFrom(this.api.delete<null>(`/lore/books/${id}`));
     });
+  }
+
+  /** Reads the book as the server holds it, as a `lorebook_v3` file, or returns null after setting `actionError`. */
+  async exportBook(): Promise<DownloadedFile | null> {
+    this.actionErrorState.set(null);
+    if (this.bookId === null) {
+      return null;
+    }
+    try {
+      return await downloadedFile(this.api.download(`/lore/books/${this.bookId}/export`), 'mondo.lorebook.json');
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return null;
+    }
   }
 
   /**

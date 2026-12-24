@@ -26,6 +26,26 @@ export interface LoreBookList {
   readonly items: readonly LoreBook[];
 }
 
+/** One finding of an import: the entry's 0-based place in the file, its title ('' for none), why, and the keys it names. */
+export interface WorldImportItem {
+  readonly index: number;
+  readonly title: string;
+  readonly reason: string;
+  readonly keys: readonly string[];
+  /** The server's Italian sentence for `reason`. */
+  readonly detail: string;
+}
+
+/** The answer of `POST /lore/worlds/import`: the new world, and how many entries came in, disabled ones included. */
+export interface WorldImport {
+  readonly book: LoreBook;
+  readonly report: {
+    readonly entries: number;
+    readonly disabled: number;
+    readonly items: readonly WorldImportItem[];
+  };
+}
+
 /** The body of `POST /lore/worlds` and `PUT /lore/books/{id}`; a PUT replaces every field. */
 export interface BookFields {
   readonly name: string;

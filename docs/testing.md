@@ -1707,7 +1707,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 | T-LOR-06 | Each assembly stores `lore_refs`, diagnostic mode shows them apart from the memories, and extraction never reads lore | Integration | P12 |
 | T-LOR-07 | In the browser: create a world, add entries, link it to two characters, use **Prova le parole chiave**, and see an entry under **Voci di lore** | E2E | P12 |
 | T-LOR-08 | `lorebook_v3` import and export: a round trip keeps every field, and the decorators that were not applied come back as lines | Unit, integration | P12 |
-| T-LOR-09 | Planned. In the browser: export a world, import the file, read the report | Unit, E2E | P22 |
+| T-LOR-09 | In the browser: export a world, import the file, read the report and follow it to the new world; a foreign file shows its reason. `tests/e2e/specs/lore.spec.mjs`, and `worlds-store.spec.ts`, `worlds-screen.spec.ts` and `book-editor.spec.ts` for the request, the report, a refusal beside an open form and the export of an own book. Written, not yet run | Unit, E2E | P22 |
 
 ## Acceptance
 

@@ -5,6 +5,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
+import { DownloadedFile, downloadedFile } from '../../core/files/downloaded-file';
 import { Character, CharacterList, Conversation, ConversationList } from '../chats/chats.model';
 import { AssetList, CharacterAsset, CropRect } from './asset.model';
 import {
@@ -26,18 +27,6 @@ import {
 interface NativeImport {
   readonly character: Character;
   readonly avatar_job: QueuedJob | null;
-}
-
-/** A file the server answered: its bytes and the name it proposed. */
-export interface DownloadedFile {
-  readonly blob: Blob;
-  readonly name: string;
-}
-
-/** Returns the file name from a `Content-Disposition` header, or `fallback` without one. */
-export function fileNameFrom(disposition: string | null, fallback: string): string {
-  const match = /filename="?([^";]+)"?/i.exec(disposition ?? '');
-  return match?.[1] ?? fallback;
 }
 
 /**
@@ -245,7 +234,7 @@ export class CharactersStore {
 
   /** Reads the character as a `.lyrveil-character.json` file with all its images. */
   exportNative(id: string): Promise<DownloadedFile> {
-    return this.file(
+    return downloadedFile(
       this.api.download(`${this.path(id)}/export`, { include_assets: true, format: 'json' }),
       'personaggio.lyrveil-character.json',
     );
@@ -256,18 +245,10 @@ export class CharactersStore {
    * rejects with a 409 `ApiError`, whose `detail` says why, when the character has no primary avatar.
    */
   exportPicture(id: string): Promise<DownloadedFile> {
-    return this.file(
+    return downloadedFile(
       this.api.download(`${this.path(id)}/export`, { include_assets: true, format: 'png' }),
       'personaggio.lyrveil.png',
     );
-  }
-
-  private async file(request: ReturnType<ApiClient['download']>, fallbackName: string): Promise<DownloadedFile> {
-    const response = await firstValueFrom(request);
-    return {
-      blob: response.body ?? new Blob([]),
-      name: fileNameFrom(response.headers.get('Content-Disposition'), fallbackName),
-    };
   }
 
   private path(id: string): string {

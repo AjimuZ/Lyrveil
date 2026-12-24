@@ -1,6 +1,7 @@
 // The Mondi screen (ADR 0057; the prototype's partials/worlds.html and styles/screens-b.css, adapted). The page,
 // fields, search box, chips, buttons and FAB are the global `ob-` primitives; this file lays out the toolbar, the grid
-// of cards, the inline form and the footnote. On phones the FAB stays above the bottom navigation.
+// of cards, the inline form, the report of an import and the footnote. On phones the FAB stays above the bottom
+// navigation.
 :host {
   display: block;
 }
@@ -70,6 +71,19 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--ob-sp-2);
+}
+
+// What an import changed or left out, entry by entry.
+.findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-2);
+  margin: 0;
+  padding-left: var(--ob-sp-5);
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+  overflow-wrap: anywhere;
 }
 
 // ---- Cards ----------------------------------------------------------------------------------------------------------

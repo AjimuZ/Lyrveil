@@ -1,11 +1,14 @@
 // T-LOR-07 (P12.5b): create a world, add an entry, link it to two characters, use **Prova le parole chiave** and see the
 // entry under **Voci di lore** of a reply; then remove one link and see that the next reply no longer reads the world.
+// T-LOR-09: export a world, import the file as a new one, read the report, and see the reason of a refused file.
 // Through nginx and the real backend with the fake runtimes behind it.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them. The characters and
 // their chat are set up through the API; the world, its entry, the links and the keyword test are driven in the browser.
 // The diagnostic mode is turned on through `PATCH /settings` for the one reply that is inspected and off again after.
 // This spec was written but not run in this change.
+import { readFileSync } from 'node:fs';
+
 import { expect, test } from '@playwright/test';
 
 import { uniqueName } from '../support/chats.mjs';
@@ -123,4 +126,58 @@ test('a world with an entry is linked to two characters, tested, and read by a r
   } finally {
     await setMode(false);
   }
+});
+
+test('a world is exported, its file imports as a new world with a report, and a foreign file is refused (T-LOR-09)', async ({
+  page,
+}) => {
+  const world = uniqueName('Merenia');
+  const created = await page.request.post('/api/v1/lore/worlds', { data: { name: world } });
+  expect(created.status()).toBe(201);
+  const worldId = (await created.json()).id;
+  for (const entry of [
+    { title: 'Il porto', content: 'Il porto di Merenia chiude al tramonto.', keys: ['porto'] },
+    { title: 'La torre', content: 'La torre suona a mezzogiorno.', keys: ['torre'], enabled: false },
+  ]) {
+    expect((await page.request.post(`/api/v1/lore/books/${worldId}/entries`, { data: entry })).status()).toBe(201);
+  }
+
+  await page.goto(`/worlds/${worldId}`);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Esporta', exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.lorebook\.json$/);
+  const bytes = readFileSync(await file.path());
+  const document = JSON.parse(bytes.toString('utf8'));
+  expect(document.spec).toBe('lorebook_v3');
+  expect(document.data.entries).toHaveLength(2);
+
+  // The same file under another name, with an entry that uses regular expressions: imported, turned off and reported.
+  const copy = uniqueName('Merenia');
+  document.data.name = copy;
+  document.data.entries.push({ ...document.data.entries[0], name: 'Il molo', use_regex: true });
+  await page.goto('/worlds');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importa mondo' }).click();
+  await (await chooser).setFiles({
+    name: file.suggestedFilename(),
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(document)),
+  });
+  const report = page.getByTestId('world-import');
+  await expect(report.getByRole('heading')).toHaveText(
+    `Mondo «${copy}» importato con 3 voci. 2 voci sono disattivate.`,
+  );
+  await expect(report.getByRole('listitem').filter({ hasText: 'Il molo' })).toContainText('espressioni regolari');
+  await report.getByRole('link', { name: 'Apri il mondo' }).click();
+  await expect(page).toHaveURL(/\/worlds\/[^/]+$/);
+  expect(new URL(page.url()).pathname.split('/').pop()).not.toBe(worldId);
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(copy);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Il porto di Merenia' }).first()).toBeVisible();
+
+  await page.goto('/worlds');
+  const second = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Importa mondo' }).click();
+  await (await second).setFiles({ name: 'altro.json', mimeType: 'application/json', buffer: Buffer.from('{"spec":"altro"}') });
+  await expect(page.getByRole('alert').filter({ hasText: 'lorebook' })).toBeVisible();
 });

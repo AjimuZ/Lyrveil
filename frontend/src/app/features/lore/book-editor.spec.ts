@@ -269,4 +269,33 @@ describe('BookEditor', () => {
     expect(root.textContent).not.toContain('Archivia');
     expect(root.textContent).not.toContain('Elimina mondo');
   });
+
+  it('exports an own book too, under the name the server gives, and shows why an export failed', async () => {
+    const names: string[] = [];
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:test') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    await open(book({ id: 'o1', kind: 'character', character_id: 'c1', name: 'Alba', entry_count: 0 }), []);
+
+    button('Esporta').click();
+    backend.expectOne('/api/v1/lore/books/o1/export').flush(new Blob(['{}'], { type: 'application/json' }), {
+      headers: { 'Content-Disposition': 'attachment; filename="Alba.lorebook.json"' },
+    });
+    await vi.waitFor(() => expect(names).toEqual(['Alba.lorebook.json']));
+    await settle();
+
+    button('Esporta').click();
+    const problem = JSON.stringify({ code: 'NOT_FOUND', detail: 'Il libro non esiste.' });
+    backend
+      .expectOne('/api/v1/lore/books/o1/export')
+      .flush(new Blob([problem], { type: 'application/problem+json' }), { status: 404, statusText: 'Not Found' });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text('.error[role="alert"]')).toBe('Il libro non esiste.');
+    });
+    expect(names).toHaveLength(1);
+    click.mockRestore();
+  });
 });

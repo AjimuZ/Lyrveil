@@ -1,14 +1,26 @@
-// Screen 11 of docs/frontend.md: **Mondi**, the list of worlds with search, the archived tab and the form that creates one.
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+// Screen 11 of docs/frontend.md: **Mondi**, the list of worlds with search, the archived tab, the form that creates one
+// and the import of a lorebook file.
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
+import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { Announcer } from '../../core/shell/announcer';
 import { StoriesSwitch } from '../../core/shell/stories-switch';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
-import { BookField, BookStatus, LORE_LIMITS, LoreBook, bookFieldOf } from './lore.model';
+import { BookField, BookStatus, LORE_LIMITS, LoreBook, WorldImport, bookFieldOf } from './lore.model';
 import { WorldsStore } from './worlds-store';
 
 interface Tab {
@@ -21,8 +33,10 @@ interface Tab {
  * returns) and an excerpt of the description; it opens the
  * world's editor, archives or restores it, and deletes it after an inline confirmation. **Nuovo mondo** opens a form
  * for the name and the description; the refusal of the server is shown next to the field it names (the scan depth and
- * the budget are set on the world's own page). A created world opens its editor. On phones `lyr-stories-switch` leads
- * to the scenarios and **Nuovo mondo** is a floating button.
+ * the budget are set on the world's own page). A created world opens its editor. **Importa mondo** makes a world from a
+ * picked `lorebook_v3` file and says how many entries came in and what the import changed, with a link to the world; a
+ * refused file shows the server's reason. On phones `lyr-stories-switch` leads to the scenarios, **Nuovo mondo** is a
+ * floating button and **Importa mondo** an icon button of the app bar.
  */
 @Component({
   selector: 'lyr-worlds-screen',
@@ -35,6 +49,8 @@ export class WorldsScreen implements OnInit {
   protected readonly store = inject(WorldsStore);
   private readonly translator = inject(Translator);
   private readonly router = inject(Router);
+  private readonly announcer = inject(Announcer);
+  private readonly file = viewChild.required<ElementRef<HTMLInputElement>>('file');
 
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'worlds.tab.active' },
@@ -49,6 +65,10 @@ export class WorldsScreen implements OnInit {
   protected readonly attempted = signal(false);
   protected readonly name = signal('');
   protected readonly description = signal('');
+  protected readonly importing = signal(false);
+  protected readonly importError = signal<ApiError | null>(null);
+  /** The world the last import made, with its report, until the user closes it or imports again. */
+  protected readonly imported = signal<WorldImport | null>(null);
 
   protected readonly nameValid = computed(() => {
     const length = this.name().trim().length;
@@ -98,6 +118,45 @@ export class WorldsScreen implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** **Importa mondo**: opens the file picker, unless an import is still running. */
+  protected pickFile(): void {
+    if (!this.importing()) {
+      this.file().nativeElement.click();
+    }
+  }
+
+  /** Imports the picked file and shows its report; a refusal stays on screen with its reason. */
+  protected async picked(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.item(0) ?? null;
+    input.value = '';
+    if (file === null || this.importing()) {
+      return;
+    }
+    this.importing.set(true);
+    this.importError.set(null);
+    this.imported.set(null);
+    try {
+      const done = await this.store.importWorld(file);
+      this.imported.set(done);
+      this.announcer.announce(this.importedText(done));
+    } catch (failure) {
+      this.importError.set(toApiError(failure));
+    } finally {
+      this.importing.set(false);
+    }
+  }
+
+  /** "Mondo «Aldara» importato con 3 voci.", and how many of them are disabled when some are. */
+  protected importedText(done: WorldImport): string {
+    const { entries, disabled } = done.report;
+    const text = this.translator.t('worlds.import.done', {
+      name: done.book.name,
+      entries: this.translator.plural('worlds.entries', entries),
+    });
+    return disabled === 0 ? text : `${text} ${this.translator.plural('worlds.import.disabled', disabled)}`;
   }
 
   protected async toggleArchive(world: LoreBook): Promise<void> {

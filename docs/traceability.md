@@ -83,7 +83,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-PSN-02, R-PSN-03 | Persona per conversation, knowledge | [ADR 0048](decisions/0048-user-personas.md), [Prompting](prompting.md#blocks-10-to-12), [Memory](memory-engine.md#shared-memory) | P11, P21 | T-PSN-03 to T-PSN-05, T-PSN-07 |
 | R-LOR-01, R-LOR-02 | Lore books, entries and links | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [Data model](data-model.md#version-11-tables-planned), [Frontend](frontend.md#11-worlds-and-lore-partly-built) | P12 | T-LOR-02, T-LOR-04, T-LOR-07 |
 | R-LOR-03, R-LOR-04 | Activation, budget, prefix, diagnostics | [Prompting](prompting.md#blocks-10-to-12), [Context composition](memory-engine.md#planned-for-version-11) | P12 | T-LOR-01, T-LOR-03, T-LOR-06, T-QLT-05 |
-| R-LOR-05 | Lorebook exchange | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [API](api.md#lore-planned) | P12 | T-LOR-05, T-LOR-08 |
+| R-LOR-05 | Lorebook exchange | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [API](api.md#lore-planned) | P12, P22 | T-LOR-05, T-LOR-08, T-LOR-09 |
 | R-VOC-01 | Recording, HTTPS on the home network | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-01, T-VOC-12 |
 | R-VOC-02, R-VOC-05 | Transcription on this computer | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-02 to T-VOC-07 |
 | R-VOC-03, R-VOC-04, R-VOC-06 | The voice of a character | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-08 to T-VOC-11 |

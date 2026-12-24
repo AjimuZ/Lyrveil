@@ -629,7 +629,7 @@ reduced to Lyrveil's own format on 2026-12-17 by
   avatar gets the server's `409` reason: the error interceptor of `core/api/providers.ts` reads the body of a failed
   download, so a download error carries the server's `detail` too.
 - **Esporta come file JSON** saves the `.lyrveil-character.json` file with all its images.
-- The files are read as blobs and saved with the browser's own download (`save-file.ts`).
+- The files are read as blobs and saved with the browser's own download (`core/files/downloaded-file.ts`).
 - **Removed** with the Character Cards: the import preview, the `/characters/import/:importId` screen, the **dalla
   card** marks, **Struttura con il modello**, **Crea gli scenari dai saluti**, the export panel with its scenarios and
   card formats, and **Scarica la card originale**.
@@ -938,7 +938,7 @@ Version 1.1, P12 ([ADR 0049](decisions/0049-worlds-and-lore-entries.md)). The li
 are built (P12.5a), and so are the links and the keyword test (P12.5b, below); the rest of the list is planned.
 
 - **Mondi** (`/worlds`) lists worlds with search, the **Attivi** and **Archiviati** tabs, **Nuovo mondo** and
-  **Importa un lorebook**.
+  **Importa mondo** (built in P22.5).
 - A world (`/worlds/:id`) has its name, description, scan depth and budget; its entries with search and an
   **Attiva** switch; and its links to characters, scenarios and conversations.
 - The entry form has **Titolo**, **Contenuto**, **Parole chiave**, **Parole secondarie**, **Parole escluse**,
@@ -974,13 +974,22 @@ Delivered in P12.5a (`features/lore/`, over the routes of [API](api.md#lore-plan
   its row, and saving one shows a notice, because it is stored but no reply reads it. The editor takes the flag from the
   server and does not estimate tokens itself, so it appears after the entry is saved.
 - The character profile has a **Lore** button, and the navigation a **Mondi** link.
-- Not delivered: **Importa un lorebook** and the export button, and the `backend/openapi.json` types (the interfaces
-  are in `lore.model.ts`).
+- Not delivered: the `backend/openapi.json` types (the interfaces are in `lore.model.ts`).
 - Since P13.11 ([ADR 0057](decisions/0057-obsidian-bloom-2.md)) **Mondi** is an `.ob-page` with a grid of `ob-card`s:
   a globe tile, the name, **N voci** from the `entry_count` the list already returns, an excerpt and the actions, with
   `lyr-stories-switch` under the title and a floating **Nuovo mondo** on phones, as on the scenarios. The world editor,
   the own book, the entry form, **Collegamenti**, **Mondi collegati** and **Prova le parole chiave** keep their layout
   and use the `ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip` and `ob-card` primitives.
+
+Built in P22.5 (import and export of a world, `features/lore/`); the tests are written and have not run:
+
+- **Importa mondo** (`worlds-screen.ts`, a button of the page header, an icon button of the app bar on phones) sends the
+  picked file to `POST /lore/worlds/import` and reloads the list. A card then says how many entries came in, how many
+  of them are disabled and, entry by entry, what the import changed or left out in the server's words, with **Apri il
+  mondo** and **Chiudi**. A refused file shows the server's reason above the list and does not touch an open **Nuovo
+  mondo** form.
+- **Esporta** (`book-editor.ts`), on worlds and on own books, saves the answer of `GET /lore/books/{id}/export`: the book
+  as the server holds it, without settings typed and not yet saved.
 
 Delivered in P12.5b (links and the keyword test, `features/lore/`):
 

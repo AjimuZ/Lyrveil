@@ -114,8 +114,11 @@
       </div>
     </form>
 
-    @if (isWorld()) {
-      <div class="card-actions">
+    <div class="card-actions">
+      <button type="button" class="ob-btn ob-btn--secondary" [disabled]="exporting()" (click)="exportBook()">
+        {{ 'lore.export' | t }}
+      </button>
+      @if (isWorld()) {
         <button type="button" class="ob-btn ob-btn--secondary" (click)="toggleArchive()">
           {{ (archived() ? 'worlds.unarchive' : 'worlds.archive') | t }}
         </button>
@@ -128,8 +131,8 @@
         } @else {
           <button type="button" class="ob-btn ob-btn--danger" (click)="confirmingBookDelete.set(true)">{{ 'worlds.delete' | t }}</button>
         }
-      </div>
-    }
+      }
+    </div>
   </section>
 
   <section class="panel" aria-labelledby="book-entries-title">

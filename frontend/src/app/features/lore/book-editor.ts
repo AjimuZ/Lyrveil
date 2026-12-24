@@ -1,6 +1,7 @@
 // The editor of one lore book, a world or a character's own: its settings and its entries.
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 
+import { saveFile } from '../../core/files/downloaded-file';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Translator } from '../../core/i18n/translator';
 import { ObEmptyState } from '../../shared/ui/empty-state';
@@ -14,10 +15,11 @@ import { WorldTargets } from './world-targets';
 /**
  * The editor of the book named by `bookId`. A world has its **Nome**, **Descrizione**, **Messaggi da leggere** and
  * **Budget di token** (blank means the block's default), and can be archived, restored and deleted; the own book of a
- * character has only the last two settings, and goes only with its character. Below, the entries: a search over title,
- * content, keys and note, **Nuova voce**, and per entry an edit, an **Attiva** switch and a delete with an inline
- * confirmation. Each refusal of the server is shown next to the field it names. An entry too long to ever enter a
- * prompt is marked in its row and announced when it is saved, because it is stored but no reply reads it.
+ * character has only the last two settings, and goes only with its character. **Esporta** saves either one, as the
+ * server holds it, in a `lorebook_v3` file. Below, the entries: a search over title, content, keys and note, **Nuova
+ * voce**, and per entry an edit, an **Attiva** switch and a delete with an inline confirmation. Each refusal of the
+ * server is shown next to the field it names. An entry too long to ever enter a prompt is marked in its row and
+ * announced when it is saved, because it is stored but no reply reads it.
  *
  * Below the entries, **Prova le parole chiave** tests a pasted text on the book, and a world also has the list of
  * characters, scenarios and conversations it is linked to.
@@ -49,6 +51,7 @@ export class BookEditor implements OnInit {
   protected readonly savingBook = signal(false);
   protected readonly bookSaved = signal(false);
   protected readonly confirmingBookDelete = signal(false);
+  protected readonly exporting = signal(false);
 
   /** `'new'`, the id of the entry being edited, or null when the form is closed. */
   protected readonly editing = signal<string | null>(null);
@@ -126,6 +129,22 @@ export class BookEditor implements OnInit {
       }
     } finally {
       this.savingBook.set(false);
+    }
+  }
+
+  /** **Esporta**: saves the book as a file, once at a time. */
+  protected async exportBook(): Promise<void> {
+    if (this.exporting()) {
+      return;
+    }
+    this.exporting.set(true);
+    try {
+      const file = await this.store.exportBook();
+      if (file !== null) {
+        saveFile(file);
+      }
+    } finally {
+      this.exporting.set(false);
     }
   }
 
