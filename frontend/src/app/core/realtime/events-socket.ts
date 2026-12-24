@@ -24,6 +24,7 @@ export const EVENT_TYPES = [
   'memory.updated',
   'memory.conflict',
   'notification.created',
+  'model.download',
   'resync.required',
 ] as const;
 

@@ -919,8 +919,12 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
   The download command, the states and the mounts of the image runtime know them; no profile of the catalog uses it yet.
   Only the static checks ran; waiting on the tests of T-MOD-07 and on a start of the image runtime with the new mounts.
 - [ ] P27.2 Planned: Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt.
-- [ ] P27.3 Planned: **Modelli AI** downloads a missing model, shows how far it is, and can pause it and go on. The app
-  itself keeps no route to the Internet.
+- [ ] P27.3 The app can download a missing model of the catalog, say how far it is, pause, go on and cancel
+  ([ADR 0107](decisions/0107-download-models-from-the-app.md)). The app itself keeps no route to the Internet: the
+  download tool runs in a container of its own, which setup creates and the orchestrator starts, and which gets nothing
+  but identifiers of the catalog. The routes and the event are there; the buttons of **Modelli AI** come with P27.4.
+  Only the static checks ran; waiting on the tests of T-MOD-09 and on a real download, a pause and a restart on the
+  owner's PC.
 - [ ] P27.4 Planned: the first start and every screen that needs a missing model lead to its download.
 - [ ] P27.5 Planned: a smaller file takes the place of a present one only after it passes the measurement of the
   [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. `--fast-disk` for the

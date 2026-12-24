@@ -39,6 +39,9 @@ IMAGES_REALISTIC_PROFILE_ID = "images.realistic_profile_id"
 IMAGES_QUALITY = "images.quality"
 # docs/configuration.md (Models): the registered custom profiles, a JSON list (lyrveil.services.model_profiles).
 MODELS_CUSTOM = "models.custom"
+# Not a user setting: the model licenses the user accepted in the app before a download, a JSON list of the profile, the
+# license, its link and the day (ADR 0107, lyrveil.services.model_downloads).
+MODELS_ACCEPTED_LICENSES = "models.accepted_licenses"
 
 
 def get_value(connection: Connection, key: str) -> Any | None:

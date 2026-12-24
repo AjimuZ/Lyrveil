@@ -248,6 +248,19 @@ A text profile change also:
 - makes the next reply process the full prompt once;
 - leaves memories, summaries and characters untouched, because they are stored as text.
 
+## Downloading a profile
+
+A profile whose files are missing is downloaded in one of two ways, by the same tool and with the same checks:
+
+- `.\scripts\lyrveil.cmd models`, from PowerShell ([Model downloads](operations.md#model-downloads));
+- the app, through the routes of [ADR 0107](decisions/0107-download-models-from-the-app.md): the user accepts the
+  license, and a container apart downloads while the chats go on. Built in P27.3 and not yet run; the screens come with
+  P27.4.
+
+Either way only the profiles of the catalog can be named, and an unfinished download goes on from what arrived. A
+finished one is used without a restart: images take it from the next picture, voice messages from the next one, and the
+text runtime loads it when a reply needs it.
+
 ## Custom profiles
 
 A user can register a file imported into the models volume with `.\scripts\lyrveil.cmd import-model <file>`:

@@ -45,7 +45,11 @@ Errors use `application/problem+json`:
 | `IMPORT_INVALID` | 422 | Character file invalid or of an unsupported version. |
 | `PROMPT_SYNTAX_REFUSED` | 422 | An edited image prompt holds `embedding:` or a weight outside 0.5 to 1.5 ([Image generation](image-generation.md#sanitizer)). |
 | `FORBIDDEN_ORIGIN` | 403 | Host or Origin not allowed. |
-| `ORCHESTRATOR_UNAVAILABLE` | 503 | The control API does not answer. |
+| `ORCHESTRATOR_UNAVAILABLE` | 503 | The control API does not answer. For a model download, also when Docker does not answer it. |
+| `DOWNLOAD_OPEN` | 409 | A model download is open already, also a paused or a failed one. Since P27.3, like the three below. |
+| `LICENSE_NOT_ACCEPTED` | 422 | A model download without the acceptance of the licenses. |
+| `INSUFFICIENT_SPACE` | 409 | The disk of Docker has no room for what a model download still needs. `detail` has the numbers. |
+| `DOWNLOADER_MISSING` | 409 | The installation has no download container yet. `detail` names `setup.cmd`. |
 | `MODEL_PROFILE_UNAVAILABLE` | 409 | The profile does not exist, needs a larger hardware tier, or its file is missing. `detail` names the download command. |
 | `INTERNAL` | 500 | Unexpected failure. Details stay in the logs. |
 
@@ -921,6 +925,8 @@ the list of worlds linked to one target (P12.5b).
 | `POST /settings/models/apply` | Reloads the text model with the current launch file. Waits for the running reply. Returns `202` with the job identifier. |
 | `POST /settings/models/custom` | Body `{"kind": "text", "file": "name.gguf", "template": "mistral_v3_tekken"}`; `template` is `gemma4`, `mistral_v3_tekken` or `chatml`. An image checkpoint has `style`, `anime` or `realistic`, in its place. The file must already be in its models folder. Starts the hash job and returns `202`. |
 | `DELETE /settings/models/custom/{id}` | Removes the registration, never the file. Refused with `CONFLICT` while the profile is active. |
+| `GET /settings/models/download` | The open model download and every catalog profile that can be downloaded (P27.3). |
+| `POST`, `DELETE /settings/models/download`, `POST /settings/models/download/pause`, `/resume` | Starts, cancels, pauses and resumes the one download. |
 | `POST /backups`, `GET /backups` | Create and list (P22.7). Restore is `scripts\lyrveil.cmd restore`, because it stops services. |
 
 Delivered in P22.7: the two backup routes (`lyrveil/api/backups.py`,
@@ -981,6 +987,63 @@ catalog](models.md#delivered-in-p066a)), not in the committed OpenAPI document y
   profile's file. The result of the hash job is `{"profile_id", "kind", "bytes", "sha256"}`, and that of the reload
   `{"profile_id", "model_file"}`.
 - `DELETE /settings/models/custom/{id}` answers `204`, `404` or `409 CONFLICT`.
+
+Built in P27.3 and not yet run: the five `/settings/models/download` routes (`lyrveil/api/model_downloads.py`,
+[ADR 0107](decisions/0107-download-models-from-the-app.md)), not in the committed OpenAPI document yet. The backend does
+not download: it asks the container of [Downloads from the app](operations.md#downloads-from-the-app). Every route
+answers this document, `GET` with `200` and the others with `202`:
+
+```json
+{
+  "download": {
+    "state": "downloading",
+    "profiles": [
+      {"id": "noobai-xl-1.1", "display_name": "NoobAI-XL 1.1", "state": "downloading",
+       "done_bytes": 2147483648, "total_bytes": 7105349958}
+    ],
+    "done_bytes": 2147483648,
+    "total_bytes": 7105349958,
+    "bytes_per_second": 26214400,
+    "seconds_left": 189,
+    "error": null
+  },
+  "available_bytes": 85899345920,
+  "profiles": [
+    {"id": "noobai-xl-1.1", "kind": "image", "display_name": "NoobAI-XL 1.1", "state": "missing",
+     "bytes": 7105349958, "present_bytes": 2147483648, "license": "Fair AI Public License 1.0-SD",
+     "license_url": "https://huggingface.co/Laxhar/noobai-XL-1.1", "license_accepted_on": "2026-12-24", "default": true,
+     "runs_here": true}
+  ]
+}
+```
+
+- `download` is null when none is open. Its `state` is `starting`, `downloading`, `checking` (the SHA-256, up to a
+  minute for a large file), `paused`, `interrupted` (the computer, Docker or Lyrveil stopped), `failed` or `cancelling`.
+  `paused`, `interrupted` and `failed` wait for the user. A profile in it is `waiting`, `downloading`, `checking`,
+  `ready` or `failed`. `bytes_per_second` is the mean of the last 10 seconds, and it and `seconds_left` are null when
+  they are not known.
+- `error` is `{"code", "detail"}` when the state is `failed`: a code of the [progress
+  file](operations.md#downloads-from-the-app) and its Italian text.
+- `profiles` has every catalog profile, `kind` `text`, `image` or `speech`, in the order of the catalog. `state` is that
+  of `GET /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a
+  download needs `bytes` less `present_bytes`. `available_bytes` is what a download may use: the free space of Docker's
+  disk less 1 GiB, which stays for the chats, or null when it cannot be read. `default` marks the default of its kind on
+  this machine, `runs_here` is false for a profile that needs a larger one, and `license_accepted_on` is the day on
+  which the user accepted this license in the app, or null.
+- `POST /settings/models/download` takes `{"profiles": ["noobai-xl-1.1"], "accept_licenses": true}`, 1 to 16
+  identifiers of the catalog and nothing else, and downloads them one after the other. Profiles that are there already
+  are left out. It answers `404 NOT_FOUND` for an unknown identifier, `422 LICENSE_NOT_ACCEPTED`, or `409` with
+  `MODEL_PROFILE_UNAVAILABLE` (a larger machine is needed), `DOWNLOAD_OPEN`, `CONFLICT` (all of them are there),
+  `INSUFFICIENT_SPACE` or `DOWNLOADER_MISSING`.
+- `pause` keeps what arrived. `resume` goes on after a pause, an interruption or a failure. `DELETE` cancels: the
+  container deletes the unfinished files, and the state is `cancelling` until it did. Pausing a paused or failed download,
+  resuming one that is at work and cancelling twice change nothing. Without an open download the three answer `409
+  CONFLICT`, and so do `pause` and `resume` while it is being cancelled.
+- `503 ORCHESTRATOR_UNAVAILABLE` can come after the request was recorded, because nobody knows whether Docker started the
+  container. Read `GET` again: the download is then open, and `interrupted` when the container does not run.
+- **Event.** `model.download` carries `{"download": {...}}`, the same object: a new state at once, new numbers at most
+  every 2 seconds. When the download ends, its state is `completed` or `cancelled`, which `GET` never shows: it has null
+  by then. The event has null when a download that was starting could not start.
 
 Delivered in P03.3: `GET /jobs/{id}` (`lyrveil/api/jobs.py`). It answers `{"id", "kind", "status", "stage", "attempt",
 "max_attempts", "queue_position", "error_code", "error_detail", "result", "created_at", "finished_at"}`, or `404
@@ -1104,6 +1167,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
+| `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). Written, not yet run. |
 | `resync.required` | None | Reload through REST. |
 
 Client frames: `hello` and `ping`. All actions go through REST.

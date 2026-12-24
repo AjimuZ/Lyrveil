@@ -1,5 +1,5 @@
-"""Tests OrchestratorClient's lease, state, mode, event and drain calls against a local HTTP server that answers like
-the control API."""
+"""Tests OrchestratorClient's lease, state, mode, event, drain and downloader calls against a local HTTP server
+that answers like the control API."""
 
 import json
 from collections.abc import Iterator
@@ -13,6 +13,8 @@ from pydantic import SecretStr
 
 from lyrveil.orchestration.client import (
     BlockedVram,
+    DownloaderMissingError,
+    DownloaderState,
     Lease,
     LeaseLostError,
     LeaseRefusedError,
@@ -327,3 +329,45 @@ def test_an_unreachable_orchestrator_is_unavailable(server: HTTPServer) -> None:
     client = OrchestratorClient(SecretStr(TOKEN), base, timeout_s=0.5)
     with pytest.raises(OrchestratorUnavailableError):
         client.acquire_lease("llm", "job-1")
+
+
+def test_the_download_container_is_read_started_and_stopped(client: OrchestratorClient) -> None:
+    ControlApi.answers = [
+        (200, {"running": False, "exit_code": 2}),
+        (200, {"running": True, "exit_code": None}),
+        (200, {"running": False, "exit_code": 143}),
+    ]
+    assert client.downloader() == DownloaderState(running=False, exit_code=2)
+    client.start_downloader()
+    client.stop_downloader()
+    # No request names a model or an address: the container reads what to do by itself (ADR 0107).
+    assert ControlApi.requests == [
+        ("GET", "/v1/downloader", "Bearer " + TOKEN, None),
+        ("POST", "/v1/downloader/start", "Bearer " + TOKEN, None),
+        ("POST", "/v1/downloader/stop", "Bearer " + TOKEN, None),
+    ]
+
+
+def test_a_missing_download_container_is_told_apart_from_a_silent_docker(client: OrchestratorClient) -> None:
+    ControlApi.answers = [(409, {"code": "DOWNLOADER_MISSING"})] * 3
+    for call in (client.downloader, client.start_downloader, client.stop_downloader):
+        with pytest.raises(DownloaderMissingError):
+            call()
+    ControlApi.answers = [
+        (503, {"code": "DOCKER_UNAVAILABLE"}),
+        (409, {"code": "CONFLICT"}),
+        (200, {"running": "yes", "exit_code": None}),
+        (200, {"running": False, "exit_code": True}),
+    ]
+    for _ in range(4):
+        with pytest.raises(OrchestratorUnavailableError):
+            client.downloader()
+
+
+def test_a_recover_outside_error_has_nothing_to_do(client: OrchestratorClient) -> None:
+    ControlApi.answers = [(202, {"state": "RECOVERING"}), (409, {"code": "CONFLICT"}), (500, {})]
+    assert client.recover() is True
+    assert client.recover() is False
+    with pytest.raises(OrchestratorUnavailableError):
+        client.recover()
+    assert {request[:2] for request in ControlApi.requests} == {("POST", "/v1/recover")}

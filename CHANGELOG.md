@@ -127,6 +127,11 @@ an entry says "not yet run", the test was written and has not run.
   too, and **Riprova i tag** asks again when the model could not write them. After a save the model writes the tags of the texts
   that changed, when nobody is chatting; the history shows it as a version of its own. A character that lacks some gets
   them before its first picture. Locked fields and tags chosen by hand stay as they are. Written, not yet run.
+- The app can download the models itself ([ADR 0107](docs/decisions/0107-download-models-from-the-app.md), P27.3): one
+  download at a time, of one or more models of the catalog, after their licenses are accepted. It can be paused, resumed
+  after a restart of the computer, and cancelled, which deletes what is unfinished. The chats go on meanwhile, and they
+  still have no way to the Internet: a container apart downloads, and it sees only the models. For now this is the part
+  below the screens; the buttons come next. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

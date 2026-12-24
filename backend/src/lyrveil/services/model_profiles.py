@@ -33,6 +33,7 @@ from lyrveil.catalog import (
     CUSTOM_IMAGE_PRESETS,
     TIERS,
     Catalog,
+    CatalogProfile,
     ImageProfile,
     TextProfile,
     TextTemplate,
@@ -126,6 +127,15 @@ def machine_tier(meminfo: Path = MEMINFO) -> Tier:
 def download_command(profile_id: str) -> str:
     """Returns the command that downloads a catalog profile's file (docs/operations.md, Model downloads)."""
     return f".\\scripts\\lyrveil.cmd models -Model {profile_id}"
+
+
+def catalog_state(files: ModelFiles, profile: CatalogProfile) -> FileState:
+    """Returns the state of every file of `profile` together: `size_mismatch` when one has another size, else `missing`
+    when one is not there."""
+    sizes = [(files.stored_size(item.path), item.bytes) for item in stored_files(profile)]
+    if any(size not in (None, expected) for size, expected in sizes):
+        return "size_mismatch"
+    return "missing" if any(size is None for size, _ in sizes) else "verified"
 
 
 class ProfileUnavailableError(DomainError):
@@ -373,12 +383,7 @@ class ModelProfiles:
         return "verified" if size == expected else "size_mismatch"
 
     def _catalog_state(self, profile: TextProfile | ImageProfile) -> FileState:
-        """Returns the state of every file of `profile` together: `size_mismatch` when one has another size, else
-        `missing` when one is not there."""
-        sizes = [(self._files.stored_size(item.path), item.bytes) for item in stored_files(profile)]
-        if any(size not in (None, expected) for size, expected in sizes):
-            return "size_mismatch"
-        return "missing" if any(size is None for size, _ in sizes) else "verified"
+        return catalog_state(self._files, profile)
 
     def _text_entry(self, profile: TextProfile) -> dict[str, Any]:
         return {

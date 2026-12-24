@@ -3,10 +3,11 @@
 A lease is the global GPU lock. The job scheduler acquires one before it uses a runtime, renews it every 10 s while the
 job runs, and releases it with the job's outcome (docs/gpu-orchestration.md, Leases and the global lock). It reads the
 GPU state and asks for the mode its queue needs with PUT /v1/desired-mode, and GpuStateFollower long-polls the state
-with `wait_for_state` to announce each change on the event WebSocket. Since P06.5 LifecycleEventRecorder reads the
-event log with `read_events`, and the `drain-gpu` and `resume` commands of lyrveil.cli call `drain` and `resume`. The
-client is blocking, like probe_control_api: call it from a worker thread, never on the event loop. It ignores proxy
-settings from the environment, so the token only ever travels to the orchestrator.
+with `wait_for_state` to announce each change on the event WebSocket. Since P06.5 LifecycleEventRecorder reads the event
+log with `read_events`, and the `drain-gpu` and `resume` commands of lyrveil.cli call `drain` and `resume`. Since P27.3
+ModelDownloads starts and stops the container that downloads models (ADR 0107). The client is blocking, like
+probe_control_api: call it from a worker thread, never on the event loop. It ignores proxy settings from the
+environment, so the token only ever travels to the orchestrator.
 
 Errors never carry the token. They may carry the job id, the lease id and status codes, which hold no user data.
 """
@@ -39,6 +40,8 @@ _READY_STATES: dict[str, LeaseMode] = {
 DEFAULT_LEASE_TTL_S = 30
 HEARTBEAT_INTERVAL_S = 10
 REQUEST_TIMEOUT_S = 5.0
+# The orchestrator waits for Docker up to 70 s for a start of the download container and up to 55 s for a stop.
+DOWNLOADER_TIMEOUT_S = 80.0
 # The longest long poll GET /v1/state accepts (docs/api.md, Control API).
 MAX_STATE_WAIT_S = 25.0
 # The refusals of POST /v1/leases. Both mean "not now": the job stays queued.
@@ -142,6 +145,15 @@ class LifecycleEvent:
 
 
 @dataclass(frozen=True)
+class DownloaderState:
+    """Whether the container that downloads models runs, and the exit status of its last run: None while it runs and
+    when it never ran."""
+
+    running: bool
+    exit_code: int | None
+
+
+@dataclass(frozen=True)
 class EventPage:
     """An answer of GET /v1/events: the `boot_id` of the orchestrator process, and its buffered events after the
     requested `seq`, oldest first, or all of them when the requested boot was another process's."""
@@ -169,6 +181,10 @@ class LeaseRefusedError(OrchestratorError):
 
 class ModeRefusedError(OrchestratorError):
     """PUT /v1/desired-mode answered 409 CONFLICT: the orchestrator is draining and accepts no new mode."""
+
+
+class DownloaderMissingError(OrchestratorError):
+    """409 DOWNLOADER_MISSING: this installation has no download container, because setup has not run since ADR 0107."""
 
 
 class LeaseLostError(OrchestratorError):
@@ -287,6 +303,44 @@ class OrchestratorClient:
         """Leaves the drain, POST /v1/resume: the desired mode recorded before it applies again. Raises
         OrchestratorUnavailableError for anything but a 202."""
         self._accepted("/v1/resume", "resume")
+
+    def recover(self) -> bool:
+        """Asks the orchestrator to leave ERROR and try again, POST /v1/recover. Returns False when it was not in ERROR,
+        a 409, so there was nothing to do. Raises OrchestratorUnavailableError for any other answer than a 202."""
+        status, _ = self._send("POST", "/v1/recover", None)
+        if status not in (202, 409):
+            raise OrchestratorUnavailableError(f"the control API answered {status} to recover")
+        return status == 202
+
+    def downloader(self) -> DownloaderState:
+        """Returns whether the download container runs, GET /v1/downloader. Raises DownloaderMissingError when there is
+        no such container, and OrchestratorUnavailableError for anything else but a 200 of the documented form, also
+        when it is Docker that does not answer."""
+        return self._downloader("GET", "/v1/downloader", self._timeout_s)
+
+    def start_downloader(self) -> None:
+        """Starts the download container, which reads the request file by itself, and returns once it runs. Raises what
+        `downloader` raises. After an OrchestratorUnavailableError the container may still start."""
+        self._downloader("POST", "/v1/downloader/start", DOWNLOADER_TIMEOUT_S)
+
+    def stop_downloader(self) -> None:
+        """Stops the download container and returns once it has ended, also when it was not running. Raises what
+        `downloader` raises. After an OrchestratorUnavailableError the container may still stop."""
+        self._downloader("POST", "/v1/downloader/stop", DOWNLOADER_TIMEOUT_S)
+
+    def _downloader(self, method: str, path: str, timeout_s: float) -> DownloaderState:
+        status, body = self._send(method, path, None, timeout_s)
+        if status == 409 and body.get("code") == "DOWNLOADER_MISSING":
+            raise DownloaderMissingError("there is no download container")
+        running, exit_code = body.get("running"), body.get("exit_code")
+        if (
+            status != 200
+            or not isinstance(running, bool)
+            or isinstance(exit_code, bool)
+            or not (exit_code is None or isinstance(exit_code, int))
+        ):
+            raise OrchestratorUnavailableError(f"the control API answered {status} to {method} {path}")
+        return DownloaderState(running=running, exit_code=exit_code)
 
     def _accepted(self, path: str, operation: str) -> None:
         status, _ = self._send("POST", path, None)

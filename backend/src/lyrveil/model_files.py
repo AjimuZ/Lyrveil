@@ -11,6 +11,7 @@ from the catalog and never from a request. The volume is mounted read-only, and 
 import hashlib
 import os
 import re
+import shutil
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -115,6 +116,13 @@ class ModelFiles:
         except (OSError, RuntimeError):
             return None
         return info.st_size
+
+    def free_bytes(self) -> int | None:
+        """Returns the free space of the volume, which is that of Docker's own disk, or None when it cannot be read."""
+        try:
+            return shutil.disk_usage(self._root).free
+        except OSError:
+            return None
 
     def listing(self, kind: ModelKind) -> list[ModelFile]:
         """Returns the regular files of the folder of `kind` that `resolve` accepts, sorted by name; an empty list when

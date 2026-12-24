@@ -36,6 +36,7 @@ from lyrveil.api import (
     system,
 )
 from lyrveil.api import backups as backups_api
+from lyrveil.api import model_downloads as model_downloads_api
 from lyrveil.api.security import (
     LanAccess,
     LocalOnlyMiddleware,
@@ -94,6 +95,7 @@ from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_generation import ImageGenerationService
 from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.migration_backup import MigrationRefusedError, back_up_before_migration
+from lyrveil.services.model_downloads import ModelDownloads, ModelDownloadWatcher
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
 from lyrveil.services.portraits import PortraitService
@@ -122,6 +124,8 @@ IMAGE_LAUNCH_FILE = DATA_ROOT / "runtime" / "image-launch.env"
 # The text runtime's CUDA kernel cache, a volume subpath that must exist before it starts (ADR 0067).
 CUDA_CACHE_FOLDER = DATA_ROOT / "cache" / "cuda-llm"
 CATALOG_PATH = Path("/app/config/model-catalog.json")
+# The one folder of the data volume that the container which downloads models reads (ADR 0107).
+DOWNLOADS_FOLDER = DATA_ROOT / "downloads"
 
 
 def _llm_mode() -> RequiredMode:
@@ -171,15 +175,19 @@ class Worker:
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Runs the daily backup, when `app.state.daily_backup` holds one, the proactive evaluation, when
-    `app.state.proactive` holds a SchedulerService, and the job worker for the life of the application. On shutdown a
-    backup being written is finished before the application ends."""
+    `app.state.proactive` holds a SchedulerService, the watch over a model download, when `app.state.model_downloads`
+    holds ModelDownloads, and the job worker for the life of the application. On shutdown a backup being written is
+    finished before the application ends. A model download goes on in its container, and the next start finds it."""
     daily_backup: DailyBackup | None = app.state.daily_backup
     proactive: SchedulerService | None = app.state.proactive
+    model_downloads: ModelDownloads | None = app.state.model_downloads
     async with anyio.create_task_group() as group:
         if daily_backup is not None:
             group.start_soon(daily_backup.run_forever)
         if proactive is not None:
             group.start_soon(proactive.run_forever)
+        if model_downloads is not None:
+            group.start_soon(ModelDownloadWatcher(model_downloads, app.state.events).run_forever)
         try:
             async with _job_worker(app):
                 yield
@@ -329,6 +337,7 @@ def create_app(
     ai_resources: AiResources | None = None,
     proactive: SchedulerService | None = None,
     lan_certificate_folder: Path = DEFAULT_CERTIFICATE_FOLDER,
+    model_downloads: ModelDownloads | None = None,
 ) -> FastAPI:
     """Returns the FastAPI application for the given settings, which it keeps in `app.state.settings`.
 
@@ -338,7 +347,9 @@ def create_app(
 
     `model_profiles`, kept in `app.state.model_profiles`, serves the /settings/models routes; without it they answer
     500 `INTERNAL`. `ai_resources`, kept in `app.state.ai_resources`, serves GET /system/resources the same way, and
-    `backups`, kept in `app.state.backups`, the /backups routes. `lan_certificate_folder`, kept in
+    `backups`, kept in `app.state.backups`, the /backups routes. `model_downloads`, kept in
+    `app.state.model_downloads`, serves the /settings/models/download routes, and the lifespan publishes its
+    `model.download` on the app's event hub. `lan_certificate_folder`, kept in
     `app.state.lan_certificate_folder`, is read on each request to the /lan routes, so a certificate made while the
     app runs shows at once.
 
@@ -376,6 +387,7 @@ def create_app(
     if proactive is not None:
         proactive.publish_to(app.state.events)
     app.state.model_profiles = model_profiles
+    app.state.model_downloads = model_downloads
     app.state.ai_resources = ai_resources
     app.state.lan_certificate_folder = lan_certificate_folder
     app.state.media = media_store if media_store is not None else MediaStore(DEFAULT_MEDIA_ROOT)
@@ -394,6 +406,7 @@ def create_app(
     app.include_router(lan.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(model_settings.router, prefix=API_PREFIX)
+    app.include_router(model_downloads_api.router, prefix=API_PREFIX)
     app.include_router(system.router, prefix=API_PREFIX)
     app.include_router(backups_api.router, prefix=API_PREFIX)
     app.include_router(events.router)
@@ -486,6 +499,7 @@ def main() -> int:
     orchestrator = OrchestratorClient(settings.control_token)
     launch_levels: LaunchLevels | None = None
     model_profiles: ModelProfiles | None = None
+    model_downloads: ModelDownloads | None = None
     try:
         catalog = load_catalog(CATALOG_PATH)
     except CatalogError:
@@ -495,6 +509,15 @@ def main() -> int:
     else:
         launch_levels = LaunchLevels(catalog, LAUNCH_FILE)
         model_profiles = ModelProfiles(engine, catalog, machine_tier(), ModelFiles(DEFAULT_MODELS_ROOT), LAUNCH_FILE)
+        model_downloads = ModelDownloads(
+            engine,
+            catalog,
+            model_profiles.tier,
+            DEFAULT_MODELS_ROOT,
+            orchestrator,
+            DOWNLOADS_FOLDER,
+            launch_settings=model_profiles.launch_settings,
+        )
         # The text runtime cannot start without a launch file: a first start writes the active profile's.
         try:
             model_profiles.ensure_launch_file()
@@ -547,6 +570,7 @@ def main() -> int:
                 extraction=worker.memory,
                 text_ready=lambda: text_model_ready(orchestrator),
             ),
+            model_downloads=model_downloads,
         ),
         host=LISTEN_HOST,
         port=LISTEN_PORT,

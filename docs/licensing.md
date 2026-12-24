@@ -32,6 +32,10 @@ license name and URL from the catalog, and asks once for all of them. `-AcceptMo
 asking; with no answer, or no console to answer, nothing is downloaded and the command exits 5. Setup does not ask yet:
 it does not use the catalog, which is in the image since P02.1a.
 
+Built for the app (P27.3, not yet run): a download is refused without the acceptance of the licenses, and the setting
+`models.accepted_licenses` records the profile, the license, its link and the day. A profile whose license changed in the
+catalog counts as not accepted. The dialog that shows them comes with P27.4.
+
 | Profile | Author | License | Base model and its license |
 | --- | --- | --- | --- |
 | `rocinante-x-12b`, the default text profile | TheDrummer, GGUF by bartowski | **Not stated** on either card | Mistral Nemo Instruct 2407, Apache 2.0 |

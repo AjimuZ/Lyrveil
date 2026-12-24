@@ -117,6 +117,7 @@ writes `images.auto_detect_requests`. The other keys are planned with their scre
 | `images.realistic_profile_id` | `juggernaut-xl-ragnarok` | A realistic image profile: the one of the realistic characters |
 | `images.quality` | `alta` | `alta`, `rapida` |
 | `models.custom` | Empty list | Registered [custom profiles](models.md#custom-profiles): identifier, kind, file, size, SHA-256, template family or image style |
+| `models.accepted_licenses` | Empty list | Written by the app, not a choice: for each profile whose license the user accepted before a download, the profile, the license, its link and the day ([ADR 0107](decisions/0107-download-models-from-the-app.md)) |
 
 Delivered in P06.6a: `llm.profile_id`, written by `PATCH /settings/models` (a missing row, or one naming no known
 profile, means the default of the tier; `setup.cmd` does not write it yet), and `models.custom`, written by the

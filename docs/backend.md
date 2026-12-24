@@ -46,7 +46,8 @@ backend/
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService
     runtimes/            KoboldCppRuntime, ComfyUiRuntime, SpeechServiceRuntime
-    orchestration/       OrchestratorClient, GpuStateFollower
+    orchestration/       OrchestratorClient, GpuStateFollower; download_files.py (the request and the progress of a model
+                         download, ADR 0107)
     media/               MediaStore: staging, atomic moves, checked paths; Pillow checks, crops, thumbnails;
                          character_picture.py (the character picture, ADR 0073)
     events/              EventHub: event ids, replay buffer, one bounded queue per WebSocket connection
@@ -104,6 +105,7 @@ speech/
 | `SchedulerService` | `scheduling` | Evaluates proactive rules and creates jobs. In the same pass, queues the memories of a chat that went quiet ([idle flush](memory-engine.md#delivered-in-p251), P25.1). Once at startup it applies the [missed-event policies](scheduler.md#missed-events) (P07.3) and writes the `missed_events` notification. |
 | `ProactiveSettingsService` | `services` | Reads and changes the proactive settings of a conversation, and forgets the waiting events a change no longer allows (P07.7). The global switch and daily maximum are in `AppSettingsService`. |
 | `NotificationService` | `services` | In-app notifications and their events. Delivered in P07.5: the list with its cursor and unread count, and the read marks; `announce` publishes `notification.created` for the services that write a notification (the proactive delivery and the scheduler's startup step) once their transaction committed. |
+| `ModelDownloads` | `services` | The download of catalog models from the app, one at a time: the request, the accepted licenses, pause, resume, cancel, and the event `model.download`. Built in P27.3, not yet run ([ADR 0107](decisions/0107-download-models-from-the-app.md)). |
 | `PersistenceService` | `persistence` | Units of work, backups, purges, integrity checks. |
 | `ModelLifecycleManager` | orchestrator | GPU state machine, leases, mode changes, recovery. |
 | `GPUResourceMonitor` | orchestrator | NVML sampling, release verification, preflight facts. |
@@ -689,6 +691,15 @@ FastAPI's thread pool: the GPU state (`OrchestratorClient.read_state`), the card
 of `GET /v1/preflight`), the active jobs counted by required mode, and the launch file's profile, level and context
 through `ModelProfiles.launch_settings` and `text_name`. A source that fails leaves its part `null`; the route answers
 200 anyway.
+
+Built in P27.3, not yet run: `ModelDownloads` (`services/model_downloads.py`), passed to `create_app` as
+`model_downloads`. A download is no job, because the queue runs one job at a time and a reply must not wait for hours.
+`ModelDownloadWatcher` runs in the lifespan. While a download is at work it looks once a second, in a worker thread: it
+reads the progress file, asks the orchestrator whether the container runs only at the start and after 3 seconds without
+news, and publishes `model.download`. A download that waits for the user is not looked at. The routes answer with the
+last look, so a screen never waits for Docker, and the commands take turns under a lock. The request file in
+`downloads/` is the only record, so a restart of the backend finds the download as it is and never starts it again.
+When the profile of the launch file arrives, `POST /v1/recover` lets a text runtime that gave up try again at once.
 
 Delivered in P03.3: `character_draft`, run by `CharacterCreatorService` (`services/character_creator.py`), registered in
 the application's lifespan beside the reply handler. See [Assisted creation](character-system.md#assisted-creation).
