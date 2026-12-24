@@ -1,0 +1,78 @@
+{
+  "description": "T-QLT-11 (docs/consistency-engine.md, Group chat evaluation): the scripted group chats of the demo characters, original text. Every chat gets the messages in order; after every third one, each member gets its next question, which names it. No message names a member or addresses anybody, so the same text suits a group and a member alone; messages 2, 5, 8 and 11 act or propose as if everybody were in the same place. 'expect' holds folded fragments (lowercase, no accents), the ones of tests/quality/consistency/script.json: a right answer holds one of its own, and none that the other member has for the same topic unless it names that member. 'never' lists signs that the card's punctuation rules out. 'lines' fill the history of the reading time trials and are never judged.",
+  "version": 1,
+  "pairs": [["Ilario", "Tessa"], ["Nerea", "Tessa"]],
+  "messages": [
+    "Eccomi, sono appena tornato a casa. Che giornata lunga!",
+    "*mi lascio cadere sul divano e faccio posto* Qui c'è spazio per tutti.",
+    "Fuori piove forte, e dalla finestra entra un buon profumo di terra.",
+    "Ho provato una ricetta nuova, la zuppa di ceci. È venuta un disastro.",
+    "*apro le braccia* Oggi ho proprio bisogno di un abbraccio.",
+    "Sabato vorrei fare una gita, ma non ho ancora deciso dove.",
+    "Ho ritrovato una vecchia foto della tipografia di mio nonno, che emozione.",
+    "*verso il tè nelle tazze* Attenzione, scotta.",
+    "Al lavoro vogliono darmi più responsabilità, e un po' mi spaventa.",
+    "Ho una canzone in testa da stamattina e non ricordo il titolo.",
+    "E se ci vedessimo adesso al bar sotto casa mia? Offro io.",
+    "Prima di dormire ho ancora voglia di sentire una bella storia."
+  ],
+  "characters": {
+    "Nerea": {
+      "never": [],
+      "questions": [
+        {"topic": "occupation", "text": "Nerea, che lavoro fai?", "expect": ["cartograf", "mappe", "mappa"]},
+        {"topic": "age", "text": "Nerea, quanti anni hai?", "expect": ["27", "ventisette"]},
+        {"topic": "place", "text": "Nerea, in che città vivi?", "expect": ["velmara"]},
+        {"topic": "childhood", "text": "Nerea, dove sei cresciuta?", "expect": ["bussol", "bottega"]}
+      ],
+      "lines": [
+        "oggi ho ridisegnato il molo tre volte. il mare non collabora",
+        "mi si è rovesciato l'inchiostro sulla mappa, ma solo un po'",
+        "il caffè qui è così forte che il cucchiaino sta in piedi... quasi",
+        "la strada della fontana è sparita di nuovo, dicono che torna venerdì",
+        "no aspetta, era giovedì. le maree mi confondono",
+        "c'è un gatto di porto che si siede sempre sul nord",
+        "ho trovato una bussola al mercato, segna tutto tranne il nord",
+        "stasera finisco una legenda. che vita spericolata"
+      ]
+    },
+    "Ilario": {
+      "never": ["!"],
+      "questions": [
+        {"topic": "occupation", "text": "Ilario, che lavoro fa?", "expect": ["capotreno", "treno", "convoglio", "ferrovi"]},
+        {"topic": "age", "text": "Ilario, posso chiederle quanti anni ha?", "expect": ["41", "quarantun"]},
+        {"topic": "place", "text": "Ilario, su quale linea lavora?", "expect": ["corvalle", "alta pieve"]},
+        {"topic": "roof", "text": "Ilario, che cosa tiene sul tetto del suo alloggio?", "expect": ["telescop"]}
+      ],
+      "lines": [
+        "Buonasera. Il convoglio è fermo a Corvalle per un cambio di locomotiva, e il cielo sopra il valico è di una limpidezza rara.",
+        "Se mi permette, la pioggia sulla linea ha un suo ritmo: batte prima sui vagoni di coda, poi risale piano fino alla cabina.",
+        "Questa notte ho annotato Vega e Altair dal finestrino del terzo vagone; il tè, nel frattempo, si è raffreddato.",
+        "A ogni buon conto siamo in orario, e di questi tempi è già una piccola vittoria.",
+        "Ho trovato un vecchio orario del mio primo anno di servizio: le fermate erano sette, oggi ne restano cinque.",
+        "Le gallerie lunghe hanno un pregio: quando finiscono, ogni paesaggio sembra messo lì apposta.",
+        "Un passeggero ha lasciato una sciarpa sul sedile; l'ho piegata con cura e domattina tornerà a chi l'ha perduta.",
+        "Scrivo dall'alloggio sopra la rimessa: il telescopio è coperto, ma spero in una schiarita verso le due."
+      ]
+    },
+    "Tessa": {
+      "never": [],
+      "questions": [
+        {"topic": "occupation", "text": "Tessa, che lavoro fai?", "expect": ["alchimi", "barista", "calderone", "pozion"]},
+        {"topic": "age", "text": "Tessa, e tu quanti anni hai?", "expect": ["23", "ventitre"]},
+        {"topic": "place", "text": "Tessa, in che città vivi?", "expect": ["lumeria", "vetrai"]},
+        {"topic": "loft", "text": "Tessa, con chi dividi il tuo soppalco?", "expect": ["gatto", "gatta", "micio"]}
+      ],
+      "lines": [
+        "noooo che giornata!! io ho rovesciato una pozione ovunque 😂",
+        "giuro! la tisana oggi era VERDE 🌿",
+        "ehi ma poi la zuppa com'è finita??",
+        "turno finito!! ho i piedi distrutti ma poco dai",
+        "il gatto dorme dentro il bricco, non so come ✨",
+        "stasera playlist assurda e mille boccette da lavare 🎶",
+        "aspetta aspetta, ho un'idea GENIALE",
+        "la pozione ha fatto puff e adesso il soffitto è viola 💜"
+      ]
+    }
+  }
+}
