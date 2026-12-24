@@ -29,6 +29,11 @@ interface NativeImport {
   readonly avatar_job: QueuedJob | null;
 }
 
+/** `POST /characters/demo`: the demo characters it added; those already loaded, archived ones too, are skipped. */
+interface DemoLoad {
+  readonly created: readonly Character[];
+}
+
 /**
  * Reads and writes character cards through the REST API. Every method rejects with an `ApiError`; a refused save
  * carries the server's Italian `detail`.
@@ -119,6 +124,12 @@ export class CharactersStore {
   /** Starts a chat with the character, following its language. */
   startChat(id: string): Promise<Conversation> {
     return firstValueFrom(this.api.post<Conversation>('/conversations', { character_id: id, language: null }));
+  }
+
+  /** Adds the demo characters that are not loaded yet and returns how many it added. */
+  async addDemo(): Promise<number> {
+    const loaded = await firstValueFrom(this.api.post<DemoLoad>('/characters/demo'));
+    return loaded.created.length;
   }
 
   /** Copies the card into a new active character; conversations and memories are not copied. */

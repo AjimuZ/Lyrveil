@@ -92,6 +92,24 @@
           </a>
         }
       </ob-empty-state>
+      @if (!searching() && tab() === 'active') {
+        <div class="demo">
+          @if (demoArchived()) {
+            <p class="note">{{ 'characters.demo.archived' | t }}</p>
+          } @else {
+            <p class="note" id="characters-demo-hint">{{ 'characters.demo.hint' | t }}</p>
+            <button
+              type="button"
+              class="ob-btn ob-btn--secondary ob-btn--sm"
+              aria-describedby="characters-demo-hint"
+              [attr.aria-disabled]="addingDemo() ? 'true' : null"
+              (click)="addDemo()"
+            >
+              {{ 'characters.demo.add' | t }}
+            </button>
+          }
+        </div>
+      }
     } @else {
       <p id="characters-open-hint" hidden>{{ 'characters.openProfile' | t }}</p>
       <ul class="grid" role="list" [attr.aria-label]="'characters.list.label' | t">

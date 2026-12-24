@@ -50,6 +50,8 @@ an entry says "not yet run", the test was written and has not run.
   never told. The result says how many answers were right, where each lost fact was lost, and how often the character
   acts as if the two were together. It needs about half an hour for each text model (an estimate), so a plain
   `test quality` leaves it out. Written, not yet run.
+- An empty **Personaggi** list offers the demo characters (P22.8): **Aggiungi i personaggi dimostrativi** adds three
+  invented characters, ready for a chat. Written, not yet run.
 - **Impostazioni > Dati** works (P22.7, [ADR 0089](docs/decisions/0089-backups-from-the-data-page.md)): it lists the
   backups with their time and size, marks the ones made before a definitive deletion, and makes a backup now with
   **Fai un backup adesso**. It says where the files are and shows the command that restores one; nothing is restored,

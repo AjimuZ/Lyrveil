@@ -346,6 +346,60 @@ describe('CharactersScreen', () => {
     await settle();
     expect(root.querySelector('ob-empty-state')?.textContent).toContain('Nessun personaggio archiviato.');
     expect(root.querySelector('ob-empty-state a')).toBeNull();
+    expect(root.querySelector('.demo')).toBeNull();
+  });
+
+  describe('the demo characters', () => {
+    const DEMO = 'Aggiungi i personaggi dimostrativi';
+    const isDemo = (request: { url: string; method: string }) =>
+      request.method === 'POST' && request.url === `${LIST_URL}/demo`;
+
+    it('are offered only while the list is empty, not to a search without matches', async () => {
+      await open([NEREA]);
+      expect(root.querySelector('.demo')).toBeNull();
+      searchField().value = 'nessuno così';
+      searchField().dispatchEvent(new Event('input'));
+      await settle();
+      expect(root.querySelector('ob-empty-state')).not.toBeNull();
+      expect(root.querySelector('.demo')).toBeNull();
+    });
+
+    it('are added once and fill the list', async () => {
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      await open([]);
+      const add = button(DEMO);
+      expect(document.getElementById(add.getAttribute('aria-describedby') ?? '')?.textContent).toContain('tre personaggi');
+      add.click();
+      add.click();
+      fixture.detectChanges();
+      expect(add.getAttribute('aria-disabled')).toBe('true');
+      backend.expectOne(isDemo).flush({ created: [NEREA, MARCO], skipped: [] });
+      await settle();
+      backend.expectOne(isList).flush({ items: [NEREA, MARCO] });
+      await settle();
+      expect(names()).toEqual(['Nerea', 'Marco Bellè']);
+      expect(root.querySelector('.demo')).toBeNull();
+      expect(announce).toHaveBeenCalledWith('Personaggi dimostrativi aggiunti.');
+    });
+
+    it('say that they are archived when the server has none to add, and show a refusal', async () => {
+      await open([]);
+      button(DEMO).click();
+      backend
+        .expectOne(isDemo)
+        .flush({ code: 'INTERNAL', detail: 'Errore interno.' }, { status: 500, statusText: 'Internal Server Error' });
+      await settle();
+      expect(root.querySelector('.error[role="alert"]')?.textContent).toContain('Errore interno.');
+
+      button(DEMO).click();
+      backend.expectOne(isDemo).flush({ created: [], skipped: ['Nerea Falchi'] });
+      await settle();
+      backend.expectOne(isList).flush({ items: [] });
+      await settle();
+      expect(root.querySelector('.error')).toBeNull();
+      expect(root.querySelector('.demo')?.textContent).toContain('li trovi tra gli archiviati');
+      expect(root.querySelector('.demo button')).toBeNull();
+    });
   });
 
   it('shows a failed read with Riprova, which reads again', async () => {

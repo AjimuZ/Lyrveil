@@ -56,6 +56,17 @@
   margin-top: var(--ob-sp-4);
 }
 
+// The offer of the demo characters, under the empty list and as wide as its sentence.
+.demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  max-width: 360px;
+  margin-inline: auto;
+  text-align: center;
+}
+
 // Three generous columns in the 1100 px content area, never four; below 1280 px the columns narrow so the rail
 // layouts keep two or three.
 .grid {

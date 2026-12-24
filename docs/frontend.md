@@ -551,6 +551,9 @@ main navigation opens it.
   so exactly one of each shows; the cards' **Chatta** is 44 px tall.
 - **States.** `ob-skeleton` while the list loads; a failed read with **Riprova**; `ob-empty-state` for no character
   (with **Nuovo personaggio**), no archived character, and a search that matches nothing.
+- **Demo characters (P22.8).** Under the empty **Attivi** list a sentence says that Lyrveil has three invented
+  characters ready for a chat, and **Aggiungi i personaggi dimostrativi** adds them (`POST /characters/demo`). When all
+  of them are archived already the server adds none and the sentence says where they are. A refusal shows above the list.
 - **Not drawn:** a cover picture other than the avatar (characters have no such image), and the prototype's phone
   **Altre azioni** menu with its single item, whose action is the app bar's icon button.
 - **Tests:** `characters-screen.spec.ts` (with the `x` and its confirmation),

@@ -645,6 +645,10 @@
   "characters.empty.active": "No characters. Create one or import a character.",
   "characters.empty.archived": "No archived characters.",
   "characters.empty.search": "No characters match your search.",
+  "characters.demo.hint": "Or try three characters invented for Lyrveil, ready for a chat. You can edit and delete them like the others.",
+  "characters.demo.add": "Add the demo characters",
+  "characters.demo.added": "Demo characters added.",
+  "characters.demo.archived": "The demo characters are already here: you find them among the archived ones.",
   "characters.count": {
     "one": "{count} character",
     "other": "{count} characters"

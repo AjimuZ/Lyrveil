@@ -545,8 +545,9 @@ character flagged `is_demo`, with actor `import`. A demo counts as loaded when a
 exists, archived or not, so a second call adds nothing; a user character with the same name is never touched. The
 cards pass the same card rules and content guard as any other, and the integration test exports each loaded demo and
 imports it back. Together they cover the three registers: `informale`/`tu` with brief messages, `formale`/`lei` with long
-ones, and `molto_informale`/`tu` with very short bursts. Not delivered: the first-start question, the screen button, the
-two synthetic test characters aged 52 and 70 and the `tests/fixtures/characters/` files.
+ones, and `molto_informale`/`tu` with very short bursts. Since P22.8 the empty **Personaggi** list offers them with
+**Aggiungi i personaggi dimostrativi** ([Characters list](frontend.md#characters-list)). Not delivered: the
+first-start question, the two synthetic test characters aged 52 and 70 and the `tests/fixtures/characters/` files.
 
 `tests/fixtures/characters/quality/` also holds two synthetic test characters, aged 52 and 70, for the
 [image identity protocol](image-generation.md#image-identity-protocol). They are never offered to users.

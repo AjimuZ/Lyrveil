@@ -645,6 +645,10 @@
   "characters.empty.active": "Nessun personaggio. Creane uno o importa un personaggio.",
   "characters.empty.archived": "Nessun personaggio archiviato.",
   "characters.empty.search": "Nessun personaggio corrisponde alla ricerca.",
+  "characters.demo.hint": "Oppure prova con tre personaggi inventati per Lyrveil, già pronti per una chat. Puoi modificarli ed eliminarli come gli altri.",
+  "characters.demo.add": "Aggiungi i personaggi dimostrativi",
+  "characters.demo.added": "Personaggi dimostrativi aggiunti.",
+  "characters.demo.archived": "I personaggi dimostrativi ci sono già: li trovi tra gli archiviati.",
   "characters.count": {
     "one": "{count} personaggio",
     "other": "{count} personaggi"

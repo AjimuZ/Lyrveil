@@ -670,7 +670,8 @@ the routes with the paths the frontend asks.
 - [ ] P22.7 The **Dati** page ([ADR 0089](decisions/0089-backups-from-the-data-page.md)) lists the backups with their
   size and whether a deletion made them stale, makes one now, and shows the restore command as text. Only the static
   checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P22.8 Planned: the demo characters can be added from an empty character list.
+- [ ] P22.8 The empty **Personaggi** list offers the three demo characters with **Aggiungi i personaggi dimostrativi**.
+  Only the static checks ran; waiting on the `unit` level.
 
 Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `integration` and `e2e` levels.
 
