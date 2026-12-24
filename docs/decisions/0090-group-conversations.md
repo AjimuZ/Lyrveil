@@ -108,6 +108,10 @@ groups for the default profile alone, SmartCache, and no groups.
 - If no layout passes, this record is rejected with the numbers, and chats stay one to one.
 - The most dangerous part of P23.3 is `persistence/memory_extraction.py`: about ten of its queries filter by chat only.
   One left as it is would give a member the memories of another, with no error.
+- The last photo is read by chat only too (`persistence/images.py`): by the replies
+  ([ADR 0083](0083-a-reply-knows-the-last-photo.md)) and by the next photo
+  ([ADR 0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). Both queries must also filter by
+  `generated_images.character_id`, or a member would take the place and the clothes of another for its own.
 - A migration must not rebuild `memory_extraction_runs`: with foreign keys on, dropping it sets
   `memory_revisions.run_id` to NULL, which the append-only trigger refuses. It gains a column instead, and the member
   enters `window_hash`.
