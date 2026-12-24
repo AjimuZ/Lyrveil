@@ -15,7 +15,7 @@ import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
 import { FIND_DELAY_MS } from './chat-find-store';
-import { ConversationScreen } from './conversation-screen';
+import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
 import { Message } from './conversation.model';
 
 const chat: Conversation = {
@@ -660,6 +660,45 @@ describe('ConversationScreen', () => {
       await settle();
       await settle();
       expect(sheet().querySelector('[role="alert"]')).toBeNull();
+    });
+
+    describe('from the selection bar of a phone', () => {
+      const originalMatchMedia = window.matchMedia;
+
+      beforeEach(() => {
+        const matchMedia = (query: string) => ({
+          matches: query === SELECT_QUERY,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        });
+        Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: matchMedia });
+      });
+
+      afterEach(() => {
+        Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: originalMatchMedia });
+      });
+
+      it('gives the focus back to the header, because the button that opened it is gone', async () => {
+        await open([message('m1', 1, now)]);
+        // Unlike the stub of the other tests, a browser moves the focus into the dialog.
+        vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+          this.setAttribute('open', '');
+          this.querySelector('button')?.focus();
+        });
+        const press = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 5, clientY: 5 });
+        root().querySelector('#msg-m1')?.dispatchEvent(press);
+        await settle();
+        root().querySelector<HTMLButtonElement>('.selbar button[aria-label="Perché questa risposta"]')?.click();
+        await settle();
+        backend.expectOne('/api/v1/messages/m1/memories').flush({ recorded: true, memories: [] });
+        await settle();
+        expect(sheet().contains(document.activeElement)).toBe(true);
+
+        Array.from(sheet().querySelectorAll('button')).at(-1)?.click();
+        await settle();
+        expect(sheet().open).toBe(false);
+        expect(document.activeElement?.getAttribute('aria-label')).toBe('Cerca nella chat');
+      });
     });
 
     it('is offered only on a finished text of the character', async () => {

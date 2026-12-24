@@ -698,7 +698,8 @@ export class ConversationScreen {
     } else if (action === 'regenerate') {
       void this.store.regenerate(row.message);
     } else if (action === 'why') {
-      this.why().open(row.message.id);
+      // Once the bar has gone and the header has the focus, so that the sheet gives it back there when it closes.
+      afterNextRender(() => this.why().open(row.message.id), { injector: this.injector });
     } else {
       this.askDelete(row.message);
     }
