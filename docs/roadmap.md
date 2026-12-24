@@ -918,7 +918,10 @@ the character is saved.
 - [ ] P28.2 Planned: the portrait of a character that is not saved yet, drawn again with another seed or with other looks.
 - [ ] P28.3 Planned: **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to
   check. Writing everything by hand stays possible.
-- [ ] P28.4 Planned: a second request changes the draft instead of writing it again from nothing.
+- [ ] P28.4 A second request changes the draft instead of writing it again from nothing. **Cambia questa scheda** sends
+  the card on show with the request, the Creator lists the fields that changed, and **Torna alla scheda di prima** puts
+  the previous card back. Only the static checks ran; waiting on the tests of T-CHR-20 and on a real model, which must
+  show how much of the card a 12B model leaves alone.
 
 Exit: T-CHR-17 to T-CHR-20 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
 from one sentence, in each style, has a portrait that shows the hair, the eyes and the clothes of its card.

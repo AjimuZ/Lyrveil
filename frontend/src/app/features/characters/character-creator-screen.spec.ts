@@ -314,7 +314,7 @@ describe('CharacterCreatorScreen', () => {
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Crea la bozza')?.click();
     await settle();
     const start = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters/drafts');
-    expect(start.request.body).toEqual({ description: 'Un barista di 34 anni, calmo.', character_id: null });
+    expect(start.request.body).toEqual({ description: 'Un barista di 34 anni, calmo.' });
     start.flush({ id: 'j1', kind: 'character_draft', status: 'queued', queue_position: 2 });
     await new Promise((resolve) => setTimeout(resolve));
     await settle();
@@ -393,6 +393,63 @@ describe('CharacterCreatorScreen', () => {
     expect(created.request.params.get('draft_job_id')).toBe('j4');
     created.flush({ id: 'c1', tags_job: null });
     await settle();
+  });
+
+  it('changes the card on show, names what changed and puts the previous card back', async () => {
+    expect(root.textContent).not.toContain('Cambia questa scheda');
+    await type('#creator-first-name', 'Dario');
+    await type('#creator-age', '34');
+    await type('#creator-occupation', 'Barista');
+    await type('#creator-assist', 'Fallo più ironico.');
+    press('Cambia questa scheda');
+    await settle();
+    const start = backend.expectOne('/api/v1/characters/drafts');
+    expect(start.request.body).toMatchObject({
+      description: 'Fallo più ironico.',
+      card: { identity: { first_name: 'Dario', age: 34, occupation: 'Barista' } },
+      draft_job_id: null,
+    });
+    start.flush({ id: 'j5', kind: 'character_draft', status: 'queued', queue_position: 1 });
+    const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, occupation: 'Comico' } };
+    const result = { character_id: null, attempts: 1, tags_error: null, card };
+    const proposed_fields = ['identity.occupation', 'traits'];
+    await endJob('j5', ended('j5', 'character_draft', 'completed', { ...result, proposed_fields }));
+
+    expect(input('#creator-occupation').value).toBe('Comico');
+    expect(root.textContent).toContain('Campi cambiati dal modello: Occupazione, Personalità.');
+
+    press('Torna alla scheda di prima');
+    await settle();
+    expect(input('#creator-occupation').value).toBe('Barista');
+    expect(root.textContent).not.toContain('Campi cambiati dal modello');
+    expect(root.textContent).not.toContain('Torna alla scheda di prima');
+    backend.expectNone((r) => r.url === '/api/v1/characters');
+  });
+
+  it('starts a change from the stored card, and from the form once it holds another unsaved change', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).not.toContain('Crea la bozza');
+    await type('#creator-assist', 'Fallo più ironico.');
+    press('Cambia questa scheda');
+    await settle();
+    const first = backend.expectOne('/api/v1/characters/drafts');
+    expect(first.request.body).toEqual({ description: 'Fallo più ironico.', character_id: 'c1' });
+    const queued = { kind: 'character_draft', status: 'queued', queue_position: 1 };
+    first.flush({ id: 'j6', ...queued });
+    const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, occupation: 'Comico' } };
+    const result = { character_id: 'c1', attempts: 1, tags_error: null, card };
+    await endJob('j6', ended('j6', 'character_draft', 'completed', { ...result, proposed_fields: ['identity.occupation'] }));
+
+    press('Cambia questa scheda');
+    await settle();
+    const second = backend.expectOne('/api/v1/characters/drafts');
+    expect(second.request.body).toMatchObject({ card: { identity: { occupation: 'Comico' } }, draft_job_id: 'j6' });
+    expect(second.request.body).not.toHaveProperty('character_id');
+    second.flush({ id: 'j7', ...queued });
+    await endJob('j7', ended('j7', 'character_draft', 'completed', { ...result, proposed_fields: [] }));
+
+    expect(root.textContent).toContain('Il modello non ha cambiato nulla.');
+    expect(input('#creator-occupation').value).toBe('Comico');
   });
 
   it('follows the tags a save queued and shows them in the form as the saved state', async () => {

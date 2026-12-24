@@ -644,14 +644,19 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   saved; reopening `/characters/new` restores it and offers **Scarta la bozza**. Leaving with unsaved changes asks for
   confirmation (`leave-guard.ts`). After a first save the screen moves to the character's edit address.
 - **Assist panel** (P03.3). **Bozza assistita** above the tabs takes a description of up to 2000 characters and sends
-  `POST /characters/drafts`, with `character_id` on the edit screen. The screen then reads `GET /jobs/{id}` every second
-  and shows **In coda: posizione N** or **Il modello sta scrivendo la bozza…**. A completed draft fills every field, but
+  `POST /characters/drafts`. The screen then reads `GET /jobs/{id}` every second and shows
+  **In coda: posizione N** or **Il modello sta scrivendo la bozza…**. A completed draft fills every field, but
   the form stays unsaved (**Modifiche non salvate**, the leave guard, the local draft): only **Salva personaggio**
   creates or saves the character, through the normal routes. A note lists, by their labels, the fields the model
   proposed (`proposed_fields`), instead of a "proposto" mark on each field. On the edit screen the server has already
   kept the locked traits and fields. A failed draft shows the server's Italian reason, such as "L'età deve essere almeno
-  18.", and leaves the form as it was. The draft replaces what the form held; there is no merge. The job is followed by
-  polling, because the backend does not publish `job.updated` yet.
+  18.", and leaves the form as it was. The draft replaces what the form held, and since P28.4
+  **Torna alla scheda di prima** puts that back until the next save. The job is followed by polling, because the backend
+  does not publish `job.updated` yet.
+- **A change to the card on show** (P28.4). **Cambia questa scheda** sends the description as a change to the form
+  (`card`), or to the stored character while the form shows it unchanged (`character_id`). A note lists the fields that
+  changed, by their labels; an answer that changed none leaves the form as it is and says so. The button is there when
+  the form holds something. On the edit screen it takes the place of **Crea la bozza**.
 - **Style of the pictures** (P26.3, [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
   `style-choice.ts` is a Signal Forms custom control with two chips and the line that says what the choice changes, used
   at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice

@@ -78,18 +78,30 @@
         (input)="assistInput($event)"
       ></textarea>
       <div class="row">
-        <button
-          type="button"
-          class="ob-btn ob-btn--secondary"
-          [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
-          (click)="requestDraft()"
-        >
-          {{ 'creator.assist.start' | t }}
-        </button>
+        @if (id() === undefined) {
+          <button
+            type="button"
+            class="ob-btn ob-btn--secondary"
+            [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
+            (click)="requestDraft(false)"
+          >
+            {{ 'creator.assist.start' | t }}
+          </button>
+        }
+        @if (canChange()) {
+          <button
+            type="button"
+            class="ob-btn ob-btn--secondary"
+            [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
+            (click)="requestDraft(true)"
+          >
+            {{ 'creator.assist.change' | t }}
+          </button>
+        }
         @if (assistState() === 'waiting') {
           <span class="note" role="status">
             @if (assistJob()?.status === 'running') {
-              {{ (taggingOnly() ? 'creator.assist.runningTags' : 'creator.assist.running') | t }}
+              {{ (assistTask() === 'tags' ? 'creator.assist.runningTags' : 'creator.assist.running') | t }}
             } @else {
               {{ 'creator.assist.queued' | t: { position: assistJob()?.queue_position ?? 1 } }}
             }
@@ -99,8 +111,27 @@
       @if (assistState() === 'failed') {
         <p class="banner error" role="alert">{{ assistError() }}</p>
       }
+      @if (id() === undefined && canChange()) {
+        <p class="note">{{ 'creator.assist.changeHint' | t }}</p>
+      }
       @if (assistState() === 'ready') {
-        <p class="banner" role="status">{{ 'creator.assist.ready' | t: { fields: proposedLabels() } }}</p>
+        @if (assistTask() !== 'change') {
+          <p class="banner" role="status">{{ 'creator.assist.ready' | t: { fields: proposedLabels() } }}</p>
+        } @else if (proposed().length > 0) {
+          <p class="banner" role="status">{{ 'creator.assist.changed' | t: { fields: proposedLabels() } }}</p>
+        } @else {
+          <p class="banner" role="status">{{ 'creator.assist.unchanged' | t }}</p>
+        }
+      }
+      @if (previous() !== null) {
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary"
+          [disabled]="assistState() === 'waiting'"
+          (click)="restorePrevious()"
+        >
+          {{ 'creator.assist.restore' | t }}
+        </button>
       }
       @if (tagsMissing()) {
         <div class="banner" role="status">

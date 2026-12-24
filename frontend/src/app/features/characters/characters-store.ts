@@ -35,6 +35,14 @@ interface WithTagsJob {
   readonly tags_job: QueuedJob | null;
 }
 
+/**
+ * What a draft starts from (`POST /characters/drafts`): nothing, a stored character, or a card not saved yet with the
+ * job of the draft it was edited from. Over a card the description says only what to change.
+ */
+export type DraftBase =
+  | { readonly character_id?: string }
+  | { readonly card: Record<string, unknown>; readonly draft_job_id: string | null };
+
 /** `POST /characters/demo`: the demo characters it added; those already loaded, archived ones too, are skipped. */
 interface DemoLoad {
   readonly created: readonly Character[];
@@ -130,11 +138,11 @@ export class CharactersStore {
   }
 
   /**
-   * Queues an assisted draft from `description`; with `characterId` it rewrites that character's card and keeps its
-   * locks. Nothing is saved: the job's result is a card for the Creator to show.
+   * Queues an assisted draft from `description`, over `base`, whose locks it keeps. Nothing is saved: the job's result is
+   * a card for the Creator to show.
    */
-  startDraft(description: string, characterId: string | null): Promise<QueuedJob> {
-    return firstValueFrom(this.api.post<QueuedJob>('/characters/drafts', { description, character_id: characterId }));
+  startDraft(description: string, base: DraftBase): Promise<QueuedJob> {
+    return firstValueFrom(this.api.post<QueuedJob>('/characters/drafts', { description, ...base }));
   }
 
   /**

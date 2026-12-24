@@ -34,7 +34,7 @@ import {
   MAX_SLOT_TAGS,
 } from './card-rules';
 import { DraftResult, LOCKABLE_FIELDS, LockableField, QueuedJob, StoredCharacter, Vocabulary } from './card.model';
-import { CharactersStore } from './characters-store';
+import { CharactersStore, DraftBase } from './characters-store';
 import {
   ADDRESS_EXAMPLE,
   ADDRESS_OPTIONS,
@@ -66,6 +66,17 @@ export type CreatorTab = 'identity' | 'personality' | 'communication' | 'appeara
 type Phase = 'loading' | 'ready' | 'failed';
 /** The assisted draft: nothing asked, a job queued or running, a draft shown in the form, or a refusal. */
 type AssistState = 'idle' | 'waiting' | 'ready' | 'failed';
+/** What the last assist job writes: a card from a description, a change to the card on show, or its tags alone. */
+type AssistTask = 'draft' | 'change' | 'tags';
+/** The form as it was before a draft replaced it, with what goes with its fields. */
+interface PreviousForm {
+  readonly model: CreatorModel;
+  readonly draftJobId: string | null;
+  readonly proposed: readonly string[];
+  readonly tagsMissing: boolean;
+  readonly followGender: boolean;
+  readonly followRegister: boolean;
+}
 /**
  * The translation that a save queued for the look: still waiting, its tags shown in the form, its tags stored while the
  * form holds unsaved changes, or refused.
@@ -87,10 +98,11 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  *
  * The assist panel asks the server for a draft from a description (`POST /characters/drafts`) and reads its job every
  * DRAFT_POLL_MS until it ends. A completed draft fills the form but is not the saved state: the form stays unsaved, the
- * fields the model filled are listed, and only **Salva personaggio** stores it. Over an existing character the server
- * keeps its locks. The style of the pictures stays the one chosen in the form: the model never writes it (ADR 0104).
- * The draft brings the English tags of its look; when the model could not write them the panel says so and offers to ask
- * for them alone (`POST /characters/drafts/tags`).
+ * fields the model filled are listed, and only **Salva personaggio** stores it. With a card on show the description can
+ * also be a change to it: the server keeps what the card locks, the fields that changed are listed, and one button puts
+ * the previous form back, since a model can rewrite a field that nobody mentioned. The style of the pictures stays the
+ * one chosen in the form: the model never writes it (ADR 0104). The draft brings the English tags of its look; when the
+ * model could not write them the panel says so and offers to ask for them alone (`POST /characters/drafts/tags`).
  *
  * A create or a save whose look has no tags for its text leaves the server a translation to run when the model is free
  * (ADR 0110). The screen follows it, says how it ended, and shows the new tags unless the form holds unsaved changes:
@@ -198,8 +210,11 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   });
   /** True while the assisted card in the form has no English tags because the model could not write them. */
   protected readonly tagsMissing = signal(false);
-  /** True while the assist job on show writes the English tags alone. */
-  protected readonly taggingOnly = signal(false);
+  protected readonly assistTask = signal<AssistTask>('draft');
+  /** Whether the form holds a card that a description can change. */
+  protected readonly canChange = computed(() => this.id() !== undefined || this.dirty());
+  /** What **Torna alla scheda di prima** puts back; null when no draft replaced a written form since the last save. */
+  protected readonly previous = signal<PreviousForm | null>(null);
   /**
    * The job whose tags the form holds, so that the server knows which text each of them was written for: a text the user
    * rewrites afterwards gets new ones. Null for a form that no draft filled. Set it before the model that comes with it.
@@ -502,19 +517,29 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.assistText.set((event.target as HTMLTextAreaElement).value);
   }
 
-  /** Asks for a draft of the description; the screen then follows its job until it ends. */
-  protected async requestDraft(): Promise<void> {
+  /**
+   * Asks for a draft of the description, from nothing or as a `change` to the card on show; the screen then follows its
+   * job until it ends.
+   */
+  protected async requestDraft(change: boolean): Promise<void> {
     const description = this.assistText().trim();
     if (description === '' || this.assistState() === 'waiting') {
       return;
     }
-    this.proposed.set([]);
-    this.tagsMissing.set(false);
-    this.taggingOnly.set(false);
+    this.assistTask.set(change ? 'change' : 'draft');
+    const base = change ? this.changeBase() : {};
     await this.ask(
-      () => this.store.startDraft(description, this.id() ?? null),
+      () => this.store.startDraft(description, base),
       (result, jobId) => this.showDraft(result, jobId),
     );
+  }
+
+  /** The card a change starts from: the stored character while the form shows it unchanged, otherwise the form. */
+  private changeBase(): DraftBase {
+    const id = this.id();
+    return id !== undefined && !this.dirty()
+      ? { character_id: id }
+      : { card: toCard(this.model()), draft_job_id: this.draftJobId };
   }
 
   /** Asks for the English tags alone of the look in the form, after a draft that came without them. */
@@ -523,7 +548,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       return;
     }
     const look = JSON.stringify(this.model().visual);
-    this.taggingOnly.set(true);
+    this.assistTask.set('tags');
     await this.ask(
       () => this.store.startTags(toCard(this.model()), this.draftJobId),
       (result, jobId) => this.showTags(result, jobId, look),
@@ -573,18 +598,51 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
 
   /**
    * Fills the form with the draft without taking it as the saved state, so it stays unsaved until the user saves. The
-   * style of the pictures is not the draft's to change, so the one in the form stays, saved or not.
+   * form it replaces is kept for `restorePrevious`. A change that changed nothing leaves the form as it is. The style of
+   * the pictures is not the draft's to change, so the one in the form stays, saved or not.
    */
   private showDraft(result: DraftResult, jobId: string): void {
-    const drafted = toModel(result.card);
+    this.assistState.set('ready');
+    this.notice.set(null);
+    if (this.assistTask() === 'change' && result.proposed_fields.length === 0) {
+      this.proposed.set([]);
+      return;
+    }
+    this.previous.set(
+      this.canChange()
+        ? {
+            model: this.model(),
+            draftJobId: this.draftJobId,
+            proposed: this.proposed(),
+            tagsMissing: this.tagsMissing(),
+            followGender: this.followGender,
+            followRegister: this.followRegister,
+          }
+        : null,
+    );
     this.draftJobId = jobId;
+    const drafted = toModel(result.card);
     this.model.update((m) => ({ ...drafted, visual: { ...drafted.visual, renderStyle: m.visual.renderStyle } }));
     this.followGender = false;
     this.followRegister = false;
     this.proposed.set(result.proposed_fields);
     this.tagsMissing.set(result.tags_error !== null);
-    this.assistState.set('ready');
-    this.notice.set(null);
+  }
+
+  /** Puts back the form that the last draft replaced. What was written after that draft is lost with it. */
+  protected restorePrevious(): void {
+    const previous = this.previous();
+    if (previous === null) {
+      return;
+    }
+    this.draftJobId = previous.draftJobId;
+    this.model.set(previous.model);
+    this.proposed.set(previous.proposed);
+    this.tagsMissing.set(previous.tagsMissing);
+    this.followGender = previous.followGender;
+    this.followRegister = previous.followRegister;
+    this.previous.set(null);
+    this.assistState.set('idle');
   }
 
   /**
@@ -743,5 +801,6 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.creatorForm().reset();
     this.attempted.set(false);
     this.tagsMissing.set(false);
+    this.previous.set(null);
   }
 }

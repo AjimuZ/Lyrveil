@@ -145,12 +145,14 @@ class DemoOut(BaseModel):
 
 
 class DraftBody(BaseModel):
-    """The length limit is checked by the service, which answers 422 with an Italian detail."""
+    """The length limit and the card are checked by the service, which answers 422 with an Italian detail."""
 
     model_config = ConfigDict(extra="forbid")
 
     description: str
     character_id: str | None = None
+    card: dict[str, Any] | None = None
+    draft_job_id: str | None = None
 
 
 class DraftTagsBody(BaseModel):
@@ -292,11 +294,15 @@ def create_character(
 def start_draft(body: DraftBody, request: Request) -> JobOut:
     """Queues a `character_draft` job that drafts a card from `description` and answers it with `202`. The job's result
     (`GET /jobs/{id}`) holds the card to review; no character is written until the user saves it. With `character_id`
-    the draft rewrites that character's card and keeps its locked traits and visual fields. Answers 422
-    `VALIDATION_ERROR` for a blank description or one over 2000 characters, 422 `CONTENT_POLICY_BLOCKED` when the
-    description describes a minor (no job is queued), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when
-    the queue is full."""
-    return _job_out(request, CharacterCreatorService(_engine(request)).start_draft(body.description, body.character_id))
+    the description changes that character's stored card, and with `card`, in the forms of the create route, a card not
+    saved yet; locked traits and visual fields stay. `draft_job_id` is the draft that `card` was edited from. Answers
+    422 `VALIDATION_ERROR` for a blank description or one over 2000 characters and for a `card` beside a `character_id`,
+    422 `CONTENT_POLICY_BLOCKED` when the description describes a minor, 422 as the create route does for a card it
+    refuses (no job is queued in any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the
+    queue is full."""
+    card = None if body.card is None else _as_card(body.card)
+    service = CharacterCreatorService(_engine(request))
+    return _job_out(request, service.start_draft(body.description, body.character_id, card, body.draft_job_id))
 
 
 @router.post("/drafts/tags", response_model=JobOut, status_code=202)

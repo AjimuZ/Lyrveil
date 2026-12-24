@@ -164,7 +164,7 @@ route reads settings and files: it does not know whether the HTTPS service is ru
 | `POST /characters/import` | Multipart upload of `file`, a `.lyrveil-character.json` or a `.lyrveil.png`. Always creates a new character. |
 | `GET /characters/format-schema` | JSON Schema of the exchange format. |
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
-| `POST /characters/drafts` | Body `{"description": "..."}`. Starts `character_draft`. The job result is an unsaved draft. |
+| `POST /characters/drafts` | Body `{"description": "..."}`, with `card` or `character_id` to change a card. Starts `character_draft`. The job result is an unsaved draft. |
 | `POST /characters/drafts/tags` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `character_draft` for its English tags alone. |
 
 Delivered in P03.5: the three exchange routes. `GET .../export` answers the file as a download named after the first name
@@ -281,6 +281,12 @@ Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.
   N had them take their stored value. `404 NOT_FOUND` when the character has no version N. Without it the body is stored
   as it is.
 - A version that holds only new tags has actor `proposal` and the summary "Tag inglesi ricavati dall'aspetto".
+
+Delivered in P28.4: `POST /characters/drafts` also takes `card`, a card not saved yet, nested or flat as
+`POST /characters` takes it, and `draft_job_id`, the draft it was edited from
+([Assisted creation](character-system.md#assisted-creation)). The description is then a change to that card, and
+`proposed_fields` lists what changed from it. `422 VALIDATION_ERROR` when `character_id` is given too, and `422` for a
+card that `POST /characters` refuses; no job is queued. The result has `character_id` null.
 
 Delivered in P03.2b: duplicate, archive, unarchive and purge.
 

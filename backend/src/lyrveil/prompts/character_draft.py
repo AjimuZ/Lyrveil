@@ -2,9 +2,10 @@
 
 It has the shape the other templates share: a role sentence, numbered rules, the data, one worked example and "Rispondi
 solo con il JSON richiesto". It is Python, not a Jinja file, because the backend has no template engine yet. Version 2
-(ADR 0060) only makes the example's art style anime, the style of every image. The user's description and the current
-card are data: they are placed after the rules, with frame markers neutralized by the formatter, and code validates
-whatever the model writes.
+(ADR 0060) only makes the example's art style anime, the style of every image. Version 3 (P28.4) asks, beside a current
+card, for that card with nothing changed but what the description asks; the prompt of a new character is still that of
+version 2. The user's description and the current card are data: they are placed after the rules, with frame markers
+neutralized by the formatter, and code validates whatever the model writes.
 """
 
 import json
@@ -15,7 +16,7 @@ from lyrveil.policy.forbidden import MIN_AGE
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
 
-TEMPLATE_VERSION = "character_draft.v2"
+TEMPLATE_VERSION = "character_draft.v3"
 # docs/prompting.md (Structured tasks): the `max_length` of the character draft.
 MAX_LENGTH = 1500
 # Low, as ADR 0013 asks, but not greedy: a draft must invent what the description leaves open.
@@ -88,6 +89,12 @@ EXAMPLE_DRAFT: dict[str, Any] = {
 }
 
 
+# Without it a model writes every field again in other words, and the user finds changes nobody asked for.
+_KEEP_THE_REST = (
+    "Cambia solo ciò che la descrizione chiede e ciò che ne dipende. Ricopia tutti gli altri campi parola per parola."
+)
+
+
 def _compact(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -97,12 +104,16 @@ def render_prompt(
 ) -> str:
     """Returns the whole prompt in the format of `template`.
 
-    `current` is the draft-shaped card of an existing character, which the draft rewrites; None for a new one. With
-    `repair`, the prompt also carries the refused output and its error, and asks for the whole JSON again.
+    `current` is the draft-shaped card that the description changes, of a stored character or not saved yet; None for a
+    new character. With `repair`, the prompt also carries the refused output and its error, and asks for the whole JSON
+    again.
     """
     user_parts = [f"Descrizione dell'utente:\n{description}"]
     if current is not None:
-        user_parts.append(f"Scheda attuale del personaggio, da aggiornare secondo la descrizione:\n{_compact(current)}")
+        user_parts.append(
+            f"Scheda attuale del personaggio, da aggiornare secondo la descrizione:\n{_compact(current)}\n"
+            f"{_KEEP_THE_REST}"
+        )
     if repair is not None:
         user_parts.append(
             f"La tua risposta precedente:\n{repair.previous_output}\n"

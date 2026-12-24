@@ -271,6 +271,12 @@ Delivered in P03.3, with these limits and choices:
   locked traits and visual fields, and the locks, the seed policy, the English slots, the negative prompt and the
   English tags of an outfit whose key stays are kept from the stored card. Since P28.1 the fields whose text the draft
   changed get new tags. The stored card does not change.
+- **A second request** (P28.4). With `card`, a card not saved yet, the description is a change to it, such as "falla più
+  ironica, con i capelli corti". The model sees that card in place of a stored one and is asked to copy what the request
+  does not name; what the card locks stays, and so do the tags of the texts that did not change. A model of this size
+  still rewrites a field now and then, and no rule tells such a rewrite from a change the user meant: "più vecchia"
+  names no age. So nothing is put back by itself. `proposed_fields` then lists only the fields that changed, tags
+  included, and the Creator shows them and offers the previous card.
 - The prompt is Python (`lyrveil.prompts.character_draft`), not a Jinja file, because the backend has no template
   engine yet. It has the shared shape of [Structured tasks](prompting.md#structured-tasks) and an original worked
   example, which a unit test validates as a draft.

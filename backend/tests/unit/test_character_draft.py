@@ -1,5 +1,6 @@
 """The draft schema and its grammar: CharacterDraft mirrors CharacterCard, the grammar generated from it accepts exactly
-the drafts of that schema, and a draft over an existing card keeps what the card locks (T-CHR-09, T-CHR-10 support).
+the drafts of that schema, and a draft over an existing card keeps what the card locks (T-CHR-09, T-CHR-10 support). The
+prompt over a card asks for that card with only the request changed (T-CHR-20).
 
 The grammar is checked by a small GBNF matcher for the subset schema_to_gbnf writes, so a drift between the schema and
 the grammar fails here without a model.
@@ -23,7 +24,7 @@ from lyrveil.domain.card_draft import (
     proposed_fields,
 )
 from lyrveil.domain.card_locks import keep_locked
-from lyrveil.prompts.character_draft import EXAMPLE_DRAFT
+from lyrveil.prompts.character_draft import EXAMPLE_DRAFT, render_prompt
 from lyrveil.prompts.gbnf import UnsupportedSchemaError, schema_to_gbnf
 from lyrveil.services.card_rules import validate_card
 
@@ -310,6 +311,16 @@ def test_a_draft_over_a_card_keeps_its_style_locks_seed_and_english_tags_and_nam
     assert (card.visual.seed_policy, card.visual.base_seed, card.visual.locked_fields) == ("fixed", 42, ["hair"])
     assert [outfit.tags_en for outfit in card.visual.outfits] == [["blue dress"], []]
     assert proposed_fields(card, CURRENT) == ["traits", "visual.eyes", "visual.outfits"]
+
+
+def test_only_the_prompt_over_a_card_asks_to_copy_what_the_request_does_not_name() -> None:
+    copy_the_rest = "Ricopia tutti gli altri campi parola per parola."
+    shown = card_as_draft(CURRENT).model_dump(mode="json")
+    new = render_prompt("mistral_v3_tekken", "Falla più ironica.", None, None)
+    change = render_prompt("mistral_v3_tekken", "Falla più ironica.", shown, None)
+    assert "Scheda attuale" not in new
+    assert copy_the_rest not in new
+    assert change.index("Falla più ironica.") < change.index(compact(shown)) < change.index(copy_the_rest)
 
 
 def test_a_new_draft_names_the_required_fields_and_every_field_it_filled() -> None:

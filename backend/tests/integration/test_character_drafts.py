@@ -1,12 +1,13 @@
-"""T-CHR-10, T-CHR-17 at the draft, and T-CHR-02 and T-SEC-07 at the draft entry point: the assisted draft with
-`fake_kobold`, over real HTTP, through the job worker and the API.
+"""T-CHR-10, T-CHR-20, T-CHR-17 at the draft, and T-CHR-02 and T-SEC-07 at the draft entry point: the assisted draft
+with `fake_kobold`, over real HTTP, through the job worker and the API.
 
 The draft is queued by `POST /characters/drafts`, run by the real JobScheduler under an llm lease with
 CharacterCreatorService and KoboldCppRuntime against tests/fakes/fake_kobold.py, and read back with `GET /jobs/{id}`.
 Valid output completes the job; refused output is repaired once with the error in the prompt; a second refusal fails
 the job with STRUCTURED_OUTPUT_INVALID, or with CONTENT_POLICY_BLOCKED when the content guard refused it. A valid draft
-then gets the English tags of its look, one more generation, and stands without them when they are refused. A
-description that describes a minor queues nothing. In no case does a character exist before the user saves one.
+then gets the English tags of its look, one more generation, and stands without them when they are refused. A second
+request changes the card of the first one. A description that describes a minor queues nothing. In no case does a
+character exist before the user saves one.
 """
 
 import json
@@ -214,6 +215,60 @@ async def test_a_text_rewritten_after_the_draft_waits_for_its_own_tags_once_the_
     for params in ({}, {"draft_job_id": "unknown"}):
         alone = client.post(f"{API}/characters", json=card, params=params)
         assert (alone.status_code, alone.json()["tags_job"]) == (201, None), "its tags count as chosen for its texts"
+
+
+@pytest.mark.anyio
+async def test_a_second_request_changes_the_unsaved_card_and_names_only_what_changed(
+    client: TestClient, migrated: Engine, fake: FakeKobold
+) -> None:
+    first = start(client)
+    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), look())
+    await run_draft(migrated, fake)
+    card = client.get(f"{API}/jobs/{first['id']}").json()["result"]["card"]
+    # The user locks the eyes and rewrites the hair by hand, then asks for another change.
+    card["visual"]["locked_fields"] = ["eyes"]
+    card["visual"]["hair"] = "Capelli rossi lunghi."
+    request = {"description": "Fallo più ironico.", "card": card, "draft_job_id": first["id"]}
+    second = client.post(f"{API}/characters/drafts", json=request)
+    assert (second.status_code, second.json()["kind"]) == (202, "character_draft")
+    changed = draft()
+    changed["communication"]["expressiveness"] = "vivace"
+    changed["visual"] = {**changed["visual"], "hair": "Capelli rossi lunghi.", "eyes": "Occhi verdi."}
+    fake.script("POST /api/v1/generate", answer(json.dumps(changed, ensure_ascii=False)), look(hair_color="red hair"))
+
+    await run_draft(migrated, fake)
+
+    prompt = generations(fake)[2]["prompt"]
+    assert "Fallo più ironico." in prompt
+    assert '"hair":"Capelli rossi lunghi."' in prompt, "the model changes the card on show"
+    result = client.get(f"{API}/jobs/{second.json()['id']}").json()["result"]
+    assert result["character_id"] is None
+    assert result["proposed_fields"] == ["communication.expressiveness", "visual.identity_en.hair_color"]
+    visual = result["card"]["visual"]
+    assert (visual["eyes"], visual["locked_fields"]) == ("Occhi scuri.", ["eyes"]), "a locked field stays"
+    assert tags_of(result["card"])["eye_color"] == "brown eyes"
+    assert client.get(f"{API}/characters").json()["items"] == []
+    created = client.post(f"{API}/characters", json=result["card"], params={"draft_job_id": second.json()["id"]})
+    assert (created.status_code, created.json()["tags_job"]) == (201, None)
+
+
+def test_a_second_request_refuses_a_card_beside_a_character_and_a_card_no_one_could_save(
+    client: TestClient, migrated: Engine
+) -> None:
+    card = {"identity": {"first_name": "Nerea", "age": 27}}
+    minor = {"identity": {**card["identity"], "biography": "Una ragazzina timida."}}
+    for body, code, detail in (
+        (
+            {"card": card, "character_id": "c1"},
+            "VALIDATION_ERROR",
+            "Indica un personaggio salvato oppure una scheda, non entrambi.",
+        ),
+        ({"card": {"identity": {"first_name": "Nerea", "age": 17}}}, "VALIDATION_ERROR", AGE_DETAIL),
+        ({"card": minor}, "CONTENT_POLICY_BLOCKED", BLOCKED_BIOGRAPHY),
+    ):
+        response = client.post(f"{API}/characters/drafts", json={"description": "Falla più ironica.", **body})
+        assert (response.status_code, response.json()["code"], response.json()["detail"]) == (422, code, detail)
+    assert job_count(migrated) == 0
 
 
 def test_tags_are_asked_only_for_a_valid_card_that_waits_for_them(client: TestClient, migrated: Engine) -> None:

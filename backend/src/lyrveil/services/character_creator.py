@@ -4,9 +4,10 @@ docs/character-system.md (Assisted creation). `start_draft` queues the job; the 
 which the scheduler runs under an llm lease. The handler generates CharacterDraft under the grammar of its schema,
 validates it as a card, repairs it once (lyrveil.prompts.structured), translates its look into English tags under the
 same lease (ADR 0110) and stores the card in the job's `result_json`. It never writes a character: a draft becomes one
-only when the user saves it through `POST /characters` or `PUT /characters/{id}`. Over an existing character the draft
-keeps what that character locks (`keep_locked`). `start_tags` queues the second half alone, for a card whose look still
-waits for tags. The result carries the tag record of the look, which `drafted_look` reads back when the card is saved.
+only when the user saves it through `POST /characters` or `PUT /characters/{id}`. A draft can also change a card, that
+of a stored character or one not saved yet, and then keeps what the card locks (`keep_locked`). `start_tags` queues the
+second half alone, for a card whose look still waits for tags. The result carries the tag record of the look, which
+`drafted_look` reads back when the card is saved.
 The content guard (ADR 0018) checks the description before the job is queued, and the draft's text as part of its
 validation. No description, prompt or generated text is ever logged.
 """
@@ -63,6 +64,7 @@ CONTENT_POLICY_BLOCKED = ContentPolicyBlockedError.code
 _BLANK = "Scrivi una descrizione del personaggio."
 _TOO_LONG = f"La descrizione può avere al massimo {MAX_DESCRIPTION_CHARS} caratteri."
 _NOTHING_TO_TAG = "Nessun testo dell'aspetto aspetta i tag inglesi."
+_TWO_CARDS = "Indica un personaggio salvato oppure una scheda, non entrambi."
 _NO_CHARACTER = "Il personaggio non esiste."
 _QUEUE_FULL = "Troppe richieste in coda: riprova tra poco."
 _CHARACTER_GONE = "Il personaggio non esiste più."
@@ -137,13 +139,23 @@ class CharacterCreatorService:
         """The prompt format of this job: read again each time, so it follows the loaded text profile."""
         return current_template(self._template_source)
 
-    def start_draft(self, description: str, character_id: str | None = None) -> JobRef:
+    def start_draft(
+        self,
+        description: str,
+        character_id: str | None = None,
+        raw_card: Mapping[str, Any] | None = None,
+        draft_job_id: str | None = None,
+    ) -> JobRef:
         """Queues a `character_draft` job for `description` and returns it. Nothing else is written.
 
-        With `character_id` the draft rewrites that character's card and keeps what it locks. Raises
-        ValidationFailedError for a blank description or one over MAX_DESCRIPTION_CHARS, ContentPolicyBlockedError
-        when the description describes a minor (checked before anything is queued, so the model never reads it),
-        NotFoundError for an unknown character, and ConflictError when the queue is full.
+        With `character_id` the draft changes the stored card of that character, and with `raw_card` that unsaved card;
+        it keeps what the card locks. `draft_job_id` is the draft that `raw_card` was edited from, whose tags the card
+        still holds: a text the user rewrote since gets new tags in the same job.
+
+        Raises ValidationFailedError for a blank description, one over MAX_DESCRIPTION_CHARS and a character given
+        with a card, ContentPolicyBlockedError when the description describes a minor (checked before anything is
+        queued, so the model never reads it), both for a card that validate_card refuses, NotFoundError for an unknown
+        character, and ConflictError when the queue is full.
         """
         text_value = description.strip()
         if not text_value:
@@ -151,7 +163,14 @@ class CharacterCreatorService:
         if len(text_value) > MAX_DESCRIPTION_CHARS:
             raise ValidationFailedError(_TOO_LONG)
         check_draft_description(text_value)
-        return self._enqueue({"description": text_value}, character_id)
+        if raw_card is None:
+            return self._enqueue({"description": text_value}, character_id)
+        if character_id is not None:
+            raise ValidationFailedError(_TWO_CARDS)
+        card = validate_card(raw_card)
+        record = self._record(card, draft_job_id)
+        payload = {"description": text_value, "card": card.model_dump(mode="json")}
+        return self._enqueue(payload if record is None else {**payload, "tag_record": dict(record)}, None)
 
     def start_tags(self, raw_card: Mapping[str, Any], draft_job_id: str | None = None) -> JobRef:
         """Queues a `character_draft` job that only writes the English tags of `raw_card`, an unsaved card, and returns
@@ -163,15 +182,17 @@ class CharacterCreatorService:
         ValidationFailedError when no field waits for tags, and ConflictError when the queue is full.
         """
         card = validate_card(raw_card)
-        drafted = self.drafted_look(draft_job_id)
-        record = (
-            record_of_present_tags(card.visual)
-            if drafted is None
-            else record_after_save(drafted.record, drafted.visual, card.visual)
-        )
+        record = self._record(card, draft_job_id)
+        if record is None:
+            record = record_of_present_tags(card.visual)
         if not fields_to_translate(card.visual, record):
             raise ValidationFailedError(_NOTHING_TO_TAG)
         return self._enqueue({"card": card.model_dump(mode="json"), "tag_record": dict(record)}, None)
+
+    def _record(self, card: CharacterCard, draft_job_id: str | None) -> TagRecord | None:
+        """The tag record of `card`, which the user edited from the draft of `draft_job_id`; None without that draft."""
+        drafted = self.drafted_look(draft_job_id)
+        return None if drafted is None else record_after_save(drafted.record, drafted.visual, card.visual)
 
     def drafted_look(self, job_id: str | None) -> DraftedLook | None:
         """Returns the look that the completed draft job `job_id` proposed, or None when `job_id` is None or names no
@@ -205,9 +226,9 @@ class CharacterCreatorService:
 
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
         """Generates the draft of `job` and returns JobDone with `card`, the whole card to review with the English tags
-        of its look, `proposed_fields`, the dotted paths the draft filled in, `character_id`, `attempts`, the
-        generations of the draft without those of its tags, `tags_error` and `tag_record`, the record of the card's look
-        (lyrveil.domain.card_tags).
+        of its look, `proposed_fields`, the dotted paths the draft filled in or, over a card, changed, `character_id`,
+        `attempts`, the generations of the draft without those of its tags, `tags_error` and `tag_record`, the record of
+        the card's look (lyrveil.domain.card_tags).
 
         `tags_error` is None, or STRUCTURED_OUTPUT_INVALID when the translation of the look and its repair were both
         refused: the draft stands, and the look fields that wait have no tags. A job of `start_tags` runs the
@@ -224,20 +245,18 @@ class CharacterCreatorService:
         """
         if self._runtime is None:
             raise RuntimeError("the draft handler needs a text runtime")
-        raw_card = job.payload.get("card")
-        if raw_card is not None:
-            given = self._validated(job, raw_card)
-            tagged = await self._with_tags(self._runtime, given, job.payload["tag_record"], context.genkey)
-            return self._done(job, tagged, given, 0)
-        description = job.payload.get("description")
+        raw_card, description = job.payload.get("card"), job.payload.get("description")
+        base = None if raw_card is None else self._validated(job, raw_card)
+        record: TagRecord | None = job.payload.get("tag_record")
+        if base is not None and description is None:
+            tagged = await self._with_tags(self._runtime, base, record, context.genkey)
+            return self._done(job, tagged, base, 0)
         if not isinstance(description, str):
             raise JobFailedError(INTERNAL, None, retryable=False)
         try:
             check_draft_description(description)
         except ContentPolicyBlockedError as error:
             raise self._refused(job, error) from None
-        base: CharacterCard | None = None
-        record: TagRecord | None = None
         if job.character_id is not None:
             found = await to_thread.run_sync(self._current, job.character_id)
             if found is None:

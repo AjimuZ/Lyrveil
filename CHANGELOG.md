@@ -83,6 +83,9 @@ an entry says "not yet run", the test was written and has not run.
   of **Aspetto** and when a new character is made from a chat. Characters made before are anime. The pictures already
   made stay as they are, and a change of style suggests a new avatar. Files exported from now on need this version of
   Lyrveil to be imported; older files are still read. Written, not yet run.
+- **Bozza assistita** can change a card instead of writing it again (P28.4). With **Cambia questa scheda** a request such
+  as "falla più ironica, con i capelli corti" starts from what the form shows, saved or not. The Creator lists the fields
+  that changed, and **Torna alla scheda di prima** puts the previous card back. Written, not yet run.
 - The pictures of a character follow the look written in its card
   ([ADR 0110](docs/decisions/0110-tags-that-follow-the-written-look.md), P28.1). The image model reads English tags, which
   until now stayed empty unless the user chose them one by one in **Aspetto**. **Bozza assistita** now fills them too, and
