@@ -1014,6 +1014,10 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-21 | `ContextBuilder`: budgets at 8192 and 4096, reduction order, mandatory blocks kept, runtime token counts used | Integration | P04 |
 | T-MEM-22 | Retrieval evaluation reaches recall at 8 of at least 80 % | Quality | P04 |
 | T-MEM-23 | Property: random edit and delete sequences keep state equal to replaying history | Unit | P04 |
+| T-MEM-24 | Planned. Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes; with one of the two off nothing crosses | Integration | P21 |
+| T-MEM-25 | Planned. The same fact in several chats enters the prompt once, and of two values of one fact the one said last wins | Unit, integration | P21 |
+| T-MEM-26 | Planned. The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing | Integration | P21 |
+| T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
 
 Delivered in P04.2a: `backend/tests/integration/test_memory_extraction.py` runs the extraction job through the real
 `JobScheduler` under a granted llm lease, with `MemoryExtractionService` and a scripted in-process text runtime, on a
@@ -1187,6 +1191,9 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-09 | Reply normalizer N1 to N5 on fixed raw replies from each template family, in one piece and split into stream chunks at every position. The delivered text is identical in both cases | Unit | P04 |
 | T-CON-10 | A V6, V10 or V11 hit aborts the stream, publishes `message.restarted` and regenerates once with the note in the anchor. A second hit is delivered and recorded. Adaptive notes start, last 3 replies and stay at most two | Integration | P04 |
 | T-CON-11 | Length bands set `max_length` and the reply reserve, capped by `llm.max_length`. The anchor holds the band's text. Block 3 renders examples in saved order and stops before the 500-token maximum | Unit | P04 |
+| T-CON-12 | Planned. A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was | Integration | P21 |
+| T-CON-13 | Planned. The stable text holds the looks of the card, within the budget of block 2 | Unit | P21 |
+| T-CON-14 | Planned. The last photo of the character in block 4: its place and clothes, its lifetime, and what drops it | Unit, integration | P21 |
 
 Delivered in P04.6: `backend/tests/unit/test_character_state.py` holds T-CON-06 on the pure rules: the magnitudes give 2,
 4 and 8, and `large` gives 4 without an episode of importance 4; one run moves a dimension by a net 8 at most while each
@@ -1269,6 +1276,8 @@ third person, the excuses, a quotation, an unpaired asterisk, another language, 
 | T-MSG-11 | Pin, archive, delete, search; restore until P16.1, when the delete became definitive ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). Delivered: `test_conversations.py`, `test_messages.py`, `test_conversation_purge.py` (P16.1: what the purge removes and keeps, the chat's photos, the 409 while a job runs, the leftovers at start, `secure_delete`) and the second test of `tests/e2e/specs/chat-list.spec.mjs` | Integration, E2E | P02, P16 |
 | T-MSG-12 | WebSocket reconnect with replay and resync. Delivered: the fifth test of `conversation-stream.spec.mjs` cuts the connection, sends a message and expects the reply after the page reconnects; the store test "reloads through REST when the server asks for a resync" covers the resync | Integration, E2E | P02 |
 | T-MSG-13 | Crash during streaming leaves `interrupted` | Integration | P02 |
+| T-MSG-14 | Planned. **Cerca nella chat** finds a message that is not loaded, counts every match and brings the reader to it | Integration, unit, E2E | P22 |
+| T-MSG-15 | Planned. The user stops a queued or running reply and a running drawing | Integration, unit | P22 |
 
 The browser tests of the conversation screen use the Compose test project, where the orchestrator grants a lease and the
 fake KoboldCpp streams `Ciao, sono qui.` for every reply. That reply takes about a second, so `conversation-stream.spec.mjs`
@@ -1309,6 +1318,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-MOD-03 | A text profile change writes the launch file, stops the runtime, verifies release and loads the new file. A profile above the tier or with a missing file is refused before any mode change. Backend side in `backend/tests/integration/test_model_profiles.py` (P06.6a), through the routes and the real scheduler with a fake orchestrator: the change writes every launch key at level A and asks for no mode, **Applica ora** runs ahead of a queued reply, asks for `none`, waits for `IDLE` and only then for `llm`, and the reply's lease comes after the new file loaded; a target profile on the reduced tier, a missing file and an unknown profile are refused with the launch file and the setting unchanged, and a file gone after the job was queued fails it with `MODEL_FILE_MISSING` and no mode request. Orchestrator side in `orchestrator/tests/integration/test_profile_change.py`: `none` waits for the reply's lease, the release is verified before `IDLE`, and `llm` starts the runtime again. Not run against the real runtime | Integration | P06 |
 | T-MOD-04 | Custom registration accepts only file names in the two model folders and only `.gguf` and `.safetensors`. Traversal, links out of the folder and other extensions are refused. The hash job stores the profile. In `backend/tests/integration/test_model_profiles.py` (P06.6a): traversals with `/` and `\`, a path, `.ckpt`, `.pt`, `.bin`, the other kind's extension, a link out of the folder and one inside it, a folder, a name with a space, a model folder that is a link, a missing template, a missing file and a catalog file are refused and queue nothing; the hash job stores a text and an image profile under `custom-<12 hex>`, which can be selected, cannot be removed while active, and turns `size_mismatch` after a size change; a file replaced by a link after the request fails the job and stores nothing | Integration | P06 |
 | T-MOD-05 | Prompt layout: two consecutive replies share the stable text and the history byte for byte for each family. Old turns never carry the frame. Frame markers in user text, memories and summaries are neutralized. Proactive and structured prompts follow their own layout | Unit | P02 |
+| T-MOD-06 | Planned. The chosen image profile and quality reach the next image, and a job keeps the ones it started with | Integration, unit | P22 |
 
 ### Orchestration
 
@@ -1339,6 +1349,8 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-SCH-05 | Repetition check discards similar messages | Unit | P07 |
 | T-SCH-06 | Never causes a mode change | Unit | P07 |
 | T-SCH-07 | Time context values in Italian | Unit | P07 |
+| T-SCH-08 | Planned. The proactive settings are read and changed through the API and the screens, and the scheduler follows them | Integration, unit, E2E | P07 |
+| T-SCH-09 | Planned. An event about a silence is dropped when the user wrote after it was created | Integration | P07 |
 
 Tests of the in-app notifications (P07.5) have no catalog identifier of their own (`test_notifications.py` and `notifications.spec.mjs`); they ran with the levels of the [P07 exit](verification/2026-11-09-p07-exit.md).
 `backend/tests/integration/test_notifications.py` covers the three routes, the cursor, the unread count and the event on
@@ -1413,6 +1425,9 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |
 | T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
+| T-QLT-09 | Planned. Long memory: facts, updates, dates and questions on things never told, over a chat of 300 messages or more | P21 |
+| T-QLT-10 | Planned. Phone chat: the rate of V14 over the same chat, and a scene in person that returns to messages | P21 |
+| T-QLT-11 | Planned. Group chat: whether one text model keeps two voices apart, and what a change of speaker costs | P23 |
 
 ### Character cards
 
@@ -1477,6 +1492,7 @@ written; all of them passed in the P11 exit run, with T-MOD-05 and block 10
 | T-PSN-04 | `persona_id` cannot change after creation, the note can, and a persona edit changes block 10 from the next reply only | Integration | P11 |
 | T-PSN-05 | With `shares_memory`, a conversation reads the shared memories of its own persona and never those of another | Integration | P11 |
 | T-PSN-06 | In the browser: create a second persona, start a chat with it and a note, see both in the context panel | E2E | P11 |
+| T-PSN-07 | Planned. Shared memory never crosses two personas or two characters | Integration | P21 |
 
 ### Lore
 
@@ -1560,6 +1576,7 @@ AC-24 in a manual run (P12.EXIT-HW) are pending.
 | T-LOR-06 | Each assembly stores `lore_refs`, diagnostic mode shows them apart from the memories, and extraction never reads lore | Integration | P12 |
 | T-LOR-07 | In the browser: create a world, add entries, link it to two characters, use **Prova le parole chiave**, and see an entry under **Voci di lore** | E2E | P12 |
 | T-LOR-08 | `lorebook_v3` import and export: a round trip keeps every field, and the decorators that were not applied come back as lines | Unit, integration | P12 |
+| T-LOR-09 | Planned. In the browser: export a world, import the file, read the report | Unit, E2E | P22 |
 
 ## Acceptance
 

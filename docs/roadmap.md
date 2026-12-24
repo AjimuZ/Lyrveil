@@ -11,7 +11,7 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P04 | Memory and consistency | In progress: automated exit passed; quality part (P04.10) pending |
 | P05 | Images in messages | In progress: automated exit passed; hardware part (P05.EXIT-HW) and measurement part (P05.8) pending |
 | P06 | Automatic GPU orchestration and recovery | In progress: automated exit passed; hardware part (P06.EXIT-HW) pending |
-| P07 | Proactive messages and messaging details | Done |
+| P07 | Proactive messages and messaging details | In progress: automated exit passed; the settings routes and screens (P07.7, P07.8) are planned |
 | P08 | Obsidian Bloom polish, responsive layout, accessibility | In progress: automated exit passed; hardware and quality part (P08.EXIT-HW) pending |
 | P09 | Audit and public release | Planned |
 | P10 | Version 1.1: Character Card import and export | Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); replaced by P20 |
@@ -19,7 +19,9 @@ Each phase leaves the project coherent and startable. Check an item only after i
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
 | P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
-| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: written, not yet run |
+| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.5 written, not yet run; P21.6 to P21.13 planned |
+| P22 | Backend functions that no screen offers | Planned |
+| P23 | Group conversations | Planned: a proposed decision and its measurement, no product code before the result |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -192,8 +194,11 @@ Evidence:
 - [x] P07.4 Time context in prompts.
 - [x] P07.5 Notifications.
 - [x] P07.6 Read state, unread counts and final messaging details.
+- [ ] P07.7 Planned: the routes and the screens that turn proactive messages on and set their limits. The scheduler reads
+  both switches since P07.1, but no route writes them, so AC-17 ("Configure proactive messages") never held for a user.
+- [ ] P07.8 Planned: a message about a long silence is dropped when the user wrote in the meantime.
 
-Exit: T-MSG-10 and T-SCH-01 to T-SCH-07 pass. AC-17 holds.
+Exit: T-MSG-10 and T-SCH-01 to T-SCH-09 pass. AC-17 holds.
 
 Evidence:
 
@@ -569,7 +574,7 @@ the primary avatar and nothing is drawn, and **Esporta come immagine** gives a p
 The owner reported on 2026-12-24 that at times the characters forget they are texting and the chat becomes a roleplay
 in person, and asked for coherence over long chats and for the memory of each character. The code and its tests were
 written on a PC without the GPU, where the app and the tests were not to be started, so no item is checked: each waits
-on `scripts/check.ps1` and on its measurement.
+on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and on its measurement.
 
 - [ ] P21.1 The phone rule over the whole prompt ([ADR 0074](decisions/0074-the-phone-rule-outlasts-the-chat.md)): block
   1 version 4, whose section `Dove siete:` also names the memories, the summary and the earlier messages, and the
@@ -587,12 +592,53 @@ on `scripts/check.ps1` and on its measurement.
 - [ ] P21.5 Dated memories ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)): a memory whose text counts
   from the day it was said shows that day in block 5 (`memory/retrieval.py`, `prompts/it/relative_dates.txt`). Only the
   static checks ran; waiting on the backend suite and on a chat that goes on after the date passed.
+- [ ] P21.6 Planned: shared memory. The chats of one character with one persona that have the switch on read each
+  other's memories; off by default.
+- [ ] P21.7 Planned: the user settles a contradiction in the Memory Studio.
+- [ ] P21.8 Planned: a memory that changes the character becomes a proposal the user applies to one field of the card.
+- [ ] P21.9 Planned: the character knows its own looks in the chat, not only in the photos.
+- [ ] P21.10 Planned: a reply knows the place and the clothes of the last photo of the character.
+- [ ] P21.11 Planned: the check V14 for characters that say "lei".
+- [ ] P21.12 Planned: an automatic protocol for long memory and phone chats, in the `quality` level.
+- [ ] P21.13 Planned: the user writes a memory by hand in the Memory Studio.
 
-Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
+Exit: T-MEM-24 to T-MEM-27, T-CON-12 to T-CON-14, T-PSN-07, T-QLT-09 and T-QLT-10 pass, with the backend suite.
+In the real app, a chat of at least 100 messages in which the user writes gestures as
 if they were happening keeps the character on the phone, on the two text models, and a chat that already became a
 scene in person returns to messages. With the debug mode on, the character says yes to a hug by message. In a
 chat of at least 300 messages, the prompt holds a rollup, and the character answers a question about something that only
 the oldest messages told. A plan for "domani", told days before, is spoken of as past.
+
+## P22: Functions without a screen
+
+**Depends on:** P05, P12, P13. **Areas:** models, images, messaging, lore, data.
+
+Functions that the backend already has, or nearly, and that no screen offers. They were listed on 2026-12-24 by comparing
+the routes with the paths the frontend asks.
+
+- [ ] P22.1 Planned: **Cerca nella chat** finds every message of the chat, not only the loaded ones.
+- [ ] P22.2 Planned: the user chooses the image profile and the quality.
+- [ ] P22.3 Planned: a switch for recognizing photo requests in the messages.
+- [ ] P22.4 Planned: an avatar can be deleted.
+- [ ] P22.5 Planned: a world can be imported and exported.
+- [ ] P22.6 Planned: a reply or a drawing that is running can be stopped.
+- [ ] P22.7 Planned: the **Dati** page lists the backups and makes one.
+- [ ] P22.8 Planned: the demo characters can be added from an empty character list.
+
+Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `integration` and `e2e` levels.
+
+## P23: Group conversations
+
+**Depends on:** P21. **Areas:** consistency, prompts, quality level.
+
+One chat with two or three characters. A decision and a measurement come first: whether one text model keeps the voices
+apart, and what a change of speaker costs.
+
+- [ ] P23.1 Planned: the proposed decision.
+- [ ] P23.2 Planned: the probe on the GPU and its quality test.
+- [ ] P23.3 Planned: the product, only if the measurement passes and the decision is accepted.
+
+Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepted or rejected with its numbers.
 
 ## After 1.0
 
