@@ -210,14 +210,39 @@ def test_invalidated_and_superseded_summaries_are_never_used() -> None:
     assert [c.id for c in chosen.checkpoints] == ["c0-61-80"]
 
 
-def test_an_older_rollup_fills_the_uncovered_range_when_it_is_small_enough() -> None:
-    rows = [ck(0, 61, 80), ck(0, 81, 100), ck(1, 1, 40, tokens=120), ck(1, 1, 80, tokens=120)]
-    chosen = choose_summaries(rows, 101, 400)
-    assert [(c.level, c.from_seq, c.to_seq) for c in chosen.checkpoints] == [(1, 1, 40), (0, 61, 80), (0, 81, 100)]
-    assert chosen.gaps == ((41, 60),)
-    assert choose_summaries(rows, 101, 300).checkpoints[0].level == 0, "100 tokens of budget are not enough for 120"
-    big = [ck(0, 61, 80), ck(1, 1, 40, tokens=250)]
-    assert [c.level for c in choose_summaries(big, 81, 1000).checkpoints] == [0], "a rollup costs at most 200"
+def test_the_old_story_takes_its_place_before_more_detail_of_the_recent_one() -> None:
+    """ADR 0077: summaries of a real size, 250 tokens each, in the 600 and 900 tokens a prompt gives them."""
+    rows = [*(ck(0, n * 20 + 1, (n + 1) * 20, tokens=250) for n in range(6)), ck(1, 1, 80, tokens=250)]
+    chosen = choose_summaries(rows, 121, 600)
+    assert [(c.level, c.from_seq, c.to_seq) for c in chosen.checkpoints] == [(1, 1, 80), (0, 101, 120)]
+    assert chosen.gaps == ((81, 100),)
+    wider = choose_summaries(rows, 121, 900)
+    assert [(c.level, c.from_seq) for c in wider.checkpoints] == [(1, 1), (0, 81), (0, 101)]
+    assert wider.gaps == ()
+    everything = choose_summaries(rows, 121, 5000)
+    assert everything == wider, "the ranges a chosen rollup covers are not told twice"
+
+
+def test_a_rollup_that_does_not_fit_leaves_its_room_to_the_recent_summaries() -> None:
+    rows = [*(ck(0, n * 20 + 1, (n + 1) * 20, tokens=250) for n in range(6)), ck(1, 1, 80, tokens=400)]
+    chosen = choose_summaries(rows, 121, 600)
+    assert [(c.level, c.from_seq) for c in chosen.checkpoints] == [(0, 81), (0, 101)]
+
+
+def test_one_summary_of_each_level_comes_first_then_the_gaps_close_from_the_recent_end() -> None:
+    old, middle = ck(2, 1, 320, tokens=250), [ck(1, 321, 400, tokens=250), ck(1, 401, 480, tokens=250)]
+    recent = [ck(0, 481, 500, tokens=250), ck(0, 501, 520, tokens=250)]
+    rows = [old, *middle, *recent]
+
+    def starts(budget: int) -> list[int]:
+        return [c.from_seq for c in choose_summaries(rows, 521, budget).checkpoints]
+
+    assert starts(250) == [501]
+    assert starts(500) == [1, 501]
+    assert starts(750) == [1, 401, 501]
+    assert starts(1000) == [1, 401, 481, 501]
+    assert starts(1250) == [1, 321, 401, 481, 501]
+    assert choose_summaries(rows, 521, 1250).gaps == ()
 
 
 def test_the_highest_level_rollup_wins() -> None:

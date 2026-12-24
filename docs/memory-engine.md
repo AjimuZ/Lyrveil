@@ -606,10 +606,14 @@ Re-summarizing a range creates a new version and marks the old one `superseded`.
 
 The budget is `context.summary_target_tokens`. The builder takes:
 
-1. The newest checkpoint immediately before the recent messages.
-2. Earlier checkpoints, walking backward, while they fit and the coverage stays contiguous.
-3. When room remains and an older range is uncovered, the highest-level rollup of up to 200
-   tokens.
+1. The newest level-0 checkpoint before the recent messages.
+2. The newest rollup of each level, from the highest down, each if it fits. Two chosen checkpoints never overlap.
+3. With the room left, earlier checkpoints of the chosen levels, the lowest level first, walking backward while they
+   fit and the coverage of the level stays contiguous.
+
+This order is of P21.4 ([ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)). Before, the walk of
+step 3 came second and a rollup entered only when it cost at most 200 tokens, which in practice kept the old story of a
+long chat out of the prompt.
 
 `invalidated` checkpoints are never used. A gap in coverage is allowed and is logged in the
 prompt assembly.
@@ -652,10 +656,10 @@ the SQL `lyrveil/persistence/summaries.py`, the table `conversation_summaries`
 - **Stored.** `text`, the lists of `SummaryResult` and `source_seqs` (the cited messages inside the range, ascending;
   others are dropped) in `content_json`, `source_hash`, `prompt_version` and `token_count`, counted by the runtime
   tokenizer.
-- **Choosing summaries.** `choose_summaries` implements the three steps above: the newest level-0 checkpoint before the
-  recent messages, earlier ones while each ends right before the one after and fits the budget, then the active
-  rollup of the highest level that ends before all of them and costs at most 200 tokens. It returns the gaps in
-  coverage for the prompt assembly to log. Since P04.5 every reply prompt calls it, through `active_summaries`.
+- **Choosing summaries.** `choose_summaries` implements the three steps above, in the order of P21.4: the newest
+  level-0 checkpoint before the recent messages, the newest active rollup of each level that fits, then earlier
+  checkpoints of those levels while each ends right before the one after. It returns the gaps in coverage for the
+  prompt assembly to log. Since P04.5 every reply prompt calls it, through `active_summaries`.
 - **Not delivered.** The `summary.*` settings as user settings. Rollups are built from the checkpoints' text and lists,
   not the original messages. Since P04.7 an edited or deleted covered message invalidates its checkpoints and queues the
   range again ([Delivered in P04.7](#delivered-in-p047)).

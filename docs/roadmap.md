@@ -581,10 +581,15 @@ on `scripts/check.ps1` and on its measurement.
 - [ ] P21.3 Replies in person ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)): the recorded check
   V14 over `prompts/it/in_person.txt`, never a second generation, and its note for the next 3 replies (`checks.py`,
   `notes.txt`). Only the static checks ran; waiting on the backend suite and on the count of right replies it hits.
+- [ ] P21.4 The old story ([ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)): a prompt takes one
+  summary of each level before more recent ones, where the rollups never entered (`memory/summaries.py`). Only the
+  static checks ran; waiting on the backend suite and on a chat with real rollups.
 
 Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
 if they were happening keeps the character on the phone, on the two text models, and a chat that already became a
-scene in person returns to messages. With the debug mode on, the character says yes to a hug by message.
+scene in person returns to messages. With the debug mode on, the character says yes to a hug by message. In
+a chat of at least 300 messages, the prompt holds a rollup, and the character answers a question about something that
+only the oldest messages told.
 
 ## After 1.0
 

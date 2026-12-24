@@ -1124,7 +1124,7 @@ image mode and with no runtime ready the job is not picked and no lease is asked
 holds the policy half of T-MEM-17 and the pure half of T-MEM-16: the chunk rules (tail, 20 or 40 messages, 2400 tokens,
 passed-over and pending messages), the rollup rules (five do not merge, six merge the oldest four, merged rows do not
 count again, a gap splits a run, superseded and invalidated rows are ignored, six rollups make level 2) and the choice
-of summaries for a prompt (budget, contiguity, gaps, rollup of up to 200 tokens, invalidated never used), plus the
+of summaries for a prompt (budget, contiguity, gaps, rollup of up to 200 tokens until P21.4, invalidated never used), plus the
 schema, grammar, worked example and prompts. In this change `scripts/lyrveil.cmd test unit tests/unit/test_summaries.py
 tests/integration/test_summaries.py tests/integration/test_migrations.py` and the reply, extraction and index tests
 passed, and `scripts/lyrveil.cmd test lint` passed; the full levels were not run.

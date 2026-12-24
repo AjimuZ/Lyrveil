@@ -99,6 +99,9 @@ an entry says "not yet run", the test was written and has not run.
   next 3 replies are reminded of the distance ([ADR
   0076](docs/decisions/0076-a-recorded-check-for-replies-in-person.md), P21.3). The reply itself is delivered as it is.
   Italian only. Written, not yet run or measured.
+- In a long chat the character also gets the summary of the old story
+  ([ADR 0077](docs/decisions/0077-the-old-story-in-the-prompt-of-long-chats.md), P21.4), where before only the last two
+  or three summaries fitted and the merged ones were never read. Written, not yet run or measured.
 - Better hands and bare feet in photos of a detail
   ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
   shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;

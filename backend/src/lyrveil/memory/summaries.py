@@ -22,9 +22,6 @@ CHUNK_TOKENS = 2400
 # Six consecutive checkpoints of a level merge their oldest four into one of the next level.
 ROLLUP_TRIGGER = 6
 ROLLUP_TAKE = 4
-# A prompt takes an older rollup only when it costs at most this many tokens (docs/memory-engine.md, Choosing
-# summaries for a prompt).
-ROLLUP_PROMPT_TOKENS = 200
 
 ACTIVE = "active"
 SUPERSEDED = "superseded"
@@ -169,27 +166,43 @@ def next_rollup(checkpoints: Sequence[Checkpoint]) -> Rollup | None:
 def choose_summaries(checkpoints: Sequence[Checkpoint], recent_from_seq: int, budget: int) -> Selection:
     """Returns what a prompt takes within `budget` tokens, given that its recent messages start at `recent_from_seq`.
 
-    Only ACTIVE checkpoints are used, never an invalidated or superseded one. First the newest level-0 checkpoint that
-    ends before the recent messages, then earlier ones walking backward while each ends right before the one after it
-    and still fits; the walk ends at a checkpoint that does not fit or that leaves a gap. Then, when budget is left, the
-    highest-level rollup that ends before everything chosen, if it costs at most ROLLUP_PROMPT_TOKENS and fits. A gap
-    in the coverage is allowed and reported in `gaps`.
+    Only ACTIVE checkpoints that end before the recent messages are used, never an invalidated or superseded one. One
+    of each level comes first (ADR 0077): the newest level-0 checkpoint, then the newest rollup of each level from the
+    highest down, so the old story has its place before more detail of the recent one. Then the budget left goes to
+    earlier checkpoints of the chosen levels, the lowest level first, walking backward while each ends right before the
+    one after it; the walk of a level ends at a checkpoint that does not fit, that leaves a gap or that a chosen rollup
+    already covers. The chosen checkpoints never overlap, and one that does not fit is left out. A gap in the coverage
+    is allowed and reported in `gaps`.
     """
-    active = [c for c in checkpoints if c.status == ACTIVE]
-    chosen: list[Checkpoint] = []
+    active = sorted(
+        (c for c in checkpoints if c.status == ACTIVE and c.to_seq < recent_from_seq), key=lambda c: -c.to_seq
+    )
+    heads: list[Checkpoint] = []
     left = budget
-    ranges = sorted((c for c in active if c.level == 0 and c.to_seq < recent_from_seq), key=lambda c: -c.to_seq)
-    for checkpoint in ranges:
-        contiguous = not chosen or checkpoint.to_seq + 1 == chosen[0].from_seq
-        if not contiguous or checkpoint.token_count > left:
-            break
-        chosen.insert(0, checkpoint)
-        left -= checkpoint.token_count
-    before = chosen[0].from_seq if chosen else recent_from_seq
-    allowance = min(left, ROLLUP_PROMPT_TOKENS)
-    older = [c for c in active if c.level >= 1 and c.to_seq < before and c.token_count <= allowance]
-    if older:
-        chosen.insert(0, max(older, key=lambda c: (c.level, c.to_seq)))
+    # What the heads leave open: after the rollups chosen so far, and before the newest level-0 checkpoint.
+    after, before = 0, recent_from_seq
+    for level in sorted({c.level for c in active}, key=lambda level: (level > 0, -level)):
+        head = next((c for c in active if c.level == level and c.from_seq > after and c.to_seq < before), None)
+        if head is None or head.token_count > left:
+            continue
+        heads.append(head)
+        left -= head.token_count
+        if level == 0:
+            before = head.from_seq
+        else:
+            after = head.to_seq
+    chosen = list(heads)
+    for head in sorted(heads, key=lambda c: c.level):
+        told_to = max((c.to_seq for c in heads if c.level > head.level), default=0)
+        first = head.from_seq
+        for checkpoint in (c for c in active if c.level == head.level and c.to_seq < head.from_seq):
+            contiguous = checkpoint.to_seq + 1 == first
+            if not contiguous or checkpoint.from_seq <= told_to or checkpoint.token_count > left:
+                break
+            chosen.append(checkpoint)
+            left -= checkpoint.token_count
+            first = checkpoint.from_seq
+    chosen.sort(key=lambda c: c.from_seq)
     return Selection(tuple(chosen), coverage_gaps(chosen, recent_from_seq))
 
 
