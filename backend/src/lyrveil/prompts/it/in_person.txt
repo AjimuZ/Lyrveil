@@ -1,0 +1,144 @@
+# V14 (docs/consistency-engine.md, Recorded; ADR 0076): phrases of a reply that acts as if the character and the user
+# were in the same place. The phrases ignore case and accents and need whole words; quotations are skipped. Those of
+# [narrated] count only between two asterisks, where the character tells its gestures, and those of [spoken] also in
+# the text outside them. A span or a sentence that holds a phrase of [excused] never counts: it tells a wish, a plan, a
+# memory or something seen on the phone. "ti abbraccio" and "ti bacio" are left out of [spoken], because they are
+# ordinary endings of a message. A body part of the user counts only when narrated, because a message may well praise it.
+[narrated]
+ti abbraccio
+ti abbraccia
+ti stringo
+ti stringe
+ti bacio
+ti bacia
+ti accarezzo
+ti accarezza
+ti sfioro
+ti sfiora
+ti tocco
+ti tocca
+ti afferro
+ti afferra
+ti prendo in braccio
+ti prende in braccio
+ti prendo tra le braccia
+ti prende tra le braccia
+ti prendo il viso
+ti prende il viso
+ti tiro a me
+ti tira a sé
+ti porgo
+ti porge
+ti verso
+ti versa
+ti apro la porta
+ti apre la porta
+ti faccio entrare
+ti fa entrare
+ti vengo incontro
+ti viene incontro
+ti raggiungo
+ti raggiunge
+ti guardo negli occhi
+ti guarda negli occhi
+accanto a te
+vicino a te
+davanti a te
+di fronte a te
+addosso a te
+contro di te
+sopra di te
+verso di te
+tuo fianco
+tuoi fianchi
+tua mano
+tue mani
+tue dita
+tuo braccio
+tue braccia
+tua spalla
+tue spalle
+tua schiena
+tuo collo
+tuo petto
+tuo viso
+tuo volto
+tua guancia
+tue guance
+tue labbra
+tuoi capelli
+
+[spoken]
+ti prendo la mano
+ti prende la mano
+ti prendo per mano
+ti prende per mano
+ti stringo la mano
+ti stringe la mano
+ti accarezzo il viso
+ti accarezza il viso
+ti accarezzo i capelli
+ti accarezza i capelli
+ti accarezzo la guancia
+ti accarezza la guancia
+ti verso da bere
+ti verso un bicchiere
+mi siedo accanto a te
+mi siedo vicino a te
+si siede accanto a te
+si siede vicino a te
+mi avvicino a te
+si avvicina a te
+appoggio la testa sulla tua spalla
+appoggia la testa sulla tua spalla
+siediti accanto a me
+siediti vicino a me
+siediti qui
+sei qui accanto a me
+sei qui davanti a me
+dammi la mano
+
+[excused]
+vorrei
+vorrebbe
+volevo
+immagina
+immagino
+immaginando
+immaginare
+immaginarti
+immaginarmi
+sogno
+sognavo
+sognato
+ricordo
+ricordi
+ricordando
+penso
+pensa
+pensando
+ieri
+domani
+stasera
+appena
+quando
+la prossima volta
+un giorno
+come se
+se vieni
+fossi
+fossimo
+potessi
+non posso
+schermo
+telefono
+cellulare
+messaggio
+messaggi
+foto
+video
+videochiamata
+da qui
+da lontano
+a distanza
+a parole

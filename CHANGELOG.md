@@ -95,6 +95,10 @@ an entry says "not yet run", the test was written and has not run.
 - **Modalità debug** keeps the character on the phone
   ([ADR 0075](docs/decisions/0075-the-debug-mode-keeps-the-phone-rule.md), P21.2): it still says yes to everything, but what the
   user proposes to do together happens by message, where before the mode overrode the rule. Written, not yet run.
+- A reply that acts as if the two were together (`*ti prende la mano*`) is recognized and counted, check V14, and the
+  next 3 replies are reminded of the distance ([ADR
+  0076](docs/decisions/0076-a-recorded-check-for-replies-in-person.md), P21.3). The reply itself is delivered as it is.
+  Italian only. Written, not yet run or measured.
 - Better hands and bare feet in photos of a detail
   ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
   shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;

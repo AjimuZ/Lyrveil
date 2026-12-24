@@ -388,6 +388,7 @@ first ([Delivered in P04.8b](consistency-engine.md#delivered-in-p048b)):
 | V8 | Scrivi solo in {{ language_name }}. | 3 replies |
 | V9 | Evita le frasi fatte e i calchi dall'inglese. | 3 replies |
 | V13 | Dai del {{ comm.address_form }} a {{ user.display_name }}, sempre. | 3 replies |
+| V14 | Tu e {{ user.display_name }} siete in due posti diversi: niente gesti su {{ user.display_name }} né scene insieme, solo messaggi. | 3 replies |
 
 #### Debug mode
 

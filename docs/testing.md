@@ -1179,7 +1179,7 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-05 | `identity_candidate` is not applied until the user applies it | Integration | P04 |
 | T-CON-06 | Deltas are bounded per event, run and day, and always have a reason and sources | Unit | P04 |
 | T-CON-07 | Conflicting visual tags are removed. In `backend/tests/unit/test_visual_consistency.py` (P05.3b) | Unit | P05 |
-| T-CON-08 | Reply checks V1 to V13 on fixed texts, including quotations that V11 must skip | Unit | P04 |
+| T-CON-08 | Reply checks V1 to V14 on fixed texts, including quotations that V11 must skip | Unit | P04 |
 | T-CON-09 | Reply normalizer N1 to N5 on fixed raw replies from each template family, in one piece and split into stream chunks at every position. The delivered text is identical in both cases | Unit | P04 |
 | T-CON-10 | A V6, V10 or V11 hit aborts the stream, publishes `message.restarted` and regenerates once with the note in the anchor. A second hit is delivered and recorded. Adaptive notes start, last 3 replies and stay at most two | Integration | P04 |
 | T-CON-11 | Length bands set `max_length` and the reply reserve, capped by `llm.max_length`. The anchor holds the band's text. Block 3 renders examples in saved order and stops before the 500-token maximum | Unit | P04 |
@@ -1244,6 +1244,9 @@ and V1 (one retry from the same prompt without a restart event, then `REPLY_EMPT
 `tests/integration/test_reply_streaming.py` (14 passed, the 7 earlier tests included, one with the new `checks_json`
 shape), the same two with the content guard, prompt formatter, normalizer, context builder, state and import-rule files
 (266 passed), and `scripts/lyrveil.cmd test lint` passed; the full levels were not run.
+
+Written in P21.3 and not yet run: the V14 cases of the same unit file. They cover spans and sentences, the first and the
+third person, the excuses, a quotation, an unpaired asterisk, another language, the note and its order.
 
 ### Messaging
 

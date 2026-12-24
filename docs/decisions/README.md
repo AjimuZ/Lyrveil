@@ -35,7 +35,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0029](0029-windows-operation-with-docker-volumes.md) | Operation from Windows, with live data and models in Docker volumes | Accepted |
 | [0030](0030-koboldcpp-efficiency-levers.md) | KoboldCpp efficiency levers measured in P02 | Accepted |
 | [0031](0031-stable-prefix-dynamic-context-and-anchor.md) | Stable prompt prefix, dynamic context and a per-reply anchor | Accepted |
-| [0032](0032-model-independent-reply-normalization.md) | Reply normalization, length bands and identity checks independent of the model | Accepted |
+| [0032](0032-model-independent-reply-normalization.md) | Reply normalization, length bands and identity checks independent of the model | Accepted; its checks extended by [0076](0076-a-recorded-check-for-replies-in-person.md) |
 | [0033](0033-card-fields-for-a-model-independent-voice.md) | Card fields for a model-independent voice | Accepted |
 | [0034](0034-character-consistency-protocol-and-verified-profiles.md) | Consistency protocol and verified profiles | Accepted |
 | [0035](0035-structured-visual-identity-and-wardrobe.md) | Structured visual identity, wardrobe and tag vocabulary | Accepted; its prompt order superseded in part by [0050](0050-solo-after-the-subject-tag.md) |
@@ -78,3 +78,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0073](0073-the-character-picture-replaces-character-cards.md) | The character picture replaces the Character Cards | Accepted |
 | [0074](0074-the-phone-rule-outlasts-the-chat.md) | The phone rule outranks the memories, the summary and the earlier messages, and covers the gestures the user writes | Accepted |
 | [0075](0075-the-debug-mode-keeps-the-phone-rule.md) | The debug mode says yes to everything, by message: it keeps the phone rule | Accepted |
+| [0076](0076-a-recorded-check-for-replies-in-person.md) | A recorded check, V14, for replies that act as if the two were together, with an adaptive note | Accepted |

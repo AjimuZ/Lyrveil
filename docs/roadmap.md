@@ -578,6 +578,9 @@ on `scripts/check.ps1` and on its measurement.
 - [ ] P21.2 The phone rule in the debug mode ([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)): the debug
   line and its note keep the two apart, where the first version overrode the rule (`debug_mode.py`). Only the static
   checks ran; waiting on the backend suite and on a debug chat with Rocinante X 12B.
+- [ ] P21.3 Replies in person ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)): the recorded check
+  V14 over `prompts/it/in_person.txt`, never a second generation, and its note for the next 3 replies (`checks.py`,
+  `notes.txt`). Only the static checks ran; waiting on the backend suite and on the count of right replies it hits.
 
 Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
 if they were happening keeps the character on the phone, on the two text models, and a chat that already became a

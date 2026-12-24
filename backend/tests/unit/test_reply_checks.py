@@ -1,4 +1,4 @@
-"""Tests of lyrveil/consistency/checks.py: T-CON-08 (reply checks V1 to V13 on fixed texts, including quotations that
+"""Tests of lyrveil/consistency/checks.py: T-CON-08 (reply checks V1 to V14 on fixed texts, including quotations that
 V11 must skip), the streaming halves (the V2 and V3 cut and the sentence splitter, split at every position) and the
 adaptive notes.
 
@@ -247,6 +247,47 @@ def test_v13_counts_the_forms_of_the_other_address_form() -> None:
     assert hits('Lui mi ha detto: "ti voglio bene".', BRUNO) == {}
 
 
+# --- V14 --------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        # Narrated: a gesture on the user, in the first or the third person, one hit for each span.
+        ("*ti prende la mano* Vieni, usciamo.", 1),
+        ("*Mi siedo accanto a te. Sorrido.* Com'è andata?", 1),
+        ("*ti abbraccia forte*\nChe bello.\n*appoggia la testa sulla tua spalla*", 2),
+        ("**Ti stringo** Finalmente.", 1),
+        # Spoken: only the phrases that no message would hold.
+        ("Ti prendo la mano e ti porto fuori.", 1),
+        ("Sei qui accanto a me, che bello! Siediti vicino a me.", 2),
+        # What a message holds: a hug or a kiss in words, a compliment, a gesture of the character's own.
+        ("Ti abbraccio forte, a domani!", 0),
+        ("Ti bacio.", 0),
+        ("Mi piacciono le tue mani.", 0),
+        ("*mi siedo sul divano* Racconta.", 0),
+        # A wish, a plan, a memory or something on the phone is not a scene, inside a span or outside.
+        ("Vorrei averti qui: ti prendo la mano, almeno a parole.", 0),
+        ("Quando ci vediamo ti prendo per mano.", 0),
+        ("*guarda la tua foto e sfiora i tuoi capelli sullo schermo*", 0),
+        ("*immagina di sedersi accanto a te*", 0),
+        # The excuse holds for its own span or sentence only.
+        ("Vorrei essere lì. *ti accarezza la guancia*", 1),
+        # Reported speech, and an asterisk that opens no span.
+        ('Mia nonna diceva: "siediti accanto a me".', 0),
+        ("*ti abbraccia", 0),
+        ("", 0),
+    ],
+)
+def test_v14_counts_the_spans_and_sentences_that_act_in_the_same_place(text: str, count: int) -> None:
+    assert hits(text).get("V14", 0) == count
+
+
+def test_v14_runs_for_italian_only_and_never_stops_a_reply() -> None:
+    assert "V14" not in hits("*ti prende la mano*", ALBA_EN)
+    assert "V14" not in STOPPING
+
+
 # --- The streaming halves --------------------------------------------------------------------------------------
 
 
@@ -315,6 +356,9 @@ def test_adaptive_notes_start_last_three_replies_and_stay_at_most_two() -> None:
     assert active_notes([{"V9": 1}, {"V8": 1}, {"V13": 1}]) == ("V8", "V13")
     assert active_notes([{"V9": 1}, {"V8": 1}, {"V9": 1}]) == ("V8", "V9")
     assert active_notes([{"V8": 1, "V9": 1, "V13": 1}]) == ("V9", "V13")
+    # A reply that acts in person starts its note at once, and it is the last to give way (ADR 0076).
+    assert active_notes([{"V14": 1}, nothing, nothing]) == ("V14",)
+    assert active_notes([{"V9": 1, "V13": 1, "V14": 2}]) == ("V13", "V14")
     # The other checks start no note.
     assert active_notes([{"V5": 1, "V6": 1, "V10": 1, "V11": 1, "V12": 1}]) == ()
 
@@ -335,5 +379,8 @@ def test_notes_are_fixed_texts_filled_from_the_card_and_the_user() -> None:
     assert note_text("V8", card, user, "en") == "Scrivi solo in inglese."
     assert note_text("V9", card, user, "it") == "Evita le frasi fatte e i calchi dall'inglese."
     assert note_text("V13", card, user, "it") == f"Dai del {card.communication.address_form} a Sara, sempre."
+    assert note_text("V14", card, user, "it") == (
+        "Tu e Sara siete in due posti diversi: niente gesti su Sara né scene insieme, solo messaggi."
+    )
     with pytest.raises(KeyError):
         note_text("V12", card, user, "it")

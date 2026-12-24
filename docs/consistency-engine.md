@@ -9,7 +9,7 @@ stored as a memory that no prompt shows and that changes nothing else
 ([Delivered in P04.2b](memory-engine.md#delivered-in-p042b)). Code does not yet detect a card change the model did not
 label; "Applica al profilo" has no screen, because the Memory Studio's **Proposte** tab is not drawn. Delivered in P04.6: the Character State Manager with bounded updates and replay
 ([Delivered in P04.6](#delivered-in-p046)). Delivered in P04.8a and P04.8b: the reply normalizer
-([Delivered in P04.8a](#delivered-in-p048a)), the reply checks V1 to V13, the corrective generation and the adaptive
+([Delivered in P04.8a](#delivered-in-p048a)), the reply checks V1 to V14, the corrective generation and the adaptive
 notes ([Delivered in P04.8b](#delivered-in-p048b)).
 
 The engine stops a character from changing identity, personality or knowledge without a
@@ -264,10 +264,11 @@ These do not interrupt the reply. They feed the diagnostic view, the adaptive no
 | V9 | Contains a phrase from the calque list |
 | V12 | Second-person agreement contradicts the `grammatical_gender` of the conversation's persona, such as `sei stanca` for a persona set to `maschile`. Italian only |
 | V13 | Forms of the other address form: `Lei`, `La` and courtesy verb forms for a `tu` character, or `tu`, `ti` and `tuo` for a `lei` character. Italian only |
+| V14 | Acts as if the two were in the same place: a gesture on the user, such as `*ti prende la mano*`. Italian only ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)) |
 
 ### Adaptive notes
 
-Two consecutive V7 hits, or one V8, V9 or V13 hit, add the matching note to the anchor of the next 3
+Two consecutive V7 hits, or one V8, V9, V13 or V14 hit, add the matching note to the anchor of the next 3
 replies. At most two notes are active, and a new note replaces the oldest one. Notes are fixed texts, so
 they never quote the reply.
 
@@ -284,7 +285,7 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
   shown, which is why a stop is announced with `message.restarted`. Every step reads one character at a time, so no
   verdict depends on how the reply was split.
 - **Folding and quotations.** Text is compared lowercase and without accents, and every apostrophe reads as `'`. A
-  quotation runs from `"`, `“`, `«` or `„` to its closing quote, or to the end of the line. V6 and V10 to V13 skip
+  quotation runs from `"`, `“`, `«` or `„` to its closing quote, or to the end of the line. V6 and V10 to V14 skip
   quotations, since they are reported speech. V4 reads them.
 - **V1.** A delivered text that is empty, such as one the V3 cut leaves empty, is generated once more from the same
   prompt. It shows no text, so no `message.restarted` is sent. A second empty reply ends `failed` with empty text and
@@ -322,6 +323,10 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
   capitalized and inside a sentence, and courtesy forms such as `mi scusi` count anywhere. For a `lei` character,
   `tu`, `ti`, `te`, `tuo` and imperatives such as `dimmi` count. `La` and `Le` are left out, because a place such as
   `La Spezia` would count.
+- **V14** (since P21.3). The phrases of `in_person.txt`. An asterisk span is the text between two asterisks on one
+  line, read whole; it counts once when it holds a phrase of `[narrated]` or `[spoken]`. A sentence outside the spans
+  counts once when it holds a phrase of `[spoken]`. Neither counts when it also holds a phrase of `[excused]`, such as
+  `vorrei` or `foto`. `ti abbraccio` counts only in a span, because it also ends ordinary messages.
 - **Corrective generation.** In the first generation, V6, V10 or V11 stops the stream: the runtime is asked to abort,
   the stored text is cleared, `message.restarted` names the check, and the prompt is built again with the check's note
   first in the anchor, then the adaptive notes, two at most. The second generation is stopped only by V4, so its V6,
@@ -330,7 +335,7 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
 - **Adaptive notes.** `load_context_request` reads the `checks` of the chat's last 4 replies before the reply
   (`complete` or `interrupted`, with text, active variant) and derives the active notes from them
   (`active_notes`). Nothing is kept in memory, so the notes survive a restart, and a regenerated reply gets the notes
-  its first variant had. Notes started by the same reply are taken in the order V7, V8, V9, V13. The texts are in
+  its first variant had. Notes started by the same reply are taken in the order V7, V8, V9, V13, V14. The texts are in
   `prompts/it/notes.txt`, the same for every chat language, since every prompt block is Italian.
 - **Record.** `checks_json` is `{"normalizer": {...}, "checks": {"V9": 1, ...}, "restarts": ["V6"],
   "regenerations": 1}`. `checks` counts each check that fired on the delivered text, V2 and V3 included. `restarts`

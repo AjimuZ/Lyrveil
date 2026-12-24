@@ -1,4 +1,4 @@
-"""Reply checks V1 to V13 and the adaptive notes of the anchor (docs/consistency-engine.md, Reply checks; ADR 0032):
+"""Reply checks V1 to V14 and the adaptive notes of the anchor (docs/consistency-engine.md, Reply checks; ADR 0032):
 deterministic checks over the text a model writes for a character.
 
 The checks read the card, the conversation's persona and the chat's language (`CheckRules`), and the lists under
@@ -7,13 +7,13 @@ While a reply streams, `TurnCutoff` runs before the reply normalizer and ends th
 template family, a frame marker of the dynamic context or the user's turn (V2, V3). `SentenceSplitter` cuts the text
 the normalizer releases into sentences, and `sentence_checks` runs the blocking check V4 and the corrected checks V6,
 V10 and V11 on each one, so the caller can stop the generation. `check_reply` counts every check on the delivered
-text for `checks_json`: the sentence checks again, then V5, V7, V8, V9, V12 and V13. V1, an empty reply, is the
+text for `checks_json`: the sentence checks again, then V5, V7, V8, V9 and V12 to V14. V1, an empty reply, is the
 caller's, because the caller decides the retry. `active_notes` and `note_text` turn the checks recorded on the last
 replies into the anchor's corrective notes.
 
 Text is compared folded: lowercase and without accents, one character for each character of the text, so a match in
 the folded text has the same place in the text as written. Text inside quotation marks is masked for the checks of
-first- and second-person speech (V6, V10 to V13), because it is reported speech. Every check reads its input one
+first- and second-person speech (V6, V10 to V14), because it is reported speech. Every check reads its input one
 character at a time or once whole, so no verdict depends on how a reply was split into chunks.
 """
 
@@ -79,6 +79,8 @@ _CLAUSE_END = r"(?=\s*(?:[,.;:!?…]|$))"
 _NAME_AFTER = re.compile(r"\s+([^\W\d_]+)")
 _NEXT_WORD = re.compile(r"\s*([^\W_]+)")
 _LAST_WORD = re.compile(r"([^\W_]+)\s*$")
+# The markers of an asterisk span, `*gesture*`; a run of them, as in `**bold**`, opens or closes one span too.
+_ASTERISKS = re.compile(r"\*+")
 # A phrase of V6 right after one of these words is denied, not stated.
 _NEGATIONS = frozenset({"non", "not", "nicht", "no", "ne"})
 # The ending that contradicts each grammatical gender in V11 and V12.
@@ -265,6 +267,26 @@ def _calques(language: str) -> tuple[_Calque, ...]:
     return tuple(
         _Calque(_phrase_pattern(entry.lstrip("^+")), entry.startswith("^"), entry.startswith("+")) for entry in entries
     )
+
+
+@dataclass(frozen=True)
+class _InPerson:
+    """The V14 phrases: those that count only inside an asterisk span, those that count everywhere, and those that
+    rule out the span or sentence that holds them."""
+
+    narrated: tuple[re.Pattern[str], ...]
+    spoken: tuple[re.Pattern[str], ...]
+    excused: tuple[re.Pattern[str], ...]
+
+
+@cache
+def _in_person(language: str) -> _InPerson:
+    sections = _sections(language, "in_person.txt")
+
+    def compiled(name: str) -> tuple[re.Pattern[str], ...]:
+        return tuple(_phrase_pattern(phrase) for phrase in sections.get(name, ()))
+
+    return _InPerson(compiled("narrated"), compiled("spoken"), compiled("excused"))
 
 
 @cache
@@ -525,11 +547,31 @@ def _calque_hits(text: str, previous: Sequence[str], language: str) -> int:
     return hits
 
 
+def _in_person_hits(text: str, language: str) -> int:
+    """V14: counts the asterisk spans and the sentences outside them that act as if the two were in the same place,
+    each once. A span is the text between two asterisks on one line, read whole because it may hold several sentences;
+    an asterisk without a closing one opens none."""
+    phrases = _in_person(language)
+    hits = 0
+    for line in text.splitlines():
+        parts = _ASTERISKS.split(line)
+        for index, part in enumerate(parts):
+            sentences = [fold(sentence.masked) for sentence in split_sentences(part)]
+            narrated = index % 2 == 1 and index < len(parts) - 1
+            scopes = [" ".join(sentences)] if narrated else sentences
+            wanted = phrases.narrated + phrases.spoken if narrated else phrases.spoken
+            for scope in scopes:
+                if any(pattern.search(scope) for pattern in phrases.excused):
+                    continue
+                hits += int(any(pattern.search(scope) for pattern in wanted))
+    return hits
+
+
 def check_reply(
     text: str, rules: CheckRules, *, previous: Sequence[str] = (), user_message: str = ""
 ) -> dict[str, int]:
     """Returns the hits of every check on a delivered reply, `{check: count}` in check order, with only the checks
-    that fired: V4, V6, V10 and V11 over its sentences, V12 and V13 over its sentences for Italian, V5 unless
+    that fired: V4, V6, V10 and V11 over its sentences, V12 and V13 over its sentences and V14 for Italian, V5 unless
     `user_message` asked about it, V7 and the repetition rule of V9 against the newest PREVIOUS_REPLIES of `previous`
     (the character's earlier replies, oldest first), V8 against the chat's language and V9. An empty text gives {}.
     """
@@ -545,6 +587,8 @@ def check_reply(
         counts["V7"] += _repeats(text, recent)
         counts["V8"] += _other_language(text, rules.language)
         counts["V9"] += _calque_hits(text, recent, rules.language)
+        if rules.language == "it":
+            counts["V14"] += _in_person_hits(text, rules.language)
     return {check: count for check, count in sorted(counts.items(), key=lambda item: int(item[0][1:])) if count}
 
 
@@ -629,18 +673,19 @@ def recorded_checks(checks_json: str | None) -> dict[str, int]:
 
 def active_notes(replies: Sequence[Mapping[str, int]]) -> tuple[str, ...]:
     """Returns the checks whose adaptive note the next reply's anchor holds, oldest first, from the recorded checks of
-    the chat's previous replies, oldest first (ADR 0032).
+    the chat's previous replies, oldest first (ADR 0032, ADR 0076).
 
-    A reply starts the note of V8, V9 or V13 when it hit that check, and the note of V7 when it and the reply before it
-    both hit V7. A note lasts the NOTE_REPLIES replies after the one that started it, and starting it again restarts
-    it. At most MAX_ACTIVE_NOTES are active: a newer note replaces the oldest one, and notes started by the same reply
-    are taken in the order V7, V8, V9, V13. Only the newest NOTE_REPLIES replies and the one before them matter.
+    A reply starts the note of V8, V9, V13 or V14 when it hit that check, and the note of V7 when it and the reply
+    before it both hit V7. A note lasts the NOTE_REPLIES replies after the one that started it, and starting it again
+    restarts it. At most MAX_ACTIVE_NOTES are active: a newer note replaces the oldest one, and notes started by the
+    same reply are taken in the order V7, V8, V9, V13, V14. Only the newest NOTE_REPLIES replies and the one before them
+    matter.
     """
     started: list[tuple[int, str]] = []
     for index, checks in enumerate(replies):
         if checks.get("V7") and index > 0 and replies[index - 1].get("V7"):
             started.append((index, "V7"))
-        started.extend((index, check) for check in ("V8", "V9", "V13") if checks.get(check))
+        started.extend((index, check) for check in ("V8", "V9", "V13", "V14") if checks.get(check))
     active: list[str] = []
     for index, check in started:
         if len(replies) - index <= NOTE_REPLIES:
@@ -652,7 +697,7 @@ def active_notes(replies: Sequence[Mapping[str, int]]) -> tuple[str, ...]:
 
 def note_text(check: str, card: CharacterCard, persona: ChatPersona, language: str) -> str:
     """Returns the corrective note of `check` (`prompts/it/notes.txt`) for a chat of `card` with `persona` in
-    `language`. Raises KeyError for a check without a note: only V6, V7, V8, V9, V10, V11 and V13 have one."""
+    `language`. Raises KeyError for a check without a note: V4, V5 and V12 have none."""
     identity = card.identity
     return _note_templates()[check].format_map(
         {
