@@ -854,8 +854,16 @@ the container and the memory that are measured already; newer models may draw be
   memory of each model. `test quality-rating` reads the owner's answers and applies a rule written before anybody looked.
   Only the static checks ran; waiting on a run of the tests, on the files of the four models and on the comparison.
 - [ ] P26.8 Moved to P27.1 and P27.2: the owner asked on 2026-12-24 for a second image model in each style.
-- [ ] P26.9 Planned, only after a measurement: the character's own approved portrait, drawn by Lyrveil, as the reference
-  that keeps its face.
+- [ ] P26.9 For later, not started: the character's own approved portrait, drawn by Lyrveil, as the reference that keeps
+  its face. The owner decided on 2026-12-24 to look at it again after P26.7, and only for faces: one of the four image
+  models draws the picture with its safety negative, then a second pass draws the face alone again, and clothes, body and
+  background stay as they are. The candidate is [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)
+  (Apache 2.0), as a tool behind the scenes and not as a fifth model to choose. Before it: the owner's yes, a blind test
+  with and without the pass in both styles, a check that no face looks younger, and an exception to
+  [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md) for the face alone, because the model is made for
+  CFG 1. Its [Base version](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B) takes a CFG of 4, in 50 steps
+  and not 4. Not known yet: how well it keeps a face, the time it adds, how to find the face in a picture, and how it fits
+  in 12 GB, since its card asks for about 13. Its full files take about 16 GB of disk.
 
 Exit: T-IMG-21 to T-IMG-26 and T-CHR-16 pass, with the `lint`, `unit`, `integration` and `e2e` levels, and T-QLT-12 has run on
 the GPU. The owner looks at the same characters in both styles, no one looks younger than 18 or loses clothes unasked, and
