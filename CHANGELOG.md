@@ -99,6 +99,9 @@ an entry says "not yet run", the test was written and has not run.
 
 - Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
   locked or another memory still says something different (P21.7). Written, not yet run.
+- A character that says "lei" is also noticed when it acts as if it were with the user (`*Le prende la mano*`), check V14
+  ([ADR 0084](docs/decisions/0084-the-check-for-replies-in-person-reads-lei.md), P21.11), and its next 3 replies are
+  reminded of the distance. Before, the check knew only the "tu" forms. Italian only. Written, not yet run or measured.
 - After a photo the character knows what it showed
   ([ADR 0083](docs/decisions/0083-a-reply-knows-the-last-photo.md), P21.10): asked where it is or what it wears, it can
   answer from its last photo in the chat, the place for an hour and the clothes for six, unless the messages say that it

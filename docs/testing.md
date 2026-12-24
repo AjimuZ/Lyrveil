@@ -1284,7 +1284,11 @@ shape), the same two with the content guard, prompt formatter, normalizer, conte
 (266 passed), and `scripts/lyrveil.cmd test lint` passed; the full levels were not run.
 
 Written in P21.3 and not yet run: the V14 cases of the same unit file. They cover spans and sentences, the first and the
-third person, the excuses, a quotation, an unpaired asterisk, another language, the note and its order.
+third person, the excuses, a quotation, an unpaired asterisk, another language, the note and its order. Written in P21.11
+and not yet run: the same for a character set to `lei` ([ADR
+0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)), with what must not count, such as a thing, another
+woman, the character that tells of itself, the past, a wish or the ending of a formal message, and no `lei` form for a
+`tu` character.
 
 ### Messaging
 

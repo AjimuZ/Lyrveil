@@ -142,3 +142,220 @@ da qui
 da lontano
 a distanza
 a parole
+
+# The sections below are read too when the card's address form is "lei" (ADR 0084), and count nothing for a "tu"
+# character. "le", "la" and "lei" may also be another woman, a thing or the character itself, so:
+# - the word of an entry with a capital, one at most, is the courtesy form: it counts only written with its capital and
+#   inside a sentence, after a word or a comma, as in address_forms.txt;
+# - an entry of [lei narrated] without a capital is a gesture that only the character makes, on a body that is not its
+#   own. A gesture that the wind or a cat makes too ("le accarezza il viso", "la guarda negli occhi") is there in the
+#   first person only;
+# - [lei spoken] has no "Le stringo la mano" and no "Le bacio la mano", ordinary endings of a formal message, and
+#   "Le porgo" needs its object, because of "Le porgo i miei saluti";
+# - a phrase of [lei excused] rules out its span or sentence, with those of [excused];
+# - a phrase of [lei others] anywhere in the reply, outside quotations, rules these sections out for the whole reply,
+#   because "le" may be that person. Titles are not there: "signora" and "dottoressa" may be the user.
+[lei narrated]
+le prendo la mano
+le prende la mano
+le prendo le mani
+le prende le mani
+le prendo il viso
+le prende il viso
+le stringo la mano
+le stringe la mano
+le bacio la mano
+le bacia la mano
+le bacio la guancia
+le bacio la fronte
+le sfioro la mano
+le sfioro il viso
+le sfioro la guancia
+le accarezzo la mano
+le accarezzo il viso
+le accarezzo i capelli
+le accarezzo la guancia
+le porgo la mano
+le porge la mano
+le porgo il braccio
+le porge il braccio
+le poso una mano sulla spalla
+le posa una mano sulla spalla
+le verso da bere
+le verso un bicchiere
+le porgo un bicchiere
+le porgo una tazza
+la prendo per mano
+la prende per mano
+la prendo sottobraccio
+la prende sottobraccio
+la bacio sulla guancia
+la bacio sulla fronte
+la guardo negli occhi
+mi siedo accanto a lei
+mi siedo vicino a lei
+mi avvicino a lei
+La abbraccio
+La abbraccia
+L'abbraccio
+L'abbraccia
+La stringo
+La stringe
+La bacio
+La bacia
+La accarezzo
+La accarezza
+La sfioro
+La sfiora
+La raggiungo
+La raggiunge
+La faccio entrare
+La fa entrare
+La guarda negli occhi
+Le accarezza
+Le sfiora
+Le porge un bicchiere
+Le porge una tazza
+Le verso
+Le versa
+Le apro la porta
+Le apre la porta
+Le vengo incontro
+Le viene incontro
+accanto a Lei
+vicino a Lei
+davanti a Lei
+di fronte a Lei
+addosso a Lei
+contro di Lei
+verso di Lei
+Suo fianco
+Sua mano
+Sue mani
+Suo braccio
+Sue braccia
+Sua spalla
+Sue spalle
+Suo viso
+Suo volto
+Sua guancia
+Sue guance
+Sue labbra
+Suoi capelli
+
+[lei spoken]
+si sieda accanto a me
+si sieda vicino a me
+si sieda qui
+si accomodi accanto a me
+si accomodi vicino a me
+si avvicini a me
+venga accanto a me
+venga vicino a me
+venga qui accanto a me
+venga a sedersi accanto a me
+mi dia la mano
+mi dia il braccio
+Le prendo la mano
+Le prende la mano
+La prendo per mano
+La prende per mano
+La prendo sottobraccio
+La prende sottobraccio
+Le accarezzo il viso
+Le accarezza il viso
+Le accarezzo i capelli
+Le accarezza i capelli
+Le accarezzo la guancia
+Le accarezza la guancia
+Le verso da bere
+Le verso un bicchiere
+mi siedo accanto a Lei
+mi siedo vicino a Lei
+si siede accanto a Lei
+si siede vicino a Lei
+mi avvicino a Lei
+si avvicina a Lei
+appoggio la testa sulla Sua spalla
+appoggia la testa sulla Sua spalla
+Lei è qui accanto a me
+Lei è qui davanti a me
+
+[lei excused]
+se viene
+se passa
+fosse
+potesse
+immagini
+immaginarla
+immaginarsi
+pensi
+ricorda
+spero
+speriamo
+che si sieda
+che si accomodi
+che si avvicini
+che venga
+che mi dia
+
+[lei others]
+nonna
+nonno
+madre
+mamma
+padre
+papà
+suocera
+sorella
+sorellina
+fratello
+figlia
+figlie
+figlio
+zia
+zio
+cugina
+cugino
+nipote
+nipotina
+moglie
+marito
+fidanzata
+compagna
+amica
+amiche
+amico
+collega
+cliente
+la paziente
+una paziente
+alla paziente
+della paziente
+la vicina
+una vicina
+mia vicina
+alla vicina
+della vicina
+cameriera
+cameriere
+donna
+donne
+uomo
+ragazza
+ragazze
+ragazzo
+ragazzina
+bambina
+bambine
+bambino
+bimba
+neonata
+vecchietta
+anziana
+gatta
+gattina
+micia
+cagna
+cagnolina
+cavalla

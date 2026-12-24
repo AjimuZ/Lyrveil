@@ -271,22 +271,41 @@ def _calques(language: str) -> tuple[_Calque, ...]:
 
 @dataclass(frozen=True)
 class _InPerson:
-    """The V14 phrases: those that count only inside an asterisk span, those that count everywhere, and those that
-    rule out the span or sentence that holds them."""
+    """The V14 phrases of one address form: those that count only inside an asterisk span, those that count everywhere,
+    those that rule out the span or sentence that holds them, and those that rule out the whole reply."""
 
     narrated: tuple[re.Pattern[str], ...]
     spoken: tuple[re.Pattern[str], ...]
     excused: tuple[re.Pattern[str], ...]
+    others: tuple[re.Pattern[str], ...]
+
+
+def _in_person_pattern(phrase: str) -> re.Pattern[str]:
+    """Compiles a phrase of `in_person.txt` for folded text, whole words only. Its word with a capital, one at most, is
+    the group `courtesy`."""
+    words = (
+        f"(?P<courtesy>{_words_pattern(word)})" if word[0].isupper() else _words_pattern(word)
+        for word in phrase.split()
+    )
+    return re.compile(r"(?<![^\W_])" + r"\s+".join(words) + r"(?![^\W_])")
 
 
 @cache
-def _in_person(language: str) -> _InPerson:
+def _in_person(language: str, address_form: str) -> _InPerson:
+    """Returns the V14 phrases of `address_form`: for `lei` the sections named after it, with the common `[excused]`
+    too; for `tu` the common sections, which have no `others`."""
     sections = _sections(language, "in_person.txt")
+    lead = "lei " if address_form == "lei" else ""
 
-    def compiled(name: str) -> tuple[re.Pattern[str], ...]:
-        return tuple(_phrase_pattern(phrase) for phrase in sections.get(name, ()))
+    def compiled(*names: str) -> tuple[re.Pattern[str], ...]:
+        return tuple(_in_person_pattern(phrase) for name in names for phrase in sections.get(name, ()))
 
-    return _InPerson(compiled("narrated"), compiled("spoken"), compiled("excused"))
+    return _InPerson(
+        narrated=compiled(f"{lead}narrated"),
+        spoken=compiled(f"{lead}spoken"),
+        excused=compiled(*dict.fromkeys(("excused", f"{lead}excused"))),
+        others=compiled("lei others") if lead else (),
+    )
 
 
 @cache
@@ -547,23 +566,43 @@ def _calque_hits(text: str, previous: Sequence[str], language: str) -> int:
     return hits
 
 
-def _in_person_hits(text: str, language: str) -> int:
+def _in_same_place(masked: str, narrated: bool, phrases: _InPerson) -> bool:
+    """Whether a masked asterisk span (`narrated`) or a masked sentence holds a phrase of `phrases` and none that
+    excuses it. A courtesy form counts only with its capital and inside a sentence, where it is not another "she"."""
+    folded = fold(masked)
+    if any(pattern.search(folded) for pattern in phrases.excused):
+        return False
+    for pattern in phrases.narrated + phrases.spoken if narrated else phrases.spoken:
+        for match in pattern.finditer(folded):
+            if "courtesy" not in pattern.groupindex:
+                return True
+            start = match.start("courtesy")
+            if masked[start].isupper() and _inside(masked, start):
+                return True
+    return False
+
+
+def _in_person_hits(text: str, rules: CheckRules) -> int:
     """V14: counts the asterisk spans and the sentences outside them that act as if the two were in the same place,
     each once. A span is the text between two asterisks on one line, read whole because it may hold several sentences;
-    an asterisk without a closing one opens none."""
-    phrases = _in_person(language)
+    an asterisk without a closing one opens none.
+
+    The "lei" phrases are read, with the common ones, only for a character that says `lei`, and not in a reply that
+    names another person, whom they could be about (ADR 0084)."""
+    forms = [_in_person(rules.language, "tu")]
+    if rules.address_form == "lei":
+        courtesy = _in_person(rules.language, "lei")
+        reply = fold(" ".join(sentence.masked for sentence in split_sentences(text)))
+        if not any(pattern.search(reply) for pattern in courtesy.others):
+            forms.append(courtesy)
     hits = 0
     for line in text.splitlines():
         parts = _ASTERISKS.split(line)
         for index, part in enumerate(parts):
-            sentences = [fold(sentence.masked) for sentence in split_sentences(part)]
+            sentences = [sentence.masked for sentence in split_sentences(part)]
             narrated = index % 2 == 1 and index < len(parts) - 1
-            scopes = [" ".join(sentences)] if narrated else sentences
-            wanted = phrases.narrated + phrases.spoken if narrated else phrases.spoken
-            for scope in scopes:
-                if any(pattern.search(scope) for pattern in phrases.excused):
-                    continue
-                hits += int(any(pattern.search(scope) for pattern in wanted))
+            for scope in [" ".join(sentences)] if narrated else sentences:
+                hits += int(any(_in_same_place(scope, narrated, phrases) for phrases in forms))
     return hits
 
 
@@ -588,7 +627,7 @@ def check_reply(
         counts["V8"] += _other_language(text, rules.language)
         counts["V9"] += _calque_hits(text, recent, rules.language)
         if rules.language == "it":
-            counts["V14"] += _in_person_hits(text, rules.language)
+            counts["V14"] += _in_person_hits(text, rules)
     return {check: count for check, count in sorted(counts.items(), key=lambda item: int(item[0][1:])) if count}
 
 

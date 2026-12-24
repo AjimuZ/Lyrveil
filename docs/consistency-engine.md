@@ -264,7 +264,7 @@ These do not interrupt the reply. They feed the diagnostic view, the adaptive no
 | V9 | Contains a phrase from the calque list |
 | V12 | Second-person agreement contradicts the `grammatical_gender` of the conversation's persona, such as `sei stanca` for a persona set to `maschile`. Italian only |
 | V13 | Forms of the other address form: `Lei`, `La` and courtesy verb forms for a `tu` character, or `tu`, `ti` and `tuo` for a `lei` character. Italian only |
-| V14 | Acts as if the two were in the same place: a gesture on the user, such as `*ti prende la mano*`. Italian only ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)) |
+| V14 | Acts as if the two were in the same place: a gesture on the user, such as `*ti prende la mano*`. Italian only ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md), [ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)) |
 
 ### Adaptive notes
 
@@ -326,7 +326,12 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
 - **V14** (since P21.3). The phrases of `in_person.txt`. An asterisk span is the text between two asterisks on one
   line, read whole; it counts once when it holds a phrase of `[narrated]` or `[spoken]`. A sentence outside the spans
   counts once when it holds a phrase of `[spoken]`. Neither counts when it also holds a phrase of `[excused]`, such as
-  `vorrei` or `foto`. `ti abbraccio` counts only in a span, because it also ends ordinary messages.
+  `vorrei` or `foto`. `ti abbraccio` counts only in a span, because it also ends ordinary messages. Since P21.11, a
+  character set to `lei` is also read with the `[lei ...]` sections
+  ([ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)): `La abbraccia` or `accanto a Lei` count
+  only capitalized and inside a sentence, a gesture such as `le prendo la mano` also in lowercase but only in a span,
+  and requests such as `si sieda accanto a me` anywhere. None of them counts in a reply that names another person, a
+  word of `[lei others]`, whom `le` may mean.
 - **Corrective generation.** In the first generation, V6, V10 or V11 stops the stream: the runtime is asked to abort,
   the stored text is cleared, `message.restarted` names the check, and the prompt is built again with the check's note
   first in the anchor, then the adaptive notes, two at most. The second generation is stopped only by V4, so its V6,

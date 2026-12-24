@@ -612,7 +612,10 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   place (one hour) and the clothes (six hours) that the last photo of the character shows, derived from the image row
   (`context/photo_context.py`). Only the static checks ran; waiting on the backend suite and on a real chat after a
   photo in which the character goes somewhere else.
-- [ ] P21.11 Planned: the check V14 for characters that say "lei".
+- [ ] P21.11 Replies in person with "lei" ([ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)): V14
+  reads the courtesy forms in their own sections of `prompts/it/in_person.txt`, only for a character set to `lei`, and
+  misses a case rather than count another woman (`checks.py`). Only the static checks ran; waiting on the backend suite
+  and on the replies of a character that says "lei".
 - [ ] P21.12 Planned: an automatic protocol for long memory and phone chats, in the `quality` level.
 - [ ] P21.13 Planned: the user writes a memory by hand in the Memory Studio.
 

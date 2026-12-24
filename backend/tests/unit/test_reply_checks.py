@@ -283,8 +283,60 @@ def test_v14_counts_the_spans_and_sentences_that_act_in_the_same_place(text: str
     assert hits(text).get("V14", 0) == count
 
 
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        # Inside a span a gesture that only the character makes counts however "le" is written.
+        ("*Le prende la mano* Venga, usciamo.", 1),
+        ("*le prendo la mano e sorrido*", 1),
+        ("*Mi siedo accanto a lei. Sorrido.* Com'è andata?", 1),
+        # The other forms count with the capital of the courtesy form, inside a sentence.
+        ("*si siede accanto a Lei*\n*sorride e L'abbraccia*", 2),
+        ("*sfiora la Sua mano*", 1),
+        ("Fa freddo, Le prendo la mano.", 1),
+        ("Mi siedo accanto a Lei e ascolto.", 1),
+        # Spoken: what only the user can be asked.
+        ("Si sieda accanto a me. Mi dia la mano.", 2),
+        # The common forms count too: the character also left its address form (V13).
+        ("*ti prende la mano*", 1),
+        # "le", "la" and "lei" may be a thing, another woman, or the character that tells of itself.
+        ("*prende la tazza e la stringe*", 0),
+        ("*il gatto si siede accanto a lei*", 0),
+        ("*il vento le accarezza il viso*", 0),
+        ("*mescola la vernice con le sue mani*", 0),
+        ("Le prendo la mano.", 0),
+        ("Lei è qui accanto a me.", 0),
+        # Somebody else in the reply takes every lei form away.
+        ("Mia nonna ha paura del temporale. *le prende la mano*", 0),
+        ("*il gatto della vicina salta sul tavolo* Si sieda accanto a me!", 0),
+        # The past, a wish, a plan, a memory and a request about somebody else.
+        ("Le ho preso la mano ieri.", 0),
+        ("*le prendeva la mano*", 0),
+        ("Vorrei essere lì: è tardi, Le prendo la mano, almeno a parole.", 0),
+        ("Se viene in bottega, si sieda accanto a me.", 0),
+        ("*immagini che Le prendo la mano*", 0),
+        ("Bisogna che si sieda accanto a me.", 0),
+        # The ordinary ending of a formal message, a compliment, and reported speech.
+        ("Per ora La saluto e Le stringo la mano.", 0),
+        ("*con un cenno del capo Le porge i suoi saluti*", 0),
+        ("Mi piacciono le Sue mani.", 0),
+        ('Mi ha detto: "si sieda accanto a me".', 0),
+        ("", 0),
+    ],
+)
+def test_v14_reads_the_courtesy_forms_of_a_character_that_says_lei(text: str, count: int) -> None:
+    """ADR 0084: a case that may be about somebody else is missed rather than counted."""
+    assert hits(text, BRUNO).get("V14", 0) == count
+
+
+def test_v14_skips_the_courtesy_forms_for_a_character_that_says_tu() -> None:
+    assert "V14" not in hits("*Le prende la mano e sfiora la Sua guancia* Si sieda accanto a me.")
+
+
 def test_v14_runs_for_italian_only_and_never_stops_a_reply() -> None:
     assert "V14" not in hits("*ti prende la mano*", ALBA_EN)
+    lei_en = CheckRules(frozenset({"bruno"}), 42, "maschile", "lei", "non_indicato", "en")
+    assert "V14" not in hits("*le prende la mano*", lei_en)
     assert "V14" not in STOPPING
 
 
@@ -382,5 +434,9 @@ def test_notes_are_fixed_texts_filled_from_the_card_and_the_user() -> None:
     assert note_text("V14", card, user, "it") == (
         "Tu e Sara siete in due posti diversi: niente gesti su Sara né scene insieme, solo messaggi."
     )
+    # A note speaks to the character and names the user, so a character that says "lei" reads the same one.
+    formal = CharacterCard.model_validate({**DEMO_CARDS[0], "communication": {"address_form": "lei"}})
+    assert note_text("V14", formal, user, "it") == note_text("V14", card, user, "it")
+    assert note_text("V13", formal, user, "it") == "Dai del lei a Sara, sempre."
     with pytest.raises(KeyError):
         note_text("V12", card, user, "it")
