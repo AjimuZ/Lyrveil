@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { Announcer } from '../../core/shell/announcer';
 import { MemoryDetail, MemoryItem } from './memory.model';
 import { MemoryStudioScreen } from './memory-studio-screen';
 
@@ -37,8 +38,18 @@ function memory(id: string, overrides: Partial<MemoryItem> = {}): MemoryItem {
   };
 }
 
+/** An uncertain memory of the contradiction g1, with one source message. */
+function doubted(id: string, content: string, seq: number, overrides: Partial<MemoryItem> = {}): MemoryDetail {
+  return {
+    ...memory(id, { content, status: 'uncertain', conflict_group_id: 'g1', ...overrides }),
+    sources: [{ message_id: `m${seq}`, conversation_id: 'chat1', seq, author: 'user', excerpt: `Messaggio di ${id}`, valid: true }],
+    conflict: [],
+  };
+}
+
 const CHAT = { id: 'chat1', title: 'Dario', character_id: 'c1' };
 const isMemories = (request: { url: string }): boolean => request.url === '/api/v1/memories';
+const isConflicts = (request: { url: string }): boolean => request.url === '/api/v1/memories/conflicts';
 
 describe('MemoryStudioScreen', () => {
   let backend: HttpTestingController;
@@ -66,6 +77,33 @@ describe('MemoryStudioScreen', () => {
     buttonIn(scope, name).click();
     await settle();
   }
+
+  /** Shows the Conflitti tab with these contradictions, each a list of memories. */
+  async function openConflicts(...doubts: readonly (readonly MemoryDetail[])[]): Promise<void> {
+    await click(root, 'Conflitti');
+    await answerConflicts(...doubts);
+  }
+
+  async function answerConflicts(...doubts: readonly (readonly MemoryDetail[])[]): Promise<void> {
+    backend
+      .expectOne(isConflicts)
+      .flush({ items: doubts.map((memories) => ({ conversation_id: 'chat1', memories })) });
+    await settle();
+  }
+
+  /** Accepts the choice and answers the two lists that are read again; returns the body that was sent. */
+  async function acceptChoice(id: string, left: readonly MemoryItem[]): Promise<unknown> {
+    const choice = backend.expectOne(`/api/v1/memories/${id}/resolve`);
+    expect(choice.request.method).toBe('POST');
+    choice.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    backend.expectOne(isMemories).flush({ items: left, next_cursor: null });
+    await answerConflicts();
+    return choice.request.body;
+  }
+
+  const conflicts = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="conflict"]')];
+  const boxes = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>('[data-testid="conflict"] input')];
 
   const cards = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="memory-card"]')];
 
@@ -152,6 +190,84 @@ describe('MemoryStudioScreen', () => {
     expect(details).toContain('Versione 1');
     expect(details).toContain('Contraddizione');
     expect(details).toContain('Diceva: Lavora allo Studio Rossi.');
+  });
+
+  it('leads from an uncertain memory to its contradiction, where the user ticks the true one (T-MEM-26)', async () => {
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    const rossi = doubted('rossi', 'Lavora allo Studio Rossi.', 1);
+    const bianchi = doubted('bianchi', 'Lavora allo Studio Bianchi.', 5, { locked: true });
+    await open([memory('certain'), rossi, memory('proposal', { status: 'uncertain', kind: 'identity_candidate' })]);
+    const names = cards().map((card) => [...card.querySelectorAll('button')].map((button) => button.textContent?.trim()));
+    expect(names.map((found) => [found.includes('Conferma'), found.includes('Risolvi')])).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+    ]);
+
+    await click(cards()[1] as HTMLElement, 'Risolvi');
+    await answerConflicts([rossi, bianchi]);
+    expect(document.activeElement?.id).toBe('conflict-rossi');
+    expect(conflicts()).toHaveLength(1);
+    const shown = conflicts()[0] as HTMLElement;
+    for (const text of ['Studio Rossi', 'Messaggio 1', 'Studio Bianchi', 'Messaggio 5', 'Incerto', 'Bloccato']) {
+      expect(shown.textContent).toContain(text);
+    }
+    expect(shown.textContent).toContain('Gli altri diventano smentiti e non arrivano più al personaggio.');
+    expect(buttonIn(shown, 'Conferma la scelta').disabled).toBe(true);
+
+    boxes()[1]?.click();
+    await settle();
+    expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+    await click(shown, 'Conferma la scelta');
+    const body = await acceptChoice('rossi', [memory('bianchi', { provenance: 'user_confirmed' })]);
+    expect(body).toEqual({ keep: ['bianchi'], refute: ['rossi'] });
+    expect(root.textContent).toContain('Nessun ricordo in dubbio.');
+    expect(announce).toHaveBeenCalledWith('Scelta salvata.');
+    expect(document.activeElement?.id).toBe('conflicts-title');
+  });
+
+  it('keeps every memory the user ticks, and asks again when the contradiction changed (T-MEM-26)', async () => {
+    const pair = [doubted('gatto', 'Ha un gatto.', 1), doubted('cane', 'Ha un cane.', 3)];
+    await open([]);
+    await openConflicts(pair);
+
+    boxes().forEach((box) => box.click());
+    await settle();
+    await click(root, 'Conferma la scelta');
+    const refused = backend.expectOne('/api/v1/memories/gatto/resolve');
+    expect(refused.request.body).toEqual({ keep: ['gatto', 'cane'], refute: [] });
+    refused.flush({ code: 'CONFLICT', detail: 'Sono cambiati.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    await answerConflicts([...pair, doubted('pesce', 'Ha un pesce.', 5)]);
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Sono cambiati.');
+    expect(boxes().map((box) => box.checked)).toEqual([false, false, false]);
+    expect(buttonIn(root, 'Conferma la scelta').disabled).toBe(true);
+
+    boxes().forEach((box) => box.click());
+    await settle();
+    await click(root, 'Conferma la scelta');
+    expect(await acceptChoice('gatto', [])).toEqual({ keep: ['gatto', 'cane', 'pesce'], refute: [] });
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('settles a memory alone in its doubt, and asks before marking it as not true (T-MEM-26)', async () => {
+    const alone = doubted('sola', 'Vive a Genova.', 1);
+    const other = doubted('altra', 'Vive a Torino.', 3, { conflict_group_id: null });
+    await open([]);
+    await openConflicts([alone], [other]);
+    expect(boxes()).toEqual([]);
+
+    await click(conflicts()[0] as HTMLElement, 'Non è vero');
+    expect(conflicts()[0]?.textContent).toContain('Segnarlo come smentito?');
+    await click(conflicts()[0] as HTMLElement, 'Annulla');
+    backend.expectNone('/api/v1/memories/sola/resolve');
+    await click(conflicts()[0] as HTMLElement, 'Non è vero');
+    await click(conflicts()[0] as HTMLElement, 'Sì, non è vero');
+    expect(await acceptChoice('sola', [])).toEqual({ keep: [], refute: ['sola'] });
+
+    await openConflicts([other]);
+    await click(conflicts()[0] as HTMLElement, 'È vero');
+    expect(await acceptChoice('altra', [])).toEqual({ keep: ['altra'], refute: [] });
   });
 
   it('edits a memory only with a valid text, and deletes it after a confirmation', async () => {
@@ -296,7 +412,7 @@ describe('MemoryStudioScreen', () => {
     await open([memory('a')]);
 
     const labels = [...root.querySelectorAll('.tab')].map((tab) => tab.textContent?.trim());
-    expect(labels).toEqual(['Ricordi', 'Eventi', 'Rapporto', 'Riassunti']);
+    expect(labels).toEqual(['Ricordi', 'Conflitti', 'Eventi', 'Rapporto', 'Riassunti']);
   });
 
   it('shows the stored assembly of a chosen reply: budgets, blocks, memories with score parts, summaries and prompt', async () => {

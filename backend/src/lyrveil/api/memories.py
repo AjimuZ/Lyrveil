@@ -1,8 +1,8 @@
 """Memory routes of docs/api.md (Memory) that the Memory Studio uses: the memory list, one memory with its sources and
-conflict group, create, edit, delete, lock, unlock, confirm and history; the episode list; and a conversation's summary
-checkpoints, relationship state and change log.
+conflict group, create, edit, delete, lock, unlock, confirm and history; the contradictions and the user's choice in
+one; the episode list; and a conversation's summary checkpoints, relationship state and change log.
 
-Not delivered: resolve, share, apply-to-profile, episode edits, relationship corrections and reprocess. Like the other
+Not delivered: share, apply-to-profile, episode edits, relationship corrections and reprocess. Like the other
 routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with the Docker
 `openapi` target, so `include_in_schema` is off.
 """
@@ -100,6 +100,28 @@ class MemoryDetail(MemoryOut):
 class MemoryList(BaseModel):
     items: list[MemoryOut]
     next_cursor: str | None
+
+
+class DoubtOut(BaseModel):
+    """Memories in use that contradict each other, oldest first, at least one of them `uncertain`. An uncertain memory
+    whose counterpart is gone or cannot be told is alone. `conversation_id` is null for a shared memory."""
+
+    conversation_id: str | None
+    memories: list[MemoryDetail]
+
+
+class DoubtList(BaseModel):
+    items: list[DoubtOut]
+
+
+class ResolveDoubt(BaseModel):
+    """The user's choice: the ids of the true memories and of the others. Together they are every memory the doubt had
+    when it was read."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    keep: list[str] = []
+    refute: list[str] = []
 
 
 class RevisionOut(BaseModel):
@@ -292,6 +314,17 @@ def create_memory(body: CreateMemory, studio: MemoryStudioService = Studio) -> M
     return MemoryDetail(**studio.create(body.conversation_id, body.content, body.kind, body.importance))
 
 
+@router.get("/memories/conflicts", response_model=DoubtList)
+def list_conflicts(
+    character_id: str = Query(min_length=1),
+    conversation_id: str | None = None,
+    studio: MemoryStudioService = Studio,
+) -> DoubtList:
+    """Lists the contradictions the user can settle, the oldest first, up to 200, each with its memories and their
+    sources. Every uncertain memory is in one of them. 404 for an unknown character."""
+    return DoubtList(items=[DoubtOut(**item) for item in studio.conflicts(character_id, conversation_id)])
+
+
 @router.get("/memories/{memory_id}", response_model=MemoryDetail)
 def get_memory(memory_id: str, studio: MemoryStudioService = Studio) -> MemoryDetail:
     """Returns one memory with its sources and conflict group; 404 when it does not exist."""
@@ -336,6 +369,15 @@ def confirm_memory(memory_id: str, studio: MemoryStudioService = Studio) -> Memo
     """Makes the memory `user_confirmed` with confidence 1.0, recording a revision. 404 when it does not exist, 409
     when it is not in use."""
     return MemoryDetail(**studio.confirm(memory_id))
+
+
+@router.post("/memories/{memory_id}/resolve", status_code=204)
+def resolve_conflict(memory_id: str, body: ResolveDoubt, studio: MemoryStudioService = Studio) -> Response:
+    """Settles the contradiction the memory is in: the kept memories become `user_confirmed` and active, the others
+    `contradicted`, all together. 404 when the memory does not exist, 409 when it is not in doubt or the contradiction
+    holds other memories than the ones named, and 422 for an empty choice or a memory in both lists."""
+    studio.resolve(memory_id, body.keep, body.refute)
+    return Response(status_code=204)
 
 
 @router.get("/memories/{memory_id}/revisions", response_model=RevisionList)

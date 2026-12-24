@@ -540,9 +540,10 @@ None of the image routes is in `backend/openapi.json` until it is next regenerat
 
 Delivered in P04.9a: `GET` and `POST /memories`, `GET`, `PATCH` and `DELETE /memories/{id}`, `lock`, `unlock`,
 `confirm` and `revisions`, `GET /episodes`, and `GET /conversations/{id}/summaries`, `/relationship` and
-`/relationship/history`. Not routed yet: `resolve`, `share`, `unshare`, `apply-to-profile`, `PATCH` and `DELETE
-/episodes/{id}`, `PATCH /conversations/{id}/relationship` and `memory/reprocess`. Like the conversation routes, the
-delivered ones stay out of `backend/openapi.json` until it is next regenerated with Docker.
+`/relationship/history`. Built in P21.7: `GET /memories/conflicts` and `resolve`. Not routed yet: `share`, `unshare`,
+`apply-to-profile`, `PATCH` and `DELETE /episodes/{id}`, `PATCH /conversations/{id}/relationship` and
+`memory/reprocess`. Like the conversation routes, the delivered ones stay out of `backend/openapi.json` until it is next
+regenerated with Docker.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -553,7 +554,8 @@ delivered ones stay out of `backend/openapi.json` until it is next regenerated w
 | `DELETE /memories/{id}` | Deletes and adds a tombstone. |
 | `POST /memories/{id}/lock`, `/unlock` | Protect from automation. |
 | `POST /memories/{id}/confirm` | Provenance becomes `user_confirmed`. |
-| `POST /memories/{id}/resolve` | Body `{"winner_id": "...", "note": ""}`. Resolves a conflict group. |
+| `GET /memories/conflicts?character_id=&conversation_id=` | Memories that contradict each other, to be settled. `character_id` is required. |
+| `POST /memories/{id}/resolve` | Body `{"keep": ["..."], "refute": ["..."]}`. The user's choice in the contradiction the memory is in. |
 | `POST /memories/{id}/share`, `/unshare` | Copies to or removes from the shared scope. |
 | `POST /memories/{id}/apply-to-profile` | For `identity_candidate`. Opens a new character version. |
 | `GET /memories/{id}/revisions` | History. |
@@ -583,6 +585,14 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
 - **Lock and confirm.** `lock` and `unlock` write no revision and keep the version. `confirm` records a revision (actor
   `user`, reason `confirm`) and sets provenance `user_confirmed` and confidence 1.0; confirming a confirmed memory
   changes nothing, and `409` answers a memory that is not active or uncertain.
+- **Contradictions** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). `GET /memories/conflicts`
+  answers `{"items": []}`, the oldest first, up to 200. Each item has `conversation_id` (null for a shared memory) and
+  `memories`, oldest first, each as `GET /memories/{id}` gives it. Every `uncertain` memory is in exactly one item, alone
+  when nothing in use contradicts it any more, except an `identity_candidate`, which is in none. `404` for an unknown
+  character. `resolve` takes the ids of the true memories in `keep` and of the others in `refute`, together every memory
+  of the item, and answers `204`: the first become `active` and `user_confirmed`, the others `contradicted`, in one
+  transaction. `404` for an unknown memory, `409` for a memory that is not in doubt or when the item holds other memories
+  by now, and `422` for an empty choice, a memory in both lists or another field. A refusal writes nothing.
 - **History.** `GET /memories/{id}/revisions` answers `{"items": []}`, newest first: `version`, `actor`, `reason`,
   `created_at` and the text, subject, value, status, provenance, confidence and importance the memory had under that
   version.

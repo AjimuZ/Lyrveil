@@ -1016,7 +1016,7 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-23 | Property: random edit and delete sequences keep state equal to replaying history | Unit | P04 |
 | T-MEM-24 | Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes, also when one is archived; with one of the two off, or after a delete, nothing crosses; each chat extracts and follows up only its own; its own standing memories come first (`test_memory_retrieval.py`, `test_conversation_purge.py`, `test_memory_extraction.py`, `test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
 | T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
-| T-MEM-26 | Planned. The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing | Integration | P21 |
+| T-MEM-26 | The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py`, `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
 | T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
 
 Delivered in P04.2a: `backend/tests/integration/test_memory_extraction.py` runs the extraction job through the real
@@ -1084,7 +1084,16 @@ runs one frontend spec alone, and the full levels were not run.
 Written with P21.7, not yet run: `backend/tests/integration/test_memory_studio_api.py` deletes one side of a
 contradiction and finds the other `active` with no group and a `conflict_cleared` revision, and finds nothing freed
 when two memories are left in the group, when the last one is locked, or when another memory in use holds a different
-value of its single-valued subject.
+value of its single-valued subject. The same file holds T-MEM-26 on the routes: the contradiction of T-MEM-11 is listed
+with both memories and their sources, and keeping one leaves it `active` and `user_confirmed` and the other
+`contradicted`, one revision by `user` each; keeping both leaves the two in use with no subject; a
+locked memory is listed beside the one it left uncertain and either can be the true one; a memory alone is accepted or
+refuted; an unknown memory, one not in doubt, a contradiction with a third memory by then and a bad body are refused with
+nothing written; and the list follows the chosen chat. `backend/tests/unit/test_memory_doubts.py` covers which memories
+make a doubt and which kept ones lose their subject; `test_memory_invalidation.py` re-evaluates the messages of a refuted
+memory, which stays out; `test_memory_retrieval.py` finds the kept memories in the prompt as certain and the refuted one
+absent. `memory-store.spec.ts` and `memory-studio-screen.spec.ts` cover the requests, the ticks, the inline confirmation,
+the focus, **Risolvi** in **Ricordi** and a contradiction that changed meanwhile; the end-to-end spec opens the empty tab.
 
 Delivered in P04.9b: `backend/tests/integration/test_diagnostics.py` runs the real `ChatInferenceService` and
 `ContextBuilder` on a migrated database (only the text runtime is the fake of `test_reply_streaming.py`) and covers

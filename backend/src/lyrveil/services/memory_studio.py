@@ -1,13 +1,13 @@
-"""MemoryStudioService: what the Memory Studio reads (memories with their sources, conflicts and history, episodes,
-summary checkpoints, the relationship state and its change log) and its small writes (lock, unlock, confirm and a
-manual memory).
+"""MemoryStudioService: what the Memory Studio reads (memories with their sources, conflicts and history, the doubts to
+settle, episodes, summary checkpoints, the relationship state and its change log) and its small writes (lock, unlock,
+confirm, the user's choice in a doubt and a manual memory).
 
-Reads open one read transaction. Each write is one write transaction, and a confirmation records its revision with the
-change. Edits and deletions are MemoryService's. Every read names its owner (a character or a conversation), so one
-chat's data never mixes with another's.
+Reads open one read transaction. Each write is one write transaction, and a confirmation or a settled doubt records its
+revisions with the change. Edits and deletions are MemoryService's. Every read names its owner (a character or a
+conversation), so one chat's data never mixes with another's.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
@@ -18,14 +18,18 @@ from lyrveil.consistency.state import DIMENSIONS, INITIAL_VALUES, band
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.memory.doubts import find_doubts, subjects_with_two_values
 from lyrveil.memory.text import fingerprint
+from lyrveil.persistence import memories as stored_memories
 from lyrveil.persistence import memory_studio as repository
 from lyrveil.persistence.memory_extraction import NewMemory, insert_memory
 from lyrveil.persistence.memory_index import index_memory, match_memory_ids
 from lyrveil.persistence.memory_studio import MemoryFilter
+from lyrveil.services.memories import leave_tombstone
 
 DEFAULT_PAGE = 50
 MAX_PAGE = 200
+MAX_DOUBTS = 200
 MAX_EPISODES = 200
 MAX_HISTORY = 200
 SEARCH_CANDIDATES = 500
@@ -50,6 +54,9 @@ _BAD_CONTENT = "Il testo del ricordo deve avere tra 1 e 280 caratteri."
 _BAD_KIND = "Il tipo di ricordo non è valido."
 _BAD_IMPORTANCE = "L'importanza deve essere un numero da 1 a 5."
 _NOT_IN_USE = "Il ricordo non è in uso."
+_NOT_IN_DOUBT = "Questo ricordo non è più in dubbio."
+_DOUBT_CHANGED = "I ricordi di questo dubbio sono cambiati nel frattempo: guardali di nuovo e scegli."
+_BAD_CHOICE = "La scelta deve dire di ogni ricordo se è vero o no."
 _DUPLICATE = "Esiste già un ricordo con lo stesso contenuto."
 # docs/consistency-engine.md (From numbers to text): the four bands of each dimension, lowest first, worded from the
 # user's side.
@@ -169,6 +176,72 @@ class MemoryStudioService:
             return self._detail(connection, memory_id)
 
         return write(self._engine, work)
+
+    def conflicts(self, character_id: str, conversation_id: str | None = None) -> list[dict[str, Any]]:
+        """Returns the character's doubts, or those of one conversation, the oldest first and up to 200: the
+        `conversation_id` of each and its `memories`, oldest first, each as `get_memory` returns it.
+
+        A doubt holds the memories in use that contradict each other (`find_doubts`), at least one of them uncertain,
+        so every uncertain memory is in one. Raises NotFoundError for an unknown character.
+        """
+
+        def work(connection: Connection) -> list[dict[str, Any]]:
+            if not repository.character_exists(connection, character_id):
+                raise NotFoundError(_NO_CHARACTER)
+            doubts = find_doubts(repository.doubt_memories(connection, character_id, conversation_id))
+            return [
+                {
+                    "conversation_id": doubt[0].conversation_id,
+                    "memories": [self._detail(connection, memory.id) for memory in doubt],
+                }
+                for doubt in doubts[:MAX_DOUBTS]
+            ]
+
+        return read(self._engine, work)
+
+    def resolve(self, memory_id: str, keep: Sequence[str], refute: Sequence[str]) -> None:
+        """Settles the doubt `memory_id` is in: the memories `keep` are true and the memories `refute` are not.
+
+        A kept memory becomes active and `user_confirmed` with confidence 1.0, out of its conflict group. A refuted one
+        becomes `contradicted` until now and leaves a tombstone, so a later reading of the same messages cannot bring
+        it back. Each records a revision by `user` first (`resolve_kept`, `resolve_refuted`), and a locked memory
+        changes like the others: a lock only stops automation. Memories kept with different values of one subject lose
+        the subject and the value (`subjects_with_two_values`), which stay in the revision.
+
+        The two lists must name every memory of the doubt as it is now, each once, because an extraction may have added
+        one since the user read them. Everything is written or nothing is. Raises ValidationFailedError for an empty
+        choice or a memory in both lists, NotFoundError for an unknown memory, and ConflictError when the memory is not
+        in doubt or the doubt holds other memories than the ones named.
+        """
+        kept, refuted = frozenset(keep), frozenset(refute)
+        if not kept | refuted or kept & refuted:
+            raise ValidationFailedError(_BAD_CHOICE)
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> None:
+            memory = repository.get_memory(connection, memory_id)
+            if memory is None:
+                raise NotFoundError(_NO_MEMORY)
+            doubts = find_doubts(repository.doubt_memories(connection, memory["character_id"]))
+            doubt = next((found for found in doubts if any(member.id == memory_id for member in found)), None)
+            if doubt is None:
+                raise ConflictError(_NOT_IN_DOUBT)
+            if {member.id for member in doubt} != kept | refuted:
+                raise ConflictError(_DOUBT_CHANGED)
+            shared = subjects_with_two_values([member for member in doubt if member.id in kept])
+            for member in doubt:
+                stored = stored_memories.get(connection, member.id)
+                assert stored is not None, "the doubt was read in this transaction"
+                if member.id in refuted:
+                    repository.refute_memory(connection, member.id, now)
+                    leave_tombstone(connection, stored, now)
+                    continue
+                clear_subject = member.subject_key in shared
+                repository.keep_memory(connection, member.id, clear_subject=clear_subject, now=now)
+                if clear_subject:
+                    index_memory(connection, member.id, stored.content, None, stored.language)
+
+        write(self._engine, work)
 
     def create(self, conversation_id: str, content: str, kind: str, importance: int) -> dict[str, Any]:
         """Adds a memory the user wrote to the conversation: provenance `user_confirmed`, confidence 1.0, lasting,

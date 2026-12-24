@@ -663,7 +663,7 @@ Tabs:
 | Tab | Content |
 | --- | --- |
 | **Ricordi** | Categories, search, filters (conversation, kind, provenance, status, locked). Each card shows content, a provenance pill, importance, date and source messages with a link. Actions: edit, delete, lock, confirm, share, history. |
-| **Conflitti** | Conflict groups with sources side by side. Actions: choose the true one, or keep uncertain. |
+| **Conflitti** | The memories that contradict each other, together, with their sources. Action: tick the true ones. Without a choice they stay uncertain. |
 | **Eventi** | Episode timeline with links between episodes. |
 | **Rapporto** | Narrative description first, then change history with reasons. Numbers are in an advanced section with an explicit label. |
 | **Riassunti** | Checkpoints with ranges, status and version. |
@@ -671,9 +671,9 @@ Tabs:
 | **Diagnostica** | Visible only when diagnostic mode is on. For a chosen reply it shows blocks, tokens, memories with score parts, and summaries. |
 
 Delivered in P04.9a (`features/memory/`): the route `/characters/:id/memory` loads `memory-studio-screen.ts`, and the
-profile's **Memoria** link goes to it. Four tabs are drawn, **Ricordi**, **Eventi**, **Rapporto** and **Riassunti**,
-and **Diagnostica** while diagnostic mode is on (P04.9b, below); **Conflitti** and **Proposte** are not (their routes
-are later), and no control is drawn for them. A **Conversazione** choice at the top limits the memories and events to one chat (the
+profile's **Memoria** link goes to it. Five tabs are drawn, **Ricordi**, **Conflitti** (since P21.7), **Eventi**,
+**Rapporto** and **Riassunti**, and **Diagnostica** while diagnostic mode is on (P04.9b, below); **Proposte** is not (its
+route is later), and no control is drawn for it. A **Conversazione** choice at the top limits the memories, conflicts and events to one chat (the
 `conversation` query parameter chooses it on entry); **Rapporto** and **Riassunti** need one chat and say so
 otherwise. The state lives in `memory-store.ts`; every action calls the REST API and reads the list again.
 
@@ -683,12 +683,21 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   **Da rivedere** and **Temporaneo**, then the importance, the confidence in percent, the number of source messages and the
   time of the last change. A memory in an unresolved contradiction (`uncertain` with a conflict group) also says so in a
   note. **Modifica** opens the text (1 to 280 characters) and the importance in place; **Blocca**/**Sblocca**;
-  **Conferma** for a memory in use that is not confirmed; **Elimina** asks for an inline confirmation first.
+  **Conferma** for an active memory that is not confirmed; **Risolvi** for an uncertain one, which opens **Conflitti**
+  with the focus on it (not for a proposal for the profile); **Elimina** asks for an inline confirmation first.
   **Fonti e cronologia** opens, under the card, the source messages (number, the start of the text read, a flag when the
   message was changed or deleted, and a link to the chat), the memories it contradicts, and its history from the
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
   nothing. Not drawn: **Condividi** (sharing is the switch **Memoria condivisa** of each chat, [ADR
   0079](decisions/0079-chats-that-share-their-memories.md)) and manual creation (the API has it).
+- **Conflitti** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). One card for each contradiction,
+  oldest first, with its memories one under the other: text, pills, confidence, time of the last change and source
+  messages as in **Ricordi**. Each memory has a checkbox, and **Conferma la scelta** is active when at least one is
+  ticked; a line above says that the others become **Smentito** and no longer reach the character. A memory alone in its
+  doubt has **È vero** and **Non è vero**, which asks for an inline confirmation. After a choice the lists are read again,
+  the live region says **Scelta salvata.** and the focus goes to the title of the tab. When the memories changed
+  meanwhile, the server's reason is shown over the new contradiction, with nothing ticked. There is no button to leave a
+  contradiction as it is.
 - **Eventi.** The character's episodes, newest first, with the date, participants, importance, links to other episodes
   (**Ha causato**, **Causato da**, **Viene dopo**, **È seguito da**, **Collegato a**) and source messages.
 - **Rapporto.** The description in words first (the narrative, or the four bands), then expectations, limits, mood,
@@ -714,7 +723,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   (memories written by hand: list, filter, search, edit with a new revision, lock, delete, and the empty states; and the
   diagnostic mode: off by default, then the assembly of one reply). The end-to-end spec was written but not run in this
   change; the fake runtime never produces extraction output, so sources, events, state changes, summaries and a
-  contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11) and the unit specs.
+  contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11, T-MEM-26) and the unit specs. The specs
+  of **Conflitti** were written and have not run.
 
 ### 6. Gallery
 

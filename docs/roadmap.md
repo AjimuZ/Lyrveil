@@ -600,7 +600,10 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   the prompt texts of other chats that held its memories (`services/diagnostics.py`,
   `persistence/conversations.py`). Only the static checks ran; waiting on the backend suite, on the frontend unit
   tests and on two real chats that share.
-- [ ] P21.7 Planned: the user settles a contradiction in the Memory Studio.
+- [ ] P21.7 Contradictions ([ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)): in the Memory Studio's tab
+  **Conflitti** the user says which of the memories that contradict each other are true (`memory/doubts.py`,
+  `POST /memories/{id}/resolve`), and deleting one side frees the other. Only the static checks ran; waiting on the
+  backend suite, on the frontend specs and on a contradiction settled in the real app.
 - [ ] P21.8 Planned: a memory that changes the character becomes a proposal the user applies to one field of the card.
 - [ ] P21.9 Planned: the character knows its own looks in the chat, not only in the photos.
 - [ ] P21.10 Planned: a reply knows the place and the clothes of the last photo of the character.

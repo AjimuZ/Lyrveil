@@ -1,5 +1,5 @@
-"""T-MEM-18, T-MEM-19, T-MEM-20 and T-CON-04: invalidation after message changes, re-evaluation, a restart and the
-canonical data, on a real database.
+"""T-MEM-18, T-MEM-19, T-MEM-20, T-CON-04 and the re-evaluation part of T-MEM-26: invalidation after message changes,
+re-evaluation, a restart and the canonical data, on a real database.
 
 Messages change through MessageService, which invalidates in the transaction of the change; the extraction,
 `memory_reevaluation` and `summary_checkpoint` jobs run by calling their handlers, or through the real JobScheduler,
@@ -36,6 +36,7 @@ from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, MemoryExtractionService, queue_extraction_if_due
+from lyrveil.services.memory_studio import MemoryStudioService
 from lyrveil.services.messages import MessageService
 from lyrveil.services.summaries import SummaryService
 
@@ -569,6 +570,42 @@ async def test_a_locked_memory_gets_needs_review_and_does_not_change(migrated: E
     new = stored["Lavora allo Studio Bianchi."]
     assert (new["status"], new["needs_review"]) == ("uncertain", 1)
     assert count(migrated, "memory_revisions") == 0
+
+
+@pytest.mark.anyio
+async def test_a_refuted_memory_does_not_come_back_from_its_own_messages(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-26: a re-evaluation that reads the message of a refuted memory again stores nothing and leaves the kept
+    one alone; a later message that says it again is new information."""
+    chat = Chat(migrated, clock)
+    await chat.extract(output([memory()]))
+    said = {"content": "Lavora allo Studio Bianchi.", "value": "Studio Bianchi"}
+    contradiction = memory(relation="contradiction", target_ref="E1", source_seqs=[11], **said)
+    await chat.extract(
+        output([contradiction]),
+        (Author.USER, "Mi ha preso lo Studio Bianchi, credo. O era Rossi?"),
+        (Author.CHARACTER, "Non ti seguo più."),
+    )
+    stored = chat.memories()
+    rossi, bianchi = stored["Lavora allo Studio Rossi."]["id"], stored[said["content"]]["id"]
+    MemoryStudioService(migrated, clock).resolve(rossi, keep=[rossi], refute=[bianchi])
+    settled = values(migrated, "SELECT id, status, version FROM memories ORDER BY created_at, id")
+    assert set(settled) == {(rossi, "active", 3), (bianchi, "contradicted", 2)}
+
+    chat.messages.delete(chat.message_ids[8])
+    result = await chat.reevaluate(output([contradiction]))
+
+    assert (result["status"], result["blocked_items"], result["memories_added"]) == ("completed", 1, 0)
+    assert values(migrated, "SELECT id, status, version FROM memories ORDER BY created_at, id") == settled
+
+    returned = await chat.extract(
+        output([memory(relation="update", target_ref="E1", source_seqs=[13], **said)]),
+        (Author.USER, "Ho cambiato lavoro, adesso sono allo Studio Bianchi."),
+        (Author.CHARACTER, "Congratulazioni!"),
+    )
+
+    assert (returned["memories_added"], returned["blocked_items"]) == (1, 0)
+    statuses = values(migrated, "SELECT status FROM memories WHERE content = :content", content=said["content"])
+    assert sorted(statuses) == [("active",), ("contradicted",)]
 
 
 # The tables a run writes, which a run cut by a crash must leave as they were.

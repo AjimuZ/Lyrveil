@@ -2,7 +2,7 @@
 
 Status: accepted (2026-11-01), revised 2026-11-06 for the prompt layout. Implementation (2026-11-09): delivered in
 phase P04 and passed by its automated exit, which used scripted runtimes. No real model has written memories yet: the
-extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: the Memory Studio tabs **Conflitti** and
+extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: the Memory Studio tab
 **Proposte** (so "Applica al profilo" has no screen), "Condividi" and manual creation in the interface. Delivered in
 P04.1: the memory tables of layers B to E, the `memory_fts` and `episode_fts` indexes, and the text preparation of
 [Stemming](#stemming). Delivered in P04.2a: the extraction pipeline without the consistency rules
@@ -302,7 +302,8 @@ subject with a stem-set Jaccard similarity of at least 0.8 also count as duplica
 ### Deletion and tombstones
 
 Deleting a memory removes its text. A tombstone keeps the fingerprint, subject key, value
-hash, source hashes and newest source sequence.
+hash, source hashes and newest source sequence. A memory the user says is not true keeps its
+text and leaves a tombstone too ([Contradictions](#contradictions)).
 
 A candidate is blocked when both hold:
 
@@ -378,8 +379,9 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
   least 3. The job's result adds `memories_superseded`, `memories_uncertain` and `conflict_ids`, and `deferred_items`
   now counts only relationship events. Since P04.6 relationship events are applied, `state_events` counts the state
   rows a run wrote, and `deferred_items` counts only a proposed `current_topic`.
-- **Not delivered.** `POST /memories/{id}/resolve`; the Memory Studio shows a contradiction since P04.9a; the labels of the
-  reply prompt, which needs retrieval and the context builder (P04.3, P04.5). Invalidation came with P04.7. Only Italian has
+- **Later.** The Memory Studio shows a contradiction since P04.9a, and the user settles it there since P21.7
+  ([Contradictions](#contradictions)). The labels of the reply prompt came with P04.3 and P04.5, and invalidation with
+  P04.7. Only Italian has
   change cues, so in another language a changed single-valued value always becomes a contradiction. Tombstones came
   with P04.2c.
 
@@ -605,9 +607,25 @@ The contract is `ports/memory_retriever.py` (`RetrievalQuery`, `RetrievalResult`
 | "Questa settimana sono a Roma" | Temporary | Expires, and the lasting fact stays |
 | "No, non ho detto questo: ho due gatti" | User correction | Previous memory superseded, new one confirmed |
 
-The Memory Studio lists conflicts. `POST /memories/{id}/resolve` keeps the chosen memory and
-marks the others `contradicted`, with a revision for each. History is never silently
+The Memory Studio lists conflicts, and the user says which memories are true (`POST /memories/{id}/resolve`, P21.7,
+[ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). History is never silently
 removed, and source references stay in place.
+
+- **Doubt.** The memories in use of one chat that contradict each other, directly or through another one, with at least
+  one `uncertain` (`memory/doubts.py`). Two memories contradict each other when they are in the same conflict group, and
+  when they are lasting, have the same subject and different values, and either the subject is single-valued or one of
+  them is `uncertain` with `needs_review` and the other is locked, which guard 4 records in no group. Every uncertain
+  memory is in exactly one doubt, alone when nothing tells what contradicts it; an `identity_candidate` is in none.
+- **True.** A revision by `user` with reason `resolve_kept`, then `active`, `user_confirmed` with confidence 1.0, out of
+  the group, the review flag cleared. Memories kept with different values of one subject, or with a missing one, lose
+  the subject and the value, and their index rows are refreshed: a prompt takes one memory of each subject, and guard 3
+  allows one value of some.
+- **Not true.** A revision by `user` with reason `resolve_refuted`, then `contradicted` until now, out of the group, the
+  review flag cleared, and a tombstone like the one of a deletion ([Delivered in P04.2c](#delivered-in-p042c)): the same
+  messages cannot bring the memory back, a later one can. A memory it had superseded stays superseded.
+- **All or nothing.** One transaction works out the doubt again and refuses a choice that does not name exactly its
+  memories, because an extraction may have added one meanwhile. A locked memory changes like the others: the lock only
+  stops automation.
 
 ## Progressive summaries
 
@@ -1055,12 +1073,12 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
 - **Writes.** Lock and unlock (no revision), confirm (a revision by `user` with reason `confirm`, then `user_confirmed`
   at confidence 1.0, the review flag cleared; only for a memory in use), and a manual memory (`user_confirmed`, 1.0,
   lasting, active, in the chat's language, no source, indexed in the same transaction; a text equal to a memory in use is
-  refused).
-- **Not delivered.** `POST /memories/{id}/resolve` (so a contradiction can only be seen and labeled, not settled, from
-  the Studio), "Condividi", applying an `identity_candidate` to the profile, edits of episodes and of the relationship
+  refused). Since P21.7 also the user's choice in a contradiction ([Contradictions](#contradictions)).
+- **Not delivered.** "Condividi", applying an `identity_candidate` to the profile, edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 
-`tests/integration/test_memory_studio_api.py` holds the API half of T-MEM-08 and T-MEM-11 ([Testing](testing.md#memory)).
+`tests/integration/test_memory_studio_api.py` holds the API half of T-MEM-08 and T-MEM-11, and T-MEM-26
+([Testing](testing.md#memory)).
 
 ### Delivered in P04.9b
 

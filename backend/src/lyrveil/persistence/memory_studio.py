@@ -1,6 +1,6 @@
 """SQL of the Memory Studio: the filtered list of memories, a memory with its sources, conflict group and history, the
-episodes with their sources and links, the summary checkpoints, the relationship state with its change log, and the
-small writes of lock, unlock, confirm and a manual memory.
+memories in doubt, the episodes with their sources and links, the summary checkpoints, the relationship state with its
+change log, and the small writes of lock, unlock, confirm, a settled doubt and a manual memory.
 
 Every function works on a connection the caller owns and never commits. Readers use the READ option of
 lyrveil.persistence.database and writers the WRITE option, so a revision is written with the change it records.
@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
+from lyrveil.memory.doubts import DoubtMemory
 from lyrveil.memory.text import match_query
 from lyrveil.persistence.memory_extraction import revise
 
@@ -245,6 +246,65 @@ def confirm(connection: Connection, memory_id: str, now: str) -> None:
     connection.execute(
         text("UPDATE memories SET provenance = 'user_confirmed', confidence = 1.0, needs_review = 0 WHERE id = :id"),
         {"id": memory_id},
+    )
+
+
+def doubt_memories(connection: Connection, character_id: str, conversation_id: str | None = None) -> list[DoubtMemory]:
+    """Returns the character's memories in use that can be part of a doubt, oldest first: the uncertain ones, those in
+    a conflict group and those with the subject of an uncertain memory of their conversation. `conversation_id` keeps
+    one conversation's. An `identity_candidate` is never one: it contradicts nothing."""
+    clauses = [
+        "m.character_id = :character_id",
+        "m.status IN ('active', 'uncertain')",
+        "m.kind <> 'identity_candidate'",
+        "(m.status = 'uncertain' OR m.conflict_group_id IS NOT NULL OR EXISTS (SELECT 1 FROM memories AS u "
+        "WHERE u.character_id = m.character_id AND u.conversation_id = m.conversation_id "
+        "AND u.subject_key = m.subject_key AND u.status = 'uncertain' AND u.kind <> 'identity_candidate'))",
+    ]
+    params = {"character_id": character_id}
+    if conversation_id is not None:
+        clauses.append("m.conversation_id = :conversation_id")
+        params["conversation_id"] = conversation_id
+    rows = connection.execute(
+        text(
+            "SELECT m.id, m.conversation_id, m.subject_key, m.value_text, m.durability, m.status, m.locked, "
+            "m.needs_review, m.conflict_group_id, m.language FROM memories AS m WHERE "
+            + " AND ".join(clauses)
+            + " ORDER BY m.created_at, m.id"
+        ),
+        params,
+    ).mappings()
+    return [
+        DoubtMemory(**{**row, "locked": bool(row["locked"]), "needs_review": bool(row["needs_review"])}) for row in rows
+    ]
+
+
+def keep_memory(connection: Connection, memory_id: str, *, clear_subject: bool, now: str) -> None:
+    """Records a revision by `user` with reason `resolve_kept` and takes the memory out of its doubt: active, in no
+    conflict group, `user_confirmed` with confidence 1.0, the review flag cleared. With `clear_subject` it loses its
+    subject and value too, and the caller refreshes its index row. Its text and lock are kept."""
+    revise(connection, memory_id, actor="user", reason="resolve_kept", run_id=None, now=now)
+    connection.execute(
+        text(
+            "UPDATE memories SET status = 'active', provenance = 'user_confirmed', confidence = 1.0, "
+            "needs_review = 0, conflict_group_id = NULL, "
+            "subject_key = CASE WHEN :clear THEN NULL ELSE subject_key END, "
+            "value_text = CASE WHEN :clear THEN NULL ELSE value_text END WHERE id = :id"
+        ),
+        {"id": memory_id, "clear": int(clear_subject)},
+    )
+
+
+def refute_memory(connection: Connection, memory_id: str, now: str) -> None:
+    """Records a revision by `user` with reason `resolve_refuted` and marks the memory `contradicted`, valid until
+    `now`, in no conflict group, the review flag cleared. Its text, sources and lock are kept."""
+    revise(connection, memory_id, actor="user", reason="resolve_refuted", run_id=None, now=now)
+    connection.execute(
+        text(
+            "UPDATE memories SET status = 'contradicted', valid_to = :now, needs_review = 0, "
+            "conflict_group_id = NULL WHERE id = :id"
+        ),
+        {"id": memory_id, "now": now},
     )
 
 

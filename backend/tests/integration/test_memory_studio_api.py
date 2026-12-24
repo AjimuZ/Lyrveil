@@ -1,7 +1,8 @@
 """The Memory Studio routes (P04.9a) over memories, episodes, summaries and the relationship state that the real
 extraction pipeline wrote, on a real database: the list with its filters and pages, one memory with its sources and
-history, lock, confirm, edit (T-MEM-08), delete, a labeled contradiction (T-MEM-11) and what is left of it when one side
-is deleted, a manual memory, and the episodes, checkpoints, state and change log with their sources.
+history, lock, confirm, edit (T-MEM-08), delete, a labeled contradiction (T-MEM-11), what is left of it when one side is
+deleted and the user's choice in it (T-MEM-26), a manual memory, and the episodes, checkpoints, state and change log
+with their sources.
 """
 
 from datetime import timedelta
@@ -9,7 +10,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from integration.test_memory_extraction import VALID, Chat, Clock, memory, output, start_chat
 from lyrveil.domain.identifiers import new_id
@@ -24,6 +25,7 @@ API = "/api/v1"
 EMPLOYER = "Lavora allo Studio Rossi."
 BIANCHI = "Lavora allo Studio Bianchi."
 VERDI = "Lavora da Verdi & Co."
+RETIRED = "È in pensione."
 CAT = "Ha un gatto di nome Briciola."
 
 
@@ -92,6 +94,30 @@ def revisions_of(client: TestClient, memory_id: str) -> list[tuple[int, str, str
     """Returns `(version, actor, reason)` of each revision of the memory, newest first."""
     items = client.get(f"{API}/memories/{memory_id}/revisions").json()["items"]
     return [(item["version"], item["actor"], item["reason"]) for item in items]
+
+
+def doubts_of(client: TestClient, character_id: str, **query: Any) -> list[dict[str, Any]]:
+    response = client.get(f"{API}/memories/conflicts", params={"character_id": character_id, **query})
+    assert response.status_code == 200, response.text
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
+
+
+def resolve(client: TestClient, memory: dict[str, Any], keep: list[str], refute: list[str]) -> int:
+    """Settles the doubt of `memory` and returns the status of the answer."""
+    response = client.post(f"{API}/memories/{memory['id']}/resolve", json={"keep": keep, "refute": refute})
+    status: int = response.status_code
+    return status
+
+
+def written(engine: Engine) -> list[Any]:
+    """Returns every row that settling a doubt can change."""
+
+    def load(connection: Connection) -> list[Any]:
+        tables = ("memories", "memory_revisions", "memory_tombstones")
+        return [connection.execute(text(f"SELECT * FROM {table} ORDER BY id")).all() for table in tables]
+
+    return read(engine, load)
 
 
 @pytest.mark.anyio
@@ -248,6 +274,188 @@ async def test_deleting_a_memory_leaves_the_others_in_doubt_when_they_still_are(
     assert (found[VERDI]["status"], found[EMPLOYER]["status"]) == ("active", "uncertain")
     assert client.delete(f"{API}/memories/{found[BIANCHI]['id']}").status_code == 204
     assert by_content(memories_of(client, character_id))[EMPLOYER]["status"] == "uncertain"
+
+
+@pytest.mark.anyio
+async def test_the_user_keeps_one_side_of_a_contradiction(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    """T-MEM-26: the doubt shows both memories with their sources; the kept one becomes confirmed and in use, the
+    other `contradicted` with its text, and each has one more revision by the user."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+
+    [doubt] = doubts_of(client, character_id)
+    assert doubt["conversation_id"] == chat.conversation_id
+    rossi, bianchi = doubt["memories"]
+    assert (rossi["content"], bianchi["content"]) == (EMPLOYER, BIANCHI)
+    assert [[source["seq"] for source in memory["sources"]] for memory in doubt["memories"]] == [[1], [11]]
+    assert resolve(client, rossi, keep=[bianchi["id"]], refute=[rossi["id"]]) == 204
+
+    settled = by_content(memories_of(client, character_id))
+    kept, refuted = settled[BIANCHI], settled[EMPLOYER]
+    assert (kept["status"], kept["provenance"], kept["confidence"]) == ("active", "user_confirmed", 1.0)
+    assert (kept["conflict_group_id"], kept["subject_key"], kept["value_text"]) == (
+        None,
+        "user.employer",
+        "Studio Bianchi",
+    )
+    assert (refuted["status"], refuted["conflict_group_id"], refuted["provenance"]) == ("contradicted", None, "stated")
+    assert refuted["valid_to"] is not None
+    assert revisions_of(client, kept["id"]) == [(1, "user", "resolve_kept")]
+    assert revisions_of(client, refuted["id"]) == [
+        (2, "user", "resolve_refuted"),
+        (1, "extraction", "contradiction"),
+    ]
+    assert doubts_of(client, character_id) == []
+
+
+@pytest.mark.anyio
+async def test_the_user_keeps_every_memory_of_a_doubt(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    """T-MEM-26, both true: memories with two values of one subject lose the subject, which would let only one of
+    them into a prompt, and their index follows; memories of different subjects keep theirs."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    [doubt] = doubts_of(client, character_id)
+    ids = [memory["id"] for memory in doubt["memories"]]
+    assert len(memories_of(client, character_id, q="employer")) == 2, "the subject is searchable"
+
+    assert resolve(client, doubt["memories"][0], keep=ids, refute=[]) == 204
+
+    settled = memories_of(client, character_id)
+    assert {memory["id"] for memory in settled} == set(ids)
+    assert {(memory["status"], memory["subject_key"], memory["value_text"]) for memory in settled} == {
+        ("active", None, None)
+    }
+    assert memories_of(client, character_id, q="employer") == []
+    assert by_content(memories_of(client, character_id, q="bianchi")).keys() == {BIANCHI}
+    history = client.get(f"{API}/memories/{ids[0]}/revisions").json()["items"]
+    assert (history[0]["subject"], history[0]["value"]) == ("user.employer", "Studio Rossi")
+
+    other = Chat(migrated, clock)
+    await other.extract(output([memory()]))
+    fields = {"subject": "user.status", "value": "in pensione"}
+    await next_window(other, clock, RETIRED, relation="contradiction", target_ref="E1", **fields)
+    character_id = character_of(migrated, other.conversation_id)
+    [doubt] = doubts_of(client, character_id)
+    assert resolve(client, doubt["memories"][0], keep=[item["id"] for item in doubt["memories"]], refute=[]) == 204
+    subjects = {item["content"]: item["subject_key"] for item in memories_of(client, character_id, status="active")}
+    assert subjects == {EMPLOYER: "user.employer", RETIRED: "user.status"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("true_one", [EMPLOYER, BIANCHI])
+async def test_a_doubt_with_a_locked_memory_can_be_settled_either_way(
+    migrated: Engine, clock: Clock, settings: Settings, true_one: str
+) -> None:
+    """T-MEM-26: a locked memory joins no conflict group, but the doubt shows it beside the one it left uncertain, and
+    the user may refute it, since a lock only stops automation."""
+    chat = Chat(migrated, clock)
+    await chat.extract(output([memory()]))
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    [locked] = memories_of(client, character_id)
+    client.post(f"{API}/memories/{locked['id']}/lock")
+    await next_window(chat, clock, BIANCHI, relation="contradiction", target_ref="E1", value="Studio Bianchi")
+
+    [doubt] = doubts_of(client, character_id)
+    rossi, bianchi = doubt["memories"]
+    assert (rossi["status"], rossi["locked"], rossi["conflict_group_id"]) == ("active", True, None)
+    assert (bianchi["status"], bianchi["needs_review"], bianchi["conflict_group_id"]) == ("uncertain", True, None)
+    keep = [memory["id"] for memory in doubt["memories"] if memory["content"] == true_one]
+    refute = [memory["id"] for memory in doubt["memories"] if memory["content"] != true_one]
+    assert resolve(client, bianchi, keep, refute) == 204
+
+    settled = by_content(memories_of(client, character_id))
+    assert {content: memory["status"] for content, memory in settled.items()} == {
+        EMPLOYER: "active" if true_one == EMPLOYER else "contradicted",
+        BIANCHI: "active" if true_one == BIANCHI else "contradicted",
+    }
+    assert settled[EMPLOYER]["locked"] is True
+    assert settled[BIANCHI]["needs_review"] is False
+    assert doubts_of(client, character_id) == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("true", [True, False])
+async def test_a_memory_alone_in_doubt_is_accepted_or_refuted(
+    migrated: Engine, clock: Clock, settings: Settings, true: bool
+) -> None:
+    """T-MEM-26: nothing tells which locked memory an uncertain one of another subject contradicts, so it is alone in
+    its doubt, and the choice changes it only."""
+    chat = Chat(migrated, clock)
+    await chat.extract(output([memory()]))
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    [locked] = memories_of(client, character_id)
+    client.post(f"{API}/memories/{locked['id']}/lock")
+    fields = {"subject": "user.status", "value": "in pensione"}
+    await next_window(chat, clock, RETIRED, relation="contradiction", target_ref="E1", **fields)
+
+    [doubt] = doubts_of(client, character_id)
+    [retired] = doubt["memories"]
+    assert retired["content"] == RETIRED
+    ids = [retired["id"]]
+    assert resolve(client, retired, keep=ids if true else [], refute=[] if true else ids) == 204
+
+    settled = by_content(memories_of(client, character_id))
+    assert (settled[RETIRED]["status"], settled[RETIRED]["needs_review"]) == (
+        "active" if true else "contradicted",
+        False,
+    )
+    assert (settled[EMPLOYER]["status"], settled[EMPLOYER]["version"]) == ("active", 1)
+    assert doubts_of(client, character_id) == []
+
+
+@pytest.mark.anyio
+async def test_a_choice_on_an_old_page_or_with_a_bad_body_writes_nothing(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """T-MEM-26: the choice names every memory of the doubt as it is now, or it is refused whole."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    [shown] = doubts_of(client, character_id)
+    rossi, bianchi = shown["memories"]
+    await next_window(chat, clock, VERDI, relation="contradiction", target_ref="E1", value="Verdi & Co")
+    before = written(migrated)
+
+    assert resolve(client, rossi, keep=[rossi["id"]], refute=[bianchi["id"]]) == 409, "a third memory arrived"
+    assert resolve(client, rossi, keep=[rossi["id"]], refute=[]) == 409, "one memory is not named"
+    assert resolve(client, rossi, keep=[], refute=[]) == 422
+    assert resolve(client, rossi, keep=[rossi["id"]], refute=[rossi["id"], bianchi["id"]]) == 422
+    assert resolve(client, {"id": new_id()}, keep=[rossi["id"]], refute=[bianchi["id"]]) == 404
+    note = {"keep": [rossi["id"]], "refute": [bianchi["id"]], "note": "x"}
+    assert client.post(f"{API}/memories/{rossi['id']}/resolve", json=note).status_code == 422
+    assert written(migrated) == before
+
+    [doubt] = doubts_of(client, character_id)
+    ids = [memory["id"] for memory in doubt["memories"]]
+    assert len(ids) == 3
+    assert resolve(client, rossi, keep=ids[:1], refute=ids[1:]) == 204
+    after = written(migrated)
+    assert resolve(client, rossi, keep=ids[:1], refute=ids[1:]) == 409, "already settled"
+    assert written(migrated) == after
+
+
+@pytest.mark.anyio
+async def test_the_doubts_are_those_of_the_character_and_of_the_chosen_chat(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    chat = await chat_in_doubt(migrated, clock)
+    other = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+
+    [doubt] = doubts_of(client, character_id)
+    assert doubts_of(client, character_id, conversation_id=chat.conversation_id) == [doubt]
+    assert doubts_of(client, character_id, conversation_id=other.conversation_id) == []
+    assert client.get(f"{API}/memories/conflicts", params={"character_id": new_id()}).status_code == 404
+
+    candidate = "UPDATE memories SET kind = 'identity_candidate' WHERE id = :id"
+    write(migrated, lambda connection: connection.execute(text(candidate), {"id": doubt["memories"][1]["id"]}))
+    [left] = doubts_of(client, character_id)
+    assert [memory["content"] for memory in left["memories"]] == [EMPLOYER], "a proposal contradicts nothing"
 
 
 @pytest.mark.anyio

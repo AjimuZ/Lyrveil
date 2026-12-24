@@ -73,6 +73,15 @@ export interface MemoryDetail extends MemoryItem {
   readonly conflict: readonly ConflictPeer[];
 }
 
+/**
+ * One entry of `GET /memories/conflicts`: memories in use that contradict each other, oldest first, at least one of
+ * them `uncertain`. An uncertain memory whose counterpart is gone or cannot be told is alone.
+ */
+export interface MemoryDoubt {
+  readonly conversation_id: string | null;
+  readonly memories: readonly MemoryDetail[];
+}
+
 export interface MemoryPage {
   readonly items: readonly MemoryItem[];
   readonly next_cursor: string | null;

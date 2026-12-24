@@ -83,3 +83,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0078](0078-a-memory-shows-the-day-it-was-said.md) | A memory that says "domani" shows the day it was said | Accepted |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0079](0079-chats-that-share-their-memories.md) | The chats of one character and persona that opt in read each other's memories, and a fact they all hold enters the prompt once | Accepted |
+| [0080](0080-the-user-settles-a-contradiction.md) | The user says which memories of a contradiction are true, one, some or all, in one request | Accepted |

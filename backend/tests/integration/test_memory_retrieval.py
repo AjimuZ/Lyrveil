@@ -2,10 +2,10 @@
 migrated database.
 
 Checks the ranking and its score parts, the token budget, the maximum of items and the caps per kind, the subject and
-conflict-group rules, the statuses each query may see, the episodes, the isolation of characters and conversations
-with shared memory only on opt-in, the pool of the chats that share theirs and the facts that several of them hold
-(ADR 0079), the use counters, and recall at 8 on the synthetic set of
-`tests/fixtures/memory_retrieval/evaluation.json`.
+conflict-group rules, the statuses each query may see, what a doubt the user settled leaves in the prompt (T-MEM-26),
+the episodes, the isolation of characters and conversations with shared memory only on opt-in, the pool of the chats
+that share theirs and the facts that several of them hold (ADR 0079), the use counters, and recall at 8 on the
+synthetic set of `tests/fixtures/memory_retrieval/evaluation.json`.
 """
 
 import json
@@ -26,6 +26,7 @@ from lyrveil.persistence.memory_index import index_episode, index_memory
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.memory_studio import MemoryStudioService
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
 EVALUATION = Path(__file__).resolve().parents[1] / "fixtures" / "memory_retrieval" / "evaluation.json"
@@ -398,6 +399,41 @@ def test_one_memory_per_subject_and_a_conflict_group_stays_whole(migrated: Engin
     # The group costs 20, so it does not fit a budget of 15, and neither side is shown alone.
     small = retriever.retrieve_relevant_memories(query(character, chat, "Roma gatto", token_budget=15))
     assert ids(small) == [briciola]
+
+
+@pytest.mark.parametrize("both_true", [False, True])
+def test_a_settled_doubt_reaches_the_prompt_as_certain(migrated: Engine, both_true: bool) -> None:
+    """T-MEM-26: the kept memory is no longer labeled uncertain and the refuted one is never selected; when the user
+    keeps both, both are selected although they had one subject."""
+
+    def seed(connection: Connection) -> tuple[str, str, str, str]:
+        character = add_character(connection)
+        chat = add_chat(connection, character)
+        group = new_id()
+        rome, milan = (
+            add_memory(
+                connection,
+                character,
+                chat,
+                content,
+                subject="user.city",
+                status="uncertain",
+                conflict_group_id=group,
+            )
+            for content in ("Vive a Roma.", "Vive a Milano.")
+        )
+        return character, chat, rome, milan
+
+    character, chat, rome, milan = write(migrated, seed)
+    keep, refute = ([rome, milan], []) if both_true else ([rome], [milan])
+    MemoryStudioService(migrated).resolve(rome, keep, refute)
+
+    found = FtsMemoryRetriever(migrated, token_cost=flat_cost).retrieve_relevant_memories(
+        query(character, chat, "vive a Roma o a Milano")
+    )
+
+    assert set(ids(found)) == set(keep)
+    assert {item.label for item in found.items} == {"[sicuro]"}
 
 
 def test_statuses_expiry_and_identity_candidates_are_filtered_before_ranking(migrated: Engine) -> None:

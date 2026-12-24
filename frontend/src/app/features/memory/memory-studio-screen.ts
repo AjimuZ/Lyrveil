@@ -1,11 +1,24 @@
-// Screen 5 of docs/frontend.md: the Memory Studio. It draws the Ricordi, Eventi, Rapporto and Riassunti tabs, and
-// Diagnostica only while diagnostic mode is on; conflicts to resolve and proposals for the profile are not drawn.
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+// Screen 5 of docs/frontend.md: the Memory Studio. It draws the Ricordi, Conflitti, Eventi, Rapporto and Riassunti tabs,
+// and Diagnostica only while diagnostic mode is on; proposals for the profile are not drawn.
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { Announcer } from '../../core/shell/announcer';
 import { ObIcon } from '../../shared/ui/icon';
 import {
   DiagnosticLore,
@@ -13,6 +26,7 @@ import {
   MAX_MEMORY_CHARS,
   MEMORY_KINDS,
   MEMORY_PROVENANCES,
+  MemoryDoubt,
   MemoryItem,
   MemoryKind,
   MemoryProvenance,
@@ -30,7 +44,7 @@ import {
 } from './memory.model';
 import { LockFilter, MemoryFilters, MemoryStudioStore, StatusFilter } from './memory-store';
 
-type TabId = 'memories' | 'events' | 'relationship' | 'summaries' | 'diagnostics';
+type TabId = 'memories' | 'conflicts' | 'events' | 'relationship' | 'summaries' | 'diagnostics';
 
 interface Tab {
   readonly id: TabId;
@@ -39,6 +53,7 @@ interface Tab {
 
 const TABS: readonly Tab[] = [
   { id: 'memories', label: 'memory.tab.memories' },
+  { id: 'conflicts', label: 'memory.tab.conflicts' },
   { id: 'events', label: 'memory.tab.events' },
   { id: 'relationship', label: 'memory.tab.relationship' },
   { id: 'summaries', label: 'memory.tab.summaries' },
@@ -145,6 +160,8 @@ const REASON_LABEL: Readonly<Record<string, TextKey>> = {
   replacement_invalidated: 'memory.reason.replacement_invalidated',
   conflict_cleared: 'memory.reason.conflict_cleared',
   reevaluation: 'memory.reason.reevaluation',
+  resolve_kept: 'memory.reason.resolve_kept',
+  resolve_refuted: 'memory.reason.resolve_refuted',
 };
 
 const ACTOR_LABEL: Readonly<Record<MemoryRevision['actor'], TextKey>> = {
@@ -197,17 +214,18 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
  * The Memory Studio of one character (`/characters/:id/memory`, optionally `?conversation=<chat id>` and `?tab=`).
  * **Ricordi** lists the memories with search and filters; each card shows its text, origin, importance, confidence and
  * state, and can be edited, locked, confirmed or deleted, and opened to show its source messages, the memory it
- * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note. **Eventi**,
- * **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only in an advanced
- * section) and the summary checkpoints, each with the messages it rests on. **Diagnostica** exists only while
- * diagnostic mode is on: for a chosen reply it shows the stored prompt assembly (budgets, tokens per block, the
+ * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note, and leads to
+ * **Conflitti**, where the memories that contradict each other stand together with their sources and the user says which
+ * are true. **Eventi**, **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only
+ * in an advanced section) and the summary checkpoints, each with the messages it rests on. **Diagnostica** exists only
+ * while diagnostic mode is on: for a chosen reply it shows the stored prompt assembly (budgets, tokens per block, the
  * memories with their score parts, the summaries and the full prompt when it was kept). Rapporto, Riassunti and
  * Diagnostica need one chosen conversation. The server is the source of truth: every action goes through the store,
  * which reads again.
  */
 @Component({
   selector: 'lyr-memory-studio',
-  imports: [RouterLink, TranslatePipe, ObIcon],
+  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, ObIcon],
   templateUrl: './memory-studio-screen.html',
   styleUrl: './memory-studio-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -215,14 +233,16 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
 export class MemoryStudioScreen {
   protected readonly store = inject(MemoryStudioStore);
   private readonly translator = inject(Translator);
+  private readonly announcer = inject(Announcer);
+  private readonly injector = inject(Injector);
 
   /** The character, from the route. */
   readonly id = input.required<string>();
   /** The conversation to start with, from the `conversation` query parameter. */
   readonly conversation = input<string | undefined>();
   /**
-   * The tab to start on, from the `tab` query parameter (the details' **Vedi tutti** links): `memories`, `events`,
-   * `relationship` or `summaries`. Any other value, Diagnostica included, starts on Ricordi.
+   * The tab to start on, from the `tab` query parameter (the details' **Vedi tutti** links): `memories`, `conflicts`,
+   * `events`, `relationship` or `summaries`. Any other value, Diagnostica included, starts on Ricordi.
    */
   readonly tab = input<string | undefined>();
 
@@ -247,6 +267,13 @@ export class MemoryStudioScreen {
   protected readonly attempted = signal(false);
   /** The memory whose delete waits for a confirmation, or null. */
   protected readonly confirmingDelete = signal<string | null>(null);
+  /**
+   * The memories ticked as true in each contradiction, by `doubtKey`: when other memories join a contradiction the
+   * user is choosing in, its ticks are gone and the user looks again.
+   */
+  private readonly ticked = signal<Readonly<Record<string, readonly string[]>>>({});
+  /** The memory alone in its doubt whose "Non è vero" waits for a confirmation, or null. */
+  protected readonly confirmingFalse = signal<string | null>(null);
   protected readonly busy = signal(false);
 
   constructor() {
@@ -259,6 +286,7 @@ export class MemoryStudioScreen {
   }
 
   protected async showTab(tab: TabId): Promise<void> {
+    this.store.clearActionError();
     this.activeTab.set(tab);
     await this.loadTab();
   }
@@ -342,9 +370,45 @@ export class MemoryStudioScreen {
     }
   }
 
-  /** Whether a memory in use can still be confirmed: not yet confirmed, and active or uncertain. */
+  /** Whether a memory can still be confirmed: active and not yet confirmed. An uncertain one is settled in Conflitti. */
   protected canConfirm(memory: MemoryItem): boolean {
-    return memory.provenance !== 'user_confirmed' && (memory.status === 'active' || memory.status === 'uncertain');
+    return memory.provenance !== 'user_confirmed' && memory.status === 'active';
+  }
+
+  /** Whether the memory is in the Conflitti tab: every uncertain one is, except a proposal for the profile. */
+  protected isInDoubt(memory: MemoryItem): boolean {
+    return memory.status === 'uncertain' && memory.kind !== 'identity_candidate';
+  }
+
+  /** Shows the Conflitti tab with the focus on the memory, among the ones it contradicts. */
+  protected async openConflict(memory: MemoryItem): Promise<void> {
+    await this.showTab('conflicts');
+    this.focusConflict(memory.id);
+  }
+
+  /** What tells a contradiction from another, and from itself with other memories. */
+  protected doubtKey(doubt: MemoryDoubt): string {
+    return doubt.memories.map((memory) => memory.id).join(' ');
+  }
+
+  /** The ids of the contradiction's memories that the user ticked as true. */
+  protected tickedIn(doubt: MemoryDoubt): readonly string[] {
+    return this.ticked()[this.doubtKey(doubt)] ?? [];
+  }
+
+  protected tick(doubt: MemoryDoubt, memory: MemoryItem, event: Event): void {
+    const others = this.tickedIn(doubt).filter((id) => id !== memory.id);
+    const ids = (event.target as HTMLInputElement).checked ? [...others, memory.id] : others;
+    this.ticked.update((ticked) => ({ ...ticked, [this.doubtKey(doubt)]: ids }));
+  }
+
+  /** Settles a contradiction: its memories in `keep` are true, the others are not. */
+  protected async settle(doubt: MemoryDoubt, keep: readonly string[]): Promise<void> {
+    this.confirmingFalse.set(null);
+    if (await this.run(() => this.store.resolve(doubt, keep))) {
+      this.announcer.announce(this.translator.t('memory.conflicts.saved'));
+      this.focusConflict(null);
+    }
   }
 
   protected statusLabel(status: MemoryStatus): TextKey {
@@ -461,12 +525,17 @@ export class MemoryStudioScreen {
     this.activeTab.set(tab);
     this.editing.set(null);
     this.confirmingDelete.set(null);
+    this.ticked.set({});
+    this.confirmingFalse.set(null);
     await this.store.open(character, conversation);
     await this.loadTab();
   }
 
   private async loadTab(): Promise<void> {
     switch (this.activeTab()) {
+      case 'conflicts':
+        await this.store.loadConflicts();
+        break;
       case 'events':
         await this.store.loadEpisodes();
         break;
@@ -482,6 +551,17 @@ export class MemoryStudioScreen {
       case 'memories':
         break;
     }
+  }
+
+  /** Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. */
+  private focusConflict(memoryId: string | null): void {
+    afterNextRender(
+      () => {
+        const memory = memoryId === null ? null : document.getElementById(`conflict-${memoryId}`);
+        (memory ?? document.getElementById('conflicts-title'))?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private async run(work: () => Promise<boolean>): Promise<boolean> {

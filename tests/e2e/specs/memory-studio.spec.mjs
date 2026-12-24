@@ -1,12 +1,13 @@
 // The Memory Studio of P04.9a: list, filter, search, edit with a new revision, lock and delete memories, and the empty
-// states of events, relationship and summaries, in the browser through nginx and the real backend. The character, its
-// chat and its memories are set up through the API; every action under test is a click, and the stored result is read
-// back through the API.
+// states of conflicts, events, relationship and summaries, in the browser through nginx and the real backend. The
+// character, its chat and its memories are set up through the API; every action under test is a click, and the stored
+// result is read back through the API.
 //
 // The fake KoboldCpp answers every generation with one fixed text, so extraction never stores anything in this stack:
 // the memories here are written by hand (`POST /memories`). Sources, episodes, state changes, summaries and an
 // unresolved contradiction come from real extraction runs, and the backend integration test
-// `test_memory_studio_api.py` (T-MEM-08, T-MEM-11) and the screen's unit spec cover how the Studio shows them.
+// `test_memory_studio_api.py` (T-MEM-08, T-MEM-11, T-MEM-26) and the screen's unit spec cover how the Studio shows them
+// and how the user settles a contradiction.
 // The diagnostic mode of P04.9b (the last test) turns `app.diagnostic_mode` on through `PATCH /settings`, has the fake
 // runtime answer one message, and reads the stored assembly in the Diagnostica tab; it turns the mode off again.
 // This spec was written but not run in this change.
@@ -116,10 +117,14 @@ test('the Studio lists, filters, edits with a revision, locks and deletes memori
   expect((await page.request.get(`/api/v1/memories/${memories.job}`)).status()).toBe(404);
 });
 
-test('events, relationship and summaries need a chat and say so when nothing was recorded yet', async ({ page }) => {
+test('the other tabs say so when nothing was recorded yet, and which need a chat', async ({ page }) => {
   const name = uniqueName('Irene');
   const { id } = await setUp(page, name);
   await page.goto(`/characters/${id}/memory`);
+
+  await page.getByRole('button', { name: 'Conflitti' }).click();
+  await expect(page.getByText('Nessun ricordo in dubbio.')).toBeVisible();
+  await expectNoAccessibilityViolations(page);
 
   await page.getByRole('button', { name: 'Rapporto' }).click();
   await expect(page.getByText('Scegli una conversazione per vedere questa sezione.')).toBeVisible();

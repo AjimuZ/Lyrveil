@@ -31,14 +31,14 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-MEM-01 to R-MEM-09 | Layers | [Memory layers](memory-engine.md#memory-layers), [ADR 0012](decisions/0012-memory-provenance-and-history.md), [ADR 0079](decisions/0079-chats-that-share-their-memories.md) | P04, P21 | T-MEM-15, T-MEM-18, T-MEM-24, T-MEM-25, T-CON-04 |
 | R-MEM-10 to R-MEM-14 | Extraction | [Pipeline](memory-engine.md#extraction-pipeline), [ADR 0013](decisions/0013-structured-output-grammar-and-validation.md) | P04 | T-MEM-01 to T-MEM-04, T-MEM-14 |
 | R-MEM-15 to R-MEM-17 | Retrieval | [Retrieval](memory-engine.md#retrieval), [ADR 0011](decisions/0011-memory-retrieval-fts5-without-embeddings.md) | P04 | T-MEM-05 to T-MEM-07, T-MEM-22 |
-| R-MEM-18 to R-MEM-20 | Contradictions | [Contradictions](memory-engine.md#contradictions) | P04 | T-MEM-10 to T-MEM-13 |
+| R-MEM-18 to R-MEM-20 | Contradictions | [Contradictions](memory-engine.md#contradictions), [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md) | P04, P21 | T-MEM-10 to T-MEM-13, T-MEM-26 |
 | R-MEM-21 to R-MEM-23 | Summaries | [Summaries](memory-engine.md#progressive-summaries) | P04 | T-MEM-16, T-MEM-17 |
 | R-MEM-24 to R-MEM-27 | Context | [Context composition](memory-engine.md#context-composition) | P04 | T-MEM-21 |
 | R-CON-01 to R-CON-06 | Consistency rules | [Rules](consistency-engine.md#rules-and-enforcement) | P04, P05 | T-CON-01 to T-CON-11 |
 | R-CON-07 to R-CON-09 | State manager | [State manager](consistency-engine.md#character-state-manager) | P04 | T-CON-03, T-CON-06, T-MEM-23 |
 | R-CON-10 | Versioning | [Versioning](consistency-engine.md#versioning) | P03 | T-CHR-03, T-CHR-08, T-CHR-09 |
 | R-CON-11, R-CON-12 | Consistency on every profile | [Prompt format](prompting.md#prompt-format), [Reply normalization](consistency-engine.md#reply-normalization), [Consistency protocol](consistency-engine.md#consistency-protocol), [Extraction evaluation](consistency-engine.md#extraction-evaluation), ADRs [0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md), [0032](decisions/0032-model-independent-reply-normalization.md) and [0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md) | P02, P04, P08 | T-MOD-05, T-CON-09 to T-CON-11, T-QLT-05, T-QLT-06 |
-| R-STU-01 | Memory Studio | [Frontend screen 5](frontend.md#5-character-memory-studio), [API](api.md#memory) | P04 | T-MEM-08, T-MEM-11 |
+| R-STU-01 | Memory Studio | [Frontend screen 5](frontend.md#5-character-memory-studio), [API](api.md#memory) | P04, P21 | T-MEM-08, T-MEM-11, T-MEM-26 |
 | R-STU-02 | No recreation | [Tombstones](memory-engine.md#deletion-and-tombstones) | P04 | T-MEM-09 |
 | R-STU-03 | Invalidation | [Invalidation](memory-engine.md#invalidation-after-message-changes) | P04 | T-MEM-19, T-MEM-20 |
 | R-STU-04 | Diagnostics | [Data model](data-model.md#prompt_assemblies), [API](api.md#messages) | P04 | T-MEM-21 |

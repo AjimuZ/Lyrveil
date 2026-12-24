@@ -153,22 +153,7 @@
               <p class="content">{{ memory.content }}</p>
             }
 
-            <div class="pills">
-              <span class="pill">{{ kindLabel(memory.kind) | t }}</span>
-              <span class="pill">{{ provenanceLabel(memory.provenance) | t }}</span>
-              @if (memory.status !== 'active') {
-                <span class="pill warn">{{ statusLabel(memory.status) | t }}</span>
-              }
-              @if (memory.locked) {
-                <span class="pill">{{ 'memory.pill.locked' | t }}</span>
-              }
-              @if (memory.needs_review) {
-                <span class="pill warn">{{ 'memory.pill.review' | t }}</span>
-              }
-              @if (memory.durability === 'temporary') {
-                <span class="pill">{{ 'memory.pill.temporary' | t }}</span>
-              }
-            </div>
+            <ng-container [ngTemplateOutlet]="memoryPills" [ngTemplateOutletContext]="{ $implicit: memory }" />
             @if (memory.conflict_group_id !== null && memory.status === 'uncertain') {
               <p class="conflict">{{ 'memory.conflictNote' | t }}</p>
             }
@@ -189,6 +174,11 @@
               @if (canConfirm(memory)) {
                 <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="confirm(memory)">
                   {{ 'memory.confirm' | t }}
+                </button>
+              }
+              @if (isInDoubt(memory)) {
+                <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="openConflict(memory)">
+                  {{ 'memory.conflicts.open' | t }}
                 </button>
               }
               <button
@@ -219,22 +209,7 @@
             @if (store.opened()[memory.id]; as opened) {
               <div class="details" data-testid="memory-details">
                 <h3 class="section">{{ 'memory.sources.title' | t }}</h3>
-                @if (opened.detail.sources.length === 0) {
-                  <p class="note">{{ 'memory.sources.none' | t }}</p>
-                } @else {
-                  <ul class="plain">
-                    @for (source of opened.detail.sources; track source.message_id) {
-                      <li>
-                        <strong>{{ 'memory.source.message' | t: { seq: source.seq } }}</strong>
-                        <q class="excerpt">{{ source.excerpt }}</q>
-                        @if (!source.valid) {
-                          <span class="pill warn">{{ 'memory.source.gone' | t }}</span>
-                        }
-                        <a [routerLink]="['/chats', source.conversation_id]">{{ 'memory.source.open' | t }}</a>
-                      </li>
-                    }
-                  </ul>
-                }
+                <ng-container [ngTemplateOutlet]="sourceList" [ngTemplateOutletContext]="{ $implicit: opened.detail.sources }" />
 
                 @if (opened.detail.conflict.length > 0) {
                   <h3 class="section">{{ 'memory.conflict.title' | t }}</h3>
@@ -282,6 +257,93 @@
       }
     }
 
+    @case ('conflicts') {
+      <h2 class="subtitle" id="conflicts-title" tabindex="-1">{{ 'memory.tab.conflicts' | t }}</h2>
+      @if (store.actionError(); as failure) {
+        <p class="error" role="alert">{{ failureText(failure) }}</p>
+      }
+      @if (store.conflicts().error; as failure) {
+        <div class="error" role="alert">
+          <p>{{ failure.textKey | t }}</p>
+          <button type="button" class="ob-btn ob-btn--secondary" (click)="store.loadConflicts()">{{ 'memory.retry' | t }}</button>
+        </div>
+      } @else if (store.conflicts().loading) {
+        <p class="note" role="status">{{ 'memory.loading' | t }}</p>
+      } @else if (store.conflicts().data.length === 0) {
+        <p class="note">{{ 'memory.conflicts.empty' | t }}</p>
+      } @else {
+        <p class="note">{{ 'memory.conflicts.hint' | t }}</p>
+        <ul class="list" data-testid="conflicts">
+          @for (doubt of store.conflicts().data; track doubtKey(doubt)) {
+            <li class="ob-card card" data-testid="conflict">
+              <p class="meta">
+                {{ (doubt.memories.length > 1 ? 'memory.conflicts.choose' : 'memory.conflicts.alone') | t }}
+              </p>
+              <ul class="members">
+                @for (memory of doubt.memories; track memory.id) {
+                  <li class="member" tabindex="-1" [id]="'conflict-' + memory.id">
+                    @if (doubt.memories.length > 1) {
+                      <label class="check">
+                        <input
+                          type="checkbox"
+                          [checked]="tickedIn(doubt).includes(memory.id)"
+                          [disabled]="busy()"
+                          (change)="tick(doubt, memory, $event)"
+                        />
+                        <span class="content">{{ memory.content }}</span>
+                      </label>
+                    } @else {
+                      <p class="content">{{ memory.content }}</p>
+                    }
+                    <ng-container [ngTemplateOutlet]="memoryPills" [ngTemplateOutletContext]="{ $implicit: memory }" />
+                    <p class="meta">
+                      {{ 'memory.confidence' | t: { value: percent(memory.confidence) } }} ·
+                      {{ 'memory.updated' | t: { when: when(memory.updated_at) } }}
+                    </p>
+                    <h3 class="section">{{ 'memory.sources.title' | t }}</h3>
+                    <ng-container [ngTemplateOutlet]="sourceList" [ngTemplateOutletContext]="{ $implicit: memory.sources }" />
+                  </li>
+                }
+              </ul>
+              <div class="card-actions">
+                @if (doubt.memories.length > 1) {
+                  <button
+                    type="button"
+                    class="ob-btn ob-btn--primary"
+                    [disabled]="busy() || tickedIn(doubt).length === 0"
+                    (click)="settle(doubt, tickedIn(doubt))"
+                  >
+                    {{ 'memory.conflicts.save' | t }}
+                  </button>
+                } @else {
+                  @for (memory of doubt.memories; track memory.id) {
+                    <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="settle(doubt, [memory.id])">
+                      {{ 'memory.conflicts.true' | t }}
+                    </button>
+                    @if (confirmingFalse() === memory.id) {
+                      <span class="confirm" role="group" [attr.aria-label]="'memory.conflicts.false.confirm' | t">
+                        <span>{{ 'memory.conflicts.false.confirm' | t }}</span>
+                        <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="settle(doubt, [])">
+                          {{ 'memory.conflicts.false.yes' | t }}
+                        </button>
+                        <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingFalse.set(null)">
+                          {{ 'memory.conflicts.false.no' | t }}
+                        </button>
+                      </span>
+                    } @else {
+                      <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="confirmingFalse.set(memory.id)">
+                        {{ 'memory.conflicts.false' | t }}
+                      </button>
+                    }
+                  }
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+
     @case ('events') {
       <h2 class="subtitle">{{ 'memory.tab.events' | t }}</h2>
       @if (store.episodes().error; as failure) {
@@ -318,18 +380,7 @@
               }
               @if (episode.sources.length > 0) {
                 <h3 class="section">{{ 'memory.sources.title' | t }}</h3>
-                <ul class="plain">
-                  @for (source of episode.sources; track source.message_id) {
-                    <li>
-                      <strong>{{ 'memory.source.message' | t: { seq: source.seq } }}</strong>
-                      <q class="excerpt">{{ source.excerpt }}</q>
-                      @if (!source.valid) {
-                        <span class="pill warn">{{ 'memory.source.gone' | t }}</span>
-                      }
-                      <a [routerLink]="['/chats', source.conversation_id]">{{ 'memory.source.open' | t }}</a>
-                    </li>
-                  }
-                </ul>
+                <ng-container [ngTemplateOutlet]="sourceList" [ngTemplateOutletContext]="{ $implicit: episode.sources }" />
               }
             </li>
           }
@@ -705,3 +756,43 @@
     }
   }
 </section>
+
+<!-- The pills of a memory: its kind, origin and state. -->
+<ng-template #memoryPills let-memory>
+  <div class="pills">
+    <span class="pill">{{ kindLabel(memory.kind) | t }}</span>
+    <span class="pill">{{ provenanceLabel(memory.provenance) | t }}</span>
+    @if (memory.status !== 'active') {
+      <span class="pill warn">{{ statusLabel(memory.status) | t }}</span>
+    }
+    @if (memory.locked) {
+      <span class="pill">{{ 'memory.pill.locked' | t }}</span>
+    }
+    @if (memory.needs_review) {
+      <span class="pill warn">{{ 'memory.pill.review' | t }}</span>
+    }
+    @if (memory.durability === 'temporary') {
+      <span class="pill">{{ 'memory.pill.temporary' | t }}</span>
+    }
+  </div>
+</ng-template>
+
+<!-- The messages a memory or an episode rests on, each with the start of its text and a link to its chat. -->
+<ng-template #sourceList let-sources>
+  @if (sources.length === 0) {
+    <p class="note">{{ 'memory.sources.none' | t }}</p>
+  } @else {
+    <ul class="plain">
+      @for (source of sources; track source.message_id) {
+        <li>
+          <strong>{{ 'memory.source.message' | t: { seq: source.seq } }}</strong>
+          <q class="excerpt">{{ source.excerpt }}</q>
+          @if (!source.valid) {
+            <span class="pill warn">{{ 'memory.source.gone' | t }}</span>
+          }
+          <a [routerLink]="['/chats', source.conversation_id]">{{ 'memory.source.open' | t }}</a>
+        </li>
+      }
+    </ul>
+  }
+</ng-template>

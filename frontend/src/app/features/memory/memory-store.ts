@@ -1,5 +1,5 @@
-// Memory Studio state: the memories of one character with their filters, the actions on a memory, and the events,
-// relationship and summaries of the chosen conversation.
+// Memory Studio state: the memories of one character with their filters, the actions on a memory, the contradictions to
+// settle, and the events, relationship and summaries of the chosen conversation.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -13,6 +13,7 @@ import {
   Episode,
   MemoryChange,
   MemoryDetail,
+  MemoryDoubt,
   MemoryItem,
   MemoryKind,
   MemoryPage,
@@ -61,12 +62,20 @@ function part<T>(data: T, loading = false): Part<T> {
  * Holds what the Memory Studio shows. Reads are `Readonly` signals; every action calls the REST API and then reads
  * the list again, because the server is the source of truth (docs/frontend.md, State). A read that a newer one
  * overtook is dropped. A failed read keeps the previous rows and sets the part's `error`; a failed action sets
- * `actionError` and changes nothing.
+ * `actionError` and changes nothing on the server.
  */
 @Injectable({ providedIn: 'root' })
 export class MemoryStudioStore {
   private readonly api = inject(ApiClient);
-  private tickets = { memories: 0, episodes: 0, relationship: 0, summaries: 0, replies: 0, diagnostics: 0 };
+  private tickets = {
+    memories: 0,
+    conflicts: 0,
+    episodes: 0,
+    relationship: 0,
+    summaries: 0,
+    replies: 0,
+    diagnostics: 0,
+  };
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   private readonly characterState = signal<string | null>(null);
@@ -76,6 +85,7 @@ export class MemoryStudioStore {
   private readonly queryState = signal('');
   private readonly cursorState = signal<string | null>(null);
   private readonly memoriesState = signal<Part<readonly MemoryItem[]>>(part([], true));
+  private readonly conflictsState = signal<Part<readonly MemoryDoubt[]>>(part([], true));
   private readonly episodesState = signal<Part<readonly Episode[]>>(part([], true));
   private readonly relationshipState = signal<Part<Relationship | null>>(part(null, true));
   private readonly historyState = signal<readonly StateChange[]>([]);
@@ -97,6 +107,8 @@ export class MemoryStudioStore {
   /** True while a next page of memories exists. */
   readonly hasMore = computed(() => this.cursorState() !== null);
   readonly memories = this.memoriesState.asReadonly();
+  /** The contradictions the user can settle, of the character or of the chosen conversation. */
+  readonly conflicts = this.conflictsState.asReadonly();
   readonly episodes = this.episodesState.asReadonly();
   readonly relationship = this.relationshipState.asReadonly();
   readonly history = this.historyState.asReadonly();
@@ -125,6 +137,7 @@ export class MemoryStudioStore {
     this.openedState.set({});
     this.actionErrorState.set(null);
     this.memoriesState.set(part([], true));
+    this.conflictsState.set(part([], true));
     this.episodesState.set(part([], true));
     this.relationshipState.set(part(null, true));
     this.historyState.set([]);
@@ -138,6 +151,8 @@ export class MemoryStudioStore {
   /** Chooses a conversation (null: all) and reads again what depends on it. */
   async selectConversation(conversationId: string | null): Promise<void> {
     this.conversationState.set(conversationId);
+    this.actionErrorState.set(null);
+    this.conflictsState.set(part([], true));
     this.episodesState.set(part([], true));
     this.relationshipState.set(part(null, true));
     this.historyState.set([]);
@@ -248,6 +263,29 @@ export class MemoryStudioStore {
     }
   }
 
+  async loadConflicts(): Promise<void> {
+    const characterId = this.characterState();
+    if (characterId === null) {
+      return;
+    }
+    const ticket = ++this.tickets.conflicts;
+    try {
+      const list = await firstValueFrom(
+        this.api.get<{ items: readonly MemoryDoubt[] }>('/memories/conflicts', {
+          character_id: characterId,
+          conversation_id: this.conversationState(),
+        }),
+      );
+      if (ticket === this.tickets.conflicts) {
+        this.conflictsState.set(part(list.items));
+      }
+    } catch (failure) {
+      if (ticket === this.tickets.conflicts) {
+        this.conflictsState.update((current) => ({ ...current, loading: false, error: toApiError(failure) }));
+      }
+    }
+  }
+
   async loadEpisodes(): Promise<void> {
     const characterId = this.characterState();
     if (characterId === null) {
@@ -348,6 +386,30 @@ export class MemoryStudioStore {
 
   async confirm(memory: MemoryItem): Promise<boolean> {
     return this.act(memory.id, () => firstValueFrom(this.api.post<MemoryDetail>(`/memories/${memory.id}/confirm`)));
+  }
+
+  /**
+   * Settles a contradiction: the memories whose ids are in `keep` are true, its other ones are not. Then reads the
+   * contradictions and the memories again. The server refuses the choice when the contradiction no longer holds exactly
+   * the memories the user saw; the contradictions are read again then too, so that the user can look and choose again.
+   */
+  async resolve(doubt: MemoryDoubt, keep: readonly string[]): Promise<boolean> {
+    const ids = doubt.memories.map((memory) => memory.id);
+    const refute = ids.filter((id) => !keep.includes(id));
+    this.actionErrorState.set(null);
+    try {
+      await firstValueFrom(this.api.post<null>(`/memories/${String(ids[0])}/resolve`, { keep, refute }));
+    } catch (failure) {
+      const error = toApiError(failure);
+      this.actionErrorState.set(error);
+      if (error.code === 'NOT_FOUND' || error.code === 'CONFLICT') {
+        await this.loadConflicts();
+      }
+      return false;
+    }
+    ids.forEach((id) => this.closeDetails(id));
+    await Promise.all([this.loadConflicts(), this.reloadMemories()]);
+    return true;
   }
 
   /** Deletes the memory; the server keeps only hashes, so the same message cannot bring it back. */

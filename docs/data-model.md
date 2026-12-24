@@ -355,7 +355,7 @@ Index: `(message_id)`, to find what a message edit affects.
 
 ### `memory_tombstones`
 
-Blocks recreating a memory the user deleted.
+Blocks recreating a memory the user deleted, or said was not true in a contradiction (P21.7).
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -1004,6 +1004,14 @@ keys cascade) and its `memory_fts` row. The tombstone's `value_hash` is the fing
 a memory with no source it is the conversation's `last_extracted_seq`, at least 1. A memory it superseded keeps its row
 and loses `superseded_by_id`. The last memory in use of its conflict group gets a revision by `consistency` with reason
 `conflict_cleared` and loses `conflict_group_id`, in the same transaction (P21.7).
+
+Since P21.7, `MemoryStudioService.resolve` writes the user's choice in a contradiction
+([Contradictions](memory-engine.md#contradictions)), in one transaction. A memory that is true gets a revision with
+`actor = user` and `reason = resolve_kept`, then `status = active`, `provenance = user_confirmed`, `confidence = 1.0`,
+`needs_review = 0` and no `conflict_group_id`; `subject_key` and `value_text` become NULL, and its `memory_fts` row is
+replaced, only when another memory kept with it has that subject with another value or none. One that is not true gets a
+revision with `reason = resolve_refuted`, then `status = contradicted`, `valid_to` set to now, `needs_review = 0` and no
+`conflict_group_id`, and one `memory_tombstones` row like a deletion's; its row, sources and revisions stay.
 
 Since P04.7, invalidation after a message change writes in the transaction of the change
 ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). A memory whose changed source leaves another one gets a

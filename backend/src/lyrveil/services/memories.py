@@ -108,13 +108,11 @@ class MemoryService:
         return write(self._engine, work)
 
     def delete(self, memory_id: str) -> None:
-        """Deletes the memory and leaves its tombstone, in one transaction.
+        """Deletes the memory and leaves its tombstone (`leave_tombstone`), in one transaction.
 
-        The memory row, its revisions, sources and index row are removed. The tombstone keeps the fingerprint, subject
-        key, value hash, the content hashes of the sources and the seq of the newest source, and no text. A memory with
-        no source (a manual one) uses the conversation's extraction cursor, so no message already read can bring it
-        back. When it was in use in a conflict group, the last memory left there is no longer contradicted and leaves
-        the group (`free_last_member`). Raises NotFoundError for an unknown memory.
+        The memory row, its revisions, sources and index row are removed. When it was in use in a conflict group, the
+        last memory left there is no longer contradicted and leaves the group (`free_last_member`). Raises
+        NotFoundError for an unknown memory.
         """
         now = to_utc_text(self._clock())
 
@@ -122,28 +120,35 @@ class MemoryService:
             memory = repository.get(connection, memory_id)
             if memory is None:
                 raise NotFoundError(_NO_MEMORY)
-            newest, hashes = repository.source_facts(connection, memory.id)
-            if newest is None:
-                read = (
-                    0
-                    if memory.conversation_id is None
-                    else memory_extraction.cursor(connection, memory.conversation_id)
-                )
-                newest = max(1, read)
-            tombstone = consistency.Tombstone(
-                fingerprint=memory.fingerprint,
-                subject_key=memory.subject_key,
-                value_hash=consistency.value_hash(memory.value_text, memory.language),
-                source_hashes=frozenset(hashes),
-                source_max_seq=newest,
-            )
-            repository.insert_tombstone(connection, memory, tombstone, now)
+            leave_tombstone(connection, memory, now)
             repository.delete(connection, memory.id)
             group_id = memory.conflict_group_id
             if group_id is not None and memory.conversation_id is not None and memory.status in _IN_USE:
                 free_last_member(connection, memory.conversation_id, group_id, memory.language, now)
 
         write(self._engine, work)
+
+
+def leave_tombstone(connection: Connection, memory: StoredMemory, now: str) -> None:
+    """Adds the tombstone of `memory`, so that extraction cannot store it again from the messages it rests on or from
+    an earlier one (guard 6), while a later message can.
+
+    It keeps the fingerprint, subject key, value hash, the content hashes of the sources and the seq of the newest
+    source, and no text. A memory with no source (a manual one) uses the conversation's extraction cursor, so no
+    message already read can bring it back. Requires the caller's write transaction, with the sources still there.
+    """
+    newest, hashes = repository.source_facts(connection, memory.id)
+    if newest is None:
+        read = 0 if memory.conversation_id is None else memory_extraction.cursor(connection, memory.conversation_id)
+        newest = max(1, read)
+    tombstone = consistency.Tombstone(
+        fingerprint=memory.fingerprint,
+        subject_key=memory.subject_key,
+        value_hash=consistency.value_hash(memory.value_text, memory.language),
+        source_hashes=frozenset(hashes),
+        source_max_seq=newest,
+    )
+    repository.insert_tombstone(connection, memory, tombstone, now)
 
 
 def _checked_content(content: str) -> str:

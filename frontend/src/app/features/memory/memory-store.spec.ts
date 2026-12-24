@@ -2,7 +2,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
-import { MemoryDetail, MemoryItem } from './memory.model';
+import { MemoryDetail, MemoryDoubt, MemoryItem } from './memory.model';
 import { MEMORY_SEARCH_DELAY_MS, MemoryStudioStore } from './memory-store';
 
 function memory(id: string, overrides: Partial<MemoryItem> = {}): MemoryItem {
@@ -31,7 +31,18 @@ function memory(id: string, overrides: Partial<MemoryItem> = {}): MemoryItem {
   };
 }
 
+/** A contradiction of chat1 between the memories with these ids, all uncertain. */
+function doubt(...ids: string[]): MemoryDoubt {
+  const memories = ids.map((id) => ({
+    ...memory(id, { status: 'uncertain', conflict_group_id: 'g1' }),
+    sources: [],
+    conflict: [],
+  }));
+  return { conversation_id: 'chat1', memories };
+}
+
 const isMemories = (request: { url: string }): boolean => request.url === '/api/v1/memories';
+const isConflicts = (request: { url: string }): boolean => request.url === '/api/v1/memories/conflicts';
 const isChats = (request: { url: string }): boolean => request.url === '/api/v1/conversations';
 const isSettings = (request: { url: string }): boolean => request.url === '/api/v1/settings';
 
@@ -203,6 +214,69 @@ describe('MemoryStudioStore', () => {
 
     expect(await removed).toBe(true);
     expect(store.memories().data).toEqual([]);
+  });
+
+  it('reads the contradictions of the chosen chat, settles one and reads both lists again (T-MEM-26)', async () => {
+    await open([], 'chat1');
+
+    const listed = store.loadConflicts();
+    const request = backend.expectOne(isConflicts);
+    expect(request.request.params.get('character_id')).toBe('c1');
+    expect(request.request.params.get('conversation_id')).toBe('chat1');
+    const found = doubt('rossi', 'bianchi', 'verdi');
+    request.flush({ items: [found] });
+    await listed;
+    expect(store.conflicts().data).toEqual([found]);
+    expect(store.conflicts().loading).toBe(false);
+
+    const shown = store.openDetails('rossi');
+    backend.expectOne('/api/v1/memories/rossi').flush(found.memories[0] as MemoryDetail);
+    backend.expectOne('/api/v1/memories/rossi/revisions').flush({ items: [] });
+    await shown;
+
+    const settled = store.resolve(found, ['bianchi', 'verdi']);
+    const choice = backend.expectOne('/api/v1/memories/rossi/resolve');
+    expect(choice.request.method).toBe('POST');
+    expect(choice.request.body).toEqual({ keep: ['bianchi', 'verdi'], refute: ['rossi'] });
+    choice.flush(null, { status: 204, statusText: 'No Content' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isConflicts).flush({ items: [] });
+    backend.expectOne(isMemories).flush({ items: [memory('bianchi'), memory('verdi')], next_cursor: null });
+
+    expect(await settled).toBe(true);
+    expect(store.conflicts().data).toEqual([]);
+    expect(store.memories().data.map((item) => item.id)).toEqual(['bianchi', 'verdi']);
+    expect(store.opened()).toEqual({});
+  });
+
+  it('reads the contradictions again when the server says they changed, and only then (T-MEM-26)', async () => {
+    await open([]);
+    const seen = doubt('rossi', 'bianchi');
+
+    const refused = store.resolve(seen, ['rossi']);
+    backend
+      .expectOne('/api/v1/memories/rossi/resolve')
+      .flush({ code: 'CONFLICT', detail: 'Sono cambiati.' }, { status: 409, statusText: 'Conflict' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isConflicts).flush({ items: [doubt('rossi', 'bianchi', 'verdi')] });
+    expect(await refused).toBe(false);
+    expect(store.actionError()?.detail).toBe('Sono cambiati.');
+    expect(store.conflicts().data[0]?.memories.map((item) => item.id)).toEqual(['rossi', 'bianchi', 'verdi']);
+
+    const failed = store.resolve(seen, ['rossi']);
+    backend
+      .expectOne('/api/v1/memories/rossi/resolve')
+      .flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    expect(await failed).toBe(false);
+    expect(store.actionError()?.code).toBe('INTERNAL');
+    backend.expectNone(isConflicts);
+    backend.expectNone(isMemories);
+
+    const selected = store.selectConversation('chat1');
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await selected;
+    expect(store.conflicts()).toEqual({ data: [], loading: true, error: null });
+    expect(store.actionError()).toBeNull();
   });
 
   it('reads the relationship and its history of the chosen chat only, and nothing without one', async () => {

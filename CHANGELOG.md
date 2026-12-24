@@ -16,6 +16,11 @@ an entry says "not yet run", the test was written and has not run.
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs
   the option on in both chats. A fact known in several chats counts once, and of two values the last one the user
   said wins. **Diagnostica** says which chat a memory comes from. Written, not yet run.
+- The Memory Studio has the tab **Conflitti** ([ADR 0080](docs/decisions/0080-the-user-settles-a-contradiction.md),
+  P21.7): the memories that contradict each other stand together with the messages they come from, and the user ticks the
+  true ones, even all of them. Those are certain for the character from then on; the others become **Smentito** and no
+  longer reach it, and the same messages cannot bring them back. In **Ricordi** an uncertain memory has **Risolvi**,
+  which goes there, in the place of **Conferma**. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has
