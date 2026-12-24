@@ -95,14 +95,17 @@ describe('BackupsStore', () => {
     expect(store.made(), 'it was not the backup asked here').toBe(false);
   });
 
-  it('drops a read that a start overtook', async () => {
-    const loading = store.load();
+  it('drops the reads that a start overtook, begun before it or while it was on its way', async () => {
+    const before = store.load();
     const first = read();
     const making = store.make();
+    const meanwhile = store.load();
+    const second = read();
     start().flush(list([], { running: true }));
     await making;
     first.flush(list([]));
-    await loading;
+    second.flush(list([]));
+    await Promise.all([before, meanwhile]);
     expect(store.busy()).toBe(true);
     expect(store.made()).toBe(false);
     await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS);

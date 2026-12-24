@@ -12,8 +12,9 @@ export const BACKUP_POLL_MS = 2000;
 /**
  * Holds what **Dati** shows; the screen provides it, so it stops with the screen. A backup can take longer than a
  * request may, so `POST /backups` only starts it, and the store reads the list every BACKUP_POLL_MS until `running`
- * is false. This also follows a backup that the daily rule or another tab started. A read that a newer request overtook
- * is dropped. A failed read keeps the last list and sets `error`; a refused start sets `actionError`.
+ * is false. This also follows a backup that the daily rule or another tab started. A read that a newer read or an
+ * accepted start overtook is dropped. A failed read keeps the last list and sets `error`; a refused start sets
+ * `actionError`.
  */
 @Injectable()
 export class BackupsStore {
@@ -77,10 +78,10 @@ export class BackupsStore {
     this.madeState.set(false);
     this.actionErrorState.set(null);
     this.startingState.set(true);
-    // A read that is still on its way was answered before this backup, so it must not end it.
-    this.latestRead += 1;
     try {
       const started = await firstValueFrom(this.api.post<BackupList>('/backups'));
+      // A read that is still on its way may be from before this backup, so it must not end it.
+      this.latestRead += 1;
       this.asked = true;
       this.show(started);
       this.errorState.set(null);
