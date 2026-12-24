@@ -838,7 +838,9 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
 - [ ] P27.3 Planned: **Modelli AI** downloads a missing model, shows how far it is, and can pause it and go on. The app
   itself keeps no route to the Internet.
 - [ ] P27.4 Planned: the first start and every screen that needs a missing model lead to its download.
-- [ ] P27.5 Planned: the quantized files that the study of 2026-12-24 found better than the present ones, if any.
+- [ ] P27.5 Planned: a smaller file takes the place of a present one only after it passes the measurement of the
+  [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. `--fast-disk` for the
+  image runtime becomes a setting, off until it is measured. No model was run for the study.
 
 Exit: T-MOD-07 to T-MOD-10 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. On the owner's PC each
 of the four image models is downloaded from the app and draws the same anime or realistic character, with its time and its
