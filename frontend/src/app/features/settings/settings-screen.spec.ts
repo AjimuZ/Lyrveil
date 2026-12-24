@@ -157,6 +157,13 @@ describe('SettingsScreen', () => {
     expect(link('/settings/personas')?.textContent).toContain('Le tue persone');
   });
 
+  it('links to Microfono dal telefono without reading its state', async () => {
+    await open();
+    expect(link('/settings/phone')?.textContent).toContain('Microfono dal telefono');
+    expect(link('/settings/phone')?.textContent).toContain('Indirizzo sicuro e certificato');
+    backend.expectNone(at('/lan'));
+  });
+
   it('links to Modelli AI with the active models, to Risorse AI with the card memory, and to Dati e backup', async () => {
     await open();
     expect(link('/settings/models')?.textContent).toContain('Modelli AI');

@@ -1,0 +1,112 @@
+// Microfono dal telefono (docs/frontend.md, screen 8): the global `ob-page` and `ob-card` primitives, the facts of the
+// certificate, the commands with their copy button and the numbered steps, the two phones side by side from 1100 px.
+// Addresses and the fingerprint are long and have no spaces, so they wrap anywhere.
+:host {
+  display: block;
+}
+
+.body {
+  gap: var(--ob-sp-4);
+}
+
+.panel {
+  padding: var(--ob-sp-4);
+}
+
+.subtitle {
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+}
+
+.note,
+.text {
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.note {
+  color: var(--ob-text-muted);
+}
+
+.warning {
+  color: var(--ob-amber);
+}
+
+.compare {
+  margin: var(--ob-sp-3) 0 0;
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+}
+
+.error {
+  margin: 0;
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+  margin: 0 0 var(--ob-sp-4);
+  font-size: var(--ob-fs-ui);
+
+  dt {
+    margin-bottom: var(--ob-sp-1);
+    color: var(--ob-text-muted);
+    font-size: var(--ob-fs-meta);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.code {
+  overflow-wrap: anywhere;
+  font-family: var(--ob-font-mono);
+  font-size: var(--ob-fs-small);
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  margin-bottom: var(--ob-sp-3);
+
+  .code {
+    padding: var(--ob-sp-1) var(--ob-sp-2);
+    border-radius: var(--ob-r-sm);
+    background: var(--ob-row);
+  }
+}
+
+.phones {
+  display: grid;
+  gap: var(--ob-sp-4);
+}
+
+@media (min-width: 1100px) {
+  .phones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-2);
+  margin: 0 0 var(--ob-sp-3);
+  padding-inline-start: var(--ob-sp-6);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+  overflow-wrap: anywhere;
+}

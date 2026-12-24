@@ -111,6 +111,10 @@ phone talks to this computer over the home network, nothing goes through the int
 does not open. Access is off until `.env` turns it on, and each device is paired once with a key
 ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md), [Security](security.md#access-from-the-home-network)).
 
+There are two ways. For the microphone go straight to [step 4](#4-turn-on-the-microphone): its command also does the part of
+the computer of steps 1 to 3. Steps 1 to 3 alone give the app over plain HTTP, with nothing to install on the phone and no
+microphone.
+
 ### 1. Turn on access from the home network
 
 1. Find this computer's name on the home network. It is its Windows name in lowercase with `.local`, such as
@@ -174,16 +178,86 @@ chats.
 
 ### 4. Turn on the microphone
 
-A phone's browser gives the microphone only to a page over HTTPS, so voice messages need a second address,
-`https://home-pc.local:4243`, and a certificate made on this computer
-([ADR 0093](decisions/0093-https-on-the-home-network.md)). One command does the part of the computer, also when steps 1
-to 3 were never done, and then prints the part of the phone:
+A phone's browser gives the microphone only to a page over HTTPS. This step adds a second address,
+`https://home-pc.local:4243`, beside the first one. It needs a **certificate**: a small file that proves to the phone that
+the address really is this computer. This computer makes it, and you install it once on each phone
+([ADR 0093](decisions/0093-https-on-the-home-network.md)). It is good only for this address, and the key that could sign
+others is deleted at once.
 
-```powershell
-.\scripts\lyrveil.cmd phone
-```
+The same steps are in the app, in **Impostazioni**, **Microfono dal telefono**: open it on the computer and follow it with
+the phone in your hand. The menu names below are the Italian ones. Nothing of this has been tried on a real phone yet.
 
-See [`scripts\lyrveil.cmd phone`](#scriptslyrveilcmd-phone) for what it does and its options.
+**On the computer**
+
+1. Open PowerShell in the Lyrveil folder and run this command. It says what it is going to do, asks once, makes the
+   certificate, writes what is missing in `.env` and restarts Lyrveil. `-CopyLink` also copies the pairing link, for the
+   last step on the phone:
+
+   ```powershell
+   .\scripts\lyrveil.cmd phone -CopyLink
+   ```
+
+2. Leave the window open. It shows the address, where to download the certificate, and the certificate's **fingerprint**, a
+   long number that no other certificate has.
+3. Bring the pairing link to the phone through a channel you trust, such as a note synced only between your own devices.
+   Whoever has the link can open your chats: delete it when the phone is paired.
+
+**On an iPhone or iPad**
+
+1. Open **Safari**, not another browser and not the Lyrveil icon, and go to
+   `http://home-pc.local:4200/api/v1/lan/certificate`. Allow the download of the profile. *This brings the certificate to
+   the phone. Another browser may not offer to install it.*
+2. Within 8 minutes open **Impostazioni**, tap **Profilo scaricato**, then **Installa** at the top right, and follow the
+   instructions. *This installs the certificate. After 8 minutes the iPhone
+   [deletes the profile](https://support.apple.com/it-it/102400): start again from step 1.*
+3. Open **Impostazioni**, **Generali**, **Info**, **Attendibilità certificati**, and turn on the switch beside Lyrveil. *An
+   installed certificate is not trusted yet: [this switch](https://support.apple.com/it-it/102390) does that.*
+4. In Safari open `https://home-pc.local:4243`. *This checks the certificate: the page opens without a warning and shows
+   **Abbina questo dispositivo**.*
+5. Tap **Condividi**, **Aggiungi alla schermata Home**, with **Apri come app web** on, then **Aggiungi**. Delete the old
+   icon. *An icon keeps the address it was made from, and the old one has no microphone.*
+6. Open the new icon, paste the pairing link and tap **Abbina**. *Each address and each icon has a pairing of its own, also
+   on a phone that was already paired.*
+
+**On an Android phone**
+
+1. In Chrome open `http://home-pc.local:4200/api/v1/lan/certificate`. *The phone downloads the file `lyrveil.crt`.*
+2. Open **Impostazioni**, **Sicurezza e privacy**, **Altre impostazioni di sicurezza**, **Crittografia e credenziali**,
+   **Installa un certificato**, **Certificato CA**, and choose `lyrveil.crt`. *These are the
+   [menus of a Pixel](https://support.google.com/pixelphone/answer/2844832?hl=it); on another phone look for "certificato"
+   in **Impostazioni**. Android warns about this kind of certificate: confirm it only for this file.*
+3. In Chrome open `https://home-pc.local:4243`, paste the pairing link and tap **Abbina**. *This checks the certificate and
+   pairs the phone.*
+4. In the menu with the three dots choose **Installa app** or **Aggiungi a schermata Home**. Delete the old icon.
+
+To check the result, open **Impostazioni**, **Microfono dal telefono** on the phone: under **Su questo dispositivo** it says
+that the page is secure.
+
+**When it does not work**
+
+| What you see | What to check |
+| --- | --- |
+| No address opens on the phone | The phone is on the same Wi-Fi, not on mobile data or a guest network. The computer is on and Lyrveil is started. Then the firewall: the command prints a rule for Windows, to run once in a PowerShell window opened as administrator. The rule holds only while Windows treats the home network as **Rete privata** |
+| `http://` opens and `https://` does not | Run `.\scripts\lyrveil.cmd phone` again: it repairs what is missing. The firewall rule must name both ports, 4200 and 4243 |
+| The phone does not find `home-pc.local` | Some phones and routers do not know these names. Use the IPv4 address of the computer: `.\scripts\lyrveil.cmd phone -Address 192.168.1.20`, better if the router keeps it reserved for the computer |
+| **Profilo scaricato** is not there | More than 8 minutes passed, or the address was not opened in Safari. Download the certificate again |
+| Lyrveil is not in **Attendibilità certificati** | The profile was downloaded and not installed: do step 2 |
+| The browser says that the connection is not private or not secure | On an iPhone, the switch of step 3. Otherwise the phone has an old certificate: install the current one. Do not go on past the warning |
+| The fingerprint on the phone differs from the one on the computer | It is not the certificate of this computer, or it is an old one. Do not install it, and download it again |
+| **Abbinamento rifiutato** | The link is cut or old. Run the command again with `-CopyLink` |
+| The page opens but has no microphone | Its address begins with `http://`. Open the new icon, or type `https://` |
+
+**Later**
+
+- The certificate lasts about two years. In the last 30 days the start and the page in the app say so: run
+  `.\scripts\lyrveil.cmd phone`, which makes a new one, and install that on each phone (steps 1 to 3 on an iPhone, 1 and 2 on
+  Android). The icon and the pairing stay. Remove the old one, on an iPhone in **Impostazioni**, **Generali**,
+  **VPN e gestione dispositivi**.
+- When the address of the computer changes, run the command with the new one in `-Address`. Each phone needs the new
+  certificate, a new icon and a new pairing.
+- `.\scripts\lyrveil.cmd phone -Off` turns HTTPS off. Then remove the certificate from the phones too.
+
+[`scripts\lyrveil.cmd phone`](#scriptslyrveilcmd-phone) lists what the command does and its other options.
 
 ### Using it from the phone
 

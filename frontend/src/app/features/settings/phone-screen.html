@@ -1,0 +1,134 @@
+<div class="ob-page page">
+  <header class="ob-page__header">
+    <a
+      class="ob-icon-btn ob-icon-btn--ghost ob-page__back ob-only-phone"
+      routerLink="/settings"
+      [attr.aria-label]="'settings.back' | t"
+    >
+      <ob-icon name="arrow-left" />
+    </a>
+    <h1 class="ob-page__title">{{ 'screen.settingsPhone' | t }}</h1>
+  </header>
+
+  <div class="ob-page__body body">
+    <div>
+      <p class="note">{{ 'phone.intro' | t }}</p>
+      <p class="note">{{ 'phone.notYet' | t }}</p>
+    </div>
+
+    @if (error(); as failure) {
+      <div class="failure">
+        <p class="error" role="alert">{{ failure.textKey | t }}</p>
+        @if (status() === null) {
+          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="load()">
+            {{ 'settings.retry' | t }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (status(); as lan) {
+      <section class="ob-card panel" aria-labelledby="phone-state">
+        <h2 class="subtitle" id="phone-state">{{ 'phone.state.title' | t }}</h2>
+        <p class="text" [class.warning]="lan.https !== 'off' && lan.https !== 'ready'" role="status">
+          {{ stateText[lan.https] | t }}
+        </p>
+        <dl class="facts">
+          @if (lan.https_url !== null) {
+            <div>
+              <dt>{{ 'phone.address' | t }}</dt>
+              <dd><code class="code">{{ lan.https_url }}</code></dd>
+            </div>
+          }
+          @if (usable()) {
+            <div>
+              <dt>{{ 'phone.fingerprint' | t }}</dt>
+              <dd><code class="code">{{ lan.fingerprint }}</code></dd>
+            </div>
+            <div>
+              <dt>{{ 'phone.expiry' | t }}</dt>
+              <dd>{{ expiry() }}</dd>
+            </div>
+          }
+          <div>
+            <dt>{{ 'phone.device' | t }}</dt>
+            <dd>{{ (securePage ? 'phone.device.secure' : 'phone.device.plain') | t }}</dd>
+          </div>
+        </dl>
+        @if (lan.https !== 'ready') {
+          <p class="text">{{ 'phone.command' | t }}</p>
+          <ng-container [ngTemplateOutlet]="commandLine" [ngTemplateOutletContext]="{ $implicit: phoneCommand }" />
+          @if (lan.https !== 'off') {
+            <p class="text">{{ 'phone.reinstall' | t }}</p>
+          }
+        }
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary ob-btn--sm"
+          [attr.aria-disabled]="loading() ? 'true' : null"
+          (click)="load()"
+        >
+          {{ 'phone.check' | t }}
+        </button>
+      </section>
+
+      @if (usable()) {
+        <section class="ob-card panel" aria-labelledby="phone-certificate">
+          <h2 class="subtitle" id="phone-certificate">{{ 'phone.certificate.title' | t }}</h2>
+          <p class="text">{{ 'phone.certificate.why' | t }}</p>
+          <p class="text">{{ 'phone.certificate.address' | t }}</p>
+          <p class="text"><code class="code">{{ lan.http_url }}{{ certificatePath }}</code></p>
+          <p class="text">{{ 'phone.certificate.here' | t }}</p>
+          <a class="ob-btn ob-btn--primary" [href]="certificatePath">
+            <ob-icon name="download" [size]="18" />
+            {{ 'phone.certificate.download' | t }}
+          </a>
+          <p class="note compare">{{ 'phone.certificate.compare' | t }}</p>
+        </section>
+
+        <div class="phones">
+          @for (phone of phones; track phone.id) {
+            <section class="ob-card panel" [attr.aria-labelledby]="'phone-' + phone.id">
+              <h2 class="subtitle" [id]="'phone-' + phone.id">{{ phone.title | t }}</h2>
+              <ol class="steps">
+                @for (step of phone.steps; track step) {
+                  <li>{{ step | t: { address: lan.https_url ?? '' } }}</li>
+                }
+              </ol>
+            </section>
+          }
+        </div>
+
+        <section class="ob-card panel" aria-labelledby="phone-pairing">
+          <h2 class="subtitle" id="phone-pairing">{{ 'phone.pairing.title' | t }}</h2>
+          <p class="text">{{ 'phone.pairing.text' | t }}</p>
+          <ng-container [ngTemplateOutlet]="commandLine" [ngTemplateOutletContext]="{ $implicit: copyLinkCommand }" />
+          <p class="note">{{ 'phone.pairing.secret' | t }}</p>
+        </section>
+
+        <section class="ob-card panel" aria-labelledby="phone-help">
+          <h2 class="subtitle" id="phone-help">{{ 'phone.help.title' | t }}</h2>
+          <ul class="steps">
+            @for (line of help; track line) {
+              <li>{{ line | t }}</li>
+            }
+          </ul>
+          <p class="text">{{ 'phone.help.command' | t }}</p>
+          <ng-container [ngTemplateOutlet]="commandLine" [ngTemplateOutletContext]="{ $implicit: phoneCommand }" />
+        </section>
+      }
+    } @else if (loading()) {
+      <ob-skeleton [lines]="4" [label]="'phone.loading' | t" />
+    }
+  </div>
+</div>
+
+<ng-template #commandLine let-command>
+  <div class="command">
+    <code class="code">{{ command }}</code>
+    <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="copy(command)">
+      <ob-icon [name]="copied() === command ? 'check' : 'copy'" [size]="16" />
+      {{ (copied() === command ? 'phone.copied' : 'phone.copy') | t }}
+    </button>
+  </div>
+</ng-template>

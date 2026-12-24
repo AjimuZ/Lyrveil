@@ -29,6 +29,7 @@ const screens = [
   '/settings',
   '/settings/models',
   '/settings/resources',
+  '/settings/phone',
 ];
 
 /**

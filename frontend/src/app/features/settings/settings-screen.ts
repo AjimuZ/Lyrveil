@@ -40,7 +40,7 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * or English, ADR 0059; a change reloads the app in it), the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
  * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
  * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
- * `PATCH /settings` accepts.
+ * `PATCH /settings` accepts. The link to **Microfono dal telefono** (ADR 0093) reads its own state.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to the backups page. The settings of docs/frontend.md that have no API yet (time zone, the characters'

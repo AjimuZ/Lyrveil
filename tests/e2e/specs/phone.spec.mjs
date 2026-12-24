@@ -27,6 +27,7 @@ const routes = [
   '/settings/models',
   '/settings/resources',
   '/settings/personas',
+  '/settings/phone',
 ];
 
 /** The current link of the bottom navigation on each route that has one. */

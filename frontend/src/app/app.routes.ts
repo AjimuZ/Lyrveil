@@ -114,6 +114,11 @@ export const routes: Routes = [
     data: { screen: 'screen.settingsPersonas' satisfies TextKey },
   },
   {
+    path: 'settings/phone',
+    loadComponent: () => import('./features/settings/phone-screen').then((module) => module.PhoneScreen),
+    data: { screen: 'screen.settingsPhone' satisfies TextKey },
+  },
+  {
     path: 'settings/data',
     loadComponent: () => import('./features/data/data-screen').then((module) => module.DataScreen),
     data: { screen: 'screen.settingsData' satisfies TextKey },

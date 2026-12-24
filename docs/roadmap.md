@@ -705,13 +705,15 @@ Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepte
 The user records, also from the phone, and the character can answer with its own voice, with two local models on the CPU
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
 
-- [ ] P24.1 In progress: HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
-  microphone. Built so far: the headers `Permissions-Policy` and `Content-Security-Policy` let the app's own pages use the
-  microphone and play a recording; the backend accepts the LAN address over HTTPS too, with a cookie of its own, and gives
-  the certificate to a phone ([ADR 0093](decisions/0093-https-on-the-home-network.md)); a tool makes the certificate and
+- [ ] P24.1 HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
+  microphone ([ADR 0093](decisions/0093-https-on-the-home-network.md)). The headers `Permissions-Policy` and
+  `Content-Security-Policy` let the app's own pages use the microphone and play a recording; the backend accepts the LAN
+  address over HTTPS too, with a cookie of its own, and gives the certificate to a phone; a tool makes the certificate and
   the service `lyrveil-https` serves the app with it; `scripts\lyrveil.cmd phone` turns it on, off and tells its state,
-  and start, stop and status know the service. To build: the page. Only the static checks ran, and the chain was checked
-  with openssl outside the project; waiting on T-SEC-01, T-SEC-02, T-DCK-08 to T-DCK-10 and T-VOC-01.
+  and start, stop and status know the service; the page **Microfono dal telefono** in **Impostazioni** and the guide in
+  [Operations](operations.md#4-turn-on-the-microphone) lead through the steps on an iPhone and on Android. Only the static
+  checks ran, and the chain was checked with openssl outside the project; waiting on T-SEC-01, T-SEC-02, T-DCK-08 to
+  T-DCK-10 and T-VOC-01, and on one real iPhone and one real Android phone.
 - [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
 - [ ] P24.3 Planned: the two models in the catalog and in the download command, and the port of the backend.
 - [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.

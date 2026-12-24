@@ -112,8 +112,9 @@ starts Lyrveil, opens it in a window of its own, and stops everything when you c
 [`launch.cmd`](docs/operations.md#launchcmd).
 
 To use it from a phone or tablet on the same home Wi-Fi, as an app on the Home Screen, turn on access from the home
-network in `.env` and pair the device once: see [Use from a phone](docs/operations.md#use-from-a-phone). It stays
-local: nothing goes through the internet, and away from home the app does not open.
+network, by hand in `.env` or with `.\scripts\lyrveil.cmd phone`, which also turns on HTTPS, and pair the device once: see
+[Use from a phone](docs/operations.md#use-from-a-phone). It stays local: nothing goes through the internet, and away from
+home the app does not open.
 
 As of 2026-11-09, `start.cmd` starts the backend and the frontend only. It does not start the orchestrator, which
 controls the text and image runtimes, so the app opens for reading and editing, but a message gets no reply from a real

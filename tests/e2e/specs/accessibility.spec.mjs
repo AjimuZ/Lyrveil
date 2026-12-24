@@ -74,7 +74,7 @@ async function screenReady(page) {
   await expect(page.locator('ob-skeleton')).toHaveCount(0);
 }
 
-test('axe finds no violation on the eleven screens', async ({ page }) => {
+test('axe finds no violation on the twelve screens', async ({ page }) => {
   const name = uniqueName('Axe');
   const { characterId, chatId } = await createChat(page, name);
   await fakeImages(page);
@@ -91,6 +91,7 @@ test('axe finds no violation on the eleven screens', async ({ page }) => {
     ['the general settings', '/settings'],
     ['the model settings', '/settings/models'],
     ['the AI resources', '/settings/resources'],
+    ['the microphone on the phone', '/settings/phone'],
   ];
   for (const [label, path] of screens) {
     await test.step(label, async () => {

@@ -1,10 +1,14 @@
 // T-VOC-01, HTTPS on the home network (ADR 0093), against the real certificate that the one-shot service made: a device
 // that is not paired gets the certificate and nothing else, the certificate alone vouches for the address, and a paired
-// browser gets a secure page, where the microphone exists, with its live events.
+// browser gets a secure page, where the microphone exists, with its live events. The page Microfono dal telefono shows
+// that same certificate.
+import { X509Certificate } from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 
 import { expect, test } from '@playwright/test';
+
+import { axeViolations } from '../support/axe.mjs';
 
 const httpPort = process.env.LYRVEIL_TEST_HTTP_PORT || '14200';
 const httpsPort = process.env.LYRVEIL_TEST_HTTPS_PORT || '14243';
@@ -115,4 +119,36 @@ test('a device pairs on the HTTPS address and gets a secure page with its events
       }),
   );
   expect(first).toBe('connected');
+});
+
+test('Microfono dal telefono shows this certificate, and whether the page can use the microphone', async ({ page }) => {
+  const certificate = (await get(`${HTTP}/api/v1/lan/certificate`)).body;
+
+  // On the computer, in the narrowest window: the address and the fingerprint are long and have no spaces.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/settings');
+  await page.getByRole('link', { name: /^Microfono dal telefono/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Microfono dal telefono' })).toBeVisible();
+  const state = page.getByRole('region', { name: 'Stato', exact: true });
+  await expect(state).toContainText('Il certificato è pronto');
+  await expect(state).toContainText(HTTPS);
+  await expect(state).toContainText(new X509Certificate(certificate).fingerprint256);
+  await expect(state).toContainText('La pagina è sicura');
+  const sideways = await page.evaluate(() => {
+    const content = document.querySelector('main.content');
+    return [document.documentElement, content].map((element) => element.scrollWidth - element.clientWidth);
+  });
+  expect(sideways).toEqual([0, 0]);
+  expect(await axeViolations(page)).toEqual([]);
+
+  const download = await page.getByRole('link', { name: 'Scarica il certificato' }).getAttribute('href');
+  expect(await (await page.request.get(download)).text()).toBe(certificate);
+
+  // On a phone, on each of its two addresses.
+  await page.goto(`${HTTP}/api/v1/lan/pair/${KEY}`);
+  await page.goto(`${HTTP}/settings/phone`);
+  await expect(state).toContainText('La pagina è in HTTP');
+  await page.goto(`${HTTPS}/api/v1/lan/pair/${KEY}`);
+  await page.goto(`${HTTPS}/settings/phone`);
+  await expect(state).toContainText('La pagina è sicura');
 });

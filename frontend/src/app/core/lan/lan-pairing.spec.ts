@@ -15,6 +15,11 @@ describe('readPairingKey', () => {
     expect(readPairingKey(`  ${KEY.toUpperCase()}\n`)).toBe(KEY);
   });
 
+  it('takes the link of the HTTPS address, which `scripts\\lyrveil.cmd phone -CopyLink` copies (ADR 0093)', () => {
+    expect(readPairingKey(`https://home-pc.local:4243/api/v1/lan/pair/${KEY}`)).toBe(KEY);
+    expect(readPairingKey(`https://192.168.1.20/api/v1/lan/pair/${KEY}\n`)).toBe(KEY);
+  });
+
   it('refuses text with no key, a short or long hexadecimal run, or two keys', () => {
     expect(readPairingKey('')).toBeNull();
     expect(readPairingKey('http://home-pc.local:4200/')).toBeNull();

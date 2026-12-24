@@ -401,8 +401,8 @@ Implementation notes (P08.3, kept in P13):
 - **Departure from the first table:** the chat list is a list of links with a row menu, not a `listbox`. A `listbox`
   holds options, not links and buttons, and each row has both.
 - **Tested by** `core/shell/shortcuts.spec.ts`, `core/shell/focus.spec.ts` and `features/conversation/chat-find.spec.ts`
-  (unit), and `tests/e2e/specs/accessibility.spec.mjs` (T-QLT-03: `axe` on eleven screens, the ten of P08 and the
-  characters list, and the keyboard walkthroughs). `axe` runs once the entrance animations have finished, because it
+  (unit), and `tests/e2e/specs/accessibility.spec.mjs` (T-QLT-03: `axe` on twelve screens: the ten of P08, the
+  characters list and **Microfono dal telefono**; and the keyboard walkthroughs). `axe` runs once the entrance animations have finished, because it
   reads the color of text that is still fading in.
 
 ## Interface text

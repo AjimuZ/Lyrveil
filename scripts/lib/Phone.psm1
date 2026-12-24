@@ -169,6 +169,7 @@ function Write-PhoneGuide {
     Write-Host "     Then Impostazioni > Generali > Info > ${trust}: turn on the one called Lyrveil."
     Write-Host '     Android: in Impostazioni look for "certificato CA", then choose the file lyrveil.crt.'
     Write-Host "  3. Open $($Access.https_url), pair the phone there, and add a new icon to the Home Screen."
+    Write-Host 'The app shows the same steps in Impostazioni > Microfono dal telefono.'
 }
 
 function Copy-PairingLink {

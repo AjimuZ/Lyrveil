@@ -71,6 +71,7 @@ All feature routes load lazily.
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
 | `/settings/personas` | 12. Personas (P11.4) |
+| `/settings/phone` | 8. **Microfono dal telefono**: HTTPS on the home network (P24.1) |
 
 `/chats` loads `lyr-chats-layout` (P13.7), whose child routes are the placeholder pane (`''`, `lyr-chat-placeholder`:
 the wallpaper and a hint, no button) and the conversation (`:conversationId`). Since P13.9 the conversation's own child
@@ -83,7 +84,7 @@ because opening a chat marks its replies read. While a chat is open the list's h
 one `h1`, the conversation's. The paths of P02.6 keep working.
 
 Technical screens are reached from `/settings`: since P13.5 the hub links to `/settings/models`, `/settings/resources`,
-`/settings/personas` and `/settings/data`, which keep their paths. Since P13.6 the main navigation no longer links to
+`/settings/personas` and `/settings/data`, which keep their paths, and since P24.1 to `/settings/phone`. Since P13.6 the main navigation no longer links to
 **Modelli**, **Risorse AI** and **Le tue persone**; the status block also links to **Risorse AI**. Any other path
 redirects to `/chats`.
 
@@ -848,6 +849,7 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
   refusal puts the switch back with the reason in an alert. While the settings cannot be read the switch is disabled
   and **Riprova** reads them again.
+- Since P24.1 **Generali** ends with **Microfono dal telefono**, the link to `/settings/phone`.
 - **Intelligenza artificiale**: **Modelli AI** (`/settings/models`) with the display names of the active text and image
   profiles from `GET /settings/models`, and **Risorse AI** (`/settings/resources`) with "Tutto in locale · scheda video
   5,2 di 12 GB", the card's memory in GB from `ResourcesStore`, which the hub holds while it is open.
@@ -867,6 +869,29 @@ are recognized ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-a
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the Dati screen at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
 `responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.
+
+**Microfono dal telefono**, `/settings/phone` (P24.1, [ADR 0093](decisions/0093-https-on-the-home-network.md)), is
+`phone-screen.ts` over `GET /api/v1/lan`. Written, not yet run.
+
+- **Stato** says whether HTTPS is off and whether the certificate is ready, about to end, ended, for another address or
+  missing. It shows the address to open, the SHA-256 fingerprint to compare with the phone, the last day, and under
+  **Su questo dispositivo** whether this page is a secure context, where a browser gives the microphone. Unless the
+  certificate is ready it shows the command to run on the computer, `scripts\lyrveil.cmd phone`, with a copy button.
+  **Controlla di nuovo** reads the state again and keeps the page on screen meanwhile, also when the read fails.
+- While the certificate can serve, five more cards follow: **Il certificato**, with the HTTP address where a phone
+  downloads it and a plain link, **Scarica il certificato**, for a page opened on the phone; the numbered steps for
+  **iPhone e iPad** and for **Android**; **Il link di abbinamento**, with the command that copies it, because the app
+  never knows the key; and **Se non funziona**.
+- The backend knows the settings and the certificate, not whether `lyrveil-https` runs or whether the phone reaches it.
+  The page does not say that the address works, and the last card names the command that repairs it.
+- The link has no `download` attribute and no route of the app: Safari must receive the certificate itself to offer to
+  install it.
+- It says that Lyrveil does not record yet. The recorder removes that line, `phone.notYet` (P24.8).
+- The steps are short here; the guide with the reason of each step and what to check is in
+  [Operations](operations.md#4-turn-on-the-microphone).
+
+**Tests:** `phone-screen.spec.ts` (unit), `lan-https.spec.mjs` (the page shows the certificate that a phone downloads, on
+the three addresses), and `/settings/phone` in `accessibility.spec.mjs`, `responsive.spec.mjs` and `phone.spec.mjs`.
 
 ### 9. Model settings
 

@@ -28,6 +28,7 @@ const DOCUMENTED_PATHS = [
   'settings/models',
   'settings/resources',
   'settings/personas',
+  'settings/phone',
   'settings/data',
 ];
 

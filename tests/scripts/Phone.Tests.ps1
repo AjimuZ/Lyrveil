@@ -261,6 +261,7 @@ Describe 'Invoke-LyrveilPhone' {
         $run.Text | Should -Match '(?m)^  Valid until:  2029-03-24$'
         $run.Text | Should -Match 'New-NetFirewallRule .*-LocalPort 4200,4243 '
         $run.Text | Should -Match 'http://home-pc\.local:4200/api/v1/lan/certificate'
+        $run.Text | Should -Match 'Impostazioni > Microfono dal telefono'
     }
 
     It 'changes nothing and exits 5 when the owner says no' {

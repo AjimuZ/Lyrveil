@@ -73,7 +73,10 @@ an entry says "not yet run", the test was written and has not run.
   do, asks once, makes a certificate on this computer, writes only what is missing in `.env`, restarts Lyrveil, and prints
   the address, the fingerprint and the steps on the phone. `-CopyLink` copies the pairing link, `-Renew` makes a new
   certificate, `-Status` tells the state and `-Off` turns it off. The address over HTTP stays, and so do the phones paired
-  there. Start warns 30 days before the certificate ends. Nothing records yet. Written, not yet run.
+  there. Start warns 30 days before the certificate ends. The new page **Microfono dal telefono** in **Impostazioni** shows the
+  state, the address, the fingerprint, the certificate to download and the steps for iPhone and Android; the longer guide,
+  with what to check when it does not work, is in [Operations](docs/operations.md#4-turn-on-the-microphone). Nothing
+  records yet. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has
