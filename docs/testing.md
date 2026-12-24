@@ -869,7 +869,10 @@ healthy and marks only the runtimes as not started by start, and that setup's un
 start and stop, because setup writes its `.env` from the template, whose empty `LYRVEIL_BACKUP_DIR` means the
 Documents folder. `backend/tests/unit/test_daily_backup.py` covers the daily backup: one per day of `LYRVEIL_TZ`, only
 after a check interval without commits and without a running job, pruning to 7, one hour of wait after a failure, and
-a database copy that stays consistent while another connection writes.
+a database copy that stays consistent while another connection writes. Since P22.7 `backend/tests/unit/test_backups.py`
+covers the list with its stale backups, one backup at a time for the user and the daily rule, and the reason of a
+failure; `backend/tests/integration/test_backups_api.py` covers `GET` and `POST /backups` with the `409` of a second
+request; `backups-store.spec.ts` and `data-screen.spec.ts` cover the **Dati** page. Written, not yet run.
 
 ### The `e2e` level
 

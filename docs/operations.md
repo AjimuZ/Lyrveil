@@ -907,13 +907,21 @@ Restore steps:
 
 An older-schema backup migrates forward at start. The backend also creates a backup before migrations.
 
-Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/cli.py`
+Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/cli.py` (since P22.7 the archive itself is
+`backend/src/lyrveil/services/backup_archive.py`)
 ([evidence](verification/2026-11-07-data-files.md)): the `backup` and `restore` commands and the `cli.py` commands
 `backup`, `export-backups`, `restore-check` and `restore`. Every container runs the local backend image with
 `--network none --read-only --cap-drop ALL` as `10001:10001`. Delivered in P03.7b: the daily backup and the pruning to
 7 in the volume (`backend/src/lyrveil/services/daily_backup.py`), the copy at start and stop (`Copy-BackupToWindows` in
-`scripts/lib/ToolContainer.psm1`), and the T-DCK-12 round trip in `tests/docker/Data.Tests.ps1`. Not delivered yet:
-**Impostazioni > Dati** with `POST` and `GET /backups`, and the backup before migrations.
+`scripts/lib/ToolContainer.psm1`), and the T-DCK-12 round trip in `tests/docker/Data.Tests.ps1`. Delivered in P22.7:
+**Impostazioni > Dati** ([ADR 0089](decisions/0089-backups-from-the-data-page.md)). Not delivered yet: the backup before
+migrations.
+
+- **Impostazioni > Dati** lists the backups of the volume and makes one now, through `POST` and `GET /backups`. The
+  running backend writes it with the same code as the daily backup and behind the same lock
+  (`backend/src/lyrveil/services/backups.py`), so only one is written at a time, and it counts as the backup of the day.
+  It stays in the volume until `start.cmd`, `stop.cmd` or the backup command copies it to the Windows folder. The page
+  shows the restore command as text and offers no restore, download or deletion.
 
 - The daily backup runs inside the backend and writes the same archive as `backup`. Every 60 s it checks whether a
   backup is due: none in `backups/` was written on the current day in `LYRVEIL_TZ`, a backup of the command included.

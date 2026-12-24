@@ -18,7 +18,8 @@ backend/
     catalog.py           Validator of config/model-catalog.json and the tier defaults (P02.1a)
     cli.py               backup, export-backups, restore-check, restore (P01.6d); drain, drain-gpu, resume (P06.5);
                          rebuild-search (planned)
-                         The daily backup, services/daily_backup.py (P03.7b), writes the same archive
+                         The archive is services/backup_archive.py, which the daily backup (P03.7b) and the Dati page
+                         (P22.7) also write, through services/backups.py
     tools/               One-shot tools: models.py (downloads), import_model.py (copies a custom model file)
     api/                 Routers, request and response schemas, error mapping, WebSocket
     domain/              Entities, enums, state rules. Pure, no I/O

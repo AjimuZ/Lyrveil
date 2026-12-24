@@ -93,4 +93,5 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted |
 | [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
 | [0085](0085-an-automatic-protocol-for-long-memory-and-phone-chats.md) | An automatic protocol over a chat of 336 or 1,008 messages scores the long memory and the phone rule | Accepted |
+| [0089](0089-backups-from-the-data-page.md) | The **Dati** page lists the backups and starts one, behind one lock with the daily backup; restoring stays a command | Accepted |
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |

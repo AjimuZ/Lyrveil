@@ -87,17 +87,20 @@ describe('routes', () => {
     expect(TestBed.inject(Location).path()).toBe('/chats');
   });
 
-  it('renders a placeholder screen with its title and the not-available note', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
+  it('renders the Dati screen at /settings/data', async () => {
+    // The screen reads the backups on entry; the request stays unanswered, so the loading state shows.
+    TestBed.configureTestingModule({
+      providers: [provideRouter(routes, withComponentInputBinding()), provideHttpClient(), provideHttpClientTesting()],
+    });
     const harness = await RouterTestingHarness.create();
 
     await harness.navigateByUrl('/settings/data');
     const heading = harness.routeNativeElement?.querySelector('h1');
     expect(heading?.textContent?.trim()).toBe('Dati');
-    expect(harness.routeNativeElement?.textContent).toContain('Questa schermata non è ancora disponibile.');
+    expect(harness.routeNativeElement?.textContent).toContain('Carico i backup…');
   });
 
-  it('renders the settings hub at /settings instead of the placeholder', async () => {
+  it('renders the settings hub at /settings', async () => {
     // The hub requests its data and follows the resources on entry; the requests stay unanswered and the socket idle.
     const idleSocket: SocketLike = {
       onopen: null,
@@ -121,10 +124,9 @@ describe('routes', () => {
     const heading = harness.routeNativeElement?.querySelector('h1');
     expect(heading?.textContent?.trim()).toBe('Impostazioni');
     expect(harness.routeNativeElement?.querySelector('lyr-settings-screen, .ob-page')).not.toBeNull();
-    expect(harness.routeNativeElement?.textContent).not.toContain('Questa schermata non è ancora disponibile.');
   });
 
-  it('renders the Personaggi screen at /characters instead of the placeholder', async () => {
+  it('renders the Personaggi screen at /characters', async () => {
     // The screen requests the characters on entry; the request stays unanswered, so the loading state shows.
     TestBed.configureTestingModule({
       providers: [provideRouter(routes, withComponentInputBinding()), provideHttpClient(), provideHttpClientTesting()],
@@ -135,6 +137,5 @@ describe('routes', () => {
     const heading = harness.routeNativeElement?.querySelector('h1');
     expect(heading?.textContent?.trim()).toBe('Personaggi');
     expect(harness.routeNativeElement?.querySelector('ob-skeleton')).not.toBeNull();
-    expect(harness.routeNativeElement?.textContent).not.toContain('Questa schermata non è ancora disponibile.');
   });
 });

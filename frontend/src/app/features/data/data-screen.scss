@@ -1,0 +1,92 @@
+// Dati (`/settings/data`): the global `ob-page` and `ob-card` primitives, one panel for each subject, the rows of the
+// backups and the commands as selectable text.
+:host {
+  display: block;
+}
+
+.body {
+  gap: var(--ob-sp-4);
+}
+
+.panel {
+  padding: var(--ob-sp-4);
+}
+
+.subtitle {
+  margin: 0 0 var(--ob-sp-3);
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.state {
+  margin: var(--ob-sp-2) 0 0;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+.error {
+  margin: var(--ob-sp-2) 0;
+  color: var(--ob-danger);
+}
+
+.rows {
+  margin: 0 0 var(--ob-sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-1) var(--ob-sp-3);
+  padding: var(--ob-sp-2) 0;
+  border-bottom: 1px solid var(--ob-divider);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.when {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--ob-text-muted);
+  font-family: var(--ob-font-mono);
+  font-size: var(--ob-fs-meta);
+  overflow-wrap: anywhere;
+}
+
+.size {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  white-space: nowrap;
+}
+
+.command {
+  display: block;
+  margin-bottom: var(--ob-sp-3);
+  padding: var(--ob-sp-2) var(--ob-sp-3);
+  border-radius: var(--ob-r-sm);
+  background: var(--ob-row);
+  color: var(--ob-text);
+  font-family: var(--ob-font-mono);
+  font-size: var(--ob-fs-meta);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

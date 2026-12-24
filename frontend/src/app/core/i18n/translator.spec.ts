@@ -37,7 +37,7 @@ describe('Translator', () => {
 
   it('lets params replace the formatted count and ignores params the text does not use', () => {
     expect(translator.plural('chats.unread', 2, { count: 'due' })).toBe('due messaggi non letti');
-    expect(translator.t('screen.unavailable', { unused: 'x' })).toBe('Questa schermata non è ancora disponibile.');
+    expect(translator.t('nav.settings', { unused: 'x' })).toBe('Impostazioni');
   });
 
   it('has the Italian GPU labels of docs/gpu-orchestration.md for the keys that gpu.state sends', () => {

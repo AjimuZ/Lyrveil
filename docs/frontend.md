@@ -31,8 +31,7 @@ frontend/
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
                               main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
-                              risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips);
-                              unavailable-screen.ts (the placeholder of /settings/data)
+                              risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips)
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
@@ -68,7 +67,7 @@ All feature routes load lazily.
 | `/settings` | 8. General settings: the settings hub (P13.5) |
 | `/settings/models` | 9. Model settings |
 | `/settings/resources` | 10. AI resource monitoring |
-| `/settings/data` | Backup and export (placeholder) |
+| `/settings/data` | 13. Data and backups (P22.7) |
 | `/characters/:id/lore` | 11. the character's own lore book (P12.5a) |
 | `/worlds`, `/worlds/:id` | 11. Worlds and lore (P12.5a: list and editor) |
 | `/settings/personas` | 12. Personas (P11.4) |
@@ -88,10 +87,8 @@ Technical screens are reached from `/settings`: since P13.5 the hub links to `/s
 **Modelli**, **Risorse AI** and **Le tue persone**; the status block also links to **Risorse AI**. Any other path
 redirects to `/chats`.
 
-Until a phase delivers a screen, its route loads `core/shell/unavailable-screen.ts`, which shows the screen's title from
-the route's `data.screen` key and says that the screen is not available yet. Delivering a screen replaces only the
-route's `loadComponent`. Since P13.10 one route still loads it: `/settings/data`. Every other route in the table loads
-its screen.
+Every route in the table loads its screen. Until P22.7 a route whose screen was not built loaded a placeholder; the last
+one was `/settings/data`, and the placeholder is removed.
 
 ## State
 
@@ -848,7 +845,7 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - **Intelligenza artificiale**: **Modelli AI** (`/settings/models`) with the display names of the active text and image
   profiles from `GET /settings/models`, and **Risorse AI** (`/settings/resources`) with "Tutto in locale · scheda video
   5,2 di 12 GB", the card's memory in GB from `ResourcesStore`, which the hub holds while it is open.
-- **Dati**: **Dati e backup** links to `/settings/data`, still the placeholder, and says "Non ancora disponibile".
+- **Dati**: **Dati e backup** links to `/settings/data`, "Fai un backup e vedi quelli conservati" (P22.7).
 - From 960 px of content the groups sit in two columns; the DOM keeps the reading order.
 
 Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
@@ -862,7 +859,7 @@ foto** wrote the message, and **Rigenera** in **Immagini** still draws. The Engl
 are recognized ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
 
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
-`/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
+`/settings`, the Dati screen at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
 `responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.
 
 ### 9. Model settings
@@ -1060,6 +1057,21 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   `ob-card`, and its buttons, fields and tabs are the global primitives; the layout and the behavior are unchanged.
 - **Tests:** `personas-store.spec.ts` (unit) and `tests/e2e/specs/personas.spec.mjs` (T-PSN-06). Both passed in the P11 exit
   run ([evidence](verification/2026-11-27-p11-exit.md)).
+
+### 13. Data and backups
+
+`/settings/data`, delivered in P22.7 ([ADR 0089](decisions/0089-backups-from-the-data-page.md); `features/data/`):
+
+- **Fai un backup adesso** starts a backup (`POST /backups`). While one is being written, also by the daily rule or
+  another tab, the button says **Backup in corso…**, is `aria-disabled` and keeps the focus, and the page reads
+  `GET /backups` every 2 seconds. Then it says **Backup fatto.**, or why it failed. A refusal shows in an alert.
+- **Backup conservati** lists the time, the file name and the size of each backup, newest first. **Superato** marks one
+  written before a definitive deletion, and a sentence says what that means.
+- **Dove si trovano** says that the backups stay on this PC, that they hold private data and are not encrypted, and
+  which Windows folder gets a copy at every start and stop.
+- **Ripristinare un backup** shows the restore command for PowerShell, with the newest backup as the example. The page
+  has no restore, download or deletion.
+- **Tests:** `backups-store.spec.ts`, `data-screen.spec.ts` and `app.routes.spec.ts` (written, not yet run).
 
 ## Keyboard
 

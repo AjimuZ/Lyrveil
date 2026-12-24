@@ -33,6 +33,7 @@ from lyrveil.api import (
     scenarios,
     system,
 )
+from lyrveil.api import backups as backups_api
 from lyrveil.api.security import (
     LanAccess,
     LocalOnlyMiddleware,
@@ -42,7 +43,6 @@ from lyrveil.api.security import (
     internal_error_handler,
 )
 from lyrveil.catalog import CatalogError, TemplateSource, load_catalog
-from lyrveil.cli import BACKUP_FOLDER
 from lyrveil.context.builder import ContextSettings
 from lyrveil.domain.errors import DomainError
 from lyrveil.events.hub import EventHub
@@ -77,6 +77,7 @@ from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
 from lyrveil.scheduling.service import SchedulerService
 from lyrveil.services.active_prompting import ActivePrompting
 from lyrveil.services.ai_resources import AiResources
+from lyrveil.services.backups import BackupService
 from lyrveil.services.character_creator import CharacterCreatorService
 from lyrveil.services.chat_inference import (
     ChatInferenceService,
@@ -304,6 +305,7 @@ def create_app(
     worker: Worker | None = None,
     media_store: MediaStore | None = None,
     daily_backup: DailyBackup | None = None,
+    backups: BackupService | None = None,
     model_profiles: ModelProfiles | None = None,
     ai_resources: AiResources | None = None,
     proactive: SchedulerService | None = None,
@@ -314,7 +316,8 @@ def create_app(
     `notification.created` on the app's event hub; tests leave it out.
 
     `model_profiles`, kept in `app.state.model_profiles`, serves the /settings/models routes; without it they answer
-    500 `INTERNAL`. `ai_resources`, kept in `app.state.ai_resources`, serves GET /system/resources the same way.
+    500 `INTERNAL`. `ai_resources`, kept in `app.state.ai_resources`, serves GET /system/resources the same way, and
+    `backups`, kept in `app.state.backups`, the /backups routes.
 
     `engine` is the verified and migrated database, kept in `app.state.engine`; without it `/health/ready` answers
     503. `media_store` holds the asset files, in `app.state.media`; by default it is the store at `/data/media`, which
@@ -344,6 +347,7 @@ def create_app(
     app.state.events = EventHub(app.state.boot_id)
     app.state.worker = worker
     app.state.daily_backup = daily_backup
+    app.state.backups = backups
     app.state.scheduler = None
     app.state.proactive = proactive
     if proactive is not None:
@@ -366,6 +370,7 @@ def create_app(
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(model_settings.router, prefix=API_PREFIX)
     app.include_router(system.router, prefix=API_PREFIX)
+    app.include_router(backups_api.router, prefix=API_PREFIX)
     app.include_router(events.router)
     app.include_router(media.router)
     headers = documented_headers(settings.http_port)
@@ -437,10 +442,11 @@ def main() -> int:
     # ADR 0073: the card imports are gone, and so go the avatars their unsaved imports staged. Best effort, logged.
     if media_store.remove_legacy_import_staging():
         logger.info("legacy_import_staging_removed")
+    backups = BackupService(DATA_ROOT)
     # ADR 0063: a delete is definitive now; the chats the old soft delete left are purged before the worker starts. A
     # failure is logged and tried again at the next start.
     try:
-        erasure = Erasure(engine, media_store, DATA_ROOT / BACKUP_FOLDER)
+        erasure = Erasure(engine, media_store, backups.folder)
         purged = ConversationService(engine, erasure=erasure).purge_leftovers()
         if purged:
             logger.info("deleted_conversations_purged", conversation_count=purged)
@@ -491,7 +497,7 @@ def main() -> int:
         if model_profiles is None
         else ActivePrompting(ReplySettings(), model_profiles.launch_settings, model_profiles.template_of),
     )
-    daily_backup = DailyBackup(DATA_ROOT, settings.zone)
+    daily_backup = DailyBackup(backups, settings.zone)
     uvicorn.run(
         create_app(
             settings,
@@ -499,6 +505,7 @@ def main() -> int:
             worker=worker,
             media_store=media_store,
             daily_backup=daily_backup,
+            backups=backups,
             model_profiles=model_profiles,
             ai_resources=AiResources(engine, orchestrator, model_profiles),
             proactive=SchedulerService(engine, settings.zone),

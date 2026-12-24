@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 
-from lyrveil.cli import ERASURE_MARK, erasure_mark
 from lyrveil.domain.errors import NotFoundError
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
@@ -16,6 +15,7 @@ from lyrveil.persistence.images import NewImage, insert
 from lyrveil.persistence.memory_index import index_episode, index_memory, match_memory_ids
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.memory_retriever import RetrievalQuery
+from lyrveil.services.backup_archive import ERASURE_MARK, erasure_mark
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever

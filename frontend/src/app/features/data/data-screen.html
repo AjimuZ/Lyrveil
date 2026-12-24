@@ -1,0 +1,85 @@
+<div class="ob-page page">
+  <header class="ob-page__header">
+    <a
+      class="ob-icon-btn ob-icon-btn--ghost ob-page__back ob-only-phone"
+      routerLink="/settings"
+      [attr.aria-label]="'settings.back' | t"
+    >
+      <ob-icon name="arrow-left" />
+    </a>
+    <h1 class="ob-page__title">{{ 'screen.settingsData' | t }}</h1>
+  </header>
+
+  <div class="ob-page__body body">
+    <section class="ob-card panel" aria-labelledby="data-backup-title">
+      <h2 class="subtitle" id="data-backup-title">{{ 'data.backup.title' | t }}</h2>
+      <p class="note">{{ 'data.backup.intro' | t }}</p>
+      <button
+        type="button"
+        class="ob-btn ob-btn--primary"
+        [attr.aria-disabled]="store.busy() ? 'true' : null"
+        (click)="store.make()"
+      >
+        {{ (store.busy() ? 'data.backup.running' : 'data.backup.make') | t }}
+      </button>
+      <p class="state" role="status">
+        @if (store.busy()) {
+          {{ 'data.backup.runningHint' | t }}
+        } @else if (store.made()) {
+          {{ 'data.backup.made' | t }}
+        }
+      </p>
+      @if (store.actionError(); as refused) {
+        <p class="error" role="alert">{{ refused.detail ?? (refused.textKey | t) }}</p>
+      }
+      @if (store.list()?.failure; as reason) {
+        <p class="error" role="alert">{{ (reason === 'disk_full' ? 'data.backup.diskFull' : 'data.backup.failed') | t }}</p>
+      }
+    </section>
+
+    <section class="ob-card panel" aria-labelledby="data-list-title">
+      <h2 class="subtitle" id="data-list-title">{{ 'data.list.title' | t }}</h2>
+      @if (store.error(); as failure) {
+        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.load()">{{ 'settings.retry' | t }}</button>
+      } @else if (store.list() === null) {
+        <p class="note" role="status">{{ 'data.list.loading' | t }}</p>
+      } @else if (backups().length === 0) {
+        <p class="note">{{ 'data.list.empty' | t }}</p>
+      }
+      @if (backups().length > 0) {
+        <ul class="rows">
+          @for (backup of backups(); track backup.name) {
+            <li class="row">
+              <span class="when">
+                <time [attr.datetime]="backup.createdAt">{{ backup.date }}</time>
+                <code class="name">{{ backup.name }}</code>
+              </span>
+              @if (backup.stale) {
+                <ob-pill small>{{ 'data.list.stale' | t }}</ob-pill>
+              }
+              <span class="size">{{ backup.size }}</span>
+            </li>
+          }
+        </ul>
+        @if (anyStale()) {
+          <p class="note">{{ 'data.list.staleHint' | t }}</p>
+        }
+      }
+    </section>
+
+    <section class="ob-card panel" aria-labelledby="data-where-title">
+      <h2 class="subtitle" id="data-where-title">{{ 'data.where.title' | t }}</h2>
+      <p class="note">{{ 'data.where.body' | t }}</p>
+      <code class="command">{{ folder }}</code>
+      <p class="note">{{ 'data.where.private' | t }}</p>
+    </section>
+
+    <section class="ob-card panel" aria-labelledby="data-restore-title">
+      <h2 class="subtitle" id="data-restore-title">{{ 'data.restore.title' | t }}</h2>
+      <p class="note">{{ 'data.restore.body' | t }}</p>
+      <code class="command">{{ restoreCommand() }}</code>
+      <p class="note">{{ 'data.restore.kept' | t }}</p>
+    </section>
+  </div>
+</div>

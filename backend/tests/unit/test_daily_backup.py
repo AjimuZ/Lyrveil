@@ -11,8 +11,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lyrveil.cli import DATABASE_PATH, check_backup, create_backup, prune_backups, write_erasure_mark
 from lyrveil.persistence.migrations import head_revision
+from lyrveil.services.backup_archive import (
+    DATABASE_PATH,
+    check_backup,
+    create_backup,
+    prune_backups,
+    write_erasure_mark,
+)
+from lyrveil.services.backups import BackupService
 from lyrveil.services.daily_backup import RETRY_AFTER_FAILURE, DailyBackup, backup_day
 
 ROME = ZoneInfo("Europe/Rome")
@@ -60,7 +67,7 @@ def test_the_day_of_a_backup_is_taken_in_the_local_zone() -> None:
 
 
 def test_a_backup_is_due_once_per_local_day(data_root: Path) -> None:
-    daily = DailyBackup(data_root, ROME)
+    daily = DailyBackup(BackupService(data_root), ROME)
     assert daily.due(NOW)
     put_backup(data_root, "20261106T223000Z")
     assert daily.due(NOW), "a backup of yesterday leaves today's due"
@@ -70,7 +77,7 @@ def test_a_backup_is_due_once_per_local_day(data_root: Path) -> None:
 
 def test_idle_needs_a_quiet_interval_and_no_running_job(data_root: Path) -> None:
     database = data_root / DATABASE_PATH
-    daily = DailyBackup(data_root, ROME)
+    daily = DailyBackup(BackupService(data_root), ROME)
     try:
         assert not daily.idle(), "the first look only records the baseline"
         assert daily.idle()
@@ -88,7 +95,7 @@ def test_idle_needs_a_quiet_interval_and_no_running_job(data_root: Path) -> None
 
 
 def test_idle_is_false_without_a_database(tmp_path: Path) -> None:
-    daily = DailyBackup(tmp_path / "empty", ROME)
+    daily = DailyBackup(BackupService(tmp_path / "empty"), ROME)
     assert not daily.idle()
     assert not daily.idle()
     assert not (tmp_path / "empty" / DATABASE_PATH).exists()
@@ -97,7 +104,7 @@ def test_idle_is_false_without_a_database(tmp_path: Path) -> None:
 def test_run_once_writes_one_backup_a_day_while_idle_and_keeps_the_newest_7(data_root: Path) -> None:
     for day in range(1, 9):
         put_backup(data_root, f"202610{day:02d}T120000Z")
-    daily = DailyBackup(data_root, ROME, clock=lambda: NOW)
+    daily = DailyBackup(BackupService(data_root), ROME, clock=lambda: NOW)
     try:
         assert daily.run_once() is None, "not idle yet: no baseline"
         path = daily.run_once()
@@ -115,7 +122,7 @@ def test_run_once_writes_one_backup_a_day_while_idle_and_keeps_the_newest_7(data
 
 def test_a_failed_backup_waits_before_the_next_attempt(data_root: Path) -> None:
     moments = iter([NOW, NOW, NOW + RETRY_AFTER_FAILURE / 2, NOW + RETRY_AFTER_FAILURE])
-    daily = DailyBackup(data_root, ROME, clock=lambda: next(moments))
+    daily = DailyBackup(BackupService(data_root), ROME, clock=lambda: next(moments))
     (data_root / "backups").write_bytes(b"a file where the folder belongs")
     try:
         assert daily.run_once() is None
@@ -168,7 +175,7 @@ def test_clear_unfinished_removes_only_what_a_cut_backup_left(data_root: Path) -
     (folder / ".lyrveil-20261107T120000Z.tar.part").write_bytes(b"partial")
     (folder / ".lyrveil-20261107T120000Z.tar.staging" / "db").mkdir(parents=True)
     (folder / ".lyrveil-20261107T120000Z.tar.staging" / "db" / "lyrveil.sqlite3").write_bytes(b"copy")
-    assert DailyBackup(data_root, ROME).clear_unfinished() == 2
+    assert BackupService(data_root).clear_unfinished() == 2
     assert [item.name for item in folder.iterdir()] == ["lyrveil-20261106T120000Z.tar"]
 
 
@@ -192,7 +199,7 @@ def test_a_definitive_deletion_makes_a_backup_due_and_the_older_ones_go(data_roo
     put_backup(data_root, "20261105T120000Z")
     folder = data_root / "backups"
     write_erasure_mark(folder, datetime(2026, 11, 7, 9, 0, tzinfo=UTC))
-    daily = DailyBackup(data_root, ROME, clock=lambda: NOW)
+    daily = DailyBackup(BackupService(data_root), ROME, clock=lambda: NOW)
     try:
         assert daily.due(NOW), "the newest backup is older than the deletion"
         assert daily.run_once() is None, "not idle yet: no baseline"

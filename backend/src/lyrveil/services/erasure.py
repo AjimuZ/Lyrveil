@@ -6,7 +6,7 @@ because every connection sets `secure_delete` (lyrveil.persistence.database). Af
 1. removes the image and asset files whose rows the purge deleted;
 2. rewrites the full-text indexes (FTS5 keeps the words of a deleted row in its index until a merge) and truncates the
    write-ahead log, whose frames still hold the pages as they were before the purge;
-3. writes the erasure mark in the volume's backup folder (lyrveil.cli.write_erasure_mark), so the daily backup writes
+3. writes the erasure mark in the volume's backup folder (write_erasure_mark), so the daily backup writes
    a new backup at the next idle moment and then deletes the older ones, and start.cmd and stop.cmd delete the copies
    in the Windows backup folder written before the deletion.
 
@@ -20,11 +20,11 @@ from pathlib import Path
 from sqlalchemy import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from lyrveil.cli import write_erasure_mark
 from lyrveil.jobs.scheduler import write
 from lyrveil.logs import get_logger
 from lyrveil.media.store import MediaPathError, MediaStore
 from lyrveil.persistence.erasure import checkpoint, optimize_search
+from lyrveil.services.backup_archive import write_erasure_mark
 
 logger = get_logger(__name__)
 

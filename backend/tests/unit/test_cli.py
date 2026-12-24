@@ -1,4 +1,5 @@
-"""Tests the backup, export-backups, restore-check and restore commands of lyrveil.cli on temporary data folders."""
+"""Tests the backup, export-backups, restore-check and restore commands of lyrveil.cli, and the archive functions of
+lyrveil.services.backup_archive behind them, on temporary data folders."""
 
 import io
 import json
@@ -11,20 +12,20 @@ from pathlib import Path
 
 import pytest
 
-from lyrveil.cli import (
+from lyrveil.cli import run
+from lyrveil.persistence.migrations import head_revision
+from lyrveil.services.backup_archive import (
     DATABASE_PATH,
     MANIFEST_NAME,
-    CliError,
+    BackupError,
     check_backup,
     create_backup,
     export_backups,
     remove_erased_copies,
     restore_backup,
-    run,
     valid_member_path,
     write_erasure_mark,
 )
-from lyrveil.persistence.migrations import head_revision
 
 NOW = datetime(2026, 11, 7, 12, 30, 5, tzinfo=UTC)
 LATER = datetime(2026, 11, 7, 13, 0, 0, tzinfo=UTC)
@@ -100,7 +101,7 @@ def test_the_database_copy_is_a_complete_single_file(data_root: Path, tmp_path: 
 
 
 def test_a_backup_needs_the_database(tmp_path: Path) -> None:
-    with pytest.raises(CliError, match="does not exist yet"):
+    with pytest.raises(BackupError, match="does not exist yet"):
         create_backup(tmp_path, NOW)
 
 
@@ -115,7 +116,7 @@ def test_a_changed_file_fails_the_check(data_root: Path, tmp_path: Path) -> None
     path, _manifest = create_backup(data_root, NOW)
     tampered = tmp_path / "tampered.tar"
     rewrite(path, tampered, {"media/images/a.webp": b"image b"})
-    with pytest.raises(CliError, match="SHA-256 differs"):
+    with pytest.raises(BackupError, match="SHA-256 differs"):
         check_backup(tampered)
 
 
@@ -133,7 +134,7 @@ def test_a_damaged_backup_fails_the_check(
     path, _manifest = create_backup(data_root, NOW)
     damaged = tmp_path / "damaged.tar"
     rewrite(path, damaged, change)
-    with pytest.raises(CliError, match=message):
+    with pytest.raises(BackupError, match=message):
         check_backup(damaged)
 
 
@@ -145,7 +146,7 @@ def test_an_entry_the_manifest_does_not_list_fails_the_check(data_root: Path, tm
         info = tarfile.TarInfo("../outside.txt")
         info.size = 1
         archive.addfile(info, io.BytesIO(b"x"))
-    with pytest.raises(CliError, match="1 entries that the manifest does not list"):
+    with pytest.raises(BackupError, match="1 entries that the manifest does not list"):
         check_backup(extended)
 
 
@@ -153,17 +154,17 @@ def test_a_truncated_file_and_a_non_tar_fail_the_check(data_root: Path, tmp_path
     path, _manifest = create_backup(data_root, NOW)
     truncated = tmp_path / "truncated.tar"
     truncated.write_bytes(path.read_bytes()[: path.stat().st_size // 2])
-    with pytest.raises(CliError):
+    with pytest.raises(BackupError):
         check_backup(truncated)
     other = tmp_path / "other.tar"
     other.write_text("not a backup", encoding="utf-8")
-    with pytest.raises(CliError, match="not a readable tar file"):
+    with pytest.raises(BackupError, match="not a readable tar file"):
         check_backup(other)
 
 
 def test_a_schema_the_app_does_not_know_is_refused(data_root: Path) -> None:
     path, _manifest = create_backup(data_root, NOW)
-    with pytest.raises(CliError, match="comes from a newer version"):
+    with pytest.raises(BackupError, match="comes from a newer version"):
         check_backup(path, known=frozenset({"0000"}))
 
 
@@ -246,7 +247,7 @@ def test_a_failed_swap_puts_the_previous_data_back(data_root: Path, monkeypatch:
         real_rename(source, target)
 
     monkeypatch.setattr(os, "rename", failing_rename)
-    with pytest.raises(CliError, match="previous data was put back"):
+    with pytest.raises(BackupError, match="previous data was put back"):
         restore_backup(path, data_root, LATER)
     assert (data_root / "media" / "images" / "new.webp").read_bytes() == b"new image"
     assert sorted(p.name for p in data_root.iterdir()) == ["backups", "db", "media", "runtime"]

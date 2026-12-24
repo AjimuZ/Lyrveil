@@ -667,7 +667,9 @@ the routes with the paths the frontend asks.
   ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)): a message names its job, and a stopped new
   version of an image gives the earlier picture back. Only the static checks ran; waiting on the `unit` and
   `integration` levels.
-- [ ] P22.7 Planned: the **Dati** page lists the backups and makes one.
+- [ ] P22.7 The **Dati** page ([ADR 0089](decisions/0089-backups-from-the-data-page.md)) lists the backups with their
+  size and whether a deletion made them stale, makes one now, and shows the restore command as text. Only the static
+  checks ran; waiting on the `unit` and `integration` levels.
 - [ ] P22.8 Planned: the demo characters can be added from an empty character list.
 
 Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `integration` and `e2e` levels.

@@ -768,7 +768,20 @@ the list of worlds linked to one target (P12.5b).
 | `POST /settings/models/apply` | Reloads the text model with the current launch file. Waits for the running reply. Returns `202` with the job identifier. |
 | `POST /settings/models/custom` | Body `{"kind": "text", "file": "name.gguf", "template": "mistral_v3_tekken"}`; `template` is `gemma4`, `mistral_v3_tekken` or `chatml`. The file must already be in its models folder. Starts the hash job and returns `202`. |
 | `DELETE /settings/models/custom/{id}` | Removes the registration, never the file. Refused with `CONFLICT` while the profile is active. |
-| `POST /backups`, `GET /backups` | Create and list. Restore is `scripts\lyrveil.cmd restore`, because it stops services. |
+| `POST /backups`, `GET /backups` | Create and list (P22.7). Restore is `scripts\lyrveil.cmd restore`, because it stops services. |
+
+Delivered in P22.7: the two backup routes (`lyrveil/api/backups.py`,
+[ADR 0089](decisions/0089-backups-from-the-data-page.md)), not in the committed OpenAPI document yet:
+
+- `GET /backups` answers `{"items": [], "running": false, "failure": null}`, newest first. An item is `{"name",
+  "created_at", "bytes", "stale"}`; `stale` is true when a chat or a character was deleted for good after the backup was
+  written, so it may still hold it. `running` is true while a backup is being written, the daily one included. `failure`
+  says why the last one failed, `disk_full` or `failed`, and is null while one is running, after one that succeeded and
+  after a restart.
+- `POST /backups` takes no body, starts a backup in a thread of its own and answers `202` with the same document, because
+  a backup can take longer than a request may. Read `GET /backups` until `running` is false. `409 CONFLICT` while another
+  one is being written.
+- No route restores, downloads or deletes a backup, and no answer says where the files are.
 
 Delivered in P07.5: the three notification routes (`lyrveil/api/notifications.py`), not in the committed OpenAPI
 document yet:

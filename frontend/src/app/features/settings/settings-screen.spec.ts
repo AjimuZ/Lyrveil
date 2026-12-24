@@ -165,7 +165,7 @@ describe('SettingsScreen', () => {
     expect(link('/settings/resources')?.textContent).toContain('Tutto in locale · scheda video');
     expect(link('/settings/resources')?.querySelector('.nowrap')?.textContent).toBe('5,2 di 12 GB');
     expect(link('/settings/data')?.textContent).toContain('Dati e backup');
-    expect(link('/settings/data')?.textContent).toContain('Non ancora disponibile');
+    expect(link('/settings/data')?.textContent).toContain('Fai un backup e vedi quelli conservati');
   });
 
   it('offers Italiano and English for the interface language and draws no setting the API lacks', async () => {

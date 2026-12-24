@@ -61,7 +61,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-UI-09 | Accessibility | [Accessibility](design-system.md#accessibility), [Keyboard](frontend.md#keyboard) | P08 | T-QLT-03 |
 | R-BE-01 to R-BE-03 | Modules | [Services](backend.md#services), [Layers](architecture.md#layers) | P01 to P07 | Import-rule test |
 | R-BE-04 to R-BE-06 | Schema | [Data model](data-model.md), [Deletion](data-model.md#deletion-policy), [Migrations](data-model.md#migrations) | P01 to P07 | Migration test, T-DCK-04 |
-| R-BE-07 | Backup, export, restore | [Backup](operations.md#backup-and-restore) | P03 | T-DCK-12, T-CHR-05 |
+| R-BE-07 | Backup, export, restore | [Backup](operations.md#backup-and-restore), [ADR 0089](decisions/0089-backups-from-the-data-page.md) | P03, P22 | T-DCK-12, T-CHR-05, `test_backups.py`, `test_backups_api.py` |
 | R-OPS-01, R-OPS-02 | Services | [Components](architecture.md#components), [Compose](operations.md#reference-compose-file) | P01 | T-DCK-05 |
 | R-OPS-03, R-OPS-04 | Docker security | [Docker socket](security.md#docker-socket), [ADR 0006](decisions/0006-docker-socket-confined-to-orchestrator.md) | P01 | T-ORC-07, T-ORC-10, T-DCK-09 |
 | R-OPS-05 to R-OPS-07 | Scripts | [Scripts](operations.md#scripts), [ADR 0029](decisions/0029-windows-operation-with-docker-volumes.md) | P01 | T-DCK-01 to T-DCK-07, T-DCK-13 |

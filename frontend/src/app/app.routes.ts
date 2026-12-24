@@ -5,18 +5,6 @@ import { TextKey } from './core/i18n/translator';
 import { leaveWithConfirmation } from './features/characters/leave-guard';
 
 /**
- * Returns a lazy route for a screen that a later phase delivers. `data.screen` is the catalog key of its title,
- * bound to the placeholder's `screen` input. Delivering a screen replaces only `loadComponent`.
- */
-function unavailable(path: string, screen: TextKey): Route {
-  return {
-    path,
-    loadComponent: () => import('./core/shell/unavailable-screen').then((module) => module.UnavailableScreen),
-    data: { screen },
-  };
-}
-
-/**
  * Returns the route of the Character Creator. It is left with a confirmation when the form holds unsaved changes
  * (docs/frontend.md, screen 3); the `id` segment, when the path has one, is bound to the screen's `id` input.
  */
@@ -125,6 +113,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/personas/personas-screen').then((module) => module.PersonasScreen),
     data: { screen: 'screen.settingsPersonas' satisfies TextKey },
   },
-  unavailable('settings/data', 'screen.settingsData'),
+  {
+    path: 'settings/data',
+    loadComponent: () => import('./features/data/data-screen').then((module) => module.DataScreen),
+    data: { screen: 'screen.settingsData' satisfies TextKey },
+  },
   { path: '**', redirectTo: 'chats' },
 ];
