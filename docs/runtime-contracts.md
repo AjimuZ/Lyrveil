@@ -233,6 +233,17 @@ Verified for measurement, not used unless P05 adopts it
 | --- | --- | --- |
 | `PerturbedAttentionGuidance` | `model`, `scale` (default 3.0, 0 to 100) | In `comfy_extras/nodes_pag.py`, loaded by `init_builtin_extra_nodes`, so `--disable-all-custom-nodes` does not affect it. Scale 0 returns the normal result. Otherwise it adds one model evaluation per step |
 
+Used only by the comparison of image models (T-QLT-12,
+[ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)), for a model in three files. Read on
+2026-12-24 in the sources at the pinned commit, not run:
+
+| Class | Inputs | Fact |
+| --- | --- | --- |
+| `UNETLoader` | `unet_name`, `weight_dtype` (`default`) | In `nodes.py`. Reads `models/diffusion_models`. Anima and Juggernaut Moss are recognized from the file, each with its own shift, 3 and 5 |
+| `CLIPLoader` | `clip_name`, `type`, `device` (`default`) | In `nodes.py`. Reads `models/text_encoders`. `type` is `moss_image` for Juggernaut Moss and `stable_diffusion` for Anima, whose encoder is recognized from the file |
+| `VAELoader` | `vae_name` | In `nodes.py`. Reads `models/vae` |
+| `EmptyFlux2LatentImage` | `width`, `height` (multiples of 16), `batch_size` | In `comfy_extras/nodes_flux.py`, loaded like the node above. The latent of Juggernaut Moss: 128 channels at one sixteenth of the size |
+
 ### Text encoding
 
 Read in `comfy/sd1_clip.py` and `comfy/sdxl_clip.py` at `v0.43.0` on 2026-11-06. These facts shape the

@@ -676,6 +676,43 @@ verdict** and are not passed. `tests/scripts/ImageQuality.Tests.ps1` covers the 
 sides, fixed seed), the reader, and every decision at and around its threshold on synthetic renders and answers;
 `backend/tests/unit/test_gpu_image_quality_probe.py` covers the plan (the counts, the sizes, the PAG node, the weight).
 
+#### T-QLT-12: blind comparison of the image models
+
+Written with P26.7 ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)), **not yet run**.
+It compares the two image models of each style. The first of each pair is the default, and the reference of the pair:
+
+| Style | Models | Files |
+| --- | --- | --- |
+| Anime | NoobAI-XL 1.1 and Anima Aesthetic v1.1 | 7.1 GB in one file, and 5.6 GB in three |
+| Realistic | Juggernaut XL Ragnarok and Juggernaut Moss V1 int8 | 7.1 GB in one file, and 13.0 GB in three |
+
+`backend/tests/fixtures/image_models/candidates.json` holds the name, address, size, SHA-256, licence and settings of
+each. The realistic models and Anima are not in the catalog yet, so nothing in the application names them.
+
+**The pictures.** The probe `backend/tests/gpu_probe/image_models.py` runs in the backend's test stage and gives the
+graph of every picture:
+
+- **People.** Six invented adults, three women and three men, aged 22, 28, 35, 45, 55 and 68. One of them is `petite`
+  with a `round face`, the case that looked too young before. No prompt holds a name.
+- **Scenes.** A close portrait by a window, both hands around a mug, a whole figure in a street, and for anime also two
+  people with different hair and clothes.
+- **Seeds.** Two, so a model draws 48 anime or 36 realistic pictures.
+- **Prompts.** Both models are asked for the same content, each in its own way:
+
+  | Model | Prompt | Graph and settings |
+  | --- | --- | --- |
+  | NoobAI-XL 1.1 | The app's own | The app's own **Alta** |
+  | Anima | The app's tags without weights, with the quality tags and the negative of its card | Its public graph: `euler`, `simple`, 30 steps, CFG 4.5 |
+  | Ragnarok | English phrases separated by commas, with the age as a number and `adult` | The app's **Alta** with the values of its card: `dpmpp_2m_sde`, `karras`, 30 steps, CFG 5, then 15 steps at `denoise` 0.33 |
+  | Juggernaut Moss | The same content in sentences | Its public graph: `euler`, `simple`, 30 steps, CFG 3 |
+
+- **Sizes.** The two public graphs draw once, at 1040x1520, or 960x1680 for a whole figure. Every picture is shown at
+  those sizes, which have the proportions of **Alta**, so the shape of a picture does not tell which model drew it.
+
+The public graphs use only core nodes of the pinned ComfyUI
+([Runtime contracts](runtime-contracts.md#nodes-used)). The card of Juggernaut Moss also names a layer to skip for the
+negative prompt. The ComfyUI graph of its author has no node for it, and neither has this one.
+
 #### T-QLT-09 and T-QLT-10: long memory and phone chat
 
 Written with P21.12 ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)), **not yet
@@ -975,7 +1012,7 @@ tests/
 
 The 40 windows of T-QLT-06 are `backend/tests/fixtures/extraction_eval/windows.json`, beside the probe that reads them
 in the backend's test stage. The script of T-QLT-11 is `backend/tests/fixtures/group_chat/script.json` for the same
-reason.
+reason, and so are the models of T-QLT-12, `backend/tests/fixtures/image_models/candidates.json`.
 
 ### Fake runtimes
 
