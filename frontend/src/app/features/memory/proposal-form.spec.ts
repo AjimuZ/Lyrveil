@@ -80,6 +80,9 @@ describe('ProposalForm', () => {
     expect(select().value).toBe('visual.face');
     expect(box().value).toBe('Viso spigoloso. Barba');
     expect(root.textContent).toContain('Ora: Viso spigoloso.');
+    expect(root.querySelector(`#${String(box().getAttribute('aria-describedby'))}`)?.textContent).toContain(
+      'togli ciò che non vale più',
+    );
     expect(root.textContent).toContain('Usa anche nelle foto (beard)');
     expect(photos()?.checked).toBe(true);
 
@@ -94,6 +97,7 @@ describe('ProposalForm', () => {
     show(BEARD, fieldsWith(''));
     expect(box().value).toBe('barba');
     expect(root.textContent).toContain('Ora è vuoto.');
+    expect(root.textContent).not.toContain('togli ciò che non vale più');
     photos()?.click();
     fixture.detectChanges();
     button().click();

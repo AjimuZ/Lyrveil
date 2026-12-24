@@ -1092,6 +1092,7 @@
   "memory.proposals.lockedField": "{field} (locked)",
   "memory.proposals.value": "New value",
   "memory.proposals.now": "Now: {value}",
+  "memory.proposals.nowBefore": "The new text comes after the one in the profile: remove what is no longer true. Now: {value}",
   "memory.proposals.nowEmpty": "It is empty now.",
   "memory.proposals.trait": "It joins the traits the character already has.",
   "memory.proposals.locked": "This field is locked: unlock it in the profile editor.",

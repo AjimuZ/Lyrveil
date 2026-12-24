@@ -1401,9 +1401,10 @@ writes one version each with actor `proposal`, changes no other field and no oth
 its text; a second time is refused; a card that says so already keeps its version. An age of 17, a text about a child, a
 locked field, a tag of another field, a fifth tag, a field outside the list, a card saved meanwhile, a memory that is no
 proposal and an unknown one leave every row as it was. Ignoring leaves a tombstone and the card alone. The frontend
-specs cover the requests, the form (the start text, another field, the tag, a locked field, a text typed before the list
-is read again), the way from **Ricordi**, the notice and the focus, a refusal in its card and over the list, and the
-confirmation of **Ignora**; the end-to-end spec opens the empty tab.
+specs cover the requests, the form (the start text and the line that asks to remove what no longer holds, another field,
+the tag, a locked field, a text typed before the list is read again), the way from **Ricordi**, the notice and the
+focus, a refusal in its card and over the list, and the confirmation of **Ignora**; the end-to-end spec opens the empty
+tab.
 
 Delivered in P04.8a: `backend/tests/unit/test_reply_normalizer.py` holds T-CON-09. Six fixed raw replies, two per
 template family and written in the habits of its profiles (Markdown, labels with a colon, a dash or bold, asterisk

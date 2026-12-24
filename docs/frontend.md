@@ -782,8 +782,10 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   asks to change the character, newest first, with its text, pills and source messages, and the form `proposal-form.ts`:
   **Campo della scheda**, on the suggested field or on **Scegli un campo**, with the locked fields disabled and marked;
   **Nuovo valore**, with the text of the card now under it; and **Usa anche nelle foto**, on, only for the suggested
-  field when it has a tag. A description starts from the text of the card with the new one after it, and choosing
-  another field fills the text again. **Applica al profilo** needs a field that is not locked and a text. **Apri la
+  field when it has a tag. A description starts from the text of the card with the new one after it, and a line under it
+  asks the user to remove what no longer holds, because the replies read this text
+  ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)). Choosing another field fills the text again.
+  **Applica al profilo** needs a field that is not locked and a text. **Apri la
   scheda** goes to the Creator. **Ignora** asks for an inline confirmation and deletes the memory. After either one the
   lists are read again, the title of the tab gets the focus, and a line under it, also said in the live region, gives
   the outcome: the version of the card, that the card said so already, or that the proposal was ignored. A refusal shows

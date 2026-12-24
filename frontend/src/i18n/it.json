@@ -1092,6 +1092,7 @@
   "memory.proposals.lockedField": "{field} (bloccato)",
   "memory.proposals.value": "Nuovo valore",
   "memory.proposals.now": "Ora: {value}",
+  "memory.proposals.nowBefore": "Il testo nuovo è dopo quello della scheda: togli ciò che non vale più. Ora: {value}",
   "memory.proposals.nowEmpty": "Ora è vuoto.",
   "memory.proposals.trait": "Si aggiunge ai tratti che il personaggio ha già.",
   "memory.proposals.locked": "Questo campo è bloccato: sbloccalo nella scheda.",

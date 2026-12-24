@@ -42,6 +42,8 @@
           {{ 'memory.proposals.locked' | t }}
         } @else if (field.mode === 'add') {
           {{ 'memory.proposals.trait' | t }}
+        } @else if (field.current && field.mode === 'append') {
+          {{ 'memory.proposals.nowBefore' | t: { value: field.current } }}
         } @else if (field.current) {
           {{ 'memory.proposals.now' | t: { value: field.current } }}
         } @else {
