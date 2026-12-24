@@ -567,7 +567,7 @@
   "settings.realTime.label": "Real time",
   "settings.realTime.hint": "Characters live your hour: asleep at night, getting ready in the morning",
   "settings.photoRequests.label": "Photos on request",
-  "settings.photoRequests.hint": "Ask for a photo in a chat, in Italian for now, and the character sends one. When off, it answers in words only, even with “Ask for a photo”; “Regenerate”, in Images, still works.",
+  "settings.photoRequests.hint": "Ask for a photo in a chat and the character sends one. When off, it answers in words only, even with “Ask for a photo”; “Regenerate”, in Images, still works.",
   "settings.proactive.label": "Spontaneous messages",
   "settings.proactive.hint": "Characters can write to you on their own, only in the chats where you turn it on",
   "settings.proactiveCap.label": "Daily maximum",

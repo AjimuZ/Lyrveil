@@ -934,8 +934,9 @@ no longer links to them.
 
 Since P22.3 **Generali** also has **Foto su richiesta**, `images.auto_detect_requests`, on by default. It works like the
 other switches. Its text says what turning it off leaves: the character answers in words only, also when **Chiedi una
-foto** wrote the message, and **Rigenera** in **Immagini** still draws. The English text adds that only Italian requests
-are recognized ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
+foto** wrote the message, and **Rigenera** in **Immagini** still draws. Until P25.8 the English text added that only
+Italian requests are recognized; English ones are too since then
+([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)).
 
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the Dati screen at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
