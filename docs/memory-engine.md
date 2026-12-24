@@ -54,6 +54,11 @@ Since P21.6 the conversations of one character and one persona that have `shares
   BM25 of those it replaces.
 - "Affirmed" is the newest of the user's source messages, of the user's edits and confirmations, and of
   `valid_from`. A repetition by the character does not count.
+- A choice in **Conflitti** ([Contradictions](#contradictions)) holds in every chat of the pool against what the user
+  affirmed before it (`overruled_memories` in `persistence/memory_retrieval.py`). A memory of another chat with the words
+  of a refuted one, or with its value of a single-valued subject, stays out even when it is locked. When the user kept
+  several values of a single-valued subject, an older unlocked value of another chat stays out too. Once the user says,
+  edits or confirms the memory again, it comes back.
 - Extraction, deduplication, tombstones, contradictions, summaries, the relationship and the persona note stay per
   conversation, and an open thread starts a message only in its own.
 
@@ -624,7 +629,8 @@ removed, and source references stay in place.
   review flag cleared, and a tombstone like the one of a deletion ([Delivered in P04.2c](#delivered-in-p042c)): the same
   messages cannot bring the memory back, a later one can. The tombstone holds no subject and value when a true memory of
   the doubt has the same ones, or it would block that one too when its message is edited and read again. A memory it had
-  superseded stays superseded.
+  superseded stays superseded. While the chat shares its memories the same fact stays out of the prompt also when it
+  comes from another chat ([Shared memory](#shared-memory)).
 - **All or nothing.** One transaction works out the doubt again and refuses a choice that does not name exactly its
   memories, because an extraction may have added one meanwhile. A locked memory changes like the others: the lock only
   stops automation.
@@ -1005,7 +1011,8 @@ re-evaluation is `MemoryExtractionService`, registered for `memory_reevaluation`
 - **What a source is.** A source row holds while its message is not deleted and still shows the variant the row names.
   A memory or episode is affected when it has a row of the changed message that no longer holds; a row of the variant
   shown again after a switch back holds again and is not touched. Memories of any status but `invalidated` are
-  affected, including superseded history.
+  affected, including superseded history, except since P21.7 a `contradicted` one: that is the user's choice, which rests
+  on no message.
 - **Memories (step 2).** The pure rule is `consistency.after_source_change`. A locked memory only gets `needs_review`:
   no revision, no new version, no change of `updated_at`, sources kept. With a source left that holds, the stale rows
   are dropped and the confidence falls by 0.1 (never below 0), with a revision by `consistency`, reason

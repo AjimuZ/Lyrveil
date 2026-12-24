@@ -1,4 +1,5 @@
-"""SQL of memory retrieval: the candidates of one query under the hard scope filters, and the use counters.
+"""SQL of memory retrieval: the candidates of one query under the hard scope filters, the ones that a choice of the
+user in another chat of the pool overrules, and the use counters.
 
 Every read applies the filters of docs/memory-engine.md (Candidates) in SQL, before any ranking: the character, the
 conversation or (when shared memory is on for it) its pool and the shared scope, the statuses a prompt may use, no
@@ -13,6 +14,7 @@ from dataclasses import dataclass, replace
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
+from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
 
 
@@ -99,6 +101,31 @@ _SUBJECT_VALUES = (
     "AND m.status = 'active' AND m.durability = 'lasting' AND m.value_text IS NOT NULL AND m.subject_key IN :subjects "
     "ORDER BY m.id"
 )
+# A value of a subject that holds one at a time, which is the only kind two chats can be compared by.
+_ONE_VALUE = f"""
+m.durability = 'lasting' AND m.value_text IS NOT NULL
+AND m.subject_key IN ({", ".join(f"'{subject}'" for subject in sorted(SINGLE_VALUED_SUBJECTS))})
+"""
+# The choices of ADR 0080 made in another chat of the pool after the user last stood by the memory. The memory's own
+# chat is left out: a choice there already changed every memory it was about.
+_OVERRULED = f"""
+SELECT m.id FROM memories AS m WHERE m.id IN :ids AND m.status IN ('active', 'uncertain') AND (
+    EXISTS (
+        SELECT 1 FROM memories AS refuted WHERE refuted.character_id = :character_id
+        AND refuted.scope = 'conversation' AND refuted.conversation_id IN ({_POOL_CHATS})
+        AND refuted.status = 'contradicted' AND refuted.conversation_id IS NOT m.conversation_id
+        AND (refuted.fingerprint = m.fingerprint OR ({_ONE_VALUE} AND refuted.durability = 'lasting'
+            AND refuted.subject_key = m.subject_key AND refuted.value_text = m.value_text COLLATE NOCASE))
+        AND refuted.valid_to > coalesce({_AFFIRMED_AT}, m.updated_at))
+    OR (m.status = 'active' AND m.locked = 0 AND {_ONE_VALUE} AND EXISTS (
+        SELECT 1 FROM memories AS kept JOIN memory_revisions AS choice ON choice.memory_id = kept.id
+        WHERE kept.character_id = :character_id
+        AND kept.scope = 'conversation' AND kept.conversation_id IN ({_POOL_CHATS})
+        AND kept.status = 'active' AND kept.conversation_id IS NOT m.conversation_id
+        AND kept.subject_key IS NULL AND choice.reason = 'resolve_kept'
+        AND json_extract(choice.snapshot_json, '$.subject_key') = m.subject_key
+        AND choice.created_at > coalesce({_AFFIRMED_AT}, m.updated_at))))
+"""
 _MATCHING_EPISODES = (
     "SELECT e.id, e.title, e.description, e.importance, e.locked, e.updated_at, e.occurred_at, e.conversation_id, "
     "-bm25(episode_fts, 0.0, 2.0, 1.0) AS relevance FROM episode_fts "
@@ -194,6 +221,26 @@ def subject_values(connection: Connection, scope: Scope, subjects: Sequence[str]
         )
         for row in rows
     ]
+
+
+def overruled_memories(connection: Connection, scope: Scope, memory_ids: Sequence[str]) -> frozenset[str]:
+    """Returns which of these memories in use the user's choice in another chat of the pool overrules (ADR 0080),
+    because it came after the user last said, edited or confirmed them.
+
+    A memory is overruled by one that the user marked as not true, with the same words or the same value of a
+    single-valued subject, even when it is locked. An unlocked value of a single-valued subject is also overruled by
+    memories that the user kept together with different values of it, which have no subject to be compared by any more.
+    An empty `memory_ids` reads nothing, and a conversation that does not share its memories overrules nothing.
+    """
+    if not memory_ids:
+        return frozenset()
+    statement = text(_OVERRULED).bindparams(bindparam("ids", expanding=True))
+    params = {
+        "character_id": scope.character_id,
+        "conversation_id": scope.conversation_id,
+        "ids": list(memory_ids),
+    }
+    return frozenset(connection.execute(statement, params).scalars())
 
 
 def matching_episodes(connection: Connection, scope: Scope, match: str, limit: int, language: str) -> list[Candidate]:

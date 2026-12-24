@@ -139,22 +139,26 @@ def holds_single_value(candidate: Candidate) -> bool:
     )
 
 
-def settle_across_chats(candidates: Sequence[Candidate], conversation_id: str) -> list[Candidate]:
+def settle_across_chats(
+    candidates: Sequence[Candidate], conversation_id: str, overruled: frozenset[str] = frozenset()
+) -> list[Candidate]:
     """Returns the candidates of a reply in `conversation_id`, in input order, without the memories that another chat's
-    memory replaces (ADR 0079). Candidates of one chat come back as they are: extraction keeps those consistent.
+    memory replaces (ADR 0079) and without the ones whose ids are in `overruled`, which the user's choice in another
+    chat goes against (ADR 0080). The others of one chat come back as they are: extraction keeps those consistent.
 
     Of the values of one single-valued subject, the locked one wins, then one the user stated or confirmed, then the one
     affirmed last. Of the active memories with the same words, the locked one, then a stated one, then the most certain,
-    then this chat's. A story counts as stated only in the chat that tells it. The winner takes the best `bm25` of what
-    it replaces, so a question about the old value finds the new one. Uncertain and superseded memories and episodes are
-    never compared. Nothing is written: a memory left out stays in use in its own chat.
+    then this chat's. A story counts as stated only in the chat that tells it. An overruled memory never wins, locked or
+    not. The winner takes the best `bm25` of what it replaces, so a question about the old value finds the new one.
+    Uncertain and superseded memories and episodes are never compared. Nothing is written: a memory left out stays in
+    use in its own chat.
     """
     kept = {candidate.id: candidate for candidate in candidates}
 
-    def rank(candidate: Candidate, measure: float) -> tuple[bool, bool, float, bool, str]:
+    def rank(candidate: Candidate, measure: float) -> tuple[bool, bool, bool, float, bool, str]:
         own = candidate.conversation_id == conversation_id
         stated = candidate.provenance in PROTECTED_PROVENANCES or (own and candidate.provenance == "fictional")
-        return candidate.locked, stated, measure, own, candidate.id
+        return candidate.id not in overruled, candidate.locked, stated, measure, own, candidate.id
 
     def settle(key_of: Callable[[Candidate], str | None], measure: Callable[[Candidate], float]) -> None:
         groups: dict[str, list[Candidate]] = {}
@@ -178,7 +182,7 @@ def settle_across_chats(candidates: Sequence[Candidate], conversation_id: str) -
         lambda candidate: candidate.fingerprint if candidate.status == "active" else None,
         lambda candidate: candidate.confidence,
     )
-    return list(kept.values())
+    return [candidate for candidate in kept.values() if candidate.id not in overruled]
 
 
 def fts_parts(candidates: Iterable[Candidate]) -> dict[str, float]:

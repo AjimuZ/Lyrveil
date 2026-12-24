@@ -40,7 +40,11 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A **Lascia incerto** button. Doing nothing is that choice.
 
 ## Consequences
-- No screen brings a refuted memory back. A later message can.
+- No screen brings a refuted memory back. A later message can. An edit or a deletion of the message it came from leaves
+  it `contradicted`.
+- In the chats that share their memories the choice counts for all of them, by the rule of
+  [ADR 0079](0079-chats-that-share-their-memories.md). The same fact in other words, about a subject with many values,
+  is not recognized there and can still come from another chat, as before a choice.
 - A memory that lost its subject is matched only by its text and by what the model says, so a later value of that fact
   is less often recognized as an update.
 - A memory that the refuted one had replaced stays `superseded`, as after a deletion.

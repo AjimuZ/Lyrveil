@@ -1104,7 +1104,7 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-23 | Property: random edit and delete sequences keep state equal to replaying history | Unit | P04 |
 | T-MEM-24 | Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes, also when one is archived; with one of the two off, or after a delete, nothing crosses; each chat extracts and follows up only its own; its own standing memories come first (`test_memory_retrieval.py`, `test_conversation_purge.py`, `test_memory_extraction.py`, `test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
 | T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
-| T-MEM-26 | The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py`, `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
+| T-MEM-26 | The user settles a contradiction: one kept, all kept, or a lone doubt accepted or refuted; a stale page writes nothing; the choice holds in every chat that shares its memories. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py` (unit and integration), `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
 | T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
 | T-MEM-28 | Planned. The idle flush: 15 quiet minutes and at least 4 unread messages start one extraction, never while a reply waits, and never twice | Unit, integration | P25 |
 | T-MEM-29 | Planned. With messages of any length, every message is in the history, in a summary, or in the part that waits for its summary, and the last one is never left out in silence | Unit, integration | P25 |
@@ -1186,8 +1186,9 @@ locked memory is listed beside another value of its subject and either can be th
 refuted; an unknown memory, one not in doubt, a contradiction with a third memory by then and a bad body are refused with
 nothing written; and the list follows the chosen chat. `backend/tests/unit/test_memory_doubts.py` covers which memories
 make a doubt and which kept ones lose their subject; `test_memory_invalidation.py` re-evaluates the messages of a refuted
-memory, which stays out; `test_memory_retrieval.py` finds the kept memories in the prompt as certain and the refuted one
-absent. `memory-store.spec.ts` and `memory-studio-screen.spec.ts` cover the requests, the ticks, the inline confirmation,
+memory, which stays out, and brings a kept one back; `test_memory_retrieval.py` finds the kept memories in the prompt as
+certain and the refuted one absent, also when another chat of the pool holds it, by words or by value.
+`memory-store.spec.ts` and `memory-studio-screen.spec.ts` cover the requests, the ticks, the inline confirmation,
 the focus, **Risolvi** in **Ricordi** and a contradiction that changed meanwhile; the end-to-end spec opens the empty tab.
 
 Delivered in P04.9b: `backend/tests/integration/test_diagnostics.py` runs the real `ChatInferenceService` and

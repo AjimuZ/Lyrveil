@@ -188,6 +188,19 @@ def test_a_value_counts_by_what_supports_it_before_its_date() -> None:
     assert settled(replace(HERE, provenance="fictional"), replace(new, said_at=NOW - timedelta(days=30))) == ["here"]
 
 
+def test_an_overruled_memory_never_wins_and_never_stays() -> None:
+    """T-MEM-26: what the user refuted in another chat goes, also when it is locked or uncertain, and leaves its match
+    to the value that takes its place."""
+    refuted = replace(THERE, id="refuted", locked=True, bm25=3.0)
+    chosen = replace(HERE, id="chosen", fingerprint="two", value_text="Verdi", provenance="user_confirmed")
+    assert [left.id for left in settle_across_chats([refuted, chosen], "here")] == ["refuted"], "a lock beats a word"
+    (left,) = settle_across_chats([refuted, chosen], "here", frozenset({"refuted"}))
+    assert (left.id, left.bm25) == ("chosen", 3.0)
+    for alone in (refuted, replace(refuted, subject_key=None), replace(refuted, status="uncertain")):
+        for reader in ("here", "there"):
+            assert settle_across_chats([alone], reader, frozenset({"refuted"})) == []
+
+
 def test_only_values_in_use_are_compared() -> None:
     """Uncertain, superseded, temporary and value-less memories, other subjects and episodes of another chat stay."""
     for other in (

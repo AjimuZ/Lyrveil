@@ -611,7 +611,8 @@ async def test_a_refuted_memory_does_not_come_back_from_its_own_messages(migrate
 @pytest.mark.anyio
 async def test_a_refuted_memory_never_stops_the_kept_one_from_coming_back(migrated: Engine, clock: Clock) -> None:
     """T-MEM-26: the two memories have one subject and one value, and the refuted one comes from a later message. The
-    user edits the message of the kept one, and the re-evaluation brings it back; the refuted one stays out."""
+    user edits the message of the kept one, and the re-evaluation brings it back; the refuted one stays out, and the
+    user's choice about it outlives its own message."""
     chat = Chat(migrated, clock)
     cat = {"subject": "user.pet", "value": "Briciola"}
     home = memory(content="Briciola vive con lei.", source_seqs=[3], **cat)
@@ -635,6 +636,9 @@ async def test_a_refuted_memory_never_stops_the_kept_one_from_coming_back(migrat
     settled = chat.memories()
     assert (settled["Briciola vive con lei."]["id"], settled["Briciola vive con lei."]["status"]) == (kept, "active")
     assert settled["Briciola vive dai suoi genitori."]["status"] == "contradicted"
+
+    chat.messages.delete(chat.message_ids[10])
+    assert chat.memories()["Briciola vive dai suoi genitori."] == settled["Briciola vive dai suoi genitori."]
 
 
 # The tables a run writes, which a run cut by a crash must leave as they were.

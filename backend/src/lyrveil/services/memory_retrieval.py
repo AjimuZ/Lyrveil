@@ -69,10 +69,10 @@ class FtsMemoryRetriever:
         Results always belong to `character_id`, and to `conversation_id` or, when `include_shared` is true and the
         conversation has `shares_memory = 1`, to its pool (ADR 0079) or the shared scope. Candidates are up to 64 FTS
         matches of the query's stems, up to 16 standing memories, the other members of any conflict group they reach,
-        and up to 16 matching episodes. A fact that several chats of the pool hold comes from one of them
-        (lyrveil.memory.retrieval.settle_across_chats). Each item holds its score parts. With a `zone`, an item whose
-        text counts from the day it was said shows that day. An empty result is valid. Raises only on a database
-        failure, and ValueError for a naive `now`.
+        and up to 16 matching episodes. A fact that several chats of the pool hold comes from one of them, and one that
+        the user settled otherwise in another chat does not come (lyrveil.memory.retrieval.settle_across_chats). Each
+        item holds its score parts. With a `zone`, an item whose text counts from the day it was said shows that day.
+        An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
         """
         scope = Scope(
             character_id=query.character_id,
@@ -83,8 +83,9 @@ class FtsMemoryRetriever:
         )
         match = match_query(query.text, query.language, max_terms=MAX_QUERY_TERMS)
 
-        def work(connection: Connection) -> list[Candidate]:
+        def work(connection: Connection) -> tuple[list[Candidate], frozenset[str]]:
             found: dict[str, Candidate] = {}
+            overruled: frozenset[str] = frozenset()
             if match is not None:
                 for candidate in repository.matching_memories(connection, scope, match, MAX_FTS_CANDIDATES):
                     found[candidate.id] = candidate
@@ -105,15 +106,17 @@ class FtsMemoryRetriever:
                 for value in repository.subject_values(connection, scope, sorted(filter(None, subjects))):
                     known = found.get(value.id)
                     found[value.id] = value if known is None else replace(value, bm25=known.bm25)
+                overruled = repository.overruled_memories(connection, scope, list(found))
             if match is not None:
                 episodes = repository.matching_episodes(
                     connection, scope, match, MAX_EPISODE_CANDIDATES, query.language
                 )
                 for candidate in episodes:
                     found[candidate.id] = candidate
-            return list(found.values())
+            return list(found.values()), overruled
 
-        candidates = settle_across_chats(read(self._engine, work), query.conversation_id)
+        found, overruled = read(self._engine, work)
+        candidates = settle_across_chats(found, query.conversation_id, overruled)
         scored = score_all(
             candidates,
             topic_stems=frozenset(stems(query.topic or "", query.language)),

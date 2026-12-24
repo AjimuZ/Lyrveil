@@ -23,6 +23,11 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
   values of one single-valued subject (the closed list of guard 3, such as the user's job) one stays: the locked one,
   then a stated or confirmed one, then the one the user affirmed last by saying it, editing it or confirming it. A story
   counts as stated only in the chat that tells it.
+- **A choice about what is true holds in the whole pool.** When the user says in **Conflitti** that a memory is not true
+  ([ADR 0080](0080-the-user-settles-a-contradiction.md)), the same fact of another chat stays out of the prompts, known
+  by its words or by its value of a single-valued subject, and a lock does not hold it. When the user keeps several
+  values of such a subject, an older value of another chat stays out unless it is locked. What the user affirms after
+  the choice counts again.
 - **Each chat still writes only its own.** Extraction, deduplication, tombstones, contradictions, corrections, summaries,
   the relationship and the persona note stay per chat. A memory that loses to another chat's stays in use in its own.
 - **The character writes first about its own chat only.** An open thread of another chat starts no message, or the same

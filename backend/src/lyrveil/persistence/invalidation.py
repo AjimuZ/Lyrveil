@@ -48,16 +48,17 @@ class AffectedEpisode:
 
 
 def affected_memories(connection: Connection, message_id: str) -> list[AffectedMemory]:
-    """Returns the memories of any scope and status but `invalidated` that cite `message_id` through a source that no
-    longer holds, by id."""
+    """Returns the memories of any scope and status that cite `message_id` through a source that no longer holds, by id,
+    except the `invalidated` ones and those that the user marked as not true (`contradicted`), a choice that rests on no
+    message."""
     valid = _VALID_COUNT.format(sources="memory_sources", owner="memory_id", row="m")
     stale = _CITES_STALE.format(sources="memory_sources", owner="memory_id", row="m")
     rows = (
         connection.execute(
             text(
                 "SELECT m.id, m.status, m.locked, m.provenance, m.confidence, m.conflict_group_id, "
-                f"({valid}) AS valid_sources FROM memories AS m WHERE m.status <> 'invalidated' AND {stale} "
-                "ORDER BY m.id"
+                f"({valid}) AS valid_sources FROM memories AS m "
+                f"WHERE m.status NOT IN ('invalidated', 'contradicted') AND {stale} ORDER BY m.id"
             ),
             {"message_id": message_id},
         )

@@ -923,6 +923,90 @@ def test_a_conflict_of_another_chat_enters_whole_or_not_at_all(migrated: Engine)
     assert short.items == ()
 
 
+def test_a_fact_refuted_in_one_chat_stays_out_of_every_chat_that_shares(migrated: Engine) -> None:
+    """T-MEM-26 with ADR 0079: the same words learned in another chat of the pool reach neither chat after the user
+    marked them as not true, until the user says them again. A chat that does not share keeps its own."""
+    words = "Ha un cane di nome Fido."
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        made = {
+            "character": character,
+            "first": add_chat(connection, character, shares_memory=True),
+            "second": add_chat(connection, character, shares_memory=True),
+            "private": add_chat(connection, character),
+        }
+        doubt: dict[str, Any] = {"status": "uncertain", "conflict_group_id": new_id()}
+        made["refuted"] = add_memory(connection, character, made["first"], words, **doubt)
+        made["kept"] = add_memory(connection, character, made["first"], "Non ha cani.", **doubt)
+        said_at = NOW - timedelta(days=2)
+        made["copy"] = add_memory(connection, character, made["second"], words, said_at=said_at, locked=True)
+        made["own"] = add_memory(connection, character, made["private"], words, said_at=said_at)
+        return made
+
+    made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(chat: str) -> set[str]:
+        result = retriever.retrieve_relevant_memories(
+            query(made["character"], made[chat], "Come sta Fido? Ha un cane?", include_shared=True)
+        )
+        return set(ids(result))
+
+    assert found("first") == found("second") == {made["refuted"], made["kept"], made["copy"]}
+    MemoryStudioService(migrated, lambda: NOW).resolve(made["kept"], keep=[made["kept"]], refute=[made["refuted"]])
+    assert found("first") == found("second") == {made["kept"]}
+    assert found("private") == {made["own"]}
+
+    later = NOW + timedelta(hours=1)
+    write(migrated, lambda connection: add_source(connection, made["second"], made["copy"], 1, later))
+    assert found("first") == found("second") == {made["kept"], made["copy"]}
+
+
+@pytest.mark.parametrize("both_true", [False, True])
+def test_a_choice_about_the_city_beats_the_older_city_of_another_chat(migrated: Engine, both_true: bool) -> None:
+    """T-MEM-26 with ADR 0079: the refuted city stays out also when another chat holds it in other words and locked, and
+    a question about it finds the true one. When the user keeps both cities, which then have no subject, the older city
+    of another chat is still no longer certain beside them."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        made = {
+            "character": character,
+            "first": add_chat(connection, character, shares_memory=True),
+            "second": add_chat(connection, character, shares_memory=True),
+        }
+        city: dict[str, Any] = {"subject": "user.city", "status": "uncertain", "conflict_group_id": new_id()}
+        made["rome"] = add_memory(connection, character, made["first"], "Vive a Roma.", value="Roma", **city)
+        made["milan"] = add_memory(connection, character, made["first"], "Vive a Milano.", value="Milano", **city)
+        add_memory(
+            connection,
+            character,
+            made["second"],
+            "Abita a Torino, in centro." if both_true else "Abita a Roma, in centro.",
+            subject="user.city",
+            value="Torino" if both_true else "roma",
+            locked=not both_true,
+            said_at=NOW - timedelta(days=30),
+        )
+        return made
+
+    made = write(migrated, seed)
+    keep, refute = ([made["rome"], made["milan"]], []) if both_true else ([made["milan"]], [made["rome"]])
+    MemoryStudioService(migrated, lambda: NOW).resolve(made["rome"], keep, refute)
+    retriever = FtsMemoryRetriever(migrated)
+    for chat in ("first", "second"):
+        for words, expected in (
+            ("Dove vive? Abita in centro?", set(keep)),
+            ("Com'è Roma?", {made["rome"] if both_true else made["milan"]}),
+        ):
+            result = retriever.retrieve_relevant_memories(
+                query(made["character"], made[chat], words, include_shared=True)
+            )
+            assert set(ids(result)) == expected, (chat, words)
+            assert {item.label for item in result.items} == {"[sicuro]"}
+
+
 def test_a_large_pool_never_hides_the_standing_memories_of_the_chat(migrated: Engine) -> None:
     """T-MEM-24: the 16 standing candidates start from the chat's own, so a boundary said here is always weighed."""
 
