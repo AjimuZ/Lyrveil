@@ -41,8 +41,8 @@ import { DetailsRelationship } from './details-relationship';
  * - the tabs **Profilo**, **Memoria**, **Relazione** and **Chat** (WAI-ARIA tabs, the choice kept by the store). The
  *   tab bar stays under the top bar while the sections scroll.
  *
- * Everything shown is data Lyrveil has: nothing is drawn for per-chat spontaneous messages, which have no route. The
- * details read their data each time they are shown and again after each finished reply, while they stay shown.
+ * Everything shown is data Lyrveil has. The details read their data each time they are shown and again after each finished
+ * reply, while they stay shown.
  */
 @Component({
   selector: 'lyr-conversation-details',

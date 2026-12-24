@@ -7,6 +7,10 @@ export interface AppSettings {
   readonly 'app.diagnostic_mode': boolean;
   /** Characters live in real time (ADR 0061): on by default. */
   readonly 'chat.real_time': boolean;
+  /** Characters may write first (ADR 0020), in the chats whose own switch is on too: off by default. */
+  readonly 'proactive.enabled': boolean;
+  /** The most messages of that kind of all chats together in a day, 1 to 24: 6 by default. */
+  readonly 'proactive.max_per_day_global': number;
 }
 
 /** The body of `PATCH /settings`: only the keys present change, and the server refuses any other key with 422. */

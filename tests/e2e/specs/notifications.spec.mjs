@@ -1,8 +1,8 @@
 // P07.5: in-app notifications in the Compose test project: the unread badge on the bell, the list under it, the brief
 // toast of a new notice, and marking read.
 //
-// The proactive feature is off by default and has no screen that switches it on yet, so the real backend makes no
-// notification in this project. The notification store of the backend is played by the browser's side of the
+// The proactive feature is off by default and a silence is a reason to write only after an hour, so the real backend
+// makes no notification in this project. The notification store of the backend is played by the browser's side of the
 // connection: a route answers GET /notifications and the two read routes from a list the test keeps, and Playwright's
 // WebSocket routing delivers a scripted `notification.created` frame beside the real backend's own frames. The backend
 // half (the routes, the stored rows and the published event) is `backend/tests/integration/test_notifications.py`.

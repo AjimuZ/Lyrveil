@@ -10,6 +10,7 @@ import { ChatsStore } from '../chats/chats-store';
 import { Conversation } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
+import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
 import {
   Message,
   MessagePage,
@@ -96,6 +97,7 @@ export class ConversationStore {
 
   private conversationId = '';
   private generation = 0;
+  private latestProactiveRead = 0;
   /** The highest `seq` already reported to the server as read in this chat. */
   private reportedRead = 0;
   private subscriptions: Subscription[] = [];
@@ -116,6 +118,7 @@ export class ConversationStore {
   private readonly pendingState = signal<readonly PendingSend[]>([]);
   private readonly variantsState = signal<{ readonly messageId: string; readonly items: readonly Variant[] } | null>(null);
   private readonly imageProgressState = signal<Readonly<Record<string, ImageProgress>>>({});
+  private readonly proactiveState = signal<ProactiveSettings | null>(null);
   /** Whether the last `gpu.state` reported image work. It is global, so it survives a change of chat. */
   private readonly gpuImageWorkState = signal(false);
 
@@ -152,6 +155,8 @@ export class ConversationStore {
   readonly typing = computed(() => this.typingState() || this.messagesState().some((m) => m.status === 'streaming'));
   /** True while the newest reply waits in the queue. */
   readonly queued = computed(() => this.messagesState().some((m) => m.status === 'queued'));
+  /** The proactive settings of the open chat, or null until `loadProactive` has read them. */
+  readonly proactive = this.proactiveState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
   readonly imageProgress = this.imageProgressState.asReadonly();
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
@@ -398,6 +403,50 @@ export class ConversationStore {
   }
 
   /**
+   * Reads the proactive settings of the open chat into `proactive`. An answer, or a failure, overtaken by another read, by
+   * a change or by another chat is dropped. Rejects when they cannot be read.
+   */
+  async loadProactive(): Promise<void> {
+    const ticket = ++this.latestProactiveRead;
+    try {
+      const settings = await firstValueFrom(
+        this.api.get<ProactiveSettings>(`/conversations/${this.conversationId}/proactive`),
+      );
+      if (ticket === this.latestProactiveRead) {
+        this.proactiveState.set(settings);
+      }
+    } catch (failure) {
+      if (ticket === this.latestProactiveRead) {
+        throw failure;
+      }
+    }
+  }
+
+  /**
+   * Changes the proactive settings of the open chat that `patch` names (docs/scheduler.md, Per-conversation settings).
+   * `proactive` and the switch in `conversation` take the answer. Rejects when the server refuses the change, for the
+   * caller to say why beside its control; nothing changes then.
+   */
+  async changeProactive(patch: ProactiveSettingsPatch): Promise<void> {
+    const ticket = this.generation;
+    const settings = await firstValueFrom(
+      this.api.patch<ProactiveSettings>(`/conversations/${this.conversationId}/proactive`, patch),
+    );
+    if (ticket !== this.generation) {
+      return;
+    }
+    // A read still in flight was sent before this change; its answer must not undo it.
+    this.latestProactiveRead += 1;
+    this.proactiveState.set(settings);
+    this.conversationState.update((chat) => (chat === null ? null : { ...chat, proactive_enabled: settings.enabled }));
+  }
+
+  /** The character stops writing first in the open chat. Resolves false and sets `actionError` on failure. */
+  stopProactive(): Promise<boolean> {
+    return this.act(() => this.changeProactive({ enabled: false }));
+  }
+
+  /**
    * Pins or unpins the open chat through `ChatsStore`, which also reloads the list beside it, and keeps `conversation`
    * in step, so the header's menu offers the opposite next time. Resolves false and sets `actionError` to the list's
    * reason on failure.
@@ -528,6 +577,7 @@ export class ConversationStore {
     this.stopListening();
     this.generation += 1;
     this.conversationId = conversationId;
+    this.latestProactiveRead += 1;
     this.reportedRead = 0;
     this.inbox = [];
     this.gaps.clear();
@@ -543,6 +593,7 @@ export class ConversationStore {
     this.pendingState.set([]);
     this.variantsState.set(null);
     this.imageProgressState.set({});
+    this.proactiveState.set(null);
   }
 
   private dispose(): void {

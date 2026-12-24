@@ -1,6 +1,7 @@
 // The conversation screen in a router: the header opens the find bar, Esc leaves it unless a popover menu is open, the
 // day separators say "Oggi" and "Ieri", and a sent message keeps the caret on a desktop but closes a phone's keyboard.
-// The header's menu pins the chat and deletes it after one confirmation, and its pill tells that debug mode is on.
+// The header's menu pins the chat, stops its spontaneous messages and deletes it after one confirmation, and its pill
+// tells that debug mode is on.
 import { Location } from '@angular/common';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -8,6 +9,7 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideApi } from '../../core/api/providers';
+import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
@@ -195,6 +197,32 @@ describe('ConversationScreen', () => {
     }
     await settle();
     expect(item()?.textContent?.trim()).toBe('Rimuovi dalla cima');
+  });
+
+  it('offers Non scrivermi per primo only while the character may write first, and stops it at once (R-SAF-05)', async () => {
+    await open([message('m1', 1, new Date().toISOString())], { ...chat, proactive_enabled: true });
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    const items = (): (string | undefined)[] =>
+      Array.from(root().querySelectorAll('#conversation-menu button[role="menuitem"]')).map((item) => item.textContent?.trim());
+    expect(items()).toEqual(['Fissa in alto', 'Archivia', 'Non scrivermi per primo', 'Elimina la chat']);
+
+    root().querySelectorAll<HTMLButtonElement>('#conversation-menu button[role="menuitem"]')[2]?.click();
+    const patch = backend.expectOne((request) => request.url === '/api/v1/conversations/c1/proactive');
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ enabled: false });
+    patch.flush({
+      enabled: false,
+      min_interval_minutes: 360,
+      max_per_day: 2,
+      max_unanswered: 2,
+      windows: [{ from: '08:30', to: '22:30' }],
+      inactivity_hours: 24,
+      kinds: ['scheduled_message', 'inactivity_check', 'follow_up', 'contextual_initiative'],
+      missed_policy: 'skip',
+    });
+    await settle();
+    expect(items()).toEqual(['Fissa in alto', 'Archivia', 'Elimina la chat']);
+    expect(announce).toHaveBeenCalledWith('In questa chat non arriveranno più messaggi spontanei.');
   });
 
   it('deletes the chat from the header menu after one confirmation and returns to the list', async () => {

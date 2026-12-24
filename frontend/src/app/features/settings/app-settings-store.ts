@@ -6,12 +6,15 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { AppSettings, AppSettingsPatch } from './app-settings.model';
 
+/** The documented default of `proactive.max_per_day_global`, shown until the settings are read. */
+const DEFAULT_PROACTIVE_DAILY_CAP = 6;
+
 /**
- * Holds the application settings the backend has so far (`app.diagnostic_mode` and `chat.real_time`). Reads are `Readonly`
- * signals. The server is the source of truth (docs/frontend.md, State): a change shows at once as pending, the
- * server's answer replaces it, and a refusal or a failure drops it, so the control goes back to the stored value and
- * `actionError` says why. A load that a newer one overtook is dropped; a failed load keeps the previous values and sets
- * `error`.
+ * Holds the application settings the backend has so far (`app.diagnostic_mode`, `chat.real_time`, `proactive.enabled`
+ * and `proactive.max_per_day_global`). Reads are `Readonly` signals. The server is the source of truth
+ * (docs/frontend.md, State): a change shows at once as pending, the server's answer replaces it, and a refusal or a
+ * failure drops it, so the control goes back to the stored value and `actionError` says why. A load that a newer one
+ * overtook is dropped; a failed load keeps the previous values and sets `error`.
  */
 @Injectable({ providedIn: 'root' })
 export class AppSettingsStore {
@@ -46,6 +49,19 @@ export class AppSettingsStore {
     () => this.pendingState()?.['chat.real_time'] ?? this.settingsState()?.['chat.real_time'] ?? true,
   );
 
+  /** Whether characters may write first at all (ADR 0020): the pending change, else the stored value, else off. */
+  readonly proactive = computed(
+    () => this.pendingState()?.['proactive.enabled'] ?? this.settingsState()?.['proactive.enabled'] ?? false,
+  );
+
+  /** The most spontaneous messages of all chats together in a day: the pending change, else the stored value, else 6. */
+  readonly proactiveDailyCap = computed(
+    () =>
+      this.pendingState()?.['proactive.max_per_day_global'] ??
+      this.settingsState()?.['proactive.max_per_day_global'] ??
+      DEFAULT_PROACTIVE_DAILY_CAP,
+  );
+
   /** Reads the settings. */
   async load(): Promise<void> {
     const ticket = ++this.latestLoad;
@@ -74,6 +90,16 @@ export class AppSettingsStore {
   /** Turns real time on or off. Returns whether the server stored it. */
   setRealTime(on: boolean): Promise<boolean> {
     return this.change({ 'chat.real_time': on });
+  }
+
+  /** Lets characters write first, or stops them in every chat at once. Returns whether the server stored it. */
+  setProactive(on: boolean): Promise<boolean> {
+    return this.change({ 'proactive.enabled': on });
+  }
+
+  /** Changes the daily maximum of spontaneous messages, 1 to 24. Returns whether the server stored it. */
+  setProactiveDailyCap(cap: number): Promise<boolean> {
+    return this.change({ 'proactive.max_per_day_global': cap });
   }
 
   private async change(patch: AppSettingsPatch): Promise<boolean> {

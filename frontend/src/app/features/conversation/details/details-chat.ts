@@ -1,5 +1,5 @@
 // lyr-details-chat: the Chat tab of the details: how the chat was set up, what the character knows of the user, the
-// linked worlds, the shared memory, the debug mode and the chat's own actions.
+// linked worlds, the shared memory, the spontaneous messages, the debug mode and the chat's own actions.
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,6 +22,7 @@ import { WorldLinks } from '../../lore/world-links';
 import { PERSONA_LIMITS } from '../../personas/persona.model';
 import { ConversationStore } from '../conversation-store';
 import { DetailsMode } from './conversation-details-store';
+import { DetailsProactive } from './details-proactive';
 
 /**
  * - The setup, fixed when the chat started: **Scenario** (the title of the chat's copy, when it has one), **Lingua
@@ -31,6 +32,8 @@ import { DetailsMode } from './conversation-details-store';
  * - **Mondi collegati** (`lyr-world-links`, P12.5b): link and unlink worlds for this chat.
  * - **Memoria condivisa**, a switch: while on, this chat and the others of the same character and persona that have it
  *   on use each other's memories (ADR 0079).
+ * - **Messaggi spontanei** (`lyr-details-proactive`, P07.7): whether the character may write first in this chat, and the
+ *   rules it follows.
  * - **Modalità debug**, a switch that is off for a new chat: while on, the character goes along with every request of
  *   the user and does what the user says; the safety limits stay.
  * - Both switches are saved with `PATCH` at once; a refusal puts the switch back and shows in the screen's error
@@ -41,7 +44,7 @@ import { DetailsMode } from './conversation-details-store';
  */
 @Component({
   selector: 'lyr-details-chat',
-  imports: [TranslatePipe, DeleteChatDialog, ObIcon, WorldLinks],
+  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, ObIcon, WorldLinks],
   templateUrl: './details-chat.html',
   styleUrl: './details-chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

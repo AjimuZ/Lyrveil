@@ -1397,7 +1397,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-SCH-05 | Repetition check discards similar messages | Unit | P07 |
 | T-SCH-06 | Never causes a mode change | Unit | P07 |
 | T-SCH-07 | Time context values in Italian | Unit | P07 |
-| T-SCH-08 | The proactive settings are read and changed through the API and the screens, and the scheduler follows them. API: `backend/tests/integration/test_proactive_settings.py` (from both switches off to a queued job, the defaults, each refusal, what a switch-off forgets) and the stored document in `test_proactive_rules.py`. Written, not yet run; the screens' part is planned | Integration, unit, E2E | P07 |
+| T-SCH-08 | The proactive settings are read and changed through the API and the screens, and the scheduler follows them. API: `backend/tests/integration/test_proactive_settings.py` (from both switches off to a queued job, the defaults, each refusal, what a switch-off forgets) and the stored document in `test_proactive_rules.py`. Screens: `settings-screen.spec.ts`, `app-settings-store.spec.ts`, `conversation-store.spec.ts`, `conversation-screen.spec.ts` (**Non scrivermi per primo**) and `details/details-proactive.spec.ts` under `frontend/src/app/features/`, and `tests/e2e/specs/proactive.spec.mjs`. Written, not yet run | Integration, unit, E2E | P07 |
 | T-SCH-09 | Planned. An event about a silence is dropped when the user wrote after it was created | Integration | P07 |
 
 Tests of the in-app notifications (P07.5) have no catalog identifier of their own (`test_notifications.py` and `notifications.spec.mjs`); they ran with the levels of the [P07 exit](verification/2026-11-09-p07-exit.md).
@@ -1405,7 +1405,7 @@ Tests of the in-app notifications (P07.5) have no catalog identifier of their ow
 the hub; `test_proactive_messages.py` and `test_missed_events.py` check that the delivery and the startup step announce
 their notice; `frontend/src/app/features/notifications/notifications-store.spec.ts` covers the store; and
 `tests/e2e/specs/notifications.spec.mjs` shows the badge, the list, the toast and marking read. In that last file the
-browser plays the notification routes and the event, because nothing switches proactive messages on yet.
+browser plays the notification routes and the event, because a silence is a reason to write only after an hour.
 
 ### Security
 

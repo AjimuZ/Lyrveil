@@ -48,6 +48,32 @@ describe('AppSettingsStore', () => {
     expect(store.realTime()).toBe(true);
   });
 
+  it('reads spontaneous messages as off, with 6 a day, until the settings arrive, and changes each alone (ADR 0086)', async () => {
+    expect(store.proactive()).toBe(false);
+    expect(store.proactiveDailyCap()).toBe(6);
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'proactive.enabled': true, 'proactive.max_per_day_global': 3 });
+    await loaded;
+    expect(store.proactive()).toBe(true);
+    expect(store.proactiveDailyCap()).toBe(3);
+
+    const capped = store.setProactiveDailyCap(2);
+    expect(store.proactiveDailyCap()).toBe(2);
+    const cap = backend.expectOne(isSettings);
+    expect(cap.request.method).toBe('PATCH');
+    expect(cap.request.body).toEqual({ 'proactive.max_per_day_global': 2 });
+    cap.flush({ 'proactive.enabled': true, 'proactive.max_per_day_global': 2 });
+    expect(await capped).toBe(true);
+
+    const stopped = store.setProactive(false);
+    const stop = backend.expectOne(isSettings);
+    expect(stop.request.body).toEqual({ 'proactive.enabled': false });
+    stop.flush({ 'proactive.enabled': false, 'proactive.max_per_day_global': 2 });
+    expect(await stopped).toBe(true);
+    expect(store.proactive()).toBe(false);
+    expect(store.proactiveDailyCap()).toBe(2);
+  });
+
   it('keeps the previous values and reports a failed read, which the next good read clears', async () => {
     let loaded = store.load();
     backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });

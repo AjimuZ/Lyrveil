@@ -39,7 +39,7 @@ These describe version 1.0. Each is built and tested against fake runtimes, exce
 - **Memory you can see and correct.** The Memory Studio shows what a character remembers, where it came from and how sure it is.
 - **Images as messages.** Ask in Italian and get an image in the chat. Images stay available when the image runtime is off.
 - **Automatic GPU handling.** The text and image models take turns on a single 12 GB card. Messages sent meanwhile are saved and answered afterwards.
-- **Optional proactive messages.** Off by default, with quiet hours and limits. The scheduler is built, but no screen switches it on yet.
+- **Optional proactive messages.** Off by default, and switched on in the settings and then in each chat, with quiet hours and limits. No such message from a real model has been read yet.
 - **Italian first.** Interface, characters and memories default to Italian. Each character or chat can use another language.
 - **Offline and private.** No account, no cloud, no telemetry.
 

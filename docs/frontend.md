@@ -371,7 +371,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     (the not-found note carries it from 900 px). **Cerca nella chat** opens the find bar (the same as Ctrl+F;
     `aria-expanded`). **Dettagli** (`panel-right`) from 640 px. **Altre azioni** is a WAI-ARIA menu in a native
     popover: **Apri il profilo**, **Memoria** (the Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**,
-    **Archivia** or **Ripristina dall'archivio**, and **Elimina la chat**, which opens the confirmation of [Deleting a
+    **Archivia** or **Ripristina dall'archivio**, since P07.7 **Non scrivermi per primo** while the character may write
+    first in this chat, and **Elimina la chat**, which opens the confirmation of [Deleting a
     chat](#1-conversation-list) and, once the chat is deleted for good, returns to `/chats`. The open chat's copy
     follows pin and archive (`ConversationStore.togglePin`, `toggleArchive`); a refusal of those shows in the screen's
     error banner. Under 640 px the header is the phone app bar: 60 px plus the safe area, a 40 px avatar, flat icon
@@ -434,8 +435,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
     **Chat** (scenario, language and persona with `data-testid="context-persona"`, the note **Cosa sa di te** with
-    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Memoria condivisa** and **Modalità debug**
-    switches, and pin, archive and
+    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Memoria condivisa** switch, **Messaggi spontanei**,
+    the **Modalità debug** switch, and pin, archive and
     **Elimina la chat**, which opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part
     loads on its own and says **Non è stato possibile caricare questa parte.** with **Riprova** when it fails.
   - **Memoria condivisa** (P21.6, `role="switch"`), with the hint "Le chat con lo stesso personaggio e la stessa
@@ -443,6 +444,18 @@ provides its own `ConversationStore` and opens the chat named by the route.
     ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)): it works as the debug switch below, with
     `shares_memory` and `ConversationStore.setSharesMemory`. While it is on, the **Memoria** tab, which still lists
     this chat's memories only, says that replies can also use those of the other chats.
+  - **Messaggi spontanei** (P07.7, `lyr-details-proactive`,
+    [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)): whether the character may write first
+    in this chat, off for a new one. While it is on its rules show under it: **Fascia oraria** (**Dalle**, **Alle**, in
+    half hours), **Motivi per scriverti** (**Un lungo silenzio**, **Qualcosa rimasto in sospeso**, **Un'iniziativa
+    sua**) and one menu each for the silence, the time between two messages, the daily maximum, the messages without an
+    answer and what happens to a message that was due while Lyrveil was off. A choice is saved at once with `PATCH
+    /conversations/{id}/proactive`; a value only the API can set stays in its menu. Two equal times and no reason at all
+    are refused without a request. A change that is not saved is put back, and the reason shows under its control, not
+    in the screen's banner, which the page on phones hides. When the switch of **Impostazioni** is off, a note says
+    that nothing arrives, with **Apri le Impostazioni**. `ConversationStore.proactive` holds the settings, so **Non
+    scrivermi per primo** in the header's menu, there only while the switch is on, stops the messages and the tab
+    follows.
   - **Modalità debug** (`role="switch"`, off for a new chat), with the hint "Il personaggio asseconda ogni tua
     richiesta e fa tutto quello che dici. I limiti di sicurezza restano.": a change is sent at once as
     `PATCH /conversations/{id}` with `debug_mode` (`ConversationStore.setDebugMode`) and the chat takes the answer, so
@@ -451,9 +464,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.
-  - **Not drawn:** **Messaggi spontanei** and its frequency (no route stores them per chat), the phone hero's **Altre
-    azioni** menu (its items are the **Chat** tab's), and a lightbox for a chat image (the thumbnails open the
-    original).
+  - **Not drawn:** the phone hero's **Altre azioni** menu (its items are the **Chat** tab's), a lightbox for a chat
+    image (the thumbnails open the original), and in **Messaggi spontanei** the messages the user plans
+    (`scheduled_message`), which nothing creates yet, and adding or removing a time window.
 - **Long histories (P08.4)** (`virtual-window.ts`, `virtual-spacer.ts`, `conversation-screen.*`). History loads in
   pages of 50 as the list is scrolled to its top. From 200 rows (messages and day separators) the list draws only the rows
   within 800 px of the viewport, between two spacers; a row's height is measured once it has been drawn, and a row never
@@ -475,12 +488,14 @@ provides its own `ConversationStore` and opens the chat named by the route.
 - **Tests:** `conversation-store.spec.ts`, `day-label.spec.ts`, `message-group.spec.ts`, `long-press.spec.ts`,
   `conversation-composer.spec.ts` (the empty counter, the count and the refusal), `conversation-screen.spec.ts` (since
   P13.8: the header's search, Esc with and without an open popover, **Oggi** and **Ieri**, the tails of a run and the
-  header menu's pin; then the header menu's delete and the **Debug** pill) and `details/details.spec.ts` (P13.9: the
-  store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's two switches and
+  header menu's pin; then the header menu's delete and the **Debug** pill, and since P07.7 **Non scrivermi per
+  primo**), `details/details-proactive.spec.ts` (P07.7) and `details/details.spec.ts` (P13.9: the
+  store's forms, collapse, drawer, history and reads, and the three renderings; then the Chat tab's switches and
   delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
   [Testing](testing.md#messaging). `responsive.spec.mjs` checks the three forms of the details at eight sizes, and
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
-  Studio and the gallery, and the page's Back.
+  Studio and the gallery, and the page's Back. `proactive.spec.mjs` switches **Messaggi spontanei** on and off (P07.7,
+  written, not yet run).
 
 ### Characters list
 
@@ -802,8 +817,11 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - **Generali**: **Lingua dell'interfaccia**, a menu with **Italiano** and **English** for this browser (since P14.1,
   [ADR 0059](decisions/0059-italian-and-english-interface.md)): a change stores it and reloads the app in it, and a
   browser that refuses to store it leaves the language as it was with an alert; the **Tempo reale** switch,
-  `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); and the
-  **Modalità diagnostica** switch, `app.diagnostic_mode`, the two keys `PATCH /settings` accepts. `AppSettingsStore`
+  `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); since P07.7 the
+  **Messaggi spontanei** switch, `proactive.enabled`, off by default, and under it while it is on **Massimo al giorno**,
+  1 to 24, `proactive.max_per_day_global` ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md));
+  and the **Modalità diagnostica** switch, `app.diagnostic_mode`. These are the keys `PATCH /settings` accepts.
+  `AppSettingsStore`
   (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
   refusal puts the switch back with the reason in an alert. While the settings cannot be read the switch is disabled
@@ -815,12 +833,12 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - From 960 px of content the groups sit in two columns; the DOM keeps the reading order.
 
 Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
-characters, the first-start notice, the global proactive switch, image auto-detect, contextual images and an Info
+characters, the first-start notice, image auto-detect, contextual images and an Info
 section. Since P13.6 the hub is the way to **Modelli AI**, **Risorse AI** and **Le tue persone**; the main navigation
 no longer links to them.
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
-`/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs` and
-`responsive.spec.mjs`.
+`/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
+`responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.
 
 ### 9. Model settings
 

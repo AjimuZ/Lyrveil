@@ -98,6 +98,14 @@ describe('SettingsScreen', () => {
   };
   const diagnosticSwitch = (): HTMLInputElement => switchNamed('settings-diagnostic');
   const realTimeSwitch = (): HTMLInputElement => switchNamed('settings-real-time');
+  const proactiveSwitch = (): HTMLInputElement => switchNamed('settings-proactive');
+  const capMenu = (): HTMLSelectElement => {
+    const found = root.querySelector<HTMLSelectElement>('select#settings-proactive-cap');
+    if (found === null) {
+      throw new Error('no daily maximum');
+    }
+    return found;
+  };
 
   /** Starts the screen and answers its four reads; `answers` replaces the default answer of a read. */
   async function open(answers: { settings?: (request: TestRequest) => void; personas?: (request: TestRequest) => void } = {}) {
@@ -167,8 +175,8 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(3);
-    for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Messaggi spontanei', 'Info']) {
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(4);
+    for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
   });
@@ -220,6 +228,51 @@ describe('SettingsScreen', () => {
     await settle();
     expect(toggle.checked).toBe(false);
     expect(diagnosticSwitch().checked).toBe(false);
+  });
+
+  it('lets characters write first with PATCH /settings, and offers the daily maximum only while they may (ADR 0086)', async () => {
+    await open();
+    const toggle = proactiveSwitch();
+    expect(root.querySelector('#settings-proactive')?.textContent).toBe('Messaggi spontanei');
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    expect(root.querySelector('#settings-proactive-cap')).toBeNull();
+
+    toggle.click();
+    const patch = backend.expectOne(at('/settings'));
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'proactive.enabled': true });
+    patch.flush({ 'app.diagnostic_mode': false, 'proactive.enabled': true, 'proactive.max_per_day_global': 6 });
+    await settle();
+    expect(toggle.checked).toBe(true);
+
+    expect(root.querySelector('label[for="settings-proactive-cap"]')?.textContent?.trim()).toBe('Massimo al giorno');
+    expect([...capMenu().options].map((option) => option.value)).toEqual(
+      Array.from({ length: 24 }, (_, index) => String(index + 1)),
+    );
+    expect(capMenu().value).toBe('6');
+    capMenu().value = '2';
+    capMenu().dispatchEvent(new Event('change'));
+    const change = backend.expectOne(at('/settings'));
+    expect(change.request.body).toEqual({ 'proactive.max_per_day_global': 2 });
+    change.flush({ 'app.diagnostic_mode': false, 'proactive.enabled': true, 'proactive.max_per_day_global': 2 });
+    await settle();
+    expect(capMenu().value).toBe('2');
+  });
+
+  it('puts the daily maximum back and says why when the change fails', async () => {
+    await open({
+      settings: (request) =>
+        request.flush({ 'app.diagnostic_mode': false, 'proactive.enabled': true, 'proactive.max_per_day_global': 4 }),
+    });
+    expect(proactiveSwitch().checked).toBe(true);
+    expect(capMenu().value).toBe('4');
+    capMenu().value = '9';
+    capMenu().dispatchEvent(new Event('change'));
+    backend.expectOne(at('/settings')).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(capMenu().value).toBe('4');
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('turns the diagnostic mode on with PATCH /settings', async () => {

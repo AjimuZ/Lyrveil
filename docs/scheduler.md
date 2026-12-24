@@ -7,8 +7,8 @@ P07.2: the `proactive_message` job handler (`ProactiveMessageService`) with the 
 repetition check. Delivered with P07.3: the missed-event policies at startup (`SchedulerService.resolve_missed`) and the
 stored `missed_events` notification. Delivered with P07.4: the time context lines of block 4. Delivered with P07.5: the
 in-app notifications (see [Notifications](#notifications)). Not delivered yet: `scheduled_message` events made by the
-user (the handler already serves them), recurrence rules, and the screens that switch the feature on. Written with
-P07.7, not yet run: the routes that read and change the settings.
+user (the handler already serves them) and recurrence rules. Written with P07.7, not yet run: the routes and the screens
+that read and change the settings.
 
 How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)):
 
@@ -22,6 +22,12 @@ How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proacti
   (`switched_off`), and a message already being written still arrives.
 - Nothing delays the first message after a switch-on: a chat that has been silent for `inactivity_hours` gets its event
   at the next pass, and every limit applies to it.
+- **Impostazioni** has the global switch and the daily maximum, the **Chat** tab of the details the switch of the chat
+  and its rules ([Frontend](frontend.md#8-general-settings)). The menus offer a choice of values inside each range, and
+  a stored value outside them stays. The screens do not offer `scheduled_message` and add no window; what is stored of
+  the two is kept.
+- `contextual_initiative` uses only the window that starts first, so a second window, which only the API can add, never
+  gets those messages.
 
 How P07.3 settles points the text leaves open:
 
@@ -250,7 +256,7 @@ Delivered with P07.5:
 ## Safety
 
 - Proactive messages never pressure the user, and never induce guilt for absence ([R-SAF-05](requirements.md#20-safety-requirements-added-by-design)).
-- Every proactive message can be turned off from the conversation menu with one action, labeled **Non scrivermi per primo**.
+- Every proactive message can be turned off from the conversation menu with one action, labeled **Non scrivermi per primo** (written with P07.7, not yet run).
 - The profile of each character shows clearly that messages are simulated.
 
 ## Tests

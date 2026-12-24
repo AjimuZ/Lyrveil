@@ -6,6 +6,7 @@ import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core
 import { Conversation } from '../chats/chats.model';
 import { CATCH_UP_MS, ConversationStore, applyDelta } from './conversation-store';
 import { Message, MessagePage, Variant } from './conversation.model';
+import { ProactiveSettings } from './proactive-settings.model';
 
 class FakeSocket implements SocketLike {
   onopen: ((event: Event) => void) | null = null;
@@ -419,6 +420,17 @@ describe('ConversationStore', () => {
       request.method === 'PATCH' && request.url === '/api/v1/conversations/c1';
     const isList = (request: { method: string; url: string }): boolean =>
       request.method === 'GET' && request.url === '/api/v1/conversations';
+    const isProactive = (request: { url: string }): boolean => request.url === '/api/v1/conversations/c1/proactive';
+    const rules: ProactiveSettings = {
+      enabled: false,
+      min_interval_minutes: 360,
+      max_per_day: 2,
+      max_unanswered: 2,
+      windows: [{ from: '08:30', to: '22:30' }],
+      inactivity_hours: 24,
+      kinds: ['scheduled_message', 'inactivity_check', 'follow_up', 'contextual_initiative'],
+      missed_policy: 'skip',
+    };
 
     it('pins and archives the open chat through the list and keeps its own copy in step', async () => {
       await openWith([message('m1', 1)]);
@@ -476,6 +488,70 @@ describe('ConversationStore', () => {
       expect(await refused).toBe(false);
       expect(store.actionError()?.code).toBe('NOT_FOUND');
       expect(store.conversation()?.shares_memory).toBe(true);
+    });
+
+    it('reads the proactive settings, changes them, and keeps the switch of the chat in step (ADR 0086)', async () => {
+      await openWith([message('m1', 1)]);
+      expect(store.proactive()).toBeNull();
+      const reading = store.loadProactive();
+      backend.expectOne(isProactive).flush(rules);
+      await reading;
+      expect(store.proactive()).toEqual(rules);
+
+      const turning = store.changeProactive({ enabled: true });
+      const patch = backend.expectOne(isProactive);
+      expect(patch.request.method).toBe('PATCH');
+      expect(patch.request.body).toEqual({ enabled: true });
+      patch.flush({ ...rules, enabled: true });
+      await turning;
+      expect(store.proactive()?.enabled).toBe(true);
+      expect(store.conversation()?.proactive_enabled).toBe(true);
+
+      const stopping = store.stopProactive();
+      const stop = backend.expectOne(isProactive);
+      expect(stop.request.body).toEqual({ enabled: false });
+      stop.flush(rules);
+      expect(await stopping).toBe(true);
+      expect(store.proactive()?.enabled).toBe(false);
+      expect(store.conversation()?.proactive_enabled).toBe(false);
+    });
+
+    it('leaves the refusal of a proactive change to its caller, and reports a refused stop in actionError', async () => {
+      await openWith([message('m1', 1)]);
+      const changing = store.changeProactive({ max_per_day: 2 });
+      backend.expectOne(isProactive).flush({ code: 'VALIDATION_ERROR' }, { status: 422, statusText: 'Unprocessable' });
+      await expect(changing).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(store.actionError()).toBeNull();
+
+      const stopping = store.stopProactive();
+      backend.expectOne(isProactive).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+      expect(await stopping).toBe(false);
+      expect(store.actionError()?.code).toBe('INTERNAL');
+      expect(store.proactive()).toBeNull();
+    });
+
+    it('drops a proactive read that a change or another chat overtook, and its failure too', async () => {
+      await openWith([message('m1', 1)]);
+      const reading = store.loadProactive();
+      const read = backend.expectOne(isProactive);
+      const turning = store.changeProactive({ enabled: true });
+      backend.expectOne(isProactive).flush({ ...rules, enabled: true });
+      await turning;
+      read.flush(rules);
+      await reading;
+      expect(store.proactive()?.enabled).toBe(true);
+
+      const late = store.loadProactive();
+      const failing = store.loadProactive();
+      const [first, second] = backend.match(isProactive);
+      const opened = store.open('c2');
+      backend.expectOne('/api/v1/conversations/c2').flush({ ...chat, id: 'c2' });
+      backend.expectOne((request) => request.url === '/api/v1/conversations/c2/messages').flush(page([]));
+      first?.flush({ ...rules, enabled: true });
+      second?.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+      await Promise.all([late, failing, opened]);
+      expect(store.conversation()?.id).toBe('c2');
+      expect(store.proactive()).toBeNull();
     });
 
     it('reports the refusal of the list and leaves the chat as it was', async () => {

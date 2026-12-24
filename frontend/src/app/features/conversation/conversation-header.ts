@@ -18,7 +18,8 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { TextKey } from '../../core/i18n/translator';
+import { TextKey, Translator } from '../../core/i18n/translator';
+import { Announcer } from '../../core/shell/announcer';
 import { LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
@@ -48,7 +49,8 @@ export type SelectionAction = keyof SelectionTools;
  * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
  *   reports `panelShown` as `aria-expanded`;
  * - **Altre azioni** (`ellipsis-vertical`), a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the
- *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and
+ *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, **Non
+ *   scrivermi per primo** while the character may write first in this chat (R-SAF-05), which stops it at once, and
  *   **Elimina la chat**, which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted
  *   for good, returns to `/chats`.
  *
@@ -81,6 +83,8 @@ export class ConversationHeader {
 
   protected readonly store = inject(ConversationStore);
   private readonly router = inject(Router);
+  private readonly translator = inject(Translator);
+  private readonly announcer = inject(Announcer);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
@@ -184,6 +188,17 @@ export class ConversationHeader {
   protected async archive(): Promise<void> {
     this.closeMenu();
     await this.store.toggleArchive();
+  }
+
+  /**
+   * **Non scrivermi per primo**: the character stops writing first in this chat. The item leaves the menu with the switch,
+   * so the live region says it is done; a failure shows in the screen's banner.
+   */
+  protected async stopProactive(): Promise<void> {
+    this.closeMenu();
+    if (await this.store.stopProactive()) {
+      this.announcer.announce(this.translator.t('conv.menu.proactiveOffDone'));
+    }
   }
 
   /** **Elimina la chat**: asks once before the chat is deleted for good. */

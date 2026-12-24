@@ -21,6 +21,13 @@ an entry says "not yet run", the test was written and has not run.
   true ones, even all of them. Those are certain for the character from then on; the others become **Smentito** and no
   longer reach it, and the same messages cannot bring them back. In **Ricordi** an uncertain memory has **Risolvi**,
   which goes there, in the place of **Conferma**. Written, not yet run.
+- Spontaneous messages can be switched on
+  ([ADR 0086](docs/decisions/0086-proactive-settings-in-the-api-and-the-screens.md), P07.7). **Impostazioni** has
+  **Messaggi spontanei**, off as before, with **Massimo al giorno** for all chats together. The **Chat** tab of a
+  chat's details has the same switch for that chat, with the hours in which the character may write, its reasons to
+  write, the pauses and the limits. Both switches must be on. **Non scrivermi per primo** in the chat's menu stops them
+  at once. Switching off forgets the messages that were waiting. No spontaneous message of a real model has been read
+  yet, so how good they are is not known. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has

@@ -100,6 +100,54 @@
           </li>
           <li>
             <label class="ob-list-row">
+              <span class="ob-icon-tile"><ob-icon name="message-square-text" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-proactive">{{ 'settings.proactive.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-proactive-hint">
+                  {{ 'settings.proactive.hint' | t }}
+                </span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-proactive"
+                aria-describedby="settings-proactive-hint"
+                [checked]="settings.proactive()"
+                [disabled]="settings.settings() === null"
+                [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                (change)="toggleProactive($event)"
+              />
+            </label>
+          </li>
+          @if (settings.proactive()) {
+            <li>
+              <div class="ob-list-row">
+                <span class="ob-icon-tile"><ob-icon name="sliders-horizontal" /></span>
+                <span class="ob-list-row__body">
+                  <label class="ob-list-row__label" for="settings-proactive-cap">{{ 'settings.proactiveCap.label' | t }}</label>
+                  <span class="ob-list-row__sublabel" id="settings-proactive-cap-hint">
+                    {{ 'settings.proactiveCap.hint' | t }}
+                  </span>
+                </span>
+                <span class="ob-select cap">
+                  <select
+                    id="settings-proactive-cap"
+                    aria-describedby="settings-proactive-cap-hint"
+                    [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                    (change)="changeProactiveCap($event)"
+                  >
+                    @for (cap of proactiveCaps; track cap) {
+                      <option [value]="cap" [selected]="cap === settings.proactiveDailyCap()">{{ cap }}</option>
+                    }
+                  </select>
+                  <ob-icon name="chevron-down" [size]="18" />
+                </span>
+              </div>
+            </li>
+          }
+          <li>
+            <label class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon name="bug" /></span>
               <span class="ob-list-row__body">
                 <span class="ob-list-row__label" id="settings-diagnostic">{{ 'settings.diagnostic.label' | t }}</span>

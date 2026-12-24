@@ -197,9 +197,10 @@ Evidence:
 - [x] P07.6 Read state, unread counts and final messaging details.
 - [ ] P07.7 The routes and the screens that turn proactive messages on and set their limits
   ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). The scheduler reads both switches since
-  P07.1, but nothing wrote them, so AC-17 ("Configure proactive messages") never held for a user. The routes are written,
-  and a switch-off forgets the events that wait; the screens are planned. Only the static checks ran; waiting on the
-  screens and on a run of the tests.
+  P07.1, but nothing wrote them, so AC-17 ("Configure proactive messages") never held for a user. **Impostazioni** has
+  the global switch and the daily maximum, the **Chat** tab of the details has the switch and the rules of the chat, and
+  its menu has **Non scrivermi per primo**. A switch-off forgets the events that wait. Only the static checks ran;
+  waiting on a run of the tests and on a first message from a real model.
 - [ ] P07.8 Planned: a message about a long silence is dropped when the user wrote in the meantime.
 
 Exit: T-MSG-10 and T-SCH-01 to T-SCH-09 pass. AC-17 holds.

@@ -1,0 +1,138 @@
+<ul class="ob-list-group" data-testid="details-proactive">
+  <li>
+    <label class="ob-list-row">
+      <span class="ob-icon-tile"><ob-icon name="message-square-text" /></span>
+      <span class="ob-list-row__body">
+        <span class="ob-list-row__label" id="dtl-proactive">{{ 'conv.details.proactive' | t }}</span>
+        <span class="ob-list-row__sublabel wrap" id="dtl-proactive-hint">{{ 'conv.details.proactiveHint' | t }}</span>
+      </span>
+      <input
+        class="ob-switch"
+        type="checkbox"
+        role="switch"
+        aria-labelledby="dtl-proactive"
+        [attr.aria-describedby]="globallyOff() ? 'dtl-proactive-hint dtl-proactive-global' : 'dtl-proactive-hint'"
+        [checked]="on()"
+        [disabled]="settings() === null"
+        [attr.aria-disabled]="saving() ? 'true' : null"
+        (change)="toggle($event)"
+      />
+    </label>
+    @if (refused('switch'); as text) {
+      <p class="error" role="alert">{{ text }}</p>
+    }
+    @if (globallyOff()) {
+      <p class="global">
+        <span id="dtl-proactive-global">{{ 'conv.details.proactive.globalOff' | t }}</span>
+        <a routerLink="/settings">{{ 'conv.details.proactive.openSettings' | t }}</a>
+      </p>
+    }
+    @if (readError(); as failure) {
+      <div class="failure">
+        <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="load()">{{ 'chats.retry' | t }}</button>
+      </div>
+    }
+  </li>
+
+  @if (settings(); as rules) {
+    @if (rules.enabled) {
+      @for (window of rules.windows; track $index; let index = $index) {
+        <li>
+          <div class="ob-list-row">
+            <div class="ob-list-row__body">
+              <span class="ob-list-row__label wrap" [id]="'dtl-proactive-window-' + index">{{ windowTitle(index, rules.windows.length) }}</span>
+              <span class="ob-list-row__sublabel wrap">{{ 'conv.details.proactive.windowHint' | t }}</span>
+              <div class="span">
+                <span [id]="'dtl-proactive-from-' + index">{{ 'conv.details.proactive.from' | t }}</span>
+                <span class="ob-select time">
+                  <select
+                    [attr.aria-labelledby]="'dtl-proactive-window-' + index + ' dtl-proactive-from-' + index"
+                    [attr.aria-disabled]="saving() ? 'true' : null"
+                    (change)="moveWindow(index, 'from', $event)"
+                  >
+                    @for (time of timesWith(window.from); track time) {
+                      <option [value]="time" [selected]="time === window.from">{{ time }}</option>
+                    }
+                  </select>
+                  <ob-icon name="chevron-down" [size]="18" />
+                </span>
+                <span [id]="'dtl-proactive-to-' + index">{{ 'conv.details.proactive.to' | t }}</span>
+                <span class="ob-select time">
+                  <select
+                    [attr.aria-labelledby]="'dtl-proactive-window-' + index + ' dtl-proactive-to-' + index"
+                    [attr.aria-disabled]="saving() ? 'true' : null"
+                    (change)="moveWindow(index, 'to', $event)"
+                  >
+                    @for (time of timesWith(window.to); track time) {
+                      <option [value]="time" [selected]="time === window.to">{{ time }}</option>
+                    }
+                  </select>
+                  <ob-icon name="chevron-down" [size]="18" />
+                </span>
+              </div>
+            </div>
+          </div>
+          @if (refused('window-' + index); as text) {
+            <p class="error" role="alert">{{ text }}</p>
+          }
+        </li>
+      }
+
+      <li>
+        <div class="ob-list-row">
+          <div class="ob-list-row__body" role="group" aria-labelledby="dtl-proactive-kinds">
+            <span class="ob-list-row__label wrap" id="dtl-proactive-kinds">{{ 'conv.details.proactive.kinds' | t }}</span>
+            @for (reason of reasons; track reason.kind) {
+              <label class="reason">
+                <input
+                  type="checkbox"
+                  [attr.aria-describedby]="reason.hint === null ? null : 'dtl-proactive-' + reason.kind + '-hint'"
+                  [checked]="rules.kinds.includes(reason.kind)"
+                  [attr.aria-disabled]="saving() ? 'true' : null"
+                  (change)="toggleReason(reason.kind, $event)"
+                />
+                {{ reason.label | t }}
+              </label>
+              @if (reason.hint; as hint) {
+                <span class="ob-list-row__sublabel wrap reason-hint" [id]="'dtl-proactive-' + reason.kind + '-hint'">{{ hint | t }}</span>
+              }
+            }
+          </div>
+        </div>
+        @if (refused('kinds'); as text) {
+          <p class="error" role="alert">{{ text }}</p>
+        }
+      </li>
+
+      @for (menu of menus(); track menu.field) {
+        <li>
+          <div class="ob-list-row" [class.stacked]="menu.field === 'missed_policy'">
+            <span class="ob-list-row__body">
+              <label class="ob-list-row__label wrap" [attr.for]="'dtl-proactive-' + menu.field">{{ menu.label | t }}</label>
+              @if (menu.hint; as hint) {
+                <span class="ob-list-row__sublabel wrap" [id]="'dtl-proactive-' + menu.field + '-hint'">{{ hint | t }}</span>
+              }
+            </span>
+            <span class="ob-select menu">
+              <select
+                [id]="'dtl-proactive-' + menu.field"
+                [attr.aria-describedby]="menu.hint === null ? null : 'dtl-proactive-' + menu.field + '-hint'"
+                [attr.aria-disabled]="saving() ? 'true' : null"
+                (change)="choose(menu, $event)"
+              >
+                @for (choice of menu.choices; track choice.value) {
+                  <option [value]="choice.value" [selected]="choice.value === menu.value">{{ choice.text }}</option>
+                }
+              </select>
+              <ob-icon name="chevron-down" [size]="18" />
+            </span>
+          </div>
+          @if (refused(menu.field); as text) {
+            <p class="error" role="alert">{{ text }}</p>
+          }
+        </li>
+      }
+    }
+  }
+</ul>

@@ -140,6 +140,11 @@
         <ob-icon [name]="conversation.status === 'archived' ? 'upload' : 'archive'" [size]="18" />
         {{ (conversation.status === 'archived' ? 'chats.action.unarchive' : 'chats.action.archive') | t }}
       </button>
+      @if (conversation.proactive_enabled) {
+        <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="stopProactive()">
+          <ob-icon name="message-square-text" [size]="18" />{{ 'conv.menu.proactiveOff' | t }}
+        </button>
+      }
       <div class="ob-menu__sep" role="separator"></div>
       <button type="button" class="ob-menu__item ob-menu__item--danger" role="menuitem" tabindex="-1" (click)="remove()">
         <ob-icon name="trash-2" [size]="18" />{{ 'conv.menu.delete' | t }}

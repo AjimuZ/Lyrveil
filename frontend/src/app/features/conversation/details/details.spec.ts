@@ -98,6 +98,17 @@ const relationship = {
   values: { familiarity: 55, trust: 60, confidence: 30, tension: 5 },
 };
 
+const proactive = {
+  enabled: false,
+  min_interval_minutes: 360,
+  max_per_day: 2,
+  max_unanswered: 2,
+  windows: [{ from: '08:30', to: '22:30' }],
+  inactivity_hours: 24,
+  kinds: ['scheduled_message', 'inactivity_check', 'follow_up', 'contextual_initiative'],
+  missed_policy: 'skip',
+};
+
 const idleSocket: SocketLike = {
   onopen: null,
   onmessage: null,
@@ -118,6 +129,8 @@ function answer(request: TestRequest): void {
     request.flush(character);
   } else if (url === '/api/v1/conversations/c1/relationship') {
     request.flush(relationship);
+  } else if (url === '/api/v1/conversations/c1/proactive') {
+    request.flush(proactive);
   } else if (url.endsWith('/read')) {
     request.flush(chat);
   } else {
@@ -383,7 +396,7 @@ describe('details in the conversation screen', () => {
     await flushAll();
     expect(dialog.querySelector('[data-testid="context-persona"]')?.textContent?.trim()).toBe('Ben');
     expect(dialog.textContent).toContain('Serata film');
-    expect(dialog.textContent).not.toContain('Messaggi spontanei');
+    expect(dialog.querySelector('[data-testid="details-proactive"]')?.textContent).toContain('Messaggi spontanei');
 
     dialog.querySelector<HTMLButtonElement>('button[aria-label="Chiudi i dettagli"]')?.click();
     await harness.fixture.whenStable();
@@ -401,9 +414,7 @@ describe('details in the conversation screen', () => {
 
     const debug = aside.querySelector<HTMLInputElement>('input[aria-labelledby="dtl-debug"]') as HTMLInputElement;
     expect(debug.getAttribute('role')).toBe('switch');
-    expect(aside.querySelector(`#${debug.getAttribute('aria-labelledby') ?? 'none'}`)?.textContent?.trim()).toBe(
-      'Modalità debug',
-    );
+    expect(aside.querySelector('#dtl-debug')?.textContent?.trim()).toBe('Modalità debug');
     expect(aside.querySelector(`#${debug.getAttribute('aria-describedby') ?? 'none'}`)?.textContent?.trim()).toBe(
       'Il personaggio asseconda ogni tua richiesta e fa tutto quello che dici. I limiti di sicurezza restano.',
     );

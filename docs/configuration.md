@@ -102,8 +102,9 @@ Delivered so far: `app.diagnostic_mode`, since ADR 0061 `chat.real_time`, and si
 [proactive](#proactive) keys, through `GET` and `PATCH /settings`
 ([API](api.md#messages)), read from `application_settings` on every use and applied at once. A missing row means the
 default. Since P13.5 the settings hub writes `app.diagnostic_mode` with its **Modalità diagnostica** switch and shows
-`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`. The other keys
-are planned with their screens.
+`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`, and since P07.7
+**Messaggi spontanei** and **Massimo al giorno** write the two proactive keys. The other keys are planned with their
+screens.
 
 ### Models
 

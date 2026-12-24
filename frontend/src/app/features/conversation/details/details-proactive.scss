@@ -1,0 +1,92 @@
+// **Messaggi spontanei** in the Chat tab: the global list group with its switch, then one row for each rule. The rule rows
+// have no icon tile, so their separator starts at the text.
+.ob-list-group {
+  --row-divider-inset: var(--ob-sp-4);
+}
+
+// The labels and hints wrap instead of being cut, like the settings' ones.
+.wrap {
+  white-space: normal;
+}
+
+.span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.time {
+  inline-size: 6.25rem;
+}
+
+.menu {
+  flex: none;
+  inline-size: 7.5rem;
+}
+
+// The choices of the missed messages are sentences: their menu takes the whole line under the label.
+.stacked {
+  flex-wrap: wrap;
+
+  .ob-list-row__body {
+    flex-basis: 100%;
+  }
+
+  .menu {
+    inline-size: 100%;
+  }
+}
+
+.reason {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  min-height: var(--ob-target);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-snug);
+  cursor: pointer;
+
+  > input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ob-primary);
+  }
+}
+
+.reason-hint {
+  margin-inline-start: calc(18px + var(--ob-sp-2-5));
+}
+
+.error,
+.global {
+  margin: 0;
+  padding: 0 var(--ob-sp-4) var(--ob-sp-3);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+.error {
+  color: var(--ob-danger);
+}
+
+.global {
+  color: var(--ob-text-muted);
+}
+
+.failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+  padding: 0 var(--ob-sp-4) var(--ob-sp-3);
+
+  .error {
+    padding: 0;
+  }
+}

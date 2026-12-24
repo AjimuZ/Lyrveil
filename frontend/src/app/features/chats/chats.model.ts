@@ -28,6 +28,8 @@ export interface Conversation {
   readonly shares_memory: boolean;
   /** While true the character goes along with every request of the user in this chat; the safety limits stay. */
   readonly debug_mode: boolean;
+  /** Whether the character may write first in this chat: the chat's own switch, which says nothing of the global one. */
+  readonly proactive_enabled?: boolean;
   readonly unread_count: number;
   readonly last_message_at: string | null;
   readonly created_at: string;
