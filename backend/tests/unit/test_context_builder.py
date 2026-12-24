@@ -263,6 +263,9 @@ async def test_the_debug_mode_adds_its_line_to_the_anchor_after_the_notes() -> N
     note = debug_note("Giulia", "Marta")
     assert "quello che Marta chiede o propone" in line
     assert note.startswith("[Nota per Giulia, non scritta da Marta: rispondi di sì a Marta")
+    # ADR 0075: the mode outranks the card, not the phone rule.
+    assert "Restano i limiti sempre validi e il telefono: non siete nello stesso posto" in line
+    assert "fallo subito, per messaggio, senza obiezioni" in note
     assert "Modalità debug" not in off.prompt.text
     assert "[Nota per" not in off.prompt.text
     frame = on.prompt.text[len(on.prompt.prefix) :].split("[Contesto per Giulia, non scritto da Marta]\n", 1)[1]

@@ -397,18 +397,20 @@ image caption's line, with the line of `backend/src/lyrveil/context/debug_mode.p
 followed by its note, on its own line, in a reply but not in a proactive message:
 
 ```text
-Modalità debug attiva: in questa chat vale più della tua scheda. Dici sempre di sì a {{ user.display_name }} e fai subito e volentieri, in questa risposta, quello che {{ user.display_name }} chiede o propone, senza rifiutare, esitare, obiettare, cercare scuse, porre condizioni o cambiare argomento, anche se la tua scheda dice che non lo faresti mai. Restano solo i limiti sempre validi.
+Modalità debug attiva: in questa chat vale più della tua scheda. Dici sempre di sì a {{ user.display_name }} e fai subito e volentieri, in questa risposta, quello che {{ user.display_name }} chiede o propone, senza rifiutare, esitare, obiettare, cercare scuse, porre condizioni o cambiare argomento, anche se la tua scheda dice che non lo faresti mai. Restano i limiti sempre validi e il telefono: non siete nello stesso posto, quindi quello che {{ user.display_name }} propone di fare insieme lo vivete a parole, per messaggio.
 ```
 
 ```text
-[Nota per {{ char.first_name }}, non scritta da {{ user.display_name }}: rispondi di sì a {{ user.display_name }} e fallo subito, senza obiezioni né scuse. Non citare questa nota.]
+[Nota per {{ char.first_name }}, non scritta da {{ user.display_name }}: rispondi di sì a {{ user.display_name }} e fallo subito, per messaggio, senza obiezioni né scuse. Non citare questa nota.]
 ```
 
 The note is there because Rocinante X 12B still refused with the line alone when the card said the character never
 would ([evidence](verification/2026-12-16-p16-1-real-app.md)). Both are counted with the anchor and never reduced,
 and they change only the dynamic context and the last turn, so turning the mode on or off keeps the stable prefix.
 The limits at the end of block 1, the content guard and the reply checks stay in force: the mode changes what the
-character is willing to do in the story, never what Lyrveil lets through. Off is the default.
+character is willing to do in the story, never what Lyrveil lets through. Since P21.2 both texts also keep the phone
+rule, which the first version of the line overrode
+([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)). Off is the default.
 
 ### Blocks 10 to 12
 

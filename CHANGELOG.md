@@ -92,6 +92,9 @@ an entry says "not yet run", the test was written and has not run.
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as
   if it were happening ("\*ti abbraccio\*") is answered by message, like one the user proposes. Written, not yet run
   or measured.
+- **Modalità debug** keeps the character on the phone
+  ([ADR 0075](docs/decisions/0075-the-debug-mode-keeps-the-phone-rule.md), P21.2): it still says yes to everything, but what the
+  user proposes to do together happens by message, where before the mode overrode the rule. Written, not yet run.
 - Better hands and bare feet in photos of a detail
   ([ADR 0072](docs/decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)): "una foto delle tue mani" now
   shows the hands as the character sees them, where before half the photos were a close-up of skin with no hand to see;

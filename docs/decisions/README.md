@@ -66,14 +66,15 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted |
-| [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted |
+| [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
 | [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |
 | [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |
 | [0067](0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md) | Keep the CUDA kernel cache of the text runtime, and SmartCache for a gemma4 custom profile | Accepted |
-| [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted |
+| [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted; its rule extended by [0074](0074-the-phone-rule-outlasts-the-chat.md) |
 | [0069](0069-asking-to-see-is-asking-for-a-photo.md) | Asking to see is asking for a photo: the view rule of the image request detector | Accepted |
 | [0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md) | A photo keeps the place and clothes of the chat: the scene reads the caption and the previous photo | Accepted |
 | [0071](0071-a-photo-shows-what-was-asked.md) | A photo shows what was asked: its subject (the character, with others, others, no people) and its detail | Accepted |
 | [0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md) | The hands seen by the character, the toes in the feet, `bad feet` in the NoobAI negative | Accepted |
 | [0073](0073-the-character-picture-replaces-character-cards.md) | The character picture replaces the Character Cards | Accepted |
 | [0074](0074-the-phone-rule-outlasts-the-chat.md) | The phone rule outranks the memories, the summary and the earlier messages, and covers the gestures the user writes | Accepted |
+| [0075](0075-the-debug-mode-keeps-the-phone-rule.md) | The debug mode says yes to everything, by message: it keeps the phone rule | Accepted |

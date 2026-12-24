@@ -575,10 +575,13 @@ on `scripts/check.ps1` and on its measurement.
   1 version 4, whose section `Dove siete:` also names the memories, the summary and the earlier messages, and the
   gestures the user writes as happening (`blocks.py`). Only the static checks ran; waiting on the backend suite and on
   a long chat.
+- [ ] P21.2 The phone rule in the debug mode ([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)): the debug
+  line and its note keep the two apart, where the first version overrode the rule (`debug_mode.py`). Only the static
+  checks ran; waiting on the backend suite and on a debug chat with Rocinante X 12B.
 
 Exit: the backend suite passes. In the real app, a chat of at least 100 messages in which the user writes gestures as
 if they were happening keeps the character on the phone, on the two text models, and a chat that already became a
-scene in person returns to messages.
+scene in person returns to messages. With the debug mode on, the character says yes to a hug by message.
 
 ## After 1.0
 
