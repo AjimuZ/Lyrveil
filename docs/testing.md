@@ -1486,7 +1486,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 
 | ID | Test | Level | Phase |
 | --- | --- | --- | --- |
-| T-VOC-01 | Planned. HTTPS on the home network: the certificate names only the LAN address and its root key is gone, a paired phone passes on both addresses, an unpaired one gets only the certificate | Unit, integration, Docker, E2E | P24 |
+| T-VOC-01 | HTTPS on the home network. Backend part: the two addresses with their origins and cookies, the certificate for a device that is not paired and nothing else, the states of the certificate (`backend/tests/integration/test_local_only.py`, `backend/tests/integration/test_lan_api.py`, `backend/tests/unit/test_settings.py`). Still planned: the certificate itself, the service, the command and the page. Written, not yet run | Unit, integration, Docker, E2E | P24 |
 | T-VOC-02 | Planned. The speech container: its routes, limits and errors, silence without words, the fixed voice list, an unload after idle | Unit, Docker | P24 |
 | T-VOC-03 | Planned. The speech profiles of the catalog, their download only on request, the port and its client, a start that goes on without the container | Unit, integration, Docker | P24 |
 | T-VOC-04 | Planned. An upload is accepted only as the documented WAV, and its duration and waveform are right | Unit, integration | P24 |

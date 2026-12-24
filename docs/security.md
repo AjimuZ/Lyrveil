@@ -65,6 +65,8 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
 - A device is paired once by opening `http://<LAN address>:<port>/api/v1/lan/pair/<LAN key>`. `LocalOnlyMiddleware`
   answers that link before any route: the right key, on the LAN host, gets the cookie `lyrveil_lan` (an HMAC of the
   key, `HttpOnly`, `SameSite=Strict`, one year) and a redirect to `/`; anything else gets `403 FORBIDDEN_ORIGIN`.
+- A write or a WebSocket handshake to the LAN host passes only with that host's own origin, and one to `localhost` only
+  with a local origin.
 - An app added to a phone's Home Screen keeps its own cookies and has no address bar. Opened unpaired on a name other
   than the local ones, the app shows only a pairing screen, where the link or the key alone is pasted; the page sends
   the same pairing request to its own origin, so the cookie lands in that app, then reloads. The frontend never stores
@@ -79,6 +81,18 @@ hexadecimal characters) set together, and `LYRVEIL_BIND_ADDRESS=0.0.0.0`. The Ho
 
 With the two values empty, any other name, a LAN address included, is refused as before.
 
+`LYRVEIL_HTTPS_PORT` adds the same address over HTTPS ([ADR 0093](decisions/0093-https-on-the-home-network.md)), off by
+default and refused at startup without the two values above:
+
+- `<LAN address>:<HTTPS port>` is a second address with rules of its own: only the origin
+  `https://<LAN address>:<HTTPS port>`, and only the cookie `__Host-lyrveil_lan`. It holds the same HMAC with the same
+  attributes and `Secure`. A browser takes a `__Host-` cookie only from a secure page of that exact host, so nothing on
+  plain HTTP can plant it. The cookie of the HTTP address does not open the HTTPS one: a device is paired on each.
+- `GET /api/v1/lan/certificate` is the only request an unpaired device may send, and only while HTTPS is on. It gives the
+  root certificate the phone installs, which holds no secret. The Host check still applies.
+- `GET /api/v1/lan` tells this computer and the paired devices the state of HTTPS, the two addresses, and the
+  fingerprint and the end of the certificate. It never holds the LAN key.
+
 ## HTTP headers
 
 `nginx.conf` and the backend both set these on all responses, errors included:
@@ -92,7 +106,7 @@ Cross-Origin-Resource-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(self), geolocation=()
 ```
 
-`'unsafe-inline'` for styles is needed by Angular's component styles and carries no script risk. Inline critical CSS is turned off in the build. `microphone=(self)` and `media-src 'self' blob:` let the app's own pages record and play voice messages, a recording not sent yet included ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)); no other site gets either, and the browser still asks the user before it opens the microphone. HSTS does not apply to a loopback HTTP service.
+`'unsafe-inline'` for styles is needed by Angular's component styles and carries no script risk. Inline critical CSS is turned off in the build. `microphone=(self)` and `media-src 'self' blob:` let the app's own pages record and play voice messages, a recording not sent yet included ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)); no other site gets either, and the browser still asks the user before it opens the microphone. HSTS is never sent: it does not apply to a loopback HTTP service, and on the home network it would hold for every port of the computer's name, so a phone could no longer open the HTTP address ([ADR 0093](decisions/0093-https-on-the-home-network.md)).
 
 nginx is what the browser sees. Its configuration is static, so its WebSocket origins name port 4200, and with another port `'self'` covers same-origin WebSockets in browsers that implement CSP Level 3. nginx drops the backend's copies with `proxy_hide_header`, so each header arrives once: a repeated `Cross-Origin-Opener-Policy` or `Cross-Origin-Resource-Policy` would no longer parse, and browsers would ignore it. `SecurityHeadersMiddleware` sets the same list in the backend, with the WebSocket origins on the configured port, on every answer and every WebSocket handshake answer, so an answer is covered even when it does not pass through nginx.
 

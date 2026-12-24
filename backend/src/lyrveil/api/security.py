@@ -25,9 +25,14 @@ WS_DENIAL_EXTENSION = "websocket.http.response"
 # Messages that start a response. A header added here reaches the client on every answer, a refusal included.
 RESPONSE_START_TYPES = frozenset({"http.response.start", "websocket.http.response.start", "websocket.accept"})
 
-# The pairing link of ADR 0053 is `LAN_PAIR_PATH` followed by the LAN key; it sets `LAN_COOKIE` and opens the app.
+# The pairing link of ADR 0053 is `LAN_PAIR_PATH` followed by the LAN key; it sets the pairing cookie and opens the app.
 LAN_PAIR_PATH = "/api/v1/lan/pair/"
 LAN_COOKIE = "lyrveil_lan"
+# Over HTTPS (ADR 0093). A browser takes a `__Host-` cookie only from a secure page, with `Secure` and for this exact
+# host, so a page or a device on plain HTTP cannot plant one.
+LAN_HTTPS_COOKIE = "__Host-lyrveil_lan"
+# The certificate a phone installs (ADR 0093). It holds no secret, and the phone needs it before it can pair over HTTPS.
+LAN_CERTIFICATE_PATH = "/api/v1/lan/certificate"
 # A paired device stays paired for a year, or until the key changes.
 LAN_COOKIE_MAX_AGE = 365 * 24 * 3600
 
@@ -35,39 +40,69 @@ logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
-class LanAccess:
-    """Access from the home network (ADR 0053): requests to `host` pass only with the pairing cookie.
+class LanSite:
+    """One address of the app on the home network: its Host, its scheme, and the cookie that pairs a device there."""
 
-    `host` is `<lan address>:<port>`; `key` is the 64-hex LAN key of `.env`. The cookie holds an HMAC of the key,
-    never the key itself, so a cookie read from a device cannot be turned into a pairing link.
+    host: str
+    secure: bool
+
+    @property
+    def origin(self) -> str:
+        return f"{'https' if self.secure else 'http'}://{self.host}"
+
+    @property
+    def cookie(self) -> str:
+        return LAN_HTTPS_COOKIE if self.secure else LAN_COOKIE
+
+
+@dataclass(frozen=True)
+class LanAccess:
+    """Access from the home network (ADR 0053): requests to a LAN address pass only with the pairing cookie.
+
+    `host` is `<lan address>:<port>`, the address over HTTP, and `https_host` the one over HTTPS, or None when HTTPS is
+    off (ADR 0093). The two hosts differ, so the Host of a request tells which one it came to. `key` is the 64-hex LAN
+    key of `.env`. The cookie holds an HMAC of the key, never the key itself, so a cookie read from a device cannot be
+    turned into a pairing link.
     """
 
     host: str
     key: str
+    https_host: str | None = None
 
-    @property
-    def origin(self) -> str:
-        return f"http://{self.host}"
+    def site(self, host: str) -> LanSite | None:
+        """The LAN address that a lowercase Host names, or None when it names neither."""
+        if host == self.host.lower():
+            return LanSite(host, secure=False)
+        if self.https_host is not None and host == self.https_host.lower():
+            return LanSite(host, secure=True)
+        return None
 
     @property
     def cookie_value(self) -> str:
         return hmac.new(self.key.encode(), b"lyrveil-lan-cookie", hashlib.sha256).hexdigest()
 
-    def paired(self, headers: Headers) -> bool:
-        """True when the request carries the pairing cookie of the current key."""
+    def paired(self, site: LanSite, headers: Headers) -> bool:
+        """True when the request carries the pairing cookie of `site`, made with the current key."""
         for part in headers.get("cookie", "").split(";"):
             name, _, value = part.strip().partition("=")
-            if name == LAN_COOKIE and hmac.compare_digest(value, self.cookie_value):
+            if name == site.cookie and hmac.compare_digest(value, self.cookie_value):
                 return True
         return False
 
-    def pairing_answer(self, path: str) -> RedirectResponse | None:
-        """Answers a pairing link: a redirect to the app that sets the cookie, or None when the key is wrong."""
+    def pairing_answer(self, site: LanSite, path: str) -> RedirectResponse | None:
+        """Answers a pairing link opened on `site`: a redirect to the app that sets its cookie, or None when the key
+        is wrong."""
         if not hmac.compare_digest(path.removeprefix(LAN_PAIR_PATH), self.key):
             return None
         answer = RedirectResponse("/", status_code=303)
         answer.set_cookie(
-            LAN_COOKIE, self.cookie_value, max_age=LAN_COOKIE_MAX_AGE, httponly=True, samesite="strict", path="/"
+            site.cookie,
+            self.cookie_value,
+            max_age=LAN_COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="strict",
+            path="/",
+            secure=site.secure,
         )
         return answer
 
@@ -125,9 +160,11 @@ class LocalOnlyMiddleware:
     the same HTTP answer through the WebSocket denial extension, or a close with code 1008 when the server lacks it.
     Lifespan and other scopes pass untouched.
 
-    With `lan`, the LAN host is accepted too, with its own origin, but only from a paired device: a request without
-    the pairing cookie is refused with the same 403 and the event "lan_not_paired". A GET of the pairing link with the
-    right key is answered here, before any route, with the cookie and a redirect to the app.
+    With `lan`, its one or two addresses are accepted too, each only with its own origin and only from a paired device:
+    a request without the pairing cookie of that address is refused with the same 403 and the event "lan_not_paired".
+    A GET of the pairing link with the right key is answered here, before any route, with the cookie and a redirect to
+    the app. While HTTPS is on, a GET of the certificate passes without the cookie, because a phone needs the
+    certificate before it can open the address where it pairs (ADR 0093).
     """
 
     def __init__(
@@ -135,25 +172,35 @@ class LocalOnlyMiddleware:
     ) -> None:
         self.app = app
         self.lan = lan
-        lan_hosts = () if lan is None else (lan.host,)
-        lan_origins = () if lan is None else (lan.origin,)
-        self.hosts = frozenset(host.lower() for host in (*hosts, *lan_hosts))
-        self.origins = frozenset(origin.lower() for origin in (*origins, *lan_origins))
+        self.hosts = frozenset(host.lower() for host in hosts)
+        self.origins = frozenset(origin.lower() for origin in origins)
 
     def refusal(self, scope: Scope) -> str | None:
         """Returns the log event of the failed check, "host_refused", "origin_refused" or "lan_not_paired", or None
         to let it pass."""
         headers = Headers(scope=scope)
         host = headers.get("host", "").lower()
-        if host not in self.hosts:
+        site = None if self.lan is None else self.lan.site(host)
+        if site is None and host not in self.hosts:
             return "host_refused"
+        origins = self.origins if site is None else frozenset({site.origin})
         origin = headers.get("origin")
         checked = scope["type"] == "websocket" or scope["method"] not in SAFE_METHODS
-        if checked and origin is not None and origin.lower() not in self.origins:
+        if checked and origin is not None and origin.lower() not in origins:
             return "origin_refused"
-        if self.lan is not None and host == self.lan.host.lower() and not self.lan.paired(headers):
-            return "lan_not_paired"
-        return None
+        if self.lan is None or site is None or self.lan.paired(site, headers) or self._open_to_all(scope):
+            return None
+        return "lan_not_paired"
+
+    def _open_to_all(self, scope: Scope) -> bool:
+        """True for the one request a device may send before it is paired: the GET of the certificate."""
+        return (
+            self.lan is not None
+            and self.lan.https_host is not None
+            and scope["type"] == "http"
+            and scope["method"] == "GET"
+            and scope["path"] == LAN_CERTIFICATE_PATH
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
@@ -174,10 +221,10 @@ class LocalOnlyMiddleware:
         await forbidden_origin()(scope, receive, send)
 
     async def _pair(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Answers the pairing link, only as a GET on the LAN host; the key never reaches a log line."""
+        """Answers the pairing link, only as a GET on a LAN address; the key never reaches a log line."""
         assert self.lan is not None
-        on_lan = Headers(scope=scope).get("host", "").lower() == self.lan.host.lower()
-        answer = self.lan.pairing_answer(scope["path"]) if on_lan and scope["method"] == "GET" else None
+        site = self.lan.site(Headers(scope=scope).get("host", "").lower())
+        answer = None if site is None or scope["method"] != "GET" else self.lan.pairing_answer(site, scope["path"])
         if answer is None:
             logger.warning("lan_pairing_refused", error_code="FORBIDDEN_ORIGIN")
             await forbidden_origin()(scope, receive, send)

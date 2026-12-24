@@ -15,6 +15,7 @@ backend/
     main.py              Composition root: builds adapters, services and the app
     settings.py          Typed environment settings
     logs.py              JSON logging with the field allowlist
+    lan_certificate.py   Reads the HTTPS certificate of the home network and judges its state (ADR 0093)
     catalog.py           Validator of config/model-catalog.json and the tier defaults (P02.1a)
     cli.py               backup, export-backups, restore-check, restore (P01.6d); drain, drain-gpu, resume (P06.5);
                          rebuild-search (planned)
@@ -549,7 +550,8 @@ every application:
 
 | Part | Behavior |
 | --- | --- |
-| `LocalOnlyMiddleware` | Refuses a `Host` outside `Settings.allowed_hosts` and `127.0.0.1:8000`, and an `Origin` outside `Settings.allowed_origins` on writes and WebSocket handshakes, with `403 FORBIDDEN_ORIGIN` in `application/problem+json`. It runs before any route. |
+| `LocalOnlyMiddleware` | Refuses a `Host` outside `Settings.allowed_hosts` and `127.0.0.1:8000`, and an `Origin` outside `Settings.allowed_origins` on writes and WebSocket handshakes, with `403 FORBIDDEN_ORIGIN` in `application/problem+json`. It runs before any route. With `LanAccess` it also accepts the LAN address over HTTP and over HTTPS, each with its own origin and pairing cookie ([Security](security.md#access-from-the-home-network)). |
+| `api/lan.py` | `GET /lan`, the state of HTTPS on the home network, and `GET /lan/certificate`, the one route open to a device that is not paired ([APIs](api.md#home-network)). `create_app` takes the folder of the certificate files, `/data/lan-tls` by default. |
 | `SecurityHeadersMiddleware` | Sets the [documented headers](security.md#http-headers) on every answer and WebSocket handshake answer, refusals included, with the WebSocket origins on `LYRVEIL_HTTP_PORT`. |
 | `internal_error_handler` | Turns an unexpected exception into a generic `500 INTERNAL` with the same headers. Starlette runs it outside the middleware, so it sets them itself. |
 | `api/events.py` | `/ws`: accepts the handshake, sends the `connected` frame with `app.state.boot_id`, answers the first `hello` with the replay or `resync.required` of `app.state.events`, then sends events; other client frames are ignored ([APIs](api.md#event-websocket)). |

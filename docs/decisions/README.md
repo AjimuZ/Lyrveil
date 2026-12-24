@@ -56,7 +56,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0050](0050-solo-after-the-subject-tag.md) | `solo` after the subject tag of every image prompt | Accepted |
 | [0051](0051-noobai-default-image-profile.md) | NoobAI-XL 1.1 as the default image profile | Accepted |
 | [0052](0052-hand-error-tags-in-the-noobai-negative.md) | `extra digits, fewer digits` in the NoobAI negative | Accepted |
-| [0053](0053-lan-access-with-a-pairing-key.md) | Opt-in access from the home network with a pairing key | Accepted |
+| [0053](0053-lan-access-with-a-pairing-key.md) | Opt-in access from the home network with a pairing key | Accepted; amended by [0093](0093-https-on-the-home-network.md) (HTTPS) |
 | [0054](0054-photos-asked-for-in-words.md) | Photos are asked for in words, and the chat holds only ordinary messages | Accepted |
 | [0055](0055-prompts-follow-the-loaded-text-profile.md) | Prompts follow the format of the loaded text profile | Accepted |
 | [0056](0056-start-the-orchestrator-and-write-the-image-launch-file.md) | `start.cmd` starts the orchestrator, and the backend writes the image launch file | Accepted |
@@ -94,3 +94,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
+| [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |

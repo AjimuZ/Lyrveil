@@ -20,6 +20,7 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         "LYRVEIL_MODEL_LICENSES_ACCEPTED",
         "LYRVEIL_LAN_ADDRESS",
         "LYRVEIL_LAN_KEY",
+        "LYRVEIL_HTTPS_PORT",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("LYRVEIL_CONTROL_TOKEN", TOKEN)
@@ -36,6 +37,7 @@ def test_defaults_match_the_configuration_document() -> None:
     assert settings.model_licenses_accepted is False
     assert settings.control_token.get_secret_value() == TOKEN
     assert settings.lan_host is None
+    assert settings.lan_https_host is None
 
 
 def test_lan_access_needs_an_address_and_a_key_together(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -54,6 +56,39 @@ def test_lan_access_needs_an_address_and_a_key_together(monkeypatch: pytest.Monk
     monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "127.0.0.1")
     with pytest.raises(SettingsError, match="home network"):
         load_settings()
+
+
+def test_https_needs_the_lan_access_and_a_port_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    # ADR 0093: an empty value, as `.env` writes it, leaves HTTPS off.
+    monkeypatch.setenv("LYRVEIL_HTTPS_PORT", "")
+    assert load_settings().https_port is None
+    monkeypatch.setenv("LYRVEIL_HTTPS_PORT", "4243")
+    with pytest.raises(SettingsError, match="needs LYRVEIL_LAN_ADDRESS"):
+        load_settings()
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "home-pc.local")
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "fe" * 32)
+    settings = load_settings()
+    assert settings.lan_host == "home-pc.local:4200"
+    assert settings.lan_https_host == "home-pc.local:4243"
+    monkeypatch.setenv("LYRVEIL_HTTPS_PORT", "4200")
+    with pytest.raises(SettingsError, match="must differ"):
+        load_settings()
+
+
+def test_the_lan_hosts_leave_out_the_default_ports(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A browser sends no port for http on 80 and for https on 443, so the Host check must expect the bare address.
+    monkeypatch.setenv("LYRVEIL_LAN_ADDRESS", "192.168.1.10")
+    monkeypatch.setenv("LYRVEIL_LAN_KEY", "fe" * 32)
+    monkeypatch.setenv("LYRVEIL_HTTPS_PORT", "443")
+    settings = load_settings()
+    assert (settings.lan_host, settings.lan_https_host) == ("192.168.1.10:4200", "192.168.1.10")
+    # With both default ports the two Hosts would be one, and the backend could not tell HTTP from HTTPS.
+    monkeypatch.setenv("LYRVEIL_HTTP_PORT", "80")
+    with pytest.raises(SettingsError, match="cannot be 443"):
+        load_settings()
+    monkeypatch.setenv("LYRVEIL_HTTPS_PORT", "4243")
+    settings = load_settings()
+    assert (settings.lan_host, settings.lan_https_host) == ("192.168.1.10", "192.168.1.10:4243")
 
 
 @pytest.mark.parametrize("name", ["localhost", "app.localhost", "0.0.0.0", "phone_lan", "192.168.1", "-home-pc.local"])
@@ -108,6 +143,7 @@ def test_reads_the_example_values(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LYRVEIL_ALLOW_LOW_MEMORY", "perhaps"),
         ("LYRVEIL_CONTROL_TOKEN", "generated-by-setup"),
         ("LYRVEIL_LAN_KEY", "short-key"),
+        ("LYRVEIL_HTTPS_PORT", "70000"),
         ("LYRVEIL_LAN_ADDRESS", "phone_lan"),
     ],
 )

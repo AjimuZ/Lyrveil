@@ -16,7 +16,7 @@ only on the `lyrveil-control` network.
 | Long work | Returns `202` with a job. Progress arrives on the WebSocket. |
 | Idempotency | `POST .../messages` takes `client_message_id`. Retrying returns the original result. |
 | Pagination | Cursor based: `?cursor=&limit=`, default limit 50, maximum 200. Response `{"items": [], "next_cursor": null}`. |
-| Authentication | None. Protection comes from loopback binding and Host and Origin checks ([ADR 0017](decisions/0017-local-only-security-model.md)). |
+| Authentication | None on this computer: protection comes from loopback binding and Host and Origin checks ([ADR 0017](decisions/0017-local-only-security-model.md)). On the [home network](#home-network) every request needs the pairing cookie. |
 
 ### Errors
 
@@ -116,6 +116,33 @@ as NVML reads it; `queue` counts the `queued` and `running` jobs by their requir
 `MODEL_PROFILE`, `LEVEL` and `CONTEXT_SIZE`. Not delivered yet: memory seen by Docker, disk, tokens per second,
 `GET /system/status`, the transition log and the preflight route. The route is not in the committed OpenAPI document
 (`include_in_schema=False`, like the jobs routes), and the screen types it by hand.
+
+### Home network
+
+Written with P24.1 (`lyrveil/api/lan.py`), not in the committed OpenAPI document
+([Security](security.md#access-from-the-home-network), [ADR 0093](decisions/0093-https-on-the-home-network.md)).
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /lan/pair/{key}` | The pairing link. Answered by `LocalOnlyMiddleware` before any route, on the LAN address over HTTP or HTTPS: `303` to `/` with the cookie of that address, or `403 FORBIDDEN_ORIGIN`. |
+| `GET /lan` | The state of HTTPS, for this computer and paired devices. |
+| `GET /lan/certificate` | The root certificate that a phone installs, as `application/x-x509-ca-cert` with the file name `lyrveil.crt` and `Cache-Control: no-store`. Also for a device not paired yet. `404 NOT_FOUND` when no certificate was made. While HTTPS is off, `404` too, and `403` for an unpaired device. |
+
+```json
+{
+  "https": "ready",
+  "http_url": "http://home-pc.local:4200",
+  "https_url": "https://home-pc.local:4243",
+  "fingerprint": "3F:9A:…:C2",
+  "expires_at": "2029-03-24T10:15:00Z"
+}
+```
+
+`https` is `off` without `LYRVEIL_HTTPS_PORT`, else the state of the certificate in `lan-tls/` of the data volume:
+`missing` (also when a file is damaged), `wrong_address` (made for another LAN address), `expired`, `expiring` (it works, for
+30 days at most) or `ready`. `http_url` is null while LAN access is off, `https_url` while HTTPS is off, and the last
+two while HTTPS is off or the certificate is missing. `fingerprint` is the SHA-256 of the root, as a phone shows it. The
+route reads settings and files: it does not know whether the HTTPS service is running.
 
 ### Characters
 

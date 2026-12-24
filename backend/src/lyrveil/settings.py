@@ -12,8 +12,9 @@ ENV_PREFIX = "LYRVEIL_"
 _HEX_TOKEN = re.compile(r"[0-9a-fA-F]{64}")
 # The names a browser on this machine uses for the published port; the only ones the Host check accepts.
 _LOOPBACK_NAMES = ("localhost", "127.0.0.1")
-# The HTTP port browsers omit from Host and Origin.
+# The ports browsers omit from Host and Origin, for `http://` and for `https://`.
 _IMPLICIT_HTTP_PORT = 80
+_IMPLICIT_HTTPS_PORT = 443
 # A DNS host name of lowercase letters, digits and hyphens in dot-separated labels, such as `home-pc.local`.
 _HOST_NAME = re.compile(r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*")
 _LAN_ADDRESS_ERROR = "must be this computer's IPv4 address or host name on the home network"
@@ -50,6 +51,8 @@ class Settings(BaseSettings):
     # address or a host name such as `home-pc.local`, stored lowercase.
     lan_address: str | None = None
     lan_key: SecretStr | None = None
+    # The port of the same LAN address over HTTPS (ADR 0093), or None when HTTPS is off. Needs the two values above.
+    https_port: int | None = Field(default=None, ge=1, le=65535)
 
     @field_validator("control_token")
     @classmethod
@@ -69,7 +72,7 @@ class Settings(BaseSettings):
             raise ValueError("must be an IANA time zone name") from None
         return value
 
-    @field_validator("lan_address", "lan_key", mode="before")
+    @field_validator("lan_address", "lan_key", "https_port", mode="before")
     @classmethod
     def _empty_is_unset(cls, value: object) -> object:
         # `.env` writes an unset optional value as an empty assignment.
@@ -110,10 +113,37 @@ class Settings(BaseSettings):
             raise ValueError("LYRVEIL_LAN_ADDRESS and LYRVEIL_LAN_KEY must be set together")
         return self
 
+    @model_validator(mode="after")
+    def _check_https_port(self) -> "Settings":
+        """HTTPS serves only the LAN address, and its Host must differ from the one of the HTTP port: the backend
+        tells the two apart by the Host alone, and 80 and 443 are both left out of it."""
+        if self.https_port is None:
+            return self
+        if self.lan_address is None:
+            raise ValueError("LYRVEIL_HTTPS_PORT needs LYRVEIL_LAN_ADDRESS and LYRVEIL_LAN_KEY")
+        if self.https_port == self.http_port:
+            raise ValueError("LYRVEIL_HTTPS_PORT and LYRVEIL_HTTP_PORT must differ")
+        if self.https_port == _IMPLICIT_HTTPS_PORT and self.http_port == _IMPLICIT_HTTP_PORT:
+            raise ValueError("LYRVEIL_HTTPS_PORT cannot be 443 while LYRVEIL_HTTP_PORT is 80")
+        return self
+
     @property
     def lan_host(self) -> str | None:
-        """The Host of the app on the home network, `<lan_address>:<http_port>`, or None when LAN access is off."""
-        return None if self.lan_address is None else f"{self.lan_address}:{self.http_port}"
+        """The Host of the app on the home network, `<lan_address>:<http_port>`, or None when LAN access is off.
+
+        On port 80 it is the bare address, because browsers leave the default port out of Host.
+        """
+        if self.lan_address is None:
+            return None
+        return self.lan_address if self.http_port == _IMPLICIT_HTTP_PORT else f"{self.lan_address}:{self.http_port}"
+
+    @property
+    def lan_https_host(self) -> str | None:
+        """The Host of the same address over HTTPS, `<lan_address>:<https_port>`, or the bare address on port 443.
+        None when HTTPS is off."""
+        if self.lan_address is None or self.https_port is None:
+            return None
+        return self.lan_address if self.https_port == _IMPLICIT_HTTPS_PORT else f"{self.lan_address}:{self.https_port}"
 
     @property
     def zone(self) -> ZoneInfo:

@@ -1,6 +1,7 @@
 """T-SEC-01 and the backend half of T-SEC-02: Host and Origin checks on REST and WebSocket, and security headers."""
 
 from collections.abc import Mapping
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -192,7 +193,10 @@ def test_the_pairing_link_pairs_the_device_for_rest_and_the_websocket(lan_app: F
 
 
 def test_lan_access_leaves_the_local_app_unchanged(lan_app: FastAPI) -> None:
-    assert TestClient(lan_app, base_url=APP_URL).get(LIVE).status_code == 200
+    local = TestClient(lan_app, base_url=APP_URL)
+    assert local.get(LIVE).status_code == 200
+    # A page of the LAN address cannot write to the local one, which asks for no pairing.
+    assert local.post(LIVE, headers={"Origin": LAN_URL}, json={}).status_code == 403
     # Another LAN address is still refused, paired cookie or not.
     other = TestClient(lan_app, base_url="http://192.168.1.11:4200")
     assert other.get(LIVE).status_code == 403
@@ -210,3 +214,88 @@ def test_a_lan_host_name_pairs_and_its_address_is_refused() -> None:
     with client.websocket_connect("ws://home-pc.local:4200/ws", headers=origin) as socket:
         assert socket.receive_json()["type"] == "connected"
     assert TestClient(app, base_url="http://192.168.1.10:4200").get(LIVE).status_code == 403
+
+
+HTTPS_URL = "https://192.168.1.10:4243"
+CERTIFICATE = "/api/v1/lan/certificate"
+
+
+@pytest.fixture
+def https_app(tmp_path: Path) -> FastAPI:
+    settings = Settings(
+        control_token=SecretStr("ab" * 32), lan_address="192.168.1.10", lan_key=SecretStr(LAN_KEY), https_port=4243
+    )
+    return create_app(settings, engine=None, control_probe=lambda: False, lan_certificate_folder=tmp_path)
+
+
+def test_a_device_pairs_on_the_https_address_with_a_cookie_of_that_address(https_app: FastAPI) -> None:
+    client = TestClient(https_app, base_url=HTTPS_URL, follow_redirects=False)
+    assert client.get(LIVE).status_code == 403
+    paired = client.get("/api/v1/lan/pair/" + LAN_KEY)
+    assert paired.status_code == 303
+    # Relative, so the phone stays on HTTPS.
+    assert paired.headers["location"] == "/"
+    cookie = paired.headers["set-cookie"]
+    # What a browser asks of a `__Host-` cookie: Secure, the path / and no Domain.
+    assert cookie.startswith("__Host-lyrveil_lan=")
+    assert "; Secure" in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=strict" in cookie
+    assert "Path=/" in cookie
+    assert "Domain" not in cookie
+    assert LAN_KEY not in cookie
+    assert client.get(LIVE).status_code == 200
+    assert client.post(LIVE, headers={"Origin": HTTPS_URL}, json={}).status_code == 405
+    with client.websocket_connect("wss://192.168.1.10:4243/ws", headers={"Origin": HTTPS_URL}) as socket:
+        assert socket.receive_json()["type"] == "connected"
+
+
+def test_the_http_address_still_pairs_while_https_is_on(https_app: FastAPI) -> None:
+    client = TestClient(https_app, base_url=LAN_URL, follow_redirects=False)
+    cookie = client.get("/api/v1/lan/pair/" + LAN_KEY).headers["set-cookie"]
+    assert cookie.startswith("lyrveil_lan=")
+    assert "Secure" not in cookie
+    assert client.get(LIVE).status_code == 200
+
+
+def test_the_cookie_of_plain_http_does_not_open_the_https_address(https_app: FastAPI) -> None:
+    http = TestClient(https_app, base_url=LAN_URL, follow_redirects=False)
+    value = http.get("/api/v1/lan/pair/" + LAN_KEY).cookies["lyrveil_lan"]
+    https = TestClient(https_app, base_url=HTTPS_URL)
+    # A browser sends the cookies of an address to every port of it, so both names can arrive.
+    assert https.get(LIVE, headers={"Cookie": f"lyrveil_lan={value}"}).status_code == 403
+    both = f"lyrveil_lan={value}; __Host-lyrveil_lan={value}"
+    assert https.get(LIVE, headers={"Cookie": both}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [
+        (HTTPS_URL, LAN_URL),
+        (HTTPS_URL, "http://192.168.1.10:4243"),
+        (HTTPS_URL, APP_URL),
+        (LAN_URL, HTTPS_URL),
+        (APP_URL, HTTPS_URL),
+    ],
+)
+def test_each_address_takes_writes_from_its_own_pages_only(https_app: FastAPI, url: str, origin: str) -> None:
+    client = TestClient(https_app, base_url=url, follow_redirects=False)
+    client.get("/api/v1/lan/pair/" + LAN_KEY)
+    assert client.get(LIVE).status_code == 200
+    assert client.post(LIVE, headers={"Origin": origin}, json={}).status_code == 403
+
+
+def test_an_unpaired_device_gets_the_certificate_and_nothing_else(https_app: FastAPI) -> None:
+    for url in (LAN_URL, HTTPS_URL):
+        client = TestClient(https_app, base_url=url, follow_redirects=False)
+        # 404, not 403: the request reached the route, which has no certificate to give yet.
+        assert client.get(CERTIFICATE).status_code == 404
+        assert client.post(CERTIFICATE, json={}).status_code == 403
+        for path in ("/api/v1/lan", CERTIFICATE + "/", LIVE):
+            assert client.get(path).status_code == 403, path
+    # A foreign name gets nothing, the certificate included.
+    assert TestClient(https_app, base_url="https://evil.example:4243").get(CERTIFICATE).status_code == 403
+
+
+def test_without_https_an_unpaired_device_gets_no_certificate(lan_app: FastAPI) -> None:
+    assert TestClient(lan_app, base_url=LAN_URL).get(CERTIFICATE).status_code == 403

@@ -23,6 +23,7 @@ from lyrveil.api import (
     health,
     images,
     jobs,
+    lan,
     lore,
     media,
     memories,
@@ -52,6 +53,7 @@ from lyrveil.jobs.handlers import JobHandler
 from lyrveil.jobs.policy import JobKind, RequiredMode
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import JobScheduler, LeaseProvider, ModeSwitch, read, recover_interrupted_jobs
+from lyrveil.lan_certificate import DEFAULT_CERTIFICATE_FOLDER
 from lyrveil.logs import configure_logging, get_logger
 from lyrveil.media.store import DEFAULT_MEDIA_ROOT, MediaStore
 from lyrveil.memory.summaries import SummarySettings
@@ -292,10 +294,13 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
 
 
 def lan_access(settings: Settings) -> LanAccess | None:
-    """The LAN access of ADR 0053 when `.env` turns it on, else None."""
+    """The LAN access of ADR 0053, with the HTTPS address of ADR 0093 when it is on, or None when `.env` leaves it
+    off."""
     if settings.lan_host is None or settings.lan_key is None:
         return None
-    return LanAccess(host=settings.lan_host, key=settings.lan_key.get_secret_value())
+    return LanAccess(
+        host=settings.lan_host, key=settings.lan_key.get_secret_value(), https_host=settings.lan_https_host
+    )
 
 
 def create_app(
@@ -309,6 +314,7 @@ def create_app(
     model_profiles: ModelProfiles | None = None,
     ai_resources: AiResources | None = None,
     proactive: SchedulerService | None = None,
+    lan_certificate_folder: Path = DEFAULT_CERTIFICATE_FOLDER,
 ) -> FastAPI:
     """Returns the FastAPI application for the given settings, which it keeps in `app.state.settings`.
 
@@ -317,7 +323,9 @@ def create_app(
 
     `model_profiles`, kept in `app.state.model_profiles`, serves the /settings/models routes; without it they answer
     500 `INTERNAL`. `ai_resources`, kept in `app.state.ai_resources`, serves GET /system/resources the same way, and
-    `backups`, kept in `app.state.backups`, the /backups routes.
+    `backups`, kept in `app.state.backups`, the /backups routes. `lan_certificate_folder`, kept in
+    `app.state.lan_certificate_folder`, is read on each request to the /lan routes, so a certificate made while the
+    app runs shows at once.
 
     `engine` is the verified and migrated database, kept in `app.state.engine`; without it `/health/ready` answers
     503. `media_store` holds the asset files, in `app.state.media`; by default it is the store at `/data/media`, which
@@ -354,6 +362,7 @@ def create_app(
         proactive.publish_to(app.state.events)
     app.state.model_profiles = model_profiles
     app.state.ai_resources = ai_resources
+    app.state.lan_certificate_folder = lan_certificate_folder
     app.state.media = media_store if media_store is not None else MediaStore(DEFAULT_MEDIA_ROOT)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(characters.router, prefix=API_PREFIX)
@@ -367,6 +376,7 @@ def create_app(
     app.include_router(diagnostics.router, prefix=API_PREFIX)
     app.include_router(images.router, prefix=API_PREFIX)
     app.include_router(jobs.router, prefix=API_PREFIX)
+    app.include_router(lan.router, prefix=API_PREFIX)
     app.include_router(notifications.router, prefix=API_PREFIX)
     app.include_router(model_settings.router, prefix=API_PREFIX)
     app.include_router(system.router, prefix=API_PREFIX)
