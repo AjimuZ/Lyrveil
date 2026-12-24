@@ -486,6 +486,7 @@ class ImageGenerationService:
             conversation_id=job.conversation_id,
             character_id=job.character_id,
             purpose=payload.get("purpose") or "chat",
+            render_style=settings.render_style,
             file_path=file_path,
             thumb_path=thumb_path,
             media_type=encoded.format.media_type,

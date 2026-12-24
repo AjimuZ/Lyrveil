@@ -3,11 +3,14 @@ no default and no tier: they are downloaded only on request (ADR 0092)."""
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import Any, Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from lyrveil.domain.card import RenderStyle
 
 SCHEMA_VERSION = 1
 # Hardware tiers in increasing order of the memory they need (ADR 0027).
@@ -29,6 +32,8 @@ def current_template(source: TemplateSource) -> TextTemplate:
 # The `gemma4` preset left with the Gemma 4 profiles (ADR 0045): custom profiles always get `generic`.
 SamplerPreset = Literal["nemo", "generic"]
 ImagePreset = Literal["illustrious", "noobai"]
+# The style each image preset draws (ADR 0104). A picture is stored with the style of the preset that drew it.
+PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType({"illustrious": "anime", "noobai": "anime"})
 # The preset of every custom profile, whatever its template family (docs/prompting.md, Sampler presets).
 CUSTOM_SAMPLER_PRESET: SamplerPreset = "generic"
 # What a speech profile does: a recording into text, or text into a voice.

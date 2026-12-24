@@ -232,7 +232,7 @@ its list opens as a native popover placed beside the bell, which Esc and a press
 Avatar, name, last message (one line), time, unread count, typing indicator, and a pending-image or queue hint. Search covers names, titles and messages. Pinned chats come first, then activity. A context menu offers pin, archive, delete. **+** opens
 a picker: choose a character, an optional scenario and a language. The list has a separate tab for archived conversations.
 
-Delivered in P02.6a (`features/chats/chat-list-screen.ts`): search (debounced 250 ms, over `GET /conversations?q=`), the **Attive** and **Archiviate** tabs, a per-row menu with pin, archive or unarchive, and delete, and a **Ripristina** notice after a delete (replaced by a confirmation and a permanent delete, see **Deleting a chat** below). **Nuova conversazione** opens `new-chat-dialog.ts`: a character, a conversation language (or the character's) and **Inizia conversazione**, plus **Nuovo personaggio**, a minimal form (name, optional last name, age 18 to 120, **Come parla di sé**, language) that the Creator replaces in P03. A row links to `/chats/:conversationId`, the conversation screen of P02.6b. Not shown because nothing backs them yet: last-message preview, unread count (P07), typing and queue hints, avatar images (P03). The scenario choice joined the picker in P03.7a (see screen 7). Previews and the avatar take their place when those exist. (Update, P07.6: the preview, unread count and activity hints are delivered, see below.) The row's model types in `chats.model.ts` are written by hand until `backend/openapi.json` includes the conversation and character routes.
+Delivered in P02.6a (`features/chats/chat-list-screen.ts`): search (debounced 250 ms, over `GET /conversations?q=`), the **Attive** and **Archiviate** tabs, a per-row menu with pin, archive or unarchive, and delete, and a **Ripristina** notice after a delete (replaced by a confirmation and a permanent delete, see **Deleting a chat** below). **Nuova conversazione** opens `new-chat-dialog.ts`: a character, a conversation language (or the character's) and **Inizia conversazione**, plus **Nuovo personaggio**, a minimal form (name, optional last name, age 18 to 120, **Come parla di sé**, language, and since P26.3 **Stile delle immagini**) that the Creator replaces in P03. A row links to `/chats/:conversationId`, the conversation screen of P02.6b. Not shown because nothing backs them yet: last-message preview, unread count (P07), typing and queue hints, avatar images (P03). The scenario choice joined the picker in P03.7a (see screen 7). Previews and the avatar take their place when those exist. (Update, P07.6: the preview, unread count and activity hints are delivered, see below.) The row's model types in `chats.model.ts` are written by hand until `backend/openapi.json` includes the conversation and character routes.
 
 Delivered in P07.6 (T-MSG-10, `chat-list-screen.*`, `chats-store.ts`): each row shows the unread count as a badge
 (accessible name such as **3 messaggi non letti**), a one-line preview of the newest finished message (the user's own
@@ -609,7 +609,8 @@ Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-t
   A counter such as **3 esempi su 5 entrano nel prompt** uses the active profile's tokenizer, or 4 characters per token
   while the text runtime is off.
   **Da evitare** takes up to 8 phrases.
-- **Aspetto** handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the identity slots:
+- **Aspetto** starts with **Stile delle immagini** (**Anime** or **Realistico**, P26.3), and
+  handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the identity slots:
   closed choices for hair color, length, eyes and skin, vocabulary chips with Italian search for the other slots, and free
   extra tags. Below them, the usual outfit and up to 5 named outfits. **Prompt persistente** shows the rendered English
   identity, read-only, with a warning when it would not fit in the first prompt chunk. Lock icons sit next to each field.
@@ -648,6 +649,11 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   kept the locked traits and fields. A failed draft shows the server's Italian reason, such as "L'età deve essere almeno
   18.", and leaves the form as it was. The draft replaces what the form held; there is no merge. The job is followed by
   polling, because the backend does not publish `job.updated` yet.
+- **Style of the pictures** (P26.3, [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
+  `style-choice.ts` is a Signal Forms custom control with two chips and the line that says what the choice changes, used
+  at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
+  says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar tools. A local draft
+  from before the choice is read as anime. Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags), and
   the locks' effect on a tag translation (there is no such job yet). The new-chat dialog and, since P13.10, the

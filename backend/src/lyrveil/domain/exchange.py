@@ -10,7 +10,8 @@ from lyrveil.domain.assets import ASSET_KINDS
 from lyrveil.domain.card import CharacterCard
 
 FORMAT_NAME = "lyrveil.character"
-FORMAT_VERSION = 1
+# 2 added `visual.render_style` (ADR 0104). A file of version 1 has none, and its character is anime.
+FORMAT_VERSION = 2
 FILE_SUFFIX = ".lyrveil-character.json"
 MAX_IMPORT_BYTES = 64 * 1024 * 1024
 
@@ -50,7 +51,7 @@ class ExchangeEnvelope(_Strict):
     messages that name its fields, and then checks the rest of the file against this model."""
 
     format: Literal["lyrveil.character"]
-    format_version: Literal[1]
+    format_version: Literal[1, 2]
     exported_at: str = Field(min_length=1, max_length=40)
     generator: Generator
     assets: list[ExchangeAsset] = []
@@ -70,7 +71,7 @@ def json_schema() -> dict[str, Any]:
     schema = ExchangeFile.model_json_schema()
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://lyrveil.invalid/schemas/lyrveil.character.v1.json",
+        "$id": "https://lyrveil.invalid/schemas/lyrveil.character.v2.json",
         **schema,
         "title": "lyrveil.character",
     }

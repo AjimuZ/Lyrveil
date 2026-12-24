@@ -63,7 +63,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md), the search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
-| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
+| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted; for the anime characters since [0104](0104-the-style-of-a-character-and-its-image-model.md) |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted; its image lists amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
@@ -103,3 +103,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0099](0099-the-written-language-is-told-and-the-user-decides.md) | The chat tells that the user writes in another language than the one it is set to, and the user decides; English lists for photo requests | Accepted |
 | [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted |
 | [0101](0101-a-new-version-of-a-reply-can-have-a-direction.md) | A new version of a reply can have a direction, ready or in the user's words: one line of its anchor, stored with the version and read by no other prompt | Accepted |
+| [0104](0104-the-style-of-a-character-and-its-image-model.md) | The user chooses the style of a character, anime or realistic, and each style has its image model | Accepted |

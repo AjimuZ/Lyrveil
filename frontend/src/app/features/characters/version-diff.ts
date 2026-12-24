@@ -28,6 +28,7 @@ const FIELD_LABELS: Readonly<Record<string, TextKey>> = {
   'communication.examples': 'creator.examples',
   'communication.recurring_expressions': 'creator.expressions',
   'communication.avoid': 'creator.avoid',
+  'visual.render_style': 'creator.renderStyle',
   'visual.face': 'creator.face',
   'visual.hair': 'creator.hair',
   'visual.eyes': 'creator.eyes',

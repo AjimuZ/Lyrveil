@@ -842,7 +842,10 @@ the container and the memory that are measured already; newer models may draw be
   ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)): no CFG under 2, nothing in a card or a scene
   that negates the adult look or the clothes, no nudity from a card's tags, a check of the text of a request and of a
   stored prompt that is drawn again. Only the static checks ran; waiting on the tests of T-IMG-21.
-- [ ] P26.3 Planned: a character is **Anime** or **Realistico**, chosen in **Aspetto**, kept by versions, export and import.
+- [ ] P26.3 A character is **Anime** or **Realistico**
+  ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)), chosen in **Aspetto** and in
+  the short form of a new character, never by a model. Versions, export and import keep it, everything from before is
+  anime, and each picture remembers its style. Only the static checks ran; waiting on the tests of T-CHR-16.
 - [ ] P26.4 Planned: one image model for each style, chosen in **Modelli AI**, and the photographic checkpoints in the catalog.
 - [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
 - [ ] P26.6 Planned: a request for the likeness of a real person is refused.

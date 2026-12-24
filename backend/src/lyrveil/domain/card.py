@@ -36,6 +36,8 @@ AddressForm = Literal["tu", "lei"]
 Narration = Literal["nessuna", "leggera", "libera"]
 EmojiUse = Literal["mai", "raramente", "a_volte", "spesso"]
 SubjectTag = Literal["1girl", "1boy", "1other"]
+# How the pictures of a character are drawn: like anime, or like photographs of an invented adult (ADR 0104).
+RenderStyle = Literal["anime", "realistic"]
 SeedPolicy = Literal["random", "fixed", "base_offset"]
 # The visual fields a user can lock; ADR 0035 maps each to the slots it protects.
 LockableField = Literal["hair", "eyes", "face", "body", "distinctive_marks", "accessories", "art_style", "clothing"]
@@ -160,6 +162,8 @@ class Outfit(_Strict):
 
 
 class VisualProfile(_Strict):
+    # Only the user sets it. A card, a version or a file from before the choice has none, and is anime.
+    render_style: RenderStyle = "anime"
     face: Text = ""
     hair: Text = ""
     eyes: Text = ""

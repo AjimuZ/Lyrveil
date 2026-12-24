@@ -3,13 +3,16 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
   OnInit,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormField, form, provideSignalFormsConfig } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
@@ -52,8 +55,10 @@ import {
 import { clearDraft, readDraft, writeDraft } from './draft-storage';
 import { FieldMark, FieldShell } from './field-shell';
 import { HasUnsavedChanges } from './leave-guard';
+import { StyleChoice } from './style-choice';
 import { TagPicker } from './tag-picker';
 import { fieldLabelKey } from './version-diff';
+import { RenderStyle } from '../chats/chats.model';
 import { GENDER_OPTIONS, LANGUAGE_OPTIONS } from '../chats/new-chat-dialog';
 
 export type CreatorTab = 'identity' | 'personality' | 'communication' | 'appearance';
@@ -76,11 +81,12 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  * The assist panel asks the server for a draft from a description (`POST /characters/drafts`) and reads its job every
  * DRAFT_POLL_MS until it ends. A completed draft fills the form but is not the saved state: the form stays unsaved, the
  * fields the model filled are listed, and only **Salva personaggio** stores it. Over an existing character the server
- * keeps its locks.
+ * keeps its locks. The style of the pictures stays the one chosen in the form: the model never writes it (ADR 0104).
  *
  * The Images tab holds the avatar tools of an existing character; a new one gets them after its first save, because
- * assets belong to a stored character. Not delivered here, so no control is drawn for it: the token counter of the
- * examples and the first-chunk warning of the persistent prompt.
+ * assets belong to a stored character. A save that changes the style suggests a new avatar, since the old one stays.
+ * Not delivered here, so no control is drawn for it: the token counter of the examples and the first-chunk warning of
+ * the persistent prompt.
  *
  * The header holds the import and export actions of a character file (`lyr-card-actions`, ADR 0073): an imported
  * file becomes a character at once and opens on its own edit screen.
@@ -90,6 +96,7 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
   imports: [
     FormField,
     FieldShell,
+    StyleChoice,
     TagPicker,
     TranslatePipe,
     RouterLink,
@@ -112,6 +119,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly translator = inject(Translator);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly avatarTools = viewChild(AvatarTools);
 
   /** The character to edit, from the route; absent on `/characters/new`. */
   readonly id = input<string>();
@@ -153,6 +162,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly tab = signal<CreatorTab>('identity');
   protected readonly attempted = signal(false);
   protected readonly notice = signal<'created' | 'saved' | 'unchanged' | 'draft' | null>(null);
+  /** True after a save that changed the style of the pictures, until the next save or another character. */
+  protected readonly restyled = signal(false);
   protected readonly versionNo = signal<number | null>(null);
   protected readonly fullName = signal('');
 
@@ -176,6 +187,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   private destroyed = false;
   /** The id of the stored character the form holds; undefined for a new one. */
   private shownId: string | undefined;
+  /** The style of the pictures as last loaded or saved. */
+  private storedStyle: RenderStyle = 'anime';
 
   protected readonly vocabulary = signal(new Vocabulary([]));
   // A new character speaks the interface language until the user picks another (ADR 0065).
@@ -276,6 +289,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     clearTimeout(this.pollTimer);
     this.phase.set('loading');
     this.saveError.set(null);
+    this.restyled.set(false);
     this.assistState.set('idle');
     this.assistJob.set(null);
     this.assistError.set('');
@@ -502,9 +516,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     }
   }
 
-  /** Fills the form with the draft without taking it as the saved state, so it stays unsaved until the user saves. */
+  /**
+   * Fills the form with the draft without taking it as the saved state, so it stays unsaved until the user saves. The
+   * style of the pictures is not the draft's to change, so the one in the form stays, saved or not.
+   */
   private showDraft(result: DraftResult): void {
-    this.model.set(toModel(result.card));
+    const drafted = toModel(result.card);
+    this.model.update((m) => ({ ...drafted, visual: { ...drafted.visual, renderStyle: m.visual.renderStyle } }));
     this.followGender = false;
     this.followRegister = false;
     this.proposed.set(result.proposed_fields);
@@ -520,6 +538,12 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   /** The mark of the card field at `path`: **proposto** when the last assisted draft filled it in, otherwise none. */
   protected mark(path: string): FieldMark | null {
     return this.proposed().includes(path) ? 'proposed' : null;
+  }
+
+  /** Opens **Aspetto** at the avatar tools, where a new avatar can be drawn. */
+  protected showAvatar(): void {
+    this.tab.set('appearance');
+    afterNextRender(() => this.avatarTools()?.focusTitle(), { injector: this.injector });
   }
 
   /** Drops the restored draft and starts again from an empty form. */
@@ -562,6 +586,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         this.notice.set(stored.current_version_no === this.versionNo() ? 'unchanged' : 'saved');
         this.versionNo.set(stored.current_version_no);
         this.fullName.set(stored.full_name);
+        this.restyled.set(stored.card.visual.render_style !== this.storedStyle);
         this.adopt(toModel(stored.card));
       }
     } catch (failure) {
@@ -575,6 +600,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   private adopt(model: CreatorModel): void {
     this.model.set(model);
     this.baseline.set(JSON.stringify(model));
+    this.storedStyle = model.visual.renderStyle;
     this.creatorForm().reset();
     this.attempted.set(false);
   }

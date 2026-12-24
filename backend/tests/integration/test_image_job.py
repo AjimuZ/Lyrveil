@@ -232,6 +232,8 @@ async def test_the_image_appears_as_a_message_with_its_metadata(harness: Harness
         "0.3.77",
     )
     assert "workflow_json" not in metadata
+    # The row remembers the style that drew it (ADR 0104).
+    assert scalar(harness.engine, "SELECT render_style FROM generated_images") == "anime"
     # The workflow that was submitted carries the seed and the prompt the row records.
     submitted = harness.comfy.workflows[0]
     assert submitted["6"]["inputs"]["seed"] == 111

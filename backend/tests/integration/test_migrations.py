@@ -43,7 +43,8 @@ LORE = "0021"
 LORE_REFS = "0022"
 CHARACTER_BOOKS = "0023"
 DEFINITIVE_DELETION = "0024"
-HEAD = "0025"
+CARDS_DROPPED = "0025"
+HEAD = "0030"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -131,6 +132,7 @@ def test_the_revisions_follow_one_another() -> None:
         LORE_REFS,
         CHARACTER_BOOKS,
         DEFINITIVE_DELETION,
+        CARDS_DROPPED,
         HEAD,
     }
 
@@ -1043,6 +1045,57 @@ def test_the_character_cards_leave_the_database_and_their_jobs_with_them(databas
         connection.close()
     assert alembic(database_path, "upgrade", "head", cwd=tmp_path).returncode == 0
     assert user_tables(database_path) == TABLES
+
+
+IMAGE_INSERT = (
+    "INSERT INTO generated_images (id, character_id, purpose, file_path, thumb_path, media_type, width, height, "
+    "byte_size, sha256, user_request, scene_json, aspect, outfit_key, prompt_positive, prompt_negative, seed, steps, "
+    "cfg, sampler, scheduler, clip_skip, checkpoint_file, profile_id, quality_preset, workflow_id, workflow_json, "
+    "created_at) VALUES (?, 'c', 'chat', 'f', 't', 'image/png', 8, 8, 1, 'h', 'r', '{}', 'square', 'usual', 'p', 'n', "
+    "1, 28, 5.5, 'euler_ancestral', 'normal', 2, 'm.safetensors', 'illustrious-xl-v2.0', 'alta', 'w', '{}', ?)"
+)
+
+
+def test_the_characters_and_pictures_from_before_the_style_are_anime(database_path: Path, tmp_path: Path) -> None:
+    """T-CHR-16, migration half (ADR 0104): revision 0030 marks every stored character and picture as anime, keeps what
+    else they hold, and accepts the two styles only. The downgrade takes the columns away and leaves the rows."""
+    assert alembic(database_path, "upgrade", CARDS_DROPPED, cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        connection.execute(
+            "INSERT INTO character_visual_profiles (character_id, hair, updated_at) VALUES ('c', 'Capelli rossi.', ?)",
+            (NOW,),
+        )
+        connection.execute(IMAGE_INSERT, ("old", NOW))
+    finally:
+        connection.close()
+
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+    connection = open_database(database_path)
+    try:
+        profiles = connection.execute("SELECT hair, render_style FROM character_visual_profiles").fetchall()
+        assert profiles == [("Capelli rossi.", "anime")]
+        assert connection.execute("SELECT id, render_style FROM generated_images").fetchall() == [("old", "anime")]
+        for table in ("character_visual_profiles", "generated_images"):
+            connection.execute(f"UPDATE {table} SET render_style = 'realistic'")
+            with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
+                connection.execute(f"UPDATE {table} SET render_style = 'foto'")
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+    finally:
+        connection.close()
+
+    assert alembic(database_path, "downgrade", CARDS_DROPPED, cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        for table in ("character_visual_profiles", "generated_images"):
+            columns = [row[1] for row in connection.execute(f"PRAGMA table_info({table})")]
+            assert "render_style" not in columns
+            assert connection.execute(f"SELECT count(*) FROM {table}").fetchone() == (1,)
+    finally:
+        connection.close()
 
 
 def test_a_link_names_one_target_and_only_a_world_can_be_linked(database_path: Path, tmp_path: Path) -> None:

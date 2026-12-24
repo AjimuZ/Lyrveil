@@ -106,6 +106,7 @@ describe('creator model conversion', () => {
     expect(card['traits']).toEqual([{ category: 'humor', description: 'Asciutto.', locked: true }]);
     expect(card['communication']?.['examples']).toEqual([{ user: null, character: 'Eccomi.' }]);
     expect(card['visual']).toMatchObject({
+      render_style: 'anime',
       identity_en: { hair_color: 'red hair', eye_color: null },
       seed_policy: 'fixed',
       base_seed: 42,
@@ -119,6 +120,7 @@ describe('creator model conversion', () => {
     model.identity.interests = [{ text: 'mappe' }];
     model.traits = [{ category: 'humor', description: 'Asciutto.', locked: true }];
     model.communication.examples = [{ user: 'Ciao', character: 'Eccomi.' }];
+    model.visual.renderStyle = 'realistic';
     model.visual.faceTags = ['freckles'];
     model.visual.outfits = [{ key: 'sera', label: 'Sera', description: 'Abito blu', tags: ['blue dress'] }];
     model.visual.lockedFields = ['hair'];

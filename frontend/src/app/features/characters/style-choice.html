@@ -1,0 +1,21 @@
+<div class="ob-field">
+  <span class="ob-field__label" [id]="idPrefix() + '-title'">{{ 'creator.renderStyle' | t }}</span>
+  <div
+    class="ob-chip-row"
+    role="group"
+    [attr.aria-labelledby]="idPrefix() + '-title'"
+    [attr.aria-describedby]="idPrefix() + '-hint'"
+  >
+    @for (style of styles; track style.value) {
+      <button
+        type="button"
+        class="ob-chip"
+        [attr.aria-pressed]="value() === style.value"
+        (click)="value.set(style.value)"
+      >
+        {{ style.label | t }}
+      </button>
+    }
+  </div>
+  <p class="ob-field__hint" [id]="idPrefix() + '-hint'">{{ 'creator.renderStyle.hint' | t }}</p>
+</div>

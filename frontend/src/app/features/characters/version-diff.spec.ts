@@ -5,6 +5,7 @@ describe('version diff text', () => {
   it('names a card field with a text of the catalog and leaves an unknown path to the screen', () => {
     expect(fieldLabelKey('identity.age')).toBe('creator.age');
     expect(fieldLabelKey('visual.identity_en.hair_color')).toBe('creator.hairColor');
+    expect(fieldLabelKey('visual.render_style')).toBe('creator.renderStyle');
     expect(fieldLabelKey('traits')).toBe('profile.personality');
     expect(fieldLabelKey('visual.future')).toBeNull();
     for (const path of ['identity.first_name', 'communication.avoid', 'visual.locked_fields', 'visual.base_seed']) {

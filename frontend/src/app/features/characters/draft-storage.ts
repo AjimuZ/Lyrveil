@@ -5,7 +5,10 @@ import { CreatorModel } from './card-form';
 export const DRAFT_KEY = 'lyrveil.character-draft';
 const DRAFT_VERSION = 1;
 
-/** Returns the stored draft, or null when there is none, it is unreadable, or another version of the form wrote it. */
+/**
+ * Returns the stored draft, or null when there is none, it is unreadable, or another version of the form wrote it. A
+ * draft from before the choice of the style has none and is anime, as the stored characters are.
+ */
 export function readDraft(): CreatorModel | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
@@ -13,9 +16,11 @@ export function readDraft(): CreatorModel | null {
       return null;
     }
     const stored = JSON.parse(raw) as { version?: unknown; model?: unknown };
-    return stored.version === DRAFT_VERSION && typeof stored.model === 'object' && stored.model !== null
-      ? (stored.model as CreatorModel)
-      : null;
+    if (stored.version !== DRAFT_VERSION || typeof stored.model !== 'object' || stored.model === null) {
+      return null;
+    }
+    const model = stored.model as CreatorModel;
+    return { ...model, visual: { ...model.visual, renderStyle: model.visual.renderStyle ?? 'anime' } };
   } catch {
     return null;
   }

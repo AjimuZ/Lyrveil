@@ -83,6 +83,9 @@ export interface CharacterList {
   readonly items: readonly Character[];
 }
 
+/** How a character's pictures are drawn (backend `RenderStyle`, ADR 0104). */
+export type RenderStyle = 'anime' | 'realistic';
+
 /** The body of `POST /characters` as the minimal form sends it. */
 export interface NewCharacter {
   readonly first_name: string;
@@ -90,6 +93,7 @@ export interface NewCharacter {
   readonly age: number;
   readonly grammatical_gender: GrammaticalGender;
   readonly primary_language: string;
+  readonly visual: { readonly render_style: RenderStyle };
 }
 
 /** The codes the prompt knows by name (backend `LANGUAGE_NAMES`). */

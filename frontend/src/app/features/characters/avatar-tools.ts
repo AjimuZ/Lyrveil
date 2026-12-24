@@ -122,6 +122,11 @@ export class AvatarTools {
     });
   }
 
+  /** Moves the focus to the title of the tools, for a screen that sends the user here. */
+  focusTitle(): void {
+    this.title()?.nativeElement.focus();
+  }
+
   /** Queues the drawing of an avatar and follows its job until it ends. One generation runs at a time. */
   protected async generate(): Promise<void> {
     if (this.busy() || this.generation() !== null) {
@@ -305,7 +310,7 @@ export class AvatarTools {
         await this.reload();
       }
     });
-    this.title()?.nativeElement.focus();
+    this.focusTitle();
   }
 
   protected numberOf(event: Event): number {

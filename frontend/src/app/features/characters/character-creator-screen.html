@@ -42,6 +42,12 @@
         </div>
       }
     }
+    @if (restyled()) {
+      <div class="banner" role="status">
+        <span>{{ 'creator.restyled' | t }}</span>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="showAvatar()">{{ 'creator.restyled.avatar' | t }}</button>
+      </div>
+    }
 
     <section class="group" aria-labelledby="creator-assist-title">
       <h2 id="creator-assist-title" class="persistent-title">{{ 'creator.assist.title' | t }}</h2>
@@ -486,6 +492,7 @@
 
       <!-- Aspetto -->
       <div class="panel" id="creator-panel-appearance" [hidden]="tab() !== 'appearance'">
+        <lyr-style-choice idPrefix="creator-render-style" [formField]="f.visual.renderStyle" />
         <h2 class="section">{{ 'creator.appearance.description' | t }}</h2>
         <p class="note">{{ 'creator.appearance.descriptionNote' | t }}</p>
         <lyr-field [label]="'creator.hair' | t" fid="creator-hair" [field]="f.visual.hair">

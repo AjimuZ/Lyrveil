@@ -1,9 +1,9 @@
 """CharacterDraft: what the text model writes for assisted creation, and how a draft becomes a card to review.
 
-docs/character-system.md (Assisted creation): the draft has the fields of CharacterCard without locks, seeds and
-English tags, which only the user and the tag translation set. `identity` and `communication` are the card's own
-models, since they hold none of those. The draft's grammar is generated from this model (lyrveil.prompts.gbnf), and
-tests/unit/test_character_draft.py fails when the model stops mirroring the card.
+docs/character-system.md (Assisted creation): the draft has the fields of CharacterCard without the style of the
+pictures, locks, seeds and English tags, which only the user and the tag translation set. `identity` and
+`communication` are the card's own models, since they hold none of those. The draft's grammar is generated from this
+model (lyrveil.prompts.gbnf), and tests/unit/test_character_draft.py fails when the model stops mirroring the card.
 """
 
 from typing import Annotated, Any
@@ -25,6 +25,7 @@ from lyrveil.domain.card_diff import diff_cards
 DRAFT_EXCLUDED_FIELDS = frozenset(
     {
         "traits.locked",
+        "visual.render_style",
         "visual.identity_en",
         "visual.usual_outfit_en",
         "visual.outfits.tags_en",
@@ -87,9 +88,9 @@ def draft_to_raw_card(draft: CharacterDraft, current: CharacterCard | None) -> d
     """Returns the raw card a draft proposes, to validate with lyrveil.services.card_rules.validate_card.
 
     Without `current` (a new character) the fields a draft lacks take the card's defaults. Over an existing card they
-    keep `current`'s values: the locks, the seed policy, the English slots and the negative prompt, and the English tags
-    of an outfit whose key the draft keeps. The locks themselves are applied afterwards with `keep_locked`, which only
-    the stored card can drive. Neither argument changes.
+    keep `current`'s values: the style of the pictures, the locks, the seed policy, the English slots and the negative
+    prompt, and the English tags of an outfit whose key the draft keeps. The locks themselves are applied afterwards
+    with `keep_locked`, which only the stored card can drive. Neither argument changes.
     """
     proposed = draft.model_dump(mode="json")
     if current is None:

@@ -6,7 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Self
 
-from lyrveil.catalog import ImagePreset, ImageProfile
+from lyrveil.catalog import PRESET_STYLES, ImagePreset, ImageProfile
+from lyrveil.domain.card import RenderStyle
 from lyrveil.images.workflows import Aspect, QualityPreset, WorkflowSpec
 
 
@@ -33,6 +34,11 @@ class ImageSettings:
     clip_skip: int = 2
     refine_steps: int = 14
     refine_denoise: float = 0.45
+
+    @property
+    def render_style(self) -> RenderStyle:
+        """The style that these settings draw, which is the one of their prompt preset."""
+        return PRESET_STYLES[self.preset]
 
     def workflow_spec(
         self,

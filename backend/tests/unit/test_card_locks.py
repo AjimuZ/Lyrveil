@@ -70,6 +70,13 @@ def test_a_card_without_locks_is_replaced_by_the_proposal() -> None:
     assert keep_locked(unlocked, proposed) == proposed
 
 
+def test_no_proposal_changes_the_style_of_the_pictures() -> None:
+    # T-CHR-16: only the user chooses it, so it needs no lock.
+    realistic = card(visual={"render_style": "realistic", "hair": "Rossi"})
+    kept = keep_locked(realistic, card(visual={"render_style": "anime", "hair": "Neri"})).visual
+    assert (kept.render_style, kept.hair) == ("realistic", "Neri")
+
+
 def test_a_diff_lists_the_fields_that_differ_in_card_order() -> None:
     changed = card(
         traits=[{"category": "fear", "description": "Il buio."}],

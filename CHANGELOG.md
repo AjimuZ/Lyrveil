@@ -72,6 +72,11 @@ an entry says "not yet run", the test was written and has not run.
   the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides
   it for that chat. The language never changes alone. A photo can also be asked for in English ("send me a pic", "show me
   your outfit"), as in Italian. Written, not yet run.
+- A character has a style, **Anime** or **Realistico**
+  ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.3), chosen at the top
+  of **Aspetto** and when a new character is made from a chat. Characters made before are anime. The pictures already
+  made stay as they are, and a change of style suggests a new avatar. Files exported from now on need this version of
+  Lyrveil to be imported; older files are still read. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

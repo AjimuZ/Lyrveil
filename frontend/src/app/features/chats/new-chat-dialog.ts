@@ -10,8 +10,9 @@ import { PersonasStore } from '../personas/personas-store';
 import { Scenario } from '../scenarios/scenario.model';
 import { ScenariosStore } from '../scenarios/scenarios-store';
 import { ObIcon } from '../../shared/ui/icon';
+import { StyleChoice } from '../characters/style-choice';
 import { ChatsStore } from './chats-store';
-import { Character, GrammaticalGender, LANGUAGE_CODES } from './chats.model';
+import { Character, GrammaticalGender, LANGUAGE_CODES, RenderStyle } from './chats.model';
 
 interface Option<T extends string> {
   readonly value: T;
@@ -45,9 +46,9 @@ type Step = 'pick' | 'create';
 
 /**
  * A modal `<dialog>`. `open()` shows it and loads the characters; the user picks one and starts the chat, or creates a
- * character with the minimal form (first name, optional last name, age, how it speaks of itself, language), which
- * then becomes the selected one. A link opens the full Creator (`/characters/new`) for everything the minimal form
- * leaves out; the form stays for the quick start. A start or a save that the server refuses
+ * character with the minimal form (first name, optional last name, age, how it speaks of itself, language, the style of
+ * its pictures), which then becomes the selected one. A link opens the full Creator (`/characters/new`) for everything
+ * the minimal form leaves out; the form stays for the quick start. A start or a save that the server refuses
  * keeps the dialog open and shows the reason; success on a start closes it, and the new row appears in the list.
  *
  * The picker also asks **Persona** (active personas only, so an archived one is never offered) and **Cosa sa di te
@@ -58,7 +59,7 @@ type Step = 'pick' | 'create';
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
-  imports: [TranslatePipe, RouterLink, ObIcon],
+  imports: [TranslatePipe, RouterLink, ObIcon, StyleChoice],
   templateUrl: './new-chat-dialog.html',
   styleUrl: './new-chat-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,6 +104,7 @@ export class NewChatDialog {
   protected readonly gender = signal<GrammaticalGender>('non_indicato');
   // A new character speaks the interface language until the user picks another (ADR 0065).
   protected readonly primaryLanguage = signal<string>(this.translator.language());
+  protected readonly renderStyle = signal<RenderStyle>('anime');
   protected readonly attempted = signal(false);
 
   protected readonly firstNameValid = computed(() => {
@@ -217,6 +219,7 @@ export class NewChatDialog {
         age: Number(this.age().trim()),
         grammatical_gender: this.gender(),
         primary_language: this.primaryLanguage(),
+        visual: { render_style: this.renderStyle() },
       });
       this.characters.update((current) => [created, ...current]);
       this.chooseCharacter(created.id);
@@ -286,6 +289,7 @@ export class NewChatDialog {
     this.age.set('');
     this.gender.set('non_indicato');
     this.primaryLanguage.set(this.translator.language());
+    this.renderStyle.set('anime');
     this.attempted.set(false);
   }
 }

@@ -6,9 +6,10 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Translator } from '../../core/i18n/translator';
+import { emptyModel } from './card-form';
 import { CharacterCard } from './card.model';
 import { CharacterCreatorScreen, DRAFT_POLL_MS } from './character-creator-screen';
-import { DRAFT_KEY } from './draft-storage';
+import { DRAFT_KEY, readDraft } from './draft-storage';
 
 @Component({ selector: 'lyr-edit-stub', template: '' })
 class EditStub {}
@@ -53,6 +54,7 @@ const DRAFT_CARD: CharacterCard = {
     avoid: [],
   },
   visual: {
+    render_style: 'anime',
     face: '',
     hair: '',
     eyes: '',
@@ -115,6 +117,14 @@ describe('CharacterCreatorScreen', () => {
     await settle();
   }
 
+  function button(text: string): HTMLButtonElement {
+    const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+    if (found === undefined) {
+      throw new Error(`no button says ${text}`);
+    }
+    return found;
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     await settle();
@@ -159,6 +169,11 @@ describe('CharacterCreatorScreen', () => {
     await type('#creator-gender', 'femminile');
     await type('#creator-hair-color', 'red hair');
     await type('#creator-formality', 'formale');
+    expect(button('Anime').getAttribute('aria-pressed')).toBe('true');
+    button('Realistico').click();
+    await settle();
+    expect(button('Anime').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Realistico').getAttribute('aria-pressed')).toBe('true');
 
     // A vocabulary tag is found by its Italian alias and added as a chip.
     await type('#creator-face-tags', 'lentig');
@@ -179,6 +194,7 @@ describe('CharacterCreatorScreen', () => {
     expect(body['traits']).toEqual([{ category: 'main_trait', description: 'Ironica e puntuale.', locked: false }]);
     // The gender proposed the subject tag and a formal register proposed Lei, because the user chose neither.
     expect(body['visual']).toMatchObject({
+      render_style: 'realistic',
       subject_tag: '1girl',
       identity_en: { hair_color: 'red hair', face: ['freckles'] },
     });
@@ -213,6 +229,7 @@ describe('CharacterCreatorScreen', () => {
   });
 
   it('fills the form with an assisted draft, lists what the model proposed and saves nothing by itself', async () => {
+    button('Realistico').click();
     await type('#creator-assist', 'Un barista di 34 anni, calmo.');
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Crea la bozza')?.click();
     await settle();
@@ -250,6 +267,8 @@ describe('CharacterCreatorScreen', () => {
     // Each field the model filled is marked beside its label; the others are not.
     expect(input('#creator-first-name').closest('lyr-field')?.textContent).toContain('proposto');
     expect(input('#creator-occupation').closest('lyr-field')?.textContent).not.toContain('proposto');
+    // The draft answers with the default style; the one the user chose in the form stays.
+    expect(button('Realistico').getAttribute('aria-pressed')).toBe('true');
     expect(root.textContent).toContain('Modifiche non salvate');
     backend.expectNone((r) => r.url === '/api/v1/characters');
   });
@@ -281,17 +300,58 @@ describe('CharacterCreatorScreen', () => {
     expect(input('#creator-first-name').value).toBe('');
   });
 
+  /** The answer of `GET /characters/{id}` for a character with the card above, named `name`. */
+  const stored = (id: string, name: string) => ({
+    id,
+    full_name: name,
+    status: 'active',
+    is_demo: false,
+    current_version_no: 1,
+    created_at: '2026-12-17T10:00:00Z',
+    updated_at: '2026-12-17T10:00:00Z',
+    card: { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: name } },
+  });
+
+  it('suggests a new avatar after a save that changed the style, and only after that one', async () => {
+    fixture.destroy();
+    fixture = TestBed.createComponent(CharacterCreatorScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario'));
+    await settle();
+    backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
+    await settle();
+
+    button('Realistico').click();
+    await settle();
+    expect(root.textContent).toContain('Modifiche non salvate');
+    expect(root.textContent).not.toContain('Hai cambiato lo stile');
+
+    const card = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, render_style: 'realistic' } };
+    const answer = async (versionNo: number): Promise<void> => {
+      await save();
+      const request = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+      expect(request.request.body).toMatchObject({ visual: { render_style: 'realistic' } });
+      request.flush({ ...stored('c1', 'Dario'), card, current_version_no: versionNo });
+      await new Promise((resolve) => setTimeout(resolve));
+      await settle();
+    };
+    await answer(2);
+    expect(root.textContent).toContain('Hai cambiato lo stile: le immagini già fatte restano come sono.');
+
+    root.querySelector<HTMLButtonElement>('.tab:nth-child(1)')?.click();
+    await settle();
+    button("Vai all'avatar").click();
+    await settle();
+    expect(root.querySelector('#creator-panel-appearance')?.hasAttribute('hidden')).toBe(false);
+
+    await answer(2);
+    expect(root.textContent).toContain('Nessuna modifica da salvare.');
+    expect(root.textContent).not.toContain('Hai cambiato lo stile');
+  });
+
   it('shows the character of a new address in place of the one on show, as after an import from its header', async () => {
-    const stored = (id: string, name: string) => ({
-      id,
-      full_name: name,
-      status: 'active',
-      is_demo: false,
-      current_version_no: 1,
-      created_at: '2026-12-17T10:00:00Z',
-      updated_at: '2026-12-17T10:00:00Z',
-      card: { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: name } },
-    });
     fixture.destroy();
     fixture = TestBed.createComponent(CharacterCreatorScreen);
     root = fixture.nativeElement as HTMLElement;
@@ -318,5 +378,12 @@ describe('CharacterCreatorScreen', () => {
       version: 1,
       model: { identity: { firstName: 'Alba' } },
     });
+  });
+
+  it('reads a draft from before the choice of the style as anime', () => {
+    const { renderStyle, ...before } = emptyModel().visual;
+    expect(renderStyle).toBe('anime');
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: { ...emptyModel(), visual: before } }));
+    expect(readDraft()).toEqual(emptyModel());
   });
 });

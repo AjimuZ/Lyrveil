@@ -80,8 +80,12 @@ test('a character is created with every section, stored, edited and left only af
   await page.getByRole('button', { name: 'Aggiungi frase da evitare' }).click();
   await page.getByLabel('Frase da evitare 1', { exact: true }).fill('Come modello linguistico');
 
-  // Aspetto: Italian text with a lock, vocabulary slots found by their Italian words, the wardrobe.
+  // Aspetto: the style of the pictures, Italian text with a lock, vocabulary slots found by their Italian words, the wardrobe.
   await tab(page, 'Aspetto').click();
+  const style = page.getByRole('group', { name: 'Stile delle immagini' });
+  await expect(style.getByRole('button', { name: 'Anime' })).toHaveAttribute('aria-pressed', 'true');
+  await style.getByRole('button', { name: 'Realistico' }).click();
+  await expect(style.getByRole('button', { name: 'Realistico' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByLabel('Capelli', { exact: true }).fill('Capelli rossi, raccolti.');
   await page.getByRole('button', { name: 'Blocca: Capelli' }).click();
   await expect(page.getByRole('button', { name: 'Blocca: Capelli' })).toHaveAttribute('aria-pressed', 'true');
@@ -131,6 +135,7 @@ test('a character is created with every section, stored, edited and left only af
     avoid: ['Come modello linguistico'],
   });
   expect(stored.card.visual).toMatchObject({
+    render_style: 'realistic',
     hair: 'Capelli rossi, raccolti.',
     subject_tag: '1girl',
     locked_fields: ['hair'],
@@ -148,6 +153,7 @@ test('a character is created with every section, stored, edited and left only af
   await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(name);
   await expect(page.getByLabel('Età', { exact: true })).toHaveValue('27');
   await tab(page, 'Aspetto').click();
+  await expect(style.getByRole('button', { name: 'Realistico' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Colore dei capelli')).toHaveValue('red hair');
   await expect(page.getByTestId('persistent-identity')).toHaveText('red hair, freckles, brass pendant');
   await expect(page.getByRole('button', { name: 'Blocca: Capelli' })).toHaveAttribute('aria-pressed', 'true');

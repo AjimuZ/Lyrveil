@@ -1,7 +1,7 @@
 // Shapes of the character card as the REST API reads and writes it (docs/character-system.md, Card schema), and the
 // tag vocabulary of `GET /characters/vocabulary`. The committed OpenAPI document does not hold these routes yet; once
 // `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
-import { GrammaticalGender } from '../chats/chats.model';
+import { GrammaticalGender, RenderStyle } from '../chats/chats.model';
 
 export const TRAIT_CATEGORIES = [
   'main_trait',
@@ -100,6 +100,7 @@ export interface CharacterCard {
     readonly avoid: readonly string[];
   };
   readonly visual: {
+    readonly render_style: RenderStyle;
     readonly face: string;
     readonly hair: string;
     readonly eyes: string;

@@ -25,6 +25,7 @@ class NewImage:
     conversation_id: str | None
     character_id: str
     purpose: str
+    render_style: str
     file_path: str
     thumb_path: str
     media_type: str

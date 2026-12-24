@@ -85,20 +85,22 @@ def _write_visual(connection: Connection, character_id: str, card: CharacterCard
     visual = card.visual
     connection.execute(
         text(
-            "INSERT INTO character_visual_profiles (character_id, face, hair, eyes, body, clothing, accessories, "
-            "distinctive_marks, art_style, subject_tag, identity_en_json, usual_outfit_en_json, outfits_json, "
-            "persistent_negative_en, locked_fields_json, seed_policy, base_seed, updated_at) "
-            "VALUES (:character_id, :face, :hair, :eyes, :body, :clothing, :accessories, :marks, :art_style, "
-            ":subject_tag, :identity_en, :usual_outfit_en, :outfits, :negative, :locked_fields, :seed_policy, "
-            ":base_seed, :now) "
-            "ON CONFLICT (character_id) DO UPDATE SET face = :face, hair = :hair, eyes = :eyes, body = :body, "
-            "clothing = :clothing, accessories = :accessories, distinctive_marks = :marks, art_style = :art_style, "
+            "INSERT INTO character_visual_profiles (character_id, render_style, face, hair, eyes, body, clothing, "
+            "accessories, distinctive_marks, art_style, subject_tag, identity_en_json, usual_outfit_en_json, "
+            "outfits_json, persistent_negative_en, locked_fields_json, seed_policy, base_seed, updated_at) "
+            "VALUES (:character_id, :render_style, :face, :hair, :eyes, :body, :clothing, :accessories, :marks, "
+            ":art_style, :subject_tag, :identity_en, :usual_outfit_en, :outfits, :negative, :locked_fields, "
+            ":seed_policy, :base_seed, :now) "
+            "ON CONFLICT (character_id) DO UPDATE SET render_style = :render_style, face = :face, hair = :hair, "
+            "eyes = :eyes, body = :body, clothing = :clothing, accessories = :accessories, "
+            "distinctive_marks = :marks, art_style = :art_style, "
             "subject_tag = :subject_tag, identity_en_json = :identity_en, usual_outfit_en_json = :usual_outfit_en, "
             "outfits_json = :outfits, persistent_negative_en = :negative, locked_fields_json = :locked_fields, "
             "seed_policy = :seed_policy, base_seed = :base_seed, updated_at = :now"
         ),
         {
             "character_id": character_id,
+            "render_style": visual.render_style,
             "face": visual.face,
             "hair": visual.hair,
             "eyes": visual.eyes,
@@ -244,8 +246,8 @@ def get_card(connection: Connection, character_id: str) -> StoredCharacter | Non
                 "SELECT c.id, c.status, c.is_demo, c.current_version_no, c.created_at, c.updated_at, c.first_name, "
                 "c.last_name, c.age, c.grammatical_gender, c.narrative_identity, c.biography, c.background, "
                 "c.setting, c.occupation, c.interests_json, c.primary_language, c.communication_json, "
-                "v.face, v.hair, v.eyes, v.body, v.clothing, v.accessories, v.distinctive_marks, v.art_style, "
-                "v.subject_tag, v.identity_en_json, v.usual_outfit_en_json, v.outfits_json, "
+                "v.render_style, v.face, v.hair, v.eyes, v.body, v.clothing, v.accessories, v.distinctive_marks, "
+                "v.art_style, v.subject_tag, v.identity_en_json, v.usual_outfit_en_json, v.outfits_json, "
                 "v.persistent_negative_en, v.locked_fields_json, v.seed_policy, v.base_seed "
                 "FROM characters AS c LEFT JOIN character_visual_profiles AS v ON v.character_id = c.id "
                 "WHERE c.id = :id"
@@ -271,6 +273,7 @@ def get_card(connection: Connection, character_id: str) -> StoredCharacter | Non
                 name: row[name]
                 for name in ("face", "hair", "eyes", "body", "clothing", "accessories", "distinctive_marks")
             },
+            "render_style": row["render_style"],
             "art_style": row["art_style"],
             "subject_tag": row["subject_tag"],
             "identity_en": json.loads(row["identity_en_json"]),

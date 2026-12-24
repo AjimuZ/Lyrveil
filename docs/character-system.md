@@ -96,6 +96,7 @@ class Outfit(BaseModel):
 
 
 class VisualProfile(BaseModel):
+    render_style: Literal["anime", "realistic"] = "anime"   # Chosen by the user, never by a model
     face: str = ""
     hair: str = ""
     eyes: str = ""
@@ -147,6 +148,9 @@ Rules:
   `formale`. Examples are pairs: an optional message from the user and the character's answer. They reach the prompt in
   saved order while block 3 stays within 500 tokens, and the editor shows how many fit. **Da evitare** lists
   up to 8 phrases the character never says.
+- **Aspetto** starts with **Stile delle immagini**, **Anime** or **Realistico**
+  ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). The pictures made so
+  far stay as they are; a save that changes the style suggests a new avatar.
 - **Aspetto** shows avatar actions, the identity slots, the usual outfit and up to 5 named outfits. Saving starts the
   English tag translation for the slots that are not locked, and shows the rendered identity as **Prompt persistente**.
   A warning appears when the identity would not fit in the first prompt chunk.
@@ -170,7 +174,8 @@ the routes.
   locked trait is dropped. A locked visual field keeps its Italian text and the slots it protects (ADR 0035: `hair`
   holds `hair_color`, `hair_length` and `hairstyle`; `eyes` holds `eye_color`; `face` holds `face` and `skin`;
   `clothing` holds `usual_outfit_en`), and the list of locks does not change. Traits have no identifier, so a lock
-  matches by category and description.
+  matches by category and description. The style of the pictures (`visual.render_style`) needs no lock: no draft and no
+  proposal changes it.
 - A memory that proposes a change is applied to one field that the user reviewed, not through `keep_locked`: a locked
   visual field answers `409` and the user unlocks it first, and a new trait follows the others, unlocked
   ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md), `lyrveil.services.proposal_rules`).
@@ -208,7 +213,7 @@ Delivered in P03.3, with these limits and choices:
 - The draft's text passes the content guard as part of its validation. A refused draft is repaired once with the
   guard's reason, like any invalid output; when the repair is refused by the guard too, the job fails with
   `CONTENT_POLICY_BLOCKED` instead of `STRUCTURED_OUTPUT_INVALID`.
-- `CharacterDraft` (`lyrveil.domain.card_draft`) leaves out `traits.locked`, `visual.identity_en`,
+- `CharacterDraft` (`lyrveil.domain.card_draft`) leaves out `traits.locked`, `visual.render_style`, `visual.identity_en`,
   `visual.usual_outfit_en`, `visual.outfits.tags_en`, `visual.persistent_negative_en`, `visual.locked_fields`,
   `visual.seed_policy` and `visual.base_seed` (`DRAFT_EXCLUDED_FIELDS`). Its grammar is generated from the model at
   start-up by `schema_to_gbnf` (`lyrveil.prompts.gbnf`), and every key is written, so the model fills every field.
@@ -293,7 +298,7 @@ that the roadmap line P03.7 also names.
 
 ## Exchange format
 
-The `lyrveil.character` document, format version 1, in one of two containers: a plain JSON file with extension
+The `lyrveil.character` document, format version 2, in one of two containers: a plain JSON file with extension
 `.lyrveil-character.json`, or since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) the
 [character picture](#the-character-picture), a PNG ending in `.lyrveil.png`. It never holds conversations or
 memories, because those are private. A complete copy of the data is a [backup](operations.md#backup-and-restore).
@@ -301,7 +306,7 @@ memories, because those are private. A complete copy of the data is a [backup](o
 ```json
 {
   "format": "lyrveil.character",
-  "format_version": 1,
+  "format_version": 2,
   "exported_at": "2026-11-01T18:00:00.000Z",
   "generator": {"app": "lyrveil", "version": "1.0.0"},
   "character": {
@@ -342,6 +347,7 @@ memories, because those are private. A complete copy of the data is a [backup](o
       "avoid": ["Che bella domanda!", "Sono qui per te"]
     },
     "visual": {
+      "render_style": "anime",
       "face": "Viso spigoloso, lentiggini sul naso.",
       "hair": "Capelli rossi corti e spettinati.",
       "eyes": "Occhi verde scuro.",
@@ -396,7 +402,8 @@ Nerea Falchi is an original demo character.
 ### Import rules
 
 - The file limit is 64 MB.
-- `format` must match. A `format_version` higher than the supported one is refused with `IMPORT_INVALID`.
+- `format` must match. A `format_version` higher than the supported one is refused with `IMPORT_INVALID`. A file of
+  version 1 has no `render_style` and is read as anime.
 - Validation uses the same `CharacterCard` model, so an age under 18 is refused.
 - Text is checked by the content guard. English tags pass the sanitizer, and vocabulary slots must hold known tags.
 - Unknown fields are refused, so that a typo is not silently lost.

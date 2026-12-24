@@ -150,6 +150,38 @@ def test_a_minimal_card_reads_back_with_the_defaults(client: TestClient) -> None
     )
 
 
+def test_the_style_is_anime_until_the_user_chooses_and_each_version_keeps_its_own(client: TestClient) -> None:
+    """T-CHR-16 (ADR 0104): both forms of the body take the style, a change is a version with its diff, a restore
+    brings the old style back, and a copy has the style of its original."""
+    quick = client.post(URL, json={"first_name": "Alba", "age": 30, "visual": {"render_style": "realistic"}}).json()
+    assert client.get(f"{URL}/{quick['id']}").json()["card"]["visual"]["render_style"] == "realistic"
+    character_id = create_full(client)
+    assert client.get(f"{URL}/{character_id}").json()["card"]["visual"]["render_style"] == "anime"
+
+    photographed = {**FULL_CARD, "visual": {**FULL_CARD["visual"], "render_style": "realistic"}}
+    saved = client.put(f"{URL}/{character_id}", json=photographed).json()
+    assert (saved["current_version_no"], saved["card"]["visual"]["render_style"]) == (2, "realistic")
+    diff = client.get(f"{URL}/{character_id}/versions/1/diff/2").json()
+    assert diff["changes"] == [{"field": "visual.render_style", "before": "anime", "after": "realistic"}]
+    copied = client.post(f"{URL}/{character_id}/duplicate").json()
+    assert client.get(f"{URL}/{copied['id']}").json()["card"]["visual"]["render_style"] == "realistic"
+
+    restored = client.post(f"{URL}/{character_id}/versions/1/restore").json()
+    assert (restored["current_version_no"], restored["card"]["visual"]["render_style"]) == (3, "anime")
+
+
+def test_a_version_stored_before_the_style_reads_as_anime(client: TestClient, engine: Engine) -> None:
+    character_id = create_full(client)
+    without = "UPDATE character_versions SET snapshot_json = json_remove(snapshot_json, '$.visual.render_style')"
+    with engine.begin() as connection:
+        # Versions are append-only: a trigger refuses the update that ages this one.
+        connection.execute(text("DROP TRIGGER character_versions_no_update"))
+        connection.execute(text(without))
+    snapshot = client.get(f"{URL}/{character_id}/versions/1").json()["card"]
+    assert snapshot["visual"]["render_style"] == "anime"
+    assert snapshot["visual"]["identity_en"]["hair_color"] == "red hair"
+
+
 def test_a_full_card_is_stored_and_read_back_whole(client: TestClient) -> None:
     detail = client.get(f"{URL}/{create_full(client)}").json()
     assert (detail["full_name"], detail["status"], detail["current_version_no"]) == ("Nerea Falchi", "active", 1)
@@ -254,6 +286,7 @@ def with_card(section: str, value: object) -> dict[str, object]:
             "Due abiti non possono avere la stessa chiave.",
         ),
         (with_card("visual", {"locked_fields": ["voice"]}), "Il campo «visual.locked_fields.0» non è valido."),
+        (with_card("visual", {"render_style": "fumetto"}), "Il campo «visual.render_style» non è valido."),
         (with_card("visual", {"seed_policy": "fixed"}), "Con questa politica del seed serve un valore iniziale."),
         (with_card("colour", {}), "Il campo «colour» non è previsto."),
     ],

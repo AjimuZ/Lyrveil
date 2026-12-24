@@ -23,7 +23,8 @@ def keep_locked(current: CharacterCard, proposed: CharacterCard) -> CharacterCar
     Locked traits of `current` stay as they are and come first, in their saved order. The traits of `proposed` follow,
     unlocked: automation cannot create a lock, and a proposed trait equal to a locked one is dropped as a repeat. In the
     visual profile, each field of `current.visual.locked_fields` keeps its Italian text and the slots or outfit it
-    protects, and the list of locks itself stays `current`'s. Nothing else is touched, and neither argument changes.
+    protects, and the list of locks itself stays `current`'s. The style of the pictures stays `current`'s too, locked or
+    not, because only the user chooses it (ADR 0104). Nothing else is touched, and neither argument changes.
     """
     locked = [trait for trait in current.traits if trait.locked]
     seen = {(trait.category, trait.description) for trait in locked}
@@ -32,7 +33,10 @@ def keep_locked(current: CharacterCard, proposed: CharacterCard) -> CharacterCar
         for trait in proposed.traits
         if (trait.category, trait.description) not in seen
     ]
-    text_fields: dict[str, object] = {"locked_fields": list(current.visual.locked_fields)}
+    text_fields: dict[str, object] = {
+        "locked_fields": list(current.visual.locked_fields),
+        "render_style": current.visual.render_style,
+    }
     slots: dict[str, object] = {}
     for field in current.visual.locked_fields:
         text_fields[field] = getattr(current.visual, field)

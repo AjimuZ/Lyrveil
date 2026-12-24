@@ -129,6 +129,7 @@ def add_image(
             conversation_id=chat,
             character_id=character,
             purpose="chat",
+            render_style="anime",
             file_path=f"images/{image_id}.png",
             thumb_path=f"thumbs/{image_id}.webp",
             media_type="image/png",

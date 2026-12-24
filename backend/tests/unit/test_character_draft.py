@@ -12,7 +12,7 @@ from functools import cache
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_draft import (
@@ -222,7 +222,7 @@ def _paths(model: type[BaseModel]) -> dict[str, Any]:
     return {path: value for path, value in _leaves(schema, schema).items() if path}
 
 
-def test_the_draft_has_every_card_field_but_locks_seeds_and_english_tags_with_the_same_rules() -> None:
+def test_the_draft_has_every_card_field_but_the_style_locks_seeds_and_english_tags_with_the_same_rules() -> None:
     card, draft = _paths(CharacterCard), _paths(CharacterDraft)
     excluded = {
         path for path in card if any(path == name or path.startswith(f"{name}.") for name in DRAFT_EXCLUDED_FIELDS)
@@ -275,6 +275,7 @@ CURRENT = validate_card(
             {"category": "fear", "description": "Perdersi.", "locked": False},
         ],
         "visual": {
+            "render_style": "realistic",
             "hair": "Capelli rossi corti.",
             "identity_en": {"hair_color": "red hair", "eye_color": "green eyes"},
             "outfits": [{"key": "festa", "label": "Festa", "tags_en": ["blue dress"]}],
@@ -286,7 +287,7 @@ CURRENT = validate_card(
 )
 
 
-def test_a_draft_over_a_card_keeps_its_locks_seed_and_english_tags_and_names_what_it_changed() -> None:
+def test_a_draft_over_a_card_keeps_its_style_locks_seed_and_english_tags_and_names_what_it_changed() -> None:
     proposed = card_as_draft(CURRENT).model_dump(mode="json")
     proposed["traits"] = [{"category": "humor", "description": "Battute asciutte."}]
     proposed["visual"]["hair"] = "Capelli neri lunghi."
@@ -302,6 +303,10 @@ def test_a_draft_over_a_card_keeps_its_locks_seed_and_english_tags_and_names_wha
     ]
     assert (card.visual.hair, card.visual.eyes) == ("Capelli rossi corti.", "Occhi grigi.")
     assert card.visual.identity_en.hair_color == "red hair"
+    # The text model never writes the style (T-CHR-16): a draft that names one is refused, and the card keeps its own.
+    assert card.visual.render_style == "realistic"
+    with pytest.raises(ValidationError):
+        CharacterDraft.model_validate({**proposed, "visual": {**proposed["visual"], "render_style": "anime"}})
     assert (card.visual.seed_policy, card.visual.base_seed, card.visual.locked_fields) == ("fixed", 42, ["hair"])
     assert [outfit.tags_en for outfit in card.visual.outfits] == [["blue dress"], []]
     assert proposed_fields(card, CURRENT) == ["traits", "visual.eyes", "visual.outfits"]

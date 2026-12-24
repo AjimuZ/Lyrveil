@@ -4,7 +4,7 @@
 import { applyEach, schema, SchemaPath, validate, ValidationError } from '@angular/forms/signals';
 
 import { Translator } from '../../core/i18n/translator';
-import { GrammaticalGender } from '../chats/chats.model';
+import { GrammaticalGender, RenderStyle } from '../chats/chats.model';
 import {
   ageProblem,
   countProblem,
@@ -92,6 +92,7 @@ export interface CreatorModel {
     avoid: TextRow[];
   };
   visual: {
+    renderStyle: RenderStyle;
     face: string;
     hair: string;
     eyes: string;
@@ -157,6 +158,7 @@ export function emptyModel(language = 'it'): CreatorModel {
       avoid: [],
     },
     visual: {
+      renderStyle: 'anime',
       face: '',
       hair: '',
       eyes: '',
@@ -226,6 +228,7 @@ export function toModel(card: CharacterCard): CreatorModel {
       avoid: rows(communication.avoid),
     },
     visual: {
+      renderStyle: visual.render_style,
       face: visual.face,
       hair: visual.hair,
       eyes: visual.eyes,
@@ -306,6 +309,7 @@ export function toCard(model: CreatorModel): Record<string, unknown> {
       avoid: texts(communication.avoid),
     },
     visual: {
+      render_style: visual.renderStyle,
       face: text(visual.face),
       hair: text(visual.hair),
       eyes: text(visual.eyes),

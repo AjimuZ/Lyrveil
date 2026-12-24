@@ -122,6 +122,7 @@ Index: `(character_id, category, sort_order)`.
 | Column | Type | Rules |
 | --- | --- | --- |
 | `character_id` | TEXT | PK, FK, RESTRICT |
+| `render_style` | TEXT | `anime` or `realistic`. Default `anime`, `CHECK`, since revision `0030` ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) |
 | `face`, `hair`, `eyes`, `body`, `clothing`, `accessories`, `distinctive_marks`, `art_style` | TEXT | Italian descriptions |
 | `subject_tag` | TEXT | `1girl`, `1boy`, `1other` |
 | `identity_en_json` | TEXT | `VisualIdentityEn`: the structured English identity used in every image ([ADR 0035](decisions/0035-structured-visual-identity-and-wardrobe.md)) |
@@ -523,6 +524,7 @@ Retention: the newest 200 per conversation.
 | `message_id`, `conversation_id` | TEXT | FKs, SET NULL. The image stays in the gallery |
 | `character_id` | TEXT | FK, RESTRICT |
 | `purpose` | TEXT | `chat`, `avatar`, `profile`, `scene`, `variant` |
+| `render_style` | TEXT | `anime` or `realistic`: the style it was drawn in. Default `anime`, `CHECK`, since revision `0030` ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) |
 | `file_path`, `thumb_path`, `media_type` | TEXT | |
 | `width`, `height`, `byte_size` | INTEGER | |
 | `sha256` | TEXT | Of the original file |
@@ -1157,5 +1159,8 @@ delivered.
 - Revision `0025` ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)) drops the Character
   Card tables of P10 ([P10: character cards](#p10-character-cards)) with the original cards stored in them, which
   cannot come back: its downgrade recreates the tables empty.
+- Revision `0030` ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) adds `render_style`
+  to `character_visual_profiles` and `generated_images`, with every stored row as `anime`. Its downgrade drops the columns,
+  and with them the choice.
 - A test applies all migrations on an empty database and compares the result with the
   models.

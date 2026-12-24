@@ -1,6 +1,6 @@
-"""T-CHR-05, T-CHR-06 and T-CHR-14 (round trip), and T-CHR-02 at import: the exchange file of a character, its export
-with the assets and their hashes, the import that always creates a new character and queues the drawing of an avatar
-when the file brings none (ADR 0066), and the refusals, through the API on a real database."""
+"""T-CHR-05, T-CHR-06, T-CHR-14 and T-CHR-16 (round trip), and T-CHR-02 at import: the exchange file of a character,
+its export with the assets and their hashes, the import that always creates a new character and queues the drawing of an
+avatar when the file brings none (ADR 0066), and the refusals, through the API on a real database."""
 
 import base64
 import copy
@@ -190,6 +190,25 @@ def test_the_voice_and_wardrobe_fields_survive_the_round_trip(client: TestClient
     assert card["traits"][1]["locked"] is True
 
 
+def test_the_style_survives_the_round_trip_and_a_file_from_before_it_is_anime(client: TestClient) -> None:
+    """T-CHR-16 (ADR 0104): a file of version 2 holds the style; one of version 1 has none, and its character is
+    anime."""
+    realistic = {**CARD, "visual": {**CARD["visual"], "render_style": "realistic"}}
+    source = client.post(CHARACTERS, json=realistic).json()["id"]
+    document = exported(client, source)
+    assert document["character"]["visual"]["render_style"] == "realistic"
+    copied = import_document(client, document).json()["character"]["id"]
+    assert client.get(f"{CHARACTERS}/{copied}").json()["card"]["visual"]["render_style"] == "realistic"
+
+    older = {**document, "format_version": 1, "character": CARD}
+    assert "render_style" not in older["character"]["visual"]
+    imported = import_document(client, older)
+    assert imported.status_code == 201, imported.text
+    read_back = client.get(f"{CHARACTERS}/{imported.json()['character']['id']}").json()["card"]
+    assert read_back["visual"]["render_style"] == "anime"
+    assert read_back["visual"]["identity_en"]["hair_color"] == "red hair"
+
+
 def test_an_export_without_assets_lists_hashes_and_imports_without_images(client: TestClient) -> None:
     source = create_character(client)
     data = picture("PNG", (1, 2, 3))
@@ -244,7 +263,7 @@ def test_an_export_is_a_named_download_in_the_documented_shape(client: TestClien
     assert response.headers["content-disposition"] == 'attachment; filename="nerea.lyrveil-character.json"'
     document = response.json()
     assert list(document) == ["format", "format_version", "exported_at", "generator", "character", "assets"]
-    assert (document["format"], document["format_version"], document["assets"]) == ("lyrveil.character", 1, [])
+    assert (document["format"], document["format_version"], document["assets"]) == ("lyrveil.character", 2, [])
     assert client.get(f"{CHARACTERS}/unknown/export").status_code == 404
 
 
@@ -274,7 +293,7 @@ def refused(client: TestClient, document: dict[str, Any] | bytes, detail: str) -
 
 def test_a_newer_format_is_refused(client: TestClient) -> None:
     document = exported(client, create_character(client))
-    document["format_version"] = 2
+    document["format_version"] = 3
     document["something_new"] = True
     refused(
         client,

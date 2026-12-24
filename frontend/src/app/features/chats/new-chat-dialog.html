@@ -185,6 +185,7 @@
           <ob-icon name="chevron-down" [size]="18" />
         </span>
       </div>
+      <lyr-style-choice idPrefix="character-render-style" [(value)]="renderStyle" />
       <div class="actions">
         <a class="ob-btn ob-btn--secondary" routerLink="/characters/new" (click)="close()">{{ 'newChat.fullCreator' | t }}</a>
         <button type="button" class="ob-btn ob-btn--secondary" (click)="characters().length > 0 ? backToPicker() : close()">

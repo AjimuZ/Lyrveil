@@ -1,4 +1,5 @@
-// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, and what a start sends.
+// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, what a start sends, and the
+// style of the pictures of a character made in its short form.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
@@ -133,5 +134,39 @@ describe('NewChatDialog', () => {
     await open();
     expect(share().checked).toBe(false);
     expect(await start()).toMatchObject({ character_id: 'c1', shares_memory: false });
+  });
+
+  it('sends the style chosen for the pictures of a new character, anime unless the user picks the other', async () => {
+    const press = async (text: string): Promise<void> => {
+      [...dialog().querySelectorAll<HTMLButtonElement>('button')].find((item) => item.textContent?.trim() === text)?.click();
+      await settle();
+    };
+    const fill = (id: string, value: string): void => {
+      const field = dialog().querySelector(`#${id}`) as HTMLInputElement;
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const create = async (): Promise<unknown> => {
+      fill('character-first-name', 'Alba');
+      fill('character-age', '30');
+      await settle();
+      await press('Salva personaggio');
+      const request = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+      request.flush(CHARACTER);
+      await settle();
+      return request.request.body;
+    };
+    await open();
+    await press('Nuovo personaggio');
+    expect(await create()).toMatchObject({ first_name: 'Alba', visual: { render_style: 'anime' } });
+
+    await press('Nuovo personaggio');
+    await press('Realistico');
+    expect(await create()).toMatchObject({ visual: { render_style: 'realistic' } });
+
+    // The next form starts from anime again.
+    await press('Nuovo personaggio');
+    const pressed = [...dialog().querySelectorAll('[aria-pressed="true"]')].map((item) => item.textContent?.trim());
+    expect(pressed).toEqual(['Anime']);
   });
 });
