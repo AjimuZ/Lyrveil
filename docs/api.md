@@ -350,7 +350,8 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat: the `seq` of every message that contains `q`. |
-| `GET /conversations/{id}/export?format=json\|md` | Export. |
+| `GET /conversations/{id}/export?language=` | The chat as a Markdown file for reading (P25.16). |
+| `GET /conversations/export?language=` | Every chat in one Markdown file, only on the computer that runs Lyrveil (P25.16). |
 | `GET`, `PATCH /conversations/{id}/proactive` | Proactive settings. Written in P07.7 (see below). |
 
 Delivered in P02.5a: `GET` and `POST /conversations`, `GET`, `PATCH` and `DELETE /conversations/{id}`, and `undelete`,
@@ -443,6 +444,18 @@ contains `q`, ascending and without a limit; the texts come from the history. `q
 word: "mani" finds "domani", and an emoji or a phrase is found as it is written. Case, accents and the shape of the
 apostrophe do not count, and no character has a special meaning. A blank `q` finds nothing. `422` without `q` or with
 more than 200 characters, `404` for a missing or deleted chat.
+
+Written in P25.16, not yet run: the chats as files for reading
+([Downloading a chat](operations.md#downloading-a-chat)).
+
+- `GET /conversations/{id}/export` answers `text/markdown` with `Content-Disposition: attachment` and `Cache-Control:
+  no-store`, sent while it is written. It holds the messages that are `complete` or `interrupted` and not deleted, each in
+  its active version. `language` is `it` (the default) or `en` and changes only the words around the messages. `404
+  NOT_FOUND`, before the file starts, for an unknown or deleted chat; `422` for another language.
+- `GET /conversations/export` answers the same for every chat, archived ones included. A request to the address of the home
+  network ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)) gets `409 CONFLICT`: a paired phone downloads one
+  chat at a time.
+- There is no JSON: nothing in Lyrveil would read it.
 
 ### Messages
 

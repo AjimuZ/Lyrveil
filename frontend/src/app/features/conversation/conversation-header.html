@@ -150,6 +150,9 @@
           <ob-icon name="message-square-text" [size]="18" />{{ 'conv.menu.proactiveOff' | t }}
         </button>
       }
+      <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="download()">
+        <ob-icon name="download" [size]="18" />{{ 'conv.menu.download' | t }}
+      </button>
       <div class="ob-menu__sep" role="separator"></div>
       <button type="button" class="ob-menu__item ob-menu__item--danger" role="menuitem" tabindex="-1" (click)="remove()">
         <ob-icon name="trash-2" [size]="18" />{{ 'conv.menu.delete' | t }}
@@ -159,3 +162,4 @@
 </div>
 
 <lyr-delete-chat-dialog (deleted)="chatDeleted()" />
+<lyr-download-chat-dialog />

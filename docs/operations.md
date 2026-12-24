@@ -1103,7 +1103,7 @@ Windows
 | List | `dir $env:USERPROFILE\Documents\Lyrveil\backups` | |
 | Restore | `.\scripts\lyrveil.cmd restore <file>` | Replaces data after checking the manifest |
 | Export character | Character profile | [JSON format](character-system.md#exchange-format) |
-| Export conversation | Conversation menu | JSON or Markdown |
+| Download a chat | **Scarica la chat** in the chat's menu, or every chat in **Impostazioni > Dati** | [Markdown for reading](#downloading-a-chat) |
 
 A backup is `lyrveil-<UTC time>.tar` with `manifest.json` (schema revision, app version, SHA-256 of each file). It
 includes private content and is not encrypted, so store it accordingly.
@@ -1182,6 +1182,22 @@ migrations.
   `pre-restore-<time>/` and the extracted ones into place with renames. A failed rename puts everything back, and any
   failure exits 1 with Lyrveil stopped. `backups/` and every other folder stay. Step 5 runs `start.cmd` and returns its
   status.
+
+### Downloading a chat
+
+**Scarica la chat**, in the menu of a chat (P25.16), saves it as a Markdown file: the title, who is in it, a heading for
+each day in `LYRVEIL_TZ`, and every finished message with its author and time. A photo is the word *Foto* with its
+caption under it. The file holds what the chat shows: no deleted message, no other version of a reply, no failed one, no
+memory, prompt or photo. Its headings are in the language of the interface. Nothing reads it back, so it is not a backup.
+**Impostazioni > Dati** saves every chat in one file, archived ones included, by character.
+
+- The backend writes the file while it sends it (`services/chat_export.py` and `services/chat_markdown.py`) and keeps no
+  copy. An error in the middle ends the download, and the browser saves nothing.
+- The file is not encrypted, and the application says so before the download. Deleting a chat later does not reach a
+  file that was saved.
+- Every chat at once can only be downloaded on the computer that runs Lyrveil. A paired phone gets one chat at a time,
+  because [ADR 0089](decisions/0089-backups-from-the-data-page.md) gives no phone a file with everything in it.
+- Tests: T-MSG-22. Written, not yet run.
 
 ## Upgrade
 

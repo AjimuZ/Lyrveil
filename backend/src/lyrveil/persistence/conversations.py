@@ -218,6 +218,19 @@ def list_all(
     return [_conversation(row) for row in rows]
 
 
+def ids_by_character(connection: Connection) -> list[str]:
+    """Returns every conversation that is not deleted, whatever its status and its character's: by the character's name,
+    then from the oldest to the newest."""
+    rows = connection.execute(
+        text(
+            "SELECT c.id FROM conversations AS c JOIN characters AS ch ON ch.id = c.character_id "
+            "WHERE c.status != :deleted ORDER BY ch.first_name, ch.last_name, ch.id, c.created_at, c.id"
+        ),
+        {"deleted": ConversationStatus.DELETED.value},
+    )
+    return [row[0] for row in rows]
+
+
 def mark_read(connection: Connection, conversation_id: str, up_to_seq: int) -> None:
     """Moves `last_read_seq` forward to `up_to_seq`, never past the last message number taken and never back. It does
     not touch `updated_at`: reading is not activity."""

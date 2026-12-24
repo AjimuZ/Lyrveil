@@ -380,7 +380,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Storage | Live data is in the `lyrveil-data` volume, inside Docker Desktop's disk image on the owner's drive, and copies are in the Windows backup folder. Lyrveil does not encrypt them. Use disk encryption such as BitLocker. |
 | Logs | No private text at any level. A test enforces this with marker strings. nginx logs each request without its query string, where a search carries its text, and only errors of level `crit` and above, because an error line quotes the whole request. |
 | Image metadata | Prompts stay out of PNG files. |
-| Export | Character and conversation exports, plus full backups. A backup never leaves through the browser: no route downloads one ([ADR 0089](decisions/0089-backups-from-the-data-page.md)). |
+| Export | Character and conversation exports, plus full backups. A backup never leaves through the browser: no route downloads one ([ADR 0089](decisions/0089-backups-from-the-data-page.md)). A chat is downloaded as text that is not encrypted, and the page says so first; every chat in one file only on the computer that runs Lyrveil, never on a paired phone (P25.16). |
 | Deletion | Removes database rows, search index entries and files. A deleted memory leaves only hashes. Deleting a chat or a character is definitive since P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): freed database pages are zeroed (`secure_delete`), the search indexes are optimized, the WAL is truncated, media is served `no-store`, and the backups written before the delete, in the volume and in the Windows folder, are removed once a newer backup exists. A copy made by hand elsewhere is out of reach. |
 
 ### Retention

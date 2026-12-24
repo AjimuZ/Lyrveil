@@ -26,6 +26,7 @@ import { ObIcon } from '../../shared/ui/icon';
 import { ObPill } from '../../shared/ui/pill';
 import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { DeleteChatDialog } from '../chats/delete-chat-dialog';
+import { DownloadChatDialog } from '../chats/download-chat-dialog';
 import { ConversationStore } from './conversation-store';
 
 /** Which actions the selected message offers; the selection bar draws only those. */
@@ -51,19 +52,20 @@ export type SelectionAction = keyof SelectionTools;
  *   reports `panelShown` as `aria-expanded`;
  * - **Altre azioni** (`ellipsis-vertical`), a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the
  *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, **Non
- *   scrivermi per primo** while the character may write first in this chat (R-SAF-05), which stops it at once, and
- *   **Elimina la chat**, which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted
- *   for good, returns to `/chats`.
+ *   scrivermi per primo** while the character may write first in this chat (R-SAF-05), which stops it at once,
+ *   **Scarica la chat**, which first says what the file holds (`lyr-download-chat-dialog`), and **Elimina la chat**,
+ *   which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted for good, returns to
+ *   `/chats`.
  *
  * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
  * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,
- * **Modifica**, **Rigenera**, **Perché questa risposta**, **Elimina**). Opening it moves the focus to its close button, and `focusSelection` moves
- * it there again after a touch release. Under 640 px the bar also steps aside while the find bar is open (`finding`),
- * which then stands in the app bar's place.
+ * **Modifica**, **Rigenera**, **Perché questa risposta**, **Elimina**). Opening it moves the focus to its close button,
+ * and `focusSelection` moves it there again after a touch release. Under 640 px the bar also steps aside while the find
+ * bar is open (`finding`), which then stands in the app bar's place.
  */
 @Component({
   selector: 'lyr-conversation-header',
-  imports: [RouterLink, TranslatePipe, DeleteChatDialog, ObAvatar, ObIcon, ObPill],
+  imports: [RouterLink, TranslatePipe, DeleteChatDialog, DownloadChatDialog, ObAvatar, ObIcon, ObPill],
   templateUrl: './conversation-header.html',
   styleUrl: './conversation-header.scss',
   host: { '[class.finding]': 'finding()' },
@@ -93,6 +95,7 @@ export class ConversationHeader {
   private readonly closeSelection = viewChild<ElementRef<HTMLButtonElement>>('closeSelection');
   private readonly searchButton = viewChild<ElementRef<HTMLButtonElement>>('search');
   private readonly deleteChat = viewChild.required(DeleteChatDialog);
+  private readonly downloadChat = viewChild.required(DownloadChatDialog);
 
   /** The list stands beside the chat (900 px and up), so the back link is not needed. */
   protected readonly listBeside = signal(matchesMedia(LIST_QUERY));
@@ -199,6 +202,15 @@ export class ConversationHeader {
     this.closeMenu();
     if (await this.store.stopProactive()) {
       this.announcer.announce(this.translator.t('conv.menu.proactiveOffDone'));
+    }
+  }
+
+  /** **Scarica la chat**: says what the file holds before it is downloaded. */
+  protected download(): void {
+    this.closeMenu();
+    const conversation = this.store.conversation();
+    if (conversation !== null) {
+      this.downloadChat().open(conversation);
     }
   }
 

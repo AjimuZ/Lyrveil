@@ -226,6 +226,23 @@ def page(connection: Connection, conversation_id: str, before_seq: int | None, l
     return [_message(row) for row in rows]
 
 
+def finished_after(connection: Connection, conversation_id: str, after_seq: int, limit: int) -> list[Message]:
+    """Returns up to `limit` of the first messages above `after_seq` that the user can read, oldest first: not deleted,
+    and `complete` or `interrupted`."""
+    rows = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.deleted_at IS NULL AND m.seq > :after_seq "
+                "AND m.status IN ('complete', 'interrupted') ORDER BY m.seq LIMIT :limit"
+            ),
+            {"id": conversation_id, "after_seq": after_seq, "limit": limit},
+        )
+        .mappings()
+        .all()
+    )
+    return [_message(row) for row in rows]
+
+
 def prompt_messages(connection: Connection, conversation_id: str, before_seq: int, limit: int) -> list[Message]:
     """Returns up to `limit` of the newest messages below `before_seq` that a prompt may read, oldest first: not
     deleted, with text, and `complete` or `interrupted`, so a failed or unfinished reply never enters a prompt."""

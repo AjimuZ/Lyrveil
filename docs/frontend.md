@@ -381,7 +381,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
     `aria-expanded`). **Dettagli** (`panel-right`) from 640 px. **Altre azioni** is a WAI-ARIA menu in a native
     popover: **Apri il profilo**, **Memoria** (the Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**,
     **Archivia** or **Ripristina dall'archivio**, since P07.7 **Non scrivermi per primo** while the character may write
-    first in this chat, and **Elimina la chat**, which opens the confirmation of [Deleting a
+    first in this chat, since P25.16 **Scarica la chat**, whose dialog (`lyr-download-chat-dialog`) says what the
+    [file](operations.md#downloading-a-chat) holds and that it is not encrypted, then downloads it, and **Elimina la
+    chat**, which opens the confirmation of [Deleting a
     chat](#1-conversation-list) and, once the chat is deleted for good, returns to `/chats`. The open chat's copy
     follows pin and archive (`ConversationStore.togglePin`, `toggleArchive`); a refusal of those shows in the screen's
     error banner. Under 640 px the header is the phone app bar: 60 px plus the safe area, a 40 px avatar, flat icon
@@ -1129,7 +1131,11 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   which Windows folder gets a copy at every start and stop.
 - **Ripristinare un backup** shows the restore command for PowerShell, with the newest backup as the example, and says
   that a backup made after the last start needs `stop.cmd` first, which copies it to the folder that the command reads.
-  The page has no restore, download or deletion.
+  The page has no restore, download or deletion of a backup.
+- **Scaricare le chat** (P25.16) saves the text of [every chat](operations.md#downloading-a-chat) in one file with **Scarica
+  tutte le chat**, after it said that the file is not encrypted and is not a backup. It downloads once at a time and says
+  why it failed. The button stands only on the computer that runs Lyrveil; on another device a sentence says how to
+  download one chat.
 - **Tests:** `backups-store.spec.ts`, `data-screen.spec.ts` and `app.routes.spec.ts` (written, not yet run).
 
 ## Keyboard

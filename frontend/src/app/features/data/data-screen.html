@@ -82,5 +82,31 @@
       <p class="note">{{ 'data.restore.recent' | t }}</p>
       <p class="note">{{ 'data.restore.kept' | t }}</p>
     </section>
+
+    <section class="ob-card panel" aria-labelledby="data-chats-title">
+      <h2 class="subtitle" id="data-chats-title">{{ 'data.chats.title' | t }}</h2>
+      <p class="note">{{ 'data.chats.body' | t }}</p>
+      @if (onThePc) {
+        <p class="note">{{ 'data.chats.private' | t }}</p>
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary"
+          [attr.aria-disabled]="downloading() ? 'true' : null"
+          (click)="downloadChats()"
+        >
+          {{ (downloading() ? 'data.chats.running' : 'data.chats.download') | t }}
+        </button>
+        <p class="state" role="status">
+          @if (downloaded()) {
+            {{ 'data.chats.done' | t }}
+          }
+        </p>
+        @if (downloadError(); as failure) {
+          <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+        }
+      } @else {
+        <p class="note">{{ 'data.chats.onlyOnThePc' | t }}</p>
+      }
+    </section>
   </div>
 </div>

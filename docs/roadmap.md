@@ -780,7 +780,10 @@ Screens and data:
 - [ ] P25.15 **Perché questa risposta**, on a finished text of the character, names in plain words the memories that
   version had in its prompt, each with its place in the Memory Studio, without diagnostic mode; it says when there were
   none and when nothing is stored. Only the static checks ran; waiting on T-MSG-21.
-- [ ] P25.16 Planned: a chat, or all of them, can be saved as a readable file.
+- [ ] P25.16 **Scarica la chat** in the chat's menu saves it as a Markdown file with its days, authors and captions, and
+  **Impostazioni > Dati** saves every chat in one, only on the computer ([Downloading a
+  chat](operations.md#downloading-a-chat)). Both say first that the file is not encrypted. Only the static checks ran;
+  waiting on T-MSG-22.
 - [ ] P25.17 Planned: the size of the text of the messages.
 - [ ] P25.18 Planned: the data volume is backed up before a new version changes the database, and the copies in the
   Windows folder have a limit.

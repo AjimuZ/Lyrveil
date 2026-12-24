@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A chat can be saved as a file to read (P25.16). **Scarica la chat**, in the chat's menu, saves its messages as Markdown,
+  with the days, who wrote them and the captions of the photos. **Impostazioni > Dati** saves every chat in one file, on
+  the computer only: a paired phone downloads one chat at a time. Both say first that the file is not encrypted. It holds
+  no memory and no photo, and Lyrveil cannot read it back. Written, not yet run.
 - **Perché questa risposta** (P25.15), among the actions of a character's message, names the memories the character had at
   hand for that version of the reply, in plain words, with the text they have now. **Apri nella memoria** opens each one in
   the Memory Studio. It needs no diagnostic mode, shows no score and no prompt, and says so when nothing is stored: the

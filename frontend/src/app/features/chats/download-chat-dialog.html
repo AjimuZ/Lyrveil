@@ -1,0 +1,22 @@
+<ob-dialog [label]="title()" [open]="target() !== null" [dismissable]="!busy()" (openChange)="openChanged($event)">
+  @if (target() !== null) {
+    <h2 class="title">{{ title() }}</h2>
+    <p class="text">{{ 'chats.download.text' | t }}</p>
+    <p class="text">{{ 'chats.download.private' | t }}</p>
+    @if (error(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+    <div class="actions">
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="openChanged(false)">{{ 'chats.download.cancel' | t }}</button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--primary"
+        [attr.aria-disabled]="busy() ? 'true' : null"
+        [attr.aria-busy]="busy() ? 'true' : null"
+        (click)="confirm()"
+      >
+        {{ 'chats.download.confirm' | t }}
+      </button>
+    </div>
+  }
+</ob-dialog>
