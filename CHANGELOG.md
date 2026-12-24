@@ -146,6 +146,8 @@ an entry says "not yet run", the test was written and has not run.
 - A photo drawn again hours later no longer counts as just sent: the next photo starts from its place and clothes only
   within 6 hours of the message ([ADR 0070](docs/decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)).
   Written, not yet run.
+- A screen reader no longer hears an earlier reply again when the last one is deleted, or when a new version of it is
+  asked for or stopped. Written, not yet run.
 - Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
   locked or another memory still says something different (P21.7). Written, not yet run.
 - A character that says "lei" is also noticed when it acts as if it were with the user (`*Le prende la mano*`), check V14

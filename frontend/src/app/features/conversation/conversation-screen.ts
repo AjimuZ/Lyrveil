@@ -209,8 +209,10 @@ export class ConversationScreen {
   private rowGap = 8;
   /** The day, clock and locale each message was labelled with, so a long list is not formatted again on every change. */
   private readonly labels = new WeakMap<Message, { locale: string; day: string; clock: string }>();
-  /** The id of the newest finished reply already announced; undefined until the chat has loaded (history is no news). */
-  private announcedReply: string | null | undefined = undefined;
+  /** The newest finished reply already announced; undefined until the chat has loaded (history is no news). */
+  private announcedReply: Message | null | undefined = undefined;
+  /** The new version of that reply while it is being written, or null: it is news too once it is done. */
+  private rewriting: string | null = null;
 
   protected readonly draft = signal('');
   /** The message being edited and the text in its editor, or null. */
@@ -437,21 +439,28 @@ export class ConversationScreen {
       });
     });
     // A reply that finishes is announced once, whole. Streaming text is not (the log is `aria-live="off"`), and the
-    // history that is on screen when the chat opens is not news, so the first loaded state only sets the baseline.
+    // history that is on screen when the chat opens is not news, so the first loaded state only sets the baseline. Nor is
+    // an earlier reply when the last one is deleted or written again, or the version that a stopped new one gives back.
     effect(() => {
       const loading = this.store.loading();
-      const latest = this.store
-        .messages()
-        .filter((message) => message.author === 'character' && message.status === 'complete')
-        .at(-1);
+      const replies = this.store.messages().filter((message) => message.author === 'character');
+      const latest = replies.filter((message) => message.status === 'complete').at(-1);
       untracked(() => {
         if (loading) {
           return;
         }
-        if (this.announcedReply === undefined) {
-          this.announcedReply = latest?.id ?? null;
-        } else if (latest !== undefined && latest.id !== this.announcedReply) {
-          this.announcedReply = latest.id;
+        const last = this.announcedReply;
+        if (last === undefined) {
+          this.announcedReply = latest ?? null;
+          return;
+        }
+        const written = this.rewriting;
+        this.rewriting = replies.find((message) => message.id === last?.id && isActive(message))?.active_variant_id ?? null;
+        if (
+          latest !== undefined &&
+          (last === null || latest.seq > last.seq || (written !== null && latest.active_variant_id === written))
+        ) {
+          this.announcedReply = latest;
           const text = latest.content.trim() !== '' ? latest.content : this.imageAlt();
           this.announcer.announce(this.translator.t('conv.announce.reply', { name: this.name(), text }));
         }
@@ -483,6 +492,7 @@ export class ConversationScreen {
       const id = this.conversationId();
       untracked(() => {
         this.announcedReply = undefined;
+        this.rewriting = null;
         this.heights.clear();
         this.listScroll.set(0);
         this.follow.set(true);

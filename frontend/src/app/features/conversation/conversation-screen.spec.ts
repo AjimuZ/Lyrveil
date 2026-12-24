@@ -95,6 +95,13 @@ describe('ConversationScreen', () => {
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   };
 
+  let eventId = 0;
+  /** Delivers one server event to the open chat. */
+  const receive = (type: string, data: object): void => {
+    const frame = { v: 1, id: ++eventId, type, ts: '2026-12-24T10:00:00Z', data };
+    idleSocket.onmessage?.({ data: JSON.stringify(frame) } as MessageEvent);
+  };
+
   async function open(messages: Message[], conversation: Conversation = chat, next: number | null = null): Promise<void> {
     TestBed.configureTestingModule({
       providers: [
@@ -351,6 +358,45 @@ describe('ConversationScreen', () => {
   it('shows no Debug pill while debug mode is off', async () => {
     await open([message('m1', 1, new Date().toISOString())]);
     expect(root().querySelector('[data-testid="debug-pill"]')).toBeNull();
+  });
+
+  describe('announcing a finished reply', () => {
+    const now = new Date().toISOString();
+    const again = { status: 'queued', content: '', active_variant_id: 'v2', variant_count: 2 } as const;
+    const history = (): Message[] => [
+      message('m1', 1, now),
+      message('m2', 2, now, { author: 'user' }),
+      message('m3', 3, now),
+    ];
+
+    it('reads the new version of the last reply, and not the reply before it meanwhile', async () => {
+      await open(history());
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      receive('message.updated', { message: message('m3', 3, now, again) });
+      await settle();
+      expect(announce).not.toHaveBeenCalled();
+
+      receive('message.completed', { message: message('m3', 3, now, { ...again, status: 'complete', content: 'Rieccomi.' }) });
+      await settle();
+      expect(announce.mock.calls).toEqual([['Alba ha risposto: Rieccomi.']]);
+
+      receive('message.created', { message: message('m4', 4, now, { content: 'Ci sei?' }) });
+      await settle();
+      expect(announce).toHaveBeenLastCalledWith('Alba ha risposto: Ci sei?');
+    });
+
+    it('says nothing when a new version is stopped or the last reply is deleted', async () => {
+      await open(history());
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      receive('message.updated', { message: message('m3', 3, now, again) });
+      await settle();
+      receive('message.updated', { message: message('m3', 3, now, { variant_count: 2 }) });
+      await settle();
+      receive('message.deleted', { message_id: 'm3' });
+      await settle();
+      expect(root().querySelectorAll('li.message')).toHaveLength(2);
+      expect(announce).not.toHaveBeenCalled();
+    });
   });
 
   describe('stopping a reply or a drawing (T-MSG-15)', () => {
