@@ -1035,7 +1035,8 @@ answers this document, `GET` with `200` and the others with `202`:
   are left out. It answers `404 NOT_FOUND` for an unknown identifier, `422 LICENSE_NOT_ACCEPTED`, or `409` with
   `MODEL_PROFILE_UNAVAILABLE` (a larger machine is needed), `DOWNLOAD_OPEN`, `CONFLICT` (all of them are there),
   `INSUFFICIENT_SPACE` or `DOWNLOADER_MISSING`.
-- `pause` keeps what arrived. `resume` goes on after a pause, an interruption or a failure. `DELETE` cancels: the
+- `pause` keeps what arrived. `resume` goes on after a pause, an interruption or a failure, or answers `409
+  INSUFFICIENT_SPACE` and leaves the download as it was when the disk filled up meanwhile. `DELETE` cancels: the
   container deletes the unfinished files, and the state is `cancelling` until it did. Pausing a paused or failed download,
   resuming one that is at work and cancelling twice change nothing. Without an open download the three answer `409
   CONFLICT`, and so do `pause` and `resume` while it is being cancelled.

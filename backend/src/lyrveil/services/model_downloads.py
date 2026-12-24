@@ -325,12 +325,14 @@ class ModelDownloads:
 
     def resume(self) -> None:
         """Starts the container again for what is missing, after a pause, an interruption or a failure. Nothing happens
-        to a download that is at work. Raises ConflictError as `pause`, NoDownloaderError with the state as it was, and
-        DownloaderUnavailableError as `start`."""
+        to a download that is at work. Raises ConflictError as `pause`, InsufficientSpaceError and NoDownloaderError
+        with the state as it was, and DownloaderUnavailableError as `start`."""
         with self._lock:
             request = self._open_request()
             if self._view_state() not in _WAITING_FOR_THE_USER:
                 return
+            # The disk may have filled up meanwhile, and the tool does not know what the chats need.
+            self._check_space([self._profiles[profile_id] for profile_id in request.profile_ids])
             self._launch(replace(request, id=str(uuid.uuid4()), paused=False))
         logger.info("model_download_resumed")
 
@@ -362,8 +364,8 @@ class ModelDownloads:
             )
         return profile
 
-    def _check_space(self, missing: Sequence[CatalogProfile]) -> None:
-        required = sum(_size(profile) - self._present_bytes(profile) for profile in missing)
+    def _check_space(self, profiles: Sequence[CatalogProfile]) -> None:
+        required = sum(_size(profile) - self._present_bytes(profile) for profile in profiles)
         available = self._available_bytes()
         if available is not None and required > available:
             raise InsufficientSpaceError(
@@ -483,9 +485,11 @@ class ModelDownloads:
 
     def _ask(self) -> None:
         """Asks the orchestrator whether the container runs. Without an answer, what was known stays."""
+        # Without a sign that this start took place, the exit status is that of an earlier download.
+        started = self._running is True or self._progress is not None
         try:
             state = self._container.downloader()
-            self._running, self._exit_code = state.running, state.exit_code
+            self._running, self._exit_code = state.running, state.exit_code if started else None
         except DownloaderMissingError:
             self._running, self._exit_code = False, None
         except OrchestratorUnavailableError:

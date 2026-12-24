@@ -248,8 +248,8 @@ function Get-InstallationState {
     <#
     Returns what start needs from setup: Missing, the parts that are absent (.env, a volume, an image, a container
     that the orchestrator starts), and Unlabelled, the volumes that exist without the label io.lyrveil.volume and so
-    were not created by setup. Volume holds the volumes of Project (see Get-ProjectVolume). The image of an optional service is never
-    missing here: Invoke-OptionalServiceStart reports it. Reads only. Throws when Docker fails.
+    were not created by setup. Volume holds the volumes of Project (see Get-ProjectVolume). The image of an optional
+    service is never missing here: Invoke-OptionalServiceStart reports it. Reads only. Throws when Docker fails.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -690,9 +690,10 @@ function Get-LyrveilStatus {
     app_answers, ready (every core service, the orchestrator included, running and healthy, and the app answering),
     services (name, state, health, started_by_start, true for the core and the optional services and false for the
     runtimes and the downloader, which the orchestrator starts when it needs them, and optional, true for a service that
-    ready does not count), disk, warnings, and gpu, queues, active_model and model_verification, which are null until status.cmd reads
-    them. lyrveil-https, an optional service, is listed only while LYRVEIL_HTTPS_PORT is set, because start.cmd starts
-    it only then. A service without a container has the state "missing". Reads only. Throws when Compose fails.
+    ready does not count), disk, warnings, and gpu, queues, active_model and model_verification, which are null until
+    status.cmd reads them. lyrveil-https, an optional service, is listed only while LYRVEIL_HTTPS_PORT is set, because
+    start.cmd starts it only then. A service without a container has the state "missing". Reads only. Throws when
+    Compose fails.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]

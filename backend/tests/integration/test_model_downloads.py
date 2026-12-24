@@ -544,12 +544,15 @@ def test_an_orchestrator_that_does_not_answer_leaves_a_state_the_user_can_leave(
     app.container.failures["stop"] = UNAVAILABLE
     assert app.refused("POST", json=body) == (503, "ORCHESTRATOR_UNAVAILABLE")
     assert app.open() == {}
-    # The start got no answer, so nobody knows whether Docker did it: the download is open and the next look asks.
+    # The start got no answer, so nobody knows whether Docker did it: the download is open and the next look asks. The
+    # container did not start, so its exit status is that of an earlier download and says nothing about this one.
+    app.container.exit_code = 4
     app.container.failures = {"start": UNAVAILABLE, "status": UNAVAILABLE}
     assert app.refused("POST", json=body) == (503, "ORCHESTRATOR_UNAVAILABLE")
     assert app.look()["state"] == "starting"
     app.container.failures.clear()
-    assert app.look(3)["state"] == "interrupted"
+    interrupted = app.look(3)
+    assert (interrupted["state"], interrupted["error"]) == ("interrupted", None)
     assert app.client.post(f"{URL}/resume").json()["download"]["state"] == "starting"
     # A pause that could not stop the container is no pause.
     app.container.failures["stop"] = UNAVAILABLE
@@ -567,6 +570,15 @@ def test_a_download_without_room_is_refused_with_the_numbers(app: App, monkeypat
     assert app.container.calls == []
     monkeypatch.setattr(ModelFiles, "free_bytes", lambda _self: 6 * GIGABYTE + SPACE_RESERVE_BYTES)
     assert app.client.post(URL, json=body).status_code == 202
+
+    # The disk filled up during a pause: the download stays paused, and starts again once there is room.
+    app.client.post(f"{URL}/pause")
+    calls = list(app.container.calls)
+    monkeypatch.setattr(ModelFiles, "free_bytes", lambda _self: 6 * GIGABYTE)
+    assert app.refused("POST", "/resume") == (409, "INSUFFICIENT_SPACE")
+    assert (app.open()["state"], app.container.calls) == ("paused", calls)
+    monkeypatch.setattr(ModelFiles, "free_bytes", lambda _self: 7 * GIGABYTE)
+    assert app.client.post(f"{URL}/resume").json()["download"]["state"] == "starting"
 
 
 class Events:

@@ -484,8 +484,8 @@ creates it and only the orchestrator starts it. Written with P27.3, not yet run.
   not whole. A profile that is whole stays.
 - The backend writes a new identifier for each start of the container and keeps the request until the download ended, so
   after a restart it finds an open download: `paused` in the request, or interrupted when the container does not run. It
-  never starts one by itself. It refuses a download that would leave less than 1 GiB on the disk of Docker, where the
-  chats are too ([API](api.md#jobs-scheduling-notifications-settings-data)).
+  never starts one by itself. It refuses to start one, or to go on, when less than 1 GiB would be left on the disk of
+  Docker, where the chats are too ([API](api.md#jobs-scheduling-notifications-settings-data)).
 - `.\scripts\lyrveil.cmd logs lyrveil-downloader` shows the same lines as the command. They hold the names of the
   models and nothing of the chats.
 

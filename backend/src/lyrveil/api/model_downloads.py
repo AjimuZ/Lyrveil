@@ -65,7 +65,8 @@ def pause_download(service: ModelDownloads = Service) -> dict[str, Any]:
 
 @router.post("/resume", status_code=202)
 def resume_download(service: ModelDownloads = Service) -> dict[str, Any]:
-    """Goes on with a paused, interrupted or failed download. 409 `CONFLICT` when none is open."""
+    """Goes on with a paused, interrupted or failed download. 409 `CONFLICT` when none is open, and
+    `INSUFFICIENT_SPACE` when the disk filled up meanwhile."""
     service.resume()
     return service.overview()
 
