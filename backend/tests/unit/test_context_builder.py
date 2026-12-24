@@ -1,6 +1,7 @@
 """Tests of lyrveil/context/blocks.py and lyrveil/context/builder.py without a database: T-CON-11 (length bands, the
-anchor, the examples of block 3), T-MOD-05 with the full context (two replies share the stable text and the history),
-the prefix of a scripted conversation (P08.4), and the unit half of T-PSN-03 (block 10, its budget and its cut order).
+anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
+stable text and the history), the prefix of a scripted conversation (P08.4), and the unit half of T-PSN-03 (block 10,
+its budget and its cut order).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -54,6 +55,21 @@ APPEARANCE = "Capelli corti e neri, occhiali tondi."
 ABOUT = "Fa la cuoca in una trattoria di Sampierdarena e suona il contrabbasso."
 NOTE = "Vi siete conosciute a un corso di vela."
 MARTA = ChatPersona("Marta", "femminile", 34, APPEARANCE, ABOUT, NOTE)
+# A whole Aspetto tab: the hair box leans on its label, one text has a line break and one a placeholder. The art style,
+# the English tags and the named outfits are the images' alone.
+VISUAL: dict[str, Any] = {
+    "face": "Viso spigoloso, lentiggini sul naso.",
+    "hair": "Rossi e corti",
+    "eyes": "Occhi verde scuro",
+    "body": "Snella.",
+    "clothing": "Giacca di tela con molte tasche",
+    "accessories": "Una bussola, regalo di {{user}}.",
+    "distinctive_marks": "Macchie d'inchiostro\nsulle dita.",
+    "art_style": "Illustrazione anime pulita.",
+    "identity_en": {"hair_color": "red hair"},
+    "usual_outfit_en": ["canvas jacket"],
+    "outfits": [{"key": "festa", "label": "Festa del porto", "description": "Abito blu scuro."}],
+}
 
 
 class WordRuntime:
@@ -165,6 +181,10 @@ def card(**communication: Any) -> CharacterCard:
             "communication": {"message_length": "medi", **communication},
         }
     )
+
+
+def with_looks(visual: dict[str, Any]) -> CharacterCard:
+    return CharacterCard.model_validate({**card().model_dump(), "visual": visual})
 
 
 def request(character: CharacterCard, messages: Sequence[Message], **overrides: Any) -> ContextRequest:
@@ -302,6 +322,68 @@ async def test_block_3_renders_examples_in_saved_order_and_stops_before_its_maxi
     assert squeezed.example_count == shown - 1
     kept = [f"esempio{number} " in squeezed.prompt.text for number in range(1, shown + 1)]
     assert kept == [True] * squeezed.example_count + [False] * (shown - squeezed.example_count)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_block_2_holds_the_looks_and_the_usual_clothes_in_the_stable_text(family: TextTemplate) -> None:
+    """T-CON-13 (ADR 0082): the Italian texts of the Aspetto tab close the identity of block 2, rendered like every card
+    text, and nothing written for the images follows them. The two lines are stable text."""
+    character = with_looks(VISUAL)
+    looks = (
+        "Aspetto: Viso spigoloso, lentiggini sul naso. Capelli: Rossi e corti. Occhi verde scuro. Snella. "
+        "Macchie d'inchiostro sulle dita. Una bussola, regalo di Marta."
+    )
+    lines = (
+        f"Interessi: mappe antiche, gatti di porto.\n{looks}\nDi solito indossi: Giacca di tela con molte tasche.\n\n"
+    )
+    first = await build(character, chat(5), family=family, persona=MARTA)
+    second = await build(character, chat(7), family=family, persona=MARTA, notes=("Hai 29 anni.",))
+
+    text = first.prompt.text
+    assert text.count(f"{lines}Carattere: Curiosa e testarda.") == 1
+    assert text.index(looks) < text.index("[Contesto per Giulia, non scritto da Marta]"), "stable, not dynamic"
+    assert second.prompt.text.startswith(first.prompt.prefix)
+    for private in ("Illustrazione anime", "red hair", "canvas jacket", "Festa del porto", "Abito blu"):
+        assert private not in text
+
+
+def test_an_empty_appearance_adds_no_line_to_block_2() -> None:
+    """T-CON-13: no line and no invented look for a card without Italian texts, English tags included."""
+    plain = canonical_identity(card())
+    assert "Aspetto:" not in plain
+    assert "Di solito indossi:" not in plain
+    tags_only = {name: VISUAL[name] for name in ("art_style", "identity_en", "usual_outfit_en", "outfits")}
+    assert canonical_identity(with_looks(tags_only)) == plain
+
+    eyes = canonical_identity(with_looks({"eyes": "Grigi, dietro gli occhiali"}))
+    assert "\nAspetto: Occhi: Grigi, dietro gli occhiali.\n" in eyes
+    assert "Di solito indossi:" not in eyes
+
+
+@pytest.mark.anyio
+async def test_under_pressure_block_2_loses_the_interests_then_the_clothes_then_the_looks() -> None:
+    """T-CON-13: the looks go after the interests and before the background and every trait. A lock on a visual field is
+    about the images and keeps nothing here."""
+    assert OPTIONAL_IDENTITY[:4] == ("interests", "clothing", "looks", "background")
+    character = with_looks({**VISUAL, "locked_fields": ["hair", "clothing"]})
+    roomy = await build(character, chat(3))
+    assert roomy.reductions == ()
+    parts = ("Interessi:", "Di solito indossi:", "Aspetto:", "Dal tuo passato:")
+    costs = [
+        roomy.blocks["identity"] - len(canonical_identity(character, frozenset({key})).split())
+        for key in OPTIONAL_IDENTITY[:3]
+    ]
+
+    for removed in range(1, 4):
+        # One token more than the parts before the last one free.
+        short = sum(costs[: removed - 1]) + 1
+        window = roomy.token_total - short + roomy.max_length + 64
+        squeezed = await build(character, chat(3), window=window)
+        assert squeezed.fits
+        assert squeezed.reductions == (IDENTITY,)
+        shown = [part in squeezed.prompt.text for part in parts]
+        assert shown == [False] * removed + [True] * (len(parts) - removed)
 
 
 @pytest.mark.anyio

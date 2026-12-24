@@ -605,7 +605,9 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   `POST /memories/{id}/resolve`), and deleting one side frees the other. Only the static checks ran; waiting on the
   backend suite, on the frontend specs and on a contradiction settled in the real app.
 - [ ] P21.8 Planned: a memory that changes the character becomes a proposal the user applies to one field of the card.
-- [ ] P21.9 Planned: the character knows its own looks in the chat, not only in the photos.
+- [ ] P21.9 The character knows its looks ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): block 2 has the
+  lines `Aspetto` and `Di solito indossi`, from the Italian texts that only the photos read before (`blocks.py`). Only
+  the static checks ran; waiting on the backend suite and on questions about the looks to the two text models.
 - [ ] P21.10 Planned: a reply knows the place and the clothes of the last photo of the character.
 - [ ] P21.11 Planned: the check V14 for characters that say "lei".
 - [ ] P21.12 Planned: an automatic protocol for long memory and phone chats, in the `quality` level.

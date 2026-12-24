@@ -252,6 +252,8 @@ Chi sei:
 {% if character.biography %}Storia: {{ character.biography }}{% endif %}
 {% if character.background %}Dal tuo passato: {{ character.background }}{% endif %}
 {% if character.interests %}Interessi: {{ character.interests | join(", ") }}.{% endif %}
+{% if looks %}Aspetto: {{ looks | join(" ") }}{% endif %}
+{% if character.visual.clothing %}Di solito indossi: {{ character.visual.clothing }}.{% endif %}
 
 Carattere: {{ traits.main_trait | join("; ") }}
 Valori: {{ traits.value | join("; ") }}
@@ -269,6 +271,12 @@ Empty lines are omitted. The background, interests and preference lines were add
 [context composition](memory-engine.md#algorithm) names interests and background details as identity fields of the
 prompt, and preferences are a trait category of the card. A line that adds a period does not add a second one to a
 value that already ends a sentence.
+
+Written in P21.9 and not yet run ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): the lines `Aspetto` and
+`Di solito indossi`, from the Italian texts of the card's **Aspetto** tab. `looks` holds `face`, `hair`, `eyes`, `body`,
+`distinctive_marks` and `accessories`, in this order, each on one line and ending with a period; a hair or eyes text that
+does not say its word gets it in front (`Capelli: Neri.`). The English tags, the art style and the named outfits are
+only for the images. Replies, proactive messages and image captions share this block; the image scene does not read it.
 
 ### Block 3: communication profile
 

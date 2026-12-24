@@ -767,7 +767,7 @@ record the assembly, send the prompt
 ```
 
 Reduction order: message examples, oldest summary parts, lowest-scoring memories, oldest
-recent messages down to the floor, optional identity fields not locked (interests,
+recent messages down to the floor, optional identity fields not locked (interests, usual clothes, looks,
 background details), state details.
 
 Never removed: global instructions, first name, age, grammatical gender, narrative identity,
@@ -934,7 +934,8 @@ for a single system text.
 - **Identity parts.** Block 2 never loses the name, age, gender, narrative identity, main traits and values. The
   optional parts go in this order: interests, background, the unlocked traits of relational style, temperament,
   humor, habits, fears, flaws, preferences and motivations, then biography, setting and occupation. A locked trait of any
-  category stays.
+  category stays. Since P21.9 the usual clothing and then the looks go between the interests and the background; a lock
+  on a visual field does not keep them ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)).
 - **Retrieval.** The query is the current message and the two turns before it, with past intent from the Italian cue
   list, the conversation's `shares_memory`, which opens its pool, and the previous reply's selection as
   `previous_ids`, kept in memory per

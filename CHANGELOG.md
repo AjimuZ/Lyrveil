@@ -99,6 +99,10 @@ an entry says "not yet run", the test was written and has not run.
 
 - Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
   locked or another memory still says something different (P21.7). Written, not yet run.
+- Characters know how they look ([ADR 0082](docs/decisions/0082-the-character-knows-its-looks.md), P21.9): the texts of
+  the **Aspetto** tab, face, hair, eyes, body, marks, accessories and usual clothes, now reach the chat too, so "di che
+  colore hai i capelli?" gets the answer the photos show. Before, only the images read them and the character made the
+  answer up. Written, not yet run or measured.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as

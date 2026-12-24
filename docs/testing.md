@@ -1219,7 +1219,7 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-10 | A V6, V10 or V11 hit aborts the stream, publishes `message.restarted` and regenerates once with the note in the anchor. A second hit is delivered and recorded. Adaptive notes start, last 3 replies and stay at most two | Integration | P04 |
 | T-CON-11 | Length bands set `max_length` and the reply reserve, capped by `llm.max_length`. The anchor holds the band's text. Block 3 renders examples in saved order and stops before the 500-token maximum | Unit | P04 |
 | T-CON-12 | Planned. A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was | Integration | P21 |
-| T-CON-13 | Planned. The stable text holds the looks of the card, within the budget of block 2 | Unit | P21 |
+| T-CON-13 | Block 2 holds the looks and the usual clothes of the card, in the stable text of each template family: the Italian texts only, no line for an empty tab, and their place in the reductions after the interests. In `backend/tests/unit/test_context_builder.py`. Written, not yet run | Unit | P21 |
 | T-CON-14 | Planned. The last photo of the character in block 4: its place and clothes, its lifetime, and what drops it | Unit, integration | P21 |
 
 Delivered in P04.6: `backend/tests/unit/test_character_state.py` holds T-CON-06 on the pure rules: the magnitudes give 2,

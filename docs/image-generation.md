@@ -318,7 +318,9 @@ most 120. If the caption fails, the image is sent without text. Both calls happe
 Delivered in P05.4a (`ImagePromptStage.write_caption`):
 
 - The line follows the anchor, as the last line of the dynamic context. The request is put on one line and cut at
-  300 characters.
+  300 characters. Since P21.9 the stable text of a reply, and so of a caption, holds the character's looks and usual
+  clothes ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)); the scene prompt reads them from the card, as
+  before.
 - One generation, sampled like a reply, goes through the V2 and V3 cut, the normalizer and the reply checks. Nothing
   is streamed to the client.
 - The caption fails, and the image gets no text, when:

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from lyrveil.consistency.state import DIMENSIONS, RelationshipState, band
 from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
-from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory
+from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory, VisualProfile
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.policy.allowed import FICTION_FRAME
 from lyrveil.policy.forbidden import CHAT_LIMITS
@@ -99,10 +99,13 @@ TRAIT_LINES: tuple[tuple[TraitCategory, str], ...] = (
     ("relational_style", "Con gli altri"),
 )
 
-# The optional parts of block 2 in the order the budget removes them, first the interests and the background details
-# (docs/memory-engine.md, Algorithm). A trait category removes only its unlocked traits.
+# The optional parts of block 2 in the order the budget removes them, first the interests, then how the character looks,
+# usual clothes before the rest, and the background details (docs/memory-engine.md, Algorithm; ADR 0082). A trait
+# category removes only its unlocked traits.
 OPTIONAL_IDENTITY: tuple[str, ...] = (
     "interests",
+    "clothing",
+    "looks",
     "background",
     "relational_style",
     "temperament",
@@ -223,11 +226,37 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
     )
 
 
+def _named(word: str, text: str) -> str:
+    # The Creator has one box per detail, so a text may lean on the box's label: "Neri" under Capelli.
+    return text if not text or word.lower() in re.findall(r"\w+", text.lower()) else f"{word}: {text}"
+
+
+def _one_line(texts: Sequence[str]) -> str:
+    return " ".join(_ended(" ".join(text.split())) for text in texts if text)
+
+
+def _looks(visual: VisualProfile) -> str:
+    """How the character looks, on one line, from the card's Italian texts (ADR 0082): face, hair, eyes, body,
+    distinctive marks and accessories, or "" with none. The English tags and the art style belong to the images."""
+    return _one_line(
+        (
+            visual.face,
+            _named("Capelli", visual.hair),
+            _named("Occhi", visual.eyes),
+            visual.body,
+            visual.distinctive_marks,
+            visual.accessories,
+        )
+    )
+
+
 def canonical_identity(card: CharacterCard, dropped: frozenset[str] = frozenset()) -> str:
-    """Returns block 2. `dropped` names parts of OPTIONAL_IDENTITY to leave out: a field, or a trait category whose
-    unlocked traits go while its locked ones stay. The name, age, gender, narrative identity, main traits and values are
-    always written."""
+    """Returns block 2. `dropped` names parts of OPTIONAL_IDENTITY to leave out: a field, the looks, or a trait category
+    whose unlocked traits go while its locked ones stay. The name, age, gender, narrative identity, main traits and
+    values are always written. A lock on a visual field protects the images from automatic changes, so it does not keep
+    the looks here."""
     identity = card.identity
+    looks, clothing = _looks(card.visual), _one_line((card.visual.clothing,))
     head = [
         "Chi sei:",
         f"{_full_name(card)}, {identity.age} anni. {identity.narrative_identity}".rstrip(),
@@ -239,6 +268,8 @@ def canonical_identity(card: CharacterCard, dropped: frozenset[str] = frozenset(
         f"Interessi: {_ended(', '.join(identity.interests))}"
         if identity.interests and "interests" not in dropped
         else "",
+        f"Aspetto: {looks}" if looks and "looks" not in dropped else "",
+        f"Di solito indossi: {clothing}" if clothing and "clothing" not in dropped else "",
     ]
     traits: list[str] = []
     for category, label in TRAIT_LINES:
