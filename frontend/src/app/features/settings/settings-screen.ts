@@ -38,13 +38,14 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * The hub of `/settings`, laid out as a settings list. A card shows the default persona (from `GET /personas`; there is
  * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language of this browser (Italian
  * or English, ADR 0059; a change reloads the app in it), the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
- * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, and
- * the **Modalità diagnostica** switch: the keys `PATCH /settings` accepts.
+ * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
+ * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
+ * `PATCH /settings` accepts.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to its placeholder screen. The settings of docs/frontend.md that have no API yet (time zone, the characters'
- * default language, the first-start notice, the photo detection and contextual image switches) and an
- * Info section are not drawn (ADR 0057).
+ * default language, the first-start notice and the contextual image switch) and an Info section are not drawn
+ * (ADR 0057).
  */
 @Component({
   selector: 'lyr-settings-screen',
@@ -169,6 +170,14 @@ export class SettingsScreen implements OnInit, OnDestroy {
     const select = event.target as HTMLSelectElement;
     if (!(await this.settings.setProactiveDailyCap(Number(select.value)))) {
       select.value = String(this.settings.proactiveDailyCap());
+    }
+  }
+
+  /** Sends the photo switch's new state, like toggleRealTime. */
+  protected async togglePhotoRequests(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (!(await this.settings.setPhotoRequests(input.checked))) {
+      input.checked = this.settings.photoRequests();
     }
   }
 

@@ -10,11 +10,11 @@ import { AppSettings, AppSettingsPatch } from './app-settings.model';
 const DEFAULT_PROACTIVE_DAILY_CAP = 6;
 
 /**
- * Holds the application settings the backend has so far (`app.diagnostic_mode`, `chat.real_time`, `proactive.enabled`
- * and `proactive.max_per_day_global`). Reads are `Readonly` signals. The server is the source of truth
- * (docs/frontend.md, State): a change shows at once as pending, the server's answer replaces it, and a refusal or a
- * failure drops it, so the control goes back to the stored value and `actionError` says why. A load that a newer one
- * overtook is dropped; a failed load keeps the previous values and sets `error`.
+ * Holds the application settings the backend has so far (`app.diagnostic_mode`, `chat.real_time`, `proactive.enabled`,
+ * `proactive.max_per_day_global` and `images.auto_detect_requests`). Reads are `Readonly` signals. The server is the
+ * source of truth (docs/frontend.md, State): a change shows at once as pending, the server's answer replaces it, and a
+ * refusal or a failure drops it, so the control goes back to the stored value and `actionError` says why. A load that a
+ * newer one overtook is dropped; a failed load keeps the previous values and sets `error`.
  */
 @Injectable({ providedIn: 'root' })
 export class AppSettingsStore {
@@ -62,6 +62,14 @@ export class AppSettingsStore {
       DEFAULT_PROACTIVE_DAILY_CAP,
   );
 
+  /** Whether a chat message that asks for a photo gets one: the pending change, else the stored value, else on. */
+  readonly photoRequests = computed(
+    () =>
+      this.pendingState()?.['images.auto_detect_requests'] ??
+      this.settingsState()?.['images.auto_detect_requests'] ??
+      true,
+  );
+
   /** Reads the settings. */
   async load(): Promise<void> {
     const ticket = ++this.latestLoad;
@@ -100,6 +108,11 @@ export class AppSettingsStore {
   /** Changes the daily maximum of spontaneous messages, 1 to 24. Returns whether the server stored it. */
   setProactiveDailyCap(cap: number): Promise<boolean> {
     return this.change({ 'proactive.max_per_day_global': cap });
+  }
+
+  /** Turns the recognition of photo requests on or off. Returns whether the server stored it. */
+  setPhotoRequests(on: boolean): Promise<boolean> {
+    return this.change({ 'images.auto_detect_requests': on });
   }
 
   private async change(patch: AppSettingsPatch): Promise<boolean> {

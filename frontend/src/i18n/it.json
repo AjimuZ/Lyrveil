@@ -511,6 +511,8 @@
   "settings.language.refused": "Il browser non ha salvato la scelta: la lingua resta quella di prima.",
   "settings.realTime.label": "Tempo reale",
   "settings.realTime.hint": "I personaggi vivono la tua stessa ora: di notte dormono, di mattina si preparano",
+  "settings.photoRequests.label": "Foto su richiesta",
+  "settings.photoRequests.hint": "Chiedi una foto in chat e il personaggio te la manda. Se è spento, risponde solo a parole, anche con «Chiedi una foto»; «Rigenera», in Immagini, funziona ancora.",
   "settings.proactive.label": "Messaggi spontanei",
   "settings.proactive.hint": "I personaggi possono scriverti di loro iniziativa, solo nelle chat in cui lo attivi",
   "settings.proactiveCap.label": "Massimo al giorno",

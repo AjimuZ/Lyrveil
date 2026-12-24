@@ -102,9 +102,9 @@ Delivered so far: `app.diagnostic_mode`, since ADR 0061 `chat.real_time`, and si
 [proactive](#proactive) keys, through `GET` and `PATCH /settings`
 ([API](api.md#messages)), read from `application_settings` on every use and applied at once. A missing row means the
 default. Since P13.5 the settings hub writes `app.diagnostic_mode` with its **Modalità diagnostica** switch and shows
-`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`, and since P07.7
-**Messaggi spontanei** and **Massimo al giorno** write the two proactive keys. The other keys are planned with their
-screens.
+`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`, since P07.7
+**Messaggi spontanei** and **Massimo al giorno** write the two proactive keys, and since P22.3 **Foto su richiesta**
+writes `images.auto_detect_requests`. The other keys are planned with their screens.
 
 ### Models
 
@@ -167,7 +167,8 @@ First-pass defaults come from the image profile's preset. A changed value is sto
 | `images.max_in_a_row` | 4 | 1 to 20 |
 
 Since P05.5a the backend reads `images.auto_detect_requests` and `images.contextual_enabled` from `application_settings`
-(a key with no row holds its default); no screen or route changes them yet. `images.proposal_min_messages` is the
+(a key with no row holds its default). Since P22.3 `PATCH /settings` changes the first; no screen or route changes the
+second yet. `images.proposal_min_messages` is the
 `min_messages` argument of `ImageProposalService`, not yet read from a setting. `images.steps` and `images.cfg` bound the
 `steps` and `cfg` of an explicit image request, whose values replace the settings' for that image. Since P06.3 the job
 worker applies `images.max_wait_seconds` and `images.max_in_a_row` with their defaults, 60 and 4

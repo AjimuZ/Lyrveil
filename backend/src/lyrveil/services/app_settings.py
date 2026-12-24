@@ -1,6 +1,7 @@
 """The application settings that are plain values and belong to no other service (docs/configuration.md, Application
-settings): `chat.real_time` (ADR 0061), and the switch and the daily maximum of proactive messages (ADR 0086). Each read
-goes to `application_settings`, so a change applies from the next prompt or the next evaluation of the scheduler.
+settings): `chat.real_time` (ADR 0061), the switch and the daily maximum of proactive messages (ADR 0086), and
+`images.auto_detect_requests`. Each read goes to `application_settings`, so a change applies from the next prompt, the
+next evaluation of the scheduler or the next message.
 """
 
 from collections.abc import Callable
@@ -11,12 +12,19 @@ from sqlalchemy import Connection, Engine
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import settings as settings_repository
-from lyrveil.persistence.settings import CHAT_REAL_TIME, PROACTIVE_ENABLED, PROACTIVE_MAX_PER_DAY_GLOBAL
+from lyrveil.persistence.settings import (
+    CHAT_REAL_TIME,
+    IMAGES_AUTO_DETECT_REQUESTS,
+    PROACTIVE_ENABLED,
+    PROACTIVE_MAX_PER_DAY_GLOBAL,
+)
 from lyrveil.scheduling import store
 from lyrveil.scheduling.rules import parse_global_cap
 
 # ADR 0061: characters live in real time unless the user turns it off.
 REAL_TIME_DEFAULT = True
+# docs/image-generation.md (Manual mode): a message that asks for a photo gets one unless the user turns this off.
+PHOTO_REQUESTS_DEFAULT = True
 
 
 def _utc_now() -> datetime:
@@ -80,3 +88,22 @@ class AppSettingsService:
             lambda connection: settings_repository.set_value(connection, PROACTIVE_MAX_PER_DAY_GLOBAL, cap, now),
         )
         return cap
+
+    def photo_requests(self) -> bool:
+        """Tells whether a chat message that asks for a photo gets one: on when no row was ever written."""
+        return read(
+            self._engine,
+            lambda connection: settings_repository.get_flag(
+                connection, IMAGES_AUTO_DETECT_REQUESTS, PHOTO_REQUESTS_DEFAULT
+            ),
+        )
+
+    def set_photo_requests(self, enabled: bool) -> bool:
+        """Turns the recognition of photo requests on or off and returns the new state. Messages sent from now on follow
+        it; a photo already queued is still drawn."""
+        now = to_utc_text(self._clock())
+        write(
+            self._engine,
+            lambda connection: settings_repository.set_flag(connection, IMAGES_AUTO_DETECT_REQUESTS, enabled, now),
+        )
+        return enabled

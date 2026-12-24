@@ -28,6 +28,9 @@ an entry says "not yet run", the test was written and has not run.
   write, the pauses and the limits. Both switches must be on. **Non scrivermi per primo** in the chat's menu stops them
   at once. Switching off forgets the messages that were waiting. No spontaneous message of a real model has been read
   yet, so how good they are is not known. Written, not yet run.
+- **Foto su richiesta** in **Impostazioni** (P22.3): a switch, on by default, for the photos asked for in a message. With
+  it off a character answers "mandami una foto" in words only, also after **Chiedi una foto**; **Rigenera** in
+  **Immagini** and the avatars still draw. Written, not yet run.
 - The image model and the image quality can be chosen
   ([ADR 0088](docs/decisions/0088-the-user-chooses-the-image-profile.md), P22.2): **Modelli AI** has **Usa** on the image
   profiles and on registered checkpoints, and **Qualità immagini** with **Alta** and **Rapida**, which takes less than

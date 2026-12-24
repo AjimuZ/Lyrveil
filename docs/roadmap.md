@@ -649,7 +649,10 @@ the routes with the paths the frontend asks.
   checkpoints included, and **Qualità immagini** with **Alta** and **Rapida**. The next image uses them, a job keeps the
   ones it started with, and **Rigenera** keeps those of its image. Only the static checks ran; waiting on the test levels
   of the Exit line and on a real run that draws with two checkpoints one after the other.
-- [ ] P22.3 Planned: a switch for recognizing photo requests in the messages.
+- [ ] P22.3 A switch for recognizing photo requests in the messages: **Foto su richiesta** in **Impostazioni**, on by
+  default, over `GET` and `PATCH /settings`. With it off a message never draws a photo, and the screen says so and what
+  still does ([ADR 0054](decisions/0054-photos-asked-for-in-words.md)). Only the static checks ran; waiting on the
+  `unit` and `integration` levels.
 - [ ] P22.4 Planned: an avatar can be deleted.
 - [ ] P22.5 Planned: a world can be imported and exported.
 - [ ] P22.6 Planned: a reply or a drawing that is running can be stopped.

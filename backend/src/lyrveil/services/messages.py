@@ -41,6 +41,7 @@ from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.search import messages_containing
+from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.images import MAX_REQUEST_CHARS, ImageService
 from lyrveil.services.invalidation import InvalidationService
 
@@ -167,7 +168,9 @@ class MessageService:
 
         def load(connection: Connection) -> str | None:
             conversation = conversation_repository.get(connection, conversation_id)
-            enabled = settings_repository.get_flag(connection, settings_repository.IMAGES_AUTO_DETECT_REQUESTS, True)
+            enabled = settings_repository.get_flag(
+                connection, settings_repository.IMAGES_AUTO_DETECT_REQUESTS, PHOTO_REQUESTS_DEFAULT
+            )
             return conversation.effective_language if conversation is not None and enabled else None
 
         language = read(self._engine, load)

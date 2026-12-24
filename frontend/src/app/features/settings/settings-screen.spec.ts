@@ -108,6 +108,7 @@ describe('SettingsScreen', () => {
     }
     return found;
   };
+  const photoSwitch = (): HTMLInputElement => switchNamed('settings-photo-requests');
 
   /** Starts the screen and answers its four reads; `answers` replaces the default answer of a read. */
   async function open(answers: { settings?: (request: TestRequest) => void; personas?: (request: TestRequest) => void } = {}) {
@@ -177,7 +178,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(4);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(5);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -275,6 +276,36 @@ describe('SettingsScreen', () => {
     await settle();
     expect(capMenu().value).toBe('4');
     expect(root.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('shows photo requests on by default, says what turning them off does, and turns them off', async () => {
+    await open();
+    const toggle = photoSwitch();
+    expect(root.querySelector('#settings-photo-requests')?.textContent).toBe('Foto su richiesta');
+    const hint = root.querySelector(`#${toggle.getAttribute('aria-describedby') ?? 'none'}`)?.textContent;
+    expect(hint).toContain('risponde solo a parole');
+    expect(hint).toContain('Rigenera');
+    expect(toggle.checked).toBe(true);
+
+    toggle.click();
+    fixture.detectChanges();
+    const patch = backend.expectOne(at('/settings'));
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'images.auto_detect_requests': false });
+    patch.flush({ 'app.diagnostic_mode': false, 'chat.real_time': true, 'images.auto_detect_requests': false });
+    await settle();
+    expect(toggle.checked).toBe(false);
+    expect(realTimeSwitch().checked).toBe(true);
+  });
+
+  it('puts the photo switch back when the change fails', async () => {
+    await open();
+    const toggle = photoSwitch();
+    toggle.click();
+    backend.expectOne(at('/settings')).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(toggle.checked).toBe(true);
+    expect(root.querySelector('[role="alert"]')?.textContent?.trim()).not.toBe('');
   });
 
   it('turns the diagnostic mode on with PATCH /settings', async () => {

@@ -74,6 +74,23 @@ describe('AppSettingsStore', () => {
     expect(store.proactiveDailyCap()).toBe(2);
   });
 
+  it('reads photo requests as on until the settings say otherwise, and changes them with PATCH', async () => {
+    expect(store.photoRequests()).toBe(true);
+    const loaded = store.load();
+    backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': false, 'images.auto_detect_requests': false });
+    await loaded;
+    expect(store.photoRequests()).toBe(false);
+
+    const changed = store.setPhotoRequests(true);
+    expect(store.photoRequests()).toBe(true);
+    const patch = backend.expectOne(isSettings);
+    expect(patch.request.method).toBe('PATCH');
+    expect(patch.request.body).toEqual({ 'images.auto_detect_requests': true });
+    patch.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    expect(await changed).toBe(false);
+    expect(store.photoRequests()).toBe(false);
+  });
+
   it('keeps the previous values and reports a failed read, which the next good read clears', async () => {
     let loaded = store.load();
     backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });

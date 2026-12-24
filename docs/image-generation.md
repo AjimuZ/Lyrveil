@@ -45,7 +45,9 @@ So `fammi vedere!`, `voglio vederti`, `fammi vedere come sei vestita` and `mostr
 
 The detector ignores negated requests such as `non mandarmi`, and statements such as `ti ho mandato una foto`. When it matches, the
 message is saved and an `image_request` job replaces the `chat_reply` job. The pending bubble has a cancel action, so a false
-positive costs one click. `images.auto_detect_requests` turns the detector off. A test file holds at least 50 positive and 50
+positive costs one click. `images.auto_detect_requests` turns the detector off, with **Foto su richiesta** in
+**Impostazioni** since P22.3: then no message of a chat draws a photo, not even the text **Chiedi una foto** writes, and
+**Rigenera** in **Immagini** and the avatar tools still draw. A test file holds at least 50 positive and 50
 negative phrases.
 
 ### Contextual mode
@@ -128,8 +130,9 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   negative phrases, are in `backend/tests/unit/test_image_request_detector.py`.
 - **Message send.** `MessageService.send` makes an `image_request` job, through `ImageService.request`, for `intent: image`
   and, under `auto`, for a message of at most 1000 characters that the detector reads as a request in the conversation's
-  language, while `images.auto_detect_requests` is on (the default; the key lives in `application_settings`, and no screen
-  changes it yet). `intent: text` and every other message keep the `chat_reply` job. Nothing is saved for a request the
+  language, while `images.auto_detect_requests` is on (the default; the key lives in `application_settings`, and the
+  settings hub changes it since P22.3).
+  `intent: text` and every other message keep the `chat_reply` job. Nothing is saved for a request the
   full queue refuses; the same `client_message_id` returns the first image request, and one that was sent as text answers
   `409`. Without an `ImageService` the service never detects and `image` answers `409`.
 - **Explicit request.** `POST /conversations/{id}/images` takes `request`, `aspect`, `outfit`, `quality`, `seed`, `steps`

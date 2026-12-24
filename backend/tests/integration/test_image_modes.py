@@ -342,6 +342,23 @@ def test_the_message_route_runs_the_detector(client: TestClient, chat: str) -> N
     assert text_sent.json()["job"]["kind"] == "chat_reply"
 
 
+def test_the_photo_switch_of_the_settings_decides_from_the_next_message(client: TestClient, chat: str) -> None:
+    key = "images.auto_detect_requests"
+    messages_url = f"{API}/conversations/{chat}/messages"
+
+    assert client.patch(f"{API}/settings", json={key: False}).json()[key] is False
+    assert client.get(f"{API}/settings").json()[key] is False
+    answered = client.post(messages_url, json={"content": ASK}).json()
+    assert (answered["job"]["kind"], answered["reply"]["kind"]) == ("chat_reply", "text")
+    # Only the recognition is off: the explicit request still draws.
+    explicit = client.post(f"{API}/conversations/{chat}/images", json={"request": REQUEST})
+    assert explicit.json()["job"]["kind"] == "image_request"
+
+    assert client.patch(f"{API}/settings", json={key: True}).json()[key] is True
+    assert client.post(messages_url, json={"content": ASK}).json()["job"]["kind"] == "image_request"
+    assert client.patch(f"{API}/settings", json={key: "forse"}).status_code == 422
+
+
 def test_the_generate_route_queues_a_character_image(client: TestClient, harness: Harness, chat: str) -> None:
     character_id = character_of(harness.engine, chat)
     url = f"{API}/characters/{character_id}/assets/generate"

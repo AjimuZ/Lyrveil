@@ -11,6 +11,8 @@ export interface AppSettings {
   readonly 'proactive.enabled': boolean;
   /** The most messages of that kind of all chats together in a day, 1 to 24: 6 by default. */
   readonly 'proactive.max_per_day_global': number;
+  /** A chat message that asks for a photo gets one: on by default. */
+  readonly 'images.auto_detect_requests': boolean;
 }
 
 /** The body of `PATCH /settings`: only the keys present change, and the server refuses any other key with 422. */

@@ -499,10 +499,10 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the
   Studio its choice list.
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
-  "proactive.max_per_day_global": 6}` and `PATCH /settings` takes the
+  "proactive.max_per_day_global": 6, "images.auto_detect_requests": true}` and `PATCH /settings` takes the
   same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since
-  P07.7, [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md); a daily maximum that is not a
-  whole number from 1 to 24 is `422`). These two routes
+  P07.7, [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md), and `images.auto_detect_requests`
+  since P22.3; a daily maximum that is not a whole number from 1 to 24 is `422`). These two routes
   hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 

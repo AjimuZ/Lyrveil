@@ -827,7 +827,7 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); since P07.7 the
   **Messaggi spontanei** switch, `proactive.enabled`, off by default, and under it while it is on **Massimo al giorno**,
   1 to 24, `proactive.max_per_day_global` ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md));
-  and the **Modalità diagnostica** switch, `app.diagnostic_mode`. These are the keys `PATCH /settings` accepts.
+  and the **Modalità diagnostica** switch, `app.diagnostic_mode`. These are keys of `PATCH /settings`.
   `AppSettingsStore`
   (`app-settings-store.ts`) reads `GET /settings`; a change shows at once, the switch is `aria-disabled` and refuses
   another change until the server answers (never natively disabled then, so the keyboard focus stays on it), and a
@@ -840,9 +840,15 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - From 960 px of content the groups sit in two columns; the DOM keeps the reading order.
 
 Not drawn, because no API exists for them yet (ADR 0057, Deviations): the time zone, the default language of new
-characters, the first-start notice, image auto-detect, contextual images and an Info
+characters, the first-start notice, contextual images and an Info
 section. Since P13.6 the hub is the way to **Modelli AI**, **Risorse AI** and **Le tue persone**; the main navigation
 no longer links to them.
+
+Since P22.3 **Generali** also has **Foto su richiesta**, `images.auto_detect_requests`, on by default. It works like the
+other switches. Its text says what turning it off leaves: the character answers in words only, also when **Chiedi una
+foto** wrote the message, and **Rigenera** in **Immagini** still draws. The English text adds that only Italian requests
+are recognized ([ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)).
+
 **Tests:** `app-settings-store.spec.ts` and `settings-screen.spec.ts` (unit), `app.routes.spec.ts` (the hub at
 `/settings`, the placeholder at `/settings/data`), and `/settings` in `accessibility.spec.mjs`,
 `responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.

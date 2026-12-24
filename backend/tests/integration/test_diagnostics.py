@@ -92,9 +92,11 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
         "chat.real_time": True,
         "proactive.enabled": False,
         "proactive.max_per_day_global": 6,
+        "images.auto_detect_requests": True,
     }
     assert client.get(f"{API}/settings").json() == defaults, (
-        "the documented defaults: diagnostic mode off, real time on, proactive messages off, at most 6 a day"
+        "the documented defaults: diagnostic mode off, real time and photo requests on, proactive messages off, at "
+        "most 6 a day"
     )
     assert client.get(f"{API}/messages/{off}/diagnostics").status_code == 404
     assert client.get(f"{API}/conversations/{chat}/diagnostics").status_code == 404
@@ -108,6 +110,7 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
         **defaults,
         "app.diagnostic_mode": True,
         "chat.real_time": False,
+        "images.auto_detect_requests": True,
     }, "ADR 0061: real time can be turned off"
     assert client.patch(f"{API}/settings", json={"chat.real_time": True}).json()["chat.real_time"] is True
     assert client.patch(f"{API}/settings", json={"unknown.key": 1}).status_code == 422

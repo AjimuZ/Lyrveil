@@ -1,6 +1,7 @@
 """Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, and the
 application settings the settings hub writes (`GET` and `PATCH /settings`: `app.diagnostic_mode`, `chat.real_time`
-since ADR 0061, and `proactive.enabled` and `proactive.max_per_day_global` since ADR 0086).
+since ADR 0061, `proactive.enabled` and `proactive.max_per_day_global` since ADR 0086, and
+`images.auto_detect_requests`).
 
 Like the other routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with
 the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off.
@@ -111,6 +112,7 @@ class Settings(BaseModel):
     real_time: bool = Field(alias="chat.real_time")
     proactive_enabled: bool = Field(alias="proactive.enabled")
     proactive_daily_cap: int = Field(alias="proactive.max_per_day_global")
+    photo_requests: bool = Field(alias="images.auto_detect_requests")
 
 
 class SettingsPatch(BaseModel):
@@ -125,6 +127,7 @@ class SettingsPatch(BaseModel):
     proactive_daily_cap: (
         Annotated[int, Field(strict=True, ge=MIN_MAX_PER_DAY_GLOBAL, le=MAX_MAX_PER_DAY_GLOBAL)] | None
     ) = Field(default=None, alias="proactive.max_per_day_global")
+    photo_requests: bool | None = Field(default=None, alias="images.auto_detect_requests")
 
 
 def get_service(request: Request) -> DiagnosticsService:
@@ -166,13 +169,15 @@ def _settings(service: DiagnosticsService, switches: AppSettingsService) -> Sett
         real_time=switches.real_time(),
         proactive_enabled=switches.proactive_enabled(),
         proactive_daily_cap=switches.proactive_daily_cap(),
+        photo_requests=switches.photo_requests(),
     )
 
 
 @router.get("/settings", response_model=Settings, response_model_by_alias=True)
 def get_settings(service: DiagnosticsService = Service, switches: AppSettingsService = Switches) -> Settings:
-    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, `chat.real_time`, true by
-    default, `proactive.enabled`, false by default, and `proactive.max_per_day_global`, 6 by default."""
+    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, `chat.real_time` and
+    `images.auto_detect_requests`, true by default, `proactive.enabled`, false by default, and
+    `proactive.max_per_day_global`, 6 by default."""
     return _settings(service, switches)
 
 
@@ -190,4 +195,6 @@ def patch_settings(
         switches.set_proactive_daily_cap(body.proactive_daily_cap)
     if body.proactive_enabled is not None:
         switches.set_proactive_enabled(body.proactive_enabled)
+    if body.photo_requests is not None:
+        switches.set_photo_requests(body.photo_requests)
     return _settings(service, switches)
