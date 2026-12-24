@@ -341,17 +341,25 @@ def test_a_language_tag_selects_the_list_by_its_primary_subtag() -> None:
     assert detect_image_request("Mandami una foto", "IT") is True
 
 
-@pytest.mark.parametrize("language", [None, "", "en", "xx", "../it"])
+@pytest.mark.parametrize("language", [None, "", "fr", "xx", "../it"])
 def test_a_language_without_lists_never_matches(language: str | None) -> None:
     assert detect_image_request("Mandami una foto", language) is False
+    assert detect_image_request("Send me a photo", language) is False
 
 
-@pytest.mark.parametrize("language", [None, "", "en", "en-US", "xx", "it"])
+@pytest.mark.parametrize("message", POSITIVE)
+def test_one_language_is_read_with_its_own_lists_only(message: str) -> None:
+    assert detect_image_request(message, "en") is False
+
+
+@pytest.mark.parametrize("language", [None, "", "en", "en-US", "fr", "xx", "it"])
 def test_any_language_reads_the_message_with_every_list(language: str | None) -> None:
     # The chat's language is the character's; the user may write in another one (ADR 0065).
     assert detect_image_request_any("Voglio una foto di te", language) is True
+    assert detect_image_request_any("Send me a photo", language) is True
     assert detect_image_request_any("Lei mi manda sempre foto", language) is False
-    assert detect_image_request_any("Send me a photo", language) is False
+    assert detect_image_request_any("She sends me photos", language) is False
+    assert detect_image_request_any("Envoie-moi une photo", language) is False
 
 
 @pytest.mark.parametrize("message", VIEW_POSITIVE)

@@ -1,11 +1,12 @@
 """The deterministic image request detector (docs/image-generation.md, Manual mode): tells whether a chat message asks
 the character for an image. No model, no I/O except the cached word lists of `prompts/<code>/`.
 
-A message is a request when one of its sentences holds a request verb followed, at most MAX_DISTANCE words later, by an
-image noun, and the verb is neither negated nor the verb of a statement. A sentence without an image noun is a request
-when it asks to see something the character can show from where it is (the view rule, ADR 0069): "fammi vedere come
-sei vestita", "voglio vederti". A language without lists never matches. detect_image_request_any reads a message with
-every language that has lists, the chat's first (ADR 0065).
+A message is a request when one of its sentences holds a request phrase and an image noun, inside the phrase ("take a
+photo") or at most MAX_DISTANCE words after it, and the phrase is neither negated nor the verb of a statement. A
+sentence without an image noun is a request when it asks to see something the character can show from where it is (the
+view rule, ADR 0069): "fammi vedere come sei vestita", "voglio vederti". Italian and English have lists (ADR 0099); a
+language without lists never matches. detect_image_request_any reads a message with every language that has lists, the
+chat's first (ADR 0065).
 """
 
 import re
@@ -87,9 +88,9 @@ def detect_image_request(text: str, language: str | None) -> bool:
 
     Case and accents are ignored. Each sentence (ended by . ! ? ; or a line break) is read on its own: a request verb
     counts when no negation stands among the NEGATION_REACH words before it in its clause, the word right before it
-    in the clause is not one that makes a statement of it, and an image noun follows within MAX_DISTANCE words. A
-    sentence without an image noun goes to the view rule instead (`_asks_to_view`). Pure and deterministic: the same
-    text always gets the same answer.
+    in the clause is not one that makes a statement of it, and an image noun is one of its own words or follows within
+    MAX_DISTANCE words. A sentence without an image noun goes to the view rule instead (`_asks_to_view`). Pure and
+    deterministic: the same text always gets the same answer.
     """
     verbs = _phrases(language, VERBS_FILE)
     nouns = _words_of(language, NOUNS_FILE)
@@ -112,7 +113,7 @@ def detect_image_request(text: str, language: str | None) -> bool:
             continue
         for start, end in _spans(words, verbs):
             if _is_free(words, clause_starts, start, negations, statements) and any(
-                end <= position < end + MAX_DISTANCE for position in noun_positions
+                start <= position < end + MAX_DISTANCE for position in noun_positions
             ):
                 return True
     return False

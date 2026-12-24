@@ -365,6 +365,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
   failed mark is retried by the next call. The unsent text of each chat is kept in `localStorage`
   (`lyrveil.chat-draft.<id>`, `draft-storage.ts`) and returns when the chat is opened again; deleting the chat removes
   it.
+- **Language notice (P25.8, T-CON-15, [ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md))**
+  (`language-notice.ts`). While `written_language` differs from the language of the chat, one line above the messages says
+  so. **Imposta italiano** (with the language's name) sends `PATCH` with `language`; **Lascia così** hides the line for
+  that chat and that language (`lyrveil.language-notice.<id>` in `localStorage`, removed with the chat). The focus then
+  returns to the composer. Tests: `language-notice.spec.ts` and `conversation-store.spec.ts` (written, not yet run).
 - **Message text** is bound as text and drawn with `white-space: pre-wrap`; no template uses `innerHTML` (T-SEC-03, T-SEC-09).
 - **Context panel (P08.2), replaced in P13.9:** the header button **Dettagli** showed or hid a panel with the
   character's name, the persona and its note, the worlds and the links **Apri il profilo** and **Apri la memoria**;

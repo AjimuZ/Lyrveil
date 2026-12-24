@@ -1,0 +1,76 @@
+# Words that make the next phrase a statement, not a request, in English (docs/image-generation.md, Manual mode;
+# ADR 0099): "they send me photos", "I'll take a photo", "she wants to send a picture", "how can you send a photo". When
+# one of these stands right before a request phrase, in the same clause, the phrase is not a request. A phrase that holds
+# one inside, such as "can you send", is not affected. One word per line.
+i
+you
+u
+he
+she
+it
+we
+they
+me
+him
+her
+us
+them
+who
+whoever
+someone
+somebody
+anyone
+everyone
+everybody
+that
+which
+what
+if
+when
+whenever
+while
+where
+why
+how
+to
+did
+do
+does
+can
+could
+will
+would
+shall
+should
+may
+might
+must
+gonna
+wanna
+# What an apostrophe leaves: "I'll", "I'd", "I've", "let's".
+ll
+d
+ve
+s
+always
+often
+sometimes
+usually
+still
+ever
+# The subjects one speaks of most in a chat. English has one form for "send!" and "they send".
+people
+friends
+guys
+girls
+boys
+men
+women
+parents
+kids
+sisters
+brothers
+colleagues
+coworkers
+clients
+customers

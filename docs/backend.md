@@ -349,7 +349,7 @@ scheduler asks the orchestrator for the image mode ([Delivered in P05.7](image-g
 Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):
 
 - `images/request_detector.py` holds the pure `detect_image_request(text, language)`; its word lists are under
-  `prompts/<code>/image_request_*.txt`.
+  `prompts/<code>/image_request_*.txt`, in Italian and, since P25.8, in English.
 - `MessageService(engine, ..., images=ImageService)` sends a detected or `intent: image` message through
   `ImageService.request` (with `client_message_id` replay). `persistence/settings.py` holds the keys
   `images.auto_detect_requests` (default on) and `images.contextual_enabled` (default off).

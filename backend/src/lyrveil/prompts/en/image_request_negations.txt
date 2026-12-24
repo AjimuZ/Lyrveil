@@ -1,0 +1,24 @@
+# Negations of the image request detector in English (docs/image-generation.md, Manual mode; ADR 0099): a phrase with one
+# of these among the three words before it, in the same clause, is not a request ("don't send me photos"). An apostrophe
+# splits words, so "don't", "can't" and "won't" all leave the word "t". One word per line.
+t
+not
+no
+never
+nobody
+neither
+nor
+without
+stop
+quit
+hardly
+rarely
+cannot
+cant
+dont
+didnt
+doesnt
+wont
+wouldnt
+couldnt
+shouldnt

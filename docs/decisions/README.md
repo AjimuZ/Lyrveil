@@ -67,7 +67,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted; its image lists amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
-| [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |
+| [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted; its Italian-only lists amended by [0099](0099-the-written-language-is-told-and-the-user-decides.md) |
 | [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |
 | [0067](0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md) | Keep the CUDA kernel cache of the text runtime, and SmartCache for a gemma4 custom profile | Accepted |
 | [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted; its rule extended by [0074](0074-the-phone-rule-outlasts-the-chat.md) |
@@ -100,3 +100,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0103](0103-nothing-switches-off-an-image-safeguard.md) | Nothing switches off an image safeguard: a lowest CFG, no nudity from a card or a scene, words no negative may hold, a check of requests and of stored prompts | Accepted |
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0106](0106-a-blind-comparison-decides-the-default-image-models.md) | A blind comparison of its two models decides the default image model of each style, by a rule fixed before anybody looks | Accepted |
+| [0099](0099-the-written-language-is-told-and-the-user-decides.md) | The chat tells that the user writes in another language than the one it is set to, and the user decides; English lists for photo requests | Accepted |

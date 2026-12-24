@@ -700,6 +700,22 @@ describe('ConversationStore', () => {
       expect(store.conversation()?.shares_memory).toBe(true);
     });
 
+    it('sets the language of the chat, keeps the answer, and reports a refusal (ADR 0099)', async () => {
+      await openWith([message('m1', 1)]);
+      const setting = store.setLanguage('en');
+      const patch = backend.expectOne(isPatch);
+      expect(patch.request.body).toEqual({ language: 'en' });
+      patch.flush({ ...chat, language: 'en', effective_language: 'en' });
+      expect(await setting).toBe(true);
+      expect(store.conversation()?.effective_language).toBe('en');
+
+      const refused = store.setLanguage('it');
+      backend.expectOne(isPatch).flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.code).toBe('NOT_FOUND');
+      expect(store.conversation()?.effective_language).toBe('en');
+    });
+
     it('reads the proactive settings, changes them, and keeps the switch of the chat in step (ADR 0086)', async () => {
       await openWith([message('m1', 1)]);
       expect(store.proactive()).toBeNull();

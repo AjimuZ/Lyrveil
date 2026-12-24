@@ -42,6 +42,7 @@ import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
 import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
+import { LanguageNotice } from './language-notice';
 import { startsGroup } from './message-group';
 import { ReplyMemories } from './reply-memories';
 import { VirtualSpacer } from './virtual-spacer';
@@ -170,6 +171,7 @@ export interface DayRow {
     ConversationComposer,
     ConversationDetails,
     ConversationHeader,
+    LanguageNotice,
     ObDialog,
     ObEmptyState,
     ObIcon,
@@ -853,11 +855,11 @@ export class ConversationScreen {
   }
 
   /**
-   * After a send, an edit or the find bar, the next message is typed in the composer. With a mouse and keyboard the
+   * After a send, an edit, the find bar or the language notice, the next message is typed in the composer. With a mouse and keyboard the
    * caret goes back into it. On a touch screen the composer lets go of the caret instead, so the on-screen keyboard
    * closes and the reply has the whole screen; a tap on the field opens it again (docs/frontend.md, screen 2).
    */
-  private returnToComposer(): void {
+  protected returnToComposer(): void {
     if (matchesMedia(TOUCH_QUERY)) {
       this.composer()?.release();
     } else {

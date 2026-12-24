@@ -1,0 +1,24 @@
+# Image nouns of the image request detector in English (docs/image-generation.md, Manual mode; ADR 0099). One word per
+# line, singular and plural. Matching ignores case and works on whole words, so "photographer" is not a photo.
+photo
+photos
+photograph
+photographs
+pic
+pics
+picture
+pictures
+selfie
+selfies
+image
+images
+drawing
+drawings
+portrait
+portraits
+illustration
+illustrations
+sketch
+sketches
+snapshot
+snapshots

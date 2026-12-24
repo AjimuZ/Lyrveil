@@ -260,6 +260,18 @@ def prompt_messages(connection: Connection, conversation_id: str, before_seq: in
     return [_message(row) for row in reversed(rows)]
 
 
+def newest_user_texts(connection: Connection, conversation_id: str, limit: int) -> list[str]:
+    """Returns the texts of up to `limit` of the user's newest messages, newest first: not deleted and with text."""
+    rows = connection.execute(
+        text(
+            "SELECT m.content FROM messages AS m WHERE m.conversation_id = :id AND m.deleted_at IS NULL "
+            "AND m.author = 'user' AND m.content != '' ORDER BY m.seq DESC LIMIT :limit"
+        ),
+        {"id": conversation_id, "limit": limit},
+    )
+    return [row[0] for row in rows]
+
+
 def reply_checks(connection: Connection, conversation_id: str, before_seq: int, limit: int) -> list[str | None]:
     """Returns the `checks_json` of the active variants of up to `limit` of the newest character replies below
     `before_seq` that a prompt may read (as `prompt_messages` selects them), oldest first. None stands for a reply whose

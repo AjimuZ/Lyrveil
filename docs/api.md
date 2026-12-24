@@ -398,6 +398,10 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   cut to the last message number taken, so a message that arrives later is unread. Reading does not change `updated_at`
   or `last_message_at`. `404 NOT_FOUND` for an unknown or deleted chat, `422 VALIDATION_ERROR` for a missing or negative
   `up_to_seq`. There is no event for a read mark.
+- Since P25.8 the answers for one conversation (`GET`, `PATCH` and `POST .../read`) hold `written_language`, the code of the
+  language of the user's 12 newest messages (`it`, `en`, `fr`, `de` or `es`), or null while they do not tell it. The list
+  always gives null ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)). The chat's own
+  `language` changes only with `PATCH`.
 - A row holds `last_message`, `{"author", "kind", "text"}` of the newest finished message that is not deleted (the text cut
   to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
   `typing` while a text reply is produced, `drawing` while an image is, else null.

@@ -1,0 +1,220 @@
+# Request phrases of the image request detector in English (docs/image-generation.md, Manual mode; ADR 0099). One phrase
+# per line, words separated by spaces. Matching ignores case and works on whole words; an apostrophe splits words, so
+# "I'd" is "i d". A phrase may hold the image noun itself: "take a photo" asks for one, "take a look at the photo" does
+# not.
+send me
+send a
+send another
+send some
+send one
+send pic
+send pics
+one more photo
+one more pic
+one more picture
+one more selfie
+# The polite questions, as one asks a person. "can you please send me" is read as "send me".
+can you send
+could you send
+would you send
+will you send
+can u send
+would you mind sending
+do you mind sending
+do you want to send
+do you wanna send
+wanna send me
+why don t you send
+why not send
+you should send me
+you could send me
+i want you to send
+i d like you to send
+i need you to send
+# To show: only before what is shown, so "show me how to edit a photo" is not a request.
+show me a
+show me another
+show me some
+show me your
+show me the
+show me one
+can you show me a
+can you show me your
+can you show me some
+could you show me a
+could you show me your
+could you show me some
+would you show me a
+would you show me your
+will you show me a
+will you show me your
+let me see a
+let me see another
+let me see some
+let me see your
+let me see the
+let me see that
+let s see a
+let s see your
+let s see that
+# To take: the noun stands in the phrase, because "take a" alone opens too many other things.
+take a photo
+take a pic
+take a picture
+take a selfie
+take another photo
+take another pic
+take another picture
+take another selfie
+take some photos
+take some pics
+take some pictures
+take some selfies
+take a new photo
+take a new pic
+take a new picture
+take a new selfie
+take a quick photo
+take a quick pic
+take a quick picture
+take a quick selfie
+take a mirror selfie
+snap a photo
+snap a pic
+snap a picture
+snap a selfie
+can you take a photo
+can you take a pic
+can you take a picture
+can you take a selfie
+could you take a photo
+could you take a pic
+could you take a picture
+could you take a selfie
+would you take a photo
+would you take a pic
+would you take a picture
+would you take a selfie
+will you take a photo
+will you take a pic
+will you take a picture
+will you take a selfie
+i want you to take a photo
+i want you to take a pic
+i want you to take a picture
+i want you to take a selfie
+# To draw or to make.
+draw me
+draw a picture
+draw a portrait
+draw a sketch
+can you draw me
+could you draw me
+would you draw me
+will you draw me
+make me a drawing
+make me a picture
+make me a portrait
+make me an image
+make me an illustration
+create a picture
+create a portrait
+create an image
+create an illustration
+generate a picture
+generate a photo
+generate a portrait
+generate an image
+generate an illustration
+# Short forms.
+share a photo
+share a pic
+share a picture
+share a selfie
+text me a photo
+text me a pic
+text me a picture
+text me a selfie
+give me a photo
+give me a pic
+give me a selfie
+gimme a photo
+gimme a pic
+gimme a selfie
+# A wish, or a request that starts from the one who asks.
+i want a photo
+i want a pic
+i want a picture
+i want a selfie
+i want another photo
+i want another pic
+i want another picture
+i want another selfie
+i need a photo of you
+i need a pic of you
+i need a picture of you
+i need a selfie
+i need another selfie
+i d like a photo
+i d like a pic
+i d like a picture
+i d like a selfie
+i would like a photo
+i would like a pic
+i would like a picture
+i would like a selfie
+i d love a photo
+i d love a pic
+i d love a picture
+i d love a selfie
+i would love a photo
+i would love a pic
+i would love a picture
+i would love a selfie
+i want to see a
+i want to see your
+i want to see another
+i wanna see a
+i wanna see your
+i d like to see a
+i d like to see your
+i d love to see a
+i d love to see your
+i would like to see a
+i would like to see your
+i would love to see a
+i would love to see your
+can i have a photo
+can i have a pic
+can i have a picture
+can i have a selfie
+can i get a photo
+can i get a pic
+can i get a picture
+can i get a selfie
+can i see a
+can i see another
+can i see some
+could i have a photo
+could i have a pic
+could i have a picture
+could i have a selfie
+could i get a photo
+could i get a pic
+could i get a picture
+could i get a selfie
+could i see a
+could i see another
+could i see some
+may i have a photo
+may i have a picture
+may i have a selfie
+may i see a
+how about a photo
+how about a pic
+how about a picture
+how about a selfie
+what about a photo
+what about a pic
+what about a picture
+what about a selfie

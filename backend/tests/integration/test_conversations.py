@@ -1,4 +1,4 @@
-"""Checks conversations through the API on a real database: T-MSG-01, and T-MSG-11 without search (P02.5d)."""
+"""Checks conversations through the API on a real database: T-MSG-01, T-MSG-11 without search (P02.5d) and T-CON-15."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,3 +104,28 @@ def test_a_patch_changes_only_the_fields_it_names(client: TestClient, engine: En
     assert patched["shares_memory"] is True
     reset = client.patch(f"/api/v1/conversations/{created['id']}", json={"title": " ", "language": None}).json()
     assert (reset["title"], reset["effective_language"]) == ("Alba", "it")
+
+
+def test_an_open_chat_tells_the_language_the_user_writes_and_changes_it_only_on_request(
+    client: TestClient, engine: Engine
+) -> None:
+    """T-CON-15: the chat's own language stays until the user sets it, and the list never tells the written one."""
+    chat = create(client, add_character(engine), language="en")
+    path = f"/api/v1/conversations/{chat['id']}"
+    assert chat["written_language"] is None
+
+    def say(content: str) -> None:
+        assert client.post(f"{path}/messages", json={"content": content}).status_code == 202
+
+    say("ciao, come stai?")
+    say("io oggi sono stato al lavoro fino a tardi, che stanchezza")
+    assert client.get(path).json()["written_language"] is None
+    say("tu che hai fatto?")
+
+    opened = client.get(path).json()
+    assert (opened["written_language"], opened["language"], opened["effective_language"]) == ("it", "en", "en")
+    assert client.post(f"{path}/read", json={"up_to_seq": 1}).json()["written_language"] == "it"
+    assert client.get("/api/v1/conversations").json()["items"][0]["written_language"] is None
+
+    changed = client.patch(path, json={"language": "it"}).json()
+    assert (changed["written_language"], changed["effective_language"]) == ("it", "it")

@@ -60,6 +60,8 @@ class Conversation:
     `debug_mode` makes the character agree to everything the user asks in this chat (ADR 0063); it is off by default.
     `proactive_enabled` lets the character write first in this chat (ADR 0020); it is off by default, and the global
     switch and the limits still apply.
+    `written_language` is the code of the language the user's newest messages are written in (ADR 0099), None when they
+    do not tell. The service fills it in for one open chat, never for the list.
     """
 
     id: str
@@ -86,6 +88,7 @@ class Conversation:
     persona_note: str = ""
     debug_mode: bool = False
     proactive_enabled: bool = False
+    written_language: str | None = None
 
     @property
     def pinned(self) -> bool:

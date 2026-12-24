@@ -1,0 +1,24 @@
+# Words that may follow a view phrase without changing it, for the image request detector in English (ADR 0069,
+# ADR 0099): "show me please", "let me see you right now". A view phrase followed by fillers only, or by nothing, asks for
+# a picture. "love" stays out: "show me love" asks for something else.
+please
+pls
+plz
+now
+right now
+then
+come on
+ok
+okay
+a bit
+a little
+at least
+just
+too
+in it
+babe
+baby
+honey
+darling
+sweetheart
+dear

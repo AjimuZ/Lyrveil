@@ -1,0 +1,48 @@
+# Phrases that ask to be shown something, for the view rule of the image request detector in English
+# (docs/image-generation.md, Manual mode; ADR 0069, ADR 0099). One phrase per line. "let me see" and "i want to see" stay
+# out alone: the first opens a thought ("Let me see, it was Monday") and the second ends a relative clause ("the film I
+# want to see"). They stand here only with what makes them a request.
+show me
+show it to me
+show them to me
+can you show me
+could you show me
+would you show me
+will you show me
+can u show me
+can i see
+could i see
+may i see
+can i see it
+can i see them
+let me see it
+let me see them
+let me see your
+let me see the
+let me see that
+let me see how you look
+let me see how it looks
+let me see what you re wearing
+let me see what you re doing
+let me see where you are
+let me take a look
+let me have a look
+let s see it
+let s see your
+let s see that
+i want to see your
+i want to see how you look
+i want to see what you re wearing
+i want to see what you re doing
+i want to see where you are
+i wanna see your
+i wanna see how you look
+i wanna see what you re wearing
+i wanna see where you are
+i d like to see your
+i d like to see how you look
+i d like to see what you re wearing
+i d love to see your
+i d love to see what you re wearing
+i would like to see your
+i would love to see your

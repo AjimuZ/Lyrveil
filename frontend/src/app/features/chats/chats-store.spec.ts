@@ -199,6 +199,7 @@ describe('ChatsStore', () => {
       backend.expectOne(isList).flush({ items: [chat('a'), chat('b')] });
       await loaded;
       localStorage.setItem('lyrveil.chat-draft.a', 'Un messaggio non inviato');
+      localStorage.setItem('lyrveil.language-notice.a', 'it');
     });
 
     it('deletes a chat for good with its pictures, drops its row at once and forgets its unsent text', async () => {
@@ -209,6 +210,7 @@ describe('ChatsStore', () => {
       await vi.advanceTimersByTimeAsync(0);
       expect(store.items().map((item) => item.id)).toEqual(['b']);
       expect(localStorage.getItem('lyrveil.chat-draft.a')).toBeNull();
+      expect(localStorage.getItem('lyrveil.language-notice.a')).toBeNull();
 
       backend.expectOne(isList).flush({ items: [chat('b')] });
       await deleting;

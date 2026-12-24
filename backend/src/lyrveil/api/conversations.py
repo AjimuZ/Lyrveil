@@ -46,6 +46,8 @@ class ConversationOut(BaseModel):
     other's memories (ADR 0079).
     `proactive_enabled` is true while the chat's own switch lets the character write first; it says nothing about the
     global switch.
+    `written_language` is the language code of the user's newest messages, null when they do not tell it; the list
+    always gives null (ADR 0099). The chat's language never follows it alone: the user changes it with PATCH.
     """
 
     id: str
@@ -72,6 +74,7 @@ class ConversationOut(BaseModel):
     persona_note: str = ""
     debug_mode: bool = False
     proactive_enabled: bool = False
+    written_language: str | None = None
 
 
 class ConversationList(BaseModel):
@@ -157,6 +160,7 @@ def _out(conversation: Conversation) -> ConversationOut:
         persona_note=conversation.persona_note,
         debug_mode=conversation.debug_mode,
         proactive_enabled=conversation.proactive_enabled,
+        written_language=conversation.written_language,
     )
 
 

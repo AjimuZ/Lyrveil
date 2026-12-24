@@ -5,11 +5,13 @@ everything written from it and, when asked, its images, and nothing can bring it
 """
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.consistency.written_language import READ_MESSAGES, written_language
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
@@ -70,6 +72,13 @@ def _persona_for_new_chat(connection: Connection, requested: str | None, scenari
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _with_written_language(connection: Connection, conversation: Conversation) -> Conversation:
+    """Returns the conversation with the language the user's newest messages are written in (ADR 0099), None when they
+    do not tell."""
+    texts = message_repository.newest_user_texts(connection, conversation.id, READ_MESSAGES)
+    return replace(conversation, written_language=written_language(texts))
 
 
 def _write_opening_message(connection: Connection, conversation_id: str, content: str, now: str) -> None:
@@ -203,10 +212,14 @@ class ConversationService:
 
     def get(self, conversation_id: str) -> Conversation:
         """Returns the conversation unless it is deleted; raises NotFoundError otherwise."""
-        found = read(self._engine, lambda connection: repository.get(connection, conversation_id))
-        if found is None or found.status is ConversationStatus.DELETED:
-            raise NotFoundError(_NO_CHAT)
-        return found
+
+        def work(connection: Connection) -> Conversation:
+            found = repository.get(connection, conversation_id)
+            if found is None or found.status is ConversationStatus.DELETED:
+                raise NotFoundError(_NO_CHAT)
+            return _with_written_language(connection, found)
+
+        return read(self._engine, work)
 
     def update(self, conversation_id: str, changes: Mapping[str, Any]) -> Conversation:
         """Applies the PATCH `changes` and returns the conversation.
@@ -250,7 +263,7 @@ class ConversationService:
                 repository.update(connection, conversation_id, now, **columns)
             updated = repository.get(connection, conversation_id)
             assert updated is not None
-            return updated
+            return _with_written_language(connection, updated)
 
         return write(self._engine, work)
 
@@ -270,7 +283,7 @@ class ConversationService:
             repository.mark_read(connection, conversation_id, up_to_seq)
             updated = repository.get(connection, conversation_id)
             assert updated is not None
-            return updated
+            return _with_written_language(connection, updated)
 
         return write(self._engine, work)
 

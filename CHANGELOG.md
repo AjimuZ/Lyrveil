@@ -51,6 +51,11 @@ an entry says "not yet run", the test was written and has not run.
   downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
   picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
   default changes by itself. Written, not yet run.
+- A chat says when the user writes in another language than the one it is set to
+  ([ADR 0099](docs/decisions/0099-the-written-language-is-told-and-the-user-decides.md), P25.8): one line offers to set
+  the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides
+  it for that chat. The language never changes alone. A photo can also be asked for in English ("send me a pic", "show me
+  your outfit"), as in Italian. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

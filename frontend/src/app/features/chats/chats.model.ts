@@ -47,6 +47,11 @@ export interface Conversation {
   readonly persona_name?: string | null;
   /** What the character knows of the user from the start of this chat only; empty when nothing was written. */
   readonly persona_note?: string;
+  /**
+   * The code of the language the user's newest messages are written in, null while they do not tell it. Only an open chat
+   * has it: the list always gives null.
+   */
+  readonly written_language?: string | null;
 }
 
 export interface ConversationList {

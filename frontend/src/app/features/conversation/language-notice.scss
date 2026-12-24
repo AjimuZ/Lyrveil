@@ -1,0 +1,19 @@
+// The line of the language notice: the same strip as the screen's banners (conversation-screen.scss), in the muted text
+// color, because nothing is wrong and the chat goes on without an answer.
+.notice {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2) var(--ob-sp-3);
+  padding: var(--ob-sp-2) var(--ob-sp-5);
+  border-bottom: 1px solid var(--ob-divider);
+  background: var(--ob-surface);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+
+  p {
+    flex: 1 1 280px;
+    margin: 0;
+  }
+}

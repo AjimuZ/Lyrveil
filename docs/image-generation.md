@@ -23,6 +23,7 @@ The user asks for an image in two ways:
 | Language | Request phrases | Nouns |
 | --- | --- | --- |
 | Italian | `mandami`, `inviami`, `mostrami`, `fammi vedere`, `fammi`, `disegna`, `disegnami`, `genera`, `generami`, `crea`, `creami`, `scatta`, `scattati`, `manda`, `mandi`, `invia`, `invii`, `mi mandi`, `mi manderesti`, `mi invii`, `mi invieresti`, `mi mostri`, `mandarmi`, `inviarmi`, `mostrarmi`; `fai`, `fatti`, `farti`, `mi fai`, `mi faresti`, `mi fai vedere` and `mi faresti vedere` before `una`, `un` or `uno`; `voglio` and `vorrei` before `una`, `un`, `uno` or `vedere`; `voglio che mi mandi`, `vorrei che mi mandassi`, `voglio che mi fai`, `vorrei che mi facessi`, `voglio che ti fai`, `vorrei che ti facessi` | `foto`, `fotina`, `fotografia`, `immagine`, `disegno`, `ritratto`, `selfie`, `illustrazione`, `schizzo`, `scatto`, `autoscatto`, and their plurals |
+| English ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)) | `send me`, `send a`, `can you send`, `why don't you send`, `show me a`, `show me your`, `let me see the`, `draw me`, `i want to see your`, `can i see a`; with the noun inside the phrase `take a photo`, `take a selfie`, `snap a pic`, `i want a picture`, `can i have a photo`, `how about a selfie` | `photo`, `photograph`, `pic`, `picture`, `selfie`, `image`, `drawing`, `portrait`, `illustration`, `sketch`, `snapshot`, and their plurals |
 
 **View rule** ([ADR 0069](decisions/0069-asking-to-see-is-asking-for-a-photo.md)). The two write from their phones
 ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)), so to show is to send a picture. A sentence without
@@ -42,6 +43,11 @@ something to see among its first 4 words:
 
 So `fammi vedere!`, `voglio vederti`, `fammi vedere come sei vestita` and `mostrami le mani` ask for a picture, while
 `voglio vederti stasera`, `fatti vedere dal medico`, `fammi vedere se ho capito` and `vorrei vedere un film` do not.
+
+English has the same seven lists in `prompts/en/`. `show me what you're wearing`, `can I see your room?` and `let me see
+you in that dress` ask for a picture; `can I see you tomorrow?`, `show me how to bake a cake` and `let me see...` do not.
+`let me see` and `I want to see` count only with what follows them in the list, because the first opens a thought and the
+second ends a sentence such as `that's the film I want to see`.
 
 The detector ignores negated requests such as `non mandarmi`, and statements such as `ti ho mandato una foto`. When it matches, the
 message is saved and an `image_request` job replaces the `chat_reply` job. The pending bubble has a cancel action, so a false
@@ -117,7 +123,8 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   `image_request_nouns.txt`; the nouns also hold the plurals (`foto`, `fotografie`, `immagini`, `disegni`, `ritratti`,
   `selfie`, `illustrazioni`, `schizzi`). Matching ignores case and accents and works on whole words; an apostrophe splits
   a word, so `un'immagine` holds `immagine`. Each sentence (ended by `.`, `!`, `?`, `;` or a line break) is read alone.
-  A verb counts when an image noun stands at most 6 words after its last word, no word of
+  A verb counts when an image noun is one of its own words (`take a photo`) or stands at most 6 words after its last
+  word, no word of
   `image_request_negations.txt` (`non`, `mai`, `senza`, `nessuna`...) stands among the 3 words before it in the same
   clause (a comma starts a clause), and the word right before it, in the clause, is not one of
   `image_request_not_imperative.txt` (`lei`, `chi`, `se`, `quando`, `ho`, and the object pronouns `mi`, `ti`, `gli`,

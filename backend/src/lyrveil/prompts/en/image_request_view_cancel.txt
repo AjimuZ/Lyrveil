@@ -1,0 +1,64 @@
+# Phrases that make a view phrase a wish to meet, something of the user's or something else than a sight, for the image
+# request detector in English (ADR 0069, ADR 0099): "I want to see you tonight", "can I see you in person", "show me the
+# way to bed", "show me how to bake a cake". One among the words after the view phrase, in its clause, cancels the rule.
+tonight
+tomorrow
+soon
+later
+again
+someday
+some day
+one day
+every day
+often
+more often
+next
+weekend
+monday
+tuesday
+wednesday
+thursday
+friday
+saturday
+sunday
+in person
+in real life
+irl
+with me
+with you
+as a
+together
+between
+when
+once
+before
+after
+until
+if
+my
+mine
+our
+his
+her
+their
+date
+dinner
+lunch
+breakfast
+coffee
+at the
+at a
+at your
+station
+airport
+bar
+restaurant
+movies
+city
+town
+country
+family
+the way
+how to
+recipe
+point of view

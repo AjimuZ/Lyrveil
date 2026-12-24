@@ -1,0 +1,42 @@
+# Openings that make what follows a view phrase something to see, for the image request detector in English (ADR 0069,
+# ADR 0099): "show me what you're wearing", "show me where you are". Read after the fillers. "your" alone stays out,
+# because "show me your best" and "show me your love" ask for no picture: the nouns of image_request_view_nouns.txt
+# decide there.
+you
+yourself
+your smile
+how you look
+how you re dressed
+how it looks
+how it came out
+how it turned out
+how pretty you are
+how beautiful you are
+what you look like
+what it looks like
+what you re wearing
+what are you wearing
+what you are wearing
+what you have on
+what you re doing
+what are you doing
+what you are doing
+what you re up to
+what you re making
+what you re cooking
+what you re eating
+what you re drawing
+what you re painting
+what you re reading
+what you made
+what you cooked
+what you baked
+what you bought
+what you got me
+where you are
+where are you
+where you re
+where you live
+where you work
+where you sleep
+where you sit

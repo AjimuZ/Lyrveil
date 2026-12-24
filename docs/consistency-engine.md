@@ -312,7 +312,9 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
 - **V7.** The same first 3 folded words as one of the character's last 10 replies, or a `difflib` ratio of at least 0.9
   between the word lists.
 - **V8.** In a reply of at least 8 words, more words are stop words of another supported language than of the chat's
-  language. The stop words are those of the memory index (`memory/stopwords/`).
+  language. The stop words are those of the memory index (`memory/stopwords/`). The same lists tell which language the
+  user writes, so a chat set to the wrong one says so (`consistency/written_language.py`,
+  [ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)).
 - **V9.** A phrase of `prompts/it/calques.txt`. `^` marks an opening, which counts only at the start of the reply, and
   `+` a phrase that counts only when one of the last 10 replies holds it too (`sono qui per te`). The character-break
   phrases of the calque table are V5's.

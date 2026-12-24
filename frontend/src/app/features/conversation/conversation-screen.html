@@ -33,6 +33,8 @@
     <p class="banner" role="status">{{ 'conv.copied' | t }}</p>
   }
 
+  <lyr-language-notice (closed)="returnToComposer()" />
+
   @if (store.loading()) {
     <ob-skeleton [lines]="4" [label]="'conv.loading' | t" />
   } @else if (store.error(); as failure) {

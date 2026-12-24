@@ -469,6 +469,23 @@ export class ConversationStore {
   }
 
   /**
+   * Sets the language of the open chat (`PATCH /conversations/{id}` with `language`): the replies, the reply checks, the
+   * memories and the summaries written from now on follow it. `conversation` takes the answer. Resolves false and sets
+   * `actionError` on failure.
+   */
+  setLanguage(language: string): Promise<boolean> {
+    const ticket = this.generation;
+    return this.act(async () => {
+      const updated = await firstValueFrom(
+        this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { language }),
+      );
+      if (ticket === this.generation) {
+        this.conversationState.set(updated);
+      }
+    });
+  }
+
+  /**
    * Reads the proactive settings of the open chat into `proactive`. An answer, or a failure, overtaken by another read, by
    * a change or by another chat is dropped. Rejects when they cannot be read.
    */
