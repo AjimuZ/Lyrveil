@@ -161,6 +161,7 @@ an entry says "not yet run", the test was written and has not run.
   answer up. Written, not yet run or measured.
 - A spontaneous message about a long silence is no longer sent when someone wrote in the meantime (P07.8). Quiet hours
   could hold it back until the next morning, and it arrived even if you had written during the night. Written, not yet
+  run.
 - **Cerca nella chat** searches the whole chat ([ADR 0087](docs/decisions/0087-the-find-bar-searches-the-whole-chat.md),
   P22.1): it counts every message that holds the text, also those that are not loaded, and stepping to one of them loads
   the history back to it. A part of a word, a phrase or an emoji is found as before. The bar says **Cerco…** while it

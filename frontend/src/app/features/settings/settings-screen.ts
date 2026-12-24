@@ -43,7 +43,7 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * `PATCH /settings` accepts.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
- * links to its placeholder screen. The settings of docs/frontend.md that have no API yet (time zone, the characters'
+ * links to the backups page. The settings of docs/frontend.md that have no API yet (time zone, the characters'
  * default language, the first-start notice and the contextual image switch) and an Info section are not drawn
  * (ADR 0057).
  */
