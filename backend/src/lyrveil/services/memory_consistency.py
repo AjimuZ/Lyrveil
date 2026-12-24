@@ -169,8 +169,10 @@ def _confirm(
     connection: Connection, memory: KnownMemory, importance: int, sources: Sequence[WindowMessage], now: str
 ) -> Applied:
     """A duplicate: the known memory gains the sources and the higher importance, with no new version. A locked memory
-    gains the sources only, because automation never changes it."""
-    added = repository.add_memory_sources(connection, memory.id, sources)
+    gains the sources only, because automation never changes it. A memory the user wrote by hand has no source and gains
+    none: it rests on the user's word, so a change of the message that repeats it must not invalidate it."""
+    by_hand = memory.provenance == "user_confirmed" and memory.source_max_seq is None
+    added = 0 if by_hand else repository.add_memory_sources(connection, memory.id, sources)
     if not memory.locked:
         repository.raise_memory_importance(connection, memory.id, importance, now)
     return Applied(memory_id=memory.id, added=False, sources_added=added)

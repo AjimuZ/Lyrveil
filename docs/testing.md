@@ -1233,7 +1233,8 @@ the trimmed text, the kind, the importance, the chat and the lock that are store
 importance of 6. `memory-store.spec.ts` and `memory-studio-screen.spec.ts` cover the request for the chosen chat, the
 disabled button without one, the kinds offered, an empty text, a refusal, the notice and the focus, and the form that
 closes for **Annulla** and **Modifica**; `tests/e2e/specs/memory-studio.spec.mjs` writes a memory in the browser and
-reads it back from the API. The refusals of the content guard are in T-SEC-07.
+reads it back from the API. The refusals of the content guard are in T-SEC-07. `test_memory_invalidation.py` lets the
+chat repeat a memory by hand, then edits and deletes those messages: the memory stays as it was, with no source.
 
 Delivered in P04.9b: `backend/tests/integration/test_diagnostics.py` runs the real `ChatInferenceService` and
 `ContextBuilder` on a migrated database (only the text runtime is the fake of `test_reply_streaming.py`) and covers

@@ -575,6 +575,28 @@ async def test_a_locked_memory_gets_needs_review_and_does_not_change(migrated: E
 
 
 @pytest.mark.anyio
+async def test_a_memory_by_hand_does_not_rest_on_the_messages_that_repeat_it(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-19: the chat repeats a memory the user wrote by hand, which only raises its importance. When those messages
+    are then edited and deleted, the memory stays as it was."""
+    chat = Chat(migrated, clock)
+    written = MemoryStudioService(migrated, clock).create(chat.conversation_id, CAT["content"], "user_fact", 2)
+
+    result = await chat.extract(output([CAT]))
+
+    assert (result["memories_added"], result["sources_added"]) == (0, 0)
+    before = chat.memories()[CAT["content"]]
+    assert (before["id"], before["status"], before["version"]) == (written["id"], "active", 1)
+    assert before["importance"] == CAT["importance"]
+    clock.now = START + timedelta(minutes=5)
+
+    chat.messages.edit(chat.message_ids[2], "Piccolo ma luminoso.")
+    chat.messages.delete(chat.message_ids[3])
+
+    assert chat.memories()[CAT["content"]] == before
+    assert count(migrated, "memory_revisions") == 0
+
+
+@pytest.mark.anyio
 async def test_a_refuted_memory_does_not_come_back_from_its_own_messages(migrated: Engine, clock: Clock) -> None:
     """T-MEM-26: a re-evaluation that reads the message of a refuted memory again stores nothing and leaves the kept
     one alone; a later message that says it again is new information."""

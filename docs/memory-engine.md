@@ -355,7 +355,8 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
   candidates are the 16 best FTS matches of the item's first 32 stems. An update or correction never counts its own
   target, because negations such as `non` are stop words and leave the fingerprint unchanged; when that target stays in
   use after the guards, the item confirms it instead, since the unique fingerprint index allows only one of them. A
-  duplicate adds its sources and raises the importance, with no new version; a locked one gets the sources only.
+  duplicate adds its sources and raises the importance, with no new version; a locked one gets the sources only, and
+  one the user wrote by hand gets no source (P21.13).
 - **Changes.** `update` and `correction`: the target becomes `superseded`, with `valid_to` set to the new memory's
   `valid_from` and `superseded_by_id`, and keeps its sources; the new memory is `active`. A correction that supersedes
   is stored `user_confirmed` with confidence 1.0. `contradiction`: the target becomes `uncertain`, and the new memory is
@@ -1119,7 +1120,9 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   ([Content safeguards](security.md#content-safeguards)). A memory by hand has no subject and no value, and writing it
   compares it with the other memories only for the same content. So one that says something different opens no
   contradiction, and the form sends the user to **Modifica** for a memory that is already there. A later message can
-  still change or contradict it, by the rules of every confirmed memory.
+  still change or contradict it, by the rules of every confirmed memory. A message that repeats it can raise its
+  importance but does not become its source: the memory rests on the user's word, so it stays when that message is
+  edited, deleted or regenerated.
 - **Not delivered.** "Condividi", edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 
