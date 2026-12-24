@@ -1,7 +1,9 @@
 {
   "reviewed": [
     { "package": "certifi", "license": "Mozilla Public License 2.0 (MPL 2.0)", "adr": "0044" },
+    { "package": "numpy", "license": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0", "adr": "0111" },
     { "package": "pillow", "license": "MIT-CMU", "adr": "0044" },
+    { "package": "sherpa_onnx", "license": "Apache licensed, as found in the LICENSE file", "adr": "0111" },
     { "package": "tslib", "license": "0BSD", "adr": "0044" }
   ]
 }

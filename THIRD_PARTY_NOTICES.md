@@ -8,13 +8,6 @@ npm data from the `package-lock.json` files. To regenerate: `node scripts/notice
 
 AI runtimes and model weights are not dependencies: they are downloaded by the user, and their licenses are in [docs/licensing.md](docs/licensing.md).
 
-## Production licenses outside the policy
-
-These need an ADR and an entry in `scripts/notices/policy.json`, or a replacement.
-
-- Speech (Python): numpy 2.5.5 uses BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0
-- Speech (Python): sherpa_onnx 2.0.4 uses Apache licensed, as found in the LICENSE file
-
 ## Backend (Python)
 
 Source: `backend/uv.lock`.

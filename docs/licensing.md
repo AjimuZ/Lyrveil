@@ -130,8 +130,8 @@ installs them on the user's computer when the image is built, and Lyrveil does n
 
 `node scripts/notices/generate.mjs` writes `THIRD_PARTY_NOTICES.md` from the `uv.lock` files, `pip-licenses` reports (`scripts/notices/reports/`) and the `package-lock.json` files (their `license` fields, because `license-checker-rseidelsohn` could not be run in the build session). It lists every locked dependency and exits 1 when a production license is outside the table below and has no ADR-backed entry in `scripts/notices/policy.json`. `--check` fails on a stale file. Three reviewed exceptions are recorded in [ADR 0044](decisions/0044-accept-certifi-pillow-and-tslib-licenses.md): `certifi` (MPL-2.0, used unmodified), `pillow` (MIT-CMU) and `tslib` (0BSD).
 
-**Two production packages of the speech service wait for a review.** The command lists them at the top of
-`THIRD_PARTY_NOTICES.md` and exits 1 until an ADR accepts them:
+Two production packages of the speech service are accepted by
+[ADR 0111](decisions/0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md):
 
 - `numpy` 2.5.5 declares `BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0`. 0BSD and CC0-1.0 are not in the table below. Both
   ask for nothing, not even a notice.
@@ -140,7 +140,7 @@ installs them on the user's computer when the image is built, and Lyrveil does n
 
 | Scope | Allowed | Otherwise |
 | --- | --- | --- |
-| Production Python and npm packages | MIT, BSD, ISC, Apache-2.0, PSF, Zlib, Unlicense, OFL for fonts | Refused until reviewed in an ADR (reviewed: certifi MPL-2.0, pillow MIT-CMU, tslib 0BSD) |
+| Production Python and npm packages | MIT, BSD, ISC, Apache-2.0, PSF, Zlib, Unlicense, OFL for fonts | Refused until reviewed in an ADR (reviewed: certifi MPL-2.0, pillow MIT-CMU, tslib 0BSD, numpy, sherpa_onnx) |
 | Development only | Also MPL-2.0 and GPL tools that are not distributed | Listed |
 
 `ng build` writes `3rdpartylicenses.txt` to the frontend bundle, and the frontend image serves it.
