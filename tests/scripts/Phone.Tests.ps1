@@ -7,6 +7,7 @@ BeforeAll {
     Set-StrictMode -Version Latest
     Import-Module (Resolve-Path (Join-Path $PSScriptRoot '..\..\scripts\lib\Phone.psm1')).Path -Force
     # Phone.psm1 has loaded these; without -Force their instances are reused and only made visible here.
+    Import-Module (Join-Path $PSScriptRoot '..\..\scripts\lib\Lifecycle.psm1')
     Import-Module (Join-Path $PSScriptRoot '..\..\scripts\lib\Setup.psm1')
     Import-Module (Join-Path $PSScriptRoot '..\..\scripts\lib\HomeNetwork.psm1')
 
