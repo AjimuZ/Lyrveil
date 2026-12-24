@@ -9,6 +9,7 @@ import pytest
 
 from fakes.fake_comfy import FakeComfy
 from fakes.fake_kobold import FakeKobold
+from fakes.fake_speech import FakeSpeech
 from fakes.scripted_server import Route, ScriptedServer
 
 CONTRACT_NAME = "runtime-contracts.md"
@@ -41,7 +42,10 @@ def documented_endpoints(section: str) -> set[str]:
     return found
 
 
-@pytest.fixture(params=[("KoboldCpp", FakeKobold), ("ComfyUI", FakeComfy)], ids=["kobold", "comfy"])
+@pytest.fixture(
+    params=[("KoboldCpp", FakeKobold), ("ComfyUI", FakeComfy), ("Speech service", FakeSpeech)],
+    ids=["kobold", "comfy", "speech"],
+)
 def served(request: pytest.FixtureRequest) -> Iterator[tuple[str, ScriptedServer]]:
     section, fake_type = request.param
     with fake_type() as running:

@@ -5,7 +5,7 @@ BeforeAll {
     Set-StrictMode -Version Latest
     $script:RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     # Names that exist only in tests/fakes and in the image built from it.
-    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|docker|nvml)|scripted_server'
+    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|speech|docker|nvml)|scripted_server'
 
     function Invoke-Docker {
         # Runs Docker and returns its output lines. Throws when it exits with a status other than 0.
@@ -109,11 +109,13 @@ Describe 'compose.test.yaml' {
         }
     }
 
-    It 'has a fake in place of each runtime' {
+    It 'has a fake in place of each runtime and of the speech service' {
         $names = @($script:TestProject.services.PSObject.Properties.Name)
         $names | Should -Contain 'lyrveil-llm'
         $names | Should -Contain 'lyrveil-image'
         $script:TestProject.services.'lyrveil-llm'.image | Should -Be 'lyrveil/fakes:test'
         $script:TestProject.services.'lyrveil-image'.image | Should -Be 'lyrveil/fakes:test'
+        $names | Should -Contain 'lyrveil-speech'
+        $script:TestProject.services.'lyrveil-speech'.image | Should -Be 'lyrveil/fakes:test'
     }
 }

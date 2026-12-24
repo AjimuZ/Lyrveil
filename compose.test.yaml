@@ -1,5 +1,5 @@
-# The core services of Lyrveil with the fake runtimes of tests/fakes in place of KoboldCpp and ComfyUI, for the end-to-end
-# and Docker tests. It never touches a real installation:
+# The core services of Lyrveil with the fakes of tests/fakes in place of KoboldCpp, ComfyUI and the speech service, for
+# the end-to-end and Docker tests. It never touches a real installation:
 #   - its own Compose project name, "lyrveil-test", so containers, networks and volumes are "lyrveil-test-*" and
 #     "lyrveil-test_*", and no container sets container_name, so none can collide with "lyrveil-backend" and the others;
 #   - its own ports, LYRVEIL_TEST_HTTP_PORT (default 14200) and LYRVEIL_TEST_HTTPS_PORT (default 14243), bound to
@@ -13,12 +13,13 @@
 #   docker compose -f compose.test.yaml up --build --wait
 # Compose still reads a .env file in this folder for interpolation, so only variables named LYRVEIL_TEST_* are used here.
 #
-# The fake runtimes are the services "lyrveil-llm" and "lyrveil-image", so the backend reaches them by the names it uses
-# in production. The orchestrator has no Docker socket and no GPU here: ContainerGate would refuse these containers, whose
-# Compose project is not "lyrveil". So its image is the test-only "fake-runtime" stage of orchestrator/Dockerfile, whose
-# command, fakes.fake_orchestrator, runs the real control API and lifecycle manager over FakeContainerGate and
-# FakeGpuProbe in process. The fake gate reports the text runtime healthy once started, so leases are granted while the
-# fake KoboldCpp answers the backend. The production image has neither the fakes nor a setting that selects them.
+# The fakes are the services "lyrveil-llm", "lyrveil-image" and "lyrveil-speech", so the backend reaches them by the
+# names it uses in production. The orchestrator has no Docker socket and no GPU here: ContainerGate would refuse these
+# containers, whose Compose project is not "lyrveil". So its image is the test-only "fake-runtime" stage of
+# orchestrator/Dockerfile, whose command, fakes.fake_orchestrator, runs the real control API and lifecycle manager over
+# FakeContainerGate and FakeGpuProbe in process. The fake gate reports the text runtime healthy once started, so leases
+# are granted while the fake KoboldCpp answers the backend. The production image has neither the fakes nor a setting
+# that selects them.
 name: lyrveil-test
 
 x-common: &common
@@ -181,6 +182,21 @@ services:
     networks: [lyrveil-runtime]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8188/system_stats', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+
+  # The speech service's stand-in, scripted the same way. It reports both models as ready and needs no file.
+  lyrveil-speech:
+    <<: *common
+    image: lyrveil/fakes:test
+    build: {context: ., dockerfile: tests/fakes/Dockerfile}
+    command: ["python", "-m", "fakes.fake_speech"]
+    user: "10001:10001"
+    networks: [lyrveil-runtime]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8200/health', timeout=2)"]
       interval: 5s
       timeout: 3s
       retries: 6

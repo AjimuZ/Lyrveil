@@ -8,9 +8,9 @@ Import-Module (Join-Path $PSScriptRoot 'RepositoryFiles.psm1') -Force
 $script:ProjectName = 'lyrveil-test'
 
 # The services the suite needs: the frontend (which starts the backend it waits for), the HTTPS service of the home
-# network, the orchestrator over its fakes, which grants the reply leases, and the two fake runtimes. "up --wait" waits
-# for the health check of each.
-$script:Services = @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-orchestrator', 'lyrveil-llm', 'lyrveil-image')
+# network, the orchestrator over its fakes, which grants the reply leases, the two fake runtimes and the fake speech
+# service. "up --wait" waits for the health check of each.
+$script:Services = @('lyrveil-frontend', 'lyrveil-https', 'lyrveil-orchestrator', 'lyrveil-llm', 'lyrveil-image', 'lyrveil-speech')
 
 function Test-EndToEndComponent {
     <#

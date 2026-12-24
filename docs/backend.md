@@ -25,7 +25,7 @@ backend/
                          lan_certificate.py (makes the HTTPS certificate of the home network, ADR 0093)
     api/                 Routers, request and response schemas, error mapping, WebSocket
     domain/              Entities, enums, state rules. Pure, no I/O
-    ports/               Protocols: TextRuntime, ImageRuntime, MemoryRetriever, Clock...
+    ports/               Protocols: TextRuntime, ImageRuntime, SpeechRuntime, MemoryRetriever, Clock...
     services/            CharacterService, ConversationService, MessageService...
     memory/              MemoryManager, extraction, retrieval, consistency, summaries; text.py and stopwords/*.txt
                          (normalization, stop words, Snowball stems, safe FTS queries; P04.1; fingerprints, P04.2a),
@@ -44,7 +44,7 @@ backend/
     jobs/                JobScheduler, job handlers, retry policy
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService
-    runtimes/            KoboldCppRuntime, ComfyUiRuntime
+    runtimes/            KoboldCppRuntime, ComfyUiRuntime, SpeechServiceRuntime
     orchestration/       OrchestratorClient, GpuStateFollower
     media/               MediaStore: staging, atomic moves, checked paths; Pillow checks, crops, thumbnails;
                          character_picture.py (the character picture, ADR 0073)
@@ -139,6 +139,14 @@ class ImageRuntime(Protocol):
     async def fetch_outputs(self, prompt_id: str) -> list[ImageFile]: ...
     async def interrupt(self) -> None: ...
     async def info(self) -> ImageRuntimeInfo: ...
+
+
+class SpeechRuntime(Protocol):
+    """Listens and speaks on the processor. Needs no lease, and may not be there at all."""
+
+    async def state(self) -> SpeechState: ...
+    async def transcribe(self, recording: bytes, language: SpeechLanguage) -> Transcript: ...
+    async def speak(self, request: SpeakRequest) -> bytes: ...
 
 
 class LifecycleClient(Protocol):
@@ -352,6 +360,38 @@ Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):
 - `services/image_proposals.py` holds `ImageProposalService` (`queue_if_due`, `propose`, `accept`, `reject`,
   `expire_stale`) on `persistence/image_proposals.py` and the `image_proposals` table (revision `0014`). The
   `image_proposal` job handler is not written, so `main()` registers none and nothing calls `queue_if_due` yet.
+
+### Speech runtime
+
+Built in P24.3 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)): `ports/speech_runtime.py`
+holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds `SpeechServiceRuntime`, the client of the
+[speech service](runtime-contracts.md#speech-service). No service, job or route uses it yet: recordings come with P24.5 and
+spoken replies with P24.7. Its tests are written, not yet run.
+
+- The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
+- `state` says which of the two models are there. It is the way to know before asking for something: it loads nothing.
+- `transcribe` takes a WAV and a language, and returns the text, how much speech there was, and whether the text stops
+  early. An empty text means that nobody spoke.
+- `speak` takes a `SpeakRequest`, whose fields and limits are those of `POST /v1/speak`, and returns a WAV. The voice is
+  one of ten names, and no field takes a sample of a voice.
+- The adapter calls only the three paths in its `ENDPOINTS`. The client ignores proxy settings and follows no redirect.
+
+A recording or a text may take 300 s in all. The service ends a run 120 s after its start, and the rest is for what it does
+not count: the load of the model and an earlier request that has the turn. Past that time, and when the caller is cancelled,
+the adapter closes the connection, which ends the run in the service. The state, and connecting, wait 10 s.
+
+| Failure | Error | `code` |
+| --- | --- | --- |
+| No answer, refused or dropped connection, undocumented status or code | `SpeechUnavailableError` | `SPEECH_UNAVAILABLE` |
+| An answer without the documented fields, or that is not a sound | `SpeechResponseInvalidError`, a subclass of the above | `SPEECH_UNAVAILABLE` |
+| `MODEL_MISSING` | `SpeechModelMissingError` | `SPEECH_MODEL_MISSING` |
+| Past the total time | `SpeechTimeoutError` | `SPEECH_TIMEOUT` |
+| `FAILED` | `SpeechFailedError` | `SPEECH_FAILED` |
+| `AUDIO_INVALID`, `TEXT_INVALID` | `SpeechRefusedError`, a subclass of the above | `SPEECH_FAILED` |
+
+A refused request is a defect, because Lyrveil has to check a recording and a text before it asks, and the same call would be
+refused again. No route answers these codes yet, so [Errors](api.md#errors) does not list them. Error messages hold
+paths, status codes and reasons, never a recording, a transcript or a text.
 
 ### Prompt formatter
 
@@ -1014,4 +1054,4 @@ It shares no code with the other two. Its routes, codes and limits are in
 
 The Dockerfile imports both engines while it builds, so an image that exists can load them. The tests use engines that
 need no model. `tests/unit/test_engine_packages.py` holds the calls of the adapters to the real packages. Nothing here
-has run yet, and no part of the backend calls the service.
+has run yet. The backend's side is the [Speech runtime](#speech-runtime), which no service of it uses yet.

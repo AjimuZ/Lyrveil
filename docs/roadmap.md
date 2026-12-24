@@ -723,8 +723,9 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
   profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and
-  nothing else does unless they are named or `-All` is given. The port is still planned. Only the static checks ran;
-  waiting on T-VOC-03 and on a download of the real files.
+  nothing else does unless they are named or `-All` is given. The backend has the port `SpeechRuntime`, its client and a
+  fake service for the tests; nothing in the backend uses the port yet. Only the static checks ran; waiting on T-VOC-03
+  and on a download of the real files.
 - [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.
 - [ ] P24.5 Planned: the recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
   repeated or typed.

@@ -266,7 +266,8 @@ Read in `comfy/sd1_clip.py` and `comfy/sdxl_clip.py` at `v0.43.0` on 2026-11-06.
 Lyrveil's own container for the two speech models, on the CPU
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). It serves HTTP on port 8200 of the internal
 network and its code is in `speech/`. This part is the contract, and `speech/tests/unit/test_contract_page.py` compares the
-service with its tables. It has not run yet, neither with a model nor without.
+service with its tables. It has not run yet, neither with a model nor without. The backend's client is described in
+[Backend](backend.md#speech-runtime), and its tests compare the client and the fake service with the same tables.
 
 ### Speech endpoints
 

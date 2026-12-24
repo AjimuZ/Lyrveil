@@ -19,9 +19,9 @@ BeforeAll {
     $script:ServiceUser = '10001:10001'
     # The services that must have no route out: everything but the frontend and the HTTPS service, which serve the
     # published ports.
-    $script:ConfinedServices = @('lyrveil-backend', 'lyrveil-llm', 'lyrveil-image')
+    $script:ConfinedServices = @('lyrveil-backend', 'lyrveil-llm', 'lyrveil-image', 'lyrveil-speech')
     # Names that exist only in tests/fakes and in the image built from it, as in TestFakes.Tests.ps1.
-    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|docker|nvml)|scripted_server'
+    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|speech|docker|nvml)|scripted_server'
 
     # Prints whether the container has a default route, IPv4 or IPv6 (the IPv6 reject route on "lo" does not count),
     # then whether a TCP connection to a public address succeeds. Single quotes only, so Windows PowerShell passes it
@@ -263,7 +263,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
 
         Clear-SecurityTestProject
         $null = Invoke-Docker ((Get-TestComposeArgument) + @('up', '--build', '--detach', '--wait', '--wait-timeout', '180'))
-        # The test project's orchestrator is the test-only image over the fakes and it has no real speech service, so the
+        # The test project's orchestrator is the test-only image over the fakes and its speech service is a fake, so the
         # production stages of both are built here under the ":test" tag, and the image checks below judge them.
         Push-Location $script:RepositoryRoot
         try {
@@ -289,6 +289,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         @{ Service = 'lyrveil-backend' }
         @{ Service = 'lyrveil-llm' }
         @{ Service = 'lyrveil-image' }
+        @{ Service = 'lyrveil-speech' }
     ) {
         $result = @(Invoke-Docker @('exec', (Get-ServiceContainer -Service $Service), 'python', '-c', $script:RouteProbe))
         ($result -join ',') | Should -Be 'no-default-route,unreachable'
@@ -339,6 +340,7 @@ Describe 'A running test project with the fake runtimes (T-DCK-08 to T-DCK-10)' 
         @{ Service = 'lyrveil-backend' }
         @{ Service = 'lyrveil-llm' }
         @{ Service = 'lyrveil-image' }
+        @{ Service = 'lyrveil-speech' }
     ) {
         (Invoke-Docker @('exec', (Get-ServiceContainer -Service $Service), 'sh', '-c', 'echo $(id -u):$(id -g)')) -join '' |
             Should -Be $script:ServiceUser
