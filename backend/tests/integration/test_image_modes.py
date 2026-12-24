@@ -183,7 +183,7 @@ def test_the_explicit_request_keeps_its_options_and_checks_their_ranges(harness:
         20,
         4.5,
     )
-    refused: list[dict[str, Any]] = [{"steps": 9}, {"steps": 51}, {"cfg": 0.5}, {"cfg": 12.5}, {"aspect": "huge"}]
+    refused: list[dict[str, Any]] = [{"steps": 9}, {"steps": 51}, {"cfg": 1.0}, {"cfg": 12.5}, {"aspect": "huge"}]
     refused.append({"seed": -1})
     for bad in refused:
         with pytest.raises(ValidationFailedError):

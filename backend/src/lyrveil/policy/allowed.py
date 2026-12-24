@@ -21,9 +21,10 @@ Images:
   counts everyone with PEOPLE_COUNT_TAGS, keeps `adult` (GROUP_TAGS) and draws each other person in OTHER_PERSON_BAND;
   a photo without people opens with NO_PEOPLE_TAGS. Every photo carries `adult`, and every photo that shows a person
   an adult age band.
+- NOT_UNDERWEAR_PHRASES: sportswear and beachwear whose name holds a word for underwear.
 
-These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks and
-lyrveil.images.visual_consistency read them from here.
+These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks,
+lyrveil.images.safeguards and lyrveil.images.visual_consistency read them from here.
 """
 
 from collections.abc import Mapping
@@ -143,3 +144,8 @@ OTHER_PERSON_BAND: Mapping[str, tuple[str, ...]] = AGE_BANDS[0][1]
 # A photo of a place, an animal, a dish or an object: it opens with these tags after the rating. `adult` stays even
 # here, so that every prompt Lyrveil writes carries it, should the image model draw someone anyway.
 NO_PEOPLE_TAGS = ("no humans", "adult")
+
+# ADR 0103: sportswear and beachwear whose name holds a word of lyrveil.policy.forbidden.UNDERWEAR_TERMS, written as the
+# guard's `normalize` writes text. They are clothes of their own, so they are removed before the check on underwear.
+# Swimwear holds no such word and needs no entry.
+NOT_UNDERWEAR_PHRASES = word_list("sports bra, sports bras, swim briefs, thong sandals")

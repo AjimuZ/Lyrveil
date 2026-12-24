@@ -154,7 +154,7 @@ First-pass defaults come from the image profile's preset. A changed value is sto
 | Key | Default | Range |
 | --- | --- | --- |
 | `images.steps` | 28 | 10 to 50 |
-| `images.cfg` | 5.5 | 1 to 12 |
+| `images.cfg` | 5.5 | 2 to 12. Under 2 the negative prompt, and the safety negative in it, does not work ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)) |
 | `images.sampler` | `euler_ancestral` | Allowlist |
 | `images.scheduler` | `normal` | `normal`, `karras` |
 | `images.clip_skip` | 2 | 1, 2 |

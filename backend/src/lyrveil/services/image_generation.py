@@ -64,6 +64,7 @@ from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import images as image_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence.images import NewImage
+from lyrveil.policy.forbidden import MIN_CFG
 from lyrveil.ports.events import IMAGE_COMPLETED, IMAGE_PROGRESS, MESSAGE_COMPLETED, MESSAGE_FAILED, EventPublisher
 from lyrveil.ports.image_runtime import (
     ImageOutOfMemoryError,
@@ -123,10 +124,11 @@ class _Target:
 
 
 def _sampling(payload: Mapping[str, Any], settings: ImageSettings) -> tuple[int, float]:
-    """Returns the step count and CFG of a job: the request's own when the form gave them, else the settings'."""
+    """Returns the step count and CFG of a job: the request's own when the form gave them, else the settings'. A CFG
+    under MIN_CFG, which a job or an image from before ADR 0103 may hold, is raised to it."""
     steps = payload.get("steps")
     cfg = payload.get("cfg")
-    return (settings.steps if steps is None else steps), (settings.cfg if cfg is None else cfg)
+    return (settings.steps if steps is None else steps), max(settings.cfg if cfg is None else cfg, MIN_CFG)
 
 
 def job_error(error: Exception) -> Exception:
@@ -358,6 +360,7 @@ class ImageGenerationService:
         # Retry policy), and so does the Rapida try after a second out of memory on Alta (render_retry), since the
         # card has already run out twice. The preset used is the one stored with the image.
         tiled = job.attempt > 1 or payload.get("fallback_from") is not None
+        steps, cfg = _sampling(payload, settings)
         workflow = build_workflow(
             settings.workflow_spec(
                 quality=quality,
@@ -366,8 +369,8 @@ class ImageGenerationService:
                 negative=payload["negative"],
                 seed=payload["seed"],
                 tiled=tiled,
-                steps=payload.get("steps"),
-                cfg=payload.get("cfg"),
+                steps=steps,
+                cfg=cfg,
             )
         )
         version = (await self._images.info()).version

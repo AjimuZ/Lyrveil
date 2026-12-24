@@ -15,6 +15,7 @@ from typing import Any, get_args
 
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from lyrveil.consistency.content_guard import check_image_request
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
@@ -31,7 +32,8 @@ from lyrveil.domain.messages import (
     VariantStatus,
     content_hash,
 )
-from lyrveil.images.workflows import MAX_SEED, RequestedAspect, final_size
+from lyrveil.images.safeguards import check_stored_prompt
+from lyrveil.images.workflows import CFG_RANGE, MAX_SEED, RequestedAspect, final_size
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
@@ -49,7 +51,7 @@ GALLERY_PAGE_SIZE = 40
 GALLERY_MAX_PAGE_SIZE = 100
 # docs/configuration.md (`images.steps`, `images.cfg`): the ranges a request may override.
 MIN_STEPS, MAX_STEPS = 10, 50
-MIN_CFG, MAX_CFG = 1.0, 12.0
+MIN_CFG, MAX_CFG = CFG_RANGE
 # What each purpose draws when the form gives no scene; `scene` has none, so it needs a description.
 DEFAULT_SCENES = {
     "avatar": "ritratto del personaggio, primo piano del viso, sguardo verso chi guarda, sfondo semplice",
@@ -121,12 +123,13 @@ class ImageService:
         Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, when the queue
         is full and when the id already names a message that is not an image request, and ValidationFailedError for
         a blank or long request, an unknown aspect or quality, a value out of range, or an outfit the card does not
-        offer.
+        offer. Raises ContentPolicyBlockedError when the request describes a minor.
         """
         if not request.strip():
             raise ValidationFailedError("La richiesta è vuota.")
         if len(request) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
+        check_image_request(request)
         _check_options(aspect, quality, seed, steps, cfg)
         now = to_utc_text(self._clock())
 
@@ -187,7 +190,7 @@ class ImageService:
         image has no caption, and the job runs under the same stages as a chat image. Raises NotFoundError for an
         unknown character, ConflictError when the queue is full, and ValidationFailedError for an unknown purpose, a
         blank scene of the `scene` purpose, a scene over MAX_REQUEST_CHARS, or the errors of `request` for the other
-        values.
+        values. Raises ContentPolicyBlockedError when the scene describes a minor.
         """
         if purpose not in GENERATED_KINDS:
             raise ValidationFailedError("Il tipo di immagine non è valido.")
@@ -196,6 +199,7 @@ class ImageService:
             raise ValidationFailedError("Descrivi la scena da generare.")
         if len(drawn) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
+        check_image_request(drawn)
         _check_options(aspect, quality, seed, None, None)
 
         def save(connection: Connection) -> JobRef:
@@ -258,12 +262,14 @@ class ImageService:
     def regenerate(self, image_id: str, *, keep_seed: bool = False) -> Regeneration:
         """Adds a `generated` variant to the image's message, makes it the active one and queues an `image_request`
         job that skips the `prompt` stage: it renders the stored prompt again, with a new seed unless `keep_seed`. The
-        job names the image profile of the image, whose tags the stored prompt carries (ADR 0088).
+        job names the image profile of the image, whose tags the stored prompt carries (ADR 0088). The stored prompt
+        passes today's safeguards first (check_stored_prompt), since it may be older than they are (ADR 0103).
 
         The caption of the image stays the variant's text. The older variants stay selectable. Raises NotFoundError
         for an unknown or deleted image or message, and ConflictError when the image belongs to no conversation, the
         conversation is archived or the message is not its last visible one, the message is still being produced, or
-        the queue is full.
+        the queue is full. Raises ContentPolicyBlockedError, adding nothing, when the stored prompt holds a tag that no
+        picture draws.
         """
         now = to_utc_text(self._clock())
 
@@ -282,6 +288,7 @@ class ImageService:
                 raise ConflictError(_ONLY_LAST)
             if message.status in PENDING:
                 raise ConflictError(_BUSY)
+            negative = check_stored_prompt(row["prompt_positive"], row["prompt_negative"])
             variant_id = new_id()
             repository.insert_variant(
                 connection,
@@ -315,7 +322,7 @@ class ImageService:
                 "scene": json.loads(row["scene_json"]),
                 "scene_fallback": False,
                 "positive": row["prompt_positive"],
-                "negative": row["prompt_negative"],
+                "negative": negative,
                 "outfit_key": row["outfit_key"],
                 "width": width,
                 "height": height,

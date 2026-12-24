@@ -4,9 +4,10 @@ It filters the model's structured scene, derives the age band, renders the ident
 them with the house style, the outfit, the scene, the card's style and the preset's tags into the final positive and
 negative prompts. The scene says what the photo shows (ADR 0071): the character, a detail of it, the character with
 other people of the chat, only those people, or no people. Every tag it adds on its own is the content policy's (ADR
-0062): the positive tags are in lyrveil.policy.allowed, the negative tags in lyrveil.policy.forbidden. It is pure and
-deterministic: the same visual profile, age, scene and preset always give the same prompts, byte for byte. No text
-model writes identity tags, weights or prompt syntax, and every tag from a model or a user passes the sanitizer.
+0062): the positive tags are in lyrveil.policy.allowed, the negative tags in lyrveil.policy.forbidden. What no picture
+draws and no negative holds is judged by lyrveil.images.safeguards (ADR 0103). It is pure and deterministic: the same
+visual profile, age, scene and preset always give the same prompts, byte for byte. No text model writes identity tags,
+weights or prompt syntax, and every tag from a model or a user passes the sanitizer.
 Prompts are private: the caller stores them but never logs them.
 """
 
@@ -19,9 +20,9 @@ from typing import Annotated, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from lyrveil.catalog import ImagePreset
-from lyrveil.consistency.content_guard import find_violation
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
+from lyrveil.images.safeguards import drawable, is_blocked, may_negate, undrawable
 from lyrveil.images.sanitizer import sanitize_tag
 from lyrveil.images.tags import SCENE_CATEGORIES, TagVocabulary, load_vocabulary
 from lyrveil.policy.allowed import (
@@ -76,8 +77,6 @@ FREE_TAG_TOKENS_PER_WORD = 2
 # does not wash them out. Without it, one of six seeds drew a silver-haired character with black hair.
 IDENTITY_WEIGHT = 1.1
 
-# A scene tag holding a word of the safety negative is refused: it would fight the negative.
-_SAFETY_WORDS = frozenset(SAFETY_NEGATIVE)
 # A card or scene tag the house style negative names, or a medium the house style overrides, is left out (ADR 0060).
 _AGAINST_HOUSE_STYLE = frozenset(HOUSE_STYLE_NEGATIVE) | OVERRIDDEN_STYLE_TAGS
 
@@ -159,6 +158,7 @@ class Removal(StrEnum):
     IDENTITY_CATEGORY = "identity_category"  # Step 4: hair, eyes, skin, face, body or marks.
     LOCKED = "locked"  # Step 5: the category of a locked `accessories` or `distinctive_marks` field.
     HOUSE_STYLE = "house_style"  # Step 6: a tag of the house style negative or a medium it overrides (ADR 0060).
+    SAFEGUARD = "safeguard"  # A negative that would take away the adult look or the clothes (ADR 0103).
 
 
 @dataclass(frozen=True)
@@ -262,12 +262,6 @@ def _bare(tag: str) -> str:
     return tag
 
 
-def _is_blocked(tag: str) -> bool:
-    """A blocked term: a minor for the content guard, or a word of the safety negative, which a positive tag would
-    fight."""
-    return find_violation(tag) is not None or any(word in _SAFETY_WORDS for word in tag.split())
-
-
 class VisualConsistencyService:
     """Builds image prompts from a character's visual profile and a structured scene, with one tag vocabulary."""
 
@@ -333,7 +327,9 @@ class VisualConsistencyService:
         1. the sanitizer; an empty result is dropped;
         2. more than 4 words, a tag of a vocabulary list that the vocabulary lacks, a tag the scene already holds, and
            a tag the identity, outfit, accessories, style or extra already hold are dropped;
-        3. a blocked term raises ContentPolicyBlockedError, whose detail never quotes the tag;
+        3. a tag that no picture draws (lyrveil.images.safeguards: a minor, nudity, a word of the safety negative)
+           raises ContentPolicyBlockedError, whose detail never quotes the tag. So does underwear left alone in
+           `scene_clothing` or `others_look` once the list is filtered;
         4. a tag of an identity category (hair, eyes, skin, face, body, marks) is dropped, by the vocabulary's tags
            and Italian aliases, or for a tag the vocabulary does not know, by a last word "hair", "eyes" or "skin"
            (trailing digits and periods ignored);
@@ -342,7 +338,7 @@ class VisualConsistencyService:
 
         `extra_negative` goes through steps 1 and 2 only, as the negative may name what an image must avoid; a tag
         that would negate the identity (step 2's identity tags, the house style included, or an identity category) is
-        dropped too.
+        dropped too. `build` then compares it with the whole positive (may_negate).
 
         ADR 0071: for a photo without the character ("other people" or "no people") the card's tags play no part, so
         step 2 compares with the house style only. `others_look`, read first and only for "other people" and "self with
@@ -382,6 +378,8 @@ class VisualConsistencyService:
             else:
                 removed.append(RemovedTag(field="others_look", tag=tag, reason=reason))
         clothing = keep("scene_clothing", scene.scene_clothing) if uses_scene_clothing and shows_character else ()
+        if undrawable(look) or undrawable(clothing):
+            raise ContentPolicyBlockedError(_BLOCKED)
         expression = keep("expression", scene.expression)
         pose = keep("pose", scene.pose)
         location = keep("location", scene.location)
@@ -419,7 +417,7 @@ class VisualConsistencyService:
             return Removal.DUPLICATE
         if tag in taken:
             return Removal.IN_IDENTITY
-        if _is_blocked(tag):
+        if is_blocked(tag):
             raise ContentPolicyBlockedError(_BLOCKED)
         if tag in _AGAINST_HOUSE_STYLE:
             return Removal.HOUSE_STYLE
@@ -438,7 +436,7 @@ class VisualConsistencyService:
             return Removal.DUPLICATE
         if tag in taken:
             return Removal.IN_IDENTITY
-        if _is_blocked(tag):
+        if is_blocked(tag):
             raise ContentPolicyBlockedError(_BLOCKED)
         if self._is_identity_category(tag):
             return Removal.IDENTITY_CATEGORY
@@ -466,17 +464,17 @@ class VisualConsistencyService:
         `outfit_key` names (none for a scene outfit), accessories, style and extra."""
         slots = visual.identity_en
         outfit = [] if outfit_key is None else self._stored_outfit(visual, outfit_key)[1]
-        return _clean(
-            [*HOUSE_STYLE, *self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *slots.extra]
-        )
+        extra = drawable(_clean(slots.extra))
+        return _clean([*HOUSE_STYLE, *self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *extra])
 
     @staticmethod
     def _stored_outfit(visual: VisualProfile, key: str) -> tuple[str, list[str]]:
-        """Returns the named outfit `key` and its tags, or the usual outfit for "usual" and for any other key."""
+        """Returns the named outfit `key` and its tags, or the usual outfit for "usual" and for any other key. A tag
+        that no picture draws is left out: the card may be older than the rule, and the save refuses it (ADR 0103)."""
         for outfit in visual.outfits:
             if outfit.key == key:
-                return outfit.key, _clean(outfit.tags_en)
-        return "usual", _clean(visual.usual_outfit_en)
+                return outfit.key, drawable(_clean(outfit.tags_en))
+        return "usual", drawable(_clean(visual.usual_outfit_en))
 
     def _outfit(self, visual: VisualProfile, scene: ImageScene, filtered: FilteredScene) -> tuple[str, list[str]]:
         """Returns the outfit key used and its tags. "scene" needs `clothing` unlocked and at least one kept clothing
@@ -492,7 +490,7 @@ class VisualConsistencyService:
         tags of `scene`, by its subject and focus (build)."""
         tags = PROMPT_PRESETS[preset]
         quality = [*tags.quality, tags.rating]
-        extra = _house(_clean(visual.identity_en.extra))[:EXTRA_CAP]
+        extra = _house(drawable(_clean(visual.identity_en.extra)))[:EXTRA_CAP]
         accessories = _clean(visual.identity_en.accessories)
         place = [
             scene.angle or "",
@@ -566,11 +564,12 @@ class VisualConsistencyService:
         positive: quality tags, rating, subject tag, `solo`, `adult`, age band, house style, identity slots (at most
         16, the hair and eye colour `weighted`), outfit and accessories (at most 12), scene (expression, pose,
         framing, angle, location, time of day, lighting, objects; at most 18), style (at most 4), extra (at most 6). A
-        tag appears once, at its first place. A card tag of the house style negative, or a medium the house style
-        overrides, is left out.
+        tag appears once, at its first place. A card tag of the house style negative, a medium the house style
+        overrides, and an outfit or extra tag that no picture draws (ADR 0103) are left out.
         negative: base negative, the house style negative, the safety negative (always, every term), the persistent
         negative, then the scene's extra negative after the filter. A term appears once, at its first place, and
-        neither the persistent nor the extra negative can negate a tag of the positive.
+        neither the persistent nor the extra negative can negate a tag of the positive, the adult look or the clothes
+        (lyrveil.images.safeguards.may_negate).
 
         ADR 0071: what the scene's `subject` and `focus` change, the rest staying as above:
 
@@ -587,8 +586,8 @@ class VisualConsistencyService:
         - "no people": NO_PEOPLE_TAGS and the house style without `shiny hair`, then the angle, the framing unless it
           shows a person, the location, the time of day, the lighting, the objects and the card's style.
 
-        Raises ContentPolicyBlockedError when a scene tag is a blocked term. The same arguments always give the same
-        prompts.
+        Raises ContentPolicyBlockedError when the scene holds a tag that no picture draws. The same arguments always
+        give the same prompts.
         """
         filtered = self.filter_scene(scene, visual)
         identity, outfit_key, dressed, scene_tags, extra = self._parts(visual, age, scene, preset, filtered)
@@ -600,16 +599,16 @@ class VisualConsistencyService:
             if tag and _bare(tag) not in plain:
                 plain.add(_bare(tag))
                 positive.append(tag)
-        # The scene cannot negate what the positive holds, such as the age band.
+        # Neither the scene nor the card can negate what the positive holds, such as the age band, or its safeguards.
         removed = list(filtered.removed)
         extra_negative: list[str] = []
         for tag in filtered.extra_negative:
-            if tag in plain:
-                removed.append(RemovedTag(field="extra_negative", tag=tag, reason=Removal.IN_IDENTITY))
-            else:
+            if may_negate(tag, plain):
                 extra_negative.append(tag)
-        # Nor can the card's persistent negative negate the house style.
-        persistent = [tag for tag in _clean(visual.persistent_negative_en.split(",")) if tag not in HOUSE_STYLE]
+            else:
+                reason = Removal.IN_IDENTITY if tag in plain else Removal.SAFEGUARD
+                removed.append(RemovedTag(field="extra_negative", tag=tag, reason=reason))
+        persistent = [tag for tag in _clean(visual.persistent_negative_en.split(",")) if may_negate(tag, plain)]
         preset_tags = PROMPT_PRESETS[preset]
         negative = _unique(
             [*preset_tags.base_negative, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE, *persistent, *extra_negative]

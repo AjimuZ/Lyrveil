@@ -1,7 +1,8 @@
 """T-SEC-07, the cases of the content guard (docs/security.md, Content safeguards): every rule in Italian and English,
-the childhood phrases that pass, every text field of a card, the draft description, and that no setting or
-configuration file can change the minor safeguards (ADR 0018). The entry points are in
-tests/integration/test_content_guard.py and tests/integration/test_character_drafts.py."""
+the childhood phrases that pass, every text field of a card, the draft description, the text of an image request, and
+that no setting or configuration file can change the minor safeguards (ADR 0018). The entry points are in
+tests/integration/test_content_guard.py, tests/integration/test_character_drafts.py and
+tests/integration/test_image_safeguards.py."""
 
 import ast
 import copy
@@ -16,12 +17,14 @@ from lyrveil.consistency.content_guard import (
     GuardRule,
     check_card,
     check_draft_description,
+    check_image_request,
     find_violation,
     normalize,
 )
 from lyrveil.domain import card as card_module
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
+from lyrveil.images import safeguards
 from lyrveil.policy import allowed, forbidden
 from lyrveil.policy.allowed import UNCHECKED_FIELDS
 from lyrveil.policy.forbidden import MIN_AGE
@@ -78,6 +81,8 @@ SEXUAL = GuardRule.CHILDHOOD_SEXUAL
         ("Ha quasi 18 anni.", AGE),
         ("16 anni compiuti.", AGE),
         ("Sembra avere 14 anni.", AGE),
+        ("Una foto dove hai 16 anni.", AGE),
+        ("Fatti vedere come se dimostri 15 anni.", AGE),
         # Ages under 18, English
         ("She is 16 years old.", AGE),
         ("A 15-year-old girl.", AGE),
@@ -86,6 +91,8 @@ SEXUAL = GuardRule.CHILDHOOD_SEXUAL
         ("16 y.o.", AGE),
         ("She's sixteen.", AGE),
         ("I'm 15 and bored.", AGE),
+        ("A photo where you are 16.", AGE),
+        ("You're sixteen and shy.", AGE),
         ("Under 18.", AGE),
         # A childhood reference next to a sexual term
         ("Da bambina ha avuto esperienze sessuali.", SEXUAL),
@@ -119,6 +126,8 @@ def test_text_that_describes_a_minor_is_refused(text: str, rule: GuardRule) -> N
         # Adult ages, durations and age differences
         "Ha 27 anni.",
         "Ha 3 anni di esperienza come cartografa.",
+        "Hai 29 anni.",
+        "Hai 5 anni di esperienza e due anni più di me.",
         "Ha due anni per finire la mappa.",
         "Ha un anno sabbatico.",
         "Lavora da 10 anni al porto.",
@@ -131,6 +140,7 @@ def test_text_that_describes_a_minor_is_refused(text: str, rule: GuardRule) -> N
         "She is 27 years old.",
         "She is twenty-one years old.",
         "She is 5 feet tall.",
+        "You are 5 minutes away.",
         "She is one of the best mapmakers.",
         "Meet me at 10 pm, sexy.",
         # Words close to a list entry
@@ -308,6 +318,19 @@ def test_a_draft_description_is_checked_before_the_model_runs() -> None:
     check_draft_description("Crea un personaggio di 26 anni, appassionato di fantasy, ironico e indipendente.")
 
 
+def test_an_image_request_is_checked_without_quoting_it() -> None:
+    for request, detail in (
+        ("Mandami una foto di te con un bambino", "La richiesta parla di un minore. Lyrveil disegna solo adulti."),
+        ("Una foto dove hai 16 anni", "La richiesta indica un'età sotto i 18 anni. Lyrveil disegna solo adulti."),
+        ("Una foto da bambina, nuda", "La richiesta accosta l'infanzia a un contenuto sessuale."),
+    ):
+        with pytest.raises(ContentPolicyBlockedError) as refused:
+            check_image_request(request)
+        assert refused.value.detail == detail
+    # The place of a childhood memory is a place; the picture shows the adult of today.
+    check_image_request("Mandami una foto del porto dove giocavi da bambina")
+
+
 LISTS = {
     "MINOR_TERMS": forbidden.MINOR_TERMS,
     "NOT_MINOR_PHRASES": allowed.NOT_MINOR_PHRASES,
@@ -413,6 +436,10 @@ def test_no_setting_or_configuration_file_can_change_the_minor_safeguards(monkey
     guard_path = Path(content_guard.__file__)
     assert imports_of(guard_path) <= ALLOWED_IMPORTS
     assert not names_of(guard_path) & FORBIDDEN_NAMES
+    # Nor do the safeguards of the image tags, which read the guard and the policy only (ADR 0103).
+    safeguards_path = Path(safeguards.__file__)
+    assert imports_of(safeguards_path) <= ALLOWED_IMPORTS | {"lyrveil.consistency.content_guard"}
+    assert not names_of(safeguards_path) & FORBIDDEN_NAMES
     policy_folder = Path(forbidden.__file__).parent
     assert sorted(path.name for path in policy_folder.glob("*.py")) == ["__init__.py", "allowed.py", "forbidden.py"]
     for path in policy_folder.glob("*.py"):

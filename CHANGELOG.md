@@ -163,6 +163,13 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Pictures keep their safeguards in every case
+  ([ADR 0103](docs/decisions/0103-nothing-switches-off-an-image-safeguard.md), P26.2). An outfit or an extra tag for
+  nudity, or for underwear worn alone, is refused when a character is saved, copied or imported, with the name of the
+  field; swimwear stays allowed. A character that already has such a tag keeps working, and its pictures leave the tag
+  out. The negative prompt of a character can no longer take away the adult look or the clothes it wears. A request for a
+  picture that describes a minor is refused before it is saved. The CFG of an image starts at 2, because at 1 the
+  negative prompt does nothing. **Rigenera** applies all of this to older pictures too. Written, not yet run.
 - A photo drawn again hours later no longer counts as just sent: the next photo starts from its place and clothes only
   within 6 hours of the message ([ADR 0070](docs/decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)).
   Written, not yet run.

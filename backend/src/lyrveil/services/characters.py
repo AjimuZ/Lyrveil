@@ -73,7 +73,7 @@ class CharacterService:
         Raises ValidationFailedError, with an Italian detail, for anything validate_card refuses: an age under 18 or
         over 120, an empty or over-long name, a value outside the closed lists, an unknown field, a slot tag the
         vocabulary lacks, or an outfit with a reserved key. Raises ContentPolicyBlockedError when a text describes a
-        minor. Nothing is written in either case.
+        minor or a free tag is one that no picture draws. Nothing is written in either case.
         """
         return self._insert_new(validate_card(raw_card), actor="user", summary="Creazione")
 
@@ -88,7 +88,7 @@ class CharacterService:
         " (copia)" (the name is cut to stay within its limit), so the two are told apart in every list.
 
         Raises NotFoundError for an unknown character. An archived source can be duplicated; the copy is active. The
-        copy passes validate_card again, so a stored card that the content guard now refuses (its lists grow) raises
+        copy passes validate_card again, so a stored card that the content policy now refuses (its lists grow) raises
         ContentPolicyBlockedError instead of being copied.
         """
         source = self.get(character_id)
@@ -223,7 +223,8 @@ class CharacterService:
         appends a version with actor `user` and a summary of the sections that changed.
 
         Raises NotFoundError for an unknown character, ValidationFailedError for what validate_card refuses and
-        ContentPolicyBlockedError when a text describes a minor; the stored card stays as it was in every case.
+        ContentPolicyBlockedError when a text describes a minor or a free tag is one that no picture draws; the stored
+        card stays as it was in every case.
         """
         card = validate_card(raw_card)
         return self._save(character_id, lambda _current: card, actor="user")

@@ -21,7 +21,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0015](0015-angular-22-zoneless-signal-forms.md) | Angular 22, zoneless, Signal Forms, Angular Aria | Accepted |
 | [0016](0016-realtime-websocket-channel.md) | One event WebSocket, with REST as the source of truth | Accepted |
 | [0017](0017-local-only-security-model.md) | Local-only security model without authentication | Accepted |
-| [0018](0018-adult-only-characters-and-content-safeguards.md) | Adult-only characters and deterministic content safeguards | Accepted |
+| [0018](0018-adult-only-characters-and-content-safeguards.md) | Adult-only characters and deterministic content safeguards | Accepted; its image safeguards amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0019](0019-hardware-tiers.md) | Target and reduced hardware tiers | Superseded by [0027](0027-hardware-tiers-after-ram-upgrade.md) |
 | [0020](0020-proactive-messages-default-off.md) | Proactive messages off by default, missed events skipped | Accepted; a switch-off forgets what waits since [0086](0086-proactive-settings-in-the-api-and-the-screens.md) |
 | [0021](0021-character-format-and-card-v2.md) | Own versioned JSON format, Character Card V2 after 1.0 | Accepted; its Character Card part superseded by [0047](0047-character-card-import-and-export.md); amended by [0073](0073-the-character-picture-replaces-character-cards.md) |
@@ -65,7 +65,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
 | [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
-| [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted |
+| [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted; its image lists amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
 | [0065](0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md) | Photo requests read in the user's language, and new characters in the interface language | Accepted |
 | [0066](0066-an-avatar-drawn-for-every-import-without-one.md) | An avatar drawn for every import that brings none | Accepted |
@@ -95,3 +95,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
+| [0103](0103-nothing-switches-off-an-image-safeguard.md) | Nothing switches off an image safeguard: a lowest CFG, no nudity from a card or a scene, words no negative may hold, a check of requests and of stored prompts | Accepted |

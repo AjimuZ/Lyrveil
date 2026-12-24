@@ -207,7 +207,8 @@ that contain it, ignoring case; newest update first), `POST /characters` and `GE
 - Since P03.6a, `422 CONTENT_POLICY_BLOCKED` when a text of the card describes a minor
   ([Content safeguards](security.md#character-data)). Its `detail` names the first such field, such as "Il campo
   «identity.biography» parla di un minore. La scheda descrive solo adulti.", never the text, and nothing is written.
-  `PUT`, duplicate, restore and import answer the same.
+  `PUT`, duplicate, restore and import answer the same. Since P26.2 the same error, naming the field, for an outfit or
+  extra tag that [no picture draws](image-generation.md#what-no-picture-draws); restore does not refuse it.
 - `GET /characters/{id}` answers the summary fields plus `card`, the whole card as stored, or `404 NOT_FOUND`. A character
   made before the card existed reads with the default sections.
 - The summary of a character, as `GET /characters` lists it and as create, duplicate, archive, unarchive, the native
@@ -574,12 +575,14 @@ variant (null for a message with none), and `image.completed` carries the same m
 Delivered in P05.5a ([Delivered in P05.5a](image-generation.md#delivered-in-p055a)):
 
 - `POST /conversations/{id}/images` answers `202` with `message`, `reply` and `job`, as a message send does. It accepts
-  no field beyond the documented ones (`422`). `steps` is 10 to 50 and `cfg` 1 to 12. It answers `404` for a missing
+  no field beyond the documented ones (`422`). `steps` is 10 to 50 and `cfg` 2 to 12. It answers `404` for a missing
   chat, `409` for an archived chat or a full queue, and `422` for a blank request, an unknown aspect or quality, a value
-  out of range or an outfit the character does not have.
+  out of range or an outfit the character does not have. Since P26.2 a request that describes a minor answers
+  `422 CONTENT_POLICY_BLOCKED` and saves nothing, also as a chat message read as an image request.
 - `POST /characters/{id}/assets/generate` answers `202` with `{"job": {...}}` and takes `purpose` (`avatar`, `profile`,
   `scene` or `variant`), `scene`, `aspect`, `outfit`, `quality` and `seed`. It answers `404` for an unknown character,
   `409` for a full queue and `422` for another purpose, a blank `scene` with the `scene` purpose, or the values above.
+  Since P26.2 a `scene` that describes a minor answers `422 CONTENT_POLICY_BLOCKED`.
 - `POST /image-proposals/{id}/accept` answers `202` like a send (`message` and `reply` are the image placeholder), and
   `/reject` answers `200` with the proposal. Both answer `404` for an unknown proposal and `409` for one already
   answered or older than 24 hours. The `image.proposed` event carries `proposal` (`id`, `conversation_id`,
@@ -594,8 +597,9 @@ Delivered in P05.6:
   `purpose` or a cursor the server did not issue.
 - `POST /images/{id}/regenerate` takes an optional `{"keep_seed": false}` and answers `202` with `message`,
   `variant_id` and `job`, like a text regeneration. `404` for an unknown image; `409` for an image with no chat, an
-  archived chat, a message that is not the last or is still being produced, or a full queue. Editable prompts are not
-  accepted yet.
+  archived chat, a message that is not the last or is still being produced, or a full queue. Since P26.2 `422
+  CONTENT_POLICY_BLOCKED`, with no new variant, when the stored prompt holds a tag that
+  [no picture draws](image-generation.md#what-no-picture-draws). Editable prompts are not accepted yet.
 - `DELETE /images/{id}` answers `204`, marks the image and the assets that share its files as deleted and removes the
   files. `404` for an unknown or deleted image, `409` while a live asset of the image is its character's primary
   image. A message that showed the image keeps its text and its `image_id` becomes null.

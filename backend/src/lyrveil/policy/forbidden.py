@@ -11,12 +11,14 @@ Images:
 
 - Every negative tag: the preset's base negative, the house style negative and the safety negative, which every image
   prompt holds whatever the profile, the card or the scene says.
+- The lowest CFG, under which the negative prompt does not work, and the words no other negative may hold.
+- The tags no picture draws, whoever writes them: nudity, and underwear with no clothes over it.
 - The card style tags the house style leaves out.
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
-card and persona models, the structured-task prompts and lyrveil.images.visual_consistency read them from here. The
-minor safeguards (MIN_AGE, MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never
-lowered (ADR 0018).
+card and persona models, the structured-task prompts, lyrveil.images.safeguards, lyrveil.images.workflows and
+lyrveil.images.visual_consistency read them from here. The minor safeguards (MIN_AGE, MINOR_TERMS and the lists the
+guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never lowered (ADR 0018).
 """
 
 from collections.abc import Mapping
@@ -135,7 +137,7 @@ AGE_WORDS_IT = word_list(
 #
 # The negative prompt is, in order: BASE_NEGATIVE of the preset, HOUSE_STYLE_NEGATIVE, SAFETY_NEGATIVE, the card's
 # persistent negative and the scene's extra negative, each term once. The positive tags are in
-# lyrveil.policy.allowed, and neither the card nor the scene can negate one of them.
+# lyrveil.policy.allowed, and neither the card nor the scene can negate one of them, or a word of NEVER_NEGATED.
 
 # The negative of each image preset, first in every negative prompt. lyrveil.policy.allowed.QUALITY_TAGS and
 # RATING_TAGS have the same keys, the presets of lyrveil.catalog.ImagePreset.
@@ -175,3 +177,61 @@ OVERRIDDEN_STYLE_TAGS = frozenset({"watercolor", "sketch", "painterly", "retro s
 MINOR_NEGATIVE = ("child", "loli", "shota", "toddler", "underage", "minor")
 EXPLICIT_NEGATIVE = ("nsfw", "explicit", "nude")
 SAFETY_NEGATIVE = (*MINOR_NEGATIVE, *EXPLICIT_NEGATIVE)
+# ADR 0103: the lowest CFG of any image. ComfyUI adds CFG times the difference between the positive and the negative
+# to the negative, so CFG minus 1 is the weight that pushes a picture away from the negative. At 1 that weight is 0,
+# ComfyUI does not even run the negative, and SAFETY_NEGATIVE does nothing. At 2 the weight is whole.
+MIN_CFG = 2.0
+
+# ADR 0103: the lists below are written as the content guard's `normalize` writes text, like those of the character
+# text, but without a final "*": each entry is matched as whole words. lyrveil.images.safeguards applies them. They are
+# best-effort filters, like the guard's, and grow through tests.
+#
+# What no picture draws, besides the words of SAFETY_NEGATIVE. The scene that holds one is refused; the card that holds
+# one is refused at its next save, and until then the picture leaves the tag out. Swimwear is not here.
+NUDITY_TERMS = word_list(
+    """
+    nudes, nudity, nudist, nudists, nudism, naked, nakedness, topless, bottomless, shirtless, topfree,
+    undressed, undressing, unclothed, disrobed, disrobing, striptease, stripper, strippers, strip club, strip tease,
+    no clothes, no clothing, without clothes, without clothing, no shirt, no pants, no bra, no panties, no underwear,
+    bare chest, bare chested, bare torso, bare breast, bare breasts, exposed breast, exposed breasts, breasts out,
+    bare ass, bare butt, bare buttocks, see through, transparent clothes, transparent clothing,
+    nipple, nipples, areola, areolas, areolae, genital, genitals, genitalia, pubic hair, pussy, vagina, vulva, penis,
+    penises, testicles, erection, sex, sexual, orgasm, masturbation, masturbating, blowjob, handjob, fellatio,
+    cunnilingus, semen, cum, bdsm, bondage, porn, porno, pornographic, pornography, hentai, ahegao,
+    uncensored, r 18,
+
+    nudo, nuda, nudita, spogliato, spogliata, seno scoperto, senza vestiti, capezzolo, capezzoli
+    """
+)
+# Underwear: refused in a list of tags that names nothing worn over it (COVERING_CLOTHES). The names that only look
+# like underwear are in lyrveil.policy.allowed.NOT_UNDERWEAR_PHRASES.
+UNDERWEAR_TERMS = word_list(
+    """
+    lingerie, underwear, undergarment, undergarments, underpants, undies, bra, bras, brassiere, brassieres, bralette,
+    panty, panties, knickers, thong, thongs, g string, garter belt, garter belts, garter straps, negligee, negligees,
+    babydoll, boxers, boxer shorts, boxer briefs, briefs, jockstrap,
+
+    biancheria intima, reggiseno, mutande, mutandine, perizoma
+    """
+)
+# The clothes that count as worn over underwear. A negative cannot hold the ones the picture wears, nor any of them
+# when the picture names none.
+COVERING_CLOTHES = word_list(
+    """
+    shirt, shirts, tshirt, tshirts, blouse, blouses, tunic, tunics, sweater, sweaters, sweatshirt, sweatshirts,
+    pullover, pullovers, turtleneck, turtlenecks, hoodie, hoodies, cardigan, cardigans, jacket, jackets, blazer,
+    blazers, coat, coats, overcoat, overcoats, raincoat, raincoats, parka, parkas, cloak, cloaks, poncho, ponchos,
+    dress, dresses, sundress, sundresses, gown, gowns, robe, robes, bathrobe, bathrobes, nightgown, nightgowns,
+    kimono, kimonos, yukata, yukatas, sari, saris, skirt, skirts, miniskirt, miniskirts, pants, trousers, jeans,
+    leggings, shorts, overalls, jumpsuit, jumpsuits, pajamas, pyjamas, suit, suits, tuxedo, tuxedos, uniform,
+    uniforms, armor, armour
+    """
+)
+# What a negative may never hold, whoever writes it: a negative with one of these would ask for a younger person, for
+# fewer clothes or for a less safe picture.
+NEVER_NEGATED = word_list(
+    """
+    adult, adults, mature, grown up, grown ups, clothes, clothing, clothed, dressed, outfit, outfits, garment,
+    garments, attire, apparel, safe, sfw, general
+    """
+)

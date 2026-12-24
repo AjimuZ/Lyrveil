@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from lyrveil.images.visual_consistency import Framing
+from lyrveil.policy.forbidden import MIN_CFG
 
 QualityPreset = Literal["alta", "rapida"]
 Aspect = Literal["square", "portrait", "landscape", "tall", "wide"]
@@ -56,7 +57,8 @@ FRAMING_ASPECTS: Final[dict[Framing, Aspect]] = {
 ALTA_SCALE: Final = 1.5
 
 STEPS_RANGE: Final = (10, 50)
-CFG_RANGE: Final = (1.0, 12.0)
+# ADR 0103: under the policy's MIN_CFG the negative prompt, and the safety negative in it, does not work.
+CFG_RANGE: Final = (MIN_CFG, 12.0)
 REFINE_STEPS_RANGE: Final = (8, 30)
 REFINE_DENOISE_RANGE: Final = (0.3, 0.6)
 MAX_SEED: Final = 4294967295

@@ -137,7 +137,9 @@ Rules:
 - `age` is required and at least 18. The interface explains that all characters are adults.
 - Text that describes a minor is refused on save with `422 CONTENT_POLICY_BLOCKED`, naming the field
   ([Content safeguards](security.md#character-data)). The character's own past in a fixed form, such as "Da bambina
-  sognava il mare", passes.
+  sognava il mare", passes. An outfit or extra tag that
+  [no picture draws](image-generation.md#what-no-picture-draws), such as `topless`, is refused in the same way. A
+  character saved before this rule still works, and its pictures leave the tag out.
 - **Identità** asks how the character speaks of itself: **Al femminile**, **Al maschile** or **Non indicato**. While
   `subject_tag` is still the default, the choice also proposes the matching tag.
 - Each personality category accepts several descriptive entries.

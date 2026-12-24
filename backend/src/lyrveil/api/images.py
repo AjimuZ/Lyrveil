@@ -74,7 +74,8 @@ def request_image(
 ) -> SendResult:
     """Saves the request as the user's message and queues the `image_request` job that answers it, in one
     transaction. 404 for a missing or deleted chat, 409 for an archived chat or a full queue, and 422 for a blank
-    request, an unknown aspect or quality, a value out of range or an outfit the character does not have."""
+    request, one that describes a minor, an unknown aspect or quality, a value out of range or an outfit the character
+    does not have."""
     sent = service.request(
         conversation_id,
         body.request,
@@ -152,7 +153,8 @@ def regenerate_image(
 ) -> RegenerateResult:
     """Draws the image again as a new variant of its message, from the stored prompts: a new seed unless `keep_seed`.
     404 for an unknown image; 409 when the image has no chat, the chat is archived, the message is not the last one or
-    is still being produced, or the queue is full."""
+    is still being produced, or the queue is full; 422 `CONTENT_POLICY_BLOCKED` when the stored prompt holds a tag that
+    no picture draws."""
     result = service.regenerate(image_id, keep_seed=body.keep_seed if body is not None else False)
     _wake_worker(request)
     return RegenerateResult(message=_message(result.message), variant_id=result.variant_id, job=_job(result.job))

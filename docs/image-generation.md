@@ -90,8 +90,8 @@ renders every image with. So while the user keeps the default profile and **Alta
 same card and seed submit the same graph but for the positive prompt, whose scene the text model writes for the avatar.
 The portrait does not follow another choice on **Modelli AI**
 ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)).
-A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
-`ContentPolicyBlockedError`.
+A seed outside 0 to `MAX_SEED` raises `ValueError`. A tag of the card that
+[no picture draws](#what-no-picture-draws) is left out.
 
 `settings` is a `lyrveil.images.settings.ImageSettings`, which moved out of `services/image_generation.py` so that code
 without the database can import it; the `image_request` job uses the same class.
@@ -139,7 +139,7 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   full queue refuses; the same `client_message_id` returns the first image request, and one that was sent as text answers
   `409`. Without an `ImageService` the service never detects and `image` answers `409`.
 - **Explicit request.** `POST /conversations/{id}/images` takes `request`, `aspect`, `outfit`, `quality`, `seed`, `steps`
-  (10 to 50) and `cfg` (1 to 12). `steps` and `cfg` travel in the job's payload, run in the workflow and are stored with
+  (10 to 50) and `cfg` (2 to 12, [why](#first-pass)). `steps` and `cfg` travel in the job's payload, run in the workflow and are stored with
   the image; a regeneration reuses the stored ones.
 - **Character mode.** `POST /characters/{id}/assets/generate` takes `purpose` (`avatar`, `profile`, `scene` or `variant`),
   `scene`, `aspect` (`square` by default), `outfit`, `quality` and `seed`, and answers `202` with the job. A blank scene
@@ -168,7 +168,7 @@ The screens for manual and character mode ([Conversation](frontend.md#2-conversa
 
 - **Image form.** Removed by [ADR 0054](decisions/0054-photos-asked-for-in-words.md): photos are asked for in words,
   and the composer's **Chiedi una foto** only writes **Mi mandi una foto?**. `POST /conversations/{id}/images` keeps its
-  options and limits for API clients: request up to 1000 characters, seed 0 to 4294967295, steps 10 to 50, CFG 1 to
+  options and limits for API clients: request up to 1000 characters, seed 0 to 4294967295, steps 10 to 50, CFG 2 to
   12, and outfit `null` to let the scene choose.
 - **Progress.** The bubble of the placeholder follows `image.progress` by `message_id`: `prompt`, `loading`, `sampling`
   (the first pass), `refining` (the second pass, **Alta** only) and `saving`, with `value` of `max` steps while a pass
@@ -477,6 +477,25 @@ keeps the first tags of its part in order, and a tag that repeats keeps only its
 outside the vocabulary, the preset's tags, `solo` and the age band included, count as free tags. The persistent negative
 is split at commas and each part sanitized. The Creator warning is not delivered.
 
+#### What no picture draws
+
+[ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md), P26.2, in `lyrveil.images.safeguards`. The lists
+are in the content policy ([Content safeguards](security.md#content-safeguards)), and they hold for every preset.
+
+- **Refused tags.** A tag that describes a minor for the content guard, or holds a word of the safety negative or a word
+  for nudity, such as `naked`, `topless` or `see-through`. Underwear is refused in a list of tags that names no clothes
+  over it: `lace bra` alone is, `lace bra, red robe` is not. Swimwear and sportswear, `sports bra` included, are drawn.
+- **In a scene** a refused tag fails the job (step 3 of the [scene filter](#scene-filter)). **In a card** the outfits and
+  the extra tags are checked: the save is refused with the name of the field, and until then the prompt leaves the tag
+  of an older card out. The other slots hold vocabulary tags only.
+- **Negatives.** The persistent negative and the scene's extra negative lose a tag that the positive prompt holds,
+  weights aside; a tag with a word such as `adult`, `mature`, `clothes`, `dressed` or `safe`; and the clothes that the
+  positive names too, or any clothes when it names none. So `jacket` is dropped beside `canvas jacket`, and `dress`
+  stays.
+- **A stored prompt** that is drawn again passes the same rules (`check_stored_prompt`): a refused tag in the positive
+  answers `422 CONTENT_POLICY_BLOCKED`, and the negative loses what it may not hold and gets back each missing term of
+  the safety negative. A prompt that already follows the rules does not change.
+
 ### Tag vocabulary
 
 `backend/src/lyrveil/images/vocabulary/tags.v1.json` is an original list, released under Apache 2.0 with the code. It holds no
@@ -556,15 +575,14 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
   `no people`) "already in the identity" means the house style only, and `scene_clothing` is not read.
 - "Already in the identity" means the house style, the identity slots, the stored outfit the scene picks, accessories,
   style and extra.
-- A blocked term is a tag the content guard refuses (`find_violation`, the lists of
-  [Content safeguards](security.md#content-safeguards)) or a tag holding a word of the safety negative, such as `nsfw`.
-  The detail never quotes the tag.
+- A blocked term is a tag that [no picture draws](#what-no-picture-draws). Underwear is judged once `scene_clothing`
+  or `others_look` is filtered, on the tags that are left. The detail never quotes the tag.
 - In step 4, a tag the vocabulary does not know also counts as an identity tag when its last word is `hair`, `eyes` or
   `skin`, digits and periods left by a removed weight ignored: `long blonde hair` and `(blue eyes:1.6)` are removed. A
   tag the vocabulary lists in another category, such as the expression `closed eyes`, is kept.
-- `extra_negative` gets steps 1 and 2, and loses any tag in an identity category or already in the positive prompt,
-  so a scene cannot negate the identity, the age band or the house style. It is not checked for blocked terms, like
-  the persistent negative.
+- `extra_negative` gets steps 1 and 2, and loses any tag in an identity category, already in the positive prompt or
+  that [no negative may hold](#what-no-picture-draws), so a scene cannot negate the identity, the age band, the house
+  style or the clothes. It is not checked for blocked terms, like the persistent negative.
 - A scene outfit with no clothing tag left, an unknown key, or `scene` with `clothing` locked uses the usual outfit.
 
 ## Visual consistency
@@ -633,13 +651,17 @@ changes while it is drawn.
 | Batch size | 1 | Same | Fixed | Requirements |
 | Seed | Random 32-bit, stored | Same | 0 to 4294967295 | Requirements |
 | Steps | 28 | 28 | 10 to 50 | Community guidance. NoobAI card: 25 to 30 |
-| CFG | 5.5 | 5.5 | 1 to 12 | Community guidance. NoobAI card: 5 to 6 |
+| CFG | 5.5 | 5.5 | 2 to 12 | Community guidance. NoobAI card: 5 to 6 |
 | Sampler | `euler_ancestral` | `euler_ancestral` | Allowlist from ComfyUI's `KSAMPLER_NAMES` | Community guidance. NoobAI card: Euler a |
 | Scheduler | `normal` | `normal` | `normal`, `karras` | Project default |
 | CLIP skip | 2 | 2 | 1 or 2 | Community guidance. Not stated for NoobAI, so the grid tests both |
 
 No OnomaAI card gives sampler, steps or CFG. The Illustrious defaults come from third-party guides, which agree on
 Euler ancestral, 20 to 28 steps, CFG from 3 to 7 and CLIP skip 2. They are not official.
+
+The lowest CFG is `MIN_CFG` of the content policy ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
+At 1 ComfyUI skips the negative prompt, and the safety negative with it. A stored request or image with a lower value is
+drawn, and stored again, at 2.
 
 The aspect `auto`, the default for chat images, follows the scene's framing:
 

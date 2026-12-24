@@ -795,8 +795,10 @@ the container and the memory that are measured already; newer models may draw be
 - [ ] P26.1 The study of the image models is written, with its sources, what is measured and what nobody could prove
   ([2026-12-24](verification/2026-12-24-image-models.md)). No model was run for it. Only the static checks ran; waiting on
   the comparison of P26.7.
-- [ ] P26.2 Planned: the gaps in the image safeguards, for every style: a CFG that switches the negative off, a card that
-  negates its own safeguards, explicit words in the card's tags, the text of a request, a stored prompt drawn again.
+- [ ] P26.2 The gaps in the image safeguards are closed for every style
+  ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)): no CFG under 2, nothing in a card or a scene
+  that negates the adult look or the clothes, no nudity from a card's tags, a check of the text of a request and of a
+  stored prompt that is drawn again. Only the static checks ran; waiting on the tests of T-IMG-21.
 - [ ] P26.3 Planned: a character is **Anime** or **Realistico**, chosen in **Aspetto**, kept by versions, export and import.
 - [ ] P26.4 Planned: one image model for each style, chosen in **Modelli AI**, and the photographic checkpoints in the catalog.
 - [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.

@@ -1,5 +1,5 @@
-"""Validates a character card: the domain model's shape, the tag rules that need the vocabulary and sanitizer, and
-the content guard."""
+"""Validates a character card: the domain model's shape, the tag rules that need the vocabulary and sanitizer, the
+tags that no picture draws, and the content guard."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -8,13 +8,18 @@ from pydantic import ValidationError
 
 from lyrveil.consistency.content_guard import check_card
 from lyrveil.domain.card import CharacterCard, VisualIdentityEn, VisualProfile
-from lyrveil.domain.errors import ValidationFailedError
+from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
+from lyrveil.images.safeguards import undrawable
 from lyrveil.images.sanitizer import sanitize_tag
 from lyrveil.images.tags import TagVocabulary, load_vocabulary
 
 MAX_FREE_TAG_WORDS = 4
 _SINGLE_SLOTS = ("hair_color", "hair_length", "eye_color", "skin")
 _LIST_SLOTS = ("hairstyle", "face", "body", "marks", "accessories", "style")
+_UNDRAWABLE = (
+    "Il campo «{path}» contiene un tag che le immagini non disegnano, come la nudità o la biancheria intima senza "
+    "altri vestiti."
+)
 _FIELD_MESSAGES = {
     ("identity", "first_name"): "Il nome deve avere da 1 a 80 caratteri.",
     ("identity", "last_name"): "Il cognome può avere al massimo 80 caratteri.",
@@ -98,14 +103,29 @@ def _visual(visual: VisualProfile, vocabulary: TagVocabulary) -> VisualProfile:
     )
 
 
+def _check_drawable(visual: VisualProfile) -> None:
+    """Raises ContentPolicyBlockedError, naming the first field, when an outfit or the extra tags hold a tag that no
+    picture draws. The other slots hold vocabulary tags only."""
+    lists = [
+        ("visual.identity_en.extra", visual.identity_en.extra),
+        ("visual.usual_outfit_en", visual.usual_outfit_en),
+        *((f"visual.outfits.{index}.tags_en", outfit.tags_en) for index, outfit in enumerate(visual.outfits)),
+    ]
+    for path, tags in lists:
+        if undrawable(tags):
+            raise ContentPolicyBlockedError(_UNDRAWABLE.format(path=path))
+
+
 def validate_card(raw: Mapping[str, Any]) -> CharacterCard:
     """Returns the card of `raw`, a mapping with `identity` and optionally `traits`, `communication` and `visual`.
 
     Text is trimmed, slot tags are sanitized and checked against the vocabulary, and free tags are sanitized, limited to
     4 words and de-duplicated. Raises ValidationFailedError with an Italian detail for an unknown field, a value out of
     its bounds (an age under 18 among them), a slot value the vocabulary lacks or a reserved outfit key. Then, on the
-    valid card, raises ContentPolicyBlockedError when a text describes a minor (lyrveil.consistency.content_guard).
-    Create, save, proposal, duplicate, import and the draft all validate here; restore checks its old card itself.
+    valid card, raises ContentPolicyBlockedError when a text describes a minor (lyrveil.consistency.content_guard) and
+    when a free tag is one that no picture draws (lyrveil.images.safeguards). Create, save, proposal, duplicate, import
+    and the draft all validate here; restore checks its old card for minors only, and until the next save the prompt
+    builder leaves an undrawable tag of an old card out (ADR 0103).
     """
     try:
         card = CharacterCard.model_validate(raw)
@@ -113,4 +133,5 @@ def validate_card(raw: Mapping[str, Any]) -> CharacterCard:
         raise ValidationFailedError(describe_error(error)) from error
     card = card.model_copy(update={"visual": _visual(card.visual, load_vocabulary())})
     check_card(card)
+    _check_drawable(card.visual)
     return card

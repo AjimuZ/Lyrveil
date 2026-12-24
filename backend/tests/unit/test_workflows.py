@@ -1,4 +1,5 @@
-"""Tests the workflow templates and builder (T-IMG-14, unit level): graphs, links, seed, sizes, ckpt_name, tiling."""
+"""Tests the workflow templates and builder (T-IMG-14, unit level): graphs, links, seed, sizes, ckpt_name, tiling, and
+the lowest CFG (T-IMG-21)."""
 
 import json
 from dataclasses import replace
@@ -6,7 +7,9 @@ from typing import Any
 
 import pytest
 
+from lyrveil.images.settings import ImageSettings
 from lyrveil.images.workflows import (
+    CFG_RANGE,
     FIRST_PASS_SIZES,
     TEMPLATE_NAME_PATTERN,
     TEMPLATES,
@@ -18,6 +21,7 @@ from lyrveil.images.workflows import (
     workflows_dir,
 )
 from lyrveil.model_files import check_name
+from lyrveil.policy.forbidden import MIN_CFG
 from lyrveil.runtimes.comfyui import ProgressMap
 
 # docs/image-generation.md (Quality presets): the final sizes, in the order square, portrait, landscape, tall, wide.
@@ -193,7 +197,8 @@ def test_a_build_never_changes_the_template_for_the_next_one() -> None:
         {"seed": True},
         {"steps": 9},
         {"steps": 51},
-        {"cfg": 0.5},
+        {"cfg": 1.0},  # ComfyUI would skip the negative prompt (ADR 0103).
+        {"cfg": 1.9},
         {"cfg": 12.5},
         {"refine_steps": 7},
         {"refine_denoise": 0.7},
@@ -206,3 +211,11 @@ def test_a_build_never_changes_the_template_for_the_next_one() -> None:
 def test_values_outside_the_documented_ranges_are_refused(changes: dict[str, Any]) -> None:
     with pytest.raises(WorkflowError):
         build_workflow(spec(**changes))
+
+
+def test_every_image_is_drawn_at_a_cfg_where_the_negative_prompt_works() -> None:
+    # ADR 0103: at CFG 1 ComfyUI skips the negative, and the safety negative with it.
+    assert CFG_RANGE[0] == MIN_CFG > 1
+    assert ImageSettings().cfg >= MIN_CFG
+    graph = build_workflow(spec(cfg=MIN_CFG))
+    assert graph["6"]["inputs"]["cfg"] == graph["11"]["inputs"]["cfg"] == MIN_CFG

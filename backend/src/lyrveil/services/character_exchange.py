@@ -205,9 +205,10 @@ class CharacterExchangeService:
         JSON, another or a newer format, a card the card rules refuse (an age under 18, an unknown field...), an
         unknown field in the file, an image that is not valid base64, does not match its hash or is not a PNG, JPEG or
         WebP that decodes, or an avatar flagged primary twice. Raises ContentPolicyBlockedError, not ImportInvalidError,
-        when a text of the card describes a minor. An image whose bytes carry metadata is stored without it, so its
-        hash then differs from the recorded one. A character picture is also refused, with ImportInvalidError, for a PNG
-        that is broken, holds no character or two, or whose image does not pass the upload checks.
+        when a text of the card describes a minor or a tag is one that no picture draws. An image whose bytes carry
+        metadata is stored without it, so its hash then differs from the recorded one. A character picture is also
+        refused, with ImportInvalidError, for a PNG that is broken, holds no character or two, or whose image does not
+        pass the upload checks.
         """
         if len(data) > MAX_IMPORT_BYTES:
             raise PayloadTooLargeError(_TOO_LARGE)

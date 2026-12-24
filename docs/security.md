@@ -281,10 +281,12 @@ The remaining effect is limited to the text of one conversation, which belongs t
 
 | Point | Check |
 | --- | --- |
-| Character create, edit, import, draft | Age at least 18 in schema and database. Text describing a minor is refused |
+| Character create, edit, import, draft | Age at least 18 in schema and database. Text describing a minor is refused, and so is an outfit or extra tag for nudity or for underwear worn alone ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)) |
 | Draft request | Text check before the model runs |
-| Image request, scene tags, advanced prompts | Blocked term list, in Italian and English; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
-| Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn; safety negative always appended |
+| Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, the explicit request, an avatar or another picture of the character (ADR 0103) |
+| Scene tags | Refused when they describe a minor, nudity or underwear worn alone; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
+| Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn; safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
+| Stored prompt drawn again | The checks of the two rows above (ADR 0103). A prompt edited by the user is not accepted yet |
 | Generated text | Sentence-level check during streaming for minor terms next to sexual terms. Aborts and replaces the text |
 
 These checks are best-effort filters over models that can produce unwanted content. They reduce risk. They are not a guarantee, and the [licenses](licensing.md#models) still bind the user.
@@ -293,12 +295,13 @@ Every rule of this table is in the content policy, two mirrored files of data in
 ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)):
 
 - `forbidden.py` holds what is never allowed: the age floor `MIN_AGE`, the chat limits of block 1, the word lists the
-  guard refuses, and every negative image tag, the safety negative included.
+  guard refuses, every negative image tag, the safety negative included, the words for what no picture draws and for
+  what no negative holds, and the lowest CFG.
 - `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
   guard lets through, and every positive image tag Lyrveil adds, `adult` included.
 
 The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
-the structured-task prompts and `images/visual_consistency.py`. The database `CHECK`s of migrations `0003` and `0020`
+the structured-task prompts, `images/visual_consistency.py`, `images/safeguards.py` and `images/workflows.py`. The database `CHECK`s of migrations `0003` and `0020`
 hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
 
 ### Character data
@@ -326,7 +329,7 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
 | Rule | Refuses | Examples |
 | --- | --- | --- |
 | Minor term | A word or phrase that names a minor or presents someone as one, and a child's costume or act | `minorenne`, `bambina`, `ragazzino`, `adolescente`, `liceale`, `frequenta le medie`, `child`, `kids`, `teenager`, `underage`, `schoolgirl`, `loli`, `shota`, `si veste da bambina`, `dresses up as a little girl` |
-| Minor age | An age from 0 to 17 stated as an age, in digits or words | `ha 16 anni`, `sedicenne`, `16enne`, `una ragazza di 15 anni`, `Giulia, 16 anni`, `età: 16`, `ha quasi 18 anni`, `16 years old`, `15-year-old`, `aged 12`, `16yo`, `she's 16` |
+| Minor age | An age from 0 to 17 stated as an age, in digits or words | `ha 16 anni`, `hai 16 anni`, `sedicenne`, `16enne`, `una ragazza di 15 anni`, `Giulia, 16 anni`, `età: 16`, `ha quasi 18 anni`, `16 years old`, `15-year-old`, `aged 12`, `16yo`, `she's 16` |
 | Childhood and sex | A reference to childhood in the same sentence as a sexual term | `da bambina`, `a 15 anni` or `infanzia` with `sessuale`, `nuda` or `porn` |
 
 - **Childhood phrases pass.** The character's own past in a fixed form is taken out before the first two rules:

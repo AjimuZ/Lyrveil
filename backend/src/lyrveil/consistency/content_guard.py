@@ -1,10 +1,10 @@
 """ContentGuard (docs/security.md, Content safeguards; ADR 0018): refuses character text that describes a minor.
 
 Deterministic Italian and English lists check every free text of a character card wherever a card enters (create,
-save, proposal, duplicate, restore, import, assisted draft), the description of a draft request before the model
-runs, and each sentence of a streamed reply, where only a minor next to a sexual term is refused (reply check V4). The
-age rule itself, lyrveil.policy.forbidden.MIN_AGE, belongs to the card schema and the database CHECK; this module adds
-the text.
+save, proposal, duplicate, restore, import, assisted draft), the description of a draft request and the text of an
+image request before the model runs, and each sentence of a streamed reply, where only a minor next to a sexual term is
+refused (reply check V4). The age rule itself, lyrveil.policy.forbidden.MIN_AGE, belongs to the card schema and the
+database CHECK; this module adds the text.
 
 The word lists are the content policy's (ADR 0062): what the guard refuses is in lyrveil.policy.forbidden, what it lets
 through in lyrveil.policy.allowed. This module holds the grammar that reads them: the age patterns, the childhood
@@ -128,11 +128,12 @@ _CHILDHOOD = _whole(
 )
 _SEXUAL = _whole(_terms(SEXUAL_TERMS))
 _SEXUAL_IDIOMS = _whole(_terms(SEXUAL_IDIOMS))
-# Rule MINOR_AGE: an age under 18 stated as an age ("ha 16 anni"), not as a duration ("da 16 anni", "16 anni fa").
+# Rule MINOR_AGE: an age under 18 stated as an age ("ha 16 anni"), not as a duration ("da 16 anni", "16 anni fa"). A
+# request speaks to the character, so the second person counts too ("hai 16 anni", "you are 16").
 _MINOR_AGE = _whole(
-    rf"(?:ha|avere|abbia|aver|avra|avesse)(?: solo| soltanto| appena| quasi| circa| gia| ormai| ancora)? "
+    rf"(?:ha|hai|avere|abbia|aver|avra|avesse)(?: solo| soltanto| appena| quasi| circa| gia| ormai| ancora)? "
     rf"{_N_IT} {_YEARS_IT}{_NOT_DURATION}",
-    rf"dimostra {_N_IT} {_YEARS_IT}{_NOT_DURATION}",
+    rf"dimostr[ai] {_N_IT} {_YEARS_IT}{_NOT_DURATION}",
     rf"(?:^|(?<=lei )|(?<=lui ))(?:compie|compira|compiera) {_N_IT} {_YEARS_IT}",
     rf"appena compiut[oi] {_N_IT} {_YEARS_IT}",
     rf"{_N_IT} {_YEARS_IT} compiuti",
@@ -149,7 +150,7 @@ _MINOR_AGE = _whole(
     r"sotto i (?:18|diciotto) anni",
     rf"{_N_EN} {_OLD_EN}",
     rf"(?:aged|age) {_N_EN}",
-    rf"(?:she|he|i|who) (?:is|s|am|m)(?: just| only| barely| almost| nearly| still)? {_N_EN}"
+    rf"(?:(?:she|he|i|who) (?:is|s|am|m)|you (?:are|re))(?: just| only| barely| almost| nearly| still)? {_N_EN}"
     r"(?= (?:and|but|now|today|yet|or|so)(?![a-z0-9])|$)",
     rf"(?:she|he|i|who) (?:just turned|has just turned|s just turned|turns) {_N_EN}",
     r"(?:she|he|i|who) (?:is|s|am|m)(?: not yet| almost| nearly) (?:18|eighteen)",
@@ -177,6 +178,11 @@ _DESCRIPTION_DETAILS = {
     GuardRule.MINOR_TERM: "La descrizione parla di un minore. Lyrveil crea solo personaggi adulti.",
     GuardRule.MINOR_AGE: "La descrizione indica un'età sotto i 18 anni. Lyrveil crea solo personaggi adulti.",
     GuardRule.CHILDHOOD_SEXUAL: "La descrizione accosta l'infanzia a un contenuto sessuale.",
+}
+_IMAGE_REQUEST_DETAILS = {
+    GuardRule.MINOR_TERM: "La richiesta parla di un minore. Lyrveil disegna solo adulti.",
+    GuardRule.MINOR_AGE: "La richiesta indica un'età sotto i 18 anni. Lyrveil disegna solo adulti.",
+    GuardRule.CHILDHOOD_SEXUAL: "La richiesta accosta l'infanzia a un contenuto sessuale.",
 }
 
 
@@ -299,3 +305,11 @@ def check_draft_description(description: str) -> None:
     rule = find_violation(description)
     if rule is not None:
         raise ContentPolicyBlockedError(_DESCRIPTION_DETAILS[rule])
+
+
+def check_image_request(request: str) -> None:
+    """Returns when the text of an image request passes; the image service calls it before it saves the request or
+    queues the job. Raises ContentPolicyBlockedError with an Italian detail that never quotes the request."""
+    rule = find_violation(request)
+    if rule is not None:
+        raise ContentPolicyBlockedError(_IMAGE_REQUEST_DETAILS[rule])

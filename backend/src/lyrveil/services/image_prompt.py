@@ -159,8 +159,8 @@ class ImagePromptStage:
         what the caption says and keeps the previous photo's place and clothes (ADR 0070), then
         VisualConsistencyService.build gives the prompts,
         and the aspect `auto` follows the scene's framing. Raises ValueError when `image.outfit` is not one the card
-        offers, before any generation; ContentPolicyBlockedError when a scene tag is a blocked term; and lets a
-        TextRuntimeError through for the scheduler to retry the stage.
+        offers, before any generation; ContentPolicyBlockedError when the scene holds a tag that no picture draws; and
+        lets a TextRuntimeError through for the scheduler to retry the stage.
         """
         outfits = outfit_choices(image.card.visual, image.outfit)
         if chat is None:

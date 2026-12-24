@@ -48,8 +48,8 @@ def portrait(card: CharacterCard, seed: int, settings: ImageSettings | None = No
     quality, square, as an avatar job renders it. `settings` defaults to the catalog's default image profile at
     **Alta**, whatever the user chose for the images of the backend (ADR 0088).
 
-    Raises ValueError for a seed outside 0 to MAX_SEED, and what the builder raises: ContentPolicyBlockedError when a
-    tag of the card's look is blocked.
+    A tag of the card that no picture draws is left out, as in every image (ADR 0103). Raises ValueError for a seed
+    outside 0 to MAX_SEED.
     """
     if not 0 <= seed <= MAX_SEED:
         raise ValueError(f"the seed must be between 0 and {MAX_SEED}")
