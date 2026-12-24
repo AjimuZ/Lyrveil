@@ -45,8 +45,8 @@ class Portrait:
 def portrait(card: CharacterCard, seed: int, settings: ImageSettings | None = None) -> Portrait:
     """Returns the portrait of `card` with `seed`: PORTRAIT_SCENE through the same builder, vocabulary, house style and
     safety negative as every image of the backend, and the graph of ImageSettings.workflow_spec at the settings'
-    quality, square, as an avatar job renders it. `settings` defaults to the catalog's default image profile, the one
-    the backend draws with.
+    quality, square, as an avatar job renders it. `settings` defaults to the catalog's default image profile at
+    **Alta**, whatever the user chose for the images of the backend (ADR 0088).
 
     Raises ValueError for a seed outside 0 to MAX_SEED, and what the builder raises: ContentPolicyBlockedError when a
     tag of the card's look is blocked.

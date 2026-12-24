@@ -48,7 +48,8 @@ class ImageSettings:
     ) -> WorkflowSpec:
         """Returns the graph of one image drawn with these settings: their checkpoint and sampler values, with `steps`
         and `cfg` when a request gave its own. Every image of the backend and the portrait of the Forgia personaggi app
-        are built through it, so the app draws with the same graph and quality as an avatar job (ADR 0073)."""
+        are built through it, so the app draws with the graph and quality of an avatar job (ADR 0073) while the user
+        keeps the default profile and **Alta** (ADR 0088)."""
         return WorkflowSpec(
             preset=quality,
             aspect=aspect,

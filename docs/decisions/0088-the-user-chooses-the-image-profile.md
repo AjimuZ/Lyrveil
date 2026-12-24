@@ -45,6 +45,9 @@ Status: accepted (2026-12-24). Completes [ADR 0024](0024-selectable-model-profil
   registration.
 - An active custom checkpoint cannot be removed from the list, as an active text profile cannot.
 - A photo that fails in a chat shows only the general failure text; the avatar tools show the reason.
+- The portrait of the Forgia personaggi app ([ADR 0073](0073-the-character-picture-replaces-character-cards.md)) always
+  uses the default profile at **Alta**, because the app cannot read the choice. With another choice, an avatar drawn by
+  Lyrveil differs from it in model or size too, not only in the scene.
 - Not measured: two checkpoints one after the other in the same ComfyUI session. Each profile was measured in a session
   of its own ([evidence](../verification/2026-11-25-gpu-image-profiles.md)).
 - Tests: T-MOD-06 and the unit tests of the screen were written and have not run.

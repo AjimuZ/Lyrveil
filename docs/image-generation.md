@@ -86,8 +86,11 @@ and no database. The scene is fixed (`PORTRAIT_SCENE`): a close-up, `smile` and 
 outfit, `soft lighting`, no place. It goes through the same builder, tag vocabulary, house style and safety negative
 as every image of Lyrveil, square, at the quality and sampler values of `settings`, by default those of the default
 image profile, at **Alta**. Its graph comes from `ImageSettings.workflow_spec`, the method the `image_request` job
-renders every image with, so a portrait and an avatar job of the same card and seed submit the same graph but for the
-positive prompt, whose scene the text model writes for the avatar. A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
+renders every image with. So while the user keeps the default profile and **Alta**, a portrait and an avatar job of the
+same card and seed submit the same graph but for the positive prompt, whose scene the text model writes for the avatar.
+The portrait does not follow another choice on **Modelli AI**
+([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)).
+A seed outside 0 to `MAX_SEED` raises `ValueError`, and a blocked tag of the card's look raises
 `ContentPolicyBlockedError`.
 
 `settings` is a `lyrveil.images.settings.ImageSettings`, which moved out of `services/image_generation.py` so that code
