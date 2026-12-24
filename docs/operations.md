@@ -476,8 +476,9 @@ option.
   [launch files](configuration.md#launch-files) by then, and loads the text runtime as soon as it runs.
 - Step 8: a service that is unhealthy, or not healthy within 120 s, exits 3 with the last 50 log lines of the three
   services. When the log of the backend's last run has `migration_backup_started` and it has not given up, start says so
-  and waits again, up to five more times (P25.18). After the health checks, start sends a GET to the published port of
-  the frontend on `127.0.0.1` and exits 3 if it does not answer.
+  and waits again, up to five more times (P25.18). Once the backend is healthy the update is over, so the other services
+  get one more wait and no other. After the health checks, start sends a GET to the published port of the frontend on
+  `127.0.0.1` and exits 3 if it does not answer.
 - Steps 6 and 9 are not delivered in `start.cmd`, as of 2026-12-15: the file check needs a `preflight` command that
   `lyrveil.cli` does not have yet (the backend's `ModelFiles` can measure the files, but no script calls it), and the
   wait for `LLM_READY` needs a command that reads the orchestrator's state. Each prints a `WARNING` line and never fails

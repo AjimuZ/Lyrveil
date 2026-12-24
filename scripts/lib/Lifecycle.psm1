@@ -357,8 +357,9 @@ function Invoke-OptionalServiceStart {
 }
 
 function Test-MigrationBackup {
-    # Returns $true while the backend copies the data for a migration, or migrates it: the log of its last run holds the
-    # event of the copy and none of a run that gave up. Reads only. Not exported.
+    # Returns $true when the last run of the backend began with a copy of the data for a migration and has not given up:
+    # its log holds the event of the copy and none of a run that gave up. It stays $true once the copy and the migration
+    # are done (Test-BackendHealthy tells). Reads only. Not exported.
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory = $true)] [hashtable]$Context)
@@ -367,6 +368,18 @@ function Test-MigrationBackup {
     if ($log.Status -ne 0) { return $false }
     $run = @(($log.Output -join "`n") -split $script:BackendStartEvent)[-1]
     return ($run.Contains($script:MigrationBackupEvent) -and $run -notmatch $script:BackendGaveUpPattern)
+}
+
+function Test-BackendHealthy {
+    # Returns $true when the backend answers its health check, so its copy of the data and its migration are done, and
+    # $false also when Compose cannot say. Reads only. Not exported.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)] [hashtable]$Context)
+
+    try { $backend = (Get-ServiceContainer -Context $Context)[$script:BackendService] }
+    catch { return $false }
+    return ($null -ne $backend -and $backend.Health -eq 'healthy')
 }
 
 function Invoke-LyrveilStart {
@@ -380,8 +393,8 @@ function Invoke-LyrveilStart {
       3. the data and models volumes, which must carry the label;
       4. the orchestrator's GPU rows, in a one-off container, skipped with a warning by SkipGpuPreflight;
       5. "docker compose up -d --no-build --wait" for the core services (backend, orchestrator and frontend), waiting
-         up to WaitSeconds for health, and again while the backend backs up the data for a migration, then a GET of
-         the app's URL;
+         up to WaitSeconds for health, again while the backend backs up the data for a migration and once more after
+         it, then a GET of the app's URL;
       6. the optional services (Invoke-OptionalServiceStart), which warn and never fail the start, then the service
          lyrveil-https, only when LYRVEIL_HTTPS_PORT is set (Invoke-HttpsStart), which also warns and never
          fails the start;
@@ -485,8 +498,12 @@ function Invoke-LyrveilStart {
     $core = Join-ServiceName -Name $script:CoreServices
     $up = (Get-ComposeArgument -Context $context) + @('up', '--detach', '--no-build', '--wait', '--wait-timeout', "$WaitSeconds") + $script:CoreServices
     $status = Invoke-NativeShown -Command 'docker' -Argument $up
-    for ($wait = 0; $status -ne 0 -and $wait -lt $script:MigrationBackupWaits -and (Test-MigrationBackup -Context $context); $wait++) {
-        Write-Host '  The backend is backing up the data before it updates the database, so start waits again'
+    $updated = $false
+    for ($wait = 0; $status -ne 0 -and -not $updated -and $wait -lt $script:MigrationBackupWaits -and (Test-MigrationBackup -Context $context); $wait++) {
+        # The other services start after the backend, so they get one wait of their own once it is healthy, and no more.
+        $updated = Test-BackendHealthy -Context $context
+        if ($updated) { Write-Host '  The backend has backed up the data and updated the database, so start waits once more for the other services' }
+        else { Write-Host '  The backend is backing up the data before it updates the database, so start waits again' }
         $status = Invoke-NativeShown -Command 'docker' -Argument $up
     }
     if ($status -ne 0) {

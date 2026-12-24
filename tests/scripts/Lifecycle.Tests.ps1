@@ -145,16 +145,33 @@ Describe 'Invoke-LyrveilStart' {
         # An earlier run gave up; the last one has written the backup and is migrating.
         $script:Log = [string[]]@('backend_starting', 'migration_refused', 'backend_starting', 'migration_backup_started', 'backup_written' | ForEach-Object { "lyrveil-backend  | {`"event`": `"$_`"}" })
         Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = $script:Log } }
+        Mock -ModuleName Lifecycle Get-ServiceContainer { @{ 'lyrveil-backend' = [pscustomobject]@{ State = 'running'; Health = 'starting' } } }
         $script:Ups = 0
         Mock -ModuleName Lifecycle Invoke-NativeShown { $script:Ups++; if ($script:Ups -lt 3) { 1 } else { 0 } }
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
         $run.Status | Should -Be 0 -Because $run.Text
         $script:Ups | Should -Be 3
         $run.Text | Should -Match 'The backend is backing up the data before it updates the database'
+        $run.Text | Should -Not -Match 'once more'
+    }
+
+    It 'gives the other services one more wait after the migration, and then fails (T-DCK-15)' {
+        # The backend answers, so whatever keeps another service unhealthy is not the backup.
+        Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = [string[]]@('lyrveil-backend  | {"event": "migration_backup_started"}') } }
+        Mock -ModuleName Lifecycle Get-ServiceContainer { @{ 'lyrveil-backend' = [pscustomobject]@{ State = 'running'; Health = 'healthy' } } }
+        Mock -ModuleName Lifecycle Invoke-NativeShown { 1 }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
+        $run.Status | Should -Be 3 -Because $run.Text
+        $run.Text | Should -Match 'so start waits once more for the other services'
+        $run.Text | Should -Not -Match 'is backing up'
+        $run.Text | Should -Match 'did not become healthy within 240 s'
+        Should -Invoke -ModuleName Lifecycle Invoke-NativeShown -Times 2 -Exactly -ParameterFilter { $Argument -contains 'up' }
     }
 
     It 'does not wait for a backup before a migration for ever (T-DCK-15)' {
         Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = [string[]]@('lyrveil-backend  | {"event": "migration_backup_started"}') } }
+        # Compose that cannot list the containers counts as a backend that is not healthy yet.
+        Mock -ModuleName Lifecycle Get-ServiceContainer { throw 'docker compose ps failed with exit status 1.' }
         Mock -ModuleName Lifecycle Invoke-NativeShown { 1 }
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
         $run.Status | Should -Be 3 -Because $run.Text
