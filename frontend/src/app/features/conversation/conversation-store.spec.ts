@@ -456,6 +456,73 @@ describe('ConversationStore', () => {
     backend.expectOne('/api/v1/messages/r1/variants').flush({ items: [] });
   });
 
+  describe('stopping a reply or a drawing (T-MSG-15)', () => {
+    const queued = (): Message => message('r1', 2, { status: 'queued', content: '', job_id: 'j1' });
+    const user = (): Message => message('u1', 1, { author: 'user', read_state: 'sent' });
+    const isCancel = (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === '/api/v1/jobs/j1/cancel';
+    const refusal = { code: 'CONFLICT', detail: "L'operazione è già terminata." };
+    const conflict = { status: 409, statusText: 'Conflict' };
+
+    it('removes the placeholder of a queued reply, also when its event never arrives', async () => {
+      await openWith([user(), queued()]);
+      const stopped = store.stop(store.messages()[1] as Message);
+      expect(store.stopping().has('r1')).toBe(true);
+      backend.expectOne(isCancel).flush({ id: 'j1', status: 'cancelled' });
+      await vi.advanceTimersByTimeAsync(0);
+      // The page ends before the placeholder, which the server has removed; the user's message stays.
+      backend.expectOne(isNewest).flush(page([user()]));
+      expect(await stopped).toBe('stopped');
+      expect(store.messages().map((item) => item.id)).toEqual(['u1']);
+      expect(store.stopping().size).toBe(0);
+    });
+
+    it('waits for a running reply to end with the words it had written, and asks only once', async () => {
+      await openWith([user(), message('r1', 2, { status: 'streaming', content: '', job_id: 'j1' })]);
+      await stream({ offset: 0, text: 'Ciao' });
+      const reply = store.messages()[1] as Message;
+      const stopped = store.stop(reply);
+      expect(await store.stop(reply)).toBeNull();
+      backend.expectOne(isCancel).flush({ id: 'j1', status: 'running' });
+      expect(await stopped).toBe('stopping');
+      expect(store.stopping().has('r1')).toBe(true);
+
+      socket.receive(event('message.completed', { message: message('r1', 2, { status: 'interrupted', content: 'Ciao', job_id: null }) }));
+      expect(store.stopping().size).toBe(0);
+      expect(store.messages()[1]).toMatchObject({ status: 'interrupted', content: 'Ciao' });
+      expect(store.actionError()).toBeNull();
+    });
+
+    it('shows the result and no error when the job ended first', async () => {
+      await openWith([user(), queued()]);
+      const stopped = store.stop(store.messages()[1] as Message);
+      backend.expectOne(isCancel).flush(refusal, conflict);
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isNewest).flush(page([user(), message('r1', 2, { content: 'Eccomi' })]));
+      expect(await stopped).toBeNull();
+      expect(store.messages()[1]?.content).toBe('Eccomi');
+      expect(store.stopping().size).toBe(0);
+      expect(store.actionError()).toBeNull();
+    });
+
+    it('reports a refusal and offers the control again while the message is still produced', async () => {
+      await openWith([user(), message('r1', 2, { kind: 'image', status: 'streaming', content: '', job_id: 'j1' })]);
+      const stopped = store.stop(store.messages()[1] as Message);
+      backend.expectOne(isCancel).flush(refusal, conflict);
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isNewest).flush(page(store.messages() as Message[]));
+      expect(await stopped).toBeNull();
+      expect(store.stopping().size).toBe(0);
+      expect(store.actionError()?.detail).toBe(refusal.detail);
+    });
+
+    it('asks nothing for a message whose job is not known', async () => {
+      await openWith([message('r1', 1)]);
+      expect(await store.stop(store.messages()[0] as Message)).toBeNull();
+      expect(store.stopping().size).toBe(0);
+    });
+  });
+
   describe('image requests (T-IMG-07)', () => {
     const placeholder = (): Message => message('i1', 2, { kind: 'image', status: 'queued', content: '', active_variant_id: 'v-i1' });
     const progress = (phase: string, value: number | null = null, max: number | null = null) =>

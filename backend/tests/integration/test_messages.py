@@ -1,4 +1,5 @@
-"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08 and T-MSG-14 (integration level)."""
+"""Checks messages on a real database: T-MSG-02, T-MSG-04 to T-MSG-06, T-MSG-08, T-MSG-14 and T-MSG-15 (integration
+level)."""
 
 from typing import Any
 
@@ -203,6 +204,36 @@ def test_a_full_queue_marks_the_new_variant_failed_and_keeps_the_old_one_selecta
         "Risposta",
         "complete",
     )
+
+
+def test_a_pending_reply_names_the_job_that_stops_it_and_a_final_one_names_none(
+    client: TestClient, engine: Engine, chat: str
+) -> None:
+    def shown() -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = client.get(f"{API}/conversations/{chat}/messages").json()["items"]
+        return items
+
+    first = send(client, chat)
+    assert first["message"]["job_id"] is None
+    assert first["reply"]["job_id"] == first["job"]["id"]
+    # A reloaded page finds the job in the history.
+    assert [item["job_id"] for item in shown()] == [None, first["job"]["id"]]
+
+    # Stopping a queued reply leaves only the message of the user.
+    assert client.post(f"{API}/jobs/{first['job']['id']}/cancel").json()["status"] == "cancelled"
+    assert [item["id"] for item in shown()] == [first["message"]["id"]]
+
+    second = send(client, chat)
+    finish_reply(engine, second["reply"], "Ciao a te")
+    assert shown()[-1]["job_id"] is None
+
+    # Stopping a new version, twice in a row, shows the reply that was there and never the empty stopped one.
+    for _ in range(2):
+        again = client.post(f"{API}/messages/{second['reply']['id']}/regenerate").json()
+        assert again["message"]["job_id"] == again["job"]["id"]
+        assert client.post(f"{API}/jobs/{again['job']['id']}/cancel").json()["status"] == "cancelled"
+        last = shown()[-1]
+        assert (last["content"], last["status"], last["job_id"]) == ("Ciao a te", "complete", None)
 
 
 def test_an_edit_adds_an_edited_variant_and_refuses_pending_or_invalid_text(

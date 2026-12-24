@@ -372,6 +372,9 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   `typing` while a text reply is produced, `drawing` while an image is, else null.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
+- Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,
+  which `POST /jobs/{id}/cancel` stops, else null
+  ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)). The `message.*` events carry it too.
 
 Written in P07.7, not yet run: the proactive settings of a chat
 ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
@@ -828,10 +831,11 @@ with the same body as `GET /jobs/{id}`:
 
 - a queued job is `cancelled` with `error_code` `JOB_CANCELLED` and `queue_position` 0. Its placeholder is gone in
   the same transaction: `message.deleted` with `message_id` for a reply or an image, `message.updated` for a
-  regeneration, whose message shows the variant before it again;
+  regeneration, whose message shows again the newest variant before it that did not fail (since P22.6 also for an
+  image, whose message was deleted before);
 - a running job whose stage needs the GPU stays `running` with `cancel_requested` true. The worker stops it: a reply
   ends `interrupted` with the text shown so far (`typing.stopped`, `message.completed`), an image loses its placeholder
-  (`message.deleted`). `GET /jobs/{id}` then reads `cancelled`.
+  (`message.deleted`), or shows its earlier version again (`message.updated`). `GET /jobs/{id}` then reads `cancelled`.
 
 It answers `404 NOT_FOUND` for an unknown job, and `409 CONFLICT` for a job that ended or runs a stage without a GPU,
 such as an image's `persist`. The list and retry routes are planned. Not in `backend/openapi.json` until it is next

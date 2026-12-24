@@ -152,6 +152,20 @@
                       </p>
                     </div>
 
+                    @if (row.canStop) {
+                      <div class="buttons">
+                        <button
+                          type="button"
+                          class="ob-btn ob-btn--secondary ob-btn--sm"
+                          [attr.aria-label]="row.stopping ? null : ((row.message.kind === 'text' ? 'conv.stop.reply' : 'conv.stop.image') | t)"
+                          [attr.aria-disabled]="row.stopping ? 'true' : null"
+                          (click)="stop(row.message)"
+                        >
+                          {{ (row.stopping ? 'conv.stopping' : 'conv.stop') | t }}
+                        </button>
+                      </div>
+                    }
+
                     @let alt = store.alternatives();
                     @if (row.canRegenerate && alt !== null && !editingThis) {
                       <div class="alt" role="group" [attr.aria-label]="alternativeLabel(alt.index, alt.count)">

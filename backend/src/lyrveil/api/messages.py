@@ -20,7 +20,8 @@ router = APIRouter(tags=["messages"], include_in_schema=False)
 
 
 class MessageOut(BaseModel):
-    """A message as the chat shows it. `content` is the active variant's text, empty while a reply is queued."""
+    """A message as the chat shows it. `content` is the active variant's text, empty while a reply is queued. `job_id`
+    names the job that still produces it, which `POST /jobs/{id}/cancel` stops; null once the message is final."""
 
     id: str
     conversation_id: str
@@ -33,6 +34,7 @@ class MessageOut(BaseModel):
     content: str
     variant_count: int
     image_id: str | None = None
+    job_id: str | None = None
     edited_at: str | None
     created_at: str
 

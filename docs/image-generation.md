@@ -178,8 +178,8 @@ The screens for manual and character mode ([Conversation](frontend.md#2-conversa
   spec delivers the progress frames and the job reads itself, and does not show a real image. Since P05.7 the
   end-to-end project's worker does draw with the fake ComfyUI, so the spec drops the real worker's image frames to keep
   each step checkable.
-- **Not delivered.** A cancel action on the bubble (the route `POST /jobs/{id}/cancel` came in P06.3), the lightbox and
-  regeneration of an image, the proposal card and the settings screen of the modes.
+- **Not delivered.** The lightbox and regeneration of an image, the proposal card and the settings screen of the modes.
+  The cancel action on the bubble, **Ferma**, came in P22.6 ([screen 2](frontend.md#2-conversation)).
 
 ### Delivered in P05.7
 

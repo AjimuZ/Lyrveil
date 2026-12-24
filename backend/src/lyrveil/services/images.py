@@ -252,6 +252,7 @@ class ImageService:
             "purpose": "chat",
         }
         job = self._enqueue(connection, conversation, placeholder, payload, key=key, stage=None)
+        placeholder = _reload(connection, placeholder.id)
         return SentMessage(message=placeholder, reply=placeholder, job=job)
 
     def regenerate(self, image_id: str, *, keep_seed: bool = False) -> Regeneration:

@@ -1,5 +1,6 @@
 """P06.3 on a migrated database: T-IMG-10, the cancellation of an image at each stage, a running reply that keeps its
-text, the `POST /jobs/{id}/cancel` route, and the scheduler side of T-ORC-12, the preemption of background work.
+text, an image that goes back to its earlier version, the `POST /jobs/{id}/cancel` route (T-MSG-15), and the
+scheduler side of T-ORC-12, the preemption of background work.
 
 The image runs its real stages with the fake text runtime of test_image_caption.py and a fake ComfyUI, under granted
 leases; the GPU mode is set by the test as in test_image_job.py. A running stage is held inside its fake runtime, so
@@ -239,6 +240,38 @@ async def test_a_running_render_is_interrupted_and_leaves_no_file_and_no_image(h
 
 
 @pytest.mark.anyio
+async def test_a_cancelled_new_version_of_an_image_shows_the_earlier_one_again(harness: Harness) -> None:
+    conversation_id = conversation_of(harness.engine)
+    sent = harness.images.request(conversation_id, REQUEST)
+    drawn = await harness.run_all()
+    assert drawn.result is not None
+    image_id = drawn.result["image_id"]
+    cancel = JobControlService(harness.engine, harness.media)
+
+    # Queued: the message goes back to its picture instead of leaving the chat with it.
+    queued = harness.images.regenerate(image_id)
+    [(kind, data)] = cancel.cancel(queued.job.id).events
+    assert (kind, data["message"]["id"], data["message"]["image_id"]) == ("message.updated", sent.reply.id, image_id)
+
+    # Running, right after the first one left a failed variant without a picture.
+    comfy, mode = StoppableComfy(), Mode()
+    mode.mode = RequiredMode.IMAGE
+    _, worker = image_worker(harness, FakeText(CAPTION), comfy, mode)
+    running = harness.images.regenerate(image_id)
+    ended = await run_and_cancel(worker, comfy.rendering, cancel, running.job.id)
+    assert ended.status is JobStatus.CANCELLED
+    assert "message.deleted" not in [kind for kind, _ in harness.events.sent]
+    shown = MessageService(harness.engine).history(conversation_id).items[-1]
+    assert (shown.id, shown.status, shown.image_id, shown.content) == (
+        sent.reply.id,
+        MessageStatus.COMPLETE,
+        image_id,
+        CAPTION,
+    )
+    assert shown.job_id is None
+
+
+@pytest.mark.anyio
 async def test_a_running_persist_is_not_cancelled(harness: Harness) -> None:
     conversation_id = conversation_of(harness.engine)
     sent = harness.images.request(conversation_id, REQUEST)
@@ -275,6 +308,8 @@ async def test_a_cancelled_running_reply_keeps_its_text_as_interrupted(engine: E
     kinds = [kind for kind, _ in events.sent]
     assert kinds[-2:] == ["typing.stopped", "message.completed"]
     assert "message.deleted" not in kinds
+    # Nothing is left to stop: the final message names no job.
+    assert events.sent[-1][1]["message"]["job_id"] is None
 
 
 @pytest.mark.anyio

@@ -353,6 +353,60 @@ describe('ConversationScreen', () => {
     expect(root().querySelector('[data-testid="debug-pill"]')).toBeNull();
   });
 
+  describe('stopping a reply or a drawing (T-MSG-15)', () => {
+    const now = new Date().toISOString();
+    const control = (name: string): HTMLButtonElement | null =>
+      root().querySelector<HTMLButtonElement>(`li.message button[aria-label="${name}"]`);
+    const stopButtons = (): HTMLButtonElement[] =>
+      Array.from(root().querySelectorAll<HTMLButtonElement>('li.message .main > .buttons button'));
+
+    it('offers Ferma on a reply and a drawing still produced, and on nothing else', async () => {
+      await open([
+        message('m1', 1, now),
+        message('m2', 2, now, { status: 'interrupted' }),
+        message('m3', 3, now, { status: 'queued', content: '', job_id: 'j3' }),
+        message('m4', 4, now, { kind: 'image', status: 'streaming', content: '', job_id: 'j4' }),
+        // No job is left to stop: the control would do nothing.
+        message('m5', 5, now, { status: 'queued', content: '', job_id: null }),
+      ]);
+      expect(control('Ferma la risposta')?.closest('li')?.getAttribute('data-row')).toBe('m3');
+      expect(control('Ferma il disegno')?.closest('li')?.getAttribute('data-row')).toBe('m4');
+      expect(stopButtons().map((button) => button.textContent?.trim())).toEqual(['Ferma', 'Ferma']);
+    });
+
+    it('says that a running reply is stopping, keeps the control in place and gives the focus to the composer', async () => {
+      await open([message('m1', 1, now, { status: 'streaming', content: 'Cia', job_id: 'j1' })]);
+      control('Ferma la risposta')?.click();
+      backend.expectOne('/api/v1/jobs/j1/cancel').flush({ id: 'j1', status: 'running' });
+      await settle();
+      const [button] = stopButtons();
+      expect(button?.textContent?.trim()).toBe('Sto fermando…');
+      expect(button?.getAttribute('aria-disabled')).toBe('true');
+      expect(button?.hasAttribute('aria-label')).toBe(false);
+      expect(document.activeElement?.id).toBe('composer');
+
+      button?.click();
+      await settle();
+      backend.expectNone('/api/v1/jobs/j1/cancel');
+    });
+
+    it('takes a queued reply off the chat', async () => {
+      await open([
+        message('m1', 1, now, { author: 'user' }),
+        message('m2', 2, now, { status: 'queued', content: '', job_id: 'j2' }),
+      ]);
+      control('Ferma la risposta')?.click();
+      backend.expectOne('/api/v1/jobs/j2/cancel').flush({ id: 'j2', status: 'cancelled' });
+      await settle();
+      backend
+        .expectOne((request) => request.url === '/api/v1/conversations/c1/messages')
+        .flush({ items: [message('m1', 1, now, { author: 'user' })], next_before_seq: null });
+      await settle();
+      expect(root().querySelectorAll('li.message')).toHaveLength(1);
+      expect(stopButtons()).toHaveLength(0);
+    });
+  });
+
   describe('after a message is sent', () => {
     const originalMatchMedia = window.matchMedia;
     let touch = false;

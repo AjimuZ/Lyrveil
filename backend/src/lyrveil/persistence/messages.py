@@ -11,6 +11,7 @@ from lyrveil.domain.messages import Author, Message, MessageStatus, Variant, Var
 # The simulated read state (docs/frontend.md, screen 2): a user message is `read` once the character has started
 # answering after it, that is when a later character message is streaming, complete or interrupted. Until then it
 # keeps the stored `sent`. Deriving it means an edit, a deletion or a regenerated reply never leaves a stale mark.
+# `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload.
 _MESSAGE_SELECT = """
 SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.status,
        CASE WHEN m.author = 'user' AND EXISTS (
@@ -20,7 +21,10 @@ SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.
        m.active_variant_id, m.content, m.edited_at, m.deleted_at, m.created_at,
        (SELECT count(*) FROM message_variants AS v WHERE v.message_id = m.id) AS variant_count,
        (SELECT v.image_id FROM message_variants AS v JOIN generated_images AS g ON g.id = v.image_id
-         WHERE v.id = m.active_variant_id AND g.deleted_at IS NULL) AS image_id
+         WHERE v.id = m.active_variant_id AND g.deleted_at IS NULL) AS image_id,
+       CASE WHEN m.status IN ('queued', 'streaming') THEN
+         (SELECT j.id FROM generation_jobs AS j WHERE j.message_id = m.id AND j.status IN ('queued', 'running')
+           ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END AS job_id
 FROM messages AS m
 """
 _VARIANT_SELECT = "SELECT id, message_id, variant_no, content, source, status, created_at FROM message_variants"
@@ -43,6 +47,7 @@ def _message(row: RowMapping) -> Message:
         deleted_at=row["deleted_at"],
         created_at=row["created_at"],
         image_id=row["image_id"],
+        job_id=row["job_id"],
     )
 
 

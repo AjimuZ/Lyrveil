@@ -663,7 +663,10 @@ the routes with the paths the frontend asks.
 - [ ] P22.5 Import and export of a world: **Importa mondo** in **Mondi**, with the import report, and **Esporta** in the
   editor of a world or an own book, over the routes of P12.4. Only the static checks ran; waiting on the `unit` and
   `e2e` levels.
-- [ ] P22.6 Planned: a reply or a drawing that is running can be stopped.
+- [ ] P22.6 A reply or a drawing can be stopped with **Ferma**, queued or running
+  ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)): a message names its job, and a stopped new
+  version of an image gives the earlier picture back. Only the static checks ran; waiting on the `unit` and
+  `integration` levels.
 - [ ] P22.7 Planned: the **Dati** page lists the backups and makes one.
 - [ ] P22.8 Planned: the demo characters can be added from an empty character list.
 

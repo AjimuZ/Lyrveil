@@ -23,6 +23,8 @@ export interface Message {
   readonly created_at: string;
   /** The image of the active variant, once drawn; null or absent for a message with none. */
   readonly image_id?: string | null;
+  /** The job that still produces the message, which `POST /jobs/{id}/cancel` stops; null or absent once it is final. */
+  readonly job_id?: string | null;
 }
 
 /** `items` ascend by `seq`; `next_before_seq` is the `before_seq` of the next older page, null at the start. */

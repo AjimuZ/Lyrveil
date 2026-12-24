@@ -283,16 +283,21 @@ Delivered in P06.3 through `POST /api/v1/jobs/{id}/cancel` ([APIs](api.md#jobs-s
 
 - **Queued**, in any stage: the job ends `cancelled` with `JOB_CANCELLED` in the transaction that removes its
   placeholder. A reply or an image placeholder is soft-deleted and `message.deleted` is published. A regeneration's
-  new variant becomes `failed` and the message shows the variant before it again, with `message.updated`. An image's
-  staged file is deleted.
+  new variant becomes `failed` and the message shows again the newest variant before it that did not fail, with
+  `message.updated`; since P22.6 this holds for an image too
+  ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)). An image's staged file is deleted.
 - **Running, in a stage that needs the GPU**: the job gets `cancel_requested_at`, and the scheduler stops it as for a
   preemption, with the reason `cancelled`. A text stage gets `POST /api/extra/abort` with its `genkey`, an image stage
   `POST /interrupt`. A reply keeps the text shown so far as `interrupted`, with `typing.stopped` and
-  `message.completed`. An image loses its placeholder and any staged file. The job ends `cancelled`.
+  `message.completed`. An image loses its placeholder, or shows its earlier version again, and loses any staged file.
+  The job ends `cancelled`.
 - **Running, in a stage without a GPU** (`persist`, `maintenance`): refused with `409 CONFLICT`, because the stage
   finishes in a moment. An ended job is refused the same way.
 - A run that finishes before the stop takes effect keeps its result. A cancellation that lands as a run ends in a
   new stage ends the job at the next pass, with its placeholder.
+
+The chat calls the route from **Ferma**, under a reply or a drawing that is still being produced
+([screen 2](frontend.md#2-conversation)).
 
 Tests: `backend/tests/integration/test_job_cancellation.py` (T-IMG-10: each stage queued, `prompt` and `render`
 running, `persist` refused, a running reply, and the route).

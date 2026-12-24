@@ -42,7 +42,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0036](0036-structured-image-scenes-and-measured-levers.md) | Structured image scenes, sizes, captions and measured image levers | Accepted |
 | [0037](0037-content-guard-rules-for-character-text.md) | Content guard rules for character text, with the character's own past allowed | Accepted |
 | [0038](0038-vram-hold-in-the-orchestrator-wait-in-the-backend.md) | The orchestrator holds a load back for VRAM, the backend ends the job | Accepted |
-| [0039](0039-scheduling-clocks-batches-and-stops.md) | Scheduling clocks, image batches, preemption and cancellation in the worker | Accepted |
+| [0039](0039-scheduling-clocks-batches-and-stops.md) | Scheduling clocks, image batches, preemption and cancellation in the worker | Accepted; its cancellation of a new image version amended by [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) |
 | [0040](0040-load-failures-launch-levels-and-timed-recovery.md) | Load failures in the state document, launch levels in the backend, timed recovery | Accepted |
 | [0041](0041-shutdown-drain-and-stored-lifecycle-events.md) | Shutdown drain through the database, lifecycle events copied at each new GPU state | Accepted |
 | [0042](0042-profile-reload-as-a-queued-job-and-name-only-registration.md) | Profile reload as a queued maintenance job, the tier read by the backend, name-only registration | Accepted |
@@ -93,3 +93,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted |
 | [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
 | [0085](0085-an-automatic-protocol-for-long-memory-and-phone-chats.md) | An automatic protocol over a chat of 336 or 1,008 messages scores the long memory and the phone rule | Accepted |
+| [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |

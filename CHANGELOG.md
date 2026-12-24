@@ -50,6 +50,10 @@ an entry says "not yet run", the test was written and has not run.
   never told. The result says how many answers were right, where each lost fact was lost, and how often the character
   acts as if the two were together. It needs about half an hour for each text model (an estimate), so a plain
   `test quality` leaves it out. Written, not yet run.
+- A reply or a drawing can be stopped (P22.6, [ADR 0091](docs/decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)):
+  **Ferma** under a message that is waiting or being written. A reply keeps the words it had written, a drawing and a
+  reply that had not started leave the chat, and a new version that is stopped gives the earlier one back. Before, a
+  stopped new version of a picture would have removed the picture from the chat. Written, not yet run.
 - A world can be imported and exported (P22.5): **Importa mondo** in **Mondi** makes a new world from a `lorebook_v3`
   file and says how many entries came in, how many are disabled and what the import changed or left out, entry by
   entry. **Esporta**, in the editor of a world or of a character's own book, saves the book as such a file. Written,

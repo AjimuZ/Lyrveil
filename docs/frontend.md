@@ -293,7 +293,7 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - Messages: virtual scrolling (our own window, [ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)), upward paging, day separators in Italian such as `sabato 1 novembre`, and timestamps. User messages show a simulated read state: one check `sent`, two checks `read`.
 - Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), delete, "Ricorda questo", copy.
 - Images: thumbnail in the bubble. A lightbox shows the original full screen, with metadata in a collapsible section and regenerate. Arrow keys move between images.
-- Placeholders: typing indicator, queued state, image progress with phase text and cancel.
+- Placeholders: typing indicator, queued state, image progress with phase text, and **Ferma** on each.
 - Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. After a send, a closed edit or a
   closed find bar the caret returns to the composer; on a touch screen it leaves the composer instead, so the
   on-screen keyboard closes (P14.4). The chat stays at its newest message when the scroller's height changes (keyboard,
@@ -333,10 +333,19 @@ provides its own `ConversationStore` and opens the chat named by the route.
   The bubble is as wide as the thumbnail, at most 360 by 480 px, and the caption wraps at that width (since
   2026-12-10);
   a failed one says **L'immagine non è riuscita. Puoi chiederla di nuovo.** **Rigenera** and the alternatives are not
-  offered on an image message, because regenerating an image belongs to the gallery (P05.6). There is no cancel action
-  yet; the route `POST /jobs/{id}/cancel` came in P06.3, and the store drops a placeholder on `message.deleted`. Tests:
+  offered on an image message, because regenerating an image belongs to the gallery (P05.6). The store drops a
+  placeholder on `message.deleted`. Tests:
   `image-request.spec.ts` and the "image requests" block of `conversation-store.spec.ts` (unit, written and not run in
   P05.5b), and `tests/e2e/specs/image-request.spec.mjs` (written, not run).
+- **Ferma (P22.6, T-MSG-15, [ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)).** A reply or a
+  drawing that is queued or running has **Ferma** under its bubble (**Ferma la risposta** or **Ferma il disegno** for a
+  screen reader). It needs the message's `job_id`, so it works after a reload too, and it is not drawn while an image is
+  being saved, which cannot be stopped. `ConversationStore.stop` calls `POST /jobs/{id}/cancel`. A queued placeholder
+  leaves the chat, or the message shows its earlier version again. A running one says **Sto fermando…** until its last
+  event: a reply stays with its words as interrupted, a drawing leaves. If the job ended first the store reads the
+  newest page and shows the result; the refusal appears only when the message is still being produced. The focus goes
+  back to the composer and the result is announced. Tests: the "stopping a reply or a drawing" blocks of
+  `conversation-store.spec.ts` and `conversation-screen.spec.ts` (written, not yet run).
 - **A reply behind an image (P06.3, T-ORC-13).** A text reply that waits `queued` after an image of the same chat that
   is still being made, or while the latest `gpu.state` carries `gpu.state.waiting` or `gpu.state.drawing`, says **In
   coda: risponderà appena finisce l'immagine.** instead of **In coda: la risposta arriverà a breve.**
@@ -412,8 +421,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     the wallpaper, the field is a 22 px pill, the text is 16 px (no zoom on focus) and both buttons are at least 44 px.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
     is open the menu takes it.
-  - **Not delivered, so no control is drawn:** **Ricorda questo** (no route remembers a chosen message), cancelling
-    an image and the per-bubble avatar.
+  - **Not delivered, so no control is drawn:** **Ricorda questo** (no route remembers a chosen message) and the
+    per-bubble avatar.
 - **Details (P13.9)** (`details/`, [ADR 0057](decisions/0057-obsidian-bloom-2.md), after the prototype's details,
   adapted). One view, `lyr-conversation-details`, driven by `ConversationDetailsStore` (provided by the screen: open
   state, the chat and the section). It has three forms, by width:
@@ -485,7 +494,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   pages, a bounded DOM, scroll frames and a jump to the newest message, with the timings attached). Both passed in the
   P08 exit ([evidence](verification/2026-11-10-p08-exit.md)).
 - **Not delivered, so no control is drawn for it:** a lightbox in the conversation (the gallery has one), regenerating
-  or cancelling an image, the contextual proposal card and "Ricorda questo". The chat list does not navigate to a new
+  an image, the contextual proposal card and "Ricorda questo". The chat list does not navigate to a new
   chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from

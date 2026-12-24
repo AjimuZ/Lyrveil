@@ -108,6 +108,10 @@ export interface MessageRow {
   readonly progress: ImageProgress | null;
   /** The share of the current pass that is done, 0 to 100, or null when the phase has no count. */
   readonly percent: number | null;
+  /** Its job is known and can still be stopped; a drawing being saved cannot, because it ends in a moment. */
+  readonly canStop: boolean;
+  /** The user asked to stop it and the server has not ended it yet. */
+  readonly stopping: boolean;
 }
 
 export interface DayRow {
@@ -126,10 +130,11 @@ export interface DayRow {
  * alternatives (latest text reply) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
  * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
- * step count of the current pass. The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
+ * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
+ * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's
  * messages show one check or two (the character started answering), and the newest finished reply is reported read to
- * the server. The lightbox, regenerating an image, cancelling a draw and "Ricorda questo" are planned
- * (docs/frontend.md), so the screen draws no control for them.
+ * the server. The lightbox, regenerating an image and "Ricorda questo" are planned (docs/frontend.md), so the screen
+ * draws no control for them.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -235,6 +240,7 @@ export class ConversationScreen {
     const latestReply = this.store.latestReply();
     const imageProgress = this.store.imageProgress();
     const waitingForImage = this.store.waitingForImage();
+    const stopping = this.store.stopping();
     const locale = this.translator.locale();
     const now = new Date();
     const rows: (DayRow | MessageRow)[] = [];
@@ -283,6 +289,8 @@ export class ConversationScreen {
         drawing,
         progress,
         percent: fraction === null ? null : Math.round(fraction * 100),
+        canStop: active && typeof message.job_id === 'string' && imageProgress[message.id]?.phase !== 'saving',
+        stopping: stopping.has(message.id),
       });
     });
     return rows;
@@ -732,6 +740,20 @@ export class ConversationScreen {
 
   protected cancelDelete(): void {
     this.confirmingDelete.set(null);
+  }
+
+  /**
+   * **Ferma**: stops the reply or the drawing the message waits for and says so to a screen reader. The control leaves
+   * with what it stops, so the focus goes back to the composer at once.
+   */
+  protected async stop(message: Message): Promise<void> {
+    this.returnToComposer();
+    const outcome = await this.store.stop(message);
+    if (outcome === 'stopping') {
+      this.announcer.announce(this.translator.t('conv.stopping'));
+    } else if (outcome === 'stopped') {
+      this.announcer.announce(this.translator.t(message.kind === 'text' ? 'conv.stopped.reply' : 'conv.stopped.image'));
+    }
   }
 
   protected async confirmDelete(message: Message): Promise<void> {

@@ -1,4 +1,5 @@
-// State of one open conversation: its messages, the reply that streams in, sending, edit, delete, variants and paging.
+// State of one open conversation: its messages, the reply that streams in, sending, stopping, edit, delete, variants
+// and paging.
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Subscription, firstValueFrom } from 'rxjs';
 
@@ -131,6 +132,7 @@ export class ConversationStore {
   private readonly variantsState = signal<{ readonly messageId: string; readonly items: readonly Variant[] } | null>(null);
   private readonly imageProgressState = signal<Readonly<Record<string, ImageProgress>>>({});
   private readonly proactiveState = signal<ProactiveSettings | null>(null);
+  private readonly stoppingState = signal<ReadonlySet<string>>(new Set());
   /** Whether the last `gpu.state` reported image work. It is global, so it survives a change of chat. */
   private readonly gpuImageWorkState = signal(false);
 
@@ -171,6 +173,8 @@ export class ConversationStore {
   readonly proactive = this.proactiveState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
   readonly imageProgress = this.imageProgressState.asReadonly();
+  /** The ids of the pending messages the user asked to stop, until each one ends or the server refuses. */
+  readonly stopping = this.stoppingState.asReadonly();
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
   readonly drawing = computed(() => {
     const progress = this.imageProgressState();
@@ -280,12 +284,14 @@ export class ConversationStore {
   /** Reloads the newest page through REST and settles the streaming state against it. Never rejects. */
   async refresh(): Promise<void> {
     const ticket = this.generation;
+    // The server knew these before this read began, so one that the page lacks has been removed.
+    const stopping = this.stoppingState();
     try {
       const page = await firstValueFrom(
         this.api.get<MessagePage>(`/conversations/${this.conversationId}/messages`, { limit: PAGE_SIZE }),
       );
       if (ticket === this.generation) {
-        this.mergeNewest(page);
+        this.mergeNewest(page, stopping);
         this.typingState.set(false);
         this.afterChange();
       }
@@ -537,6 +543,50 @@ export class ConversationStore {
     });
   }
 
+  /**
+   * Stops the reply or the drawing that `message` waits for (`POST /jobs/{id}/cancel`). Resolves to `stopped` when its
+   * job was still queued: the placeholder leaves the chat, or the message shows its earlier version again. Resolves to
+   * `stopping` when it was running: the message stays in `stopping` until the server ends it, a reply with the words
+   * it had written and a drawing removed. Resolves to null when nothing is left to say.
+   *
+   * The job may end first. The newest page is then read again, and only a message that is still pending leaves the
+   * refusal in `actionError`: otherwise its result is already on screen.
+   */
+  async stop(message: Message): Promise<'stopped' | 'stopping' | null> {
+    const jobId = message.job_id;
+    if (typeof jobId !== 'string' || this.stoppingState().has(message.id)) {
+      return null;
+    }
+    const ticket = this.generation;
+    this.actionErrorState.set(null);
+    this.stoppingState.update((ids) => new Set([...ids, message.id]));
+    try {
+      const job = await firstValueFrom(
+        this.api.post<{ readonly status: string }>(`/jobs/${encodeURIComponent(jobId)}/cancel`),
+      );
+      if (ticket !== this.generation) {
+        return null;
+      }
+      if (job.status !== 'cancelled') {
+        // Its last event can arrive before this answer, and then nothing is left to wait for.
+        return this.stoppingState().has(message.id) ? 'stopping' : null;
+      }
+      // The event says the same, unless the socket is down.
+      await this.refresh();
+      return 'stopped';
+    } catch (failure) {
+      if (ticket !== this.generation) {
+        return null;
+      }
+      await this.refresh();
+      if (ticket === this.generation && this.stoppingState().has(message.id)) {
+        this.stoppingState.update((ids) => new Set([...ids].filter((id) => id !== message.id)));
+        this.actionErrorState.set(toApiError(failure));
+      }
+      return null;
+    }
+  }
+
   /** Shows the previous (-1) or next (1) alternative of the latest reply that can be shown. */
   stepAlternative(direction: -1 | 1): Promise<boolean> {
     const reply = this.latestReply();
@@ -650,6 +700,7 @@ export class ConversationStore {
     this.variantsState.set(null);
     this.imageProgressState.set({});
     this.proactiveState.set(null);
+    this.stoppingState.set(new Set());
   }
 
   private dispose(): void {
@@ -850,15 +901,18 @@ export class ConversationStore {
 
   /**
    * Merges the newest page into the list: the messages in the page's `seq` range are replaced by the page's, older
-   * ones stay, and newer ones that an event delivered stay. Then it settles the streaming state against the new text.
+   * ones stay, and newer ones that an event delivered stay, except those in `stopped`, which the server removed. Then
+   * it settles the streaming state against the new text.
    */
-  private mergeNewest(page: MessagePage): void {
+  private mergeNewest(page: MessagePage, stopped: ReadonlySet<string> = new Set()): void {
     const first = page.items[0];
     const last = page.items.at(-1);
     const kept =
       first === undefined || last === undefined
         ? []
-        : this.messagesState().filter((item) => item.seq < first.seq || item.seq > last.seq);
+        : this.messagesState().filter(
+            (item) => item.seq < first.seq || (item.seq > last.seq && !stopped.has(item.id)),
+          );
     const hasOlderLoaded = kept.some((item) => first !== undefined && item.seq < first.seq);
     this.messagesState.set([...kept, ...page.items].sort((a, b) => a.seq - b.seq));
     if (!hasOlderLoaded) {
@@ -909,8 +963,21 @@ export class ConversationStore {
   }
 
   private afterChange(): void {
+    this.settleStopping();
     void this.syncVariants();
     this.scheduleCatchUp();
+  }
+
+  /** Forgets the stop requests of messages that ended or left the chat. */
+  private settleStopping(): void {
+    const stopping = this.stoppingState();
+    if (stopping.size === 0) {
+      return;
+    }
+    const pending = new Set(this.messagesState().filter((item) => isActive(item) && stopping.has(item.id)).map((item) => item.id));
+    if (pending.size !== stopping.size) {
+      this.stoppingState.set(pending);
+    }
   }
 
   private needsCatchUp(): boolean {
