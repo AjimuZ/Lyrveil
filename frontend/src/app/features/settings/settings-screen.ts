@@ -9,6 +9,7 @@ import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { vramInGigabytes } from '../../core/shell/runtime-status';
+import { TEXT_SIZE_STEPS, TextSize, TextSizeStep, isTextSizeStep } from '../../core/shell/text-size';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObPill } from '../../shared/ui/pill';
@@ -31,13 +32,21 @@ const LANGUAGE_NAMES = {
   en: 'settings.language.en',
 } as const satisfies Record<InterfaceLanguage, TextKey>;
 
+const TEXT_SIZE_NAMES = {
+  small: 'settings.textSize.small',
+  normal: 'settings.textSize.normal',
+  large: 'settings.textSize.large',
+  larger: 'settings.textSize.larger',
+} as const satisfies Record<TextSizeStep, TextKey>;
+
 /** What the daily maximum of spontaneous messages can be: 1 to 24 (docs/scheduler.md, Per-conversation settings). */
 const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
 
 /**
  * The hub of `/settings`, laid out as a settings list. A card shows the default persona (from `GET /personas`; there is
  * always exactly one) with the link to **Le tue persone**. **Generali** has the interface language of this browser (Italian
- * or English, ADR 0059; a change reloads the app in it), the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
+ * or English, ADR 0059; a change reloads the app in it), **Dimensione dei messaggi** with a sample under it, also of this
+ * browser, the **Tempo reale** switch (`chat.real_time`, ADR 0061), the
  * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
  * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
  * `PATCH /settings` accepts. The link to **Microfono dal telefono** (ADR 0093) reads its own state.
@@ -61,6 +70,7 @@ export class SettingsScreen implements OnInit, OnDestroy {
   private readonly resources = inject(ResourcesStore);
   private readonly translator = inject(Translator);
   private readonly languageSwitch = inject(LanguageSwitch);
+  protected readonly textSize = inject(TextSize);
   private latestPersonaRead = 0;
 
   protected readonly persona = signal<Persona | null>(null);
@@ -90,6 +100,10 @@ export class SettingsScreen implements OnInit, OnDestroy {
   protected readonly language = computed(() => this.translator.language());
   /** True after the browser refused to store a new language, which then did not change. */
   protected readonly languageRefused = signal(false);
+  protected readonly textSizes = TEXT_SIZE_STEPS;
+  protected readonly textSizeNames = TEXT_SIZE_NAMES;
+  /** True after the browser refused to store the size of the messages, which lasts until a reload. */
+  protected readonly textSizeRefused = signal(false);
 
   ngOnInit(): void {
     void this.settings.load();
@@ -141,6 +155,14 @@ export class SettingsScreen implements OnInit, OnDestroy {
     this.languageRefused.set(!changed);
     if (!changed) {
       select.value = this.language();
+    }
+  }
+
+  /** Applies the chosen size of the messages at once and stores it in this browser. */
+  protected changeTextSize(event: Event): void {
+    const chosen = (event.target as HTMLSelectElement).value;
+    if (isTextSizeStep(chosen)) {
+      this.textSizeRefused.set(!this.textSize.choose(chosen));
     }
   }
 

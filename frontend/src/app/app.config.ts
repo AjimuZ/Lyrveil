@@ -13,6 +13,7 @@ import { routes } from './app.routes';
 import { provideApi } from './core/api/providers';
 import { readLanguagePreference } from './core/i18n/language';
 import { Translator } from './core/i18n/translator';
+import { TextSize } from './core/shell/text-size';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -33,5 +34,7 @@ export const appConfig: ApplicationConfig = {
         .use(readLanguagePreference(storage))
         .catch(() => undefined);
     }),
+    // The size of the messages' text on this device, before the first screen draws.
+    provideAppInitializer(() => inject(TextSize).restore()),
   ],
 };

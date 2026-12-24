@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
+import { TextSize } from '../../core/shell/text-size';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { ModelProfile, ModelSettings } from '../models/model-settings.model';
 import { Persona } from '../personas/persona.model';
@@ -185,7 +186,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(5);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(6);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -220,6 +221,30 @@ describe('SettingsScreen', () => {
     await settle();
     expect(menu.value).toBe('it');
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Il browser non ha salvato la scelta');
+  });
+
+  it('changes the size of the messages at once, and says when the browser does not keep it (P25.17)', async () => {
+    const choose = vi.spyOn(TestBed.inject(TextSize), 'choose').mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await open();
+    const menu = root.querySelector<HTMLSelectElement>('select#settings-text-size');
+    if (menu === null) {
+      throw new Error('no text size menu');
+    }
+    expect(root.querySelector('label[for="settings-text-size"]')?.textContent?.trim()).toBe('Dimensione dei messaggi');
+    expect([...menu.options].map((option) => option.textContent?.trim())).toEqual(['Piccola', 'Normale', 'Grande', 'Molto grande']);
+    expect(menu.value).toBe('normal');
+    expect(root.querySelector('.sample')?.textContent).toContain('Ci sentiamo stasera?');
+
+    menu.value = 'larger';
+    menu.dispatchEvent(new Event('change'));
+    await settle();
+    expect(choose).toHaveBeenLastCalledWith('larger');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+
+    menu.value = 'small';
+    menu.dispatchEvent(new Event('change'));
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('vale finché non ricarichi la pagina');
   });
 
   it('shows real time on by default and turns it off with PATCH /settings (ADR 0061)', async () => {

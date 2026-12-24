@@ -166,7 +166,7 @@
   --ob-fs-title: 22px; /* [24] conversation-header and panel names */
   --ob-fs-lead: 17px; /* dialog titles */
   --ob-fs-heading: 15.5px; /* [17] sidebar labels, chat-row names, card titles */
-  --ob-fs-body: 14.25px; /* [15.5] bubbles, composer */
+  --ob-fs-body: 14.25px; /* [15.5] body text; bubbles and composer through --ob-fs-message */
   --ob-fs-ui: 13.75px; /* [15] chips, search, status line, state labels, buttons */
   --ob-fs-small: 12.75px; /* [14] previews, card body, pills, links, memory rows, sidebar status */
   --ob-fs-label: 12.5px; /* [13.5] tab labels */
@@ -177,10 +177,15 @@
   --ob-fs-phone-appbar: 22px; /* app-bar title, "Lyrveil" */
   --ob-fs-phone-title: 17px; /* chat app-bar name */
   --ob-fs-phone-name: 16.5px; /* chat-row names */
-  --ob-fs-phone-body: 15px; /* bubbles */
+  --ob-fs-phone-body: 15px; /* body text; bubbles and composer through --ob-fs-phone-message */
   --ob-fs-phone-small: 14px; /* previews */
   --ob-fs-phone-caption: 12.5px; /* times, day chip, chat status line */
   --ob-fs-phone-nav: 12px; /* bottom-navigation labels */
+
+  /* The messages and what the user writes: the size the user chose, which core/shell/text-size.ts sets on the root */
+  --ob-text-scale: 1;
+  --ob-fs-message: calc(var(--ob-fs-body) * var(--ob-text-scale));
+  --ob-fs-phone-message: calc(var(--ob-fs-phone-body) * var(--ob-text-scale));
 
   /* ---- Icons ---- */
   --ob-icon-14: 14px;

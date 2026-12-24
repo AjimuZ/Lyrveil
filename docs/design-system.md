@@ -148,7 +148,8 @@ mockup's sizes times 0.91, because Inter runs about 9 % wider than the mockup's 
 
 | Role | Size and weight |
 | --- | --- |
-| Body, messages | `--ob-fs-body` (14.25 px), 400; 15 px on phones |
+| Body | `--ob-fs-body` (14.25 px), 400; 15 px on phones |
+| Messages and composer | `--ob-fs-message` and, on phones, `--ob-fs-phone-message`: the body size times `--ob-text-scale`, which **Impostazioni > Dimensione dei messaggi** sets on the root: 0.9, 1, 1.15 or 1.3 (P25.17). On a touch screen the composer never goes under 16 px |
 | Page titles (`h1`) | `--ob-fs-display` (23.5 px), 700; the phone app bar's title 22 px |
 | Conversation and details names | `--ob-fs-title` (22 px), 700; 17 px in the phone chat app bar |
 | Section and dialog titles (`h2`) | `--ob-fs-lead` (17 px), 600 |

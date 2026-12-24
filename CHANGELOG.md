@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- **Impostazioni** has **Dimensione dei messaggi** (P25.17): **Piccola**, **Normale**, **Grande** or **Molto grande**, with
+  a sample message. It changes the messages of the chats and the field where you write, at once and only in this browser,
+  so a phone and a PC can differ. On a phone the field never goes under 16 px, or the page would zoom when it is
+  touched. Written, not yet run.
 - A chat can be saved as a file to read (P25.16). **Scarica la chat**, in the chat's menu, saves its messages as Markdown,
   with the days, who wrote them and the captions of the photos. **Impostazioni > Dati** saves every chat in one file, on
   the computer only: a paired phone downloads one chat at a time. Both say first that the file is not encrypted. It holds

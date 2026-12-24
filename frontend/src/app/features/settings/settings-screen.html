@@ -77,6 +77,27 @@
             }
           </li>
           <li>
+            <div class="ob-list-row">
+              <span class="ob-icon-tile"><ob-icon name="message-square-more" /></span>
+              <span class="ob-list-row__body">
+                <label class="ob-list-row__label" for="settings-text-size">{{ 'settings.textSize.label' | t }}</label>
+                <span class="ob-list-row__sublabel" id="settings-text-size-hint">{{ 'settings.textSize.hint' | t }}</span>
+              </span>
+              <span class="ob-select language">
+                <select id="settings-text-size" aria-describedby="settings-text-size-hint" (change)="changeTextSize($event)">
+                  @for (option of textSizes; track option) {
+                    <option [value]="option" [selected]="option === textSize.step()">{{ textSizeNames[option] | t }}</option>
+                  }
+                </select>
+                <ob-icon name="chevron-down" [size]="18" />
+              </span>
+            </div>
+            <p class="sample" aria-hidden="true">{{ 'settings.textSize.sample' | t }}</p>
+            @if (textSizeRefused()) {
+              <p class="error action-error" role="alert">{{ 'settings.textSize.refused' | t }}</p>
+            }
+          </li>
+          <li>
             <label class="ob-list-row">
               <span class="ob-icon-tile ob-icon-tile--amber"><ob-icon name="clock" /></span>
               <span class="ob-list-row__body">

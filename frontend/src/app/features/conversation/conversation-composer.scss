@@ -27,6 +27,8 @@
   border: 1px solid var(--ob-line-control);
   border-radius: var(--ob-r-xl);
   background: var(--ob-composer);
+  // On the field, not the input: the 16 px floor of global.scss for touch screens is counted from the parent's size.
+  font-size: var(--ob-fs-message);
 
   &:focus-within {
     outline: 2px solid var(--ob-focus);
@@ -43,12 +45,12 @@
   flex: 1;
   min-width: 0;
   min-height: 46px;
-  max-height: 176px;
+  max-height: calc(176px * var(--ob-text-scale));
   padding: var(--ob-sp-3) var(--ob-sp-1-5) var(--ob-sp-3) 17px;
   border: 0;
   background: transparent;
   color: var(--ob-text);
-  font-size: var(--ob-fs-body);
+  font-size: 1em;
   line-height: 1.5;
   resize: none;
   field-sizing: content;
@@ -109,13 +111,14 @@
 
   .field {
     border-radius: 22px;
+    font-size: var(--ob-fs-phone-message);
   }
 
-  // 16 px keeps mobile browsers from zooming in on focus.
+  // 16 px or more keeps mobile browsers from zooming in on focus.
   .input {
-    max-height: 132px;
+    max-height: calc(132px * var(--ob-text-scale));
     padding: 11px var(--ob-sp-1) 11px var(--ob-sp-4);
-    font-size: 16px;
+    font-size: max(16px, 1em);
   }
 
   .photo {

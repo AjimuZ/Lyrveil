@@ -784,7 +784,9 @@ Screens and data:
   **Impostazioni > Dati** saves every chat in one, only on the computer ([Downloading a
   chat](operations.md#downloading-a-chat)). Both say first that the file is not encrypted. Only the static checks ran;
   waiting on T-MSG-22.
-- [ ] P25.17 Planned: the size of the text of the messages.
+- [ ] P25.17 **Dimensione dei messaggi** in **Impostazioni**, four sizes for this browser with a sample, for the bubbles, the
+  editor of a message and the composer, which stays at 16 px or more on a phone. Only the static checks ran; waiting on
+  `text-size.spec.ts`, `settings-screen.spec.ts`, `phone.spec.mjs` and `performance.spec.mjs`.
 - [ ] P25.18 Planned: the data volume is backed up before a new version changes the database, and the copies in the
   Windows folder have a limit.
 

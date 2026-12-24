@@ -2,7 +2,7 @@
 // least 44 px and marks the current one (Storie on the scenarios and on the worlds); the chat list has its app bar and
 // one floating "Nuova conversazione" button; a chat opens over the list with its own app bar, its details are a page,
 // and Back returns along the same way. A long press opens a row's menu in the list and the selection bar on a message.
-// No main route scrolls sideways.
+// No main route scrolls sideways. The size of the messages chosen in Impostazioni reaches the bubbles and the composer.
 //
 // The characters and chats are set up through the API, so each test starts from its own data. The long press is a real
 // touch: the Chrome DevTools Protocol holds a touch point down for longer than LONG_PRESS_MS (500 ms).
@@ -262,5 +262,24 @@ test.describe('a chat', () => {
     await bar.getByRole('button', { name: 'Chiudi la selezione' }).tap();
     await expect(bar).toBeHidden();
     await expect(page.getByRole('link', { name: `Dettagli di ${name}` })).toBeVisible();
+  });
+
+  test('takes the size of its text from Impostazioni, and the composer never goes under 16 px (P25.17)', async ({ page }) => {
+    const name = uniqueName('Size');
+    const id = await createChat(page, name);
+    const size = (locator) => locator.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+    for (const [choice, message, composer] of [
+      ['Molto grande', 19.5, 19.5],
+      ['Piccola', 13.5, 16],
+    ]) {
+      await page.goto('/settings');
+      await page.getByLabel('Dimensione dei messaggi').selectOption({ label: choice });
+      expect(await size(page.getByText('Ci sentiamo stasera?')), 'the sample').toBeCloseTo(message, 1);
+      await page.goto(`/chats/${id}`);
+      expect(await size(page.getByLabel('Scrivi un messaggio')), 'the composer').toBeCloseTo(composer, 1);
+      await sendText(page, `Ciao ${choice}`);
+      expect(await size(bubble(page, `Ciao ${choice}`).locator('.text')), 'the bubble').toBeCloseTo(message, 1);
+      expect((await sidewaysOverflow(page)).pageScroll, 'the page scrolls sideways').toBeLessThanOrEqual(0);
+    }
   });
 });

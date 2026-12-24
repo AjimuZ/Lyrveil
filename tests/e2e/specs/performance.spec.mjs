@@ -1,5 +1,5 @@
 // Performance of the long lists (P08.4): a conversation of 10,000 messages, the search that loads it back to its first
-// match (T-MSG-14), and a gallery of 1,000 images.
+// match (T-MSG-14), the same list at the largest text size, and a gallery of 1,000 images.
 //
 // Both play the routes with Playwright's routing over a synthetic data set, because the numbers are the point: the real
 // stack would need ten thousand messages written first, and its answers are covered by the backend tests. The page code
@@ -270,4 +270,25 @@ test('a gallery of 1,000 images loads its thumbnails lazily', async ({ page }, t
 
   console.log(`gallery of ${TOTAL} images: ${JSON.stringify(timings)}`);
   await testInfo.attach('timings', { body: JSON.stringify(timings, null, 2), contentType: 'application/json' });
+});
+
+test('at the largest text size a long chat still opens at its end and goes to a match (P25.17)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await fakeConversation(page);
+  await page.addInitScript(() => localStorage.setItem('lyrveil.text-size', 'larger'));
+  await page.goto(`/chats/${CHAT}`);
+  const newest = page.getByText(`Messaggio ${MESSAGES}`, { exact: true });
+  await expect(newest).toBeInViewport({ ratio: 1 });
+  // 14.25 px at the scale of 1.3.
+  expect(await newest.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeCloseTo(18.525, 1);
+
+  // The first match brings almost the whole history in, so the list is virtual and stands on measured heights.
+  await page.getByRole('button', { name: 'Cerca nella chat' }).click();
+  const find = page.getByRole('search', { name: 'Cerca nella conversazione' });
+  await find.getByRole('searchbox').fill('messaggio 99');
+  await expect(find.getByTestId('find-count')).toHaveText('111 di 111');
+  await find.getByRole('searchbox').press('Enter');
+  await expect(find.getByTestId('find-count')).toHaveText('1 di 111', { timeout: 60_000 });
+  await expect(page.getByText('Messaggio 99', { exact: true })).toBeInViewport({ ratio: 1 });
+  expect(await drawnRows(page)).toBeLessThan(MAX_DRAWN_ROWS);
 });

@@ -102,7 +102,7 @@ one was `/settings/data`, and the placeholder is removed.
 | RxJS | Only at the HTTP and WebSocket boundaries. |
 | Effects | Only for DOM work and external sync, not for derived state. Derived state uses `computed` or `linkedSignal`. |
 | Forms | Signal Forms for the Creator, scenarios, settings and memory editing. |
-| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted), and the Creator draft. All reads and writes tolerate failure. |
+| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted), the size of the messages, and the Creator draft. All reads and writes tolerate failure. |
 
 The server is the source of truth. A store applies events optimistically and reloads through REST after `resync.required`.
 
@@ -866,7 +866,12 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   A failed read says so with **Riprova**.
 - **Generali**: **Lingua dell'interfaccia**, a menu with **Italiano** and **English** for this browser (since P14.1,
   [ADR 0059](decisions/0059-italian-and-english-interface.md)): a change stores it and reloads the app in it, and a
-  browser that refuses to store it leaves the language as it was with an alert; the **Tempo reale** switch,
+  browser that refuses to store it leaves the language as it was with an alert; since P25.17 **Dimensione dei messaggi**,
+  a menu with **Piccola**, **Normale**, **Grande** and **Molto grande** and a sample message under it, also for this
+  browser (`core/shell/text-size.ts`): it applies at once to the bubbles, the editor of a message and the composer
+  ([Typography](design-system.md#typography)), before the first screen at the next start, and a chat measures its rows
+  when it opens, so a long one ([ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)) holds no
+  height of another size; the **Tempo reale** switch,
   `chat.real_time`, on by default ([ADR 0061](decisions/0061-real-time-on-by-default.md)); since P07.7 the
   **Messaggi spontanei** switch, `proactive.enabled`, off by default, and under it while it is on **Massimo al giorno**,
   1 to 24, `proactive.max_per_day_global` ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md));
