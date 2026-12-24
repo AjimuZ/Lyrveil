@@ -51,6 +51,9 @@ an entry says "not yet run", the test was written and has not run.
   downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
   picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
   default changes by itself. Written, not yet run.
+- **Diagnostica** shows how each reply was written ([Data model](docs/data-model.md#message_variants), P25.12): the model
+  that was loaded, its sampler values, the tokens, the speed, and how long the reply waited, read the prompt and wrote.
+  It holds no word of the chat. Replies written before have no record. Written, not yet run.
 - The character sees when the day changes between the messages it reads
   ([Day markers](docs/prompting.md#day-markers), P25.10): each new day of the chat starts with its date, so "domani" said
   on Friday is not read as said today. With **Tempo reale** off nothing is added. Its effect on long chats is not measured

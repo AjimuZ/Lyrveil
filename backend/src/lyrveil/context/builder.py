@@ -245,7 +245,7 @@ class Assembly:
     REDUCTION_ORDER. `current_truncated` tells that the current message was cut to CURRENT_MAX_TOKENS in the prompt.
     `lore` holds the entries in blocks 11 and 12, block 11's first, each block in the order it shows them; `lore_cut`
     the active entries left out, by a budget, by their block's maximum or by a reduction, in the order of
-    lyrveil.context.lore.ordered.
+    lyrveil.context.lore.ordered. `model` is the name the runtime reported of the model whose tokenizer counted it.
     """
 
     prompt: FormattedPrompt
@@ -263,6 +263,7 @@ class Assembly:
     current_truncated: bool
     lore: tuple[LoreItem, ...] = ()
     lore_cut: tuple[LoreItem, ...] = ()
+    model: str = ""
 
     @property
     def fits(self) -> bool:
@@ -494,6 +495,7 @@ class _Run:
             current_truncated=truncated,
             lore=kept_lore,
             lore_cut=tuple(item for item in lore if item.entry_id not in kept_ids),
+            model=self._tokenizer,
         )
 
     # Rendering

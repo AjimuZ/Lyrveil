@@ -701,6 +701,18 @@
               {{ 'memory.diag.total' | t: { tokens: assembly.token_total, limit: assembly.context_limit } }}
             </p>
 
+            <h3 class="section">{{ 'memory.diag.generation' | t }}</h3>
+            @if (assembly.generation; as made) {
+              <dl class="values" data-testid="diagnostics-generation">
+                @for (row of generationRows(made); track row.label) {
+                  <dt>{{ row.label | t }}</dt>
+                  <dd>{{ row.value }}</dd>
+                }
+              </dl>
+            } @else {
+              <p class="note">{{ 'memory.diag.generation.none' | t }}</p>
+            }
+
             <h3 class="section">{{ 'memory.diag.budgets' | t }}</h3>
             <dl class="values" data-testid="diagnostics-budgets">
               @for (budget of budgets; track budget) {

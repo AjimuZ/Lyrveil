@@ -313,6 +313,27 @@ export interface DiagnosticSummary {
   readonly token_count: number;
 }
 
+/**
+ * How a reply was made. `model` is the one the runtime had loaded, `sampler` the values that were sent. The times are in
+ * milliseconds: from the request to the start of the run (`wait_ms`), to the first token (`prompt_ms`), from there to the
+ * end (`writing_ms`), and the whole run with the generations that a check discarded (`total_ms`).
+ */
+export interface DiagnosticGeneration {
+  readonly model: string;
+  readonly template: string;
+  readonly context_limit: number;
+  readonly max_length: number;
+  readonly sampler: Readonly<Record<string, number>>;
+  readonly prompt_tokens: number;
+  /** Null when the runtime did not count what it wrote. */
+  readonly reply_tokens: number | null;
+  readonly generations: number;
+  readonly wait_ms: number;
+  readonly prompt_ms: number;
+  readonly writing_ms: number;
+  readonly total_ms: number;
+}
+
 /** `GET /messages/{id}/diagnostics`: the stored prompt assembly of one reply. */
 export interface Diagnostics {
   readonly message_id: string;
@@ -328,6 +349,8 @@ export interface Diagnostics {
   readonly memories: readonly DiagnosticMemory[];
   readonly lore_refs: readonly DiagnosticLore[];
   readonly summaries: readonly DiagnosticSummary[];
+  /** Null for a reply written before it was recorded. */
+  readonly generation: DiagnosticGeneration | null;
   /** Null unless diagnostic mode was on when the reply was built. */
   readonly prompt_text: string | null;
 }

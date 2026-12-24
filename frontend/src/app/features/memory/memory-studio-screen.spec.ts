@@ -707,7 +707,7 @@ describe('MemoryStudioScreen', () => {
     reply.value = 'm2';
     reply.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
-    backend.expectOne('/api/v1/messages/m2/diagnostics').flush({
+    const assembly = {
       message_id: 'm2',
       token_total: 410,
       context_limit: 8192,
@@ -749,8 +749,23 @@ describe('MemoryStudioScreen', () => {
         { entry_id: 'e2', book_id: 'b1', content_hash: 'b'.repeat(64), matched_key: null, block: 'lore_constant', status: 'cut', title: null, book_name: null },
       ],
       summaries: [{ id: 's1', level: 0, from_seq: 1, to_seq: 2, version: 1, status: 'active', token_count: 20 }],
+      generation: {
+        model: 'Rocinante-X-12B-v1d-Q5_K_M',
+        template: 'mistral_v3_tekken',
+        context_limit: 8192,
+        max_length: 120,
+        sampler: { temperature: 0.8, top_k: 0 },
+        prompt_tokens: 410,
+        reply_tokens: 42,
+        generations: 1,
+        wait_ms: 3200,
+        prompt_ms: 600,
+        writing_ms: 1200,
+        total_ms: 1900,
+      },
       prompt_text: null,
-    });
+    };
+    backend.expectOne('/api/v1/messages/m2/diagnostics').flush(assembly);
     await settle();
 
     expect(root.querySelector('[data-testid="diagnostics-total"]')?.textContent).toContain('410 token su 8192');
@@ -784,5 +799,29 @@ describe('MemoryStudioScreen', () => {
     expect(root.textContent).toContain('Messaggi non coperti da nessun riassunto: 3–7');
     expect(root.textContent).toContain('Il testo del prompt non è stato conservato');
     expect(root.querySelector('[data-testid="diagnostics-prompt"]')).toBeNull();
+
+    // T-MSG-19: how the reply was made, with the speed worked out from the tokens and the time.
+    const made = (): string[] =>
+      [...root.querySelectorAll('[data-testid="diagnostics-generation"] dd')].map((value) => value.textContent?.trim() ?? '');
+    expect(made().slice(0, 6)).toEqual([
+      'Rocinante-X-12B-v1d-Q5_K_M',
+      'mistral_v3_tekken',
+      'temperature 0,8 · top_k 0',
+      '42',
+      '35',
+      '1',
+    ]);
+    expect(made().slice(6).map((value) => value.replace(/\s?s$/, ''))).toEqual(['3,2', '0,6', '1,2', '1,9']);
+
+    // A reply written before it was recorded.
+    for (const value of ['', 'm2']) {
+      reply.value = value;
+      reply.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+    backend.expectOne('/api/v1/messages/m2/diagnostics').flush({ ...assembly, generation: null });
+    await settle();
+    expect(made()).toEqual([]);
+    expect(root.textContent).toContain('Per questa risposta il modello e i tempi non sono registrati');
   });
 });

@@ -257,7 +257,7 @@ Every text or image version of a message. A user edit and a regeneration each ad
 | `image_id` | TEXT | FK `generated_images`, SET NULL |
 | `source` | TEXT | `user`, `generated`, `edited` |
 | `status` | TEXT | `streaming`, `complete`, `failed`, `interrupted` |
-| `generation_params_json` | TEXT | Text profile, file SHA-256, template family, sampler values and length band. NULL for user text |
+| `generation_params_json` | TEXT | How a generated reply was made: loaded model, template family, sampler values, window, tokens and times. NULL for user text |
 | `checks_json` | TEXT | Normalizer rules and reply checks that fired, with counts, and the number of corrective generations. NULL for user text |
 | `prompt_assembly_id` | TEXT | FK, SET NULL |
 | `created_at` | TEXT | |
@@ -277,8 +277,25 @@ writes the text to the variant and the message when it shows the first piece, ev
 generation aborted). A failure
 that will be retried puts the message back to `queued` with empty text and leaves the variant `streaming`; a final
 failure sets both `failed` and keeps the text streamed so far. At startup every message still `streaming` becomes
-`interrupted` with its active variant, and keeps its text. `generation_params_json` stays NULL until the settings store
-exists (P04).
+`interrupted` with its active variant, and keeps its text.
+
+Since P25.12 a finished run writes `generation_params_json` in the transaction that stores the reply
+(`lyrveil.services.generation_record`):
+
+| Key | Meaning |
+| --- | --- |
+| `model`, `template` | The model the runtime had loaded, by the name of its file, and the prompt format |
+| `context_limit`, `max_length` | The window and the most tokens the reply could take |
+| `sampler` | The sampler values that were sent, by their name in the request |
+| `prompt_tokens`, `reply_tokens` | Tokens read, and tokens the model wrote before the normalizer. `reply_tokens` is null when the runtime did not count them |
+| `generations` | This generation and the ones a reply check discarded |
+| `wait_ms` | From the queuing of the job to its run: the queue, a change of mode, the load of the model and any failed run |
+| `prompt_ms`, `writing_ms` | From the request to the first token, and from there to the end |
+| `total_ms` | The whole run, discarded generations included |
+
+It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. A
+reply that did not finish, an edited text, a message the character writes first and the caption of a photo have none.
+**Diagnostica** shows it ([API](api.md#messages)).
 
 Since P04.8a the stored text of a generated reply is the normalized one, and a finished run writes `checks_json` as
 `{"normalizer": {...}}`, the count of each normalizer rule that fired

@@ -791,7 +791,10 @@ Chat:
   has loaded, and the prompt format and the stop sequences are those of that model. The launch file, which names the next
   one, decides only when the runtime cannot tell. Only the static checks ran; waiting on the `unit` and `integration`
   levels.
-- [ ] P25.12 Planned: each reply records the model, the sampler and the times that made it.
+- [ ] P25.12 Each reply records the model, the sampler and the times that made it
+  ([`message_variants`](data-model.md#message_variants)): `generation_params_json` holds the model the runtime had
+  loaded, the values sent, the window, the tokens and the times, with no word of the chat, and **Diagnostica** shows
+  them under **Come è stata scritta**. Only the static checks ran; waiting on the `unit` and `integration` levels.
 - [ ] P25.13 Planned: a reply can be written again with a direction, such as "più breve".
 
 Screens and data:

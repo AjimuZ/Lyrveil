@@ -549,7 +549,9 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   the title of the other chat it was learned in, null for a memory of the reply's own chat), `summaries` and
   `prompt_text` (null unless it was stored while the mode was on, and cleared when a chat whose memories it holds is
   deleted). It is the assembly of the message's active variant, or the newest
-  one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly.
+  one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly. Since
+  P25.12 `generation` tells how the reply was made, with the keys of
+  [`generation_params_json`](data-model.md#message_variants); it is null for a reply written before.
 - `GET /conversations/{id}/diagnostics` answers `{"items": []}`: the replies of the chat that have a stored assembly,
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the

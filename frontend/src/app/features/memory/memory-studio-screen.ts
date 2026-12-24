@@ -22,6 +22,7 @@ import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { ObIcon } from '../../shared/ui/icon';
 import {
+  DiagnosticGeneration,
   DiagnosticLore,
   EpisodeLink,
   MAX_MEMORY_CHARS,
@@ -629,6 +630,34 @@ export class MemoryStudioScreen {
     return REDUCTION_LABEL[name] ?? null;
   }
 
+  /**
+   * The rows that tell how a reply was made, in the order they are drawn. What the runtime did not count, and the speed
+   * that needs it, are left out.
+   */
+  protected generationRows(made: DiagnosticGeneration): readonly { label: TextKey; value: string }[] {
+    const sampler = Object.entries(made.sampler).map(([name, value]) => `${name} ${this.number(value)}`);
+    const rows: { label: TextKey; value: string }[] = [
+      { label: 'memory.diag.generation.model', value: made.model },
+      { label: 'memory.diag.generation.template', value: made.template },
+      { label: 'memory.diag.generation.sampler', value: sampler.join(' · ') },
+    ];
+    if (made.reply_tokens !== null) {
+      rows.push({ label: 'memory.diag.generation.tokens', value: this.number(made.reply_tokens) });
+      if (made.writing_ms > 0) {
+        const speed = (made.reply_tokens * 1000) / made.writing_ms;
+        rows.push({ label: 'memory.diag.generation.speed', value: this.number(speed) });
+      }
+    }
+    rows.push(
+      { label: 'memory.diag.generation.attempts', value: this.number(made.generations) },
+      { label: 'memory.diag.generation.wait', value: this.seconds(made.wait_ms) },
+      { label: 'memory.diag.generation.prompt', value: this.seconds(made.prompt_ms) },
+      { label: 'memory.diag.generation.writing', value: this.seconds(made.writing_ms) },
+      { label: 'memory.diag.generation.total', value: this.seconds(made.total_ms) },
+    );
+    return rows;
+  }
+
   /** The message ranges as "3–7, 9–12". */
   protected ranges(gaps: readonly (readonly [number, number])[]): string {
     return gaps.map(([from, to]) => `${from}–${to}`).join(', ');
@@ -636,6 +665,17 @@ export class MemoryStudioScreen {
 
   protected decimals(value: number): string {
     return value.toFixed(2);
+  }
+
+  /** The number in the language of the interface, with two decimals at most. */
+  private number(value: number): string {
+    return new Intl.NumberFormat(this.translator.locale(), { maximumFractionDigits: 2 }).format(value);
+  }
+
+  /** A time in seconds with one decimal, such as "1,2 s". */
+  private seconds(milliseconds: number): string {
+    const format = { style: 'unit', unit: 'second', minimumFractionDigits: 1, maximumFractionDigits: 1 } as const;
+    return new Intl.NumberFormat(this.translator.locale(), format).format(milliseconds / 1000);
   }
 
   protected async chooseReply(event: Event): Promise<void> {

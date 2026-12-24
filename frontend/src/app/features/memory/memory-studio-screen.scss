@@ -232,6 +232,7 @@
 
 .values dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 /* The full prompt: identifiers and diagnostics use the monospace face (docs/design-system.md). */

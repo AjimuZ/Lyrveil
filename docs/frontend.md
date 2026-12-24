@@ -803,7 +803,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   screen opens (off when the read fails); with the mode off no control or request for it exists. It needs one chosen
   conversation. A **Risposta** choice lists the replies of that chat that have a stored assembly, newest first, each
   with its message number and the start of its text. For the chosen reply the tab shows the tokens of the prompt
-  against the window; the **Budget** (window, space reserved for the reply, safety margin, space for the prompt,
+  against the window; **Come è stata scritta** (P25.12: the loaded model, the prompt format, the sampler values, the
+  tokens written, their speed and the times); the **Budget** (window, space reserved for the reply, safety margin, space for the prompt,
   targets for memories and summaries); the tokens of each block; the active corrective notes, the reductions applied
   and any uncovered message ranges; every memory in the prompt with its text now (or that it was deleted since), its
   label, score, **Dalla chat «…»** when it was learned in another chat (P21.6), and the nine parts of the score in a

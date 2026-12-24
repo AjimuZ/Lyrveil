@@ -124,6 +124,7 @@ from lyrveil.ports.text_runtime import (
 )
 from lyrveil.prompts.formatter import PromptFormatter, formatter_for
 from lyrveil.services.diagnostics import DiagnosticsService
+from lyrveil.services.generation_record import generation_record
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
@@ -200,14 +201,15 @@ class _Reply:
 @dataclass(frozen=True)
 class _Generated:
     """A finished reply: its normalized text, the size of its last prompt, the memories and episodes its block 5
-    held, its `checks_json` (`_checks_record`), and the assembly of its last prompt with the corrective notes of that
-    prompt's anchor, which the diagnostic record keeps."""
+    held, its `checks_json` (`_checks_record`), its `generation_params_json` (`generation_record`), and the assembly of
+    its last prompt with the corrective notes of that prompt's anchor, which the diagnostic record keeps."""
 
     text: str
     status: MessageStatus
     prompt_tokens: int
     memory_ids: tuple[str, ...]
     checks: Mapping[str, object]
+    params: Mapping[str, object]
     assembly: Assembly
     notes: tuple[str, ...]
 
@@ -223,13 +225,27 @@ class _Pipeline:
 
 
 @dataclass(frozen=True)
+class _Start:
+    """The start of a run: how long its job had waited since it was queued, failed runs included, and the monotonic
+    time `at` which it began."""
+
+    wait_s: float
+    at: float
+
+
+@dataclass(frozen=True)
 class _Pass:
     """One generation streamed: `stopped` names the check that discarded it, and then `normalized` is None; otherwise
-    `normalized` is the delivered text and `finish` how the generation ended."""
+    `normalized` is the delivered text and `finish` how the generation ended. Of a delivered one, `raw` is the text as
+    the model wrote it, `prompt_s` the time from the request to its first token and `writing_s` from there to its
+    end."""
 
     normalized: NormalizedReply | None
     finish: FinishReason
     stopped: str | None = None
+    raw: str = ""
+    prompt_s: float = 0.0
+    writing_s: float = 0.0
 
 
 class _JoinedError(Exception):
@@ -288,12 +304,16 @@ def _store(
     message_status: MessageStatus,
     variant_status: VariantStatus,
     checks: Mapping[str, object] | None = None,
+    params: Mapping[str, object] | None = None,
 ) -> Message:
-    """Writes `text` and the statuses into the reply's variant and message, and returns the message. `checks`, when
-    given, becomes the variant's `checks_json`; otherwise that column is left as it is."""
+    """Writes `text` and the statuses into the reply's variant and message, and returns the message. `checks` and
+    `params`, when given, become the variant's `checks_json` and `generation_params_json`; otherwise those columns are
+    left as they are."""
     columns: dict[str, object] = {"content": text, "content_hash": content_hash(text), "status": variant_status.value}
     if checks is not None:
         columns["checks_json"] = json.dumps(checks, ensure_ascii=False)
+    if params is not None:
+        columns["generation_params_json"] = json.dumps(params, ensure_ascii=False)
     repository.update_variant(connection, reply.variant_id, **columns)
     repository.update_message(connection, reply.message_id, content=text, status=message_status.value)
     message = repository.get_message(connection, reply.message_id)
@@ -500,8 +520,9 @@ class ChatInferenceService:
     aware time of retrieval and use counters; tests pass fakes. The selection of a chat's last reply is kept in memory
     for its next one, so a restart only loses that small bonus. The state a run leaves, besides the job's own:
 
-    - finished: variant and message `complete` with the whole normalized text and the variant's `checks_json`
-      (`_checks_record`), or `interrupted` when the runtime reports that someone else aborted the generation; then
+    - finished: variant and message `complete` with the whole normalized text, the variant's `checks_json`
+      (`_checks_record`) and its `generation_params_json` (lyrveil.services.generation_record), or `interrupted` when
+      the runtime reports that someone else aborted the generation; then
       `message.completed`, then the use of its memories, then a
       `memory_extraction` job when the chat is due and a `summary_checkpoint` job when a summary is due;
     - failed with a retry coming (a retryable failure with attempts left, a lost lease, a preemption):
@@ -727,16 +748,18 @@ class ChatInferenceService:
     async def _generate(self, job: Job, reply: _Reply, context: RunContext, streamed: list[str]) -> _Generated:
         """Returns the reply that `_answer` generates, begun again from the stored messages each time one joins it. The
         checks that discarded its earlier generations stay known, so the corrective generation is still the only one."""
+        waited = (self._clock() - job.created_at).total_seconds()
+        start = _Start(max(0.0, waited), self._monotonic())
         restarts: list[str] = []
         while True:
             try:
-                return await self._answer(job, reply, context, restarts, streamed)
+                return await self._answer(job, reply, context, start, restarts, streamed)
             except _JoinedError as joined:
                 reply = replace(reply, seq=joined.seq)
                 logger.info("reply_joined", job_id=job.id, conversation_id=reply.conversation_id)
 
     async def _answer(
-        self, job: Job, reply: _Reply, context: RunContext, restarts: list[str], streamed: list[str]
+        self, job: Job, reply: _Reply, context: RunContext, start: _Start, restarts: list[str], streamed: list[str]
     ) -> _Generated:
         """Builds the prompt and streams generations (`_stream`) until one is delivered, under the reply checks.
 
@@ -745,13 +768,14 @@ class ChatInferenceService:
         generation, so a second hit is delivered and recorded. An empty reply (V1) is generated once more from the same
         prompt. Raises _CheckFailedError REPLY_EMPTY for a second empty reply and CONTENT_POLICY_BLOCKED for a V4 hit,
         and _JoinedError when a message joined the reply after its prompt was read.
-        `restarts` collects the checks that discarded a generation of this run, and `streamed` the text the current
-        generation released, so a failure handler sees what is shown.
+        `start` is when the run began. `restarts` collects the checks that discarded a generation of this run, and
+        `streamed` the text the current generation released, so a failure handler sees what is shown.
         """
         wanted = await to_thread.run_sync(self._load_context, reply)
         if wanted is None:
             raise JobFailedError(INTERNAL, _NOTHING_TO_ANSWER, retryable=False)
-        formatter = formatter_for(self._settings.template)
+        template = self._settings.template
+        formatter = formatter_for(template)
         rules = CheckRules.for_chat(wanted.card, wanted.persona, wanted.language)
         previous = [message.content for message in wanted.history if message.author is Author.CHARACTER]
         corrected = next((check for check in restarts if check != "V1"), None)
@@ -794,8 +818,37 @@ class ChatInferenceService:
             checks = dict(sorted({**found, **cut}.items(), key=lambda item: int(item[0][1:])))
             status = MessageStatus.INTERRUPTED if done.finish == "aborted" else MessageStatus.COMPLETE
             memory_ids = tuple(item.id for item in assembly.memories)
-            record = _checks_record(normalized.fired, checks, restarts)
-            return _Generated(normalized.text, status, assembly.token_total, memory_ids, record, assembly, used_notes)
+            total_s = self._monotonic() - start.at
+            params = generation_record(
+                request,
+                model=assembly.model,
+                template=template,
+                prompt_tokens=assembly.token_total,
+                reply_tokens=await self._written_tokens(done.raw),
+                generations=len(restarts) + 1,
+                wait_s=start.wait_s,
+                prompt_s=done.prompt_s,
+                writing_s=done.writing_s,
+                total_s=total_s,
+            )
+            return _Generated(
+                text=normalized.text,
+                status=status,
+                prompt_tokens=assembly.token_total,
+                memory_ids=memory_ids,
+                checks=_checks_record(normalized.fired, checks, restarts),
+                params=params,
+                assembly=assembly,
+                notes=used_notes,
+            )
+
+    async def _written_tokens(self, text: str) -> int | None:
+        """Returns the runtime's count of the tokens the model wrote, or None when it does not answer: the reply is
+        whole already, and only its record would lack the number."""
+        try:
+            return await self._runtime.count_tokens(text)
+        except TextRuntimeError:
+            return None
 
     async def _assemble(self, job: Job, reply: _Reply, wanted: ContextRequest, formatter: PromptFormatter) -> Assembly:
         """Builds the prompt of `wanted` and logs its counts."""
@@ -837,10 +890,15 @@ class ChatInferenceService:
         stopped: str | None = None
         moved_to: int | None = None
         ended = False  # This run asked the runtime to abort: the rest of the stream is dropped.
-        last_flush = self._monotonic()
+        raw = ""
+        first_token: float | None = None
+        sent = last_flush = self._monotonic()
         async for chunk in self._runtime.stream(request):
+            if first_token is None:
+                first_token = self._monotonic()
             if chunk.final:
                 finish = chunk.finish_reason
+                raw = chunk.text or ""
                 continue
             if ended:
                 continue
@@ -856,8 +914,9 @@ class ChatInferenceService:
             elif self._monotonic() - last_flush >= self._flush_interval_s:
                 await to_thread.run_sync(self._flush, reply, "".join(streamed))
                 last_flush = self._monotonic()
-        if finish is None:
+        if finish is None or first_token is None:
             raise RuntimeStreamDroppedError("the stream ended without its final chunk")
+        writing_s = self._monotonic() - first_token
         if moved_to is not None:
             raise _JoinedError(moved_to)
         if stopped is not None:
@@ -875,7 +934,7 @@ class ChatInferenceService:
             if moved_to is not None:
                 raise _JoinedError(moved_to)
         self._publish(reply, last, offset, streamed)
-        return _Pass(normalized, finish)
+        return _Pass(normalized, finish, raw=raw, prompt_s=first_token - sent, writing_s=writing_s)
 
     async def _restart(self, job: Job, reply: _Reply, check: str, streamed: list[str]) -> None:
         """Discards the generation that `check` stopped before the next one starts: the stored text is cleared and
@@ -939,17 +998,23 @@ class ChatInferenceService:
         status: MessageStatus,
         variant_status: VariantStatus,
         checks: Mapping[str, object] | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> Message:
-        """Stores `text`, the statuses and, when given, `checks` in one transaction and returns the message. Blocks:
-        run it in a thread."""
-        return write(self._engine, lambda connection: _store(connection, reply, text, status, variant_status, checks))
+        """Stores `text`, the statuses and, when given, `checks` and `params` in one transaction and returns the
+        message. Blocks: run it in a thread."""
+        return write(
+            self._engine,
+            lambda connection: _store(connection, reply, text, status, variant_status, checks, params),
+        )
 
     def _flush(self, reply: _Reply, text: str) -> None:
         self._write(reply, text, MessageStatus.STREAMING, VariantStatus.STREAMING)
 
     def _finish(self, reply: _Reply, generated: _Generated) -> Message:
         status = generated.status
-        return self._write(reply, generated.text, status, VariantStatus(status.value), generated.checks)
+        return self._write(
+            reply, generated.text, status, VariantStatus(status.value), generated.checks, generated.params
+        )
 
     async def _cancelled(self, job: Job, reply: _Reply, text: str, reason: StopReason | None) -> None:
         if self._closing:

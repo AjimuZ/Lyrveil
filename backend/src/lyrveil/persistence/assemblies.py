@@ -84,6 +84,8 @@ def _decoded(row: RowMapping) -> dict[str, Any]:
     assembly["memory_refs"] = json.loads(assembly.pop("memory_refs_json"))
     assembly["summary_ids"] = json.loads(assembly.pop("summary_ids_json"))
     assembly["lore_refs"] = json.loads(assembly.pop("lore_refs_json"))
+    params = assembly.pop("generation_params_json")
+    assembly["generation"] = None if params is None else json.loads(params)
     return assembly
 
 
@@ -91,15 +93,17 @@ def for_message(connection: Connection, message_id: str) -> dict[str, Any] | Non
     """Returns the assembly of the message's reply, or None when none was stored.
 
     It is the one the message's active variant points at (`message_variants.prompt_assembly_id`); a message whose active
-    variant has none (an older variant was activated) answers with the message's newest assembly instead.
+    variant has none (an older variant was activated) answers with the message's newest assembly instead. `generation`
+    is the `generation_params_json` of the variant the assembly was built for, None for one that has none.
     """
     row = (
         connection.execute(
             text(
                 "SELECT a.id, a.conversation_id, a.message_id, a.variant_id, a.blocks_json, a.memory_refs_json, "
-                "a.summary_ids_json, a.token_total, a.context_limit, a.prompt_text, a.lore_refs_json, a.created_at "
-                "FROM prompt_assemblies AS a JOIN messages AS m ON m.id = a.message_id "
+                "a.summary_ids_json, a.token_total, a.context_limit, a.prompt_text, a.lore_refs_json, a.created_at, "
+                "made.generation_params_json FROM prompt_assemblies AS a JOIN messages AS m ON m.id = a.message_id "
                 "LEFT JOIN message_variants AS v ON v.id = m.active_variant_id "
+                "LEFT JOIN message_variants AS made ON made.id = a.variant_id "
                 "WHERE a.message_id = :id "
                 "ORDER BY (a.id = v.prompt_assembly_id) DESC, a.created_at DESC, a.id DESC LIMIT 1"
             ),

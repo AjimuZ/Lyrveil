@@ -1,0 +1,68 @@
+"""The record of how a reply was made, the `generation_params_json` of its variant (docs/data-model.md,
+`message_variants`): the loaded model, the sampler values sent, the window, the tokens and the times.
+
+Names of settings and numbers only: never a word of a message, of the prompt or of a persona, so the stop sequences,
+which name the user, are left out. Pure: no database and no runtime.
+"""
+
+from lyrveil.catalog import TextTemplate
+from lyrveil.ports.text_runtime import TextRequest
+
+# The sampler fields of a TextRequest whose value is a number.
+SAMPLER_FIELDS = (
+    "temperature",
+    "top_p",
+    "top_k",
+    "min_p",
+    "rep_pen",
+    "rep_pen_range",
+    "dry_multiplier",
+    "dry_base",
+    "dry_allowed_length",
+    "dry_penalty_last_n",
+)
+
+
+def _ms(seconds: float) -> int:
+    return round(seconds * 1000)
+
+
+def generation_record(
+    request: TextRequest,
+    *,
+    model: str,
+    template: TextTemplate,
+    prompt_tokens: int,
+    reply_tokens: int | None,
+    generations: int,
+    wait_s: float,
+    prompt_s: float,
+    writing_s: float,
+    total_s: float,
+) -> dict[str, object]:
+    """Returns the record of the delivered generation of `request`.
+
+    `model` is the name the runtime reports of the model it has loaded, not of the one chosen for the next start.
+    `reply_tokens` counts what the model wrote, before the normalizer, None when the runtime did not count it.
+    `generations` counts this one and those that a reply check discarded in the same run.
+
+    The times are written in milliseconds: `wait_s` from the job's queuing to the run, with the queue, the change of
+    mode, the load of the model and any failed run; `prompt_s` from the request to the first token, in which the
+    runtime reads the prompt; `writing_s` from there to the end; `total_s` the whole run, discarded generations
+    included. A sampler value that was not sent is left out.
+    """
+    sent = {name: getattr(request, name) for name in SAMPLER_FIELDS}
+    return {
+        "model": model,
+        "template": template,
+        "context_limit": request.max_context_length,
+        "max_length": request.max_length,
+        "sampler": {name: value for name, value in sent.items() if value is not None},
+        "prompt_tokens": prompt_tokens,
+        "reply_tokens": reply_tokens,
+        "generations": generations,
+        "wait_ms": _ms(wait_s),
+        "prompt_ms": _ms(prompt_s),
+        "writing_ms": _ms(writing_s),
+        "total_ms": _ms(total_s),
+    }

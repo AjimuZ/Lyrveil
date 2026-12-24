@@ -1,8 +1,8 @@
 """Checks reply streaming on a real database: T-MSG-03, T-MSG-09, T-MSG-12, T-MSG-13, T-SEC-06 (integration level),
-the replies of T-MSG-16, that the reply normalizer stands between the runtime and both the client and the database
-(P04.8a), and T-CON-10: the corrective generation after a V6, V10 or V11 hit, the adaptive notes, and the V1 and V4
-endings (P04.8b). Since P06.1, also that the job worker publishes each GPU state the orchestrator reports as
-`gpu.state` on the same socket.
+the replies of T-MSG-16, the record of T-MSG-19, that the reply normalizer stands between the runtime and both the
+client and the database (P04.8a), and T-CON-10: the corrective generation after a V6, V10 or V11 hit, the adaptive
+notes, and the V1 and V4 endings (P04.8b). Since P06.1, also that the job worker publishes each GPU state the
+orchestrator reports as `gpu.state` on the same socket.
 Since P06.2, also that a reply whose text load the orchestrator holds back for VRAM fails after the wait (T-ORC-05).
 
 The text runtime is a fake that keeps the TextRuntime contract; the job worker, the event hub, the WebSocket
@@ -587,6 +587,93 @@ def checks_of(engine: Engine, message_id: str) -> Any:
             {"id": message_id},
         ).scalar_one()
     return json.loads(value)
+
+
+def params_of(engine: Engine, message_id: str) -> Any:
+    """Returns the decoded `generation_params_json` of the message's active variant, None when it has none."""
+    with engine.connect() as connection:
+        value = connection.execute(
+            text(
+                "SELECT v.generation_params_json FROM messages AS m "
+                "JOIN message_variants AS v ON v.id = m.active_variant_id WHERE m.id = :id"
+            ),
+            {"id": message_id},
+        ).scalar_one()
+    return None if value is None else json.loads(value)
+
+
+@pytest.mark.anyio
+async def test_a_reply_records_the_model_the_sampler_the_tokens_and_the_times_that_made_it(migrated: Engine) -> None:
+    """T-MSG-19: the times of the delivered generation, and the whole run with the generation that V6 discarded."""
+    clock, ticks = Clock(), Ticks()
+    queue = JobQueue(clock=clock)
+    sent = MessageService(migrated, queue, clock).send(new_chat(migrated), "Ciao")
+    clock.advance(4.5)
+    runtime = FakeRuntime()
+
+    def answer(_current: str) -> str:
+        ticks.now += 0.75  # The runtime reads the prompt.
+        return "Ciao! Mi chiamo Luca. Come stai?" if len(runtime.requests) == 1 else "Tutto bene, e tu?"
+
+    def after_token(_index: int) -> None:
+        ticks.now += 0.25
+
+    runtime.answer = answer
+    runtime.after_token = after_token
+    service = ChatInferenceService(migrated, runtime, EventHub("boot"), monotonic=ticks, clock=clock)
+    scheduler = JobScheduler(migrated, queue, {JobKind.CHAT_REPLY: service}, Leases(), lambda: RequiredMode.LLM)
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+
+    assert params_of(migrated, sent.reply.id) == {
+        "model": "fake-model.gguf",
+        "template": "mistral_v3_tekken",
+        "context_limit": 8192,
+        "max_length": 120,
+        "sampler": {
+            "temperature": 0.8,
+            "top_p": 0.95,
+            "top_k": 0,
+            "min_p": 0.05,
+            "rep_pen": 1.05,
+            "rep_pen_range": 512,
+            "dry_multiplier": 0.8,
+            "dry_base": 1.75,
+            "dry_allowed_length": 2,
+            "dry_penalty_last_n": 320,
+        },
+        # The fake counts words, and one more for the start token of a whole prompt.
+        "prompt_tokens": len(runtime.requests[1].prompt.split()) + 1,
+        "reply_tokens": 4,
+        "generations": 2,
+        "wait_ms": 4500,
+        "prompt_ms": 750,
+        "writing_ms": 1000,
+        # Six words were read and dropped before the four that were delivered.
+        "total_ms": 4000,
+    }
+    assert params_of(migrated, sent.message.id) is None, "the user's own text was not generated"
+
+
+@pytest.mark.anyio
+async def test_a_reply_whose_tokens_cannot_be_counted_is_delivered_all_the_same(migrated: Engine) -> None:
+    """T-MSG-19."""
+
+    class Uncounted(FakeRuntime):
+        async def count_tokens(self, text: str, *, special: bool = False) -> int:
+            if text == "Risposta a Ciao":
+                raise RuntimeUnavailableError("the runtime did not answer")
+            return await super().count_tokens(text, special=special)
+
+    reply = MessageService(migrated).send(new_chat(migrated), "Ciao").reply
+    _, scheduler = worker_for(migrated, Uncounted(), EventHub("boot"))
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+    assert stored(migrated, reply.id)[:2] == ("complete", "Risposta a Ciao")
+    params = params_of(migrated, reply.id)
+    assert (params["reply_tokens"], params["generations"]) == (None, 1)
 
 
 @pytest.mark.anyio

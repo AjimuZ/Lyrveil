@@ -1,7 +1,8 @@
 """Diagnostic mode (P04.9b, T-MEM-21 diagnostics): the prompt assembly of a delivered reply is stored, shown through the
 API only while `app.diagnostic_mode` is on, keeps the prompt text only for replies built while it was on, is trimmed to
 the newest 200 per conversation, and no message text reaches the logs. The memories behind a reply are named in the chat
-with the mode off too (T-MSG-21), and only those of the version on screen.
+with the mode off too (T-MSG-21), and only those of the version on screen. It also shows how the reply was made
+(T-MSG-19).
 
 The reply is produced by the real ChatInferenceService and ContextBuilder on a migrated database; only the text runtime
 is the fake of test_reply_streaming. The origin of the memories (ADR 0063) is checked on assemblies the test writes.
@@ -147,6 +148,12 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
         "previous_bonus",
     }
     assert diagnostics["summaries"] == []
+    made = diagnostics["generation"]
+    assert (made["model"], made["template"], made["context_limit"]) == ("fake-model.gguf", "mistral_v3_tekken", 8192)
+    assert (made["prompt_tokens"], made["max_length"]) == (diagnostics["token_total"], budgets["reply_reserve"])
+    assert made["sampler"]["temperature"] == 0.8
+    assert made["reply_tokens"] > 0
+    assert MARKER not in json.dumps(made)
     assert CAT in diagnostics["prompt_text"]
     assert MARKER in diagnostics["prompt_text"]
 
@@ -175,6 +182,22 @@ async def test_turning_the_mode_off_hides_the_records_and_stops_keeping_prompt_t
     service.set_enabled(True)
     assert service.reply(second)["prompt_text"] is None
     assert service.reply(first)["prompt_text"] is not None, "turning the mode off does not erase the earlier rows"
+    assert service.reply(second)["generation"]["model"] == "fake-model.gguf", "recorded whatever the mode is"
+
+
+@pytest.mark.anyio
+async def test_a_reply_written_before_its_model_was_recorded_still_shows_its_assembly(migrated: Engine) -> None:
+    """T-MSG-19."""
+    reply = await reply_to(migrated, new_chat(migrated), "Ciao")
+    service = DiagnosticsService(migrated)
+    service.set_enabled(True)
+    write(
+        migrated,
+        lambda connection: connection.execute(text("UPDATE message_variants SET generation_params_json = NULL")),
+    )
+    shown = service.reply(reply)
+    assert shown["generation"] is None
+    assert shown["token_total"] > 0
 
 
 @pytest.mark.anyio

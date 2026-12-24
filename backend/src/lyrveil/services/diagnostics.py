@@ -161,8 +161,9 @@ class DiagnosticsService:
         `memories` (id, type, kind, status, label, score, parts, token cost, the memory's current `content`, null once
         it is deleted, and `origin_title`, the title of the other chat it was learned in, null for a memory of this
         chat), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
-        both null once the entry is deleted), the `summaries` it used and the `prompt_text`, null unless it was
-        stored. Raises
+        both null once the entry is deleted), the `summaries` it used, the `generation` record of its variant
+        (lyrveil.services.generation_record), null for a reply written before it existed, and the `prompt_text`, null
+        unless it was stored. Raises
         NotFoundError while the mode is off and for a reply with no stored assembly."""
 
         def work(connection: Connection) -> dict[str, Any]:
@@ -193,6 +194,7 @@ class DiagnosticsService:
                 "memories": memories,
                 "lore_refs": lore,
                 "summaries": repository.summary_rows(connection, stored["summary_ids"]),
+                "generation": stored["generation"],
                 "prompt_text": stored["prompt_text"],
             }
 

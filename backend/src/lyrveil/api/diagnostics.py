@@ -63,11 +63,31 @@ class SummaryUsed(BaseModel):
     token_count: int
 
 
+class GenerationUsed(BaseModel):
+    """How the reply was made: the `model` the runtime had loaded, the `template` of its prompt, the `sampler` values
+    sent, the window (`context_limit`), the most tokens it could write (`max_length`), the tokens read and written, how
+    many `generations` it took, and the times in milliseconds. `reply_tokens` is null when the runtime did not count
+    them."""
+
+    model: str
+    template: str
+    context_limit: int
+    max_length: int
+    sampler: dict[str, float]
+    prompt_tokens: int
+    reply_tokens: int | None
+    generations: int
+    wait_ms: int
+    prompt_ms: int
+    writing_ms: int
+    total_ms: int
+
+
 class Diagnostics(BaseModel):
     """The stored assembly of one reply. `blocks` maps each prompt block to its token count; `budgets` holds
     `context_limit`, `reply_reserve`, `safety_margin`, `available`, `memory_target` and `summary_target`. `notes`
-    are the corrective notes of the anchor, `gaps` the message ranges no summary covers. `prompt_text` is null
-    unless it was stored while diagnostic mode was on."""
+    are the corrective notes of the anchor, `gaps` the message ranges no summary covers. `generation` is null for a
+    reply written before it was recorded. `prompt_text` is null unless it was stored while diagnostic mode was on."""
 
     message_id: str
     conversation_id: str
@@ -86,6 +106,7 @@ class Diagnostics(BaseModel):
     memories: list[MemoryUsed]
     lore_refs: list[LoreUsed]
     summaries: list[SummaryUsed]
+    generation: GenerationUsed | None
     prompt_text: str | None
 
 
