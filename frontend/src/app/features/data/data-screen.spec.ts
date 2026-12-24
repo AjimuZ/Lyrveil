@@ -53,6 +53,8 @@ describe('DataScreen', () => {
     expect(text()).toContain(
       '.\\scripts\\lyrveil.cmd restore "$env:USERPROFILE\\Documents\\Lyrveil\\backups\\lyrveil-20261224T090000Z.tar"',
     );
+    // The newest backup is often not in the Windows folder yet, and the command fails until it is.
+    expect(text()).toContain("Un backup fatto dopo l'ultimo avvio non è ancora in quella cartella: prima ferma Lyrveil");
     // A backup is never restored, downloaded or deleted from here (ADR 0089).
     expect(root().querySelectorAll('button')).toHaveLength(1);
     expect(root().querySelectorAll('a[download], a[href*="backups"]')).toHaveLength(0);
@@ -71,6 +73,18 @@ describe('DataScreen', () => {
     expect(root().querySelector('.state')?.textContent).toContain('Intanto puoi continuare a usare Lyrveil.');
     expect(alerts()).toEqual([]);
     fixture.destroy();
+  });
+
+  it('says when a backup just made reaches the Windows folder', async () => {
+    await open({ ...LIST, items: LIST.items.slice(1) });
+    makeButton().click();
+    // A backup this small has ended when the start is answered.
+    backend.expectOne({ method: 'POST', url: '/api/v1/backups' }).flush(LIST);
+    await settle();
+    expect(root().querySelector('.state')?.textContent?.trim()).toBe(
+      'Backup fatto. Arriva nella cartella di Windows quando fermi o riavvii Lyrveil.',
+    );
+    expect(makeButton().textContent?.trim()).toBe('Fai un backup adesso');
   });
 
   it('says why the last backup failed, and the refusal of a new one', async () => {

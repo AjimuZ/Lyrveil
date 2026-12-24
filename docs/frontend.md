@@ -1069,13 +1069,15 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 
 - **Fai un backup adesso** starts a backup (`POST /backups`). While one is being written, also by the daily rule or
   another tab, the button says **Backup in corso…**, is `aria-disabled` and keeps the focus, and the page reads
-  `GET /backups` every 2 seconds. Then it says **Backup fatto.**, or why it failed. A refusal shows in an alert.
+  `GET /backups` every 2 seconds. Then it says **Backup fatto.** and when the file reaches the Windows folder, or
+  why it failed. A refusal shows in an alert.
 - **Backup conservati** lists the time, the file name and the size of each backup, newest first. **Superato** marks one
   written before a definitive deletion, and a sentence says what that means.
 - **Dove si trovano** says that the backups stay on this PC, that they hold private data and are not encrypted, and
   which Windows folder gets a copy at every start and stop.
-- **Ripristinare un backup** shows the restore command for PowerShell, with the newest backup as the example. The page
-  has no restore, download or deletion.
+- **Ripristinare un backup** shows the restore command for PowerShell, with the newest backup as the example, and says
+  that a backup made after the last start needs `stop.cmd` first, which copies it to the folder that the command reads.
+  The page has no restore, download or deletion.
 - **Tests:** `backups-store.spec.ts`, `data-screen.spec.ts` and `app.routes.spec.ts` (written, not yet run).
 
 ## Keyboard
