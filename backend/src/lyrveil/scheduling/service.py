@@ -1,10 +1,12 @@
 """SchedulerService: once at startup, applies the missed-event policies; then every minute, creates the due proactive
 events and queues a `proactive_message` job for the ones the limits allow (docs/scheduler.md, Missed events and
-Evaluation).
+Evaluation), and queues the extraction of the last messages of a chat that went quiet (docs/memory-engine.md,
+Triggers, Idle flush).
 
-It only reads and writes the database. It has no port to the orchestrator and no GPU state, so it cannot ask for a
-mode change: the job it queues is `soft` and needs `llm` (lyrveil.jobs.policy), and JobScheduler runs it only in text
-mode, only after the user has been idle, and never takes the GPU from an image for it (ADR 0020, ADR 0010).
+It only reads and writes the database, and asks one question: whether the text model is loaded. It has no port that
+changes the GPU mode, and the jobs it queues need `llm` and are `soft` or `background` (lyrveil.jobs.policy):
+JobScheduler runs them only in text mode, only after the user has been idle, and never takes the GPU from an image for
+them (ADR 0020, ADR 0010).
 """
 
 from collections.abc import Callable
@@ -20,6 +22,7 @@ from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
+from lyrveil.memory.window import ExtractionSettings
 from lyrveil.persistence import notifications
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.ports.events import EventPublisher
@@ -39,6 +42,7 @@ from lyrveil.scheduling.rules import (
     user_recently_active,
     week_start,
 )
+from lyrveil.services.memory_extraction import idle_flush_due, queue_idle_flush
 from lyrveil.services.notifications import NotificationService, announce
 
 # docs/scheduler.md: the backend evaluates every 60 seconds.
@@ -51,6 +55,11 @@ logger = get_logger(__name__)
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _assume_ready() -> bool:
+    # Without an orchestrator to ask, a queued text job waits until JobScheduler may run it.
+    return True
 
 
 def _missed_body(count: int) -> str:
@@ -92,10 +101,12 @@ class MissedResolution:
 
 
 class SchedulerService:
-    """Evaluates the proactive rules of `engine` and queues jobs on `queue`.
+    """Evaluates the proactive rules of `engine`, finds the chats that went quiet, and queues jobs on `queue`.
 
     `zone` is `LYRVEIL_TZ`: quiet hours, the day of the caps and the slots of `contextual_initiative` follow its local
-    time. `clock` returns the aware current time; tests pass a fake one. Never raises from run_forever.
+    time. `extraction` says after how many quiet minutes the last messages of a chat are read. `text_ready` tells
+    whether the text model is loaded and is to stay so; it may block, and it is asked only when a chat is due. `clock`
+    returns the aware current time; tests pass a fake one. Never raises from run_forever.
     """
 
     def __init__(
@@ -104,10 +115,14 @@ class SchedulerService:
         zone: tzinfo,
         *,
         queue: JobQueue | None = None,
+        extraction: ExtractionSettings | None = None,
+        text_ready: Callable[[], bool] = _assume_ready,
         clock: Callable[[], datetime] = _utc_now,
         interval_s: float = EVALUATION_INTERVAL_S,
     ) -> None:
         self._engine = engine
+        self._extraction = extraction or ExtractionSettings()
+        self._text_ready = text_ready
         self._zone = zone
         self._clock = clock
         self._queue = queue if queue is not None else JobQueue(clock=clock)
@@ -132,6 +147,24 @@ class SchedulerService:
         if not read(self._engine, _switched_on):
             return Evaluation()
         return write(self._engine, self._pass)
+
+    def flush_idle_chat(self) -> bool:
+        """Queues the extraction of the last messages of one chat that went quiet (memory_extraction.queue_idle_flush),
+        and tells whether it did. Blocks; run it in a worker thread.
+
+        It is part of the memory and not a proactive message, so it works with `proactive.enabled` off. Takes no write
+        lock while no chat is due, and queues nothing while the text model is not loaded: the chat stays due and a later
+        pass takes it. One chat per pass, so that a start after a long pause does not fill the queue.
+        """
+        now = self._clock()
+        due = read(self._engine, lambda connection: idle_flush_due(connection, self._extraction, now))
+        if due is None or not self._text_ready():
+            return False
+        job = write(self._engine, lambda connection: queue_idle_flush(connection, self._queue, self._extraction, now))
+        if job is None:
+            return False
+        logger.info("memory_idle_flush_queued", conversation_id=job.conversation_id)
+        return True
 
     def resolve_missed(self) -> MissedResolution:
         """Applies the missed-event policies once, at startup (docs/scheduler.md, Missed events). Blocks; run it in a
@@ -341,7 +374,8 @@ class SchedulerService:
 
     async def run_forever(self) -> None:
         """Applies the missed-event policies once and announces the `missed_events` notification it wrote, then
-        evaluates every interval until cancelled. A failed step or pass is logged and the next pass runs on time."""
+        evaluates and looks for a quiet chat every interval until cancelled. A failed step or pass is logged, and
+        neither stops the other or the next pass."""
         try:
             resolution = await to_thread.run_sync(self.resolve_missed)
             if resolution.found or resolution.interrupted:
@@ -363,3 +397,7 @@ class SchedulerService:
                 await to_thread.run_sync(self.evaluate)
             except Exception:
                 logger.error("proactive_evaluation_failed", exc_info=True)
+            try:
+                await to_thread.run_sync(self.flush_idle_chat)
+            except Exception:
+                logger.error("memory_idle_flush_failed", exc_info=True)

@@ -17,6 +17,7 @@ from lyrveil.memory.window import (
     ExtractionSettings,
     WindowMessage,
     is_due,
+    is_idle_due,
     is_significant,
     select_window,
     significant_patterns,
@@ -223,6 +224,27 @@ def test_the_trigger_threshold_is_bounded() -> None:
     for refused in (7, 13):
         with pytest.raises(ValueError, match="between 8 and 12"):
             ExtractionSettings(refused)
+
+
+def test_the_quiet_minutes_are_bounded() -> None:
+    assert ExtractionSettings().idle_flush_minutes == 15
+    for allowed in (5, 240):
+        assert ExtractionSettings(idle_flush_minutes=allowed).idle_flush_minutes == allowed
+    for refused in (4, 241):
+        with pytest.raises(ValueError, match="between 5 and 240"):
+            ExtractionSettings(idle_flush_minutes=refused)
+
+
+def test_a_quiet_chat_needs_four_readable_messages_and_no_pending_one() -> None:
+    assert not is_idle_due([])
+    assert not is_idle_due(chat(3))
+    assert is_idle_due(chat(4))
+    passed_over = [*chat(3), message(4, deleted=True), message(5, Author.CHARACTER, "", MessageStatus.FAILED)]
+    assert not is_idle_due(passed_over), "deleted and failed messages do not count"
+    assert is_idle_due([*passed_over, message(6)])
+    waiting = message(7, Author.CHARACTER, "", MessageStatus.QUEUED)
+    assert not is_idle_due([*chat(6), waiting]), "a reply is still to come, whatever waits before it"
+    assert not is_idle_due([waiting, *chat(6, start=8)])
 
 
 def test_the_fingerprint_ignores_case_accents_stop_words_order_and_repeats() -> None:

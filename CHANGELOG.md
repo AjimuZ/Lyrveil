@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A chat left for 15 minutes becomes memory (P25.1,
+  [ADR 0096](docs/decisions/0096-no-message-is-forgotten-in-silence.md)). Before, its last messages were read only when
+  you wrote again, so the character's other chats did not know them. It needs at least 4 messages not read yet, works
+  also with proactive messages off, and waits while the text model is not loaded or a photo is being made. Written, not
+  yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
   cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start

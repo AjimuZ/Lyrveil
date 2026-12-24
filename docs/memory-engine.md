@@ -131,7 +131,7 @@ flowchart TD
 | Window | `memory.extract_every_messages` unprocessed messages. Default 10, allowed 8 to 12. |
 | Significant event | The user message matches `prompts/it/significant_patterns.txt` and at least 2 messages are unprocessed. Examples: `ricordati`, `non dimenticare`, `ho cambiato`, `mi sono trasferit`, `ti prometto`, `ho deciso`. |
 | User action | "Ricorda questo" on a message. |
-| Idle flush | The conversation is idle for 15 minutes with at least 4 unprocessed messages. |
+| Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
 | Re-evaluation | A source message changed. See [Invalidation](#invalidation-after-message-changes). |
 
 Extraction uses the already loaded model. Its jobs are eligible only in `LLM_READY`, never
@@ -220,14 +220,15 @@ value outside the window, drops that item and increments a counter.
 `lyrveil/prompts/extraction.py`, version `extraction.v1` ([Extraction template](prompting.md#extraction-template)).
 Windows and triggers are `lyrveil/memory/window.py`, the SQL is `lyrveil/persistence/memory_extraction.py`.
 
-- **Triggers.** Two of the five: the window and the significant event. They are checked after each reply is stored
+- **Triggers.** Two of the five were delivered here: the window and the significant event. They are checked after each reply is stored
   complete or interrupted, in a transaction of their own, and queue a `memory_extraction` job only when no extraction
   job of the conversation is queued or running. "Unprocessed" counts the messages a window would read (below). The
   threshold is `ExtractionSettings.every_messages`, default 10, refused outside 8 to 12; it is a constructor value
   until the settings store exists. The patterns are `backend/src/lyrveil/prompts/it/significant_patterns.txt`: a phrase
   matches at the start of a word of the text with case, accents and runs of spaces ignored, and may end inside a word.
-  Only Italian has a list, so other languages have the window trigger only. "Ricorda questo" and the idle flush are not
-  delivered; re-evaluation came with P04.7 ([Delivered in P04.7](#delivered-in-p047)).
+  Only Italian has a list, so other languages have the window trigger only. "Ricorda questo" is not delivered;
+  re-evaluation came with P04.7 ([Delivered in P04.7](#delivered-in-p047)) and the idle flush with P25.1
+  ([Delivered in P25.1](#delivered-in-p251)).
 - **Window.** The messages after `last_extracted_seq`, in order, up to the first reply still `queued` or `streaming`.
   Deleted, failed, empty and system messages are passed over; the first 12 others form the window, from the cursor plus
   one to the last of them. The 2 readable messages before it are the context. `window_hash` is the SHA-256 of message
@@ -267,6 +268,24 @@ Windows and triggers are `lyrveil/memory/window.py`, the SQL is `lyrveil/persist
 `tests/integration/test_memory_extraction.py` holds T-MEM-01 to T-MEM-03, the scheduler half of T-MEM-17 and the
 trigger checks; `tests/unit/test_memory_extraction.py` holds the policy half of T-MEM-17 and the schema, grammar,
 window, trigger and fingerprint checks ([Testing](testing.md#memory)).
+
+### Delivered in P25.1
+
+The idle flush ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). `SchedulerService.flush_idle_chat`
+runs in the pass that evaluates the proactive messages every 60 s, also while they are off.
+
+- **When.** The chat's `last_message_at` is `ExtractionSettings.idle_flush_minutes` old (15, refused outside 5 to 240; a
+  constructor value until the settings store exists), at least 4 messages after the cursor are readable, and none is
+  `queued` or `streaming`. Archived chats count, deleted ones do not.
+- **What.** One ordinary `memory_extraction` job for one chat, the one that went quiet last. The next pass takes the next
+  chat. The check and the job are in one transaction, and a chat with a job queued or running is not due.
+- **What holds it back.** An `image_request` queued or running in any chat, and a text model that is not ready, is about
+  to leave or is draining (`text_model_ready`, asked only when a chat is due). The chat stays due.
+- **After a failure.** A job that failed or was cancelled after the last message is not followed by another until a new
+  message comes.
+
+`tests/integration/test_idle_flush.py`, with the pure rule in `tests/unit/test_memory_extraction.py` and
+`text_model_ready` in `tests/unit/test_gpu_state.py`, holds T-MEM-28. Written, not yet run.
 
 ### Consistency rules
 

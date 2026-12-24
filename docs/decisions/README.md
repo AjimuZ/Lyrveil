@@ -108,3 +108,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0109](0109-a-portrait-before-the-character-is-saved.md) | A portrait before the character is saved: drawn from the card in the form with a fixed scene, private to its job, an avatar once the character is saved and gone after a day otherwise | Accepted |
 | [0097](0097-a-short-profile-of-the-user.md) | A short profile of the user, chosen by code from the sure memories, closes the stable text of every prompt | Accepted |
 | [0098](0098-the-users-own-words-beside-a-memory.md) | The best recalled memories bring the user's own words, with their day, from messages that the history no longer holds | Accepted |
+| [0096](0096-no-message-is-forgotten-in-silence.md) | A chat that goes quiet is read after 15 minutes; a message that the last prompt left out gets a summary at once | Accepted |

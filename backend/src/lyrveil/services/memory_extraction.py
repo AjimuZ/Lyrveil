@@ -1,5 +1,6 @@
 """MemoryExtractionService: the `memory_extraction` job, which turns a window of messages into conversation memories and
-episodes with their sources, and the trigger that queues it (docs/memory-engine.md, Extraction pipeline).
+episodes with their sources, and the triggers that queue it (docs/memory-engine.md, Extraction pipeline): after a
+reply, and when a chat goes quiet (ADR 0096).
 
 A run takes the window after the conversation's cursor, looks up the run of that window under the current prompt and
 schema version, and stops there when it is already completed. Otherwise it generates `ExtractionResult` under the
@@ -21,7 +22,7 @@ changes that would count twice or undo a newer state. `queue_reevaluation` queue
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, tzinfo
+from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any
 
 from anyio import to_thread
@@ -51,10 +52,12 @@ from lyrveil.logs import get_logger
 from lyrveil.memory.text import fingerprint, match_query
 from lyrveil.memory.window import (
     CONTEXT_MESSAGES,
+    IDLE_FLUSH_MIN_MESSAGES,
     ExtractionSettings,
     Window,
     WindowMessage,
     is_due,
+    is_idle_due,
     select_window,
     significant_patterns,
 )
@@ -172,17 +175,53 @@ def queue_extraction_if_due(
     after = repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)
     if not is_due(after, settings.every_messages, significant_patterns(conversation.effective_language)):
         return None
+    return _enqueue_extraction(connection, queue, conversation_id, conversation.character_id)
+
+
+def _enqueue_extraction(connection: Connection, queue: JobQueue, conversation_id: str, character_id: str) -> Job | None:
     try:
         return queue.enqueue(
             connection,
             JobKind.MEMORY_EXTRACTION,
             {},
             conversation_id=conversation_id,
-            character_id=conversation.character_id,
+            character_id=character_id,
         )
     except QueueFullError:
         logger.info("memory_extraction_not_queued", conversation_id=conversation_id, state="queue_full")
         return None
+
+
+def idle_flush_due(connection: Connection, settings: ExtractionSettings, now: datetime) -> str | None:
+    """Returns the chat whose last messages are to be read now because it went quiet (docs/memory-engine.md, Triggers,
+    Idle flush), or None. Only reads.
+
+    The chat has had no new message for `idle_flush_minutes`, has enough of them unread and none still being produced
+    (lyrveil.memory.window.is_idle_due). With more than one, the chat that went quiet last goes first. The chats that
+    persistence.memory_extraction.quiet_conversations leaves out are never returned.
+    """
+    quiet_before = to_utc_text(now - timedelta(minutes=settings.idle_flush_minutes))
+    for conversation_id in repository.quiet_conversations(connection, quiet_before, IDLE_FLUSH_MIN_MESSAGES):
+        cursor = repository.cursor(connection, conversation_id)
+        if is_idle_due(repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)):
+            return conversation_id
+    return None
+
+
+def queue_idle_flush(
+    connection: Connection, queue: JobQueue, settings: ExtractionSettings, now: datetime
+) -> Job | None:
+    """Queues a `memory_extraction` job for the chat of idle_flush_due, in the caller's write transaction, and returns
+    it; None when no chat is due or the queue is full (logged).
+
+    One chat at a time: the caller asks again a minute later. The check and the job are in one transaction and the job
+    is what makes the chat not due, so two callers never queue the same messages twice.
+    """
+    conversation_id = idle_flush_due(connection, settings, now)
+    conversation = None if conversation_id is None else conversation_repository.get(connection, conversation_id)
+    if conversation is None:
+        return None
+    return _enqueue_extraction(connection, queue, conversation.id, conversation.character_id)
 
 
 def queue_reevaluation(connection: Connection, queue: JobQueue, conversation_id: str, seq: int) -> Job | None:

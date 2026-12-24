@@ -15,6 +15,12 @@ from lyrveil.memory.text import language_code, normalize
 DEFAULT_EVERY_MESSAGES = 10
 MIN_EVERY_MESSAGES = 8
 MAX_EVERY_MESSAGES = 12
+# docs/memory-engine.md (Triggers, Idle flush): `memory.idle_flush_minutes`, its default and its allowed range, and the
+# least unread messages that are worth a run of their own.
+DEFAULT_IDLE_FLUSH_MINUTES = 15
+MIN_IDLE_FLUSH_MINUTES = 5
+MAX_IDLE_FLUSH_MINUTES = 240
+IDLE_FLUSH_MIN_MESSAGES = 4
 # docs/memory-engine.md (Window): the most messages one run analyzes, and the earlier ones it shows as context.
 MAX_WINDOW_MESSAGES = 12
 CONTEXT_MESSAGES = 2
@@ -31,13 +37,19 @@ _SPACES = re.compile(r"\s+")
 @dataclass(frozen=True)
 class ExtractionSettings:
     """The extraction settings the backend has before the settings store exists: `every_messages` is
-    `memory.extract_every_messages`. Raises ValueError outside MIN_EVERY_MESSAGES to MAX_EVERY_MESSAGES."""
+    `memory.extract_every_messages` and `idle_flush_minutes` is `memory.idle_flush_minutes`. Raises ValueError outside
+    MIN_EVERY_MESSAGES to MAX_EVERY_MESSAGES, or MIN_IDLE_FLUSH_MINUTES to MAX_IDLE_FLUSH_MINUTES."""
 
     every_messages: int = DEFAULT_EVERY_MESSAGES
+    idle_flush_minutes: int = DEFAULT_IDLE_FLUSH_MINUTES
 
     def __post_init__(self) -> None:
         if not MIN_EVERY_MESSAGES <= self.every_messages <= MAX_EVERY_MESSAGES:
             raise ValueError(f"every_messages must be between {MIN_EVERY_MESSAGES} and {MAX_EVERY_MESSAGES}")
+        if not MIN_IDLE_FLUSH_MINUTES <= self.idle_flush_minutes <= MAX_IDLE_FLUSH_MINUTES:
+            raise ValueError(
+                f"idle_flush_minutes must be between {MIN_IDLE_FLUSH_MINUTES} and {MAX_IDLE_FLUSH_MINUTES}"
+            )
 
 
 @dataclass(frozen=True)
@@ -169,3 +181,12 @@ def is_due(after_cursor: Sequence[WindowMessage], every_messages: int, patterns:
     return len(readable) >= SIGNIFICANT_MIN_MESSAGES and any(
         message.author is Author.USER and is_significant(message.content, patterns) for message in readable
     )
+
+
+def is_idle_due(after_cursor: Sequence[WindowMessage]) -> bool:
+    """Tells whether a chat that went quiet is worth a run, from its messages after the cursor ordered by seq: at least
+    IDLE_FLUSH_MIN_MESSAGES readable ones, and none still being produced. How long the chat has been quiet is the
+    caller's to check."""
+    if any(message.pending for message in after_cursor):
+        return False
+    return sum(message.readable for message in after_cursor) >= IDLE_FLUSH_MIN_MESSAGES

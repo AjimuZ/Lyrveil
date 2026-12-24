@@ -1,5 +1,5 @@
 """Tests of lyrveil/orchestration/gpu_state.py: the interface label of every GPU state of docs/gpu-orchestration.md, and
-the follower that publishes `gpu.state` (docs/api.md, Event WebSocket).
+the follower that publishes `gpu.state` (docs/api.md, Event WebSocket), and when the text model counts as loaded.
 
 The Italian text of each label key is checked by the frontend's translator spec, against the same table of
 docs/gpu-orchestration.md (Interface labels).
@@ -9,7 +9,7 @@ import pytest
 
 from lyrveil.events.hub import EventHub
 from lyrveil.orchestration.client import DesiredMode, GpuStatus, OrchestratorUnavailableError
-from lyrveil.orchestration.gpu_state import GpuStateFollower, label_key
+from lyrveil.orchestration.gpu_state import GpuStateFollower, label_key, text_model_ready
 
 BOOT = "backend-boot"
 # The states of docs/gpu-orchestration.md (State machine), written out again so that a new state must get a label.
@@ -144,3 +144,26 @@ async def test_each_new_state_is_published_once_with_its_label_the_queue_and_the
             "blocked_reason": "GPU_INSUFFICIENT_VRAM",
         },
     ]
+
+
+class Reader:
+    """A source that gives one state, or fails."""
+
+    def __init__(self, answer: GpuStatus | Exception) -> None:
+        self.answer = answer
+
+    def read_state(self) -> GpuStatus:
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def test_the_text_model_is_ready_only_when_it_is_loaded_and_stays() -> None:
+    assert text_model_ready(Reader(status("LLM_READY")))
+    assert text_model_ready(Reader(status("GENERATING_TEXT")))
+    assert not text_model_ready(Reader(status("LLM_READY", "image"))), "an image is about to take the card"
+    assert not text_model_ready(Reader(status("LLM_READY", "none"))), "a model change is about to stop it"
+    assert not text_model_ready(Reader(status("LLM_READY", draining=True))), "Lyrveil is stopping"
+    for state in DOCUMENTED_STATES - {"LLM_READY", "GENERATING_TEXT"}:
+        assert not text_model_ready(Reader(status(state))), state
+    assert not text_model_ready(Reader(OrchestratorUnavailableError("the control API did not answer")))

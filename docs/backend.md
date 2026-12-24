@@ -101,7 +101,7 @@ speech/
 | `ImageGenerationService` | `images` | Image jobs by stage, ComfyUI progress, persistence. |
 | `VisualConsistencyService` | `images` | Visual PromptBuilder, structured identity, wardrobe, tag vocabulary, sanitizer, scene filter, seed policy. |
 | `JobScheduler` | `jobs` | Durable queue, selection, mode requests, retries, cancellation, preemption. |
-| `SchedulerService` | `scheduling` | Evaluates proactive rules and creates jobs. Once at startup it applies the [missed-event policies](scheduler.md#missed-events) (P07.3) and writes the `missed_events` notification. |
+| `SchedulerService` | `scheduling` | Evaluates proactive rules and creates jobs. In the same pass, queues the memories of a chat that went quiet ([idle flush](memory-engine.md#delivered-in-p251), P25.1). Once at startup it applies the [missed-event policies](scheduler.md#missed-events) (P07.3) and writes the `missed_events` notification. |
 | `ProactiveSettingsService` | `services` | Reads and changes the proactive settings of a conversation, and forgets the waiting events a change no longer allows (P07.7). The global switch and daily maximum are in `AppSettingsService`. |
 | `NotificationService` | `services` | In-app notifications and their events. Delivered in P07.5: the list with its cursor and unread count, and the read marks; `announce` publishes `notification.created` for the services that write a notification (the proactive delivery and the scheduler's startup step) once their transaction committed. |
 | `PersistenceService` | `persistence` | Units of work, backups, purges, integrity checks. |

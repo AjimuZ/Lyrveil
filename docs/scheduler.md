@@ -168,6 +168,9 @@ number generator. After `max_unanswered` messages with no answer, the conversati
 ## Evaluation
 
 `SchedulerService` runs every 60 seconds inside the backend process. If the backend is not running, nothing is evaluated.
+The same pass then looks for a chat that went quiet with messages the memory has not read
+([the idle flush](memory-engine.md#delivered-in-p251)). That step is not a proactive message, so it also runs with
+`proactive.enabled` off.
 
 For each conversation with proactive messages enabled:
 

@@ -1,6 +1,7 @@
 """SQL of memory extraction: the messages of a window, the cursor, the runs, the memories and episodes a run shows and
 writes, the changes the consistency rules make with their revisions, the reactivation of invalidated memories and
-episodes by a re-evaluation, the tombstones that block a candidate, and the conversation's extraction jobs.
+episodes by a re-evaluation, the tombstones that block a candidate, the conversation's extraction jobs, and the chats
+that went quiet before an extraction read them.
 
 Every function works on a connection the caller owns and never commits. Writers open that connection with the WRITE
 option of lyrveil.persistence.database, so the service decides what one transaction holds: a run's memories, sources,
@@ -818,4 +819,31 @@ def has_active_extraction_job(connection: Connection, conversation_id: str, excl
             {"id": conversation_id, "exclude": exclude_job_id},
         ).first()
         is not None
+    )
+
+
+def quiet_conversations(connection: Connection, quiet_before: str, least: int) -> list[str]:
+    """Returns the chats whose last message is not after `quiet_before` (UTC text) and that have at least `least`
+    message numbers after the cursor, the one that went quiet last first. The caller reads the messages: a number can
+    belong to a deleted, failed or pending one.
+
+    Leaves out deleted chats, chats with an extraction queued or running, and chats where one that began after the last
+    message failed or was cancelled: it had its attempts, and the next message starts another. Archived chats count,
+    because the chats that share their memories read theirs. Returns none while an image is asked for or drawn, since a
+    text job that waits there makes the scheduler cut a batch of images and load the models once more.
+    """
+    return list(
+        connection.execute(
+            text(
+                "SELECT c.id FROM conversations AS c WHERE c.status != 'deleted' "
+                "AND c.last_message_at <= :quiet_before AND c.next_seq - 1 - c.last_extracted_seq >= :least "
+                "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS i WHERE i.kind = 'image_request' "
+                "AND i.status IN ('queued', 'running')) "
+                "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS j WHERE j.kind = 'memory_extraction' "
+                "AND j.conversation_id = c.id AND (j.status IN ('queued', 'running') "
+                "OR (j.status IN ('failed', 'cancelled') AND j.created_at >= c.last_message_at))) "
+                "ORDER BY c.last_message_at DESC, c.id DESC"
+            ),
+            {"quiet_before": quiet_before, "least": least},
+        ).scalars()
     )

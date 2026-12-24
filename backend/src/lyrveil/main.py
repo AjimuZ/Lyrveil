@@ -61,7 +61,7 @@ from lyrveil.memory.summaries import SummarySettings
 from lyrveil.memory.window import ExtractionSettings
 from lyrveil.model_files import DEFAULT_MODELS_ROOT, ModelFiles
 from lyrveil.orchestration.client import GpuStatus, OrchestratorClient
-from lyrveil.orchestration.gpu_state import GpuStateFollower, GpuStateSource
+from lyrveil.orchestration.gpu_state import GpuStateFollower, GpuStateSource, text_model_ready
 from lyrveil.orchestration.health import probe_control_api
 from lyrveil.orchestration.launch_file import ensure_cache_folder, ensure_image_launch_file
 from lyrveil.orchestration.launch_levels import LaunchLevels
@@ -332,8 +332,9 @@ def create_app(
 ) -> FastAPI:
     """Returns the FastAPI application for the given settings, which it keeps in `app.state.settings`.
 
-    `proactive`, kept in `app.state.proactive`, is evaluated every minute by the lifespan and publishes its
-    `notification.created` on the app's event hub; tests leave it out.
+    `proactive`, kept in `app.state.proactive`, is evaluated every minute by the lifespan, which also has it queue the
+    memories of a chat that went quiet, and publishes its `notification.created` on the app's event hub; tests leave it
+    out.
 
     `model_profiles`, kept in `app.state.model_profiles`, serves the /settings/models routes; without it they answer
     500 `INTERNAL`. `ai_resources`, kept in `app.state.ai_resources`, serves GET /system/resources the same way, and
@@ -427,8 +428,8 @@ def main() -> int:
     replies from KoboldCpp and draws images with ComfyUI under leases of the control API, asking it for the GPU mode
     its queue needs, publishing each GPU state it reports and storing the orchestrator's events, and DailyBackup
     writes one backup of /data a day while
-    the backend is idle, and SchedulerService evaluates the proactive rules every minute. The access log is off,
-    because request paths and queries can carry user text.
+    the backend is idle, and SchedulerService evaluates the proactive rules and looks for a quiet chat every minute.
+    The access log is off, because request paths and queries can carry user text.
     """
     try:
         settings = load_settings()
@@ -540,7 +541,12 @@ def main() -> int:
             backups=backups,
             model_profiles=model_profiles,
             ai_resources=AiResources(engine, orchestrator, model_profiles),
-            proactive=SchedulerService(engine, settings.zone),
+            proactive=SchedulerService(
+                engine,
+                settings.zone,
+                extraction=worker.memory,
+                text_ready=lambda: text_model_ready(orchestrator),
+            ),
         ),
         host=LISTEN_HOST,
         port=LISTEN_PORT,

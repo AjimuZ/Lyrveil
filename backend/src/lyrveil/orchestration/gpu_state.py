@@ -6,6 +6,7 @@ state, the key of its Italian label in frontend/src/i18n/it.json, the queue dept
 closer together than one answer are folded into the latest one: the momentary IDLE between the stop of one runtime and
 the start of the other is usually not published. Like every event, `gpu.state` is a hint, and losing one loses no data.
 Since P06.4 each new state also goes to an observer, which lowers the launch level after a failed load.
+`text_model_ready` answers the one question a background task may ask before it queues text work of its own.
 """
 
 from collections.abc import Callable, Mapping
@@ -73,6 +74,22 @@ def label_key(status: GpuStatus) -> str | None:
         return _STATE_LABELS[status.state]
     target = "none" if status.draining else status.desired_mode
     return _SWITCH_LABELS.get((status.state, target))
+
+
+class GpuStateReader(Protocol):
+    """The single read of OrchestratorClient. It blocks."""
+
+    def read_state(self) -> GpuStatus: ...
+
+
+def text_model_ready(source: GpuStateReader) -> bool:
+    """Tells whether the text model is loaded and is to stay so: ready, with no move to another mode and no drain. False
+    when the orchestrator does not answer. Asks for nothing, so the GPU stays as it is. Blocks."""
+    try:
+        status = source.read_state()
+    except OrchestratorUnavailableError:
+        return False
+    return status.ready_mode == "llm" and status.desired_mode == "llm" and not status.draining
 
 
 class GpuStateSource(Protocol):
