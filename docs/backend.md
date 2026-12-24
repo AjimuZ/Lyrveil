@@ -288,10 +288,17 @@ lists every dropped tag with the step that dropped it. Both are pure and read no
 
 `services/visual_profile_translation.py` holds `translate_visual_profile`: it generates `VisualIdentityResult`
 (`prompts/visual_profile.py`) under `identity_grammar`, a grammar whose slot values and outfit keys come from the
-vocabulary and the card, merges the result with `apply_identity_result`, which keeps the locked slots, and validates the
-merged card with `validate_card`, with one repair. `prompts/gbnf.py` gained `json_schema_to_gbnf` for such narrowed
-schemas. Not delivered: the `visual_profile_translate` handler, the save path that queues it, and the write of the
-translated slots. The builder is called by the `prompt` stage of `image_request` ([Image job](#image-job)).
+vocabulary and the card, takes from the result the tags of the look fields it was asked for, and validates them with
+`validate_tags`, with one repair. `prompts/gbnf.py` gained `json_schema_to_gbnf` for such narrowed schemas. The builder
+is called by the `prompt` stage of `image_request` ([Image job](#image-job)).
+
+Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)): `domain/card_tags.py` holds the
+rule of [which fields wait](character-system.md#tags-of-the-look), as pure functions over a look and its tag record.
+`VisualProfileTranslationService`, in the same file as `translate_visual_profile`, is the handler of
+`visual_profile_translate`. `queue_waiting` queues the job after a create or a save, once for each character;
+`refresh` translates and stores, and the `prompt` stage of an image calls it too. The writes stay in
+`CharacterService`: `store_tags` appends the version, or nothing when the look changed since it was read, and `update`
+takes the base version of the form. `CharacterCreatorService` calls `translate_visual_profile` on the card of a draft.
 
 #### Image prompt stage
 
@@ -655,9 +662,9 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 | Kind | Handler flow |
 | --- | --- |
 | `chat_reply`, `chat_regenerate` | Lease, `ContextBuilder`, stream through `ReplyNormalizer`, reply checks, at most one corrective regeneration, commit, release, then extraction trigger. |
-| `character_draft` | Lease, structured generation, safety check, store draft in `result_json`. |
+| `character_draft` | Lease, structured generation, safety check, tags of the look, store draft in `result_json`. |
 | `image_request` | Stages in [Image generation](image-generation.md#job-stages). |
-| `visual_profile_translate` | Lease, structured generation of `VisualIdentityResult` under a vocabulary grammar, sanitizer, store the identity slots and wardrobe tags that are not locked. The generation and the merge exist since P05.3b ([Visual consistency](#visual-consistency)); the handler does not. |
+| `visual_profile_translate` | Lease, structured generation of `VisualIdentityResult` under a vocabulary grammar, sanitizer, store the tags of the fields that wait for them as a new version ([Visual consistency](#visual-consistency)). |
 | `image_proposal` | Lease, structured generation, store a proposal when valid. |
 | `proactive_message` | Stages `decide` and `generate`, both run by `ProactiveMessageService` in the first one. See [Scheduler](scheduler.md#generation-flow). |
 | `summary_checkpoint` | Lease, structured generation, store a checkpoint. |

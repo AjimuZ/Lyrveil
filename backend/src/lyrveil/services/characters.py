@@ -1,21 +1,32 @@
 """CharacterService: creates, reads, saves and lists characters with their whole card, keeps their versions, and
 duplicates, archives and purges them.
 
-A saved change appends a version, restoring appends one too, and history is never rewritten. A purge is the only
-operation that deletes a character's rows (docs/data-model.md, Deletion policy). Every card the service stores, a
-restored one included, passes the content guard first (ADR 0018), so no text that describes a minor is written.
+A saved change appends a version, restoring appends one too, and so do the English tags a translation gives the look
+(ADR 0110); history is never rewritten. A purge is the only operation that deletes a character's rows
+(docs/data-model.md, Deletion policy). Every card the service stores, a restored one included, passes the content guard
+first (ADR 0018), so no text that describes a minor is written.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Connection, Engine
 
 from lyrveil.consistency.content_guard import check_card
-from lyrveil.domain.card import MAX_NAME_LENGTH, CharacterCard
+from lyrveil.domain.card import MAX_NAME_LENGTH, CharacterCard, VisualProfile
 from lyrveil.domain.card_diff import FieldChange, diff_cards
 from lyrveil.domain.card_locks import keep_locked
+from lyrveil.domain.card_tags import (
+    DraftedLook,
+    TagRecord,
+    copy_tags,
+    fields_to_translate,
+    keep_newer_tags,
+    look_texts,
+    record_after_save,
+    record_after_translation,
+)
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
@@ -32,6 +43,8 @@ _SECTION_NAMES = {"identity": "identità", "traits": "tratti", "communication": 
 _NO_CHARACTER = "Il personaggio non esiste."
 _NO_VERSION = "La versione non esiste."
 _JOB_RUNNING = "Un'operazione del personaggio è ancora in corso. Riprova tra poco."
+# What the history says of a version that only a translation of the look made (ADR 0110).
+_TAGS_SUMMARY = "Tag inglesi ricavati dall'aspetto"
 
 
 def _utc_now() -> datetime:
@@ -60,7 +73,8 @@ def save_card(
     note: str | None = None,
 ) -> StoredCharacter:
     """Stores `build(current card)` in the caller's write transaction and returns the character. It appends version
-    `current + 1` with `actor` when the card changes or `force_version` is set, and otherwise writes nothing.
+    `current + 1` with `actor`, and the tag record that follows from the change (record_after_save), when the card
+    changes or `force_version` is set, and otherwise writes nothing.
 
     Raises NotFoundError for an unknown character and ContentPolicyBlockedError when a text of the built card describes
     a minor; what `build` raises passes through. The caller's transaction must roll back then.
@@ -74,7 +88,9 @@ def save_card(
     if not changes and not force_version:
         return current
     version_no = current.current_version_no + 1
+    record = record_after_save(repository.get_tag_record(connection, character_id), current.card.visual, card.visual)
     repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
+    repository.set_tag_record(connection, character_id, record)
     repository.insert_version(
         connection,
         character_id=character_id,
@@ -106,16 +122,20 @@ class CharacterService:
         # the database, but writes no backup mark.
         self._erasure = erasure if erasure is not None else Erasure(engine, media)
 
-    def create(self, raw_card: Mapping[str, Any]) -> CharacterSummary:
+    def create(self, raw_card: Mapping[str, Any], drafted: DraftedLook | None = None) -> CharacterSummary:
         """Returns a new active character at version 1. `raw_card` holds `identity` and, when given, `traits`,
-        `communication` and `visual`; only the first name and the age are required.
+        `communication` and `visual`; only the first name and the age are required. `drafted` is the look of the draft
+        that the card was edited from: its tags do not fit a text that the user rewrote since, so that text waits for
+        new ones (lyrveil.domain.card_tags).
 
         Raises ValidationFailedError, with an Italian detail, for anything validate_card refuses: an age under 18 or
         over 120, an empty or over-long name, a value outside the closed lists, an unknown field, a slot tag the
         vocabulary lacks, or an outfit with a reserved key. Raises ContentPolicyBlockedError when a text describes a
         minor or a free tag is one that no picture draws. Nothing is written in either case.
         """
-        return self._insert_new(validate_card(raw_card), actor="user", summary="Creazione")
+        card = validate_card(raw_card)
+        record = None if drafted is None else record_after_save(drafted.record, drafted.visual, card.visual)
+        return self._insert_new(card, actor="user", summary="Creazione", tag_record=record)
 
     def create_imported(self, card: CharacterCard) -> CharacterSummary:
         """Returns a new active character at version 1 with actor `import`, holding `card`, which the caller has
@@ -125,7 +145,8 @@ class CharacterService:
     def duplicate(self, character_id: str) -> CharacterSummary:
         """Returns a new active character holding a copy of the current card of `character_id`, at version 1 with actor
         `duplicate`. Conversations, memories and the version history are not copied. The first name gets the suffix
-        " (copia)" (the name is cut to stay within its limit), so the two are told apart in every list.
+        " (copia)" (the name is cut to stay within its limit), so the two are told apart in every list. A look field
+        that waits for English tags waits in the copy too.
 
         Raises NotFoundError for an unknown character. An archived source can be duplicated; the copy is active. The
         copy passes validate_card again, so a stored card that the content policy now refuses (its lists grow) raises
@@ -137,7 +158,10 @@ class CharacterService:
         raw = source.card.model_dump(mode="json")
         raw["identity"]["first_name"] = name
         return self._insert_new(
-            validate_card(raw), actor="duplicate", summary=f"Duplicato da {source.card.identity.first_name}"
+            validate_card(raw),
+            actor="duplicate",
+            summary=f"Duplicato da {source.card.identity.first_name}",
+            tag_record=read(self._engine, lambda connection: repository.get_tag_record(connection, character_id)),
         )
 
     def archive(self, character_id: str) -> CharacterSummary:
@@ -205,10 +229,12 @@ class CharacterService:
         actor: str,
         summary: str,
         demo: bool = False,
+        tag_record: TagRecord | None = None,
     ) -> CharacterSummary:
-        """Stores `card` as a new active character at version 1 and returns it, flagged as a demo when `demo`. Raises
-        ContentPolicyBlockedError, writing nothing, when a text of `card` describes a minor."""
-        # This service is the only writer of cards, so its two write paths check every card, whatever the caller did.
+        """Stores `card` as a new active character at version 1 and returns it, flagged as a demo when `demo` and with
+        `tag_record` when its tags have one. Raises ContentPolicyBlockedError, writing nothing, when a text of `card`
+        describes a minor."""
+        # This service is the only writer of cards, so all its write paths check every card, whatever the caller did.
         check_card(card)
         character_id = new_id()
         now = to_utc_text(self._clock())
@@ -217,6 +243,8 @@ class CharacterService:
             repository.insert(connection, character_id=character_id, card=card, now=now)
             if demo:
                 repository.mark_demo(connection, character_id)
+            if tag_record is not None:
+                repository.set_tag_record(connection, character_id, tag_record)
             repository.insert_version(
                 connection,
                 character_id=character_id,
@@ -255,19 +283,79 @@ class CharacterService:
             raise NotFoundError(_NO_CHARACTER)
         return found
 
-    def update(self, character_id: str, raw_card: Mapping[str, Any]) -> StoredCharacter:
+    def update(
+        self, character_id: str, raw_card: Mapping[str, Any], base_version_no: int | None = None
+    ) -> StoredCharacter:
         """Saves `raw_card` as the character's card, the user's own edit. It is authoritative: the locks it carries
         are the new locks, so a locked trait or field changes only when the same save unlocks it.
+
+        `base_version_no` is the version the user was editing. With it, the English tags that `raw_card` still holds
+        as that version had them take their current value, so a save does not undo the tags that a translation stored
+        meanwhile (keep_newer_tags).
 
         Returns the character. A card equal to the stored one writes nothing and keeps the version number; any other
         appends a version with actor `user` and a summary of the sections that changed.
 
-        Raises NotFoundError for an unknown character, ValidationFailedError for what validate_card refuses and
-        ContentPolicyBlockedError when a text describes a minor or a free tag is one that no picture draws; the stored
-        card stays as it was in every case.
+        Raises NotFoundError for an unknown character or base version, ValidationFailedError for what validate_card
+        refuses and ContentPolicyBlockedError when a text describes a minor or a free tag is one that no picture draws;
+        the stored card stays as it was in every case.
         """
         card = validate_card(raw_card)
-        return self._save(character_id, lambda _current: card, actor="user")
+        if base_version_no is None:
+            return self._save(character_id, lambda _current: card, actor="user")
+        base = self.get_version(character_id, base_version_no).card.visual
+
+        def with_newer_tags(current: CharacterCard) -> CharacterCard:
+            return card.model_copy(update={"visual": keep_newer_tags(base, current.visual, card.visual)})
+
+        return self._save(character_id, with_newer_tags, actor="user")
+
+    def store_tags(
+        self, character_id: str, read_look: VisualProfile, translated: VisualProfile, fields: Sequence[str]
+    ) -> int | None:
+        """Stores the tags that a translation of `read_look`, the look as it was read, gave to `fields`
+        (lyrveil.domain.card_tags), and returns the number of the version it appended, with actor `proposal`.
+
+        Returns None and appends nothing when the tags are the stored ones, when the character is gone, and when the
+        look changed since it was read, because the user wrote another text, chose tags or locked a field: the look of
+        today still waits then, for a translation of its own. Raises ContentPolicyBlockedError, writing nothing, when a
+        text of the stored card describes a minor.
+        """
+        now = to_utc_text(self._clock())
+        read_texts = look_texts(read_look)
+
+        def work(connection: Connection) -> int | None:
+            current = repository.get_card(connection, character_id)
+            if current is None:
+                return None
+            look, record = current.card.visual, repository.get_tag_record(connection, character_id)
+            texts = look_texts(look)
+            if fields_to_translate(look, record) != list(fields) or any(
+                texts.get(field) != read_texts.get(field) for field in fields
+            ):
+                return None
+            tagged = copy_tags(translated, look, fields)
+            card = current.card.model_copy(update={"visual": tagged})
+            check_card(card)
+            repository.set_tag_record(connection, character_id, record_after_translation(record, look, tagged, fields))
+            if not diff_cards(current.card, card):
+                return None
+            version_no = current.current_version_no + 1
+            repository.replace_tags(
+                connection, character_id=character_id, visual=tagged, version_no=version_no, now=now
+            )
+            repository.insert_version(
+                connection,
+                character_id=character_id,
+                version_no=version_no,
+                card=card,
+                change_summary=_TAGS_SUMMARY,
+                actor="proposal",
+                now=now,
+            )
+            return version_no
+
+        return write(self._engine, work)
 
     def apply_proposal(self, character_id: str, raw_card: Mapping[str, Any]) -> StoredCharacter:
         """Saves a whole card that an automatic source proposes. Locked traits and locked visual fields of the stored

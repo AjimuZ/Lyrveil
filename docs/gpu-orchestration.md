@@ -193,7 +193,7 @@ Lower numbers run first. Values are configurable under `jobs.priority.*`.
 | `chat_reply`, `chat_regenerate` | `llm` | 10 | Foreground | 2 |
 | `character_draft` | `llm` | 20 | Foreground | 2 |
 | `image_request` | By stage | 30 | Foreground | 2 |
-| `visual_profile_translate` | `llm` | 40 | Foreground | 2 |
+| `visual_profile_translate` | `llm` | 40 | Background | 2 |
 | `proactive_message` | `llm` | 50 | Soft | 2 |
 | `image_proposal` | `llm` | 60 | Background | 1 |
 | `summary_checkpoint` | `llm` | 70 | Background | 3 |

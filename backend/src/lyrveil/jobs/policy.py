@@ -104,7 +104,8 @@ POLICIES: Mapping[JobKind, KindPolicy] = MappingProxyType(
             (10.0,),
             _stages(("prompt", RequiredMode.LLM), ("render", RequiredMode.IMAGE), ("persist", RequiredMode.NONE)),
         ),
-        JobKind.VISUAL_PROFILE_TRANSLATE: KindPolicy(40, JobClass.FOREGROUND, 2, _TEXT_FOREGROUND_BACKOFF_S),
+        # ADR 0110: a save waits for nothing, so its translation never delays a reply.
+        JobKind.VISUAL_PROFILE_TRANSLATE: KindPolicy(40, JobClass.BACKGROUND, 2, (5.0,)),
         # docs/scheduler.md (Generation flow): decide, then generate.
         JobKind.PROACTIVE_MESSAGE: KindPolicy(
             50,

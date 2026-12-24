@@ -48,6 +48,20 @@
         <button type="button" class="ob-btn ob-btn--secondary" (click)="showAvatar()">{{ 'creator.restyled.avatar' | t }}</button>
       </div>
     }
+    @switch (tagsState()) {
+      @case ('waiting') {
+        <p class="banner" role="status">{{ 'creator.tags.waiting' | t }}</p>
+      }
+      @case ('shown') {
+        <p class="banner" role="status">{{ 'creator.tags.shown' | t: { version: tagsVersionNo() } }}</p>
+      }
+      @case ('stored') {
+        <p class="banner" role="status">{{ 'creator.tags.stored' | t: { version: tagsVersionNo() } }}</p>
+      }
+      @case ('failed') {
+        <p class="banner" role="status">{{ 'creator.tags.failed' | t }}</p>
+      }
+    }
 
     <section class="group" aria-labelledby="creator-assist-title">
       <h2 id="creator-assist-title" class="persistent-title">{{ 'creator.assist.title' | t }}</h2>
@@ -75,7 +89,7 @@
         @if (assistState() === 'waiting') {
           <span class="note" role="status">
             @if (assistJob()?.status === 'running') {
-              {{ 'creator.assist.running' | t }}
+              {{ (taggingOnly() ? 'creator.assist.runningTags' : 'creator.assist.running') | t }}
             } @else {
               {{ 'creator.assist.queued' | t: { position: assistJob()?.queue_position ?? 1 } }}
             }
@@ -87,6 +101,19 @@
       }
       @if (assistState() === 'ready') {
         <p class="banner" role="status">{{ 'creator.assist.ready' | t: { fields: proposedLabels() } }}</p>
+      }
+      @if (tagsMissing()) {
+        <div class="banner" role="status">
+          <span>{{ 'creator.assist.tagsMissing' | t }}</span>
+          <button
+            type="button"
+            class="ob-btn ob-btn--secondary"
+            [disabled]="assistState() === 'waiting'"
+            (click)="requestTags()"
+          >
+            {{ 'creator.assist.retryTags' | t }}
+          </button>
+        </div>
       }
     </section>
 

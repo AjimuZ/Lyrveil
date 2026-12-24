@@ -30,6 +30,8 @@ from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
 REQUEST = "una foto di te seduta al porto"
+# The start of the visual_profile.v1 rules, which tells a translation of the look from a scene.
+LOOK_TASK = "Traduci l'aspetto di un personaggio di finzione"
 LINE = f"Stai per mandare a Utente un'immagine: {REQUEST}. Scrivi solo il messaggio che la accompagna."
 CARD = CharacterCard.model_validate(
     {
@@ -46,12 +48,14 @@ CARD = CharacterCard.model_validate(
 
 
 class ImageRuntime:
-    """A TextRuntime that streams `caption` word by word and returns `scene` from `generate`. `calls` records
-    ("stream" | "generate", request) in order, and `aborted` each genkey the caller aborted."""
+    """A TextRuntime that streams `caption` word by word and returns `scene` from `generate`, or the next of `looks` for
+    a translation of the look (ADR 0110). `calls` records ("stream" | "generate", request) in order, and `aborted` each
+    genkey the caller aborted."""
 
     def __init__(self, caption: str, scene: str = json.dumps(EXAMPLE_RESULT)) -> None:
         self.caption = caption
         self.scene = scene
+        self.looks: list[str] = []
         self.calls: list[tuple[str, TextRequest]] = []
         self.aborted: list[str] = []
 
@@ -68,7 +72,7 @@ class ImageRuntime:
 
     async def generate(self, request: TextRequest) -> str:
         self.calls.append(("generate", request))
-        return self.scene
+        return self.looks.pop(0) if LOOK_TASK in request.prompt else self.scene
 
     async def abort(self, genkey: str) -> bool:
         self.aborted.append(genkey)

@@ -910,7 +910,11 @@ a draft from a description (P03.3). Two things are missing. The draft leaves the
 translation of P05.3 was never connected, so a picture does not follow the description. And no picture can be drawn before
 the character is saved.
 
-- [ ] P28.1 Planned: the look that a draft describes, or that the user writes, becomes the English tags the pictures need.
+- [ ] P28.1 The look that a draft describes, or that the user writes, becomes the English tags the pictures need
+  ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft brings them, or says that they are missing
+  and offers to try again. A save has them written when nobody is chatting, and a first picture writes them before it is
+  drawn. Only the texts that changed get new tags: locked fields and tags chosen by hand stay. Only the static checks
+  ran; waiting on the tests of T-CHR-17 and on a real model.
 - [ ] P28.2 Planned: the portrait of a character that is not saved yet, drawn again with another seed or with other looks.
 - [ ] P28.3 Planned: **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to
   check. Writing everything by hand stays possible.

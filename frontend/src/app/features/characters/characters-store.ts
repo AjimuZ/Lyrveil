@@ -1,6 +1,7 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
-// character's card, create and save, the assisted draft and its job, versions with diff and restore, duplicate,
-// archive and purge, the import and export of a character file, and the avatar drawings still running.
+// character's card, create and save, the assisted draft, its tags and its job, versions with diff and restore,
+// duplicate, archive and purge, the import and export of a character file, and the avatar drawings and the translations
+// of a look still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -29,6 +30,11 @@ interface NativeImport {
   readonly avatar_job: QueuedJob | null;
 }
 
+/** What a create and a save answer besides the character: the translation queued for its look, if any (ADR 0110). */
+interface WithTagsJob {
+  readonly tags_job: QueuedJob | null;
+}
+
 /** `POST /characters/demo`: the demo characters it added; those already loaded, archived ones too, are skipped. */
 interface DemoLoad {
   readonly created: readonly Character[];
@@ -45,6 +51,8 @@ export class CharactersStore {
   private readonly createdState = signal<string | null>(null);
   /** The avatar drawing of each character, by character id, from its queueing until the avatar tools see it end. */
   private readonly avatarJobs = new Map<string, string>();
+  /** The translation of each character's look into tags, by character id, from its queueing until a Creator sees it end. */
+  private readonly tagsJobs = new Map<string, string>();
 
   /** The id of the character the Creator just created, until the edit screen shows its notice. */
   readonly justCreated = this.createdState.asReadonly();
@@ -74,16 +82,51 @@ export class CharactersStore {
     return firstValueFrom(this.api.get<StoredCharacter>(`/characters/${encodeURIComponent(id)}`));
   }
 
-  /** Creates the character from a card body and remembers its id in `justCreated`. */
-  async create(card: Record<string, unknown>): Promise<Character> {
-    const created = await firstValueFrom(this.api.post<Character>('/characters', card));
+  /**
+   * Creates the character from a card body and remembers its id in `justCreated`. `draftJobId` is the draft the card was
+   * edited from: a text the user rewrote after it needs new English tags. When a text needs them the server has queued
+   * the translation, which `tagsJob` then returns.
+   */
+  async create(card: Record<string, unknown>, draftJobId: string | null): Promise<Character> {
+    const created = await firstValueFrom(
+      this.api.post<Character & WithTagsJob>('/characters', card, { draft_job_id: draftJobId }),
+    );
     this.createdState.set(created.id);
+    this.rememberTagsJob(created.id, created.tags_job);
     return created;
   }
 
-  /** Saves the whole card. The server adds a version only when something changed. */
-  update(id: string, card: Record<string, unknown>): Promise<StoredCharacter> {
-    return firstValueFrom(this.api.put<StoredCharacter>(`/characters/${encodeURIComponent(id)}`, card));
+  /**
+   * Saves the whole card. The server adds a version only when something changed. `baseVersion` is the version the form
+   * was filled from: the tags a translation stored after it stay, unless the form changed them. `tagsJob` then returns
+   * the translation that waits for the saved look, if one does.
+   */
+  async update(id: string, card: Record<string, unknown>, baseVersion: number | null): Promise<StoredCharacter> {
+    const saved = await firstValueFrom(
+      this.api.put<StoredCharacter & WithTagsJob>(this.path(id), card, { base_version: baseVersion }),
+    );
+    this.rememberTagsJob(id, saved.tags_job);
+    return saved;
+  }
+
+  /** The id of the translation of the look of character `id` that no Creator has seen end. Undefined when there is none. */
+  tagsJob(id: string): string | undefined {
+    return this.tagsJobs.get(id);
+  }
+
+  /** Forgets the translation `jobId` of character `id` once it has ended; a newer one stays. */
+  forgetTagsJob(id: string, jobId: string): void {
+    if (this.tagsJobs.get(id) === jobId) {
+      this.tagsJobs.delete(id);
+    }
+  }
+
+  private rememberTagsJob(id: string, job: QueuedJob | null | undefined): void {
+    if (job) {
+      this.tagsJobs.set(id, job.id);
+    } else {
+      this.tagsJobs.delete(id);
+    }
   }
 
   /**
@@ -92,6 +135,16 @@ export class CharactersStore {
    */
   startDraft(description: string, characterId: string | null): Promise<QueuedJob> {
     return firstValueFrom(this.api.post<QueuedJob>('/characters/drafts', { description, character_id: characterId }));
+  }
+
+  /**
+   * Queues the writing of the English tags alone for `card`, a card not saved yet and edited from the draft of
+   * `draftJobId`, whose result had a `tags_error`. `draftJob` reads this job too, and nothing is saved.
+   */
+  startTags(card: Record<string, unknown>, draftJobId: string | null): Promise<QueuedJob> {
+    return firstValueFrom(
+      this.api.post<QueuedJob>('/characters/drafts/tags', { card, draft_job_id: draftJobId }),
+    );
   }
 
   /** Reads the state, and once it completed the result, of the draft job `jobId`. */

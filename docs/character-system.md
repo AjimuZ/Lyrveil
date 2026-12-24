@@ -11,8 +11,8 @@ duplicate, archive and purge ([Duplicate, archive, purge](#duplicate-archive-pur
 creation ([Assisted creation](#assisted-creation)). Delivered in P03.4a and P03.5, backend only: assets
 ([Avatars and images](#avatars-and-images)) and the [exchange format](#exchange-format). Delivered in P03.6a: the
 content guard on every card that is stored and on every draft ([Security](security.md#character-data)). Delivered in
-P05.3b: the translation and its merge, which keeps locked slots. Planned: the translation job on save. Reconciled on
-2026-11-09: the Creator, the profile and the exchange routes are delivered; the Creator's import and export actions, the
+P05.3b: the translation of the look into tags. Delivered in P28.1: the translation runs, in a draft, after a save and
+before a picture ([Tags of the look](#tags-of-the-look)). Reconciled on 2026-11-09: the Creator, the profile and the exchange routes are delivered; the Creator's import and export actions, the
 characters list and the counter of examples are not drawn in the interface, as the notes in
 [Frontend](frontend.md#3-character-creator) say. Since then the Creator imports and exports characters (P10.6), each
 character has its own lore book (P12, [ADR 0049](decisions/0049-worlds-and-lore-entries.md)), and since P13.10 the
@@ -152,13 +152,14 @@ Rules:
   ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). The pictures made so
   far stay as they are; a save that changes the style suggests a new avatar.
 - **Aspetto** shows avatar actions, the identity slots, the usual outfit and up to 5 named outfits. Saving starts the
-  English tag translation for the slots that are not locked, and shows the rendered identity as **Prompt persistente**.
+  English tag translation for the texts that [wait for it](#tags-of-the-look), and shows the rendered identity as
+  **Prompt persistente**.
   A warning appears when the identity would not fit in the first prompt chunk.
 - Saving creates version 1 and an empty visual profile if none exists.
 
-Delivered in P03.2a: all four tabs, the draft in the browser and the validation above. In **Aspetto** the slots are
-chosen by hand from the vocabulary and nothing is translated on save; **Prompt persistente** is the plain list of the
-chosen tags. The avatar actions, the count of examples that fit the prompt and the first-chunk warning are not delivered.
+Delivered in P03.2a: all four tabs, the draft in the browser and the validation above. In **Aspetto** the slots can be
+chosen by hand from the vocabulary, and since P28.1 a save has the others written; **Prompt persistente** is the plain
+list of the chosen tags. The avatar actions, the count of examples that fit the prompt and the first-chunk warning are not delivered.
 
 ## Versions and locks
 
@@ -180,9 +181,43 @@ the routes.
   visual field answers `409` and the user unlocks it first, and a new trait follows the others, unlocked
   ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md), `lyrveil.services.proposal_rules`).
 - The user's own save carries the locks it wants, so it can change a locked item by unlocking it in the same save.
-- Since P05.3b the translation's merge (`apply_identity_result` in `lyrveil.services.visual_profile_translation`)
-  keeps every slot a lock protects, with the same mapping. The job that runs it on save does not exist yet, so a save
-  still translates nothing ([Backend](backend.md#visual-consistency)).
+- New English tags make a version too, with actor `proposal` and the summary "Tag inglesi ricavati dall'aspetto"
+  ([Tags of the look](#tags-of-the-look)). A lock protects its slots from them, with the same mapping.
+
+## Tags of the look
+
+Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). Images read the English tags of the
+card, never the Italian text. The text model writes them from the text, and the user can change them.
+
+A **look field** is one of the eight lockable fields or a named outfit. Its text is the Italian description, or the name
+of an outfit that has no description. `lyrveil.domain.card_tags` decides which fields wait for new tags:
+
+| Case | Result |
+| --- | --- |
+| The text changed since its tags were made | Waits. The tags of an emptied text are removed |
+| The text did not change | Keeps its tags, or stays without them |
+| The field is locked | Never waits |
+| The same save changed the text and its tags | The tags are the user's choice and stay |
+| The look has text and no tag at all | Every unlocked field waits |
+| `extra`, the free tags of the whole look | Written with the others while it is empty or still what a translation wrote |
+| A character from before P28.1, or a new one with tags | Keeps its tags. Without any tag, it waits |
+
+The translation runs in three places:
+
+- **A draft**, in the same job, before the user sees the card ([Assisted creation](#assisted-creation)). The create names
+  that draft, so a text that the user rewrote before the first save waits for new tags.
+- **A save.** `POST /characters` and `PUT /characters/{id}` queue `visual_profile_translate` when a field waits and answer
+  the job as `tags_job`. It runs when nobody is chatting. It reads the look again when it starts, so one job serves
+  several saves, and it stores nothing when the look changed while the model was writing: that save has its own job.
+- **A picture.** An avatar or a photo of a character that still waits translates first, in its `prompt` stage. This is
+  how imported, demo and restored characters get their tags.
+
+A refused output is repaired once. After a second refusal the look still waits, so the next save or picture tries again.
+A character without any tag is not drawn then: the picture would show someone else.
+
+The Creator fills its form once. `PUT` takes `base_version`, the version the form was filled from: the tags that the
+body holds as that version had them take their stored value, so a save does not undo a translation that ended
+meanwhile.
 
 ## Assisted creation
 
@@ -196,10 +231,11 @@ Flow:
 1. `POST /characters/drafts` checks the text with the content guard and starts `character_draft`.
 2. The job holds an LLM lease and generates `CharacterDraft`, which has the same fields as `CharacterCard` without
    locks, seeds and English tags. It uses the grammar and the repair attempt.
-3. The result is validated. An age under 18 fails the schema, and the response explains why.
+3. The result is validated. An age under 18 fails the schema, and the response explains why. Then the same job writes
+   the [tags of the look](#tags-of-the-look).
 4. The result stays in `generation_jobs.result_json`. No character exists yet.
 5. The Creator opens with every field filled in and editable. A note marks the fields the model invented.
-6. Saving goes through the normal `POST /characters`, which starts the tag translation.
+6. Saving goes through the normal `POST /characters`, which starts the tag translation when the tags are missing.
 
 If an image is being generated, the job waits, and the Creator shows the queue state.
 
@@ -223,13 +259,18 @@ Delivered in P03.3, with these limits and choices:
   Italian reason and the refused output in the prompt (`lyrveil.prompts.structured`). A second refusal fails the job
   with `STRUCTURED_OUTPUT_INVALID` and that reason in `error_detail`, without a retry; a runtime failure is retried as
   for chat jobs.
-- The result in `result_json` is `{"card", "proposed_fields", "character_id", "attempts"}`: a whole card that
-  `POST /characters` accepts as it is, and the dotted paths of the fields the model filled (for a new character the
-  name, the age and every field that differs from its default; over a character the fields it changed).
+- The result in `result_json` is `{"card", "proposed_fields", "character_id", "attempts", "tags_error", "tag_record"}`: a
+  whole card that `POST /characters` accepts as it is, and the dotted paths of the fields the model filled (for a new character the
+  name, the age and every field that differs from its default; over a character the fields it changed), tags included.
+- `tags_error` is null, or `STRUCTURED_OUTPUT_INVALID` when the tags and their repair were both refused. The draft stands,
+  and the fields that waited have no tags. `POST /characters/drafts/tags` takes the unsaved card and queues the same kind
+  of job for its tags alone; its result has the same shape, with `attempts` 0.
+- `tag_record` says which text each tag was written for. The server reads it back from the job that `draft_job_id` names,
+  in `POST /characters` and in `POST /characters/drafts/tags`; a job that is gone is ignored.
 - With `character_id`, the model sees the current card as data and the draft replaces it: `keep_locked` puts back the
   locked traits and visual fields, and the locks, the seed policy, the English slots, the negative prompt and the
-  English tags of an outfit whose key stays are kept from the stored card. The English slots therefore do not follow
-  a changed Italian description until the tag translation exists. The stored card does not change.
+  English tags of an outfit whose key stays are kept from the stored card. Since P28.1 the fields whose text the draft
+  changed get new tags. The stored card does not change.
 - The prompt is Python (`lyrveil.prompts.character_draft`), not a Jinja file, because the backend has no template
   engine yet. It has the shared shape of [Structured tasks](prompting.md#structured-tasks) and an original worked
   example, which a unit test validates as a draft.

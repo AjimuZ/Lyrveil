@@ -86,6 +86,42 @@ const DRAFT_CARD: CharacterCard = {
   },
 };
 
+/** The character `id` as `GET /characters/{id}` answers it, with `visual` over the draft's empty look. */
+function stored(id: string, name: string, versionNo = 1, visual: Partial<CharacterCard['visual']> = {}) {
+  return {
+    id,
+    full_name: name,
+    status: 'active',
+    is_demo: false,
+    current_version_no: versionNo,
+    created_at: '2026-12-17T10:00:00Z',
+    updated_at: '2026-12-17T10:00:00Z',
+    card: {
+      ...DRAFT_CARD,
+      identity: { ...DRAFT_CARD.identity, first_name: name },
+      visual: { ...DRAFT_CARD.visual, ...visual },
+    },
+  };
+}
+
+const RED_HAIR = { hair: 'Capelli rossi.', identity_en: { ...DRAFT_CARD.visual.identity_en, hair_color: 'red hair' } };
+
+/** The job `id` as `GET /jobs/{id}` answers it once it has ended. */
+function ended(id: string, kind: string, status: 'completed' | 'failed', result: unknown) {
+  return {
+    id,
+    kind,
+    status,
+    stage: 'run',
+    attempt: 1,
+    max_attempts: 2,
+    queue_position: 0,
+    error_code: status === 'failed' ? 'STRUCTURED_OUTPUT_INVALID' : null,
+    error_detail: null,
+    result,
+  };
+}
+
 describe('CharacterCreatorScreen', () => {
   let backend: HttpTestingController;
   let fixture: ComponentFixture<CharacterCreatorScreen>;
@@ -127,10 +163,46 @@ describe('CharacterCreatorScreen', () => {
 
   /** Chooses the realistic style and answers the image models that the choice asks for. */
   async function chooseRealistic(): Promise<void> {
-    button('Realistico').click();
+    press('Realistico');
     await settle();
     backend.expectOne('/api/v1/settings/models').flush({ active: { realistic_image: 'foto' }, image: [] });
     await settle();
+  }
+
+  function press(label: string): void {
+    button(label).click();
+  }
+
+  /** Answers the read of the job `id`, which the screen makes one poll after it learnt of the job. */
+  async function endJob(id: string, answer: object): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, DRAFT_POLL_MS + 50));
+    backend.expectOne(`/api/v1/jobs/${id}`).flush(answer);
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+  }
+
+  /** Opens the edit screen of the character `c1`, which has no avatar. */
+  async function openCharacter(character: object): Promise<void> {
+    fixture.destroy();
+    fixture = TestBed.createComponent(CharacterCreatorScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('id', 'c1');
+    fixture.detectChanges();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(character);
+    await settle();
+    backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
+    await settle();
+  }
+
+  /** Saves the form of `c1` and answers with `character` and the translation `t1`. Returns the base version it sent. */
+  async function saveCharacter(character: object): Promise<string | null> {
+    await save();
+    const request = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    const job = { id: 't1', kind: 'visual_profile_translate', status: 'queued', queue_position: 1 };
+    request.flush({ ...character, tags_job: job });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    return request.request.params.get('base_version');
   }
 
   async function save(): Promise<void> {
@@ -196,6 +268,7 @@ describe('CharacterCreatorScreen', () => {
 
     await save();
     const request = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(request.request.params.has('draft_job_id')).toBe(false);
     const body = request.request.body as Record<string, Record<string, unknown>>;
     expect(body['identity']).toMatchObject({ first_name: 'Nerea', age: 27, grammatical_gender: 'femminile' });
     expect(body['traits']).toEqual([{ category: 'main_trait', description: 'Ironica e puntuale.', locked: false }]);
@@ -263,6 +336,7 @@ describe('CharacterCreatorScreen', () => {
         proposed_fields: ['identity.first_name', 'identity.age', 'traits'],
         character_id: null,
         attempts: 1,
+        tags_error: null,
       },
     });
     await new Promise((resolve) => setTimeout(resolve));
@@ -277,7 +351,98 @@ describe('CharacterCreatorScreen', () => {
     // The draft answers with the default style; the one the user chose in the form stays.
     expect(button('Realistico').getAttribute('aria-pressed')).toBe('true');
     expect(root.textContent).toContain('Modifiche non salvate');
+    expect(root.textContent).not.toContain('Mancano i tag inglesi');
     backend.expectNone((r) => r.url === '/api/v1/characters');
+  });
+
+  it('says that a draft came without its tags, and adds them alone when the user asks again', async () => {
+    await type('#creator-assist', 'Un barista dai capelli rossi.');
+    press('Crea la bozza');
+    await settle();
+    const queued = { kind: 'character_draft', status: 'queued', queue_position: 1 };
+    backend.expectOne('/api/v1/characters/drafts').flush({ id: 'j3', ...queued });
+    const drafted = { character_id: null, attempts: 1, tags_error: 'STRUCTURED_OUTPUT_INVALID' };
+    const untagged = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, hair: RED_HAIR.hair } };
+    const first = { ...drafted, card: untagged, proposed_fields: ['identity.first_name', 'visual.hair'] };
+    await endJob('j3', ended('j3', 'character_draft', 'completed', first));
+    expect(root.textContent).toContain("Mancano i tag inglesi dell'aspetto");
+
+    await type('#creator-occupation', 'Barman');
+    press('Riprova i tag');
+    await settle();
+    const retry = backend.expectOne('/api/v1/characters/drafts/tags');
+    expect(retry.request.body).toMatchObject({
+      card: { identity: { occupation: 'Barman' }, visual: { hair: 'Capelli rossi.' } },
+      draft_job_id: 'j3',
+    });
+    retry.flush({ id: 'j4', ...queued });
+    const tagged = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, ...RED_HAIR } };
+    const second = { card: tagged, proposed_fields: ['visual.identity_en.hair_color'], character_id: null, attempts: 0 };
+    await endJob('j4', ended('j4', 'character_draft', 'completed', { ...second, tags_error: null }));
+
+    expect(input('#creator-hair-color').value).toBe('red hair');
+    expect(input('#creator-occupation').value).toBe('Barman');
+    expect(root.textContent).toContain('Campi proposti dal modello: Nome, Capelli, Colore dei capelli.');
+    expect(root.textContent).not.toContain('Mancano i tag inglesi');
+
+    // The create names the job that wrote the tags, so a text rewritten after it gets new ones.
+    await type('#creator-hair', 'Capelli neri.');
+    expect(JSON.parse(localStorage.getItem(DRAFT_KEY) ?? '{}')).toMatchObject({ draftJobId: 'j4' });
+    await save();
+    const created = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(created.request.params.get('draft_job_id')).toBe('j4');
+    created.flush({ id: 'c1', tags_job: null });
+    await settle();
+  });
+
+  it('follows the tags a save queued and shows them in the form as the saved state', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    await type('#creator-hair', 'Capelli rossi.');
+    expect(await saveCharacter(stored('c1', 'Dario', 2, { hair: 'Capelli rossi.' }))).toBe('1');
+    expect(root.textContent).toContain('Il modello ricava dall');
+
+    await endJob('t1', ended('t1', 'visual_profile_translate', 'completed', { version_no: 3 }));
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario', 3, RED_HAIR));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+
+    expect(input('#creator-hair-color').value).toBe('red hair');
+    expect(root.textContent).toContain("Tag inglesi dell'aspetto aggiunti: versione 3. Li trovi in Aspetto");
+    expect(root.textContent).not.toContain('Modifiche non salvate');
+  });
+
+  it('leaves unsaved changes alone when the tags arrive, and saves them over the version they started from', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    await type('#creator-hair', 'Capelli rossi.');
+    await saveCharacter(stored('c1', 'Dario', 2, { hair: 'Capelli rossi.' }));
+    await type('#creator-occupation', 'Barman');
+
+    await endJob('t1', ended('t1', 'visual_profile_translate', 'completed', { version_no: 3 }));
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario', 3, RED_HAIR));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+
+    expect(input('#creator-occupation').value).toBe('Barman');
+    expect(root.textContent).toContain('versione 3. Li vedrai nel modulo quando salvi');
+    await save();
+    const request = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    expect(request.request.params.get('base_version')).toBe('2');
+    request.flush({ ...stored('c1', 'Dario', 4, RED_HAIR), tags_job: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    expect(input('#creator-hair-color').value).toBe('red hair');
+    expect(root.textContent).not.toContain('Li vedrai nel modulo');
+  });
+
+  it('says that the model could not write the tags of a saved look', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    await type('#creator-hair', 'Capelli rossi.');
+    await saveCharacter(stored('c1', 'Dario', 2, { hair: 'Capelli rossi.' }));
+
+    await endJob('t1', ended('t1', 'visual_profile_translate', 'failed', null));
+
+    expect(root.textContent).toContain('Il modello non è riuscito a ricavare i tag inglesi');
+    expect(input('#creator-hair').value).toBe('Capelli rossi.');
   });
 
   it('shows why a draft failed', async () => {
@@ -307,39 +472,17 @@ describe('CharacterCreatorScreen', () => {
     expect(input('#creator-first-name').value).toBe('');
   });
 
-  /** The answer of `GET /characters/{id}` for a character with the card above, named `name`. */
-  const stored = (id: string, name: string) => ({
-    id,
-    full_name: name,
-    status: 'active',
-    is_demo: false,
-    current_version_no: 1,
-    created_at: '2026-12-17T10:00:00Z',
-    updated_at: '2026-12-17T10:00:00Z',
-    card: { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, first_name: name } },
-  });
-
   it('suggests a new avatar after a save that changed the style, and only after that one', async () => {
-    fixture.destroy();
-    fixture = TestBed.createComponent(CharacterCreatorScreen);
-    root = fixture.nativeElement as HTMLElement;
-    fixture.componentRef.setInput('id', 'c1');
-    fixture.detectChanges();
-    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario'));
-    await settle();
-    backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
-    await settle();
-
+    await openCharacter(stored('c1', 'Dario'));
     await chooseRealistic();
     expect(root.textContent).toContain('Modifiche non salvate');
     expect(root.textContent).not.toContain('Hai cambiato lo stile');
 
-    const card = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, render_style: 'realistic' } };
     const answer = async (versionNo: number): Promise<void> => {
       await save();
       const request = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
       expect(request.request.body).toMatchObject({ visual: { render_style: 'realistic' } });
-      request.flush({ ...stored('c1', 'Dario'), card, current_version_no: versionNo });
+      request.flush({ ...stored('c1', 'Dario', versionNo, { render_style: 'realistic' }), tags_job: null });
       await new Promise((resolve) => setTimeout(resolve));
       await settle();
     };
@@ -348,7 +491,7 @@ describe('CharacterCreatorScreen', () => {
 
     root.querySelector<HTMLButtonElement>('.tab:nth-child(1)')?.click();
     await settle();
-    button("Vai all'avatar").click();
+    press("Vai all'avatar");
     await settle();
     expect(root.querySelector('#creator-panel-appearance')?.hasAttribute('hidden')).toBe(false);
 
@@ -358,13 +501,7 @@ describe('CharacterCreatorScreen', () => {
   });
 
   it('shows the character of a new address in place of the one on show, as after an import from its header', async () => {
-    fixture.destroy();
-    fixture = TestBed.createComponent(CharacterCreatorScreen);
-    root = fixture.nativeElement as HTMLElement;
-    fixture.componentRef.setInput('id', 'c1');
-    fixture.detectChanges();
-    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c1'))).flush(stored('c1', 'Dario'));
-    await settle();
+    await openCharacter(stored('c1', 'Dario'));
     expect(input('#creator-first-name').value).toBe('Dario');
 
     fixture.componentRef.setInput('id', 'c2');

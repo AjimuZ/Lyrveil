@@ -212,6 +212,18 @@ class JobQueue:
         ).first()
         return found is not None
 
+    def queued_for_character(self, connection: Connection, kind: JobKind, character_id: str) -> Job | None:
+        """Returns the oldest job of `kind` that waits `queued` for the character, or None. A running job does not
+        count, as in `has_queued`, and neither does one whose cancellation was requested."""
+        row = connection.execute(
+            text(
+                f"SELECT {_COLUMNS} FROM generation_jobs WHERE kind = :kind AND character_id = :id "
+                "AND status = 'queued' AND cancel_requested_at IS NULL ORDER BY created_at, id LIMIT 1"
+            ),
+            {"kind": kind.value, "id": character_id},
+        ).one_or_none()
+        return None if row is None else _job(row._mapping)
+
     def get(self, connection: Connection, job_id: str) -> Job | None:
         """Returns the job, or None when no job has that id."""
         row = connection.execute(

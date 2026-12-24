@@ -165,6 +165,7 @@ route reads settings and files: it does not know whether the HTTPS service is ru
 | `GET /characters/format-schema` | JSON Schema of the exchange format. |
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
 | `POST /characters/drafts` | Body `{"description": "..."}`. Starts `character_draft`. The job result is an unsaved draft. |
+| `POST /characters/drafts/tags` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `character_draft` for its English tags alone. |
 
 Delivered in P03.5: the three exchange routes. `GET .../export` answers the file as a download named after the first name
 (`include_assets` is `false` by default); `POST /characters/import` takes the multipart field `file` (up to 64 MB, else
@@ -252,11 +253,34 @@ Delivered in P03.3: `POST /characters/drafts` ([Assisted creation](character-sys
   VALIDATION_ERROR` for a blank description or one over 2000 characters, `422 CONTENT_POLICY_BLOCKED` (since P03.6a)
   for a description that describes a minor, with no job queued, `404 NOT_FOUND` for an unknown `character_id`, `409
   CONFLICT` when the queue is full.
-- The job's result, read with `GET /jobs/{id}`, is `{"card", "proposed_fields", "character_id", "attempts"}`. No
+- The job's result, read with `GET /jobs/{id}`, is `{"card", "proposed_fields", "character_id", "attempts",
+  "tags_error", "tag_record"}`. Since P28.1 the card holds the English tags of its look, and `tags_error` is null, or
+  `STRUCTURED_OUTPUT_INVALID` when the model could not write them: the job is still `completed`, without those tags.
+  `tag_record` is for the server only, which reads it through `draft_job_id`. No
   character exists until the user saves `card` with `POST /characters`, or with `PUT /characters/{id}` for a draft over
   a character; that draft already holds the stored locks. A draft refused twice ends `failed` with
   `STRUCTURED_OUTPUT_INVALID` and an Italian `error_detail` that names the field, such as "L'età deve essere almeno 18.",
   or with `CONTENT_POLICY_BLOCKED` when the content guard refused the last attempt.
+
+Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md),
+[Tags of the look](character-system.md#tags-of-the-look)):
+
+- `POST /characters/drafts/tags` takes `{"card": {...}, "draft_job_id": null}`, the card nested or flat as
+  `POST /characters` takes it, and answers `202` with a `character_draft` job. `draft_job_id` is the draft the card was
+  edited from: the texts that still waited for tags after it, or that the user rewrote since, get them. Without it, the
+  texts that have none do. The result has the shape above: the same card with those tags, their paths in
+  `proposed_fields`, `character_id` null and `attempts` 0. It stores no character. `422` for a card that `POST` refuses,
+  `422 VALIDATION_ERROR` when no text waits for tags, `409 CONFLICT` when the queue is full.
+- `POST /characters?draft_job_id=ID` names the draft the card was edited from. A text that the user rewrote after it, or
+  that got no tags because the model failed, waits for new ones. Without it the tags of the card count as right. An
+  unknown job is ignored.
+- `POST /characters` and `PUT /characters/{id}` also answer `tags_job`: the `visual_profile_translate` job that waits for
+  the look, as `{"id", "kind", "status", "queue_position"}`, or null when no field waits or the queue is full, which
+  never refuses the save. Its result is `{"version_no"}`, the version with the new tags, or null when it stored none.
+- `PUT /characters/{id}?base_version=N` names the version the body was edited from. Tags that the body holds as version
+  N had them take their stored value. `404 NOT_FOUND` when the character has no version N. Without it the body is stored
+  as it is.
+- A version that holds only new tags has actor `proposal` and the summary "Tag inglesi ricavati dall'aspetto".
 
 Delivered in P03.2b: duplicate, archive, unarchive and purge.
 

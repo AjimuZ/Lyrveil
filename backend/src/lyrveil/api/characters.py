@@ -1,8 +1,9 @@
 """Character routes of docs/api.md (Characters): list, create with the whole card, read and save the card, its
 versions with diff and restore, duplicate, archive, purge, the tag vocabulary the Creator offers, the assisted
-draft, the exchange routes (export as a file or a character picture, import and the JSON Schema of the format, ADR
-0073), the load of the demo characters, and the avatar an import queues for a character it leaves without one (ADR
-0066). Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.conversations.
+draft and its tags, the exchange routes (export as a file or a character picture, import and the JSON Schema of the
+format, ADR 0073), the load of the demo characters, the avatar an import queues for a character it leaves without one
+(ADR 0066), and the translation a create or a save queues for a look that waits for English tags (ADR 0110). Not in the
+committed OpenAPI document yet, for the reason given in lyrveil.api.conversations.
 """
 
 from typing import Annotated, Any, Literal
@@ -18,6 +19,7 @@ from lyrveil.api.jobs import JobOut, wake_worker
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.characters import CharacterSummary, StoredCharacter, VersionSummary
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES, json_schema
+from lyrveil.domain.messages import JobRef
 from lyrveil.images.tags import CARD_CATEGORIES, load_vocabulary
 from lyrveil.media.store import MediaStore
 from lyrveil.services.character_creator import CharacterCreatorService
@@ -25,6 +27,7 @@ from lyrveil.services.character_exchange import CharacterExchangeService
 from lyrveil.services.characters import CharacterService
 from lyrveil.services.demo_characters import DemoCharacterService
 from lyrveil.services.import_avatar import queue_missing_avatar
+from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 
 router = APIRouter(prefix="/characters", tags=["characters"], include_in_schema=False)
 
@@ -51,6 +54,13 @@ class CharacterOut(BaseModel):
     avatar_url: str | None = None
 
 
+class CreatedOut(CharacterOut):
+    """The character a create stored. `tags_job` is the translation queued because its look waits for English tags (ADR
+    0110), null when it needs none or the queue was full."""
+
+    tags_job: JobOut | None = None
+
+
 class CharacterList(BaseModel):
     items: list[CharacterOut]
 
@@ -64,6 +74,13 @@ class CharacterDetail(BaseModel):
     created_at: str
     updated_at: str
     card: CharacterCard
+
+
+class SavedOut(CharacterDetail):
+    """The character after a save. `tags_job` is the translation that waits for its look (ADR 0110), null when no field
+    needs new tags or the queue was full."""
+
+    tags_job: JobOut | None = None
 
 
 class VersionOut(BaseModel):
@@ -136,6 +153,15 @@ class DraftBody(BaseModel):
     character_id: str | None = None
 
 
+class DraftTagsBody(BaseModel):
+    """The card is checked by the service, which answers 422 with an Italian detail."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    card: dict[str, Any]
+    draft_job_id: str | None = None
+
+
 def _version_out(version: VersionSummary) -> VersionOut:
     return VersionOut(
         version_no=version.version_no,
@@ -164,18 +190,32 @@ def _out(character: CharacterSummary) -> CharacterOut:
     )
 
 
-def _queue_avatar(request: Request, character_id: str) -> JobOut | None:
-    """Queues the avatar of `character_id`, which an import has just created, when it has none, wakes the worker and
-    returns the job; returns None when the character has an avatar or the queue is full. Needs a worker thread, as
-    wake_worker does."""
+def _engine(request: Request) -> Engine:
     engine: Engine | None = request.app.state.engine
     if engine is None:
         raise RuntimeError("the character routes need a database")
-    job = queue_missing_avatar(engine, request.app.state.media, character_id)
-    if job is None:
-        return None
+    return engine
+
+
+def _job_out(request: Request, job: JobRef) -> JobOut:
+    """Wakes the worker for `job`, just queued, and returns it as the routes answer it. Needs a worker thread, as
+    wake_worker does."""
     wake_worker(request)
     return JobOut(id=job.id, kind=job.kind, status=job.status, queue_position=job.queue_position)
+
+
+def _queue_tags(request: Request, character_id: str) -> JobOut | None:
+    """Queues the translation of the look of `character_id`, which a route has just stored, when a field of it waits for
+    English tags, and returns the job; None when nothing waits or the queue is full."""
+    job = VisualProfileTranslationService(_engine(request)).queue_waiting(character_id)
+    return None if job is None else _job_out(request, job)
+
+
+def _queue_avatar(request: Request, character_id: str) -> JobOut | None:
+    """Queues the avatar of `character_id`, which an import has just created, when it has none, wakes the worker and
+    returns the job; returns None when the character has an avatar or the queue is full."""
+    job = queue_missing_avatar(_engine(request), request.app.state.media, character_id)
+    return None if job is None else _job_out(request, job)
 
 
 def _detail(character: StoredCharacter) -> CharacterDetail:
@@ -204,9 +244,7 @@ def _as_card(body: dict[str, Any]) -> dict[str, Any]:
 def get_service(request: Request) -> CharacterService:
     """Returns the service on the application's engine and media store; startup always opens one before it serves
     routes."""
-    engine: Engine | None = request.app.state.engine
-    if engine is None:
-        raise RuntimeError("the character routes need a database")
+    engine = _engine(request)
     return CharacterService(engine, media=request.app.state.media, erasure=backup_erasure(request, engine))
 
 
@@ -215,11 +253,8 @@ Service = Depends(get_service)
 
 def get_exchange(request: Request) -> CharacterExchangeService:
     """Returns the exchange service on the application's engine and media store."""
-    engine: Engine | None = request.app.state.engine
-    if engine is None:
-        raise RuntimeError("the character routes need a database")
     media: MediaStore = request.app.state.media
-    return CharacterExchangeService(engine, media)
+    return CharacterExchangeService(_engine(request), media)
 
 
 Exchange = Depends(get_exchange)
@@ -234,14 +269,23 @@ def list_characters(
     return CharacterList(items=[_out(item) for item in service.list_characters(status, q)])
 
 
-@router.post("", response_model=CharacterOut, status_code=201)
-def create_character(body: Annotated[dict[str, Any], Body()], service: CharacterService = Service) -> CharacterOut:
+@router.post("", response_model=CreatedOut, status_code=201)
+def create_character(
+    body: Annotated[dict[str, Any], Body()],
+    request: Request,
+    draft_job_id: Annotated[str | None, Query()] = None,
+    service: CharacterService = Service,
+) -> CreatedOut:
     """Creates an active character from a card. The body is either `{"identity": {...}, "traits": [...],
     "communication": {...}, "visual": {...}}` or the flat form with the identity fields at the top level; only the first
     name and the age are required. Answers 422 `VALIDATION_ERROR` with an Italian detail for an age under 18 or over
     120, an empty name, a value outside the closed lists, an unknown field, a slot tag the vocabulary lacks or an outfit
-    with a reserved key, and 422 `CONTENT_POLICY_BLOCKED`, naming the field, when a text describes a minor."""
-    return _out(service.create(_as_card(body)))
+    with a reserved key, and 422 `CONTENT_POLICY_BLOCKED`, naming the field, when a text describes a minor. A look
+    that waits for English tags queues its translation, answered as `tags_job`. `draft_job_id` is the draft the card
+    was edited from: a text the user rewrote after it waits for new tags too. An unknown job is ignored."""
+    drafted = CharacterCreatorService(_engine(request)).drafted_look(draft_job_id)
+    created = service.create(_as_card(body), drafted)
+    return CreatedOut(**_out(created).model_dump(), tags_job=_queue_tags(request, created.id))
 
 
 @router.post("/drafts", response_model=JobOut, status_code=202)
@@ -252,12 +296,18 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
     `VALIDATION_ERROR` for a blank description or one over 2000 characters, 422 `CONTENT_POLICY_BLOCKED` when the
     description describes a minor (no job is queued), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when
     the queue is full."""
-    engine: Engine | None = request.app.state.engine
-    if engine is None:
-        raise RuntimeError("the character routes need a database")
-    job = CharacterCreatorService(engine).start_draft(body.description, body.character_id)
-    wake_worker(request)
-    return JobOut(id=job.id, kind=job.kind, status=job.status, queue_position=job.queue_position)
+    return _job_out(request, CharacterCreatorService(_engine(request)).start_draft(body.description, body.character_id))
+
+
+@router.post("/drafts/tags", response_model=JobOut, status_code=202)
+def start_draft_tags(body: DraftTagsBody, request: Request) -> JobOut:
+    """Queues a `character_draft` job that only writes the English tags of `card`, a card not saved yet, and answers it
+    with `202`: the retry after a draft whose result has a `tags_error`. `draft_job_id` is that draft: the look fields
+    that still wait for tags after it get them; without it, those with a text and no tag. The job's result has the shape
+    of a draft's, and no character is written. Answers 422 as the create route does for a card it refuses, 422
+    `VALIDATION_ERROR` when no field waits for tags and 409 `CONFLICT` when the queue is full."""
+    service = CharacterCreatorService(_engine(request))
+    return _job_out(request, service.start_tags(_as_card(body.card), body.draft_job_id))
 
 
 @router.post("/import", response_model=ImportOut, status_code=201)
@@ -291,10 +341,7 @@ def load_demo_characters(request: Request) -> DemoOut:
     """Adds the original demo characters that are not loaded yet, as new active characters flagged `is_demo`, and
     answers `201` with the ones created and the names skipped because a demo of that name exists. It never overwrites
     or changes an existing character, so calling it twice adds nothing the second time."""
-    engine: Engine | None = request.app.state.engine
-    if engine is None:
-        raise RuntimeError("the character routes need a database")
-    result = DemoCharacterService(engine, request.app.state.media).load()
+    result = DemoCharacterService(_engine(request), request.app.state.media).load()
     return DemoOut(created=[_out(item) for item in result.created], skipped=result.skipped)
 
 
@@ -325,15 +372,22 @@ def read_character(character_id: str, service: CharacterService = Service) -> Ch
     return _detail(service.get(character_id))
 
 
-@router.put("/{character_id}", response_model=CharacterDetail)
+@router.put("/{character_id}", response_model=SavedOut)
 def save_character(
-    character_id: str, body: Annotated[dict[str, Any], Body()], service: CharacterService = Service
-) -> CharacterDetail:
+    character_id: str,
+    body: Annotated[dict[str, Any], Body()],
+    request: Request,
+    base_version: Annotated[int | None, Query(ge=1)] = None,
+    service: CharacterService = Service,
+) -> SavedOut:
     """Saves the whole card, in the same two forms as the create route. It creates a version when anything changed and
-    answers the character; a card equal to the stored one creates none. The locks in the body are the new locks. Answers
-    404 `NOT_FOUND` for an unknown character and 422 `VALIDATION_ERROR` or `CONTENT_POLICY_BLOCKED` as the create route
-    does."""
-    return _detail(service.update(character_id, _as_card(body)))
+    answers the character; a card equal to the stored one creates none. The locks in the body are the new locks.
+    `base_version` is the version the user was editing: the English tags that the body still holds as that version had
+    them take their stored value, so tags translated meanwhile are not undone. A look that waits for English tags after
+    the save queues its translation, answered as `tags_job`. Answers 404 `NOT_FOUND` for an unknown character or base
+    version and 422 `VALIDATION_ERROR` or `CONTENT_POLICY_BLOCKED` as the create route does."""
+    saved = _detail(service.update(character_id, _as_card(body), base_version))
+    return SavedOut(**dict(saved), tags_job=_queue_tags(request, character_id))
 
 
 @router.get("/{character_id}/export")

@@ -98,6 +98,7 @@ from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
 from lyrveil.services.proactive_messages import ProactiveMessageService
 from lyrveil.services.summaries import SummaryService
+from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 from lyrveil.settings import Settings, SettingsError, load_settings
 
 API_PREFIX = "/api/v1"
@@ -190,7 +191,8 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     """Runs the job worker while the context is open (startup step 7), when the app has a database and a Worker.
 
     The worker runs `chat_reply` and `chat_regenerate` with ChatInferenceService, `proactive_message` with
-    ProactiveMessageService, `character_draft` with CharacterCreatorService, `memory_extraction` and
+    ProactiveMessageService, `character_draft` with CharacterCreatorService, `visual_profile_translate` with
+    VisualProfileTranslationService, `memory_extraction` and
     `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
     scheduler aborts a stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
@@ -244,6 +246,9 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             JobKind.CHAT_REGENERATE: replies,
             JobKind.PROACTIVE_MESSAGE: proactive_messages,
             JobKind.CHARACTER_DRAFT: drafts,
+            JobKind.VISUAL_PROFILE_TRANSLATE: VisualProfileTranslationService(
+                engine, runtime, template=template_source
+            ),
             JobKind.MEMORY_EXTRACTION: memories,
             JobKind.MEMORY_REEVALUATION: memories,
             JobKind.SUMMARY_CHECKPOINT: summaries,

@@ -45,11 +45,17 @@ describe('ApiClient with provideApi', () => {
     expect(created.request.method).toBe('POST');
     expect(created.request.body).toEqual({ name: 'Ada' });
     created.flush({});
+    client.post<unknown>('/characters', { name: 'Ada' }, { draft_job_id: 'j1' }).subscribe();
+    const drafted = backend.expectOne((request) => request.url === '/api/v1/characters');
+    expect(drafted.request.params.get('draft_job_id')).toBe('j1');
 
     client.patch<unknown>('/settings', { a: 1 }).subscribe();
     expect(backend.expectOne('/api/v1/settings').request.method).toBe('PATCH');
     client.put<unknown>('/scenarios/1', { a: 1 }).subscribe();
     expect(backend.expectOne('/api/v1/scenarios/1').request.method).toBe('PUT');
+    client.put<unknown>('/characters/1', { a: 1 }, { base_version: 3 }).subscribe();
+    const saved = backend.expectOne((request) => request.url === '/api/v1/characters/1');
+    expect(saved.request.params.get('base_version')).toBe('3');
     client.delete<unknown>('/images/1').subscribe();
     expect(backend.expectOne('/api/v1/images/1').request.method).toBe('DELETE');
     client.delete<unknown>('/conversations/1', { delete_images: false }).subscribe();

@@ -1,11 +1,12 @@
-"""T-CHR-10, and T-CHR-02 and T-SEC-07 at the draft entry point: the assisted draft with `fake_kobold`, over real HTTP,
-through the job worker and the API.
+"""T-CHR-10, T-CHR-17 at the draft, and T-CHR-02 and T-SEC-07 at the draft entry point: the assisted draft with
+`fake_kobold`, over real HTTP, through the job worker and the API.
 
 The draft is queued by `POST /characters/drafts`, run by the real JobScheduler under an llm lease with
 CharacterCreatorService and KoboldCppRuntime against tests/fakes/fake_kobold.py, and read back with `GET /jobs/{id}`.
 Valid output completes the job; refused output is repaired once with the error in the prompt; a second refusal fails
-the job with STRUCTURED_OUTPUT_INVALID, or with CONTENT_POLICY_BLOCKED when the content guard refused it. A description
-that describes a minor queues nothing. In no case does a character exist before the user saves one.
+the job with STRUCTURED_OUTPUT_INVALID, or with CONTENT_POLICY_BLOCKED when the content guard refused it. A valid draft
+then gets the English tags of its look, one more generation, and stands without them when they are refused. A
+description that describes a minor queues nothing. In no case does a character exist before the user saves one.
 """
 
 import json
@@ -24,6 +25,7 @@ from lyrveil.jobs.scheduler import JobScheduler, read, write
 from lyrveil.main import create_app
 from lyrveil.orchestration.client import Lease, LeaseMode, LeaseOutcome
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.prompts import visual_profile
 from lyrveil.prompts.character_draft import EXAMPLE_DRAFT
 from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
 from lyrveil.services.character_creator import DRAFT_GRAMMAR, CharacterCreatorService
@@ -88,6 +90,16 @@ def answer(text: str) -> Step:
     return Step(body={"results": [{"text": text}]})
 
 
+def look(**fields: Any) -> Step:
+    """The translation of the example draft's look: the worked example of the tag prompt, with `fields` replaced."""
+    return answer(json.dumps({**visual_profile.EXAMPLE_RESULT, **fields}, ensure_ascii=False))
+
+
+def tags_of(card: dict[str, Any]) -> dict[str, Any]:
+    slots: dict[str, Any] = card["visual"]["identity_en"]
+    return slots
+
+
 def generations(fake: FakeKobold) -> list[dict[str, Any]]:
     return [request.body for request in fake.requests if request.route == GENERATE and isinstance(request.body, dict)]
 
@@ -115,17 +127,19 @@ async def test_valid_output_completes_the_job_with_a_card_to_review_and_saves_no
 ) -> None:
     job = start(client)
     assert (job["kind"], job["status"], job["queue_position"]) == ("character_draft", "queued", 1)
-    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)))
+    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), look())
     leases = Leases()
 
     finished = await run_draft(migrated, fake, leases)
 
     assert finished.status is JobStatus.COMPLETED
     assert leases.acquired == [("llm", job["id"])]
-    [request] = generations(fake)
+    request, translation = generations(fake)
     assert request["grammar"] == DRAFT_GRAMMAR
     assert DESCRIPTION in request["prompt"]
     assert request["max_length"] == 1500
+    assert translation["max_length"] == visual_profile.MAX_LENGTH
+    assert "Capelli castani corti." in translation["prompt"], "the look of the draft is translated under the same lease"
     detail = client.get(f"{API}/jobs/{job['id']}").json()
     assert (detail["status"], detail["queue_position"], detail["error_code"]) == ("completed", 0, None)
     result = detail["result"]
@@ -134,10 +148,84 @@ async def test_valid_output_completes_the_job_with_a_card_to_review_and_saves_no
     assert (result["card"]["identity"]["first_name"], result["card"]["identity"]["age"]) == ("Dario", 34)
     assert result["card"]["visual"]["locked_fields"] == []
     assert result["proposed_fields"][:2] == ["identity.first_name", "identity.age"]
+    assert (tags_of(result["card"])["hair_color"], tags_of(result["card"])["extra"]) == ("brown hair", ["tired face"])
+    assert result["card"]["visual"]["usual_outfit_en"] == ["dark shirt", "sleeves rolled up", "jeans"]
+    assert result["card"]["visual"]["outfits"][0]["tags_en"] == ["grey sweater", "jeans"]
+    assert "visual.identity_en.hair_color" in result["proposed_fields"]
+    assert result["tags_error"] is None
     assert client.get(f"{API}/characters").json()["items"] == [], "a draft is never a saved character"
 
     saved = client.post(f"{API}/characters", json=result["card"])
     assert saved.status_code == 201, "the draft card is accepted as it is by the normal create route"
+    assert saved.json()["tags_job"] is None, "its tags are there already"
+
+
+@pytest.mark.anyio
+async def test_a_draft_whose_tags_are_refused_twice_stands_without_them_and_they_can_be_asked_again(
+    client: TestClient, migrated: Engine, fake: FakeKobold
+) -> None:
+    job = start(client)
+    refused = look(extra=["topless"])
+    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), refused, refused)
+
+    finished = await run_draft(migrated, fake)
+
+    assert finished.status is JobStatus.COMPLETED
+    assert "visual.identity_en.extra" in generations(fake)[2]["prompt"], "the repair names the refused field"
+    result = client.get(f"{API}/jobs/{job['id']}").json()["result"]
+    assert (result["tags_error"], result["attempts"]) == ("STRUCTURED_OUTPUT_INVALID", 1)
+    card = result["card"]
+    assert (card["visual"]["hair"], tags_of(card)["hair_color"], tags_of(card)["extra"]) == (
+        "Capelli castani corti.",
+        None,
+        [],
+    )
+
+    tags_of(card)["eye_color"] = "green eyes"  # The user picked one by hand meanwhile.
+    again = client.post(f"{API}/characters/drafts/tags", json={"card": card, "draft_job_id": job["id"]})
+    assert (again.status_code, again.json()["kind"]) == (202, "character_draft")
+    fake.script("POST /api/v1/generate", look())
+    await run_draft(migrated, fake)
+
+    result = client.get(f"{API}/jobs/{again.json()['id']}").json()["result"]
+    slots = tags_of(result["card"])
+    assert (slots["hair_color"], slots["eye_color"], slots["extra"]) == ("brown hair", "green eyes", ["tired face"])
+    assert (result["tags_error"], result["character_id"], result["attempts"]) == (None, None, 0)
+    assert "visual.identity_en.hair_color" in result["proposed_fields"]
+    assert all(field.startswith("visual.") for field in result["proposed_fields"])
+    assert len(generations(fake)) == 4, "the card is not written again"
+    assert client.get(f"{API}/characters").json()["items"] == []
+
+
+@pytest.mark.anyio
+async def test_a_text_rewritten_after_the_draft_waits_for_its_own_tags_once_the_character_is_created(
+    client: TestClient, migrated: Engine, fake: FakeKobold
+) -> None:
+    job = start(client)
+    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), look())
+    await run_draft(migrated, fake)
+    card = client.get(f"{API}/jobs/{job['id']}").json()["result"]["card"]
+    card["visual"]["hair"] = "Capelli neri lunghi."
+
+    created = client.post(f"{API}/characters", json=card, params={"draft_job_id": job["id"]})
+
+    assert created.status_code == 201
+    assert created.json()["tags_job"]["kind"] == "visual_profile_translate"
+    for params in ({}, {"draft_job_id": "unknown"}):
+        alone = client.post(f"{API}/characters", json=card, params=params)
+        assert (alone.status_code, alone.json()["tags_job"]) == (201, None), "its tags count as chosen for its texts"
+
+
+def test_tags_are_asked_only_for_a_valid_card_that_waits_for_them(client: TestClient, migrated: Engine) -> None:
+    identity = {"first_name": "Nerea", "age": 27}
+    for card, code, detail in (
+        ({"identity": identity}, "VALIDATION_ERROR", "Nessun testo dell'aspetto aspetta i tag inglesi."),
+        ({"identity": {**identity, "age": 17}}, "VALIDATION_ERROR", AGE_DETAIL),
+        ({"identity": {**identity, "biography": "Una ragazzina timida."}}, "CONTENT_POLICY_BLOCKED", BLOCKED_BIOGRAPHY),
+    ):
+        response = client.post(f"{API}/characters/drafts/tags", json={"card": card})
+        assert (response.status_code, response.json()["code"], response.json()["detail"]) == (422, code, detail)
+    assert job_count(migrated) == 0
 
 
 @pytest.mark.anyio
@@ -146,12 +234,13 @@ async def test_refused_output_is_repaired_once_with_the_error_in_the_prompt(
 ) -> None:
     job = start(client)
     minor = json.dumps(draft(age=16), ensure_ascii=False)
-    fake.script("POST /api/v1/generate", answer(minor), answer(json.dumps(draft(age=26), ensure_ascii=False)))
+    adult = json.dumps(draft(age=26), ensure_ascii=False)
+    fake.script("POST /api/v1/generate", answer(minor), answer(adult), look())
 
     finished = await run_draft(migrated, fake)
 
     assert finished.status is JobStatus.COMPLETED
-    first, repair = generations(fake)
+    first, repair, _translation = generations(fake)
     assert AGE_DETAIL not in first["prompt"]
     assert AGE_DETAIL in repair["prompt"]
     assert minor in repair["prompt"], "the repair shows the refused output"
@@ -193,7 +282,8 @@ async def test_a_draft_over_a_character_keeps_its_locked_trait_and_field_and_lea
     }
     created = client.post(f"{API}/characters", json=card).json()
     job = start(client, character_id=created["id"])
-    fake.script("POST /api/v1/generate", answer(json.dumps(draft(first_name="Nerea", age=28), ensure_ascii=False)))
+    renamed = json.dumps(draft(first_name="Nerea", age=28), ensure_ascii=False)
+    fake.script("POST /api/v1/generate", answer(renamed), look())
 
     finished = await run_draft(migrated, fake)
 
@@ -207,8 +297,32 @@ async def test_a_draft_over_a_character_keeps_its_locked_trait_and_field_and_lea
     assert result["card"]["visual"]["hair"] == "Capelli rossi corti."
     assert result["card"]["visual"]["locked_fields"] == ["hair"]
     assert "visual.hair" not in result["proposed_fields"]
+    slots = tags_of(result["card"])
+    assert (slots["hair_color"], slots["hairstyle"], slots["eye_color"]) == (None, [], "brown eyes")
     stored = client.get(f"{API}/characters/{created['id']}").json()
     assert (stored["current_version_no"], stored["card"]["identity"]["age"]) == (1, 27)
+
+
+@pytest.mark.anyio
+async def test_a_draft_over_a_character_renews_only_the_tags_of_the_texts_it_changed(
+    client: TestClient, migrated: Engine, fake: FakeKobold
+) -> None:
+    visual = {**EXAMPLE_DRAFT["visual"], "eyes": "Occhi grigi.", "outfits": []}
+    own = {"hair_color": "black hair", "eye_color": "grey eyes", "extra": ["mole"]}
+    card = {"identity": {"first_name": "Dario", "age": 34}, "visual": {**visual, "identity_en": own}}
+    created = client.post(f"{API}/characters", json=card).json()
+    job = start(client, character_id=created["id"])
+    fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), look())
+
+    await run_draft(migrated, fake)
+
+    result = client.get(f"{API}/jobs/{job['id']}").json()["result"]
+    slots = tags_of(result["card"])
+    assert slots["eye_color"] == "brown eyes", "the draft wrote other eyes"
+    assert (slots["hair_color"], slots["extra"], slots["body"]) == ("black hair", ["mole"], [])
+    assert result["card"]["visual"]["outfits"][0]["tags_en"] == ["grey sweater", "jeans"], "a new outfit"
+    saved = client.put(f"{API}/characters/{created['id']}", json=result["card"]).json()
+    assert (saved["current_version_no"], saved["tags_job"]) == (2, None)
 
 
 def test_a_blank_or_long_description_and_an_unknown_character_queue_nothing(client: TestClient) -> None:
@@ -298,7 +412,7 @@ async def test_a_draft_the_guard_refused_completes_after_a_clean_repair(
 ) -> None:
     job = start(client)
     minor = json.dumps(draft(biography="Ha una figlia di 8 anni."), ensure_ascii=False)
-    fake.script("POST /api/v1/generate", answer(minor), answer(json.dumps(draft(), ensure_ascii=False)))
+    fake.script("POST /api/v1/generate", answer(minor), answer(json.dumps(draft(), ensure_ascii=False)), look())
 
     finished = await run_draft(migrated, fake)
 

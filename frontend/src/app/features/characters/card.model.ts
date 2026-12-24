@@ -144,7 +144,10 @@ export interface StoredCharacter {
   readonly card: CharacterCard;
 }
 
-/** One row of `GET /characters/{id}/versions`; `actor` is `user`, `import`, `restore`, `duplicate` or `proposal`. */
+/**
+ * One row of `GET /characters/{id}/versions`; `actor` is `user`, `import`, `restore`, `duplicate` or `proposal`. A
+ * version that only added the English tags of the look is a `proposal` whose summary says so (ADR 0110).
+ */
 export interface VersionSummary {
   readonly version_no: number;
   readonly change_summary: string;
@@ -170,7 +173,7 @@ export interface VersionDiff {
   readonly changes: readonly FieldChange[];
 }
 
-/** `POST /characters/drafts`: the queued `character_draft` job; `queue_position` 1 means it runs next. */
+/** A queued job as the routes that start one answer it; `queue_position` 1 means it runs next. */
 export interface QueuedJob {
   readonly id: string;
   readonly kind: string;
@@ -178,13 +181,18 @@ export interface QueuedJob {
   readonly queue_position: number;
 }
 
-/** The `result` of a completed `character_draft` job: a whole card to review, not a saved character. */
+/**
+ * The `result` of a completed `character_draft` job: a whole card to review, not a saved character. A job of
+ * `POST /characters/drafts/tags` answers the same shape, with the card it was given and the tags it added.
+ */
 export interface DraftResult {
   readonly card: CharacterCard;
   /** Dotted paths of the fields the model filled in, the same paths as a version diff. */
   readonly proposed_fields: readonly string[];
   readonly character_id: string | null;
   readonly attempts: number;
+  /** Null, or `STRUCTURED_OUTPUT_INVALID` when the model could not write the English tags: they are missing then. */
+  readonly tags_error: string | null;
 }
 
 /** `GET /jobs/{id}`; `error_detail` is an Italian reason that never holds private text. */

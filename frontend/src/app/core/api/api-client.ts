@@ -50,12 +50,14 @@ export class ApiClient {
     return this.http.get(API_BASE_PATH + path, { params: toParams(query), observe: 'response', responseType: 'blob' });
   }
 
-  post<T>(path: string, body?: unknown): Observable<T> {
-    return this.http.post<T>(API_BASE_PATH + path, body ?? null);
+  /** `query` carries what is about the request and not in the stored body, such as `draft_job_id` of a character. */
+  post<T>(path: string, body?: unknown, query?: ApiQuery): Observable<T> {
+    return this.http.post<T>(API_BASE_PATH + path, body ?? null, { params: toParams(query) });
   }
 
-  put<T>(path: string, body: unknown): Observable<T> {
-    return this.http.put<T>(API_BASE_PATH + path, body);
+  /** `query` is as for `post`, such as `base_version` of a character. */
+  put<T>(path: string, body: unknown, query?: ApiQuery): Observable<T> {
+    return this.http.put<T>(API_BASE_PATH + path, body, { params: toParams(query) });
   }
 
   patch<T>(path: string, body: unknown): Observable<T> {

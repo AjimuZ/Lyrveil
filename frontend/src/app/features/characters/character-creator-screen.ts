@@ -33,7 +33,7 @@ import {
   MAX_RECURRING_EXPRESSIONS,
   MAX_SLOT_TAGS,
 } from './card-rules';
-import { DraftResult, LOCKABLE_FIELDS, LockableField, QueuedJob, Vocabulary } from './card.model';
+import { DraftResult, LOCKABLE_FIELDS, LockableField, QueuedJob, StoredCharacter, Vocabulary } from './card.model';
 import { CharactersStore } from './characters-store';
 import {
   ADDRESS_EXAMPLE,
@@ -66,8 +66,15 @@ export type CreatorTab = 'identity' | 'personality' | 'communication' | 'appeara
 type Phase = 'loading' | 'ready' | 'failed';
 /** The assisted draft: nothing asked, a job queued or running, a draft shown in the form, or a refusal. */
 type AssistState = 'idle' | 'waiting' | 'ready' | 'failed';
+/**
+ * The translation that a save queued for the look: still waiting, its tags shown in the form, its tags stored while the
+ * form holds unsaved changes, or refused.
+ */
+type TagsState = 'waiting' | 'shown' | 'stored' | 'failed';
+/** Puts the result of a completed assist job in the form. */
+type ShowResult = (result: DraftResult, jobId: string) => void;
 
-/** How often the screen reads the draft job while it waits. */
+/** How often the screen reads a job it waits for: the draft, and the tags of a saved look. */
 export const DRAFT_POLL_MS = 1000;
 /** The longest description the server accepts (`POST /characters/drafts`). */
 export const MAX_DESCRIPTION_LENGTH = 2000;
@@ -82,6 +89,12 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  * DRAFT_POLL_MS until it ends. A completed draft fills the form but is not the saved state: the form stays unsaved, the
  * fields the model filled are listed, and only **Salva personaggio** stores it. Over an existing character the server
  * keeps its locks. The style of the pictures stays the one chosen in the form: the model never writes it (ADR 0104).
+ * The draft brings the English tags of its look; when the model could not write them the panel says so and offers to ask
+ * for them alone (`POST /characters/drafts/tags`).
+ *
+ * A create or a save whose look has no tags for its text leaves the server a translation to run when the model is free
+ * (ADR 0110). The screen follows it, says how it ended, and shows the new tags unless the form holds unsaved changes:
+ * those stay, and the next save keeps the new tags because it names the version the form was filled from.
  *
  * The Images tab holds the avatar tools of an existing character; a new one gets them after its first save, because
  * assets belong to a stored character. A save that changes the style suggests a new avatar, since the old one stays.
@@ -183,8 +196,23 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       .filter((key) => key !== null);
     return [...new Set(keys)].map((key) => this.translator.t(key)).join(', ');
   });
+  /** True while the assisted card in the form has no English tags because the model could not write them. */
+  protected readonly tagsMissing = signal(false);
+  /** True while the assist job on show writes the English tags alone. */
+  protected readonly taggingOnly = signal(false);
+  /**
+   * The job whose tags the form holds, so that the server knows which text each of them was written for: a text the user
+   * rewrites afterwards gets new ones. Null for a form that no draft filled. Set it before the model that comes with it.
+   */
+  private draftJobId: string | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
+  protected readonly tagsState = signal<TagsState | null>(null);
+  /** The version that a translation stored its tags as. */
+  protected readonly tagsVersionNo = signal(0);
+  private tagsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Raised whenever the screen follows another translation or none, so that an older one stops. */
+  private latestTags = 0;
   /** The id of the stored character the form holds; undefined for a new one. */
   private shownId: string | undefined;
   /** The style of the pictures as last loaded or saved. */
@@ -233,7 +261,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     effect(() => {
       const model = this.model();
       if (this.phase() === 'ready' && this.id() === undefined) {
-        untracked(() => (this.dirty() ? writeDraft(model) : clearDraft()));
+        untracked(() => (this.dirty() ? writeDraft({ model, draftJobId: this.draftJobId }) : clearDraft()));
       }
     });
     // External sync: another character in the address replaces the one on show. The router keeps this screen from one
@@ -249,6 +277,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.pollTimer);
+      this.stopTags();
     });
   }
 
@@ -259,7 +288,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       if (id === undefined) {
         const draft = readDraft();
         if (draft !== null) {
-          this.model.set(draft);
+          this.draftJobId = draft.draftJobId;
+          this.model.set(draft.model);
           this.notice.set('draft');
         }
       } else {
@@ -282,11 +312,13 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     this.followGender = stored.card.visual.subject_tag === '1other';
     this.followRegister = false;
     this.notice.set(this.store.takeCreated(id) ? 'created' : null);
+    void this.followTags(id);
   }
 
   /** Shows the stored character `id` in place of the previous one, forgetting the previous one's draft and refusals. */
   private async reopen(id: string): Promise<void> {
     clearTimeout(this.pollTimer);
+    this.stopTags();
     this.phase.set('loading');
     this.saveError.set(null);
     this.restyled.set(false);
@@ -476,24 +508,47 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
     if (description === '' || this.assistState() === 'waiting') {
       return;
     }
+    this.proposed.set([]);
+    this.tagsMissing.set(false);
+    this.taggingOnly.set(false);
+    await this.ask(
+      () => this.store.startDraft(description, this.id() ?? null),
+      (result, jobId) => this.showDraft(result, jobId),
+    );
+  }
+
+  /** Asks for the English tags alone of the look in the form, after a draft that came without them. */
+  protected async requestTags(): Promise<void> {
+    if (this.assistState() === 'waiting') {
+      return;
+    }
+    const look = JSON.stringify(this.model().visual);
+    this.taggingOnly.set(true);
+    await this.ask(
+      () => this.store.startTags(toCard(this.model()), this.draftJobId),
+      (result, jobId) => this.showTags(result, jobId, look),
+    );
+  }
+
+  /** Queues an assist job with `start` and follows it; `show` gets its result, and a refusal stays in the panel. */
+  private async ask(start: () => Promise<QueuedJob>, show: ShowResult): Promise<void> {
     this.assistState.set('waiting');
     this.assistError.set('');
-    this.proposed.set([]);
     try {
-      const job = await this.store.startDraft(description, this.id() ?? null);
+      const job = await start();
       this.assistJob.set(job);
-      this.followDraft(job.id);
+      this.followDraft(job.id, show);
     } catch (failure) {
       const error = toApiError(failure);
       this.failDraft(error.detail ?? this.translator.t(error.textKey));
     }
   }
 
-  private followDraft(jobId: string): void {
-    this.pollTimer = setTimeout(() => void this.readDraft(jobId), DRAFT_POLL_MS);
+  private followDraft(jobId: string, show: ShowResult): void {
+    this.pollTimer = setTimeout(() => void this.readDraft(jobId, show), DRAFT_POLL_MS);
   }
 
-  private async readDraft(jobId: string): Promise<void> {
+  private async readDraft(jobId: string, show: ShowResult): Promise<void> {
     if (this.destroyed) {
       return;
     }
@@ -503,12 +558,12 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         return;
       }
       if (job.status === 'completed' && job.result !== null) {
-        this.showDraft(job.result);
+        show(job.result, jobId);
       } else if (job.status === 'failed' || job.status === 'cancelled') {
         this.failDraft(job.error_detail ?? this.translator.t('creator.assist.failed'));
       } else {
         this.assistJob.set(job);
-        this.followDraft(jobId);
+        this.followDraft(jobId, show);
       }
     } catch (failure) {
       const error = toApiError(failure);
@@ -520,14 +575,33 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
    * Fills the form with the draft without taking it as the saved state, so it stays unsaved until the user saves. The
    * style of the pictures is not the draft's to change, so the one in the form stays, saved or not.
    */
-  private showDraft(result: DraftResult): void {
+  private showDraft(result: DraftResult, jobId: string): void {
     const drafted = toModel(result.card);
+    this.draftJobId = jobId;
     this.model.update((m) => ({ ...drafted, visual: { ...drafted.visual, renderStyle: m.visual.renderStyle } }));
     this.followGender = false;
     this.followRegister = false;
     this.proposed.set(result.proposed_fields);
+    this.tagsMissing.set(result.tags_error !== null);
     this.assistState.set('ready');
     this.notice.set(null);
+  }
+
+  /**
+   * Adds the tags of `result` to the look they were asked for, `look`, and leaves the rest of the form as it is. Tags
+   * for a look that the user changed meanwhile would describe another one, so they are dropped and the user asks again.
+   */
+  private showTags(result: DraftResult, jobId: string, look: string): void {
+    if (JSON.stringify(this.model().visual) !== look) {
+      this.failDraft(this.translator.t('creator.assist.lookChanged'));
+      return;
+    }
+    const { visual } = toModel(result.card);
+    this.draftJobId = jobId;
+    this.model.update((m) => ({ ...m, visual }));
+    this.proposed.update((fields) => [...new Set([...fields, ...result.proposed_fields])]);
+    this.tagsMissing.set(result.tags_error !== null);
+    this.assistState.set('ready');
   }
 
   private failDraft(reason: string): void {
@@ -544,6 +618,69 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected showAvatar(): void {
     this.tab.set('appearance');
     afterNextRender(() => this.avatarTools()?.focusTitle(), { injector: this.injector });
+  }
+
+  /**
+   * Follows the translation that a save queued for the look of character `id`, if there is one, until it ends, and
+   * shows how it ended. A read that fails ends the watch without a word: the save stands, and the store keeps the job
+   * for the next screen that opens the character.
+   */
+  private async followTags(id: string): Promise<void> {
+    this.stopTags();
+    const jobId = this.store.tagsJob(id);
+    if (jobId === undefined) {
+      return;
+    }
+    const ticket = this.latestTags;
+    this.tagsState.set('waiting');
+    try {
+      let status: QueuedJob['status'];
+      do {
+        await new Promise<void>((resolve) => {
+          this.tagsTimer = setTimeout(resolve, DRAFT_POLL_MS);
+        });
+        ({ status } = await this.store.job(jobId));
+        if (ticket !== this.latestTags) {
+          return;
+        }
+      } while (status === 'queued' || status === 'running');
+      const stored = status === 'completed' ? await this.store.load(id) : null;
+      if (ticket !== this.latestTags) {
+        return;
+      }
+      this.store.forgetTagsJob(id, jobId);
+      this.showStoredTags(stored);
+    } catch {
+      if (ticket === this.latestTags) {
+        this.tagsState.set(null);
+      }
+    }
+  }
+
+  /** Shows how a translation ended: `stored` is the character after it, null when the model could not write the tags. */
+  private showStoredTags(stored: StoredCharacter | null): void {
+    if (stored === null) {
+      this.tagsState.set('failed');
+      return;
+    }
+    if (stored.current_version_no === this.versionNo()) {
+      this.tagsState.set(null);
+      return;
+    }
+    this.tagsVersionNo.set(stored.current_version_no);
+    if (this.dirty()) {
+      this.tagsState.set('stored');
+      return;
+    }
+    this.versionNo.set(stored.current_version_no);
+    this.adopt(toModel(stored.card));
+    this.tagsState.set('shown');
+  }
+
+  private stopTags(): void {
+    this.latestTags += 1;
+    clearTimeout(this.tagsTimer);
+    this.tagsState.set(null);
   }
 
   /** Drops the restored draft and starts again from an empty form. */
@@ -577,17 +714,18 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       const body = toCard(this.model());
       const id = this.id();
       if (id === undefined) {
-        const created = await this.store.create(body);
+        const created = await this.store.create(body, this.draftJobId);
         this.baseline.set(JSON.stringify(this.model()));
         clearDraft();
         await this.router.navigate(['/characters', created.id, 'edit']);
       } else {
-        const stored = await this.store.update(id, body);
+        const stored = await this.store.update(id, body, this.versionNo());
         this.notice.set(stored.current_version_no === this.versionNo() ? 'unchanged' : 'saved');
         this.versionNo.set(stored.current_version_no);
         this.fullName.set(stored.full_name);
         this.restyled.set(stored.card.visual.render_style !== this.storedStyle);
         this.adopt(toModel(stored.card));
+        void this.followTags(id);
       }
     } catch (failure) {
       this.saveError.set(toApiError(failure));
@@ -598,10 +736,12 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
 
   /** Replaces the model with `model` and takes it as the saved state. */
   private adopt(model: CreatorModel): void {
+    this.draftJobId = null;
     this.model.set(model);
     this.baseline.set(JSON.stringify(model));
     this.storedStyle = model.visual.renderStyle;
     this.creatorForm().reset();
     this.attempted.set(false);
+    this.tagsMissing.set(false);
   }
 }

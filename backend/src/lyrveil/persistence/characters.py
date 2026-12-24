@@ -8,7 +8,8 @@ from typing import Any
 
 from sqlalchemy import Connection, RowMapping, text
 
-from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card import CharacterCard, VisualProfile
+from lyrveil.domain.card_tags import TagRecord
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
 from lyrveil.domain.identifiers import new_id
 
@@ -80,8 +81,8 @@ def _write_traits(connection: Connection, character_id: str, card: CharacterCard
 
 
 def _write_visual(connection: Connection, character_id: str, card: CharacterCard, now: str) -> None:
-    """Writes the visual profile, replacing the one the character has. The avatar, the translation hash and the prepared
-    LoRA and reference columns belong to other features and are left as they are."""
+    """Writes the visual profile, replacing the one the character has. The avatar and the prepared LoRA and reference
+    columns belong to other features and are left as they are, and so is the tag record (`set_tag_record`)."""
     visual = card.visual
     connection.execute(
         text(
@@ -167,6 +168,50 @@ def replace_card(connection: Connection, *, character_id: str, card: CharacterCa
     connection.execute(text("DELETE FROM character_traits WHERE character_id = :id"), {"id": character_id})
     _write_traits(connection, character_id, card, now)
     _write_visual(connection, character_id, card, now)
+
+
+def replace_tags(
+    connection: Connection, *, character_id: str, visual: VisualProfile, version_no: int, now: str
+) -> None:
+    """Replaces the English tags of an existing character with those of `visual` and sets `current_version_no`. The
+    rest of the card stays, and so does `updated_at` of the character: no one edited it, so the list keeps its order."""
+    connection.execute(
+        text(
+            "UPDATE character_visual_profiles SET identity_en_json = :identity_en, "
+            "usual_outfit_en_json = :usual_outfit_en, outfits_json = :outfits, updated_at = :now "
+            "WHERE character_id = :id"
+        ),
+        {
+            "id": character_id,
+            "identity_en": visual.identity_en.model_dump_json(),
+            "usual_outfit_en": _json(visual.usual_outfit_en),
+            "outfits": _json([outfit.model_dump() for outfit in visual.outfits]),
+            "now": now,
+        },
+    )
+    connection.execute(
+        text("UPDATE characters SET current_version_no = :version_no WHERE id = :id"),
+        {"id": character_id, "version_no": version_no},
+    )
+
+
+def get_tag_record(connection: Connection, character_id: str) -> dict[str, str] | None:
+    """Returns the tag record of the character (lyrveil.domain.card_tags), or None while it has none."""
+    stored = connection.execute(
+        text("SELECT prompt_source_hash FROM character_visual_profiles WHERE character_id = :id"), {"id": character_id}
+    ).scalar_one_or_none()
+    if stored is None:
+        return None
+    record: dict[str, str] = json.loads(stored)
+    return record
+
+
+def set_tag_record(connection: Connection, character_id: str, record: TagRecord) -> None:
+    """Stores the tag record of the character. It is not part of the card, so it makes no version."""
+    connection.execute(
+        text("UPDATE character_visual_profiles SET prompt_source_hash = :record WHERE character_id = :id"),
+        {"id": character_id, "record": _json(dict(record))},
+    )
 
 
 def insert_version(

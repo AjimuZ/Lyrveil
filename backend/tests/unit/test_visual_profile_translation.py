@@ -1,5 +1,6 @@
 """Structured profile translation without a model: the grammar of VisualIdentityResult takes its closed values from
-the tag vocabulary and the card's outfit keys, the worked example passes it, and the merge keeps locked slots."""
+the tag vocabulary and the card's outfit keys, the worked example passes it, and a translation writes only the fields it
+was asked for, with the safeguards of ADR 0103 on the result."""
 
 import json
 from collections.abc import AsyncIterator
@@ -8,6 +9,7 @@ from typing import Any
 import pytest
 
 from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card_tags import fields_to_translate
 from lyrveil.images.tags import load_vocabulary
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.prompts.structured import OutputRejectedError, StructuredOutputInvalidError
@@ -105,46 +107,80 @@ def test_the_worked_example_is_a_valid_result_and_card() -> None:
     assert stored.visual.outfits[0].tags_en == ["grey sweater", "jeans"]
 
 
-def test_the_merge_keeps_locked_slots_and_outfits_the_result_leaves_out() -> None:
-    card = example_card(
-        identity_en={"hair_color": "black hair", "hair_length": "long hair", "hairstyle": ["braid"], "skin": "tan"},
-        usual_outfit_en=["white shirt"],
-        locked_fields=["hair", "clothing", "face"],
-        outfits=[{"key": "giorno_libero", "label": "Giorno libero", "tags_en": ["old coat"]}],
-    )
-    merged = apply_identity_result(card.visual, VisualIdentityResult.model_validate(result(outfits=[])))
-    identity = merged.identity_en
-    assert (identity.hair_color, identity.hair_length, identity.hairstyle) == ("black hair", "long hair", ["braid"])
-    assert (identity.skin, identity.face) == ("tan", [])
-    assert (identity.eye_color, identity.body) == ("brown eyes", ["tall", "broad shoulders"])
-    assert merged.usual_outfit_en == ["white shirt"]
-    assert merged.outfits[0].tags_en == ["old coat"]
-    assert merged.locked_fields == ["hair", "clothing", "face"]
-    twice = VisualIdentityResult.model_validate(result(outfits=[{"key": "giorno_libero", "tags_en": []}] * 2))
-    with pytest.raises(OutputRejectedError):
-        apply_identity_result(card.visual, twice)
+def test_a_result_with_a_repeated_or_unknown_outfit_is_refused_and_an_omitted_one_keeps_its_tags() -> None:
+    card = example_card(outfits=[{"key": "giorno_libero", "label": "Giorno libero", "tags_en": ["old coat"]}])
+    omitted = apply_identity_result(card.visual, VisualIdentityResult.model_validate(result(outfits=[])))
+    assert omitted.outfits[0].tags_en == ["old coat"]
+    for outfits in ([{"key": "giorno_libero", "tags_en": []}] * 2, [{"key": "gala", "tags_en": []}]):
+        with pytest.raises(OutputRejectedError):
+            apply_identity_result(card.visual, VisualIdentityResult.model_validate(result(outfits=outfits)))
 
 
 @pytest.mark.anyio
-async def test_translation_runs_under_the_vocabulary_grammar_and_repairs_once() -> None:
-    card = example_card(locked_fields=["eyes"], identity_en={"eye_color": "grey eyes"})
+async def test_translation_writes_only_the_unlocked_fields_of_a_look_without_tags() -> None:
+    card = example_card(locked_fields=["hair", "clothing", "face"])
+    runtime = ScriptedRuntime(compact(EXAMPLE_RESULT))
+    fields = fields_to_translate(card.visual, None)
+    translated = await translate_visual_profile(runtime, card.visual, fields, template="chatml", genkey="job-0")
+    identity = translated.visual.identity_en
+    assert translated.attempts == 1
+    assert (identity.hair_color, identity.hair_length, identity.hairstyle, identity.face) == (None, None, [], [])
+    assert (identity.eye_color, identity.body) == ("brown eyes", ["tall", "broad shoulders"])
+    assert (identity.style, identity.extra) == (["muted colors"], ["tired face"])
+    assert translated.visual.usual_outfit_en == []
+    assert translated.visual.outfits[0].tags_en == ["grey sweater", "jeans"]
+    assert translated.visual.locked_fields == ["hair", "clothing", "face"]
+
+
+@pytest.mark.anyio
+async def test_translation_of_one_field_repairs_once_and_leaves_the_other_tags() -> None:
+    card = example_card(identity_en={"hair_color": "black hair", "eye_color": "grey eyes", "extra": ["mole"]})
     runtime = ScriptedRuntime(compact(result(hair_color="plaid hair")), compact(EXAMPLE_RESULT))
-    translated = await translate_visual_profile(runtime, card, template="chatml", genkey="job-1")
+    translated = await translate_visual_profile(runtime, card.visual, ["hair"], template="chatml", genkey="job-1")
+    identity = translated.visual.identity_en
     assert translated.attempts == 2
-    assert translated.card.visual.identity_en.hair_color == "brown hair"
-    assert translated.card.visual.identity_en.eye_color == "grey eyes"  # Locked.
+    assert (identity.hair_color, identity.hair_length, identity.hairstyle) == (
+        "brown hair",
+        "short hair",
+        ["messy hair"],
+    )
+    assert (identity.eye_color, identity.extra, translated.visual.usual_outfit_en) == ("grey eyes", ["mole"], [])
     assert all(request.grammar == GRAMMAR for request in runtime.requests)
     assert "plaid hair" in runtime.requests[1].prompt  # The repair carries the refused output.
     assert "hair_color" in runtime.requests[1].prompt
 
 
 @pytest.mark.anyio
-async def test_translation_fails_after_the_repair_when_a_free_tag_is_too_long() -> None:
-    long_tags = result(extra=["one two three four five"])
-    runtime = ScriptedRuntime(compact(long_tags), compact(long_tags))
+async def test_an_emptied_text_loses_its_tags_without_a_generation() -> None:
+    card = example_card(hair="", identity_en={"hair_color": "black hair", "eye_color": "grey eyes"})
+    runtime = ScriptedRuntime()
+    translated = await translate_visual_profile(runtime, card.visual, ["hair"], template="chatml", genkey="job-1")
+    assert (translated.attempts, runtime.requests) == (0, [])
+    assert translated.visual.identity_en.hair_color is None
+    assert translated.visual.identity_en.eye_color == "grey eyes"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("refused", "field"),
+    [
+        (result(extra=["one two three four five"]), "extra"),
+        (result(extra=["nude"]), "extra"),
+        (result(extra=["little girl"]), "extra"),
+        (result(usual_outfit_en=["lace panties"]), "usual_outfit_en"),
+        (result(outfits=[{"key": "giorno_libero", "tags_en": ["topless"]}]), "outfits.0.tags_en"),
+    ],
+)
+async def test_translation_fails_after_the_repair_on_a_free_tag_no_card_may_hold(
+    refused: dict[str, Any], field: str
+) -> None:
+    card = example_card()
+    fields = fields_to_translate(card.visual, None)
+    runtime = ScriptedRuntime(compact(refused), compact(refused))
     with pytest.raises(StructuredOutputInvalidError) as invalid:
-        await translate_visual_profile(runtime, example_card(), template="gemma4", genkey="job-2")
-    assert "extra" in invalid.value.detail
+        await translate_visual_profile(runtime, card.visual, fields, template="gemma4", genkey="job-2")
+    assert field in invalid.value.detail
+    assert "one two" not in invalid.value.detail
 
 
 def test_the_prompt_lists_the_closed_values_with_their_italian_words_and_ends_with_the_card() -> None:

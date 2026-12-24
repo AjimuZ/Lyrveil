@@ -104,3 +104,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0100](0100-several-messages-in-a-row-get-one-reply.md) | Several messages in a row get one reply, with no fixed wait: a message joins the reply before it while that reply has shown nothing | Accepted |
 | [0101](0101-a-new-version-of-a-reply-can-have-a-direction.md) | A new version of a reply can have a direction, ready or in the user's words: one line of its anchor, stored with the version and read by no other prompt | Accepted |
 | [0104](0104-the-style-of-a-character-and-its-image-model.md) | The user chooses the style of a character, anime or realistic, and each style has its image model | Accepted |
+| [0110](0110-tags-that-follow-the-written-look.md) | Tags that follow the written look: when the translation runs, what it leaves to the user, and how a save keeps it | Accepted |

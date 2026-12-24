@@ -1,7 +1,8 @@
 """ImageGenerationService: the handler of `image_request`, which runs the `prompt`, `render` and `persist` stages of
 one image (docs/image-generation.md, Job stages and Persistence).
 
-`prompt` runs ImagePromptStage under the llm lease: the caption, the scene, the final prompt and the size. It also
+`prompt` runs ImagePromptStage under the llm lease: the caption, the scene, the final prompt and the size. A character
+whose look still waits for its English tags gets them first, stored as a save would (ADR 0110). The stage also
 chooses the seed, unless the request gave one, so a retried `render` reproduces the same request. `render` builds the
 workflow of the quality preset, follows ComfyUI's progress under the image lease and stages the file at
 `.staging/<job id>/render`. `persist` validates the staged file with Pillow, writes the thumbnail and the original,
@@ -32,6 +33,7 @@ from sqlalchemy import Connection, Engine, RowMapping
 from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.card import CharacterCard, RenderStyle
+from lyrveil.domain.card_tags import has_tags
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
@@ -81,17 +83,23 @@ from lyrveil.ports.image_runtime import (
 from lyrveil.ports.memory_retriever import MemoryRetriever
 from lyrveil.ports.text_runtime import TextRuntime, TextRuntimeError
 from lyrveil.prompts.image_scene import PreviousPhoto
-from lyrveil.services.chat_inference import ReplySource, load_context_request
+from lyrveil.prompts.structured import STRUCTURED_OUTPUT_INVALID, StructuredOutputInvalidError
+from lyrveil.services.chat_inference import ReplySource, current_settings, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING, ProfileUnavailableError
+from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 
 STAGE_PROMPT = "prompt"
 STAGE_RENDER = "render"
 STAGE_PERSIST = "persist"
 # docs/api.md (Errors): the job error of a request the card cannot satisfy, such as an outfit it does not offer.
 VALIDATION_ERROR = "VALIDATION_ERROR"
+_NO_TAGS = (
+    "Non sono riuscito a ricavare i tag inglesi dall'aspetto scritto nella scheda, e senza di loro l'immagine "
+    "mostrerebbe un'altra persona. Riprova, oppure scrivi i tag nella scheda, in Aspetto."
+)
 # The media type of the runtime's SaveImage node, which `persist` validates the staged file as.
 _MEDIA_TYPE = "image/png"
 _RETRYABLE_RUNTIME_ERRORS = (
@@ -215,6 +223,9 @@ class ImageGenerationService:
         self._events = events
         self._settings: ImageSettingsSource = settings or ImageSettings()
         self._stage = ImagePromptStage(text_runtime, retriever or FtsMemoryRetriever(engine), replies, context=context)
+        self._tags = VisualProfileTranslationService(
+            engine, text_runtime, template=lambda: current_settings(replies).template, clock=clock
+        )
         self._seed_source = seed_source
         self._clock = clock
 
@@ -286,7 +297,7 @@ class ImageGenerationService:
         quality: QualityPreset = payload.get("quality") or settings.quality
         aspect: RequestedAspect = payload.get("aspect") or "auto"
         request = ImagePromptRequest(
-            card=target.card,
+            card=await self._tagged_card(job, target.card, context.genkey),
             request=payload["request"],
             preset=settings.preset,
             quality=quality,
@@ -320,6 +331,24 @@ class ImageGenerationService:
             scene_fallback=int(prepared.scene.fallback),
         )
         return NextStage(STAGE_RENDER, saved)
+
+    async def _tagged_card(self, job: Job, card: CharacterCard, genkey: str) -> CharacterCard:
+        """Returns `card` with the English tags that its look still waits for, translated and stored first
+        (VisualProfileTranslationService.refresh), or `card` itself when nothing waits.
+
+        When the translation and its repair are both refused, a card that has tags is drawn with them. A card with none
+        raises JobFailedError STRUCTURED_OUTPUT_INVALID, not retried, with an Italian reason: only the subject and the
+        age would reach the prompt, and the image would show someone else.
+        """
+        assert job.character_id is not None, "an image job names its character"
+        try:
+            refreshed = await self._tags.refresh(job.character_id, genkey)
+        except StructuredOutputInvalidError:
+            if not has_tags(card.visual):
+                raise JobFailedError(STRUCTURED_OUTPUT_INVALID, _NO_TAGS, retryable=False) from None
+            logger.info("image_tags_not_refreshed", job_id=job.id, error_code=STRUCTURED_OUTPUT_INVALID)
+            return card
+        return card if refreshed is None else card.model_copy(update={"visual": refreshed.visual})
 
     def _load_target(self, job: Job) -> _Target | None:
         """Returns the card and reply context of the job's message, or None when the message is gone. Blocks: run it in

@@ -83,6 +83,12 @@ an entry says "not yet run", the test was written and has not run.
   of **Aspetto** and when a new character is made from a chat. Characters made before are anime. The pictures already
   made stay as they are, and a change of style suggests a new avatar. Files exported from now on need this version of
   Lyrveil to be imported; older files are still read. Written, not yet run.
+- The pictures of a character follow the look written in its card
+  ([ADR 0110](docs/decisions/0110-tags-that-follow-the-written-look.md), P28.1). The image model reads English tags, which
+  until now stayed empty unless the user chose them one by one in **Aspetto**. **Bozza assistita** now fills them too, and
+  **Riprova i tag** asks again when the model could not write them. After a save the model writes the tags of the texts
+  that changed, when nobody is chatting; the history shows it as a version of its own. A character that has none gets
+  them before its first picture. Locked fields and tags chosen by hand stay as they are. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

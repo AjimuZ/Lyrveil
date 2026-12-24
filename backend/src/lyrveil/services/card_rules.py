@@ -116,6 +116,14 @@ def _check_drawable(visual: VisualProfile) -> None:
             raise ContentPolicyBlockedError(_UNDRAWABLE.format(path=path))
 
 
+def validate_tags(visual: VisualProfile) -> VisualProfile:
+    """Returns `visual` with its English tags sanitized, for tags that a translation wrote. Raises for the tags that
+    validate_card refuses, with the same errors; the Italian fields are not read."""
+    checked = _visual(visual, load_vocabulary())
+    _check_drawable(checked)
+    return checked
+
+
 def validate_card(raw: Mapping[str, Any]) -> CharacterCard:
     """Returns the card of `raw`, a mapping with `identity` and optionally `traits`, `communication` and `visual`.
 

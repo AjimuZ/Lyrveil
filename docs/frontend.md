@@ -657,10 +657,17 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
   says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar tools. A local draft
   from before the choice is read as anime. Written, not yet run.
+- **Tags of the look** (P28.1, [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft fills the tags of
+  **Aspetto** too. When its result has a `tags_error`, a note says that they are missing and **Riprova i tag** asks for
+  them alone (`POST /characters/drafts/tags`): the answer changes **Aspetto** and leaves the rest of the form, and it is
+  dropped when the user changed the look meanwhile. After a create or a save, the screen reads the `tags_job` of the
+  answer every second and says that the model is working, then that the tags are in (**versione N**) or that the model
+  could not write them. New tags fill the form when it has no unsaved change. Otherwise the form stays as it is, and the
+  next save keeps them, because it sends the version the form was filled from (`base_version`). The create sends the job
+  that wrote the tags (`draft_job_id`), which the local draft remembers too.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
-  **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags), and
-  the locks' effect on a tag translation (there is no such job yet). The new-chat dialog and, since P13.10, the
-  characters list link to the Creator.
+  **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags). The
+  new-chat dialog and, since P13.10, the characters list link to the Creator.
 - **Tests:** `card-rules.spec.ts`, `card-form.spec.ts` and `character-creator-screen.spec.ts` (unit, with the assist panel
   since P03.3), and
   `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13); see [Testing](testing.md#character-creator). The E2E spec

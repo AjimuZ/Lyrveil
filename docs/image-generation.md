@@ -232,7 +232,7 @@ Image jobs run through the orchestrator's normal mode switch ([GPU orchestration
 
 | Stage | `required_mode` | Work | Saved at the end |
 | --- | --- | --- | --- |
-| `prompt` | `llm` | Writes the [caption](#caption), generates `ImageScene`, builds the final prompt, runs the content guard | `payload_json.final_prompt`, `payload_json.scene`, `payload_json.caption`, `seed`, size |
+| `prompt` | `llm` | Writes the [tags the look waits for](character-system.md#tags-of-the-look), then the [caption](#caption), generates `ImageScene`, builds the final prompt, runs the content guard | `payload_json.final_prompt`, `payload_json.scene`, `payload_json.caption`, `seed`, size |
 | `render` | `image` | Submits the workflow of the chosen preset, follows progress, fetches the file into staging | Staged file path, preset used |
 | `persist` | `none` | Validates, writes the thumbnail, moves files, updates the message | `generated_images`, the variant |
 
@@ -608,15 +608,21 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 | Drawing style | The [house style](#house-style), the same for every character and image. The card's `style` tags only refine its colours |
 | Age | The age band after `adult` |
 | Recurring clothing | The usual outfit or a named outfit, chosen by the scene or by the user. A scene outfit is possible unless `clothing` is locked |
-| Profile changes | A changed description starts `visual_profile_translate`. It fills the unlocked slots with `VisualIdentityResult`, under a grammar built from the vocabulary |
+| Profile changes | A changed description starts `visual_profile_translate`. It fills the slots of the changed texts, except the locked ones, with `VisualIdentityResult`, under a grammar built from the vocabulary ([Tags of the look](character-system.md#tags-of-the-look)) |
 | Seed | Policy `random`, `fixed` or `base_offset`. Stored for every image |
 
 The English tags are generated once and stay editable, so each image does not need a new translation.
 
 Delivered in P05.3b: `translate_visual_profile` generates `VisualIdentityResult` under `identity_grammar`. Each single
-slot is one of its category's tags or null, each list slot up to 4 of them, and `outfits` only the card's keys. The
-merge keeps the slots of every locked field, and the merged card passes `validate_card`, with one repair. The job that
-runs it after a save, and the write of the result, are not delivered ([Backend](backend.md#visual-consistency)).
+slot is one of its category's tags or null, each list slot up to 4 of them, and `outfits` only the card's keys. One
+refused output is repaired.
+
+Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)): the translation runs in a draft,
+after a save, and in the `prompt` stage of an image whose character still waits for tags. There it comes before the
+caption and the scene, and stores the tags as a version of the card, so the next image finds them. The free tags pass
+the checks of the card, [what no picture draws](#what-no-picture-draws) among them. When the output and its repair are
+both refused, a character that has tags is drawn with them. For one that has none the job fails with
+`STRUCTURED_OUTPUT_INVALID` and an Italian reason, because only the subject and the age would reach the prompt.
 
 **Limit:** the seed alone does not preserve a character. Different prompts or sizes produce different images even with the same seed.
 A fixed identity prompt makes the description identical, but it cannot guarantee the same face. That needs reference techniques,

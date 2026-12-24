@@ -5,31 +5,40 @@ import { CreatorModel } from './card-form';
 export const DRAFT_KEY = 'lyrveil.character-draft';
 const DRAFT_VERSION = 1;
 
+/** The form of a new character, and the assisted draft its tags come from (`draft_job_id` of the create), if any. */
+export interface LocalDraft {
+  readonly model: CreatorModel;
+  readonly draftJobId: string | null;
+}
+
 /**
  * Returns the stored draft, or null when there is none, it is unreadable, or another version of the form wrote it. A
  * draft from before the choice of the style has none and is anime, as the stored characters are.
  */
-export function readDraft(): CreatorModel | null {
+export function readDraft(): LocalDraft | null {
   try {
     const raw = localStorage.getItem(DRAFT_KEY);
     if (raw === null) {
       return null;
     }
-    const stored = JSON.parse(raw) as { version?: unknown; model?: unknown };
+    const stored = JSON.parse(raw) as { version?: unknown; model?: unknown; draftJobId?: unknown };
     if (stored.version !== DRAFT_VERSION || typeof stored.model !== 'object' || stored.model === null) {
       return null;
     }
     const model = stored.model as CreatorModel;
-    return { ...model, visual: { ...model.visual, renderStyle: model.visual.renderStyle ?? 'anime' } };
+    return {
+      model: { ...model, visual: { ...model.visual, renderStyle: model.visual.renderStyle ?? 'anime' } },
+      draftJobId: typeof stored.draftJobId === 'string' ? stored.draftJobId : null,
+    };
   } catch {
     return null;
   }
 }
 
 /** Stores the draft. A browser that refuses storage (private mode, full quota) loses the draft, never the form. */
-export function writeDraft(model: CreatorModel): void {
+export function writeDraft(draft: LocalDraft): void {
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, model }));
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: DRAFT_VERSION, ...draft }));
   } catch {
     // The draft is a convenience; the form keeps working without it.
   }

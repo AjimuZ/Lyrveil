@@ -15,7 +15,7 @@ def test_every_kind_has_the_documented_priority_class_and_attempts() -> None:
         JobKind.CHAT_REGENERATE: (10, JobClass.FOREGROUND, 2),
         JobKind.CHARACTER_DRAFT: (20, JobClass.FOREGROUND, 2),
         JobKind.IMAGE_REQUEST: (30, JobClass.FOREGROUND, 2),
-        JobKind.VISUAL_PROFILE_TRANSLATE: (40, JobClass.FOREGROUND, 2),
+        JobKind.VISUAL_PROFILE_TRANSLATE: (40, JobClass.BACKGROUND, 2),
         JobKind.PROACTIVE_MESSAGE: (50, JobClass.SOFT, 2),
         JobKind.IMAGE_PROPOSAL: (60, JobClass.BACKGROUND, 1),
         JobKind.SUMMARY_CHECKPOINT: (70, JobClass.BACKGROUND, 3),
