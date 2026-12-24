@@ -14,6 +14,9 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A doubt is the memories in use of one chat that contradict each other, directly or through another one, with at least
   one of them uncertain. Every uncertain memory is in exactly one doubt, maybe alone; an `identity_candidate` is in none.
   `memory/doubts.py` works the doubts out when the tab is read and again when the choice is written. Nothing is stored.
+- A memory that a locked one contradicts is shown beside it only for a subject with one value at a time, such as the
+  user's city. For the others nothing records which locked memory it was, so the new one is alone: a card with every
+  locked memory of the subject would make the user refute what contradicts nothing.
 - The user ticks the memories that are true: one, some or all. The others are not true. A memory alone in its doubt is
   true or not, and "not" asks for a confirmation.
 - A true memory becomes `active` and `user_confirmed`, out of its group. The others become `contradicted` and leave a

@@ -613,9 +613,9 @@ removed, and source references stay in place.
 
 - **Doubt.** The memories in use of one chat that contradict each other, directly or through another one, with at least
   one `uncertain` (`memory/doubts.py`). Two memories contradict each other when they are in the same conflict group, and
-  when they are lasting, have the same subject and different values, and either the subject is single-valued or one of
-  them is `uncertain` with `needs_review` and the other is locked, which guard 4 records in no group. Every uncertain
-  memory is in exactly one doubt, alone when nothing tells what contradicts it; an `identity_candidate` is in none.
+  when they are lasting and have different values of one single-valued subject, also when one is locked, which guard 4
+  records in no group. Every uncertain memory is in exactly one doubt, alone when nothing tells what contradicts it, as
+  when a locked memory of a subject with many values does; an `identity_candidate` is in none.
 - **True.** A revision by `user` with reason `resolve_kept`, then `active`, `user_confirmed` with confidence 1.0, out of
   the group, the review flag cleared. Memories kept with different values of one subject, or with a missing one, lose
   the subject and the value, and their index rows are refreshed: a prompt takes one memory of each subject, and guard 3

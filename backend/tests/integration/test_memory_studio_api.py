@@ -382,7 +382,8 @@ async def test_a_memory_alone_in_doubt_is_accepted_or_refuted(
     migrated: Engine, clock: Clock, settings: Settings, true: bool
 ) -> None:
     """T-MEM-26: nothing tells which locked memory an uncertain one of another subject contradicts, so it is alone in
-    its doubt, and the choice changes it only."""
+    its doubt, also without the locked memory that has another value of its own subject, and the choice changes it
+    only."""
     chat = Chat(migrated, clock)
     await chat.extract(output([memory()]))
     client = client_for(settings, migrated)
@@ -391,6 +392,10 @@ async def test_a_memory_alone_in_doubt_is_accepted_or_refuted(
     client.post(f"{API}/memories/{locked['id']}/lock")
     fields = {"subject": "user.status", "value": "in pensione"}
     await next_window(chat, clock, RETIRED, relation="contradiction", target_ref="E1", **fields)
+    body = {"conversation_id": chat.conversation_id, "content": "È iscritta a teatro.", "kind": "user_fact"}
+    unrelated = client.post(f"{API}/memories", json=body).json()["id"]
+    client.patch(f"{API}/memories/{unrelated}", json={"subject": "user.status", "value": "iscritta a teatro"})
+    client.post(f"{API}/memories/{unrelated}/lock")
 
     [doubt] = doubts_of(client, character_id)
     [retired] = doubt["memories"]
@@ -404,6 +409,7 @@ async def test_a_memory_alone_in_doubt_is_accepted_or_refuted(
         False,
     )
     assert (settled[EMPLOYER]["status"], settled[EMPLOYER]["version"]) == ("active", 1)
+    assert (settled[body["content"]]["status"], settled[body["content"]]["subject_key"]) == ("active", "user.status")
     assert doubts_of(client, character_id) == []
 
 

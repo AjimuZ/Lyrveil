@@ -267,16 +267,14 @@ def doubt_memories(connection: Connection, character_id: str, conversation_id: s
         params["conversation_id"] = conversation_id
     rows = connection.execute(
         text(
-            "SELECT m.id, m.conversation_id, m.subject_key, m.value_text, m.durability, m.status, m.locked, "
-            "m.needs_review, m.conflict_group_id, m.language FROM memories AS m WHERE "
+            "SELECT m.id, m.conversation_id, m.subject_key, m.value_text, m.durability, m.status, "
+            "m.conflict_group_id, m.language FROM memories AS m WHERE "
             + " AND ".join(clauses)
             + " ORDER BY m.created_at, m.id"
         ),
         params,
     ).mappings()
-    return [
-        DoubtMemory(**{**row, "locked": bool(row["locked"]), "needs_review": bool(row["needs_review"])}) for row in rows
-    ]
+    return [DoubtMemory(**row) for row in rows]
 
 
 def keep_memory(connection: Connection, memory_id: str, *, clear_subject: bool, now: str) -> None:

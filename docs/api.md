@@ -627,7 +627,7 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
 - **Contradictions** (P21.7, [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)). `GET /memories/conflicts`
   answers `{"items": []}`, the oldest first, up to 200. Each item has `conversation_id` (null for a shared memory) and
   `memories`, oldest first, each as `GET /memories/{id}` gives it. Every `uncertain` memory is in exactly one item, alone
-  when nothing in use contradicts it any more, except an `identity_candidate`, which is in none. `404` for an unknown
+  when nothing known to contradict it is in use, except an `identity_candidate`, which is in none. `404` for an unknown
   character. `resolve` takes the ids of the true memories in `keep` and of the others in `refute`, together every memory
   of the item, and answers `204`: the first become `active` and `user_confirmed`, the others `contradicted`, in one
   transaction. `404` for an unknown memory, `409` for a memory that is not in doubt or when the item holds other memories

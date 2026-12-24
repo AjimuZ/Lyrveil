@@ -1182,7 +1182,7 @@ when two memories are left in the group, when the last one is locked, or when an
 value of its single-valued subject. The same file holds T-MEM-26 on the routes: the contradiction of T-MEM-11 is listed
 with both memories and their sources, and keeping one leaves it `active` and `user_confirmed` and the other
 `contradicted`, one revision by `user` each; keeping both leaves the two in use with no subject; a
-locked memory is listed beside the one it left uncertain and either can be the true one; a memory alone is accepted or
+locked memory is listed beside another value of its subject and either can be the true one; a memory alone is accepted or
 refuted; an unknown memory, one not in doubt, a contradiction with a third memory by then and a bad body are refused with
 nothing written; and the list follows the chosen chat. `backend/tests/unit/test_memory_doubts.py` covers which memories
 make a doubt and which kept ones lose their subject; `test_memory_invalidation.py` re-evaluates the messages of a refuted

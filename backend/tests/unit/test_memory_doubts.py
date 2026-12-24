@@ -13,8 +13,6 @@ _MEMORY = DoubtMemory(
     value_text="Studio Rossi",
     durability="lasting",
     status="uncertain",
-    locked=False,
-    needs_review=False,
     conflict_group_id=None,
     language="it",
 )
@@ -47,13 +45,13 @@ def test_a_subject_with_one_value_at_a_time_ties_the_memories_no_group_does() ->
     assert not contradict(first, replace(later, durability="temporary")), "a temporary fact sits beside a lasting one"
 
 
-def test_a_locked_memory_is_tied_to_the_one_it_left_uncertain() -> None:
-    """Of a subject with many values, only a memory that waits for review is told apart from the locked one."""
-    locked = made("locked", subject_key="user.pet", value_text="Briciola", status="active", locked=True)
-    waiting = made("waiting", subject_key="user.pet", value_text="Fido", needs_review=True)
-    assert gathered(locked, waiting) == [["locked", "waiting"]]
-    assert gathered(locked, replace(waiting, needs_review=False)) == [["waiting"]]
-    assert gathered(replace(locked, locked=False), waiting) == [["waiting"]]
+def test_the_other_values_of_a_subject_that_holds_many_are_never_in_the_doubt() -> None:
+    """A memory that a locked one of another subject left uncertain is alone: jazz and the sea contradict no sushi, and
+    the user who keeps the sushi must not refute them."""
+    jazz = made("jazz", subject_key="user.likes", value_text="jazz", status="active")
+    sea = made("sea", subject_key="user.likes", value_text="mare", status="active")
+    sushi = made("sushi", subject_key="user.likes", value_text="sushi")
+    assert gathered(jazz, sea, sushi) == [["sushi"]]
 
 
 def test_memories_of_two_chats_never_share_a_doubt() -> None:

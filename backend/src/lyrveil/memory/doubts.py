@@ -18,8 +18,6 @@ class DoubtMemory:
     value_text: str | None
     durability: str
     status: str
-    locked: bool
-    needs_review: bool
     conflict_group_id: str | None
     language: str
 
@@ -27,10 +25,10 @@ class DoubtMemory:
 def contradict(first: DoubtMemory, second: DoubtMemory) -> bool:
     """Tells whether two memories in use of one conversation contradict each other.
 
-    They do when they are in the same conflict group, and when they are lasting, have the same subject and different
-    values, and either the subject holds one value at a time or one of them was left uncertain because the other is
-    locked. The second rule finds what no group records: guard 4 never writes on a locked memory, and a group can
-    lose its members while another memory of the subject comes into use.
+    They do when they are in the same conflict group, and when they are lasting and have different values of one subject
+    that holds one value at a time. The second rule finds what no group records: guard 4 never writes on a locked
+    memory, and a group can lose its members while another memory of the subject comes into use. A subject such as
+    `user.likes` holds many values, and different ones contradict nothing.
     """
     if first.conversation_id is None or first.conversation_id != second.conversation_id:
         return False
@@ -39,20 +37,15 @@ def contradict(first: DoubtMemory, second: DoubtMemory) -> bool:
     subject = first.subject_key
     if subject is None or subject != second.subject_key or "temporary" in (first.durability, second.durability):
         return False
-    if not values_differ(first.value_text, second.value_text, first.language):
-        return False
-    return subject in SINGLE_VALUED_SUBJECTS or _held_back(first, second) or _held_back(second, first)
-
-
-def _held_back(memory: DoubtMemory, other: DoubtMemory) -> bool:
-    return memory.status == "uncertain" and memory.needs_review and other.locked
+    return subject in SINGLE_VALUED_SUBJECTS and values_differ(first.value_text, second.value_text, first.language)
 
 
 def find_doubts(memories: Sequence[DoubtMemory]) -> list[tuple[DoubtMemory, ...]]:
     """Returns the doubts among `memories`: the sets of memories that contradict each other, directly or through
     another one, with at least one `uncertain` in each.
 
-    Every uncertain memory is in exactly one doubt, and is alone in it when nothing in use contradicts it any more.
+    Every uncertain memory is in exactly one doubt, and is alone in it when nothing in use contradicts it any more or
+    when nothing tells which locked memory does.
     The doubts, and the memories of each, keep the order of `memories`.
     """
     # The number of the doubt each memory is in: two memories that contradict each other bring theirs together.
