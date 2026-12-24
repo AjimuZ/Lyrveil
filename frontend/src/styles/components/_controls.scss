@@ -41,6 +41,12 @@
     color: var(--ob-on-primary);
     font-weight: var(--ob-fw-medium);
   }
+
+  // A chip that saves its choice stays focusable, as the switch below.
+  &[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+  }
 }
 
 @media (hover: hover) {

@@ -33,7 +33,7 @@
               </p>
             }
           </div>
-          <button type="button" class="ob-btn ob-btn--primary" [disabled]="busy()" (click)="apply()">
+          <button type="button" class="ob-btn ob-btn--primary" [disabled]="busy() || saving()" (click)="apply()">
             {{ 'models.apply' | t }}
           </button>
         </div>
@@ -86,7 +86,7 @@
                       type="button"
                       class="ob-chip"
                       [attr.aria-pressed]="settings.image_quality === quality"
-                      [attr.aria-disabled]="busy() ? 'true' : null"
+                      [attr.aria-disabled]="saving() ? 'true' : null"
                       (click)="chooseQuality(quality)"
                     >
                       {{ qualityText[quality].label | t }}
@@ -161,7 +161,7 @@
                         class="ob-btn ob-btn--secondary ob-btn--sm"
                         [attr.aria-label]="'models.choose' | t"
                         [attr.aria-describedby]="'models-' + section.kind + '-' + $index"
-                        [disabled]="!profile.selectable || busy()"
+                        [disabled]="!profile.selectable || busy() || saving()"
                         (click)="choose(section.kind, profile)"
                       >
                         {{ 'models.use' | t }}

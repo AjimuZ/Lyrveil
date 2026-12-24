@@ -915,7 +915,8 @@ Since P22.2 ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)) t
 its rows, and under its card **Qualità immagini**: two chips, **Alta** and **Rapida**, with a line that says what the
 chosen one gives and that **Rigenera** keeps the model and the quality of its image. Both send `PATCH
 /settings/models` and hold from the next image, so **Applica ora** appears only after a text profile is chosen. While a
-change is sent the chips stay focusable and ignore a click.
+change is sent the chips fade, stay focusable and ignore a click. A reload or the registration of a file, whose job can
+wait in the queue for minutes, does not stop them.
 **Tests:** `model-settings-store.spec.ts` and `model-settings-screen.spec.ts` (unit) and `models.spec.mjs` (e2e), written
 and not yet run.
 

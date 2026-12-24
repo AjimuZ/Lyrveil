@@ -84,7 +84,10 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected readonly templates = CUSTOM_TEMPLATES.map((value) => ({ value, label: TEMPLATE_TEXT[value] }));
   protected readonly qualities = IMAGE_QUALITIES;
   protected readonly qualityText = QUALITY_TEXT;
+  /** A reload or a registration is under way. Its job is followed to the end and can wait in the queue for minutes. */
   protected readonly busy = signal(false);
+  /** A chosen profile or quality is on its way to the server. The quality waits for that only: no job depends on it. */
+  protected readonly saving = signal(false);
   /** The id of the profile whose download command was just copied, or null. */
   protected readonly copied = signal<string | null>(null);
   /** The id of the custom profile whose removal waits for a confirmation, or null. */
@@ -181,25 +184,25 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   }
 
   protected async choose(kind: ModelKind, profile: ModelProfile): Promise<void> {
-    this.busy.set(true);
+    this.saving.set(true);
     try {
       await this.store.select(kind, profile.id);
     } finally {
-      this.busy.set(false);
+      this.saving.set(false);
     }
   }
 
   /** Sends the chosen quality. The chips are never natively disabled, because a disabled element loses the keyboard
-   * focus; a click while another action runs does nothing. */
+   * focus; a click while another choice is being saved does nothing. */
   protected async chooseQuality(quality: ImageQuality): Promise<void> {
-    if (this.busy() || quality === this.store.settings()?.image_quality) {
+    if (this.saving() || quality === this.store.settings()?.image_quality) {
       return;
     }
-    this.busy.set(true);
+    this.saving.set(true);
     try {
       await this.store.setQuality(quality);
     } finally {
-      this.busy.set(false);
+      this.saving.set(false);
     }
   }
 

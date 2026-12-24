@@ -216,6 +216,33 @@ describe('ModelSettingsScreen', () => {
     expect(root.querySelector('.apply')).toBeNull();
   });
 
+  it('changes the quality while a file is being registered, which goes on holding the other actions', async () => {
+    const form = root.querySelector('form') as HTMLFormElement;
+    button(form, 'Registra file').click();
+    await settle();
+    backend
+      .expectOne('/api/v1/settings/models/custom')
+      .flush({ id: 'j2', kind: 'maintenance', status: 'queued', queue_position: 3 });
+    await settle();
+    backend.expectOne('/api/v1/jobs/j2').flush({ id: 'j2', status: 'queued', error_code: null, error_detail: null });
+    await settle();
+
+    const fast = button(root, 'Rapida');
+    expect(fast.hasAttribute('aria-disabled')).toBe(false);
+    fast.click();
+    const patch = backend.expectOne('/api/v1/settings/models');
+    expect(patch.request.body).toEqual({ images_quality: 'rapida' });
+    fixture.detectChanges();
+    expect(fast.getAttribute('aria-disabled')).toBe('true');
+    patch.flush(settings('piccolo', { image_quality: 'rapida' }));
+    await settle();
+
+    expect(fast.getAttribute('aria-pressed')).toBe('true');
+    expect(fast.hasAttribute('aria-disabled')).toBe(false);
+    expect(button(form, 'Registra file').disabled).toBe(true);
+    expect(button(card('Profilo disegno'), 'Usa questo modello').disabled).toBe(true);
+  });
+
   it('releases the resources store when it goes', () => {
     const release = vi.spyOn(TestBed.inject(ResourcesStore), 'release');
     fixture.destroy();
