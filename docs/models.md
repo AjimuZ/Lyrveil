@@ -1,6 +1,6 @@
 # Model catalog
 
-Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). The image profile and the quality are chosen on the same screen since [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md) (P22.2). Not delivered: a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); the measurements of P04.10 and P05.8 have not run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
+Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). The image profile and the quality are chosen on the same screen since [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md) (P22.2), with one image profile for each style of character since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md) (P26.4). Not delivered: a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); the measurements of P04.10 and P05.8 have not run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
 
 The user chooses the active text and image models from verified profiles ([ADR 0024](decisions/0024-selectable-model-profiles.md)). One text model serves every text task, and it never shares the GPU with the image model ([ADR 0005](decisions/0005-exclusive-gpu-by-container-lifecycle.md)).
 
@@ -24,17 +24,31 @@ The finetune cards do not list Italian by name. Italian quality is measured with
 
 ## Image profiles
 
-All are SDXL checkpoints with epsilon prediction and an embedded VAE.
+All are SDXL checkpoints with epsilon prediction and an embedded VAE. Each one draws one style, and a picture uses the
+profile in use for the style of its character ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
 
-| Profile | File | Source, pinned revision | Bytes | SHA-256 | License |
-| --- | --- | --- | --- | --- | --- |
-| `noobai-xl-1.1` | `NoobAI-XL-v1.1.safetensors` | `Laxhar/noobai-XL-1.1` at `814a274af2b8097c0828819d561ec74c7d0c6cea` | 7,105,349,958 | `6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51` | Fair AI Public License 1.0-SD |
+| Profile | File | Source, pinned revision | Bytes | SHA-256 | License | Style |
+| --- | --- | --- | --- | --- | --- | --- |
+| `noobai-xl-1.1` | `NoobAI-XL-v1.1.safetensors` | `Laxhar/noobai-XL-1.1` at `814a274af2b8097c0828819d561ec74c7d0c6cea` | 7,105,349,958 | `6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51` | Fair AI Public License 1.0-SD | Anime |
+| `juggernaut-xl-ragnarok` | `juggernautXL_ragnarok.safetensors` | `Kandoo/Juggernaut-XL-Ragnarok` at `aa701fd414bf7810d7403342d645c404cd307459` | 7,105,350,162 | `dd08fa32f98d05a2443ca1419e46df1575a0811f6e3b246d9dd47ff20f5eb66a` | CreativeML OpenRAIL-M | Realistic |
 
 | Profile | What it is for |
 | --- | --- |
-| `noobai-xl-1.1` | **Default** ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). Illustrious derivative trained further on Danbooru and e621 data, with stronger recognition of characters and styles. Its card gives recommended settings |
+| `noobai-xl-1.1` | **Anime default** ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). Illustrious derivative trained further on Danbooru and e621 data, with stronger recognition of characters and styles. Its card gives recommended settings |
+| `juggernaut-xl-ragnarok` | **Realistic default** ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). A photographic SDXL checkpoint of the Juggernaut XL line, released on 2025-05-07 |
 
-Only the single-file checkpoint of NoobAI-XL is downloaded. The repository's diffusers folders are not needed.
+Only the single-file checkpoint of each repository is downloaded. The diffusers folders of NoobAI-XL are not needed.
+
+Three things to know about Juggernaut XL Ragnarok ([study](verification/2026-12-24-image-models.md)):
+
+- **It is downloaded only when the user asks**, with `.\scripts\lyrveil.cmd models -Model juggernaut-xl-ragnarok`. It is no
+  tier's default, so setup and a plain `models` leave it out. Until its file is there, a picture of a realistic character
+  stops, says why and names this command.
+- **Its [release notes](https://civitai.com/api/v1/models/133005) say that two explicit image sets were merged into it**, and
+  its card says that it can create nudity. So the gaps in the image safeguards were closed first
+  ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)), and the comparison of P26.7 checks that clothed
+  people stay clothed.
+- **Lyrveil has not drawn anything with it yet.**
 
 Illustrious XL v2.0 and v1.0 left the catalog on 2026-12-24 by an owner decision ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). Their files can still be registered as [custom profiles](#custom-profiles), and [Operations](operations.md#a-model-that-left-the-catalog) says how to delete them.
 
@@ -68,10 +82,12 @@ not give: it was computed from the file. The models themselves have not been dow
 
 ## Defaults and how they can change
 
-| Tier | Text | Image | Download at setup |
+| Tier | Text | Anime image | Download at setup |
 | --- | --- | --- | --- |
 | Target, Docker sees at least 20 GiB | `rocinante-x-12b` | `noobai-xl-1.1` | 14.58 GB |
 | Reduced | `rocinante-x-12b` | `noobai-xl-1.1` | 14.58 GB |
+
+The realistic image default is `juggernaut-xl-ragnarok` on both tiers, 7.11 GB, downloaded only on request.
 
 Owner decision 2026-11-25: drop Gemma 4, `rocinante-x-12b` default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Its launch values are the GPU.3 decisions: level A, context 12288, batch 512, `MOE_CPU_LAYERS=0`, `USE_MMAP=0`, `KV_QUANT=f16`, with about 2.2 GiB of margin at 12288 on the RTX 4070 ([evidence](verification/2026-11-25-gpu-tuning.md)). `rocinante-12b-v1.1` has the same architecture and takes the same values; T-GPU-02 measured both at them on 2026-11-25, with about 2210 MiB of margin ([evidence](verification/2026-11-25-rocinante-default-gpu.md)).
 
@@ -88,7 +104,7 @@ Lyrveil never changes the active profile by itself, not even after a failure. A 
 
 `config/model-catalog.json` is part of the repository and is reviewed like code. The backend validates it at startup with a Pydantic model and refuses to start on an error. `scripts\lyrveil.cmd models` reads it with the Python standard library. Delivered in P02.1a: the file and the validator `lyrveil.catalog` in the backend (`load_catalog`, `parse_catalog`).
 Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds the two text
-profiles, the image profile and the two speech profiles. The backend's startup
+profiles, the two image profiles and the two speech profiles. The backend's startup
 loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry, one image entry and one speech entry:
 
 ```json
@@ -162,12 +178,14 @@ Rules checked by the validator:
 - Every URL is `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`. Moving branches are refused.
 - `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles. `prediction` is `epsilon` in 1.0.
 - `sampler` and `defaults` name presets defined in code, so the catalog cannot carry arbitrary parameters.
-- `sampler` is `nemo` or `generic`; `defaults` is `illustrious` or `noobai`. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
+- `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai` or `photo`. It also gives the style of the profile: `photo` is realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
 - `swa_padding` is 0, 1024 or 2048, and above 0 only for a `gemma4` profile, so 0 for every shipped profile. `smart_cache` is 0 or 2, and 2 only for a target-tier profile.
 - `quality_evidence` is null or a path under `docs/verification/`. The P08 release check fails while a default profile has none.
-- Exactly one default text profile per tier and one default image profile exist. `default_tiers` lists the tiers
-  (`reduced`, `target`) on which a profile is the default, and is empty or absent for the others; the default image
-  profile lists both tiers. `min_tier` is absent for a profile that runs on every tier, as for every image profile.
+- Exactly one default text profile and one default anime image profile exist for each tier. `default_tiers` lists the
+  tiers (`reduced`, `target`) on which a profile is the default, and is empty or absent for the others; the default
+  anime profile lists both tiers. `min_tier` is absent for a profile that runs on every tier, as for every image profile.
+- Exactly one image profile has `realistic_default` true, and it must be a realistic one. A realistic profile lists no
+  default tier, because setup downloads the profiles that do.
 - A speech profile has a `task`, `transcription` or `speech`, and one or more `files`, each with its own URL, size and
   hash. The names match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(gguf|onnx|bin|json)$` and are distinct. Exactly one
   profile exists for each task, and none has a tier.
@@ -184,7 +202,7 @@ reads `task` and `files` as well.
 | Change | Effect |
 | --- | --- |
 | Text profile | The backend writes `MODEL_PROFILE`, `MODEL_FILE`, `CONTEXT_SIZE`, `MOE_CPU_LAYERS`, `USE_MMAP`, `KV_QUANT`, `SWA_PADDING` and `SMART_CACHE` to `runtime/llm-launch.env` in the data volume. **Applica ora** waits for the running reply, sets the desired mode to `none` and then to `llm`, so the runtime stops, the release is verified and the new file loads. Queued work continues with the new model |
-| Image profile | Stored in `images.profile_id`. The next image that starts uses it; one already started keeps its own. ComfyUI loads checkpoints on demand, so no restart is needed |
+| Image profile | One for each style: `images.profile_id` for the anime characters and `images.realistic_profile_id` for the realistic ones. A profile of the other style is refused. The next image that starts uses it; one already started keeps its own. ComfyUI loads checkpoints on demand, so no restart is needed |
 | Quality preset | `images.quality` sets the quality of every image whose request names none, avatars included. `POST /conversations/{id}/images` can override it per request |
 
 A text profile change also:
@@ -198,7 +216,7 @@ A text profile change also:
 A user can register a file imported into the models volume with `.\scripts\lyrveil.cmd import-model <file>`:
 
 1. **Aggiungi file locale** lists unregistered `.gguf` and `.safetensors` files in `llm/` and `image/checkpoints/` of the volume. Paths outside them cannot be chosen.
-2. For a GGUF file the user picks the template family. For a checkpoint, only SDXL with epsilon prediction is offered.
+2. For a GGUF file the user picks the template family. For a checkpoint, only SDXL with epsilon prediction is offered, and the user says which style it draws, since the file does not. One registered before the styles is anime. To change the style, remove the registration and register the file again.
 3. The backend computes the SHA-256 in a background job and stores the profile in the setting `models.custom` as `custom-<first 12 hex characters of the hash>`.
 4. The profile is marked **non verificato**. It uses the reduced-tier VRAM thresholds of its family and the [`generic` sampler preset](prompting.md#sampler-presets). A size change makes it invalid until it is registered again.
 
@@ -258,10 +276,24 @@ The choice of the image profile and of the quality
   An image profile is checked like a text one: it exists, runs on the tier and has its file with the expected size.
   One refusal changes nothing.
 - `ModelProfiles.image_settings` gives an image job its checkpoint, prompt preset and quality. A custom checkpoint gets
-  the `illustrious` preset. A stored value that names no known profile or preset means the default.
+  the `illustrious` preset, or `photo` when it is registered as realistic (P26.4). A stored value that names no known
+  profile or preset means the default.
 - An active custom checkpoint cannot be unregistered, nor replaced by a file registered again under its name.
 - **Tests.** T-MOD-06 in `backend/tests/integration/test_image_profile_choice.py` and
   `backend/tests/integration/test_model_profiles.py`. Written, not yet run.
+
+### Delivered in P26.4
+
+One image profile for each style ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)):
+
+- `PATCH /settings/models` also takes `images_realistic_profile_id`. A profile of the other style is refused with
+  `MODEL_PROFILE_UNAVAILABLE`, like one whose file is missing.
+- An image job asks for the settings of its character's style, and a regeneration for those of its picture's style. The
+  fallback to the profile in use stays inside the style.
+- `POST /settings/models/custom` needs `style` for a checkpoint, `anime` or `realistic`, and the entry in `models.custom`
+  keeps it.
+- **Tests.** T-IMG-23 and T-IMG-25 in `backend/tests/integration/test_image_profile_choice.py`, with
+  `backend/tests/unit/test_image_settings.py`. Written, not yet run.
 
 ## Memory estimates
 

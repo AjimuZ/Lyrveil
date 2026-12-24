@@ -7,9 +7,10 @@ workflow of the quality preset, follows ComfyUI's progress under the image lease
 `.staging/<job id>/render`. `persist` validates the staged file with Pillow, writes the thumbnail and the original,
 then stores `generated_images`, links the variant and completes the message in one transaction. Each stage hands the
 next one the whole payload, so a restart continues from the last finished stage. The first stage that runs reads the
-image settings, which follow the user's choice of profile and quality, and saves them there: the tags, the checkpoint
-and the stored row of one image always belong to one profile (ADR 0088). Since P06.4 an out of memory on Alta
-that the tiled retry did not cure gets one last tiled try with Rapida (render_retry).
+image settings, which follow the user's choice of quality and of profile for the character's style (ADR 0104), and
+saves them there: the tags, the checkpoint and the stored row of one image always belong to one profile (ADR 0088).
+Since P06.4 an out of memory on Alta that the tiled retry did not cure gets one last tiled try with Rapida
+(render_retry).
 
 The message stays `queued` while its job works, so the startup rule that interrupts `streaming` messages never touches
 it. Persistence is idempotent: `generated_images.job_id` is unique and the file names derive from the job id, so a
@@ -30,7 +31,7 @@ from sqlalchemy import Connection, Engine, RowMapping
 
 from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
-from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card import CharacterCard, RenderStyle
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
@@ -262,21 +263,25 @@ class ImageGenerationService:
         self._media.discard_staged(job.id)
         return write(self._engine, lambda connection: remove_placeholder(connection, job, self._clock()))
 
-    def _settings_of(self, payload: Mapping[str, Any]) -> ImageSettings:
+    def _settings_of(self, payload: Mapping[str, Any], style: RenderStyle | None = None) -> ImageSettings:
         """Returns the image settings of a job: those its first stage saved in the payload, or, in that stage, what the
-        source gives now. A regeneration names the profile of its image; the source falls back to the active one when
-        that profile is gone. Blocks: run it in a thread. Raises ProfileUnavailableError as ModelProfiles does."""
+        source gives now for `style`, the character's. A regeneration has no `prompt` stage and names the profile and
+        the style of its image; the source falls back to the active profile of that style when the profile is gone. A
+        job from before the styles names none, and is anime. Blocks: run it in a thread. Raises
+        ProfileUnavailableError as ModelProfiles does."""
         saved = payload.get("image_settings")
         if saved is not None:
             return ImageSettings(**saved)
-        return current_image_settings(self._settings, payload.get("profile_id"))
+        return current_image_settings(
+            self._settings, payload.get("profile_id"), style or payload.get("render_style") or "anime"
+        )
 
     async def _prompt(self, job: Job, context: RunContext) -> JobOutcome:
         target = await to_thread.run_sync(self._load_target, job)
         if target is None:
             return JobDone({"skipped": True})
         payload = job.payload
-        settings = await to_thread.run_sync(self._settings_of, payload)
+        settings = await to_thread.run_sync(self._settings_of, payload, target.card.visual.render_style)
         self._progress(job, "prompt")
         quality: QualityPreset = payload.get("quality") or settings.quality
         aspect: RequestedAspect = payload.get("aspect") or "auto"

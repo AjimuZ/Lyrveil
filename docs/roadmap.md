@@ -846,7 +846,11 @@ the container and the memory that are measured already; newer models may draw be
   ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)), chosen in **Aspetto** and in
   the short form of a new character, never by a model. Versions, export and import keep it, everything from before is
   anime, and each picture remembers its style. Only the static checks ran; waiting on the tests of T-CHR-16.
-- [ ] P26.4 Planned: one image model for each style, chosen in **Modelli AI**, and the photographic checkpoints in the catalog.
+- [ ] P26.4 One image model for each style ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)),
+  chosen in **Modelli AI**: NoobAI-XL 1.1 for the anime characters, and Juggernaut XL Ragnarok, downloaded only on request,
+  for the realistic ones. Illustrious XL left the catalog. A missing realistic model stops the picture with its reason, and
+  a picture is drawn again only in its style. Only the static checks ran; waiting on the tests of T-IMG-23, T-IMG-25 and
+  T-MOD-06.
 - [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
 - [ ] P26.6 Planned: a request for the likeness of a real person is refused.
 - [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil

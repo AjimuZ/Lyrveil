@@ -91,7 +91,8 @@ seed, settings)` returns the prompts, the seed and the ComfyUI graph of a new ch
 and no database. The scene is fixed (`PORTRAIT_SCENE`): a close-up, `smile` and `looking at viewer`, the usual
 outfit, `soft lighting`, no place. It goes through the same builder, tag vocabulary, house style and safety negative
 as every image of Lyrveil, square, at the quality and sampler values of `settings`, by default those of the default
-image profile, at **Alta**. Its graph comes from `ImageSettings.workflow_spec`, the method the `image_request` job
+image profile of the character's style, at **Alta**. Its graph comes from `ImageSettings.workflow_spec`, the method the
+`image_request` job
 renders every image with. So while the user keeps the default profile and **Alta**, a portrait and an avatar job of the
 same card and seed submit the same graph but for the positive prompt, whose scene the text model writes for the avatar.
 The portrait does not follow another choice on **Modelli AI**
@@ -415,6 +416,10 @@ Quality tags, rating tag and base negative come from the image profile's preset:
 | Rating tag | `general` | `safe` |
 | Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
 
+The `photo` preset of the realistic profiles has `photograph` for its quality tags, no rating tag, and the optional
+negative of the Juggernaut XL Ragnarok card, `bad eyes, cgi, airbrushed, plastic, deformed, watermark`, followed by
+`bad hands, extra fingers`. The rest of its prompt is P26.5.
+
 The NoobAI values come from its model card. `nsfw` is removed from the card's negative because the safety negative
 always holds it. `extra digits, fewer digits`, the Danbooru tags for hands with too many or too few fingers, follow the
 card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)), and `bad feet` follows them
@@ -643,7 +648,9 @@ the default is **not measured** yet. The smoke run of 2026-11-26 is no result
 ## Default parameters
 
 The active [image profile](models.md#image-profiles) selects the checkpoint and its preset
-([ADR 0024](decisions/0024-selectable-model-profiles.md)). The quality preset selects one or two passes
+([ADR 0024](decisions/0024-selectable-model-profiles.md)). There is one for the anime characters and one for the realistic
+ones ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). The quality preset selects one or two
+passes
 ([ADR 0026](decisions/0026-two-pass-image-rendering.md)). The user chooses both on **Modelli AI**
 ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). The first stage of a job reads them and saves them
 in the job, so the tags, the checkpoint and the stored row of one image belong to one profile, also when the choice
@@ -890,7 +897,8 @@ Delivered in P05.4b as `ImageService.regenerate`, without the route: it applies 
 conversation that is not being produced, keeps the image's caption as the new variant's text, and queues the job at
 the `render` stage, so no text model is needed. An image outside a conversation cannot be regenerated yet. Since P22.2 it
 keeps the image profile of the image, whose tags are in the stored prompt, and uses the active one only when that file
-is gone.
+is gone. Since P26.4 the active one is that of the style of the image, also after its character changed style: an anime
+picture is never drawn again by a realistic model, nor the opposite.
 
 The gallery's advanced dialog can edit positive and negative prompts. The [sanitizer](#sanitizer) rules for user weights apply, the
 safety negative is always appended and the guard always runs.
@@ -899,7 +907,7 @@ safety negative is always appended and the guard always runs.
 
 | Failure | Handling |
 | --- | --- |
-| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile and the download command. Since P22.2 the first stage checks it; a regeneration starts at `render`, so its check comes after the change |
+| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile and the download command. Since P22.2 the first stage checks it; a regeneration starts at `render`, so its check comes after the change. Since P26.4 the profile is that of the character's style, and a missing realistic model never means an anime picture. The bubble then says that the model is not ready and links **Modelli AI**; after the page is read again it shows only that the image failed |
 | Model returns an invalid scene | Repair attempt, then the fallback scene: `upper body`, the usual outfit, and the words of the request that match the vocabulary |
 | Caption fails | The image is sent without text |
 | `IMAGE_OOM` | Lease ends with `oom`. Runtime restarts. One retry with the tiled file of the same preset. If **Alta** fails again, one last try with **Rapida**. The message says which preset produced the image |

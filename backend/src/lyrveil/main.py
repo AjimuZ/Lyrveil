@@ -155,7 +155,8 @@ class Worker:
     launch_levels: LaunchLevels | None = None
     maintenance: JobHandler | None = None
     image_runtime: Callable[[], AbstractAsyncContextManager[ImageRuntime]] | None = None
-    # Set by main(): each image job starts from the user's profile and quality (ADR 0088). Fixed in tests.
+    # Set by main(): each image job starts from the user's quality and profile for its style (ADR 0088, ADR 0104).
+    # Fixed in tests.
     images: ImageSettingsSource = field(default_factory=ImageSettings)
     replies: ReplySettings = field(default_factory=ReplySettings)
     # Set by main(): the prompts follow the loaded text model (ADR 0055). Without it, `replies` is fixed.

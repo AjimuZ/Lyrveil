@@ -123,15 +123,16 @@ model. The tests start a fake orchestrator themselves. See [Operations](docs/ope
 
 ## Supported models
 
-You choose the active text and image models in **Impostazioni > Modelli**, from a catalog of verified profiles. One of
-each is active at a time. Files are downloaded on your machine from their upstream repositories, pinned by revision and
-hash, and they are never included in this repository or in a Docker image. The full catalog, with licenses and memory
-estimates, is in the [model catalog](docs/models.md).
+You choose the active text and image models in **Impostazioni > Modelli**, from a catalog of verified profiles: one text
+model, and one image model for each style of character, anime or realistic. Files are downloaded on your machine from
+their upstream repositories, pinned by revision and hash, and they are never included in this repository or in a Docker
+image. The full catalog, with licenses and memory estimates, is in the [model catalog](docs/models.md).
 
 | Use | Default | Size | Other profiles | Runtime |
 | --- | --- | --- | --- | --- |
 | Text, 32 GB and 16 GB | [Rocinante-X 12B](https://huggingface.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF), Q4_K_M | 7.48 GB | Rocinante 12B v1.1 | [KoboldCpp](https://github.com/LostRuins/koboldcpp) |
-| Images | [NoobAI-XL 1.1](https://huggingface.co/Laxhar/noobai-XL-1.1) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
+| Anime images | [NoobAI-XL 1.1](https://huggingface.co/Laxhar/noobai-XL-1.1) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
+| Realistic images, only on request | [Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
 
 Images render in two passes by default (**Alta**): a first pass near one megapixel, then a refinement pass at 1.5 times
 the size, up to 1248 x 1824. **Rapida** renders one pass in about a third of the time.

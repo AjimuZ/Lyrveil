@@ -8,7 +8,7 @@
 | Autofit | KoboldCpp's `--gpulayers -1`: it chooses how many layers fit in free VRAM. |
 | Canonical data | The character definition. Only an explicit user action changes it. |
 | Checkpoint (summary) | One versioned summary of a message range. |
-| Checkpoint (image) | The SDXL model file of the active image profile, loaded by ComfyUI. |
+| Checkpoint (image) | The SDXL model file of an image profile, loaded by ComfyUI. The profile in use depends on the style of the character. |
 | Character Card | The free-text character format of other applications, versions V1, V2 and V3. Lyrveil read and wrote it from P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)) and no longer supports it since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md). |
 | Character picture | A PNG ending in `.lyrveil.png` whose image is a character's primary avatar and whose `lyrveil.character` chunk holds the whole character file. Lyrveil imports and exports it ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)). |
 | ComfyUI | The image runtime. Lyrveil sends it fixed workflows over HTTP. |

@@ -1,5 +1,6 @@
-"""T-MOD-06 on a migrated database: the image profile and the quality the user chose reach the next image, and a job
-keeps the ones it started with (ADR 0088).
+"""T-MOD-06, T-IMG-23 and T-IMG-25 on a migrated database: the image profile and the quality the user chose reach the
+next image, a job keeps the ones it started with (ADR 0088), and each style draws with its own profile, also when a
+picture is drawn again (ADR 0104).
 
 The `image_request` job runs through the real scheduler and ImageGenerationService with a fake text runtime and a fake
 ComfyUI, and reads its settings from the real ModelProfiles, over a models folder with a small file for each image
@@ -13,14 +14,26 @@ from typing import Any
 import pytest
 from sqlalchemy import Connection, Engine, text
 
-from integration.test_image_job import REQUEST, Harness, conversation_of, scalar
+from integration.test_image_caption import CARD
+from integration.test_image_job import REQUEST, STAMP, Harness, conversation_of, scalar
 from integration.test_model_profiles import OTHER_IMAGE as OTHER
-from integration.test_model_profiles import models_folder, place, profiles_for, small_catalog, with_image_profiles
+from integration.test_model_profiles import (
+    REALISTIC,
+    models_folder,
+    place,
+    profiles_for,
+    small_catalog,
+    with_image_profiles,
+)
 from lyrveil.catalog import ImageProfile
+from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.policy import JobStatus, RequiredMode
+from lyrveil.jobs.queue import Job
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.media.store import MediaStore
+from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import images as image_repository
+from lyrveil.services.conversations import ConversationService
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING
 
 DEFAULT = "noobai-xl-1.1"
@@ -74,6 +87,26 @@ def choice(engine: Engine, tmp_path: Path) -> Choice:
 def image_of(result: dict[str, Any] | None) -> str:
     assert result is not None
     return str(result["image_id"])
+
+
+def realistic_conversation(engine: Engine) -> str:
+    """Starts a chat with a second character, CARD in the realistic style, and returns its id."""
+    card = CARD.model_copy(update={"visual": CARD.visual.model_copy(update={"render_style": "realistic"})})
+    character_id = new_id()
+    write(engine, lambda c: character_repository.insert(c, character_id=character_id, card=card, now=STAMP))
+    return ConversationService(engine).create(character_id).id
+
+
+async def finish_all(harness: Harness) -> list[Job]:
+    """Runs every queued image job as the GPU modes allow, all the text stages first, and returns the jobs that ended,
+    in order."""
+    ended = []
+    for mode in (RequiredMode.LLM, RequiredMode.IMAGE):
+        harness.mode = mode
+        while (job := await harness.scheduler.run_once()) is not None:
+            if job.status is not JobStatus.QUEUED:
+                ended.append(job)
+    return ended
 
 
 def graph_of(workflow: dict[str, Any]) -> tuple[str, int]:
@@ -209,3 +242,66 @@ async def test_a_picture_of_a_model_that_left_the_catalog_is_drawn_again_with_th
     assert harness.images.get(image_of(first.result)) == before
     assert choice.drawn(image_of(second.result)) == choice.expected(DEFAULT, "alta")
     assert harness.images.get(image_of(second.result))["prompt_positive"] == before["prompt_positive"]
+
+
+@pytest.mark.anyio
+async def test_two_styles_in_one_queue_draw_with_two_checkpoints(choice: Choice) -> None:
+    """T-IMG-23: each picture uses the model of its character's style, whatever the other jobs of the queue use."""
+    harness = choice.harness
+    anime = harness.images.request(conversation_of(choice.engine), REQUEST)
+    realistic = harness.images.request(realistic_conversation(choice.engine), REQUEST)
+
+    ended = {job.id: job for job in await finish_all(harness)}
+
+    assert choice.drawn(image_of(ended[anime.job.id].result)) == choice.expected(DEFAULT, "alta")
+    assert choice.drawn(image_of(ended[realistic.job.id].result)) == choice.expected(REALISTIC, "alta")
+    assert sorted(graph_of(workflow)[0] for workflow in harness.comfy.workflows) == sorted(
+        [choice.profile(DEFAULT).file, choice.profile(REALISTIC).file]
+    )
+    styles = "SELECT group_concat(render_style) FROM (SELECT render_style FROM generated_images ORDER BY render_style)"
+    assert scalar(choice.engine, styles) == "anime,realistic"
+
+
+@pytest.mark.anyio
+async def test_a_missing_realistic_model_stops_the_picture_and_never_draws_an_anime_one(choice: Choice) -> None:
+    """T-IMG-23: the job fails before any model works, with the command that downloads the model."""
+    harness = choice.harness
+    choice.remove_file(REALISTIC)
+    sent = harness.images.request(realistic_conversation(choice.engine), REQUEST)
+
+    failed = await harness.run_stage(RequiredMode.LLM)
+
+    assert (failed.status, failed.stage, failed.error_code) == (JobStatus.FAILED, "prompt", MODEL_FILE_MISSING)
+    assert failed.error_detail is not None
+    assert f".\\scripts\\lyrveil.cmd models -Model {REALISTIC}" in failed.error_detail
+    assert harness.text.calls == []
+    assert harness.comfy.workflows == []
+    assert ("message.failed", {"message_id": sent.reply.id, "error_code": MODEL_FILE_MISSING}) in harness.events.sent
+    # The anime characters draw as before.
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    drawn = await harness.run_all()
+    assert choice.drawn(image_of(drawn.result)) == choice.expected(DEFAULT, "alta")
+
+
+@pytest.mark.anyio
+async def test_a_picture_is_drawn_again_in_its_own_style_only(choice: Choice) -> None:
+    """T-IMG-25: the style is that of the picture, also after its character changed style, and a missing model stops
+    the drawing instead of crossing to the other style."""
+    harness = choice.harness
+    harness.images.request(realistic_conversation(choice.engine), REQUEST)
+    first = await harness.run_all()
+    to_anime = "UPDATE character_visual_profiles SET render_style = 'anime'"
+    write(choice.engine, lambda connection: connection.execute(text(to_anime)))
+
+    harness.images.regenerate(image_of(first.result))
+    await harness.run_stage(RequiredMode.IMAGE)
+    second = await harness.run_stage(RequiredMode.NONE)
+    assert choice.drawn(image_of(second.result)) == choice.expected(REALISTIC, "alta")
+    again = "SELECT render_style FROM generated_images WHERE id = :id"
+    assert scalar(choice.engine, again, id=image_of(second.result)) == "realistic"
+
+    choice.remove_file(REALISTIC)
+    harness.images.regenerate(image_of(second.result))
+    failed = await harness.run_stage(RequiredMode.IMAGE)
+    assert (failed.status, failed.stage, failed.error_code) == (JobStatus.FAILED, "render", MODEL_FILE_MISSING)
+    assert len(harness.comfy.workflows) == 2

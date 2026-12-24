@@ -20,6 +20,7 @@ from typing import Any, Protocol, cast, get_args
 from anyio import to_thread
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.domain.card import RenderStyle
 from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext
 from lyrveil.jobs.queue import Job
 from lyrveil.logs import get_logger
@@ -46,6 +47,7 @@ ORCHESTRATOR_UNAVAILABLE = "ORCHESTRATOR_UNAVAILABLE"
 # shorter, so a reload that waits this long has met a GPU that is stuck.
 RELEASE_TIMEOUT_S = 180.0
 _TEMPLATES: tuple[str, ...] = get_args(TextTemplate)
+_STYLES: tuple[str, ...] = get_args(RenderStyle)
 _UNANSWERED = "Il controllo della scheda video non risponde. Riprova più tardi."
 _DRAINING = "Lyrveil si sta fermando: il modello verrà caricato al prossimo avvio."
 _UNRELEASED = "La scheda video non si è liberata in tempo. Controlla Risorse AI e riprova."
@@ -135,15 +137,28 @@ class ModelMaintenance:
 
     async def _register(self, payload: dict[str, Any]) -> JobOutcome:
         kind, name, template = payload.get("kind"), payload.get("file"), payload.get("template")
-        if kind not in FOLDERS or not isinstance(name, str) or not (template is None or template in _TEMPLATES):
+        # A job queued before the styles names none, and its checkpoint is anime (ADR 0104).
+        style = (payload.get("style") or "anime") if kind == "image" else None
+        if (
+            kind not in FOLDERS
+            or not isinstance(name, str)
+            or not (template is None or template in _TEMPLATES)
+            or not (style is None or style in _STYLES)
+        ):
             raise JobFailedError(INTERNAL, None, retryable=False)
         checked_kind = cast(ModelKind, kind)
         checked_template = cast(TextTemplate | None, template)
+        checked_style = cast(RenderStyle | None, style)
         try:
             # abandon_on_cancel: a shutdown does not wait for a hash of many gigabytes. The job stays running, and the
             # next start ends it with JOB_INTERRUPTED (one attempt), so the user registers the file again.
             profile = await to_thread.run_sync(
-                self._profiles.store_hashed, checked_kind, name, checked_template, abandon_on_cancel=True
+                self._profiles.store_hashed,
+                checked_kind,
+                name,
+                checked_template,
+                checked_style,
+                abandon_on_cancel=True,
             )
         except (ModelFileRefusedError, ModelFileMissingError) as error:
             raise JobFailedError(MODEL_FILE_MISSING, str(error), retryable=False) from None

@@ -247,6 +247,20 @@ describe('ConversationScreen', () => {
     });
   });
 
+  it('tells that an image stopped because its model is not ready, and leads to Modelli AI', async () => {
+    const now = new Date().toISOString();
+    await open([message('i1', 1, now, { kind: 'image', status: 'queued', content: '' })]);
+    receive('message.failed', { message_id: 'i1', error_code: 'MODEL_FILE_MISSING' });
+    await settle();
+    const warning = root().querySelector('.hint.warn');
+    expect(warning?.textContent).toContain("L'immagine si è fermata: il suo modello non è pronto su questo computer.");
+    expect(warning?.querySelector('a')?.getAttribute('href')).toBe('/settings/models');
+
+    receive('message.failed', { message_id: 'i1', error_code: 'RUNTIME_UNAVAILABLE' });
+    await settle();
+    expect(root().querySelector('.hint.warn')?.textContent).toContain("L'immagine non è riuscita.");
+  });
+
   it('names the separators of today and yesterday, and dates the older ones', async () => {
     const now = Date.now();
     const day = 24 * 60 * 60 * 1000;

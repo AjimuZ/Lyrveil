@@ -1,6 +1,7 @@
 // The Modelli AI screen (ADR 0057; the prototype's partials/models.html and styles/screens-b.css, adapted). The page,
 // cards, pills, icon tiles, fields and buttons are the global `ob-` primitives; this file lays out the two columns
-// (text, image) from 1100 px, the card of the profile in use, the catalog rows and the local-file form.
+// (text beside the two image models) from 1100 px, the card of the profile in use, the catalog rows and the local-file
+// form.
 :host {
   display: block;
 }
@@ -72,7 +73,13 @@
 @media (min-width: 1100px) {
   .columns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
     align-items: start;
+  }
+
+  // The text model spans both rows, so the realistic images follow the anime ones whatever its height.
+  .column:first-child {
+    grid-row: 1 / span 2;
   }
 }
 

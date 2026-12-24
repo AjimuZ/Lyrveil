@@ -1,7 +1,10 @@
 // Shapes of the model settings routes. The committed OpenAPI document does not hold these routes yet; once
 // `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
+import { RenderStyle } from '../chats/chats.model';
 
 export type ModelKind = 'text' | 'image';
+/** The places a profile can be in use: the text model, and the image model of each style (ADR 0104). */
+export type ProfileSlot = 'text' | RenderStyle;
 export type Tier = 'target' | 'reduced';
 /** The local state of a profile's file: present with the expected size, present with another size, or absent. */
 export type FileState = 'verified' | 'size_mismatch' | 'missing';
@@ -14,8 +17,8 @@ export type CustomTemplate = (typeof CUSTOM_TEMPLATES)[number];
 
 /**
  * One profile of `GET /settings/models`. `selectable` says whether it runs on this machine with its file in place;
- * `template` and `quality_evidence` are present on text profiles only, `sha256` on custom ones only. `download_command`
- * is null once the file is verified and for custom files.
+ * `template` and `quality_evidence` are present on text profiles only, `style` on image profiles only, `sha256` on custom
+ * ones only. `download_command` is null once the file is verified and for custom files.
  */
 export interface ModelProfile {
   readonly id: string;
@@ -32,6 +35,7 @@ export interface ModelProfile {
   readonly sha256?: string;
   readonly template?: string | null;
   readonly quality_evidence?: string | null;
+  readonly style?: RenderStyle;
 }
 
 /** A file in a model folder that no profile names yet: it can be registered as a custom profile. */
@@ -41,9 +45,16 @@ export interface LocalFile {
   readonly bytes: number;
 }
 
+/** A file to register, as `POST /settings/models/custom` takes it: a text file with its prompt family, a checkpoint with
+ * the style it draws. */
+export type CustomFile =
+  | { readonly kind: 'text'; readonly file: string; readonly template: CustomTemplate }
+  | { readonly kind: 'image'; readonly file: string; readonly style: RenderStyle };
+
 export interface ModelSettings {
   readonly tier: Tier;
-  readonly active: { readonly text: string; readonly image: string };
+  /** The profiles in use; `image` draws the anime characters and `realistic_image` the realistic ones. */
+  readonly active: { readonly text: string; readonly image: string; readonly realistic_image: string };
   /** The quality of an image whose request names none. */
   readonly image_quality: ImageQuality;
   readonly text: readonly ModelProfile[];

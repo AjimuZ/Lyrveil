@@ -102,8 +102,9 @@ def test_the_safety_negative_is_always_present_in_order_after_the_base_negative(
 
 @pytest.mark.parametrize("preset", PRESETS)
 def test_every_preset_negates_hands_with_extra_fingers(preset: ImagePreset) -> None:
-    # Extra fingers were the defect the owner saw most (ADR 0052).
-    assert {"bad hands", "extra digits"} <= set(PROMPT_PRESETS[preset].base_negative)
+    # Extra fingers were the defect the owner saw most (ADR 0052). `extra digits` is the Danbooru tag for them.
+    fingers = "extra fingers" if preset == "photo" else "extra digits"
+    assert {"bad hands", fingers} <= set(PROMPT_PRESETS[preset].base_negative)
 
 
 def test_the_scene_filter_runs_its_steps_in_the_documented_order() -> None:

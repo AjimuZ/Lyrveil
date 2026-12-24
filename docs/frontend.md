@@ -329,7 +329,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
   shows the phase (**Preparo la scena…**, **Carico il modello per le immagini…**, **Disegno l'immagine (prima
   passata)…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
   phase counts steps, and the header says **Sta disegnando…**. `message.completed`, `image.completed`, `message.failed` or
-  a deleted message drop the progress; a progress event for an image that is already final is ignored. A finished image
+  a deleted message drop the progress; a progress event for an image that is already final is ignored. A `message.failed`
+  with `MODEL_FILE_MISSING` shows **L'immagine si è fermata: il suo modello non è pronto su questo computer.** with the
+  link **Apri Modelli AI** (P26.4); after a reload the bubble has only the general failure text. A finished image
   message shows its thumbnail (`/media/images/{id}/thumbnail`, a button that opens the photo full screen) above the caption.
   The bubble is as wide as the thumbnail, at most 360 by 480 px, and the caption wraps at that width (since
   2026-12-10);
@@ -609,7 +611,8 @@ Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-t
   A counter such as **3 esempi su 5 entrano nel prompt** uses the active profile's tokenizer, or 4 characters per token
   while the text runtime is off.
   **Da evitare** takes up to 8 phrases.
-- **Aspetto** starts with **Stile delle immagini** (**Anime** or **Realistico**, P26.3), and
+- **Aspetto** starts with **Stile delle immagini** (**Anime** or **Realistico**, P26.3; with **Realistico** a line names
+  the image model and its download command while the file is not in place, P26.4), and
   handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the identity slots:
   closed choices for hair color, length, eyes and skin, vocabulary chips with Italian search for the other slots, and free
   extra tags. Below them, the usual outfit and up to 5 named outfits. **Prompt persistente** shows the rendered English
@@ -1022,6 +1025,14 @@ chosen one gives and that **Rigenera** keeps the model and the quality of its im
 /settings/models` and hold from the next image, so **Applica ora** appears only after a text profile is chosen. While a
 change is sent the chips fade, stay focusable and ignore a click. A reload or the registration of a file, whose job can
 wait in the queue for minutes, does not stop them.
+
+Since P26.4 ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) there are three
+lists: **Modello di testo**, **Modello per immagini anime** and **Modello per immagini realistiche**. Each image list has
+its own profile in use and its own **Usa**, and holds only the profiles of its style. A line says that the realistic
+model is downloaded only on request. While its file is missing, its card says **Scelto** in the place of **In uso** and
+shows the state of the file; the row has the download command. **Aggiungi file locale** asks **Stile delle immagini**
+for a checkpoint. **Qualità immagini** holds for both styles.
+
 **Tests:** `model-settings-store.spec.ts` and `model-settings-screen.spec.ts` (unit) and `models.spec.mjs` (e2e), written
 and not yet run.
 

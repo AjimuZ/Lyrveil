@@ -72,6 +72,12 @@ an entry says "not yet run", the test was written and has not run.
   the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides
   it for that chat. The language never changes alone. A photo can also be asked for in English ("send me a pic", "show me
   your outfit"), as in Italian. Written, not yet run.
+- Each style has its image model ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.4).
+  **Modelli AI** has a list for the anime characters, with NoobAI-XL 1.1, and one for the realistic ones, with
+  Juggernaut XL Ragnarok, a photographic model of 7.11 GB that is downloaded only if you ask for it, with
+  `scripts\lyrveil.cmd models -Model juggernaut-xl-ragnarok`. Without its file a picture of a realistic character stops
+  and says why; it never becomes an anime picture. A checkpoint of your own says its style when it is registered.
+  Lyrveil has drawn nothing with the new model yet. Written, not yet run.
 - A character has a style, **Anime** or **Realistico**
   ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.3), chosen at the top
   of **Aspetto** and when a new character is made from a chat. Characters made before are anime. The pictures already

@@ -37,6 +37,7 @@ it does not use the catalog, which is in the image since P02.1a.
 | `rocinante-x-12b`, the default text profile | TheDrummer, GGUF by bartowski | **Not stated** on either card | Mistral Nemo Instruct 2407, Apache 2.0 |
 | `rocinante-12b-v1.1` | TheDrummer with BeaverAI, GGUF by bartowski | Field `other`, **no terms given** | Mistral Nemo Base 2407, Apache 2.0 |
 | `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
+| `juggernaut-xl-ragnarok`, optional, for the realistic characters ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) | KandooAI | CreativeML OpenRAIL-M | SDXL 1.0, CreativeML Open RAIL++-M |
 | `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
 | `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
 
@@ -58,8 +59,8 @@ Apache 2.0. Therefore:
 
 ### Open RAIL licenses
 
-SDXL and many models made from it are under a CreativeML Open RAIL license, and Supertonic 3 is under a license of the
-same family. They carry the same kind of use restrictions. Summary in our words. Read the license itself.
+SDXL and many models made from it, Juggernaut XL Ragnarok among them, are under a CreativeML Open RAIL license, and
+Supertonic 3 is under a license of the same family. They carry the same kind of use restrictions. Summary in our words. Read the license itself.
 
 - **Use restrictions apply to every user.** The model and derivatives must not be used to break the law, exploit or
   harm minors, spread false information intended to harm others, spread harmful personal information, defame or

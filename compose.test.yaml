@@ -96,8 +96,8 @@ services:
 
   # Fills the empty "models" volume once, for the model settings screens: a sparse file of the catalog's exact size for
   # every profile (so each one reads as verified without downloading anything), and a few bytes named like a custom
-  # model, which the specs register. It runs as root because a new volume belongs to root, has no network, and ends
-  # before the backend starts.
+  # text model and like a custom checkpoint, which the specs register. It runs as root because a new volume belongs to
+  # root, has no network, and ends before the backend starts.
   lyrveil-models-seed:
     <<: *common
     image: lyrveil/backend:test
@@ -121,6 +121,8 @@ services:
                 with open(root / folder / profile["file"], "wb") as handle:
                     handle.truncate(profile["bytes"])
         (root / "llm" / "e2e-custom.Q4_K_M.gguf").write_bytes(b"a file for the end-to-end registration test")
+        checkpoint = root / "image" / "checkpoints" / "e2e-custom.safetensors"
+        checkpoint.write_bytes(b"a checkpoint for the end-to-end registration test")
 
   lyrveil-backend:
     <<: *common

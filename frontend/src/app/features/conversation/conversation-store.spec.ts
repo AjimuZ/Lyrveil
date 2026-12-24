@@ -622,6 +622,15 @@ describe('ConversationStore', () => {
       socket.receive(event('message.failed', { message_id: 'i1', error_code: 'RUNTIME_UNAVAILABLE' }));
       expect(store.imageProgress()['i1']).toBeUndefined();
       expect(store.messages()[0]?.status).toBe('failed');
+      expect(store.noModel().size).toBe(0);
+    });
+
+    it('keeps which image stopped for want of its model, until it fails for another reason', async () => {
+      await openWith([placeholder()]);
+      socket.receive(event('message.failed', { message_id: 'i1', error_code: 'MODEL_FILE_MISSING' }));
+      expect([...store.noModel()]).toEqual(['i1']);
+      socket.receive(event('message.failed', { message_id: 'i1', error_code: 'RUNTIME_UNAVAILABLE' }));
+      expect(store.noModel().size).toBe(0);
     });
 
     it('says a reply queued behind image work answers once the image is done (T-ORC-13)', async () => {

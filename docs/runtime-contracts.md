@@ -261,7 +261,7 @@ Read in `comfy/sd1_clip.py` and `comfy/sdxl_clip.py` at `v0.43.0` on 2026-11-06.
 ## Image model facts
 
 The facts about Illustrious are those of the family that NoobAI-XL and most anime checkpoints come from. Its own
-checkpoints left the catalog, and the `illustrious` preset of custom checkpoints follows them.
+checkpoints left the catalog, and the `illustrious` preset of custom anime checkpoints follows them.
 
 | Fact | Value | Source |
 | --- | --- | --- |

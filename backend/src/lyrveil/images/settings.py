@@ -2,8 +2,9 @@
 with no database import, so that a tool outside the backend, such as the Forgia personaggi app, draws with the same
 values (ADR 0073)."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Self
 
 from lyrveil.catalog import PRESET_STYLES, ImagePreset, ImageProfile
@@ -16,7 +17,7 @@ class ImageSettings:
     """What an image takes besides its request: the image profile's checkpoint, its prompt preset, the default quality
     and the sampler values of docs/image-generation.md (Default parameters).
 
-    The defaults are the documented ones of `noobai-xl-1.1`, the catalog's default image profile on every tier (ADR
+    The defaults are the documented ones of `noobai-xl-1.1`, the catalog's default anime profile on every tier (ADR
     0051); a unit test keeps the two the same. The backend's own come from the user's choice, through
     `ModelProfiles.image_settings` (ADR 0088). `checkpoint_file` always comes from the catalog or a registered custom
     profile, never from user text.
@@ -85,11 +86,28 @@ class ImageSettings:
         )
 
 
-ImageSettingsSource = ImageSettings | Callable[[str | None], ImageSettings]
+DEFAULT_SETTINGS: Mapping[RenderStyle, ImageSettings] = MappingProxyType(
+    {
+        "anime": ImageSettings(),
+        "realistic": ImageSettings(
+            profile_id="juggernaut-xl-ragnarok",
+            checkpoint_file="juggernautXL_ragnarok.safetensors",
+            preset="photo",
+        ),
+    }
+)
+"""The settings of the catalog's default profile of each style at **Alta**, for a caller that cannot read the user's
+choice (ADR 0104). A unit test keeps them the same as the catalog."""
+
+ImageSettingsSource = ImageSettings | Callable[[str | None, RenderStyle], ImageSettings]
 """Image settings, fixed or read again for each job: `ModelProfiles.image_settings` follows the user's choice. The
-callable takes the image profile a job asks for, or None for the active one."""
+callable takes the image profile a job asks for, or None for the active one, and the style of the picture."""
 
 
-def current_image_settings(source: ImageSettingsSource, profile_id: str | None = None) -> ImageSettings:
-    """Returns the settings `source` gives now for `profile_id`: the value itself, or what the callable returns."""
-    return source(profile_id) if callable(source) else source
+def current_image_settings(source: ImageSettingsSource, profile_id: str | None, style: RenderStyle) -> ImageSettings:
+    """Returns the settings `source` gives now for a picture in `style`: what the callable returns for `profile_id`,
+    or the fixed value. A fixed value of the other style gives way to DEFAULT_SETTINGS, so a picture is never drawn
+    in a style its character does not have."""
+    if callable(source):
+        return source(profile_id, style)
+    return source if source.render_style == style else DEFAULT_SETTINGS[style]

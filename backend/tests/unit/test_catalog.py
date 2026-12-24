@@ -3,13 +3,15 @@
 import copy
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog
-from lyrveil.images.settings import ImageSettings
+from lyrveil.domain.card import RenderStyle
+from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings
 
 CATALOG_NAME = "model-catalog.json"
 MODELS_PAGE = "models.md"
@@ -40,7 +42,10 @@ def refused(document: dict[str, Any], fragment: str) -> None:
 def test_the_shipped_catalog_validates() -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
     assert [profile.id for profile in catalog.text] == ["rocinante-x-12b", "rocinante-12b-v1.1"]
-    assert [profile.id for profile in catalog.image] == ["noobai-xl-1.1"]
+    assert [(profile.id, profile.style) for profile in catalog.image] == [
+        ("noobai-xl-1.1", "anime"),
+        ("juggernaut-xl-ragnarok", "realistic"),
+    ]
     assert [(profile.id, profile.task) for profile in catalog.speech] == [
         ("cohere-transcribe-2.0-nano", "transcription"),
         ("supertonic-3", "speech"),
@@ -55,16 +60,22 @@ def test_tier_defaults_follow_adr_0045_and_adr_0051() -> None:
     assert catalog.default_image("reduced").id == "noobai-xl-1.1"
 
 
+def test_the_realistic_default_is_the_same_on_every_tier_and_setup_never_downloads_it() -> None:
+    catalog = load_catalog(find("config", CATALOG_NAME))
+    assert catalog.default_image("target", "realistic").id == "juggernaut-xl-ragnarok"
+    assert catalog.default_image("reduced", "realistic").id == "juggernaut-xl-ragnarok"
+    assert [profile.default_tiers for profile in catalog.image if profile.style == "realistic"] == [[]]
+
+
+@pytest.mark.parametrize("style", ["anime", "realistic"])
 @pytest.mark.parametrize("tier", ["target", "reduced"])
-def test_the_image_settings_defaults_are_those_of_the_default_image_profile(tier: Tier) -> None:
-    # The Forgia portrait, and a worker without a catalog, draw with ImageSettings(), so it must match the default.
-    default = ImageSettings.for_profile(load_catalog(find("config", CATALOG_NAME)).default_image(tier))
-    settings = ImageSettings()
-    assert (settings.profile_id, settings.checkpoint_file, settings.preset) == (
-        default.profile_id,
-        default.checkpoint_file,
-        default.preset,
-    )
+def test_the_default_settings_are_those_of_the_default_image_profile_of_the_style(
+    tier: Tier, style: RenderStyle
+) -> None:
+    # The Forgia portrait, and a worker without a catalog, draw with DEFAULT_SETTINGS, so they must match the catalog.
+    default = ImageSettings.for_profile(load_catalog(find("config", CATALOG_NAME)).default_image(tier, style))
+    assert replace(DEFAULT_SETTINGS[style], checkpoint_sha256=default.checkpoint_sha256) == default
+    assert DEFAULT_SETTINGS["anime"] == ImageSettings()
 
 
 def test_the_default_profile_runs_the_gpu3_launch_values() -> None:
@@ -371,8 +382,29 @@ def test_two_defaults_for_one_tier_are_refused(document: dict[str, Any]) -> None
 
 
 def test_two_default_images_for_one_tier_are_refused(document: dict[str, Any]) -> None:
-    document["image"][0]["default_tiers"] = ["reduced"]
+    document["image"].append({**document["image"][0], "id": "another-anime", "default_tiers": ["reduced"]})
     refused(document, "the reduced tier needs exactly one default image profile, found 2")
+
+
+def test_a_realistic_profile_cannot_claim_a_tier(document: dict[str, Any]) -> None:
+    # Setup downloads the default of the tier, and a realistic model comes only when the user asks for it.
+    document["image"][1]["default_tiers"] = ["reduced"]
+    refused(document, "a realistic profile must list no default tier")
+
+
+def test_an_anime_profile_cannot_be_the_realistic_default(document: dict[str, Any]) -> None:
+    document["image"][0]["realistic_default"] = True
+    refused(document, "realistic_default is allowed only for a realistic profile")
+
+
+def test_the_image_list_has_exactly_one_realistic_default(document: dict[str, Any]) -> None:
+    second = {**document["image"][1], "id": "another-photo"}
+    refused(
+        {**document, "image": [*document["image"], second]},
+        "exactly one realistic default profile, found 2: juggernaut-xl-ragnarok, another-photo",
+    )
+    del document["image"][1]["realistic_default"]
+    refused(document, "exactly one realistic default profile, found 0")
 
 
 def test_a_tier_without_a_default_is_refused(document: dict[str, Any]) -> None:

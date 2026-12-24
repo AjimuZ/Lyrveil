@@ -135,7 +135,12 @@
                         } @else if (row.text !== '' || row.image === null) {
                           <p class="text">{{ row.text }}</p>
                         }
-                        @if (row.message.status === 'failed') {
+                        @if (row.message.status === 'failed' && store.noModel().has(row.message.id)) {
+                          <p class="hint warn">
+                            {{ 'conv.image.noModel' | t }}
+                            <a class="ob-link" routerLink="/settings/models">{{ 'conv.image.openModels' | t }}</a>
+                          </p>
+                        } @else if (row.message.status === 'failed') {
                           <p class="hint warn">{{ (row.message.kind === 'text' ? 'conv.failed' : 'conv.image.failed') | t }}</p>
                         } @else if (row.message.status === 'interrupted') {
                           <p class="hint warn">{{ 'conv.interrupted' | t }}</p>

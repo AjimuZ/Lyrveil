@@ -4,7 +4,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { CustomTemplate, ImageQuality, JobState, ModelKind, ModelSettings, QueuedJob } from './model-settings.model';
+import { CustomFile, ImageQuality, JobState, ModelSettings, ProfileSlot, QueuedJob } from './model-settings.model';
 
 /** How long the screen waits between two reads of a maintenance job it follows. */
 export const JOB_POLL_MS = 1000;
@@ -22,6 +22,13 @@ export interface FollowedJob {
 }
 
 const TERMINAL: ReadonlySet<JobState['status']> = new Set(['completed', 'failed', 'cancelled']);
+
+/** The key of `PATCH /settings/models` that sets the profile of each slot. */
+const SLOT_KEYS = {
+  text: 'llm_profile_id',
+  anime: 'images_profile_id',
+  realistic: 'images_realistic_profile_id',
+} as const satisfies Record<ProfileSlot, string>;
 
 /**
  * Holds what the model settings screen shows. Reads are `Readonly` signals. Every action calls the REST API and then
@@ -72,12 +79,12 @@ export class ModelSettingsStore {
     }
   }
 
-  /** Makes the profile the active one of its kind. A text profile rewrites the launch file, which the runtime loads at
-   * its next start, so **Applica ora** is offered; an image profile is used by the next image, with nothing to apply.
-   * Returns whether the server accepted it. */
-  async select(kind: ModelKind, profileId: string): Promise<boolean> {
-    const accepted = await this.change(kind === 'text' ? { llm_profile_id: profileId } : { images_profile_id: profileId });
-    if (accepted && kind === 'text') {
+  /** Makes the profile the active one of `slot`. A text profile rewrites the launch file, which the runtime loads at
+   * its next start, so **Applica ora** is offered; an image profile is used by the next image of its style, with nothing
+   * to apply. Returns whether the server accepted it. */
+  async select(slot: ProfileSlot, profileId: string): Promise<boolean> {
+    const accepted = await this.change({ [SLOT_KEYS[slot]]: profileId });
+    if (accepted && slot === 'text') {
       this.changedState.set(true);
     }
     return accepted;
@@ -106,11 +113,10 @@ export class ModelSettingsStore {
 
   /** Registers a file that is already in its model folder. The hash job is followed to the end, and the settings are
    * reloaded when it completes. Returns the final job, or null when the request was refused. */
-  async register(kind: ModelKind, file: string, template: CustomTemplate | null): Promise<FollowedJob | null> {
+  async register(file: CustomFile): Promise<FollowedJob | null> {
     this.actionErrorState.set(null);
     this.registrationState.set(null);
-    const body = kind === 'text' ? { kind, file, template } : { kind, file };
-    const queued = await this.queue(() => this.api.post<QueuedJob>('/settings/models/custom', body));
+    const queued = await this.queue(() => this.api.post<QueuedJob>('/settings/models/custom', file));
     if (queued === null) {
       return null;
     }

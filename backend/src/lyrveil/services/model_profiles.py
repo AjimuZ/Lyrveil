@@ -7,9 +7,10 @@ docs/models.md (Selecting a profile, Custom profiles) and docs/security.md (Mode
   models volume with the expected size. A refusal (`MODEL_PROFILE_UNAVAILABLE`) changes nothing: no setting, no launch
   file, no mode. An accepted change stores `llm.profile_id` and writes the whole launch file at level A in the same
   transaction; the text runtime reads it at its next load.
-- An image profile change is checked the same way and stores `images.profile_id` only: ComfyUI loads the checkpoint each
-  workflow names, so the next image job uses it and nothing is reloaded. `images.quality` is the quality of an image
-  whose request names none (ADR 0088).
+- An image profile change is checked the same way and stores the profile only: ComfyUI loads the checkpoint each
+  workflow names, so the next image job uses it and nothing is reloaded. Each style has its own choice (ADR 0104):
+  `images.profile_id` for the anime characters, `images.realistic_profile_id` for the realistic ones, and a profile of
+  the other style is refused. `images.quality` is the quality of an image whose request names none (ADR 0088).
 - **Applica ora** queues a `maintenance` job, `model_reload`, ahead of replies (lyrveil.services.model_maintenance). It
   runs once the running job ends, so it waits for the running reply.
 - A custom file is registered by name only (lyrveil.model_files). The `custom_model_hash` maintenance job hashes it
@@ -19,15 +20,17 @@ Every method blocks on the database or the file system: call it from a worker th
 """
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal, cast, get_args
 
 from sqlalchemy import Connection, Engine, text
 
-from lyrveil.catalog import TIERS, Catalog, ImageProfile, TextProfile, TextTemplate, Tier
+from lyrveil.catalog import CUSTOM_IMAGE_PRESETS, TIERS, Catalog, ImageProfile, TextProfile, TextTemplate, Tier
+from lyrveil.domain.card import RenderStyle
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.images.settings import ImageSettings
@@ -47,6 +50,7 @@ from lyrveil.orchestration.launch_file import LaunchValues, catalog_values, read
 from lyrveil.persistence.settings import (
     IMAGES_PROFILE_ID,
     IMAGES_QUALITY,
+    IMAGES_REALISTIC_PROFILE_ID,
     LLM_PROFILE_ID,
     MODELS_CUSTOM,
     get_value,
@@ -82,6 +86,12 @@ _CUSTOM_FALLBACK = LaunchValues(
 _CUSTOM_FALLBACK_TARGET_SMART_CACHE = 2
 _TEMPLATES: tuple[str, ...] = get_args(TextTemplate)
 _QUALITIES: tuple[str, ...] = get_args(QualityPreset)
+_STYLES: tuple[RenderStyle, ...] = get_args(RenderStyle)
+# The setting that holds the active image profile of each style (ADR 0104).
+_IMAGE_KEYS: Mapping[RenderStyle, str] = MappingProxyType(
+    {"anime": IMAGES_PROFILE_ID, "realistic": IMAGES_REALISTIC_PROFILE_ID}
+)
+_STYLE_NAMES: Mapping[RenderStyle, str] = MappingProxyType({"anime": "anime", "realistic": "realistico"})
 
 FileState = Literal["verified", "size_mismatch", "missing"]
 
@@ -119,9 +129,9 @@ class ProfileUnavailableError(DomainError):
 
 @dataclass(frozen=True)
 class CustomProfile:
-    """One entry of `models.custom`. `template` is the family the user chose for a text file, None for an image.
-    `bytes` is the size the file was hashed at: another size makes the profile unusable until it is registered
-    again."""
+    """One entry of `models.custom`. `template` is the family the user chose for a text file, None for an image, and
+    `style` what the user said an image checkpoint draws, None for a text file. `bytes` is the size the file was hashed
+    at: another size makes the profile unusable until it is registered again."""
 
     id: str
     kind: ModelKind
@@ -129,6 +139,7 @@ class CustomProfile:
     bytes: int
     sha256: str
     template: TextTemplate | None
+    style: RenderStyle | None
     registered_at: str
 
     def to_json(self) -> dict[str, Any]:
@@ -139,16 +150,21 @@ class CustomProfile:
             "bytes": self.bytes,
             "sha256": self.sha256,
             "template": self.template,
+            "style": self.style,
             "registered_at": self.registered_at,
         }
 
     @classmethod
     def from_json(cls, value: object) -> "CustomProfile | None":
-        """Returns the entry stored as `value`, or None when it is not of the form `to_json` writes."""
+        """Returns the entry stored as `value`, or None when it is not of the form `to_json` writes. A checkpoint
+        registered before the styles has none, and is anime (ADR 0104)."""
         if not isinstance(value, dict):
             return None
         profile_id, kind, name = value.get("id"), value.get("kind"), value.get("file")
         size, digest, template, at = (value.get(key) for key in ("bytes", "sha256", "template", "registered_at"))
+        style = value.get("style")
+        if kind == "image" and style is None:
+            style = "anime"
         if (
             not isinstance(profile_id, str)
             or not isinstance(digest, str)
@@ -161,6 +177,8 @@ class CustomProfile:
             or not isinstance(at, str)
             or (kind == "text" and template not in _TEMPLATES)
             or (kind == "image" and template is not None)
+            or (kind == "text" and style is not None)
+            or (kind == "image" and style not in _STYLES)
         ):
             return None
         return cls(
@@ -170,6 +188,7 @@ class CustomProfile:
             bytes=size,
             sha256=digest,
             template=cast(TextTemplate | None, template),
+            style=cast(RenderStyle | None, style),
             registered_at=at,
         )
 
@@ -225,22 +244,35 @@ class ModelProfiles:
     def active_text_id(self, connection: Connection) -> str:
         """Returns the stored `llm.profile_id` when it names a catalog text profile or a registered custom text
         profile, and otherwise the default text profile of the tier."""
-        return self._active_id(connection, "text")
-
-    def active_image_id(self, connection: Connection) -> str:
-        """Returns the stored `images.profile_id` when it names a catalog image profile or a registered custom
-        checkpoint, and otherwise the default image profile of the tier."""
-        return self._active_id(connection, "image")
-
-    def _active_id(self, connection: Connection, kind: ModelKind) -> str:
-        stored = get_value(connection, LLM_PROFILE_ID if kind == "text" else IMAGES_PROFILE_ID)
+        stored = get_value(connection, LLM_PROFILE_ID)
         if isinstance(stored, str) and (
-            self._catalog_profile(kind, stored) is not None
-            or any(item.id == stored and item.kind == kind for item in self.customs(connection))
+            stored in self._text or any(item.id == stored and item.kind == "text" for item in self.customs(connection))
         ):
             return stored
-        catalog = self._catalog
-        return catalog.default_text(self._tier).id if kind == "text" else catalog.default_image(self._tier).id
+        return self._catalog.default_text(self._tier).id
+
+    def active_image_id(self, connection: Connection, style: RenderStyle = "anime") -> str:
+        """Returns the stored image profile of `style` when it names a catalog image profile or a registered custom
+        checkpoint of that style, and otherwise the default image profile of the style."""
+        stored = get_value(connection, _IMAGE_KEYS[style])
+        if isinstance(stored, str) and self._image_style(connection, stored) == style:
+            return stored
+        return self._catalog.default_image(self._tier, style).id
+
+    def _active_ids(self, connection: Connection, kind: ModelKind) -> set[str]:
+        """The profiles of `kind` in use: one for text, one of each style for images."""
+        if kind == "text":
+            return {self.active_text_id(connection)}
+        return {self.active_image_id(connection, style) for style in _STYLES}
+
+    def _image_style(self, connection: Connection, profile_id: str) -> RenderStyle | None:
+        """The style of a catalog or registered custom image profile, or None for any other id."""
+        profile = self._image.get(profile_id)
+        if profile is not None:
+            return profile.style
+        return next(
+            (item.style for item in self.customs(connection) if item.id == profile_id and item.kind == "image"), None
+        )
 
     def _catalog_profile(self, kind: ModelKind, profile_id: str) -> TextProfile | ImageProfile | None:
         return self._text.get(profile_id) if kind == "text" else self._image.get(profile_id)
@@ -290,9 +322,9 @@ class ModelProfiles:
         )
 
     def overview(self) -> dict[str, Any]:
-        """Returns what GET /settings/models answers: the tier, the active profiles, the image quality, every catalog
-        and custom profile with its local state, the unregistered files of the two model folders, and the launch
-        file's values (None when it is missing)."""
+        """Returns what GET /settings/models answers: the tier, the active text profile and the active image profile of
+        each style, the image quality, every catalog and custom profile with its local state, the unregistered files of
+        the two model folders, and the launch file's values (None when it is missing)."""
 
         def work(connection: Connection) -> dict[str, Any]:
             customs = self.customs(connection)
@@ -308,7 +340,11 @@ class ModelProfiles:
             ]
             return {
                 "tier": self._tier,
-                "active": {"text": self.active_text_id(connection), "image": self.active_image_id(connection)},
+                "active": {
+                    "text": self.active_text_id(connection),
+                    "image": self.active_image_id(connection),
+                    "realistic_image": self.active_image_id(connection, "realistic"),
+                },
                 "image_quality": self.image_quality(connection),
                 "text": [self._text_entry(profile) for profile in self._catalog.text]
                 + [self._custom_entry(item) for item in customs if item.kind == "text"],
@@ -335,7 +371,8 @@ class ModelProfiles:
         }
 
     def _image_entry(self, profile: ImageProfile) -> dict[str, Any]:
-        return self._catalog_entry(profile, self._state("image", profile.file, profile.bytes))
+        entry = self._catalog_entry(profile, self._state("image", profile.file, profile.bytes))
+        return {**entry, "style": profile.style}
 
     def _catalog_entry(self, profile: TextProfile | ImageProfile, state: FileState) -> dict[str, Any]:
         return {
@@ -370,6 +407,8 @@ class ModelProfiles:
         }
         if item.kind == "text":
             entry |= {"template": item.template, "quality_evidence": None}
+        else:
+            entry["style"] = item.style
         return entry
 
     # The choice of a profile, and the text profile's launch file.
@@ -425,25 +464,44 @@ class ModelProfiles:
         if state == "size_mismatch":
             raise ProfileUnavailableError(f"Il file {custom.file} è cambiato: registralo di nuovo.")
 
+    def _check_image(self, connection: Connection, profile_id: str, style: RenderStyle) -> None:
+        """Raises ProfileUnavailableError unless `profile_id` is an image profile of `style` that _check_available
+        accepts."""
+        found = self._image_style(connection, profile_id)
+        if found is not None and found != style:
+            raise ProfileUnavailableError(
+                f"Il profilo {profile_id} disegna nello stile {_STYLE_NAMES[found]}, non nello stile "
+                f"{_STYLE_NAMES[style]}."
+            )
+        self._check_available(connection, "image", profile_id)
+
     def change(
-        self, *, text_id: str | None = None, image_id: str | None = None, quality: QualityPreset | None = None
+        self,
+        *,
+        text_id: str | None = None,
+        image_id: str | None = None,
+        realistic_image_id: str | None = None,
+        quality: QualityPreset | None = None,
     ) -> None:
         """Stores the choices given, all or none, in one transaction. `text_id` becomes the active text profile and
         writes the launch file at level A; selecting the active one again returns it to level A. `image_id` becomes the
-        active image profile and `quality` the default quality; the image jobs that start from now on use them.
+        active profile of the anime images, `realistic_image_id` that of the realistic ones and `quality` the default
+        quality of both; the image jobs that start from now on use them.
 
-        Raises ProfileUnavailableError, changing nothing, when a profile does not exist or is of the other kind, needs
-        a larger tier, or its file is missing or of another size; OSError when the launch file cannot be written, and
-        then nothing is stored either.
+        Raises ProfileUnavailableError, changing nothing, when a profile does not exist, is of the other kind or of the
+        other style, needs a larger tier, or its file is missing or of another size; OSError when the launch file
+        cannot be written, and then nothing is stored either.
         """
+        images: tuple[tuple[RenderStyle, str | None], ...] = (("anime", image_id), ("realistic", realistic_image_id))
 
         def work(connection: Connection) -> None:
             now = to_utc_text(self._clock())
             if text_id is not None:
                 self._check_available(connection, "text", text_id)
-            if image_id is not None:
-                self._check_available(connection, "image", image_id)
-                set_value(connection, IMAGES_PROFILE_ID, image_id, now)
+            for style, chosen_id in images:
+                if chosen_id is not None:
+                    self._check_image(connection, chosen_id, style)
+                    set_value(connection, _IMAGE_KEYS[style], chosen_id, now)
             if quality is not None:
                 set_value(connection, IMAGES_QUALITY, quality, now)
             if text_id is not None:
@@ -453,25 +511,26 @@ class ModelProfiles:
                 write_launch_file(self._launch_file, values)
 
         write(self._engine, work)
-        for chosen in (text_id, image_id, quality):
+        for chosen in (text_id, image_id, realistic_image_id, quality):
             if chosen is not None:
                 logger.info("model_profile_selected", state=chosen)
 
-    def image_settings(self, profile_id: str | None = None) -> ImageSettings:
-        """Returns the settings an image job draws with (ImageSettingsSource): the checkpoint and the preset of the
-        profile `profile_id` when it still exists with its file, and otherwise of the active image profile, with the
-        chosen quality. A custom checkpoint gets the `illustrious` preset (docs/image-generation.md,
-        Visual PromptBuilder).
+    def image_settings(self, profile_id: str | None = None, style: RenderStyle = "anime") -> ImageSettings:
+        """Returns the settings an image job in `style` draws with (ImageSettingsSource): the checkpoint and the preset
+        of the profile `profile_id` when it still exists with its file and draws that style, and otherwise of the
+        active profile of the style, with the chosen quality. A custom checkpoint gets the preset of its style in
+        CUSTOM_IMAGE_PRESETS (docs/image-generation.md, Visual PromptBuilder).
 
-        Raises ProfileUnavailableError when the active profile is needed and its file is missing or of another size.
+        Raises ProfileUnavailableError when the active profile is needed and its file is missing or of another size:
+        a profile of the other style never takes its place (ADR 0104).
         """
 
         def work(connection: Connection) -> ImageSettings:
-            chosen = self.active_image_id(connection)
-            if profile_id is not None and self._is_available(connection, "image", profile_id):
+            chosen = self.active_image_id(connection, style)
+            if profile_id is not None and self._draws(connection, profile_id, style):
                 chosen = profile_id
             else:
-                self._check_available(connection, "image", chosen)
+                self._check_image(connection, chosen, style)
             quality = self.image_quality(connection)
             profile = self._image.get(chosen)
             if profile is not None:
@@ -481,15 +540,16 @@ class ModelProfiles:
                 profile_id=custom.id,
                 checkpoint_file=custom.file,
                 checkpoint_sha256=custom.sha256,
-                preset="illustrious",
+                preset=CUSTOM_IMAGE_PRESETS[style],
                 quality=quality,
             )
 
         return read(self._engine, work)
 
-    def _is_available(self, connection: Connection, kind: ModelKind, profile_id: str) -> bool:
+    def _draws(self, connection: Connection, profile_id: str, style: RenderStyle) -> bool:
+        """Whether `profile_id` is an image profile of `style` with its file in place."""
         try:
-            self._check_available(connection, kind, profile_id)
+            self._check_image(connection, profile_id, style)
         except ProfileUnavailableError:
             return False
         return True
@@ -566,18 +626,20 @@ class ModelProfiles:
 
     # Custom profiles.
 
-    def register_custom(self, kind: ModelKind, name: str, template: TextTemplate | None) -> Job:
+    def register_custom(
+        self, kind: ModelKind, name: str, template: TextTemplate | None, style: RenderStyle | None = None
+    ) -> Job:
         """Queues the hash job that registers the file `name` of the folder of `kind`, and returns it, or the same job
         already queued.
 
-        Raises ValidationFailedError for a text file without a template family or an image with one, and for a name,
-        an extension, a link or a non-regular file lyrveil.model_files refuses; NotFoundError when the file is not in
-        the folder; ConflictError for a catalog file, or one already registered at its current size or registered and
-        active. Nothing is queued then.
+        Raises ValidationFailedError unless a text file comes with a template family and no style, and an image with a
+        style and no family, and for a name, an extension, a link or a non-regular file lyrveil.model_files refuses;
+        NotFoundError when the file is not in the folder; ConflictError for a catalog file, or one already registered
+        at its current size or registered and active. Nothing is queued then.
         """
-        if (kind == "text") != (template is not None):
+        if (kind == "text") != (template is not None) or (kind == "image") != (style is not None):
             raise ValidationFailedError(
-                "Per un file .gguf scegli la famiglia del modello; per un checkpoint non serve."
+                "Per un file .gguf scegli la famiglia del modello, per un checkpoint lo stile dei disegni."
             )
         try:
             size = self._files.resolve(kind, name).stat().st_size
@@ -590,21 +652,23 @@ class ModelProfiles:
             raise ConflictError(f"{name} è il file di un profilo del catalogo.")
 
         def work(connection: Connection) -> Job:
-            active = self._active_id(connection, kind)
+            active = self._active_ids(connection, kind)
             for item in self.customs(connection):
                 if item.kind == kind and item.file == name:
-                    if item.id == active:
+                    if item.id in active:
                         raise ConflictError(f"{name} è il file del profilo attivo: scegli prima un altro profilo.")
                     if item.bytes == size:
                         raise ConflictError(f"{name} è già registrato come {item.id}.")
-            payload = {"operation": CUSTOM_HASH, "kind": kind, "file": name, "template": template}
+            payload = {"operation": CUSTOM_HASH, "kind": kind, "file": name, "template": template, "style": style}
             return self._enqueue_once(connection, payload, False)
 
         job = write(self._engine, work)
         logger.info("custom_model_queued", job_id=job.id)
         return job
 
-    def store_hashed(self, kind: ModelKind, name: str, template: TextTemplate | None) -> CustomProfile:
+    def store_hashed(
+        self, kind: ModelKind, name: str, template: TextTemplate | None, style: RenderStyle | None
+    ) -> CustomProfile:
         """Hashes the file `name` of `kind` and stores it in `models.custom`, then returns the stored profile.
 
         An entry of the same content (the same identifier) is kept as it is and returned. An older entry of the same
@@ -619,6 +683,7 @@ class ModelProfiles:
             bytes=size,
             sha256=digest,
             template=template,
+            style=style,
             registered_at=to_utc_text(self._clock()),
         )
 
@@ -627,8 +692,8 @@ class ModelProfiles:
             same = next((item for item in customs if item.id == profile.id), None)
             if same is not None:
                 return same
-            active = self._active_id(connection, kind)
-            kept = [item for item in customs if item.id == active or not (item.kind == kind and item.file == name)]
+            active = self._active_ids(connection, kind)
+            kept = [item for item in customs if item.id in active or not (item.kind == kind and item.file == name)]
             set_value(connection, MODELS_CUSTOM, _stored([*kept, profile]), profile.registered_at)
             return profile
 
@@ -638,13 +703,13 @@ class ModelProfiles:
 
     def unregister_custom(self, profile_id: str) -> None:
         """Removes the registration `profile_id`, never its file. Raises NotFoundError for an unknown identifier and
-        ConflictError while it is the active text or image profile."""
+        ConflictError while it is the active text profile or the active image profile of a style."""
 
         def work(connection: Connection) -> None:
             customs = self.customs(connection)
             if not any(item.id == profile_id for item in customs):
                 raise NotFoundError("Profilo non trovato.")
-            if profile_id in (self.active_text_id(connection), self.active_image_id(connection)):
+            if profile_id in self._active_ids(connection, "text") | self._active_ids(connection, "image"):
                 raise ConflictError("Il profilo è in uso: scegli prima un altro profilo.")
             rest = [item for item in customs if item.id != profile_id]
             set_value(connection, MODELS_CUSTOM, _stored(rest), to_utc_text(self._clock()))

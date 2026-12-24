@@ -361,10 +361,10 @@ to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each spe
 
 | Option | Downloads |
 | --- | --- |
-| None | The default text and image profiles of the machine's tier: 21.38 GB on the target tier, 13.91 GB on the reduced tier |
-| `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given |
+| None | The default text and anime image profiles of the machine's tier: 14.58 GB on both tiers |
+| `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given. It is the way to the realistic image model, 7.11 GB: `-Model juggernaut-xl-ragnarok` |
 | `-Speech` | The two optional [speech profiles](models.md#speech-profiles), 0.67 GB. Asks for license acceptance like `-Model` |
-| `-All` | Every profile allowed on the machine's tier, the speech profiles included |
+| `-All` | Every profile allowed on the machine's tier, the realistic image profile and the speech profiles included |
 | `-List` | Prints the catalog with sizes, licenses and local state. Downloads nothing |
 | `-Verify` | Recomputes the hash of every present file. Downloads nothing |
 | `-Remove <id>` | Deletes the files of a profile that is not active. Asks for confirmation |
@@ -1279,7 +1279,7 @@ the Windows folder.
 | "Altri programmi stanno usando la scheda video" | Games, browsers, video tools | Close them. Lyrveil retries by itself |
 | Replies are slow | Partial GPU offload, low free VRAM | **Risorse AI** shows free VRAM and speed. Close GPU programs |
 | Level B or C in use | Earlier out-of-memory | Free VRAM, then return to level A in **Impostazioni > Modelli** |
-| `MODEL_FILE_MISSING` | The active profile's file was not downloaded or was moved | Run the command shown in **Impostazioni > Modelli**, or choose another profile |
+| `MODEL_FILE_MISSING`, or a picture that says its model is not ready | The active profile's file was not downloaded or was moved. The realistic image model is never downloaded by itself | Run the command shown in **Impostazioni > Modelli**, or choose another profile |
 | State `ERROR` | Repeated failures | **Riprova** in **Risorse AI**, then `.\logs.cmd lyrveil-orchestrator` |
 | `RUNTIME_CONTAINER_MISSING` | Runtime containers removed | `.\setup.cmd` |
 | `WARNING  lyrveil-speech: not started` | Its image is missing, or Docker refused the container, for example with fewer than 4 processors | Everything else works. Run `.\setup.cmd` to build the image, then `.\start.cmd` |

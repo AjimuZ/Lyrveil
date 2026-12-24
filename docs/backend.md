@@ -341,7 +341,8 @@ it. A failure with no attempt left sets the message and the variant `failed` and
 `services/images.py` holds `ImageService`: `request` saves the user's request, the image placeholder and the job in one
 transaction (a full queue rolls all of it back), `regenerate` adds a `generated` variant and queues the job at the
 `render` stage with the stored prompt (`JobQueue.enqueue(..., stage=)`), `get` and `media_file` read the metadata and
-the files. Since P22.2 `Worker.images` is `ModelProfiles.image_settings`, which reads the chosen profile and quality;
+the files. Since P22.2 `Worker.images` is `ModelProfiles.image_settings`, which reads the chosen profile and quality, since P26.4
+the profile of the character's style;
 the first stage that runs saves them in the payload as `image_settings`, and the later ones use those
 ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). Since P05.7 the worker runs the jobs, and its
 scheduler asks the orchestrator for the image mode ([Delivered in P05.7](image-generation.md#delivered-in-p057)).

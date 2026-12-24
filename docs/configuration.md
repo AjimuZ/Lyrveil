@@ -113,16 +113,18 @@ writes `images.auto_detect_requests`. The other keys are planned with their scre
 | Key | Default | Range |
 | --- | --- | --- |
 | `llm.profile_id` | `rocinante-x-12b` on both tiers ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Set by `setup.cmd` | A text profile allowed on the machine's tier |
-| `images.profile_id` | `noobai-xl-1.1` | An image profile |
+| `images.profile_id` | `noobai-xl-1.1` | An anime image profile: the one of the anime characters |
+| `images.realistic_profile_id` | `juggernaut-xl-ragnarok` | A realistic image profile: the one of the realistic characters |
 | `images.quality` | `alta` | `alta`, `rapida` |
-| `models.custom` | Empty list | Registered [custom profiles](models.md#custom-profiles): identifier, kind, file, size, SHA-256, template family |
+| `models.custom` | Empty list | Registered [custom profiles](models.md#custom-profiles): identifier, kind, file, size, SHA-256, template family or image style |
 
 Delivered in P06.6a: `llm.profile_id`, written by `PATCH /settings/models` (a missing row, or one naming no known
 profile, means the default of the tier; `setup.cmd` does not write it yet), and `models.custom`, written by the
 registration job and `DELETE /settings/models/custom/{id}` ([Model catalog](models.md#delivered-in-p066a)).
 Delivered in P22.2: `images.profile_id` and `images.quality`, written by the same `PATCH /settings/models` and read when
-an image starts ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). `PATCH /settings` accepts none of
-these keys.
+an image starts ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)). Delivered in P26.4:
+`images.realistic_profile_id`, in the same way ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
+`PATCH /settings` accepts none of these keys.
 
 ### Text generation
 

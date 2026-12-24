@@ -137,6 +137,7 @@ export class ConversationStore {
   private readonly pendingState = signal<readonly PendingSend[]>([]);
   private readonly variantsState = signal<{ readonly messageId: string; readonly items: readonly Variant[] } | null>(null);
   private readonly imageProgressState = signal<Readonly<Record<string, ImageProgress>>>({});
+  private readonly noModelState = signal<ReadonlySet<string>>(new Set());
   private readonly proactiveState = signal<ProactiveSettings | null>(null);
   private readonly stoppingState = signal<ReadonlySet<string>>(new Set());
   /** Whether the last `gpu.state` reported image work. It is global, so it survives a change of chat. */
@@ -179,6 +180,11 @@ export class ConversationStore {
   readonly proactive = this.proactiveState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
   readonly imageProgress = this.imageProgressState.asReadonly();
+  /**
+   * The ids of the images that failed because the file of their image model is not in place (`MODEL_FILE_MISSING`).
+   * Only the event tells it: after a reload the message says that the image failed, without the reason.
+   */
+  readonly noModel = this.noModelState.asReadonly();
   /** The ids of the pending messages the user asked to stop, until each one ends or the server refuses. */
   readonly stopping = this.stoppingState.asReadonly();
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
@@ -742,6 +748,7 @@ export class ConversationStore {
     this.pendingState.set([]);
     this.variantsState.set(null);
     this.imageProgressState.set({});
+    this.noModelState.set(new Set());
     this.proactiveState.set(null);
     this.stoppingState.set(new Set());
   }
@@ -775,7 +782,7 @@ export class ConversationStore {
       this.endStream(this.messageId(event.data['message']));
       message(event);
     });
-    on('message.failed', (event) => this.markFailed(event.data['message_id']));
+    on('message.failed', (event) => this.markFailed(event.data['message_id'], event.data['error_code']));
     on('message.deleted', (event) => {
       // The payload carries either the id or the whole message (docs/api.md, Event WebSocket).
       const id = event.data['message_id'] ?? this.messageId(event.data['message']);
@@ -856,10 +863,19 @@ export class ConversationStore {
     this.afterChange();
   }
 
-  private markFailed(id: unknown): void {
+  private markFailed(id: unknown, code: unknown): void {
     if (typeof id !== 'string') {
       return;
     }
+    this.noModelState.update((ids) => {
+      const next = new Set(ids);
+      if (code === 'MODEL_FILE_MISSING') {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
     // The failed reply keeps the words that were streamed, which the stored text may not hold yet.
     const streamed = this.streamsState()[id] ?? '';
     this.messagesState.update((list) =>

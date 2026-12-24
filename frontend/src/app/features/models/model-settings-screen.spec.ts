@@ -31,7 +31,7 @@ function profile(id: string, overrides: Partial<ModelProfile> = {}): ModelProfil
 function settings(active: string, overrides: Partial<ModelSettings> = {}): ModelSettings {
   return {
     tier: 'reduced',
-    active: { text: active, image: 'img' },
+    active: { text: active, image: 'img', realistic_image: 'foto' },
     image_quality: 'alta',
     text: [
       profile('piccolo'),
@@ -44,11 +44,22 @@ function settings(active: string, overrides: Partial<ModelSettings> = {}): Model
       }),
     ],
     image: [
-      profile('img', { file: 'img.safetensors' }),
-      profile('disegno', { file: 'disegno.safetensors' }),
-      profile('assente', { file: 'assente.safetensors', state: 'missing', selectable: false }),
+      profile('img', { file: 'img.safetensors', style: 'anime' }),
+      profile('disegno', { file: 'disegno.safetensors', style: 'anime' }),
+      profile('assente', { file: 'assente.safetensors', style: 'anime', state: 'missing', selectable: false }),
+      profile('foto', {
+        file: 'foto.safetensors',
+        style: 'realistic',
+        state: 'missing',
+        selectable: false,
+        download_command: '.\\scripts\\lyrveil.cmd models -Model foto',
+      }),
+      profile('ritratti', { file: 'ritratti.safetensors', style: 'realistic' }),
     ],
-    local_files: [{ kind: 'text', file: 'mio.gguf', bytes: 5 }],
+    local_files: [
+      { kind: 'text', file: 'mio.gguf', bytes: 5 },
+      { kind: 'image', file: 'mio.safetensors', bytes: 6 },
+    ],
     launch: null,
     ...overrides,
   };
@@ -182,12 +193,39 @@ describe('ModelSettingsScreen', () => {
     const patch = backend.expectOne('/api/v1/settings/models');
     expect(patch.request.method).toBe('PATCH');
     expect(patch.request.body).toEqual({ images_profile_id: 'disegno' });
-    patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'disegno' } }));
+    patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'disegno', realistic_image: 'foto' } }));
     await settle();
 
     expect(card('Profilo disegno').textContent).toContain('In uso');
     expect(card('Profilo img').textContent).not.toContain('In uso');
     expect(root.querySelector('.apply')).toBeNull();
+  });
+
+  it('lists the models of each style apart, and says that the realistic one in use still needs its file', async () => {
+    const list = (slot: string): string[] =>
+      [...root.querySelectorAll(`[aria-labelledby="models-${slot}-title"] .profile-name`)].map((item) => item.textContent ?? '');
+    expect(root.querySelector('#models-anime-title')?.textContent).toBe('Modello per immagini anime');
+    expect(root.querySelector('#models-realistic-title')?.textContent).toBe('Modello per immagini realistiche');
+    expect(list('anime')).toEqual(['Profilo img', 'Profilo disegno', 'Profilo assente']);
+    expect(list('realistic')).toEqual(['Profilo foto', 'Profilo ritratti']);
+
+    const hero = root.querySelectorAll<HTMLElement>('.hero')[2];
+    expect(hero?.textContent).toContain('Profilo foto');
+    expect(hero?.textContent).toContain('Scelto');
+    expect(hero?.textContent).toContain('Da scaricare');
+    expect(hero?.textContent).not.toContain('In uso');
+    const missing = card('Profilo foto');
+    expect(missing.textContent).toContain('Scelto');
+    expect(missing.textContent).toContain('.\\scripts\\lyrveil.cmd models -Model foto');
+
+    button(card('Profilo ritratti'), 'Usa questo modello').click();
+    const patch = backend.expectOne('/api/v1/settings/models');
+    expect(patch.request.body).toEqual({ images_realistic_profile_id: 'ritratti' });
+    patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'img', realistic_image: 'ritratti' } }));
+    await settle();
+    expect(card('Profilo ritratti').textContent).toContain('In uso');
+    expect(card('Profilo img').textContent).toContain('In uso');
+    expect(card('Profilo foto').textContent).not.toContain('Scelto');
   });
 
   it('shows the quality of the next images, changes it and ignores the one already chosen', async () => {
@@ -268,6 +306,28 @@ describe('ModelSettingsScreen', () => {
     await settle();
 
     expect(root.textContent).toContain('In coda: il modello si ricarica dopo la risposta in corso.');
+  });
+
+  it('registers a checkpoint with the style it draws', async () => {
+    const form = root.querySelector('form') as HTMLFormElement;
+    const pick = (id: string, value: string): void => {
+      const select = form.querySelector(`#${id}`) as HTMLSelectElement;
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+    };
+    expect(form.querySelector('#models-local-style')).toBeNull();
+    pick('models-local-kind', 'image');
+    await settle();
+    expect(form.querySelector('#models-local-template')).toBeNull();
+    pick('models-local-style', 'realistic');
+    button(form, 'Registra file').click();
+    await settle();
+
+    const request = backend.expectOne('/api/v1/settings/models/custom');
+    expect(request.request.body).toEqual({ kind: 'image', file: 'mio.safetensors', style: 'realistic' });
+    request.flush({ code: 'CONFLICT', detail: 'Già registrato.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Già registrato.');
   });
 
   it('registers an unregistered file of the text folder with the chosen prompt format', async () => {

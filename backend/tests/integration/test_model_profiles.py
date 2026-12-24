@@ -35,6 +35,7 @@ from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.persistence.settings import (
     IMAGES_PROFILE_ID,
     IMAGES_QUALITY,
+    IMAGES_REALISTIC_PROFILE_ID,
     LLM_PROFILE_ID,
     MODELS_CUSTOM,
     get_value,
@@ -45,6 +46,7 @@ from lyrveil.services.active_prompting import ActivePrompting
 from lyrveil.services.chat_inference import ReplySettings
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import (
+    CUSTOM_HASH,
     MODEL_FILE_MISSING,
     ModelProfiles,
     ProfileUnavailableError,
@@ -61,6 +63,8 @@ TARGET_ONLY = "target-only-12b"
 # Test-only profiles of with_image_profiles.
 OTHER_IMAGE = "other-xl-2.0"
 OLDER_IMAGE = "other-xl-1.0"
+# The realistic default of the shipped catalog (ADR 0104).
+REALISTIC = "juggernaut-xl-ragnarok"
 
 
 @pytest.fixture
@@ -263,7 +267,7 @@ async def test_a_text_profile_change_writes_the_launch_file_and_the_reload_stops
 
     listed = client.get(f"{API}/settings/models").json()
     assert listed["tier"] == "target"
-    assert listed["active"] == {"text": "rocinante-x-12b", "image": "noobai-xl-1.1"}
+    assert listed["active"] == {"text": "rocinante-x-12b", "image": "noobai-xl-1.1", "realistic_image": REALISTIC}
     states = {item["id"]: (item["state"], item["selectable"]) for item in listed["text"]}
     assert states["rocinante-12b-v1.1"] == ("verified", True)
     noobai = next(item for item in listed["image"] if item["id"] == "noobai-xl-1.1")
@@ -434,8 +438,11 @@ def test_custom_registration_accepts_only_file_names_of_the_two_folders_with_the
     os.symlink(llm / CUSTOM_TEXT, llm / "alias.gguf")
     (llm / "folder.gguf").mkdir()
 
-    def register(kind: str, name: str, template: str | None = "mistral_v3_tekken") -> tuple[int, str]:
+    def register(
+        kind: str, name: str, template: str | None = "mistral_v3_tekken", style: str | None = None
+    ) -> tuple[int, str]:
         body = {"kind": kind, "file": name} | ({} if template is None else {"template": template})
+        body |= {} if style is None else {"style": style}
         answer = client.post(f"{API}/settings/models/custom", json=body)
         return answer.status_code, answer.json().get("code", "")
 
@@ -454,10 +461,14 @@ def test_custom_registration_accepts_only_file_names_of_the_two_folders_with_the
         "my model.gguf",
     ):
         assert register("text", name) == (422, "VALIDATION_ERROR"), name
-    assert register("image", CUSTOM_TEXT, None) == (422, "VALIDATION_ERROR")
-    assert register("image", "../../llm/" + CUSTOM_TEXT, None) == (422, "VALIDATION_ERROR")
+    assert register("image", CUSTOM_TEXT, None, "anime") == (422, "VALIDATION_ERROR")
+    assert register("image", "../../llm/" + CUSTOM_TEXT, None, "anime") == (422, "VALIDATION_ERROR")
     assert register("text", CUSTOM_TEXT, None) == (422, "VALIDATION_ERROR")
-    assert register("image", CUSTOM_IMAGE, "gemma4") == (422, "VALIDATION_ERROR")
+    assert register("image", CUSTOM_IMAGE, "gemma4", "anime") == (422, "VALIDATION_ERROR")
+    # A checkpoint says what it draws, and a text model has no style.
+    assert register("image", CUSTOM_IMAGE, None) == (422, "VALIDATION_ERROR")
+    assert register("image", CUSTOM_IMAGE, None, "foto") == (422, "VALIDATION_ERROR")
+    assert register("text", CUSTOM_TEXT, "chatml", "anime") == (422, "VALIDATION_ERROR")
     assert register("text", "absent.gguf") == (404, "NOT_FOUND")
     small = next(profile for profile in catalog.text if profile.id == "rocinante-x-12b")
     assert register("text", small.file) == (409, "CONFLICT")
@@ -498,7 +509,8 @@ async def test_the_hash_job_stores_the_custom_profile_which_can_then_be_selected
     assert client.post(f"{API}/settings/models/custom", json=text_body).json()["id"] == first.json()["id"]
     scheduler = scheduler_for(engine, profiles, Orchestrator(launch_file))
     hashed_text = await scheduler.run_once()
-    image = client.post(f"{API}/settings/models/custom", json={"kind": "image", "file": CUSTOM_IMAGE})
+    image_body = {"kind": "image", "file": CUSTOM_IMAGE, "style": "realistic"}
+    image = client.post(f"{API}/settings/models/custom", json=image_body)
     assert image.status_code == 202, image.text
     hashed_image = await scheduler.run_once()
 
@@ -512,9 +524,10 @@ async def test_the_hash_job_stores_the_custom_profile_which_can_then_be_selected
         assert (job.status, job.result) == (JobStatus.COMPLETED, expected)
     registered = read(engine, lambda connection: get_value(connection, MODELS_CUSTOM))
     assert isinstance(registered, list)
-    assert [(item["id"], item["kind"], item["file"], item["bytes"], item["template"]) for item in registered] == [
-        (text_id, "text", CUSTOM_TEXT, len(text_bytes), "chatml"),
-        (image_id, "image", CUSTOM_IMAGE, len(image_bytes), None),
+    keys = ("id", "kind", "file", "bytes", "template", "style")
+    assert [tuple(item[key] for key in keys) for item in registered] == [
+        (text_id, "text", CUSTOM_TEXT, len(text_bytes), "chatml", None),
+        (image_id, "image", CUSTOM_IMAGE, len(image_bytes), None, "realistic"),
     ]
 
     listed = client.get(f"{API}/settings/models").json()
@@ -610,12 +623,17 @@ async def test_a_gemma4_custom_profile_keeps_two_smart_cache_slots_on_the_target
 
 
 def chosen_images(engine: Engine) -> tuple[object, object]:
-    """Returns the stored image profile and quality, None for a key with no row."""
+    """Returns the stored anime image profile and quality, None for a key with no row."""
 
     def work(connection: Connection) -> tuple[object, object]:
         return get_value(connection, IMAGES_PROFILE_ID), get_value(connection, IMAGES_QUALITY)
 
     return read(engine, work)
+
+
+def chosen_realistic(engine: Engine) -> object:
+    """Returns the stored realistic image profile, None when the key has no row."""
+    return read(engine, lambda connection: get_value(connection, IMAGES_REALISTIC_PROFILE_ID))
 
 
 def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
@@ -633,13 +651,18 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     assert (listed["active"]["image"], listed["image_quality"]) == ("noobai-xl-1.1", "alta")
     assert {item["id"]: item["selectable"] for item in listed["image"]} == {
         "noobai-xl-1.1": True,
+        REALISTIC: False,
         OTHER_IMAGE: True,
         OLDER_IMAGE: False,
     }
 
     changed = client.patch(url, json={"images_profile_id": OTHER_IMAGE, "images_quality": "rapida"})
     assert changed.status_code == 200, changed.text
-    assert changed.json()["active"] == {"text": "rocinante-x-12b", "image": OTHER_IMAGE}
+    assert changed.json()["active"] == {
+        "text": "rocinante-x-12b",
+        "image": OTHER_IMAGE,
+        "realistic_image": REALISTIC,
+    }
     assert changed.json()["image_quality"] == "rapida"
     assert client.get(url).json() == changed.json()
     assert chosen_images(engine) == (OTHER_IMAGE, "rapida")
@@ -660,6 +683,56 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     # One key alone leaves the other as it is.
     assert client.patch(url, json={"images_quality": "alta"}).status_code == 200
     assert chosen_images(engine) == (OTHER_IMAGE, "alta")
+
+
+def test_each_style_has_its_own_image_profile(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1", REALISTIC)
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+
+    listed = client.get(url).json()
+    assert {item["id"]: item["style"] for item in listed["image"]} == {
+        "noobai-xl-1.1": "anime",
+        REALISTIC: "realistic",
+    }
+    changed = client.patch(url, json={"images_realistic_profile_id": REALISTIC})
+    assert changed.status_code == 200, changed.text
+    assert (chosen_realistic(engine), chosen_images(engine)) == (REALISTIC, (None, None))
+
+    anime, realistic = profiles.image_settings(), profiles.image_settings(None, "realistic")
+    assert (anime.profile_id, anime.preset, anime.render_style) == ("noobai-xl-1.1", "noobai", "anime")
+    assert (realistic.profile_id, realistic.preset, realistic.render_style) == (REALISTIC, "photo", "realistic")
+    # A profile named for a picture counts only in its own style.
+    assert profiles.image_settings(REALISTIC, "anime").profile_id == "noobai-xl-1.1"
+    assert profiles.image_settings("noobai-xl-1.1", "realistic").profile_id == REALISTIC
+
+    # Neither setting takes a profile of the other style, and the good half of the request is not kept.
+    for body, needle in (
+        ({"images_profile_id": REALISTIC, "images_quality": "rapida"}, "nello stile realistico"),
+        ({"images_realistic_profile_id": "noobai-xl-1.1", "images_quality": "rapida"}, "nello stile anime"),
+    ):
+        refused = client.patch(url, json=body)
+        assert (refused.status_code, refused.json()["code"]) == (409, "MODEL_PROFILE_UNAVAILABLE")
+        assert needle in refused.json()["detail"]
+    assert (chosen_realistic(engine), chosen_images(engine)) == (REALISTIC, (None, None))
+
+
+def test_a_missing_realistic_model_says_how_to_download_it(
+    engine: Engine, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1")
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+
+    listed = {item["id"]: item for item in profiles.overview()["image"]}
+    command = f".\\scripts\\lyrveil.cmd models -Model {REALISTIC}"
+    assert (listed[REALISTIC]["state"], listed[REALISTIC]["download_command"]) == ("missing", command)
+    with pytest.raises(ProfileUnavailableError) as raised:
+        profiles.image_settings(None, "realistic")
+    assert command in raised.value.detail
+    assert profiles.image_settings().profile_id == "noobai-xl-1.1"
 
 
 def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
@@ -693,6 +766,7 @@ def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
         {"images_quality": None},
         {"images_quality": "ultra"},
         {"images_profile_id": "../x"},
+        {"images_realistic_profile_id": "../x"},
         {"images_steps": 20},
     )
     for wrong in malformed:
@@ -716,7 +790,7 @@ async def test_a_custom_checkpoint_draws_with_its_own_hash_and_stays_registered_
     path.write_bytes(content)
     digest = hashlib.sha256(content).hexdigest()
     image_id = "custom-" + digest[:12]
-    registration = {"kind": "image", "file": CUSTOM_IMAGE}
+    registration = {"kind": "image", "file": CUSTOM_IMAGE, "style": "anime"}
     assert client.post(f"{url}/custom", json=registration).status_code == 202
     hashed = await scheduler_for(engine, profiles, Orchestrator(launch_file)).run_once()
     assert hashed is not None
@@ -743,6 +817,84 @@ async def test_a_custom_checkpoint_draws_with_its_own_hash_and_stays_registered_
     assert client.delete(f"{url}/custom/{image_id}").status_code == 204
     # A job that asks for a profile that is gone gets the active one.
     assert profiles.image_settings(image_id).profile_id == "noobai-xl-1.1"
+
+
+@pytest.mark.anyio
+async def test_a_custom_realistic_checkpoint_draws_the_realistic_characters_only(
+    engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1", REALISTIC)
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    client = client_for(settings, engine, profiles)
+    url = f"{API}/settings/models"
+    content = b"custom photographs" * 50
+    (models / "image" / "checkpoints" / CUSTOM_IMAGE).write_bytes(content)
+    image_id = "custom-" + hashlib.sha256(content).hexdigest()[:12]
+    registration = {"kind": "image", "file": CUSTOM_IMAGE, "style": "realistic"}
+    assert client.post(f"{url}/custom", json=registration).status_code == 202
+    hashed = await scheduler_for(engine, profiles, Orchestrator(launch_file)).run_once()
+    assert hashed is not None
+    assert hashed.status == JobStatus.COMPLETED
+
+    assert client.patch(url, json={"images_profile_id": image_id}).status_code == 409
+    chosen = client.patch(url, json={"images_realistic_profile_id": image_id})
+    assert chosen.status_code == 200, chosen.text
+    assert chosen.json()["active"]["realistic_image"] == image_id
+    listed = next(item for item in chosen.json()["image"] if item["id"] == image_id)
+    assert (listed["style"], listed["custom"]) == ("realistic", True)
+    drawn = profiles.image_settings(None, "realistic")
+    assert (drawn.profile_id, drawn.checkpoint_file, drawn.preset) == (image_id, CUSTOM_IMAGE, "photo")
+    assert profiles.image_settings().profile_id == "noobai-xl-1.1"
+    # It stays registered while it is in use, for either style.
+    busy = client.delete(f"{url}/custom/{image_id}")
+    assert (busy.status_code, busy.json()["code"]) == (409, "CONFLICT")
+    assert client.patch(url, json={"images_realistic_profile_id": REALISTIC}).status_code == 200
+    assert client.delete(f"{url}/custom/{image_id}").status_code == 204
+
+
+@pytest.mark.anyio
+async def test_a_checkpoint_registered_before_the_styles_is_anime(
+    engine: Engine, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    place(models, catalog, "noobai-xl-1.1")
+    profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
+    folder = models / "image" / "checkpoints"
+    contents = {name: name.encode() * 50 for name in ("stored.safetensors", "queued.safetensors")}
+    for name, content in contents.items():
+        (folder / name).write_bytes(content)
+    ids = {name: "custom-" + hashlib.sha256(content).hexdigest()[:12] for name, content in contents.items()}
+    digest = hashlib.sha256(contents["stored.safetensors"]).hexdigest()
+
+    def earlier(connection: Connection) -> None:
+        """What a version before ADR 0104 leaves: an active registration, and a hash job, neither with a style."""
+        now = "2026-12-24T10:00:00.000Z"
+        stored = {
+            "id": ids["stored.safetensors"],
+            "kind": "image",
+            "file": "stored.safetensors",
+            "bytes": len(contents["stored.safetensors"]),
+            "sha256": digest,
+            "template": None,
+            "registered_at": now,
+        }
+        set_value(connection, MODELS_CUSTOM, [stored], now)
+        set_value(connection, IMAGES_PROFILE_ID, ids["stored.safetensors"], now)
+        payload = {"operation": CUSTOM_HASH, "kind": "image", "file": "queued.safetensors", "template": None}
+        JobQueue().enqueue(connection, JobKind.MAINTENANCE, payload)
+
+    write(engine, earlier)
+    hashed = await scheduler_for(engine, profiles, Orchestrator(launch_file)).run_once()
+    assert hashed is not None
+    assert hashed.status == JobStatus.COMPLETED
+
+    drawn = profiles.image_settings()
+    assert (drawn.profile_id, drawn.checkpoint_sha256, drawn.preset) == (
+        ids["stored.safetensors"],
+        digest,
+        "illustrious",
+    )
+    styles = {item["id"]: item["style"] for item in profiles.overview()["image"] if item["custom"]}
+    assert styles == dict.fromkeys(ids.values(), "anime")
 
 
 # The last text is a profile that left the catalog (ADR 0104).

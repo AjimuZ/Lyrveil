@@ -153,6 +153,9 @@ BASE_NEGATIVE: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, "
             "extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro"
         ),
+        # The optional negative of the Juggernaut XL Ragnarok card (ADR 0104), then the hands as for the other presets
+        # (ADR 0052), in the words of a photograph model.
+        "photo": word_list("bad eyes, cgi, airbrushed, plastic, deformed, watermark, bad hands, extra fingers"),
     }
 )
 

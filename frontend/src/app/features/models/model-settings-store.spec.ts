@@ -27,7 +27,7 @@ function profile(id: string, overrides: Partial<ModelProfile> = {}): ModelProfil
 function settings(active = 'a', overrides: Partial<ModelSettings> = {}): ModelSettings {
   return {
     tier: 'reduced',
-    active: { text: active, image: 'img' },
+    active: { text: active, image: 'img', realistic_image: 'foto' },
     image_quality: 'alta',
     text: [profile('a'), profile('b')],
     image: [profile('img', { file: 'img.safetensors' })],
@@ -91,14 +91,25 @@ describe('ModelSettingsStore', () => {
   });
 
   it('patches the chosen image profile and offers no reload, since the next image uses it', async () => {
-    const chosen = store.select('image', 'img-b');
+    const chosen = store.select('anime', 'img-b');
     const request = backend.expectOne(isSettings);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body).toEqual({ images_profile_id: 'img-b' });
-    request.flush(settings('a', { active: { text: 'a', image: 'img-b' } }));
+    request.flush(settings('a', { active: { text: 'a', image: 'img-b', realistic_image: 'foto' } }));
 
     expect(await chosen).toBe(true);
     expect(store.settings()?.active.image).toBe('img-b');
+    expect(store.changed()).toBe(false);
+  });
+
+  it('patches the profile of the realistic images with a key of its own', async () => {
+    const chosen = store.select('realistic', 'foto-b');
+    const request = backend.expectOne(isSettings);
+    expect(request.request.body).toEqual({ images_realistic_profile_id: 'foto-b' });
+    request.flush(settings('a', { active: { text: 'a', image: 'img', realistic_image: 'foto-b' } }));
+
+    expect(await chosen).toBe(true);
+    expect(store.settings()?.active).toEqual({ text: 'a', image: 'img', realistic_image: 'foto-b' });
     expect(store.changed()).toBe(false);
   });
 
@@ -174,7 +185,7 @@ describe('ModelSettingsStore', () => {
   });
 
   it('registers a custom file, follows the hash job and reloads the profiles when it completes', async () => {
-    const registered = store.register('text', 'mio.gguf', 'chatml');
+    const registered = store.register({ kind: 'text', file: 'mio.gguf', template: 'chatml' });
     const request = backend.expectOne((item) => item.url === '/api/v1/settings/models/custom');
     expect(request.request.body).toEqual({ kind: 'text', file: 'mio.gguf', template: 'chatml' });
     request.flush(queued(), { status: 202, statusText: 'Accepted' });
@@ -187,10 +198,10 @@ describe('ModelSettingsStore', () => {
     expect(store.settings()?.text.some((item) => item.custom)).toBe(true);
   });
 
-  it('sends no template for an image file', async () => {
-    const registered = store.register('image', 'mio.safetensors', null);
+  it('sends the style of an image file and no template', async () => {
+    const registered = store.register({ kind: 'image', file: 'mio.safetensors', style: 'realistic' });
     const request = backend.expectOne((item) => item.url === '/api/v1/settings/models/custom');
-    expect(request.request.body).toEqual({ kind: 'image', file: 'mio.safetensors' });
+    expect(request.request.body).toEqual({ kind: 'image', file: 'mio.safetensors', style: 'realistic' });
     request.flush({ code: 'VALIDATION_ERROR', detail: 'Nome non valido.' }, { status: 422, statusText: 'Unprocessable' });
 
     expect(await registered).toBeNull();

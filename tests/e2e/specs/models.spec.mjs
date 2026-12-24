@@ -1,12 +1,13 @@
 // P06.6b: the model settings screen, through nginx and the real backend with the fake runtimes behind it. The models
 // volume of compose.test.yaml holds a sparse file of the catalog's size for every profile, so each one reads as
-// verified, and one small file named like a custom model for the registration.
+// verified, and two small files named like a custom text model and a custom checkpoint for the registration.
 //
-// All tests share one project, so the test puts the active text profile back before it ends.
+// All tests share one project, so each test puts the active profiles back before it ends.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 const CUSTOM_FILE = 'e2e-custom.Q4_K_M.gguf';
+const CUSTOM_CHECKPOINT = 'e2e-custom.safetensors';
 
 function card(page, name) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
@@ -23,7 +24,8 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
   await page.goto('/settings/models');
   await expect(page.getByRole('heading', { level: 1, name: 'Modelli AI', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Modello di testo' })).toBeVisible();
-  await expect(page.getByRole('heading', { level: 2, name: 'Modello per immagini' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Modello per immagini anime' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Modello per immagini realistiche' })).toBeVisible();
 
   // Every catalog profile is listed with its licence, its minimum tier and the state of its local file.
   for (const profile of [...settings.text, ...settings.image]) {
@@ -78,27 +80,38 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
 test('an image profile and the quality are chosen and hold after a reload of the page', async ({ page }) => {
   const settings = await (await page.request.get('/api/v1/settings/models')).json();
   const original = settings.image.find((profile) => profile.id === settings.active.image);
-  const other = settings.image.find((profile) => profile.selectable && profile.id !== settings.active.image);
-  expect(other, 'the machine tier allows a second image profile').toBeDefined();
   expect(settings.image_quality).toBe('alta');
 
   await page.goto('/settings/models');
+  // The catalog has one anime model (ADR 0104), so the second one is a registered checkpoint that says its style.
+  const form = page.getByRole('form', { name: 'Aggiungi file locale' });
+  await form.getByLabel('Tipo di file').selectOption({ label: 'Modello per immagini (.safetensors)' });
+  await expect(form.getByLabel('File', { exact: true })).toHaveValue(CUSTOM_CHECKPOINT);
+  await form.getByLabel('Stile delle immagini').selectOption({ label: 'Anime' });
+  await form.getByRole('button', { name: 'Registra file' }).click();
+  await expect(page.getByText('File registrato. Non è verificato dal catalogo.')).toBeVisible({ timeout: 60_000 });
+  const anime = page.getByRole('region', { name: 'Modello per immagini anime' });
+  await expect(anime.getByRole('heading', { name: CUSTOM_CHECKPOINT, exact: true })).toBeVisible();
+
   const quality = page.getByRole('group', { name: 'Qualità immagini' });
   await expect(quality.getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'true');
 
-  await card(page, other.display_name).getByRole('button', { name: 'Usa questo modello' }).click();
-  await expect(card(page, other.display_name)).toContainText('In uso');
+  await card(page, CUSTOM_CHECKPOINT).getByRole('button', { name: 'Usa questo modello' }).click();
+  await expect(card(page, CUSTOM_CHECKPOINT)).toContainText('In uso');
   await quality.getByRole('button', { name: 'Rapida' }).click();
   await expect(quality.getByRole('button', { name: 'Rapida' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Applica ora' })).toHaveCount(0);
 
   await page.reload();
-  await expect(card(page, other.display_name)).toContainText('In uso');
+  await expect(card(page, CUSTOM_CHECKPOINT)).toContainText('In uso');
   await expect(quality.getByRole('button', { name: 'Rapida' })).toHaveAttribute('aria-pressed', 'true');
 
-  // Put both back, so the other specs run on the default.
+  // Put both back and remove the registration, so the other specs run on the default.
   await card(page, original.display_name).getByRole('button', { name: 'Usa questo modello' }).click();
   await expect(card(page, original.display_name)).toContainText('In uso');
+  await card(page, CUSTOM_CHECKPOINT).getByRole('button', { name: 'Rimuovi' }).click();
+  await card(page, CUSTOM_CHECKPOINT).getByRole('button', { name: "Rimuovi dall'elenco" }).click();
+  await expect(card(page, CUSTOM_CHECKPOINT)).toHaveCount(0);
   await quality.getByRole('button', { name: 'Alta' }).click();
   await expect(quality.getByRole('button', { name: 'Alta' })).toHaveAttribute('aria-pressed', 'true');
 });

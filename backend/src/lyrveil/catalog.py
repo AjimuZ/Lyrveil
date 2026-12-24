@@ -31,11 +31,18 @@ def current_template(source: TemplateSource) -> TextTemplate:
 # Sampler and image presets are defined in code, so a catalog cannot carry arbitrary parameters (docs/models.md).
 # The `gemma4` preset left with the Gemma 4 profiles (ADR 0045): custom profiles always get `generic`.
 SamplerPreset = Literal["nemo", "generic"]
-# No catalog profile uses `illustrious` since ADR 0104; it stays the preset of the custom checkpoints, whose prompts do
-# not change.
-ImagePreset = Literal["illustrious", "noobai"]
-# The style each image preset draws (ADR 0104). A picture is stored with the style of the preset that drew it.
-PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType({"illustrious": "anime", "noobai": "anime"})
+# No catalog profile uses `illustrious` since ADR 0104; it stays the preset of the custom anime checkpoints, whose
+# prompts do not change.
+ImagePreset = Literal["illustrious", "noobai", "photo"]
+# The style each image preset draws (ADR 0104). It is the style of a profile, and a picture is stored with the style of
+# the preset that drew it.
+PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType(
+    {"illustrious": "anime", "noobai": "anime", "photo": "realistic"}
+)
+# The preset of a custom checkpoint, from the style the user gave it at its registration.
+CUSTOM_IMAGE_PRESETS: Mapping[RenderStyle, ImagePreset] = MappingProxyType(
+    {"anime": "illustrious", "realistic": "photo"}
+)
 # The preset of every custom profile, whatever its template family (docs/prompting.md, Sampler presets).
 CUSTOM_SAMPLER_PRESET: SamplerPreset = "generic"
 # What a speech profile does: a recording into text, or text into a voice.
@@ -186,6 +193,22 @@ class ImageProfile(_Profile):
     architecture: Literal["sdxl"]
     prediction: Literal["epsilon"]
     defaults: ImagePreset
+    # True on the one realistic profile that is used while the user has chosen none. It is no tier's default, because
+    # setup downloads those and a realistic model comes only when the user asks for it (ADR 0104).
+    realistic_default: bool = False
+
+    @property
+    def style(self) -> RenderStyle:
+        """The style this profile draws, which is the one of its prompt preset."""
+        return PRESET_STYLES[self.defaults]
+
+    @model_validator(mode="after")
+    def _defaults_fit_the_style(self) -> Self:
+        if self.style == "realistic" and self.default_tiers:
+            raise ValueError("a realistic profile must list no default tier, because setup downloads those profiles")
+        if self.realistic_default and self.style != "realistic":
+            raise ValueError("realistic_default is allowed only for a realistic profile")
+        return self
 
     def _file_extension(self) -> str:
         return "safetensors"
@@ -225,8 +248,8 @@ class SpeechProfile(_Licensed):
 
 
 class Catalog(BaseModel):
-    """The whole catalog: unique identifiers, exactly one default text and image profile for each tier, and exactly one
-    speech profile for each task."""
+    """The whole catalog: unique identifiers, exactly one default text and anime image profile for each tier, exactly
+    one realistic default image profile, and exactly one speech profile for each task."""
 
     model_config = ConfigDict(strict=True, frozen=True, extra="forbid")
 
@@ -253,6 +276,12 @@ class Catalog(BaseModel):
             for tier in profile.default_tiers:
                 if tier not in profile.runs_on:
                     raise ValueError(f"{profile.id} is the {tier} default but needs the {profile.min_tier} tier")
+        realistic = [profile.id for profile in self.image if profile.realistic_default]
+        if len(realistic) != 1:
+            raise ValueError(
+                f"the image list needs exactly one realistic default profile, found {len(realistic)}"
+                + (f": {', '.join(realistic)}" if realistic else "")
+            )
         for task in SPEECH_TASKS:
             found = [profile.id for profile in self.speech if profile.task == task]
             if len(found) != 1:
@@ -266,8 +295,11 @@ class Catalog(BaseModel):
         """Returns the default text profile of tier. Exactly one exists, because validation requires it."""
         return next(profile for profile in self.text if tier in profile.default_tiers)
 
-    def default_image(self, tier: Tier) -> ImageProfile:
-        """Returns the default image profile of tier. Exactly one exists, because validation requires it."""
+    def default_image(self, tier: Tier, style: RenderStyle = "anime") -> ImageProfile:
+        """Returns the default image profile of `style`: that of `tier` for anime, and the same one on every tier for
+        realistic. Exactly one exists, because validation requires it."""
+        if style == "realistic":
+            return next(profile for profile in self.image if profile.realistic_default)
         return next(profile for profile in self.image if tier in profile.default_tiers)
 
 

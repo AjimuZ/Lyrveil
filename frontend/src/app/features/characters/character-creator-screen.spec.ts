@@ -125,6 +125,14 @@ describe('CharacterCreatorScreen', () => {
     return found;
   }
 
+  /** Chooses the realistic style and answers the image models that the choice asks for. */
+  async function chooseRealistic(): Promise<void> {
+    button('Realistico').click();
+    await settle();
+    backend.expectOne('/api/v1/settings/models').flush({ active: { realistic_image: 'foto' }, image: [] });
+    await settle();
+  }
+
   async function save(): Promise<void> {
     root.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     await settle();
@@ -170,8 +178,7 @@ describe('CharacterCreatorScreen', () => {
     await type('#creator-hair-color', 'red hair');
     await type('#creator-formality', 'formale');
     expect(button('Anime').getAttribute('aria-pressed')).toBe('true');
-    button('Realistico').click();
-    await settle();
+    await chooseRealistic();
     expect(button('Anime').getAttribute('aria-pressed')).toBe('false');
     expect(button('Realistico').getAttribute('aria-pressed')).toBe('true');
 
@@ -229,7 +236,7 @@ describe('CharacterCreatorScreen', () => {
   });
 
   it('fills the form with an assisted draft, lists what the model proposed and saves nothing by itself', async () => {
-    button('Realistico').click();
+    await chooseRealistic();
     await type('#creator-assist', 'Un barista di 34 anni, calmo.');
     [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Crea la bozza')?.click();
     await settle();
@@ -323,8 +330,7 @@ describe('CharacterCreatorScreen', () => {
     backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
     await settle();
 
-    button('Realistico').click();
-    await settle();
+    await chooseRealistic();
     expect(root.textContent).toContain('Modifiche non salvate');
     expect(root.textContent).not.toContain('Hai cambiato lo stile');
 

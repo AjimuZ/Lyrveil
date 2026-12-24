@@ -40,9 +40,9 @@
       }
 
       <div class="columns">
-        @for (section of sections(); track section.kind) {
-          <section class="column" [attr.aria-labelledby]="'models-' + section.kind + '-title'">
-            <h2 class="section-title" [id]="'models-' + section.kind + '-title'">{{ section.title | t }}</h2>
+        @for (section of sections(); track section.slot) {
+          <section class="column" [attr.aria-labelledby]="'models-' + section.slot + '-title'">
+            <h2 class="section-title" [id]="'models-' + section.slot + '-title'">{{ section.title | t }}</h2>
 
             @if (activeOf(section); as active) {
               <div class="ob-card hero">
@@ -50,10 +50,14 @@
                   <span class="ob-icon-tile">
                     <ob-icon [name]="section.kind === 'text' ? 'message-square-text' : 'image'" />
                   </span>
-                  <span class="hero-kind">{{ 'models.active' | t }}</span>
+                  <span class="hero-kind">{{ activeText(active) | t }}</span>
                   <span class="hero-state">
-                    <span class="ob-status-dot" [class]="runtimeDot(section.kind)" aria-hidden="true"></span>
-                    {{ runtimeWord(section.kind) | t }}
+                    @if (active.state === 'verified') {
+                      <span class="ob-status-dot" [class]="runtimeDot(section.kind)" aria-hidden="true"></span>
+                      {{ runtimeWord(section.kind) | t }}
+                    } @else {
+                      {{ stateText(active) | t }}
+                    }
                   </span>
                 </div>
                 <p class="hero-name">{{ active.display_name }}</p>
@@ -72,7 +76,9 @@
               </div>
             }
 
-            @if (section.kind === 'image') {
+            @if (section.slot === 'realistic') {
+              <p class="muted">{{ 'models.realistic.hint' | t }}</p>
+            } @else if (section.slot === 'anime') {
               <div class="quality">
                 <h3 class="quality-title" id="models-quality-title">{{ 'models.imageQuality.title' | t }}</h3>
                 <div
@@ -105,9 +111,9 @@
                 <li class="profile" [class.current]="profile.id === section.activeId">
                   <div class="profile-main">
                     <div class="profile-head">
-                      <h3 class="profile-name" [id]="'models-' + section.kind + '-' + $index">{{ profile.display_name }}</h3>
+                      <h3 class="profile-name" [id]="'models-' + section.slot + '-' + $index">{{ profile.display_name }}</h3>
                       @if (profile.id === section.activeId) {
-                        <span class="ob-pill ob-pill--violet ob-pill--sm">{{ 'models.active' | t }}</span>
+                        <span class="ob-pill ob-pill--violet ob-pill--sm">{{ activeText(profile) | t }}</span>
                       }
                       @if (profile.custom) {
                         <span class="ob-pill ob-pill--outline ob-pill--sm">{{ 'models.custom.unverified' | t }}</span>
@@ -160,9 +166,9 @@
                         type="button"
                         class="ob-btn ob-btn--secondary ob-btn--sm"
                         [attr.aria-label]="'models.choose' | t"
-                        [attr.aria-describedby]="'models-' + section.kind + '-' + $index"
+                        [attr.aria-describedby]="'models-' + section.slot + '-' + $index"
                         [disabled]="!profile.selectable || busy() || saving()"
-                        (click)="choose(section.kind, profile)"
+                        (click)="choose(section.slot, profile)"
                       >
                         {{ 'models.use' | t }}
                       </button>
@@ -244,6 +250,20 @@
                   <select id="models-local-template" (change)="pickTemplate($event)">
                     @for (option of templates; track option.value) {
                       <option [value]="option.value" [selected]="option.value === newTemplate()">
+                        {{ option.label | t }}
+                      </option>
+                    }
+                  </select>
+                  <ob-icon name="chevron-down" [size]="18" />
+                </span>
+              </div>
+            } @else {
+              <div class="ob-field">
+                <label class="ob-field__label" for="models-local-style">{{ 'models.local.style' | t }}</label>
+                <span class="ob-select">
+                  <select id="models-local-style" (change)="pickStyle($event)">
+                    @for (option of styles; track option.value) {
+                      <option [value]="option.value" [selected]="option.value === newStyle()">
                         {{ option.label | t }}
                       </option>
                     }

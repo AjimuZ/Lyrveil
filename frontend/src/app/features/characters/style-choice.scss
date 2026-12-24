@@ -2,3 +2,9 @@
   display: block;
   margin-bottom: var(--ob-sp-4);
 }
+
+.command {
+  color: var(--ob-text);
+  font-family: var(--ob-font-mono);
+  overflow-wrap: anywhere;
+}

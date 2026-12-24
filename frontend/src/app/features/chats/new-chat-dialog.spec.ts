@@ -162,6 +162,9 @@ describe('NewChatDialog', () => {
 
     await press('Nuovo personaggio');
     await press('Realistico');
+    // The choice asks which image models are in place; none is named here, so it adds no line.
+    backend.expectOne(isRead('settings/models')).flush({ active: { realistic_image: 'foto' }, image: [] });
+    await settle();
     expect(await create()).toMatchObject({ visual: { render_style: 'realistic' } });
 
     // The next form starts from anime again.

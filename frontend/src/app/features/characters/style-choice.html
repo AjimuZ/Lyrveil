@@ -18,4 +18,14 @@
     }
   </div>
   <p class="ob-field__hint" [id]="idPrefix() + '-hint'">{{ 'creator.renderStyle.hint' | t }}</p>
+  @if (notReady(); as profile) {
+    <p class="ob-field__hint" role="status">
+      {{ 'creator.renderStyle.notReady' | t: { name: profile.display_name } }}
+      @if (profile.download_command; as command) {
+        {{ 'models.download' | t }} <code class="command">{{ command }}</code>
+      } @else {
+        {{ 'creator.renderStyle.checkModels' | t }}
+      }
+    </p>
+  }
 </div>

@@ -149,6 +149,16 @@ def test_the_portrait_is_a_square_close_up_in_the_house_style() -> None:
     assert PORTRAIT_SCENE.framing == "close-up"
 
 
+def test_the_portrait_of_a_realistic_character_names_the_realistic_checkpoint() -> None:
+    anime = card()
+    realistic = anime.model_copy(update={"visual": anime.visual.model_copy(update={"render_style": "realistic"})})
+    drawn = portrait(realistic, 1234)
+    nodes = {node["class_type"]: node["inputs"] for node in drawn.workflow.values()}
+    assert nodes["CheckpointLoaderSimple"]["ckpt_name"] == "juggernautXL_ragnarok.safetensors"
+    assert drawn.positive.startswith("photograph, ")
+    assert all(term in drawn.negative for term in SAFETY_NEGATIVE)
+
+
 def test_the_portrait_refuses_a_seed_outside_comfyui_range() -> None:
     with pytest.raises(ValueError, match="seed"):
         portrait(card(), MAX_SEED + 1)

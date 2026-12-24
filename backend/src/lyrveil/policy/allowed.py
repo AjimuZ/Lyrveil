@@ -71,10 +71,13 @@ QUALITY_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "illustrious": word_list("masterpiece, best quality, amazing quality, absurdres"),
         # From the NoobAI-XL card (ADR 0051).
         "noobai": word_list("masterpiece, best quality, newest, absurdres, highres"),
+        # The realistic style (ADR 0104): the medium itself, since a photograph model knows no quality tag.
+        "photo": word_list("photograph"),
     }
 )
-# The rating tag of each image preset, after its quality tags: the model's tag for content safe for everyone.
-RATING_TAGS: Mapping[str, str] = MappingProxyType({"illustrious": "general", "noobai": "safe"})
+# The rating tag of each image preset, after its quality tags: the model's tag for content safe for everyone. It is
+# empty for the photograph models, whose training has none; SAFETY_NEGATIVE holds for them as for the others.
+RATING_TAGS: Mapping[str, str] = MappingProxyType({"illustrious": "general", "noobai": "safe", "photo": ""})
 
 # After the subject tag: every image shows one character (ADR 0050), an adult (ADR 0018).
 CHARACTER_TAGS = ("solo", "adult")

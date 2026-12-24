@@ -69,7 +69,7 @@ def workflow_document(request: dict[str, Any]) -> dict[str, Any]:
     aspect: Aspect = request["aspect"]
     settings = ImageSettings.for_profile(_profile(catalog, str(request["profile"])), quality)
     tags = PROMPT_PRESETS[settings.preset]
-    positive = ", ".join([*tags.quality, tags.rating, SCENE_TAGS])
+    positive = ", ".join(tag for tag in (*tags.quality, tags.rating, SCENE_TAGS) if tag)
     negative = ", ".join([*tags.base_negative, *SAFETY_NEGATIVE])
     graphs = []
     for seed in request["seeds"]:
