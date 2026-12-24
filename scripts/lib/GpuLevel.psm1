@@ -792,7 +792,8 @@ function Invoke-GpuBackendProbe {
     the image of Initialize-GpuBackendProbe, and returns @{ Status; Body }: the container's exit status and the parsed
     JSON line it printed, or $null. structured_task (T-GPU-05) takes "prompt" and "check"; image_presets (T-GPU-06,
     T-IMG-14) takes "workflow" and "rule"; extraction_eval (T-QLT-06, and the structured prompts of the SmartCache
-    measurement of T-QLT-05) takes "prompt", "check" and "score"; image_quality (T-QLT-02, T-QLT-07) takes "plan". The
+    measurement of T-QLT-05) takes "prompt", "check" and "score"; image_quality (T-QLT-02, T-QLT-07) takes "plan";
+    group_chat (T-QLT-11) takes "plan", "prompt" and "score". The
     container has no network, a read-only root and no
     capability, carries the test project's label, so the level's leftover check would see it, and is removed when it
     exits.
@@ -801,7 +802,7 @@ function Invoke-GpuBackendProbe {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
-        [ValidateSet('structured_task', 'image_presets', 'extraction_eval', 'image_quality')] [string]$Probe = 'structured_task',
+        [ValidateSet('structured_task', 'image_presets', 'extraction_eval', 'image_quality', 'group_chat')] [string]$Probe = 'structured_task',
         [Parameter(Mandatory = $true)] [ValidateSet('prompt', 'check', 'workflow', 'rule', 'score', 'plan')] [string]$Action,
         [Parameter(Mandatory = $true)] [hashtable]$Body
     )

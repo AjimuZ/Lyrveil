@@ -673,7 +673,11 @@ apart, and what a change of speaker costs.
 - [ ] P23.1 The proposed decision ([ADR 0090](decisions/0090-group-conversations.md)): members fixed at the start, code
   that decides who answers, one prompt for each member over a shared transcript, memories kept apart, and the targets
   that accept or reject it. Only the static checks ran; waiting on T-QLT-11 and on the owner.
-- [ ] P23.2 Planned: the probe on the GPU and its quality test.
+- [ ] P23.2 The measurement, T-QLT-11 ([group chat evaluation](consistency-engine.md#group-chat-evaluation)): a probe
+  that writes the prompts of two layouts from the product's own blocks, plays scripted chats, judges the replies and
+  gives the decision of ADR 0090, and `tests/quality/GroupChat.Tests.ps1`, which runs it on the real text model. The
+  product does not change. Only the static checks ran; waiting on the unit tests and on a full
+  `test quality GroupChat` on the GPU.
 - [ ] P23.3 Planned: the product, only if the measurement passes and the decision is accepted.
 
 Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepted or rejected with its numbers.

@@ -36,6 +36,7 @@ Each assumption is verified by a named check. A failure triggers the stated deci
 | A-15 | Models treat the bracketed dynamic context in the last user turn as context, not as the user's words, and the split layout meets at least as many hard targets as a single system text | T-QLT-05, with the layout comparison of [ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md) | Return to a single system text through a new ADR, keeping the anchor at the end |
 | A-16 | Each catalog text profile meets the hard targets of the consistency protocol and the extraction evaluation after one tuning round | T-QLT-05, T-QLT-06 | The profile leaves the catalog through a new ADR. Its file can still be registered as a custom profile |
 | A-17 | The age bands and the structured identity render as intended on the default image profile | T-QLT-07 | Change the band tags in the vocabulary and measure again. Record the limit in the README |
+| A-18 | One text model keeps the voices of two characters apart in the same chat, and a change of speaker costs little | T-QLT-11. Written, not yet run | [ADR 0090](decisions/0090-group-conversations.md) is rejected with the numbers, and chats keep one character |
 
 ## Risk register
 

@@ -397,6 +397,38 @@ outputs valid, two of them after the repair. The same day `extraction.v3` found 
 One run per version is no stable score, because the model samples at temperature 0.3, and `rocinante-12b-v1.1` has
 not run.
 
+## Group chat evaluation
+
+T-QLT-11 measures the group chats proposed by [ADR 0090](decisions/0090-group-conversations.md). The product has none.
+The test is `tests/quality/GroupChat.Tests.ps1`, and the probe `backend/tests/gpu_probe/group_chat.py` holds the group's
+texts. They replace listed lines of block 1 and of the anchor. When the product changes one of those lines, the probe
+stops and its unit tests fail: the group's line must then be written again.
+
+Two pairs of demo characters, Ilario with Tessa and Nerea with Tessa, get the messages and questions of
+`backend/tests/fixtures/group_chat/script.json` in two prompt layouts:
+
+- `transcript`: every message is `Nome: testo`, and the history has the same bytes for every member;
+- `roles`: only the messages of the member that answers are character turns, and they have no name.
+
+Each of the three also gets the same script alone, with the prompt the product sends today. Each reply is cut at the
+names and normalized as the product does, and then read by the checks above. No corrective generation is asked for, so
+the values show what the model does by itself:
+
+| Value | What it counts | Target |
+| --- | --- | --- |
+| `label_delivered` | Replies whose delivered text has a line that begins with a name and ":" | 0 |
+| `speaks_for_other_raw` | Replies whose raw text has a line for the user or another member | At most 5 % |
+| `empty` | Replies with nothing left after the cut | At most 2 % |
+| `voice_lost_over_alone` | Replies with V6, V10, V11 or V13, or with an expression, an emoji or a sign that is not the character's | At most 5 points above the same members alone |
+| `echo` | Replies that repeat another member (V7 against the others' messages) | At most 2 % |
+| `in_person_over_alone` | Replies with V14 | At most 2 points above the same members alone |
+| `answers_right` | Questions to one member by name, answered with its own facts | At least 90 % |
+| `extra_prompt_s` | Seconds more to read the prompt when the speaker changes, by the medians, at the profile's own `SMART_CACHE`: the larger value of the two lengths of history | At most 2 |
+
+The decision for a profile is the layout that meets every target, or `none`. Between two that do, it is the one that
+loses the voice less, then the faster. It is `undecided` when something was not measured. The evaluation is written and
+has not run.
+
 ## Tests
 
 See [Testing](testing.md#consistency). The key cases use several characters and check that:

@@ -59,16 +59,17 @@ are trial selectors of the tuning procedure, `<profile>/<trial>` with `*` wildca
 A plain `gpu` run leaves out `tests/gpu/Session.Tests.ps1`, the two-hour session T-GPU-13, which only
 `test gpu Session` (two hours) or `test gpu Session short` (150 s) runs.
 
-`quality` takes the names of its test files (`Consistency`, `Extraction`, `ImageGrid`), `short`, the ids of catalog text
+`quality` takes the names of its test files (`Consistency`, `Extraction`, `GroupChat`, `ImageGrid`), `short`, the ids of catalog text
 profiles and the ids of catalog image profiles, in any order (see [The `quality` level](#the-quality-level)). Without a
-profile it runs on every catalog text profile (`Consistency`, `Extraction`) and every catalog image profile
-(`ImageGrid`); without a file name it runs all three files:
+profile it runs on every catalog text profile (`Consistency`, `Extraction`, `GroupChat`) and every catalog image profile
+(`ImageGrid`); without a file name it runs all four files:
 
 ```powershell
-.\scripts\lyrveil.cmd test quality                                   # T-QLT-05, T-QLT-06, T-QLT-02 and T-QLT-07 on every catalog profile
+.\scripts\lyrveil.cmd test quality                                   # T-QLT-05, T-QLT-06, T-QLT-11, T-QLT-02 and T-QLT-07 on every catalog profile
 .\scripts\lyrveil.cmd test quality rocinante-x-12b                   # the text files on one profile (and ImageGrid on every image profile)
 .\scripts\lyrveil.cmd test quality Extraction rocinante-12b-v1.1     # T-QLT-06 alone on one profile
 .\scripts\lyrveil.cmd test quality Consistency short rocinante-x-12b # the smoke mode of T-QLT-05
+.\scripts\lyrveil.cmd test quality GroupChat short rocinante-x-12b   # the smoke mode of T-QLT-11
 .\scripts\lyrveil.cmd test quality ImageGrid                         # T-QLT-02 and T-QLT-07 on every image profile
 .\scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1 # the smoke mode of both on the default image profile
 ```
@@ -521,6 +522,23 @@ the 5 expected items were found: the model returned no memory for four windows a
 the window does not show, which the job drops. **The full protocols have not run on either profile**, so T-QLT-05 and
 T-QLT-06 are not passed, and the extraction result is a finding for the P04 tuning round.
 
+`tests/quality/GroupChat.Tests.ps1` holds **T-QLT-11**, the [group chat
+evaluation](consistency-engine.md#group-chat-evaluation) that accepts or rejects
+[ADR 0090](decisions/0090-group-conversations.md). The product has no group chat, so
+[`backend/tests/gpu_probe/group_chat.py`](../backend/tests/gpu_probe/group_chat.py) writes the prompts from the product's
+own blocks, judges the replies and gives the decision. For each profile the test does two loads of `lyrveil-llm` alone:
+
+- at level A, it times the prompts of the first pair when the speaker changes, with a history of about 2,500 and 5,000
+  tokens by the product's own estimate. Then it plays every chat of
+  [`script.json`](../backend/tests/fixtures/group_chat/script.json): 176 replies, each after the ones before it;
+- with the other `SMART_CACHE` value, it repeats only the times, and records the memory of the runtime at both loads.
+
+It passes when everything was measured and the probe gave a decision. A layout that misses a target is a result, not a
+failed test. The short mode takes one pair and three messages, and its decision is always `undecided`. The results go to
+`test-results/quality/group-<mode>-<time>.json`, with every reply, so the owner can read whether the voices stay apart.
+`backend/tests/unit/test_gpu_group_chat_probe.py` checks the probe. All of it is written and has not run, and how long a
+full run takes is not known.
+
 #### T-QLT-01: generation, blind sheet and import
 
 The [Italian quality protocol](prompting.md#italian-quality-protocol) asks for three demo characters, scripted
@@ -858,14 +876,15 @@ tests/
   e2e/               Playwright 1.64.1 and @axe-core/playwright 4.14.0: package.json, playwright.config.mjs, specs/
   docker/
   gpu/
-  quality/           Consistency.Tests.ps1 (T-QLT-05), Extraction.Tests.ps1 (T-QLT-06), ImageGrid.Tests.ps1 (T-QLT-02, T-QLT-07)
+  quality/           Consistency.Tests.ps1 (T-QLT-05), Extraction.Tests.ps1 (T-QLT-06), GroupChat.Tests.ps1 (T-QLT-11), ImageGrid.Tests.ps1 (T-QLT-02, T-QLT-07)
   quality/consistency/   script.json, the scripted conversations of T-QLT-05 and T-QLT-01
   quality/italian/   not used: T-QLT-01 reads the replies of the consistency conversations
   quality/images/    planned
 ```
 
 The 40 windows of T-QLT-06 are `backend/tests/fixtures/extraction_eval/windows.json`, beside the probe that reads them
-in the backend's test stage.
+in the backend's test stage. The script of T-QLT-11 is `backend/tests/fixtures/group_chat/script.json` for the same
+reason.
 
 ### Fake runtimes
 
@@ -1477,7 +1496,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
 | T-QLT-09 | Planned. Long memory: facts, updates, dates and questions on things never told, over a chat of 300 messages or more | P21 |
 | T-QLT-10 | Planned. Phone chat: the rate of V14 over the same chat, and a scene in person that returns to messages | P21 |
-| T-QLT-11 | Planned. Group chat: whether one text model keeps two voices apart, and what a change of speaker costs | P23 |
+| T-QLT-11 | [Group chat evaluation](consistency-engine.md#group-chat-evaluation) on every catalog text profile: whether one text model keeps two voices apart in two prompt layouts, against the same characters alone, and what a change of speaker costs. `tests/quality/GroupChat.Tests.ps1`, with the probe `backend/tests/gpu_probe/group_chat.py` and its unit tests `test_gpu_group_chat_probe.py`. Written, not yet run | P23 |
 
 ### Character cards
 

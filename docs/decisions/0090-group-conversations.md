@@ -83,6 +83,11 @@ If both layouts pass, the one that loses the voice less wins, then the faster. T
 layout passes on both catalog text profiles and the owner accepts the measured time of a round. The owner confirms the
 targets before the first full run, so that they are not fitted to its result.
 
+The time target is the one `chatml` is likely to miss: at the speed quoted above, a full read passes 2 s from about
+5,500 tokens. SmartCache could keep a slot for each member, so the run also records the times with the other
+`SMART_CACHE` value. If this is the only target missed, and only on `rocinante-12b-v1.1`, the owner chooses between
+groups for the default profile alone, SmartCache, and no groups.
+
 ## Alternatives
 - One hidden chat for each member. The messages would be written twice, and an edit or a deletion would leave the copies
   apart.
@@ -106,6 +111,9 @@ targets before the first full run, so that they are not fitted to its result.
 - A migration must not rebuild `memory_extraction_runs`: with foreign keys on, dropping it sets
   `memory_revisions.run_id` to NULL, which the append-only trigger refuses. It gains a column instead, and the member
   enters `window_hash`.
+- In a group two user turns follow each other, the user's message and the frame, and so do two replies. The template in
+  the model's file refuses that order for `mistral_v3_tekken`, and `PromptFormatter` already calls it an assumption, so
+  the measurement tests it too.
 - The checks see marked cases only. Two members that slowly come to sound alike, without a wrong name, age or form of
   address, need the owner's eye on the saved replies.
 - The owner's own `gemma4` custom profile is not measured, because the quality level runs catalog profiles. Its family

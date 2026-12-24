@@ -40,6 +40,10 @@ an entry says "not yet run", the test was written and has not run.
   half the time and draws a smaller picture. The choice holds from the next image, avatars included, with nothing to
   reload. An image being drawn is not affected, and **Rigenera** keeps the model and the quality of its image. Written,
   not yet run.
+- A measurement for group chats ([ADR 0090](docs/decisions/0090-group-conversations.md), P23.2): a chat still has one
+  character. `scripts\lyrveil.cmd test quality GroupChat` measures, on each catalog text profile, whether one text model
+  keeps two characters apart in the same chat and what a change of speaker costs. Its result decides whether group chats
+  are built. Written, not yet run.
 - Characters travel as pictures ([ADR 0073](docs/decisions/0073-the-character-picture-replaces-character-cards.md),
   P20.1): a character can be saved as a `.lyrveil.png`, its main avatar with the whole character inside, and opened
   again with **Importa un personaggio**, which takes this picture or a `.lyrveil-character.json` file. The Creator has
