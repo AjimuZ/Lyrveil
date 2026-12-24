@@ -1,5 +1,6 @@
 """Tests of lyrveil/consistency/normalizer.py: T-CON-09 (rules N1 to N5 on fixed raw replies of each template family,
-in one piece and split into stream chunks at every position) and the single rules.
+in one piece and split into stream chunks at every position), the single rules, and N6 on a copied day marker
+(T-MSG-17).
 
 The raw replies follow the habits of the profiles of each family (docs/models.md): Markdown from the `gemma4` instruct
 models, and labels, asterisk narration, wrapping quotes and emoji from the roleplay finetunes of every family. They are
@@ -250,6 +251,30 @@ def test_n4_ends_a_reply_cut_by_length_on_a_sentence_or_an_ellipsis(
     raw: str, finish: FinishReason, expected: str
 ) -> None:
     assert run(raw, NEREA, finish) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected", "fired"),
+    [
+        ("[Sabato 7 novembre 2026]\nCiao! Dormito bene?", "Ciao! Dormito bene?", {"N6": 1}),
+        ("\n [sabato 7 novembre] Nerea: Ciao!", "Ciao!", {"N1": 1, "N6": 1}),
+        ("Buonanotte!\n[Domenica 8 novembre 2026]\nBuongiorno.", "Buonanotte!\nBuongiorno.", {"N6": 1}),
+        ("Buonanotte!\n\n[Domenica 8 novembre 2026] Buongiorno.", "Buonanotte!\n\nBuongiorno.", {"N6": 1}),
+        ("[Sabato 7 novembre 2026]", "", {"N6": 1}),
+        # What only looks like a marker, or stands inside a line, is the reply's own text.
+        ("[Sabato 7 novembre 2026 alle 9] Ci sei?", "[Sabato 7 novembre 2026 alle 9] Ci sei?", {}),
+        ("[Sabato sera] Ci sei?", "[Sabato sera] Ci sei?", {}),
+        ("Ci vediamo [sabato 7 novembre 2026] al porto", "Ci vediamo [sabato 7 novembre 2026] al porto", {}),
+        ("[Sabato 7 nov", "[Sabato 7 nov", {}),
+    ],
+)
+def test_n6_removes_a_copied_day_marker_at_the_start_of_a_line(raw: str, expected: str, fired: dict[str, int]) -> None:
+    whole = normalize_reply(raw, NEREA)
+    assert (whole.text, whole.fired) == (expected, fired)
+    for chunks in splits(raw):
+        normalizer = ReplyNormalizer(NEREA)
+        released = "".join(normalizer.feed(chunk) for chunk in chunks)
+        assert released + normalizer.finish("stop").tail == expected, chunks
 
 
 def test_n5_removes_emoji_only_for_mai_and_collapses_blank_lines_and_trailing_spaces() -> None:

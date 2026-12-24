@@ -51,6 +51,10 @@ an entry says "not yet run", the test was written and has not run.
   downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
   picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
   default changes by itself. Written, not yet run.
+- The character sees when the day changes between the messages it reads
+  ([Day markers](docs/prompting.md#day-markers), P25.10): each new day of the chat starts with its date, so "domani" said
+  on Friday is not read as said today. With **Tempo reale** off nothing is added. Its effect on long chats is not measured
+  yet. Written, not yet run.
 - Several messages in a row get one reply
   ([ADR 0100](docs/decisions/0100-several-messages-in-a-row-get-one-reply.md), P25.9): a message sent before the character
   has shown a word of its answer joins that answer, which then comes after the last message and reads them all. Nothing

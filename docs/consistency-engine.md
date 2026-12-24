@@ -181,6 +181,7 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
 | N3 | Applies `narration`. `nessuna` removes asterisk spans of three or more words, `leggera` keeps the first such span, `libera` keeps all. Shorter spans stay as emphasis | Holds back a span that may be removed until it closes |
 | N4 | When `finish_reason` is `length`, cuts after the last sentence end if at least half of the text remains, otherwise appends `…` | At the end |
 | N5 | Removes emoji when `emoji` is `mai`, then collapses blank lines and trailing spaces | Holds only whitespace that may turn out trailing |
+| N6 | Removes a day marker copied from the history at the start of a line, such as `[Sabato 7 novembre 2026]` ([Day markers](prompting.md#day-markers)) | Holds a line start while it may still be one |
 
 `message_variants.checks_json` records the rules that fired, with counts.
 
@@ -191,8 +192,8 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
 ([Streaming persistence](backend.md#streaming-persistence)).
 
 - **Order.** The rules read the card's full and first name, `narration` and `emoji` (`NormalizerRules.for_card`). They
-  run as N1, N2, N3, the emoji half of N5, then the spacing half of N5. N4 needs the whole text, so it runs last, on
-  the text the others released. Each stage reads its input one character at a time, or decides only on facts that more
+  run as N6, N1, N2, N3, the emoji half of N5, then the spacing half of N5. N4 needs the whole text, so it runs last,
+  on the text the others released. Each stage reads its input one character at a time, or decides only on facts that more
   text cannot change, so the delivered text never depends on how the reply was split (T-CON-09).
 - **N1.** The name matches in any case, with up to two asterisks around it (`**Nerea:**`), followed by `:`, an en or
   em dash, or `-` and whitespace. After the label, an opening quote (`"`, `“`, `«` or `„`) wraps the reply when its
@@ -215,10 +216,13 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
   whitespace or the end. Before `…`, trailing commas, colons, semicolons and dashes go. Text already streamed cannot be
   taken back, so when N4 cuts, `message.completed` carries the delivered text and the client replaces the streamed
   text with it.
+- **N6.** Added in P25.10, written and not yet run. Any day counts, in any case, with or without the year, and the
+  text after the marker on its line stays. It runs first, so a speaker label after a marker is still found. Other text
+  in brackets, or a date inside a line, stays.
 - **Record.** `checks_json` holds `{"normalizer": {"N1": 1, ...}}`, with a count for each rule that fired: N1 the label
   and the quotes; N2 each heading, rule, table row, fence line and `**` marker; N3 each removed span; N4 its cut or
-  ellipsis; N5 each removed run of emoji and each shortened run of blank lines. Since P04.8b the record also holds
-  the reply checks and the regenerations ([Delivered in P04.8b](#delivered-in-p048b)).
+  ellipsis; N5 each removed run of emoji and each shortened run of blank lines; N6 each removed day marker. Since
+  P04.8b the record also holds the reply checks and the regenerations ([Delivered in P04.8b](#delivered-in-p048b)).
 
 `tests/unit/test_reply_normalizer.py` holds T-CON-09 and the single rules. `tests/integration/test_reply_streaming.py`
 checks that the reply path publishes and stores only normalized text, with its `checks_json`.

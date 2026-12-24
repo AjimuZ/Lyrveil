@@ -232,6 +232,7 @@ The backend computes it per request, in `LYRVEIL_TZ` (default `Europe/Rome`).
 
 Delivered in P07.4: the date, part of day and elapsed-time lines of [block 4](prompting.md#block-4-state-and-time), for
 replies and proactive messages (T-SCH-07). The planned events and open conversations rows are not in the prompt yet.
+Since P25.10 the history also marks each new day ([Day markers](prompting.md#day-markers)); written, not yet run.
 
 Prompts use coarse values, which keeps the prompt prefix stable. Part of day, since [ADR 0061](decisions/0061-real-time-on-by-default.md): `di notte` 00 to 05, `di prima mattina` 06 to 08, `di mattina` 09 to 11, `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 20, `in tarda serata` 21 to 23 (before it, `di mattina` was 06 to 11 and `di sera` 18 to 23).
 

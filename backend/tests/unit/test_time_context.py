@@ -1,5 +1,5 @@
 """T-SCH-07: the time context of block 4 is worded in coarse Italian, and asks the character to live in real time
-(ADR 0061)."""
+(ADR 0061). T-MSG-17: the words of the day markers."""
 
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -7,7 +7,15 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lyrveil.context.blocks import state_block
-from lyrveil.context.time_context import REAL_TIME_LINE, day_in_words, elapsed_human, part_of_day, time_lines
+from lyrveil.context.time_context import (
+    REAL_TIME_LINE,
+    day_in_words,
+    day_markers,
+    elapsed_human,
+    history_start_line,
+    part_of_day,
+    time_lines,
+)
 
 ROME = ZoneInfo("Europe/Rome")
 # 2026-11-01 is a Sunday; 17:40 UTC is 18:40 in Rome (CET).
@@ -84,6 +92,22 @@ def test_a_day_is_local_and_names_its_year_only_when_it_is_another_one() -> None
 def test_the_real_time_line_asks_for_actions_that_fit_the_hour_and_the_habits() -> None:
     assert "quest'ora" in REAL_TIME_LINE
     assert "abitudini" in REAL_TIME_LINE
+
+
+def test_the_first_message_of_each_local_day_opens_it_with_the_whole_date() -> None:
+    """T-MSG-17: 23:30 UTC on 31 December is already the new year in Rome."""
+    moments = [
+        datetime(2026, 12, 31, 9, 0, tzinfo=UTC),
+        datetime(2026, 12, 31, 22, 30, tzinfo=UTC),
+        datetime(2026, 12, 31, 23, 30, tzinfo=UTC),
+        datetime(2027, 1, 1, 12, 0, tzinfo=UTC),
+        datetime(2027, 1, 4, 12, 0, tzinfo=UTC),
+    ]
+    whole = day_markers(moments, ROME)
+    assert whole == ["[Giovedì 31 dicembre 2026]", "", "[Venerdì 1 gennaio 2027]", "", "[Lunedì 4 gennaio 2027]"]
+    assert day_markers(moments[:3], ROME) == whole[:3], "what comes later changes no marker"
+    assert day_markers([], ROME) == []
+    assert history_start_line(moments[1], ROME) == "I messaggi qui sopra partono da giovedì 31 dicembre 2026."
 
 
 def test_state_block_ends_with_the_time_lines() -> None:

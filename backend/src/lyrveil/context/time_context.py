@@ -1,11 +1,13 @@
-"""The time context of block 4 in Italian (docs/scheduler.md, Time context; docs/prompting.md, Block 4): the date, the
-part of the day, the coarse time since the last interaction and the real-time line of ADR 0061, with no database and
-no runtime. The caller leaves all of it out while `chat.real_time` is off.
+"""The time context of a prompt in Italian (docs/scheduler.md, Time context; docs/prompting.md, Block 4 and Day
+markers): for block 4 the date, the part of the day, the coarse time since the last interaction and the real-time line
+of ADR 0061, and for the history the marker of each day, with no database and no runtime. The caller leaves all of it
+out while `chat.real_time` is off.
 
 Values are coarse on purpose, so the dynamic context changes rarely and never shows a clock time or a number of
 minutes. Pure: the same instant, zone and last interaction give the same text.
 """
 
+from collections.abc import Sequence
 from datetime import datetime, tzinfo
 
 WEEKDAYS = ("lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica")
@@ -105,9 +107,28 @@ def day_in_words(moment: datetime, now: datetime, zone: tzinfo) -> str:
     """Returns the local calendar day of `moment`, as in `sabato 7 novembre`, with the year when it is not the year of
     `now`. Both must be aware. It does not change as `now` goes on within a year, so a line that holds it stays the
     same from one reply to the next."""
+    day, year = full_day(moment, zone).rsplit(" ", 1)
+    return day if int(year) == now.astimezone(zone).year else f"{day} {year}"
+
+
+def full_day(moment: datetime, zone: tzinfo) -> str:
+    """Returns the local calendar day of the aware `moment`, always with its year: `sabato 7 novembre 2026`."""
     day = moment.astimezone(zone)
-    words = f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
-    return words if day.year == now.astimezone(zone).year else f"{words} {day.year}"
+    return f"{WEEKDAYS[day.weekday()]} {day.day} {MONTHS[day.month - 1]} {day.year}"
+
+
+def day_markers(moments: Sequence[datetime], zone: tzinfo) -> list[str]:
+    """Returns, for the messages of a chat written at `moments`, in order, the line that opens a new day, such as
+    `[Sabato 7 novembre 2026]`, for the first message and for each one whose local day is not the one before it, and ""
+    for the others. The line names the day and never how long ago it was, so it stays the same at every prompt."""
+    days = [full_day(moment, zone) for moment in moments]
+    opens = [index == 0 or day != days[index - 1] for index, day in enumerate(days)]
+    return [f"[{day.capitalize()}]" if first else "" for day, first in zip(days, opens, strict=True)]
+
+
+def history_start_line(moment: datetime, zone: tzinfo) -> str:
+    """Returns the line of block 4 that dates a history whose first message, of `moment`, has no day marker."""
+    return f"I messaggi qui sopra partono da {full_day(moment, zone)}."
 
 
 def time_lines(now: datetime, last_interaction: datetime | None, zone: tzinfo) -> tuple[str, ...]:

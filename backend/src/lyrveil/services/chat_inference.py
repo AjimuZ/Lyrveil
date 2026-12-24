@@ -67,7 +67,7 @@ from lyrveil.context.builder import (
 )
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines
-from lyrveil.context.time_context import time_lines
+from lyrveil.context.time_context import day_markers, time_lines
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import from_utc_text
@@ -367,8 +367,10 @@ def load_context_request(
 
     With a `zone` (LYRVEIL_TZ) and `chat.real_time` on (its default, ADR 0061) the request carries the time lines of
     block 4 (docs/scheduler.md, Time context): the local date and part of the day of `now`, the time since the newest
-    history message and the real-time line, and the zone that dates its memories (ADR 0078). Without a zone, or with the
-    setting off, it has none of them.
+    history message and the real-time line, the zone that dates its memories (ADR 0078), and the marker of each new day
+    of the history. A marker depends on the message and the one before it in the chat, also when that one is no longer
+    read, so the text of a message never changes from one prompt to the next. Without a zone, or with the setting off,
+    it has none of them.
 
     `photo` tells the place and the clothes of the last photo of the character that this chat shows before
     `before_seq`, while it is recent (lyrveil.context.photo_context.photo_lines, ADR 0083). Nothing is stored for it: a
@@ -385,7 +387,9 @@ def load_context_request(
     assert conversation is not None
     stored = character_repository.get_card(connection, conversation.character_id)
     assert stored is not None, "a conversation's character cannot be removed while the chat exists"
-    messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES)
+    # One more than the prompt reads: it only tells whether the first message of the history opens its day.
+    stored_messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES + 1)
+    messages = stored_messages[-MAX_HISTORY_MESSAGES:]
     current: Message | None = None
     if instruction is None:
         answered_seq = repository.last_character_seq(connection, conversation_id, before_seq) if burst else None
@@ -405,7 +409,13 @@ def load_context_request(
     notes = tuple(note_text(check, stored.card, persona, language) for check in started)
     real_time = zone is not None and settings_repository.get_flag(connection, settings_repository.CHAT_REAL_TIME, True)
     last = from_utc_text(history[-1].created_at) if history else None
-    time = time_lines(now, last, zone) if real_time and zone is not None else ()
+    time: tuple[str, ...] = ()
+    markers: dict[str, str] = {}
+    if real_time and zone is not None:
+        time = time_lines(now, last, zone)
+        dated = [message for message in stored_messages if message.author is not Author.SYSTEM]
+        lines = day_markers([from_utc_text(message.created_at) for message in dated], zone)
+        markers = {message.id: line for message, line in zip(dated, lines, strict=True) if line}
     sent = image_repository.last_photo_of_character(connection, conversation_id, before_seq)
     photo: tuple[str, ...] = ()
     if sent is not None:
@@ -446,6 +456,7 @@ def load_context_request(
         debug_mode=conversation.debug_mode,
         zone=zone if real_time else None,
         photo=photo,
+        day_markers=markers,
     )
 
 

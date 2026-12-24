@@ -47,7 +47,7 @@
 | Proactive message | A message the character sends without a user message. Off by default. |
 | Provenance | Where a memory comes from: `stated`, `inferred`, `fictional` or `user_confirmed`. |
 | Quality preset | **Alta**, two image passes, or **Rapida**, one pass. |
-| Reply normalizer | Deterministic rules N1 to N5 that remove speaker labels, Markdown, unwanted narration and emoji, and fix cut endings, whatever the text model. |
+| Reply normalizer | Deterministic rules N1 to N6 that remove copied day markers, speaker labels, Markdown, unwanted narration and emoji, and fix cut endings, whatever the text model. |
 | Sanitizer | The function that strips prompt syntax, such as weights and `embedding:`, from every image tag that comes from a model or a user. |
 | Scenario | A reusable starting situation for a conversation. |
 | Scope | Whether a memory belongs to one conversation or is shared by a character. |

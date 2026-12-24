@@ -68,6 +68,29 @@ removes markers from replies. Structured tasks keep one system text and one user
 KoboldCpp parses control tokens written in the prompt and adds BOS itself, so no template writes BOS.
 Thinking is always off.
 
+### Day markers
+
+Written in P25.10 and not yet run. A chat goes on for weeks, and plain turns do not say when a day ended. While real
+time is on ([ADR 0061](decisions/0061-real-time-on-by-default.md)), the first message of the chat and the first of each
+new day in `LYRVEIL_TZ` have a line before them in the history, such as `[Sabato 7 novembre 2026]`
+(`day_markers` in `lyrveil/context/time_context.py`). A message of the user has it at the start of its turn. A message
+of the character has it before it in a user turn of its own, so the character never reads it as words it wrote. The
+current message has none, because block 4 tells today's date.
+
+- **Always the same text.** The line has the whole date and never "ieri" or how many days ago, and it depends only on
+  the message and the one before it in the chat, also when that one is no longer in the prompt. So the text of a message
+  is the same at every prompt, and KoboldCpp keeps it in its cache.
+- **A history that starts within a day.** The oldest message kept then has no marker, and a new one at each move of the
+  history would break that rule. Block 4, which is new at every reply, tells the day before its time lines instead:
+  `I messaggi qui sopra partono da sabato 7 novembre 2026.`
+- **Cost.** The markers are counted with the history, and the line of block 4 with that block. Neither is reduced.
+- **Not copied.** Rule N6 removes a marker from a reply
+  ([Reply normalization](consistency-engine.md#reply-normalization)). The stored messages never hold one, so the
+  comparison with earlier replies (V7), memories and summaries do not see them.
+
+Replies, proactive messages and image captions have the markers; structured tasks have none. The effect on
+long chats is not measured: `test quality LongMemory` runs before and after, with the same models.
+
 ### `gemma4`
 
 No catalog profile uses it since [ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md), which removed
@@ -325,7 +348,8 @@ Il vostro rapporto: {{ state.narrative or state.bands_text }}
 {% if photo %}Nella foto che hai mandato a {{ user.display_name }}{% if real_time %} {{ photo.elapsed_human }}{% endif %} ti si vede così.{% if photo.place %} Luogo: {{ photo.place | join(", ") }}.{% endif %}{% if photo.clothes %} Abiti: {{ photo.clothes }}.{% endif %}
 Vale finché {{ "i messaggi o l'ora" if real_time else "i messaggi" }} non dicono che {{ photo.changes | join(" o che ") }}. Se ne parli, usa parole tue.{% endif %}
 
-{% if real_time %}Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
+{% if real_time %}{% if history.starts_within_a_day %}I messaggi qui sopra partono da {{ history.first_day }}.{% endif %}
+Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
 {% if time.elapsed_human %}Vi siete sentiti l'ultima volta {{ time.elapsed_human }}.{% endif %}
 Il tempo scorre come nella realtà: quello che stai facendo, dove sei e come ti senti seguono quest'ora e le tue abitudini.{% endif %}
 ```

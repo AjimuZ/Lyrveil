@@ -1,15 +1,15 @@
-"""ReplyNormalizer (docs/consistency-engine.md, Reply normalization; ADR 0032): rules N1 to N5, which give a reply the
+"""ReplyNormalizer (docs/consistency-engine.md, Reply normalization; ADR 0032): rules N1 to N6, which give a reply the
 same surface form whatever profile wrote it.
 
 The rules are deterministic, read only the card's names, `narration` and `emoji`, and only remove or reshape text: the
 one text they add is the `…` of N4. The normalizer runs on the streamed text. `feed` returns at once what no later
 character can change, and holds back only a possible speaker label or wrapping quote at the start, the start of a line
-that may still be Markdown, an asterisk span that may be removed, and whitespace that may turn out to be trailing.
-Every stage reads its input one character at a time, or decides only on facts that more text cannot change, so the
-delivered text is the same however the reply is split into chunks (T-CON-09).
+that may still be Markdown or a day marker, an asterisk span that may be removed, and whitespace that may turn out to be
+trailing. Every stage reads its input one character at a time, or decides only on facts that more text cannot change, so
+the delivered text is the same however the reply is split into chunks (T-CON-09).
 
-The stages run in this order: N1, N2, N3, the emoji half of N5, then the spacing half of N5, which also closes the gap
-that removed text leaves. N4 needs the whole text, so it runs last, in `finish`.
+The stages run in this order: N6, N1, N2, N3, the emoji half of N5, then the spacing half of N5, which also closes the
+gap that removed text leaves. N4 needs the whole text, so it runs last, in `finish`.
 """
 
 import re
@@ -18,6 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal
 
+from lyrveil.context.time_context import MONTHS, WEEKDAYS
 from lyrveil.domain.card import CharacterCard, EmojiUse, Narration
 from lyrveil.ports.text_runtime import FinishReason
 
@@ -74,6 +75,12 @@ _ZERO_WIDTH_JOINER = "\N{ZERO WIDTH JOINER}"
 _EMOJI_MARKS = frozenset({"\N{VARIATION SELECTOR-16}", "\N{COMBINING ENCLOSING KEYCAP}"})
 _TAGS = (0xE0020, 0xE007F)  # The tag characters of subdivision flags.
 
+# N6: a day marker of the history (lyrveil.context.time_context.day_markers), whatever its day, also without the year.
+_DAYS = tuple(str(day) for day in range(1, 32))
+_DAY_MARKER = re.compile(
+    rf"\[(?:{'|'.join(WEEKDAYS)}) (?:{'|'.join(_DAYS)}) (?:{'|'.join(MONTHS)})(?: \d{{4}})?\]", re.IGNORECASE
+)
+
 
 @dataclass(frozen=True)
 class NormalizerRules:
@@ -99,7 +106,8 @@ class NormalizedReply:
     `text` is the delivered text. `tail` is what `finish` added after the text `feed` had released, or "" when the
     delivered text does not extend it, because N4 cut it. `fired` counts the changes of each rule that made one: N1
     the label and the wrapping quotes; N2 each heading, rule, table row, fence line and `**` marker; N3 each removed
-    span; N4 the cut or the ellipsis; N5 each removed run of emoji and each run of blank lines it shortened.
+    span; N4 the cut or the ellipsis; N5 each removed run of emoji and each run of blank lines it shortened; N6 each
+    removed day marker.
     """
 
     text: str
@@ -176,6 +184,58 @@ def _label_length(text: str, names: tuple[str, ...], *, final: bool) -> int | No
         if length != 0:
             return length
     return 0
+
+
+def _may_be_day_marker(text: str) -> bool:
+    """Whether more text could still make `text` a day marker."""
+    if not text.startswith("["):
+        return False
+    *whole, last = text[1:].casefold().split(" ")
+    known = (WEEKDAYS, _DAYS, MONTHS)
+    if len(whole) > len(known) or any(word not in words for word, words in zip(whole, known, strict=False)):
+        return False
+    if len(whole) == len(known):
+        return re.fullmatch(r"\d{0,4}", last) is not None
+    return any(word.startswith(last) for word in known[len(whole)])
+
+
+class _DayMarkers(_Stage):
+    """N6: removes a day marker that the reply copied from the history, at the start of a line. The start of a line is
+    held only while it may still be one, so any other text in brackets goes on after the first letter that differs."""
+
+    def __init__(self, fired: Counter[str]) -> None:
+        self._fired = fired
+        self._held: str | None = ""  # The start of the current line, or None once it is known to be text.
+        self._started = False  # Whether visible text was released.
+
+    def feed(self, text: str) -> str:
+        out: list[str] = []
+        for char in text:
+            if char == "\n":
+                out.append((self._held or "") + char)
+                self._held = ""
+            elif self._held is None:
+                out.append(char)
+            else:
+                self._held += char
+                out.append(self._decide(self._held))
+        return "".join(out)
+
+    def finish(self) -> str:
+        return self._held or ""
+
+    def _decide(self, line: str) -> str:
+        """Returns what the start of the line releases now: "" while it may still be a marker."""
+        lead = line.lstrip(_SPACES)
+        if not lead or _may_be_day_marker(lead):
+            return ""
+        self._held = None
+        if _DAY_MARKER.fullmatch(lead) is None:
+            self._started = True
+            return line
+        self._fired["N6"] += 1
+        # Before any visible text there is no gap to close, and N1 must find the label or the quote that follows.
+        return _REMOVED if self._started else ""
 
 
 class _Opening(_Stage):
@@ -530,6 +590,7 @@ class ReplyNormalizer:
     def __init__(self, rules: NormalizerRules) -> None:
         self._fired: Counter[str] = Counter()
         stages: list[_Stage] = [
+            _DayMarkers(self._fired),
             _Opening(rules.names, self._fired),
             _Markdown(self._fired),
             _Narration(rules.narration, self._fired),

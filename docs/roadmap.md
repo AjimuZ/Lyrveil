@@ -781,7 +781,11 @@ Chat:
   queued, or runs and has shown no text, joins it, and the prompt holds every message since the character's last one. A
   reply that shows text is never thrown away. Only the static checks ran; waiting on the `unit`, `integration` and `e2e`
   levels.
-- [ ] P25.10 Planned: the recent history says when the day changes.
+- [ ] P25.10 The recent history says when the day changes ([Day markers](prompting.md#day-markers)): the first message
+  of each day has a line with its whole date, always the same text for the same message, so the prompt cache is kept;
+  block 4 tells the day of a history that starts within one; a marker the model copies is removed from the reply (rule
+  N6). Only the static checks ran; waiting on the `unit` and `integration` levels, and on `test quality LongMemory`
+  before and after.
 - [ ] P25.11 Planned: a text model chosen but not applied yet never changes the prompt format of the one that runs.
 - [ ] P25.12 Planned: each reply records the model, the sampler and the times that made it.
 - [ ] P25.13 Planned: a reply can be written again with a direction, such as "più breve".

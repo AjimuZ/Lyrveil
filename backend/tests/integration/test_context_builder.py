@@ -393,3 +393,37 @@ def test_real_time_puts_the_time_lines_in_block_4_until_it_is_turned_off(migrate
     assert off is not None
     assert off.time == ()
     assert off.zone is None
+    assert off.day_markers == {}
+
+
+def test_a_day_marker_depends_on_the_chat_and_not_on_what_the_prompt_reads(
+    migrated: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T-MSG-17: messages 1 and 2 are of Friday evening in Rome, 3 to 5 of Saturday, half an hour after midnight on."""
+    conversation_id = seed(migrated, messages=5)
+
+    def dates(connection: Connection) -> None:
+        for seq, moment in enumerate(("06T22:30", "06T22:31", "06T23:30", "06T23:31", "07T09:00"), start=1):
+            connection.execute(
+                text("UPDATE messages SET created_at = :moment WHERE conversation_id = :id AND seq = :seq"),
+                {"moment": f"2026-11-{moment}:00.000Z", "id": conversation_id, "seq": seq},
+            )
+
+    write(migrated, dates)
+
+    def markers(before_seq: int) -> list[tuple[int, str]]:
+        def load(connection: Connection) -> ContextRequest | None:
+            zone = ZoneInfo("Europe/Rome")
+            return load_context_request(connection, conversation_id, before_seq, now=NOW, zone=zone)
+
+        wanted = read(migrated, load)
+        assert wanted is not None
+        return [(item.seq, wanted.day_markers.get(item.id, "")) for item in wanted.messages]
+
+    friday, saturday = "[Venerdì 6 novembre 2026]", "[Sabato 7 novembre 2026]"
+    assert markers(6) == [(1, friday), (2, ""), (3, saturday), (4, ""), (5, "")]
+    # Only the three newest messages are read: message 2 has no marker, and message 3 the same one.
+    monkeypatch.setattr("lyrveil.services.chat_inference.MAX_HISTORY_MESSAGES", 3)
+    assert markers(4) == [(1, friday), (2, ""), (3, saturday)]
+    assert markers(5) == [(2, ""), (3, saturday)]
+    assert markers(6) == [(3, saturday), (4, ""), (5, "")]

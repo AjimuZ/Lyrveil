@@ -1,15 +1,17 @@
 """Tests of lyrveil/context/blocks.py and lyrveil/context/builder.py without a database: T-CON-11 (length bands, the
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
-budget and its cut order), and the messages one reply answers (T-MSG-16).
+budget and its cut order), the messages one reply answers (T-MSG-16) and the day markers of the history (T-MSG-17).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
 """
 
 from collections.abc import AsyncIterator, Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any, get_args
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -40,7 +42,9 @@ from lyrveil.context.builder import (
     split_messages,
 )
 from lyrveil.context.debug_mode import debug_line, debug_note
+from lyrveil.context.time_context import day_markers
 from lyrveil.domain.card import CharacterCard, MessageLength
+from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import Author, Message, MessageStatus
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.retrieval import estimate_tokens
@@ -461,6 +465,63 @@ async def test_consecutive_replies_share_the_stable_text_and_the_history(family:
         assert "[Contesto per" not in prompt.prefix
         assert "Ricordi pertinenti" not in prompt.prefix
         assert "Ricorda: sei" not in prompt.prefix
+
+
+def on_days(messages: Sequence[Message], *starts: int) -> tuple[list[Message], dict[str, Any]]:
+    """Returns `messages` written on successive days from Friday 6 November 2026, a new one at each number of `starts`,
+    and the overrides of a request that reads them in Rome."""
+    dated = [
+        replace(item, created_at=f"2026-11-{6 + sum(item.seq >= seq for seq in starts):02}T10:00:00.000Z")
+        for item in messages
+    ]
+    rome = ZoneInfo("Europe/Rome")
+    lines = day_markers([from_utc_text(item.created_at) for item in dated], rome)
+    marked = {item.id: line for item, line in zip(dated, lines, strict=True) if line}
+    return dated, {"zone": rome, "day_markers": marked}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_each_new_day_of_the_history_has_a_marker_that_never_changes(family: TextTemplate) -> None:
+    """T-MSG-17: message 5 is the current one of the first prompt and opens Saturday in the history of the second."""
+    messages, days = on_days(chat(7), 5)
+    first = (await build(card(), messages[:5], family=family, **days)).prompt
+    second = (await build(card(), messages, family=family, **days)).prompt
+
+    assert second.text.startswith(first.prefix)
+    assert "[Venerdì 6 novembre 2026]\nMessaggio numero 1 della chat." in first.prefix
+    assert "[Sabato 7 novembre 2026]\nMessaggio numero 5 della chat." in second.prefix
+    assert second.text.count("novembre 2026") == 2, "no other message is marked, and neither is the current one"
+
+
+@pytest.mark.anyio
+async def test_a_marker_before_a_message_of_the_character_is_a_turn_of_the_user() -> None:
+    """T-MSG-17: a proactive message opens the day; the character never reads the marker as its own words."""
+    authors = (Author.USER, Author.CHARACTER, Author.CHARACTER, Author.USER)
+    messages, days = on_days([message(seq, author, f"Testo {seq}") for seq, author in enumerate(authors, start=1)], 3)
+    prompt = (await build(card(), messages, family="mistral_v3_tekken", **days)).prompt
+    assert prompt.prefix == (
+        "[INST][Venerdì 6 novembre 2026]\nTesto 1[/INST]Testo 2</s>[INST][Sabato 7 novembre 2026][/INST]Testo 3</s>"
+    )
+
+
+@pytest.mark.anyio
+async def test_a_history_cut_in_the_middle_of_a_day_tells_that_day_in_block_4() -> None:
+    """T-MSG-17: the oldest message kept has the text it always had, and the markers are part of the counted cost."""
+    long_chat = [replace(item, content=item.content + " parola" * 40) for item in chat(61)]
+    messages, days = on_days(long_chat, 10, 50)
+    assembly = await build(card(), messages, window=2048, family="mistral_v3_tekken", **days)
+
+    oldest = assembly.history_seqs[0]
+    assert 10 < oldest < 50
+    assert assembly.fits
+    prompt = assembly.prompt
+    assert prompt.prefix.count("novembre 2026") == 1
+    assert "[INST][Domenica 8 novembre 2026][/INST]Messaggio numero 50 della chat." in prompt.prefix
+    assert "I messaggi qui sopra partono da sabato 7 novembre 2026." in prompt.text[len(prompt.prefix) :]
+    texts = [item.content for item in messages[oldest - 1 : 60]]
+    words = sum(len(text.split()) for text in texts)
+    assert assembly.blocks["history"] >= words + 4, "the four words of the marker"
 
 
 @pytest.mark.anyio

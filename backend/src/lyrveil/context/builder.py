@@ -35,9 +35,11 @@ from lyrveil.context.blocks import (
 from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.context.lore import LoreItem, ordered, select
 from lyrveil.context.minimal import scenario_block
+from lyrveil.context.time_context import history_start_line
 from lyrveil.context.tokens import TokenCounter
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_placeholders import render_card, render_text
+from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.lore import ACTIVATED_BLOCK_MAX_TOKENS, CONSTANT_BLOCK_MAX_TOKENS, rendered_line
 from lyrveil.domain.messages import Author, Message
 from lyrveil.domain.personas import ChatPersona
@@ -169,6 +171,11 @@ class ContextRequest:
     them out. `zone` is the zone in which block 5 dates the memories whose text counts from the day they were said (ADR
     0078), None to leave them undated, as while real time is off.
 
+    `day_markers` holds, by message id, the line that opens a new day before a message of the history
+    (lyrveil.context.time_context.day_markers), empty while real time is off. It depends on the chat and not on what
+    the budget keeps, so a message has the same text at every prompt. When the oldest message kept has none, block 4
+    tells its day.
+
     `photo` holds the photo lines of block 4 (lyrveil.context.photo_context.photo_lines), already rendered and never
     reduced: the place and the clothes of the last photo of the character (ADR 0083); empty leaves them out.
 
@@ -206,6 +213,7 @@ class ContextRequest:
     debug_mode: bool = False
     zone: tzinfo | None = None
     photo: Sequence[str] = ()
+    day_markers: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -293,8 +301,13 @@ def split_messages(
     return readable[:first], replace(burst[-1], seq=burst[0].seq, content=text)
 
 
-def _turn(message: Message) -> Turn:
-    return Turn("user" if message.author is Author.USER else "character", message.content)
+def _turns(message: Message, marker: str) -> tuple[Turn, ...]:
+    """Returns the turns of one message of the history. Its day `marker`, "" for most, stands at the start of the user's
+    turn, and before a message of the character in a user turn of its own: the character never reads it as its own."""
+    if message.author is Author.USER:
+        return (Turn("user", f"{marker}\n{message.content}" if marker else message.content),)
+    reply = Turn("character", message.content)
+    return (Turn("user", marker), reply) if marker else (reply,)
 
 
 @dataclass
@@ -431,7 +444,8 @@ class _Run:
             ),
         )
         _, base = await self._count(draft)
-        room = available - base
+        starts = self._start_line(candidates)
+        room = available - base - (await self._tokens(f"{starts}\n") if starts else 0)
         draft.history, used = await self._fill(candidates, max(room, HISTORY_FLOOR_TOKENS))
         everything = len(draft.history) == len(candidates)
         if everything:
@@ -502,9 +516,22 @@ class _Run:
     def _summary(self, draft: _Draft) -> str:
         return summary_block([summary.text for summary in draft.summaries])
 
+    def _start_line(self, history: Sequence[Message]) -> str:
+        """Returns the line of block 4 that tells the day `history` starts, or "" when a day marker opens it or real
+        time is off. It stands in the dynamic context, which is new at every reply: a marker put on the oldest message
+        instead would change the history the runtime keeps in its cache each time that message is another one."""
+        zone = self._request.zone
+        if zone is None or not history or history[0].id in self._request.day_markers:
+            return ""
+        return history_start_line(from_utc_text(history[0].created_at), zone)
+
     def _state(self, draft: _Draft) -> str:
         request, state = self._request, self._request.state
-        return state_block(state.lines, state.details if draft.state_details else (), request.time, request.photo)
+        time = (self._start_line(draft.history), *request.time)
+        return state_block(state.lines, state.details if draft.state_details else (), time, request.photo)
+
+    def _history_turns(self, message: Message) -> tuple[Turn, ...]:
+        return _turns(message, self._request.day_markers.get(message.id, ""))
 
     def _parts(self, draft: _Draft) -> ChatParts:
         request = self._request
@@ -518,7 +545,7 @@ class _Run:
                 self._scenario,
                 self._summary(draft),
             ),
-            history=tuple(_turn(message) for message in draft.history),
+            history=tuple(turn for message in draft.history for turn in self._history_turns(message)),
             state=self._state(draft),
             memories=memory_block(draft.memories),
             lore=self._activated_lore(draft),
@@ -569,7 +596,7 @@ class _Run:
     async def _turn_cost(self, message: Message) -> int:
         cost = self._turn_costs.get(message.id)
         if cost is None:
-            cost = await self._tokens(message.content) + self._overhead
+            cost = sum([await self._tokens(turn.text) + self._overhead for turn in self._history_turns(message)])
             self._turn_costs[message.id] = cost
         return cost
 

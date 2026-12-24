@@ -922,6 +922,8 @@ KoboldCpp reuses the cached part of the prompt up to the first changed token. To
   stay byte-identical between replies ([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)).
 - The summary changes only at a checkpoint, so it stays in the stable text.
 - Time context uses coarse values such as "stasera" and "tre giorni fa".
+- A [day marker](prompting.md#day-markers) holds a date and never changes, so a message has the same text at every
+  prompt.
 - The bonus for `previous_ids` avoids needless memory churn.
 - State changes only after extraction.
 
@@ -955,7 +957,7 @@ for a single system text.
 - **Counts.** Every count that decides comes from `count_tokens`. `TokenCounter` caches counts in memory by the SHA-256
   of the text and the model name, so a model change counts again; at most 8192 counts are kept. A history turn is
   priced as its text plus the markers of the family, measured once per model on a fixed probe of two turns, plus one
-  token; that price only chooses how many messages to try. The whole prompt is counted with `special: true` after the
+  token, and its day marker, if it has one, is priced with it; that price only chooses how many messages to try. The whole prompt is counted with `special: true` after the
   fill and after each round of reductions, and `token_total` is that count. `messages.token_count` is not written:
   the in-memory cache replaces it until a restart.
 - **Order.** Block 1, block 2 in full, block 3 with its examples in saved order up to the first that would take it
