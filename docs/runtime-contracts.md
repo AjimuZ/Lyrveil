@@ -260,11 +260,13 @@ Read in `comfy/sd1_clip.py` and `comfy/sdxl_clip.py` at `v0.43.0` on 2026-11-06.
 
 ## Image model facts
 
+The facts about Illustrious are those of the family that NoobAI-XL and most anime checkpoints come from. Its own
+checkpoints left the catalog, and the `illustrious` preset of custom checkpoints follows them.
+
 | Fact | Value | Source |
 | --- | --- | --- |
 | Illustrious XL v1.0 resolution | Native 1536x1536. Handles 512x512 to 1536x1536 and sizes like 1248x1824 | Model card |
 | Illustrious prompt style | Natural language, Danbooru-style tags, or both | Model card |
-| Illustrious XL v2.0 | Uploaded as "v2.0-STABLE", the more stable checkpoint of the last annealing phase. License field `creativeml-openrail-m`. No recommended settings | Model card, read 2026-11-05 |
 | Illustrious sampler, steps, CFG | Not stated by any OnomaAI card or by the official user guide page | Model cards, `illustrious-xl.ai/updates/21` |
 | Community guidance for Illustrious | Euler a, 20 to 28 steps, CFG 3 to 7, CLIP skip 2. Not official | Third-party guides, see [Image generation](image-generation.md#default-parameters) |
 | Illustrious caption order | Count, character, rating, general tags, artist, quality, year: quality and year tags last. Quality tags by percentile, `worst quality` to `masterpiece`; year tags `oldest` to `newest`; rating `general` to `explicit`. The report measures nothing about where quality tags work best | Illustrious technical report, arXiv 2409.19946v1, section 3.1.2 and appendix B.2, read 2026-12-09 |

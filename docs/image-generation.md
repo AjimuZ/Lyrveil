@@ -409,7 +409,7 @@ byte-identical to the order before ADR 0071. The tags the builder adds come from
 
 Quality tags, rating tag and base negative come from the image profile's preset:
 
-| Part | `illustrious` preset: `illustrious-xl-v2.0`, `illustrious-xl-v1.0`, custom | `noobai` preset: `noobai-xl-1.1` |
+| Part | `illustrious` preset: custom checkpoints | `noobai` preset: `noobai-xl-1.1` |
 | --- | --- | --- |
 | Quality tags | `masterpiece, best quality, amazing quality, absurdres` | `masterpiece, best quality, newest, absurdres, highres` |
 | Rating tag | `general` | `safe` |
@@ -710,8 +710,6 @@ settings, with the checkpoint loaded:
 
 | Profile | Rapida | Alta | Alta p95 | Peak VRAM, Rapida / Alta | Checkpoint load |
 | --- | --- | --- | --- | --- | --- |
-| `illustrious-xl-v2.0` | 9.0 s | 21.1 s | 21.06 s | 10479 / 11631 MiB | 7.0 s |
-| `illustrious-xl-v1.0` | 9.0 s | 21.1 s | 21.06 s | 10511 / 11631 MiB | 9.7 s |
 | `noobai-xl-1.1` | 9.0 s | 21.1 s | 21.06 s | 10575 / 11631 MiB | 10.7 s |
 
 The peaks are NVML's for the whole 12282 MiB card, the desktop's 856 MiB included. The rule, computed by
@@ -783,7 +781,7 @@ text, so a prompt cannot change the graph.
 
 ```json
 {
-  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "Illustrious-XL-v2.0.safetensors"}},
+  "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "NoobAI-XL-v1.1.safetensors"}},
   "2": {"class_type": "CLIPSetLastLayer", "inputs": {"clip": ["1", 1], "stop_at_clip_layer": -2}},
   "3": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ""}},
   "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ""}},

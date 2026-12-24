@@ -56,11 +56,11 @@ def test_the_alta_graph_is_what_the_render_stage_builds_for_the_profile() -> Non
 
 def test_the_rapida_graph_has_one_pass_and_the_profile_checkpoint() -> None:
     document = probe.workflow_document(
-        {"profile": "illustrious-xl-v1.0", "quality": "rapida", "aspect": "square", "seeds": [1]}
+        {"profile": "noobai-xl-1.1", "quality": "rapida", "aspect": "square", "seeds": [1]}
     )
 
     graph = json.loads(document["workflows"][0])
-    assert graph["1"]["inputs"]["ckpt_name"] == "Illustrious-XL-v1.0.safetensors"
+    assert graph["1"]["inputs"]["ckpt_name"] == "NoobAI-XL-v1.1.safetensors"
     assert "11" not in graph
     assert (document["width"], document["height"], document["refine_steps"]) == (1024, 1024, 0)
     assert document["workflows"][0].isascii()
@@ -100,7 +100,7 @@ def test_the_default_is_undecided_without_alta_times_of_the_default_profile() ->
         {
             "tier": "target",
             "profiles": [
-                {"profile": "illustrious-xl-v2.0", "alta_seconds": [20.0], "rapida_seconds": [8.0]},
+                {"profile": "other-xl-1.0", "alta_seconds": [20.0], "rapida_seconds": [8.0]},
                 {"profile": "noobai-xl-1.1", "alta_seconds": [], "rapida_seconds": [8.0]},
             ],
         }

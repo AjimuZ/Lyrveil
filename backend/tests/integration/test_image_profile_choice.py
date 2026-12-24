@@ -3,7 +3,8 @@ keeps the ones it started with (ADR 0088).
 
 The `image_request` job runs through the real scheduler and ImageGenerationService with a fake text runtime and a fake
 ComfyUI, and reads its settings from the real ModelProfiles, over a models folder with a small file for each image
-profile of the shipped catalog. The routes that store the choice are in test_model_profiles.py.
+profile: those of the shipped catalog, and a second anime one. The routes that store the choice are in
+test_model_profiles.py.
 """
 
 from pathlib import Path
@@ -13,7 +14,8 @@ import pytest
 from sqlalchemy import Connection, Engine, text
 
 from integration.test_image_job import REQUEST, Harness, conversation_of, scalar
-from integration.test_model_profiles import models_folder, place, profiles_for, small_catalog
+from integration.test_model_profiles import OTHER_IMAGE as OTHER
+from integration.test_model_profiles import models_folder, place, profiles_for, small_catalog, with_image_profiles
 from lyrveil.catalog import ImageProfile
 from lyrveil.jobs.policy import JobStatus, RequiredMode
 from lyrveil.jobs.scheduler import read, write
@@ -22,7 +24,6 @@ from lyrveil.persistence import images as image_repository
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING
 
 DEFAULT = "noobai-xl-1.1"
-OTHER = "illustrious-xl-v2.0"
 STAGES = (RequiredMode.LLM, RequiredMode.IMAGE, RequiredMode.NONE)
 
 
@@ -31,7 +32,7 @@ class Choice:
 
     def __init__(self, engine: Engine, tmp_path: Path) -> None:
         self.engine = engine
-        catalog = small_catalog()
+        catalog = with_image_profiles(small_catalog(), OTHER)
         self._images = {profile.id: profile for profile in catalog.image}
         self._folder = models_folder(tmp_path)
         place(self._folder, catalog, *self._images)
@@ -189,3 +190,22 @@ async def test_a_regeneration_keeps_the_profile_of_its_image_until_the_file_is_g
     await harness.run_stage(RequiredMode.IMAGE)
     third = await harness.run_stage(RequiredMode.NONE)
     assert choice.drawn(image_of(third.result)) == choice.expected(OTHER, "alta")
+
+
+@pytest.mark.anyio
+async def test_a_picture_of_a_model_that_left_the_catalog_is_drawn_again_with_the_active_one(choice: Choice) -> None:
+    """ADR 0104: the picture stays, and its stored prompt is drawn with the model in use."""
+    harness = choice.harness
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    first = await harness.run_all()
+    left = "UPDATE generated_images SET profile_id = 'illustrious-xl-v2.0', checkpoint_file = 'gone.safetensors'"
+    write(choice.engine, lambda connection: connection.execute(text(left)))
+    before = harness.images.get(image_of(first.result))
+
+    harness.images.regenerate(image_of(first.result))
+    await harness.run_stage(RequiredMode.IMAGE)
+    second = await harness.run_stage(RequiredMode.NONE)
+
+    assert harness.images.get(image_of(first.result)) == before
+    assert choice.drawn(image_of(second.result)) == choice.expected(DEFAULT, "alta")
+    assert harness.images.get(image_of(second.result))["prompt_positive"] == before["prompt_positive"]

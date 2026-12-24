@@ -125,11 +125,11 @@ Describe 'Get-QualitySelection and Get-QualityChangeProfile' {
 
 Describe 'The image profiles of "test quality"' {
     BeforeAll {
-        $script:ImageIds = @('illustrious-xl-v2.0', 'noobai-xl-1.1')
+        $script:ImageIds = @('other-xl-1.0', 'noobai-xl-1.1')
     }
 
     It 'reads the image profile ids of the catalog in order, and none for a catalog without them' {
-        $catalog = '{"text": [{"id": "a"}], "image": [{"id": "illustrious-xl-v2.0"}, {"id": "noobai-xl-1.1"}]}' | ConvertFrom-Json
+        $catalog = '{"text": [{"id": "a"}], "image": [{"id": "other-xl-1.0"}, {"id": "noobai-xl-1.1"}]}' | ConvertFrom-Json
         Get-QualityImageProfileId -Catalog $catalog | Should -Be $script:ImageIds
         @(Get-QualityImageProfileId -Catalog ('{"text": []}' | ConvertFrom-Json)).Length | Should -Be 0
     }

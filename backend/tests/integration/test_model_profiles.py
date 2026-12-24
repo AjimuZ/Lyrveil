@@ -58,6 +58,9 @@ CUSTOM_TEXT = "my-model.Q4_K_M.gguf"
 CUSTOM_IMAGE = "my-checkpoint.safetensors"
 # The test-only profile of with_target_only.
 TARGET_ONLY = "target-only-12b"
+# Test-only profiles of with_image_profiles.
+OTHER_IMAGE = "other-xl-2.0"
+OLDER_IMAGE = "other-xl-1.0"
 
 
 @pytest.fixture
@@ -120,6 +123,31 @@ def with_target_only(catalog: Catalog) -> Catalog:
     }
     extra["url"] = extra["url"].rsplit("/", 1)[0] + "/Target-Only.gguf"
     document["text"].append(extra)
+    return parse_catalog(document)
+
+
+def with_image_profiles(catalog: Catalog, *profile_ids: str) -> Catalog:
+    """Returns `catalog` with one more image profile for each id, a copy of the default with a file of its own and the
+    `illustrious` prompt preset, which no tier has as its default.
+
+    Since ADR 0104 the catalog has one anime profile, and a choice needs a second one."""
+    document = catalog.model_dump(mode="json")
+    default = dict(document["image"][0])
+    for index, profile_id in enumerate(profile_ids):
+        name = f"{profile_id}.safetensors"
+        document["image"].append(
+            {
+                **default,
+                "id": profile_id,
+                "display_name": profile_id,
+                "file": name,
+                "url": default["url"].rsplit("/", 1)[0] + f"/{name}",
+                "bytes": 3000 + index,
+                "sha256": f"{index + 1:064x}",
+                "defaults": "illustrious",
+                "default_tiers": [],
+            }
+        )
     return parse_catalog(document)
 
 
@@ -593,7 +621,8 @@ def chosen_images(engine: Engine) -> tuple[object, object]:
 def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
 ) -> None:
-    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1", "illustrious-xl-v2.0")
+    catalog = with_image_profiles(catalog, OTHER_IMAGE, OLDER_IMAGE)
+    place(models, catalog, "rocinante-x-12b", "noobai-xl-1.1", OTHER_IMAGE)
     profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
     profiles.ensure_launch_file()
     before = launch_file.read_bytes()
@@ -603,23 +632,23 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     listed = client.get(url).json()
     assert (listed["active"]["image"], listed["image_quality"]) == ("noobai-xl-1.1", "alta")
     assert {item["id"]: item["selectable"] for item in listed["image"]} == {
-        "illustrious-xl-v2.0": True,
-        "illustrious-xl-v1.0": False,
         "noobai-xl-1.1": True,
+        OTHER_IMAGE: True,
+        OLDER_IMAGE: False,
     }
 
-    changed = client.patch(url, json={"images_profile_id": "illustrious-xl-v2.0", "images_quality": "rapida"})
+    changed = client.patch(url, json={"images_profile_id": OTHER_IMAGE, "images_quality": "rapida"})
     assert changed.status_code == 200, changed.text
-    assert changed.json()["active"] == {"text": "rocinante-x-12b", "image": "illustrious-xl-v2.0"}
+    assert changed.json()["active"] == {"text": "rocinante-x-12b", "image": OTHER_IMAGE}
     assert changed.json()["image_quality"] == "rapida"
     assert client.get(url).json() == changed.json()
-    assert chosen_images(engine) == ("illustrious-xl-v2.0", "rapida")
+    assert chosen_images(engine) == (OTHER_IMAGE, "rapida")
     # Nothing about the text model moved, and no job waits.
     assert launch_file.read_bytes() == before
     assert read(engine, lambda connection: get_value(connection, LLM_PROFILE_ID)) is None
     assert depth(engine) == 0
 
-    chosen = next(profile for profile in catalog.image if profile.id == "illustrious-xl-v2.0")
+    chosen = next(profile for profile in catalog.image if profile.id == OTHER_IMAGE)
     drawn = profiles.image_settings()
     assert (drawn.profile_id, drawn.checkpoint_file, drawn.checkpoint_sha256, drawn.preset, drawn.quality) == (
         chosen.id,
@@ -630,14 +659,15 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     )
     # One key alone leaves the other as it is.
     assert client.patch(url, json={"images_quality": "alta"}).status_code == 200
-    assert chosen_images(engine) == ("illustrious-xl-v2.0", "alta")
+    assert chosen_images(engine) == (OTHER_IMAGE, "alta")
 
 
 def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
     engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
 ) -> None:
+    catalog = with_image_profiles(catalog, OTHER_IMAGE, OLDER_IMAGE)
     place(models, catalog, "rocinante-x-12b", "rocinante-12b-v1.1", "noobai-xl-1.1")
-    older = next(profile for profile in catalog.image if profile.id == "illustrious-xl-v1.0")
+    older = next(profile for profile in catalog.image if profile.id == OLDER_IMAGE)
     (models / "image" / "checkpoints" / older.file).write_bytes(b"\0" * (older.bytes + 1))
     profiles = profiles_for(engine, catalog, models, launch_file, "reduced")
     profiles.ensure_launch_file()
@@ -646,8 +676,8 @@ def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
     url = f"{API}/settings/models"
 
     for profile_id, needle in (
-        ("illustrious-xl-v2.0", ".\\scripts\\lyrveil.cmd models -Model illustrious-xl-v2.0"),
-        ("illustrious-xl-v1.0", "dimensione diversa"),
+        (OTHER_IMAGE, f".\\scripts\\lyrveil.cmd models -Model {OTHER_IMAGE}"),
+        (OLDER_IMAGE, "dimensione diversa"),
         ("not-a-profile", "non esiste"),
         # A text profile never draws.
         ("rocinante-12b-v1.1", "non esiste"),
@@ -715,7 +745,10 @@ async def test_a_custom_checkpoint_draws_with_its_own_hash_and_stays_registered_
     assert profiles.image_settings(image_id).profile_id == "noobai-xl-1.1"
 
 
-@pytest.mark.parametrize("value", ["custom-000000000000", "rocinante-x-12b", 7, ["noobai-xl-1.1"]])
+# The last text is a profile that left the catalog (ADR 0104).
+@pytest.mark.parametrize(
+    "value", ["custom-000000000000", "rocinante-x-12b", 7, ["noobai-xl-1.1"], "illustrious-xl-v2.0"]
+)
 def test_a_stored_image_choice_that_names_nothing_reads_as_the_default(
     engine: Engine, catalog: Catalog, models: Path, launch_file: Path, value: object
 ) -> None:

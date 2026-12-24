@@ -538,7 +538,7 @@ Retention: the newest 200 per conversation.
 | `sampler`, `scheduler` | TEXT | |
 | `clip_skip` | INTEGER | |
 | `checkpoint_file`, `checkpoint_sha256`, `model_version` | TEXT | |
-| `profile_id` | TEXT | Image profile used, for example `illustrious-xl-v2.0`, or `custom-<12 hex>` |
+| `profile_id` | TEXT | Image profile used, for example `noobai-xl-1.1`, or `custom-<12 hex>` |
 | `quality_preset` | TEXT | `alta` or `rapida`, the preset that produced the file after any fallback |
 | `hires_denoise`, `hires_scale` | REAL | NULL for **Rapida** |
 | `hires_steps` | INTEGER | NULL for **Rapida** |

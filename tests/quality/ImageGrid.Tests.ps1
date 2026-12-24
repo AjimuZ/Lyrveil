@@ -1,7 +1,7 @@
 # T-QLT-02 and T-QLT-07: the image default grid for each image profile and the image identity protocol with its measured levers (PAG, identity weight, tall and wide sizes), rendered for real and written as a blind review sheet for the owner, in the project lyrveil-gpu-test.
 #
 # "scripts\lyrveil.cmd test quality ImageGrid" runs it on every catalog image profile, "... test quality ImageGrid
-# illustrious-xl-v2.0" on that one, and "short" adds the smoke mode (one character, one scene and one seed, so every
+# noobai-xl-1.1" on that one, and "short" adds the smoke mode (one character, one scene and one seed, so every
 # kind of render runs in minutes; it is no evidence for the catalog). Only the default image profile of the target
 # tier also gets the identity protocol, the levers and the other sizes, so name it, or none, to run them.
 # It builds the backend's test stage (Initialize-GpuBackendProbe), where backend/tests/gpu_probe/image_quality.py gives

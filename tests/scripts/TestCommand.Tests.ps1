@@ -626,9 +626,9 @@ Describe 'The gpu level' {
     }
 
     It 'runs one test file for the items that follow its name, with the same cleanup' {
-        $run = Invoke-EntryPoint $script:GpuRepository @('test', 'gpu', 'Selected', 'noobai-xl-1.1', 'illustrious-xl-v2.0')
-        $run.Output | Should -Match 'GPU: only tests/gpu/Selected\.Tests\.ps1, for noobai-xl-1\.1 illustrious-xl-v2\.0'
-        $run.Output | Should -Match 'selected gpu test ran for \[noobai-xl-1\.1,illustrious-xl-v2\.0\]'
+        $run = Invoke-EntryPoint $script:GpuRepository @('test', 'gpu', 'Selected', 'noobai-xl-1.1', 'other-xl-1.0')
+        $run.Output | Should -Match 'GPU: only tests/gpu/Selected\.Tests\.ps1, for noobai-xl-1\.1 other-xl-1\.0'
+        $run.Output | Should -Match 'selected gpu test ran for \[noobai-xl-1\.1,other-xl-1\.0\]'
         $run.Output | Should -Not -Match 'stand-in gpu test ran'
         $run.Output.LastIndexOf('fake-docker volume rm --force lyrveil-gpu-test-data') |
             Should -BeGreaterThan $run.Output.IndexOf('selected gpu test ran')

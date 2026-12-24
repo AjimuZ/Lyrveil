@@ -24,7 +24,7 @@ Both tiers have the same default text profile, `rocinante-x-12b` ([Model catalog
 | Item | Size |
 | --- | --- |
 | Default text model, both tiers: `TheDrummer_Rocinante-X-12B-v1-Q4_K_M.gguf` | 7.48 GB |
-| Default image model: `Illustrious-XL-v2.0.safetensors` | 6.94 GB |
+| Default image model: `NoobAI-XL-v1.1.safetensors` | 7.11 GB |
 | Each optional profile | Its size in the [catalog](models.md) |
 | KoboldCpp image | About 1.9 GB (1.89 GB measured on 2026-11-07) |
 | ComfyUI image with PyTorch and CUDA | About 8 to 12 GB |
@@ -418,6 +418,20 @@ against the real catalog: the behavior below was verified only with a test catal
   profile by itself: a file already verified is skipped, and an interrupted one resumes. Without `-Speech`, `-Model` or
   `-All` no speech profile is downloaded. Its tests are written, not yet run, and the real files have not been
   downloaded with the command.
+
+#### A model that left the catalog
+
+Lyrveil never deletes the file of a model that left the catalog, and `-Remove` no longer knows its identifier. The file
+shows on **Modelli AI** under **Aggiungi file locale**, where it can be registered and used as a custom model. To get its
+space back, delete it by name. For the two Illustrious checkpoints, which left on 2026-12-24
+([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)):
+
+```powershell
+docker run --rm --network none -v lyrveil-models:/models --entrypoint rm lyrveil/backend:local -v /models/image/checkpoints/Illustrious-XL-v2.0.safetensors
+docker run --rm --network none -v lyrveil-models:/models --entrypoint rm lyrveil/backend:local -v /models/image/checkpoints/Illustrious-XL-v1.0.safetensors
+```
+
+A file that is not there gives `No such file or directory`, and nothing else happens. The command has not been run.
 
 ### `scripts\lyrveil.cmd import-model`
 
@@ -1092,7 +1106,7 @@ Volume lyrveil-data, mounted at /data in the backend
   pre-restore-<time>/        db, media and runtime as they were before a restore, kept until you delete them
 Volume lyrveil-models, mounted read-only at /models in the backend
   llm/                       Text model files, for example TheDrummer_Rocinante-X-12B-v1-Q4_K_M.gguf
-  image/checkpoints/         Image checkpoints, for example Illustrious-XL-v2.0.safetensors
+  image/checkpoints/         Image checkpoints, for example NoobAI-XL-v1.1.safetensors
   speech/<profile>/          The files of an optional speech profile, for example supertonic-3
   .verified.json             Size, modification time and hash of each verified file
 Windows

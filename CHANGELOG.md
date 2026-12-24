@@ -229,6 +229,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Illustrious XL v2.0 and v1.0 are no longer offered
+  ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.4). Who had chosen one of
+  them draws with NoobAI-XL 1.1, the default. The files stay on disk: they can be registered as custom models, and
+  [Operations](docs/operations.md#a-model-that-left-the-catalog) says how to delete them. The pictures already made stay.
+  Written, not yet run.
 - Pictures keep their safeguards in every case
   ([ADR 0103](docs/decisions/0103-nothing-switches-off-an-image-safeguard.md), P26.2). An outfit or an extra tag for
   nudity, or for underwear worn alone, is refused when a character is saved, copied or imported, with the name of the

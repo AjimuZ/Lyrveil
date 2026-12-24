@@ -36,14 +36,14 @@ it does not use the catalog, which is in the image since P02.1a.
 | --- | --- | --- | --- |
 | `rocinante-x-12b`, the default text profile | TheDrummer, GGUF by bartowski | **Not stated** on either card | Mistral Nemo Instruct 2407, Apache 2.0 |
 | `rocinante-12b-v1.1` | TheDrummer with BeaverAI, GGUF by bartowski | Field `other`, **no terms given** | Mistral Nemo Base 2407, Apache 2.0 |
-| `illustrious-xl-v2.0` | OnomaAI Research | Card field `creativeml-openrail-m` | SDXL lineage |
-| `illustrious-xl-v1.0` | OnomaAI Research | CreativeML Open RAIL++-M, dated July 26, 2023 | SDXL Base 1.0 |
 | `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
 | `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
 | `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
 
 The Apache 2.0 Gemma 4 profiles (`gemma-4-26b-a4b`, `gemma-4-12b`) and `orion-26b-a4b` left the catalog on
-2026-11-25 ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)).
+2026-11-25 ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Illustrious XL v2.0 and v1.0, under CreativeML
+Open RAIL licenses, left it on 2026-12-24 ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
+Their terms still hold for whoever keeps the files.
 
 ### Profiles with terms not stated
 
@@ -56,11 +56,10 @@ Apache 2.0. Therefore:
 - Since ADR 0045 the default text profile is one of them, so no text profile with stated terms is in the catalog. The
   license acceptance step of `scripts\lyrveil.cmd models` shows this before any download.
 
-### Illustrious XL
+### Open RAIL licenses
 
-Version 1.0 links the SDXL Base 1.0 license, CreativeML Open RAIL++-M. The version 2.0 card names
-`creativeml-openrail-m` and gives no other text. Both licenses of that family carry the same kind of use restrictions.
-Summary in our words. Read the license itself.
+SDXL and many models made from it are under a CreativeML Open RAIL license, and Supertonic 3 is under a license of the
+same family. They carry the same kind of use restrictions. Summary in our words. Read the license itself.
 
 - **Use restrictions apply to every user.** The model and derivatives must not be used to break the law, exploit or
   harm minors, spread false information intended to harm others, spread harmful personal information, defame or

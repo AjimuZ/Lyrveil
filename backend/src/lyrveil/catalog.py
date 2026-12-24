@@ -31,6 +31,8 @@ def current_template(source: TemplateSource) -> TextTemplate:
 # Sampler and image presets are defined in code, so a catalog cannot carry arbitrary parameters (docs/models.md).
 # The `gemma4` preset left with the Gemma 4 profiles (ADR 0045): custom profiles always get `generic`.
 SamplerPreset = Literal["nemo", "generic"]
+# No catalog profile uses `illustrious` since ADR 0104; it stays the preset of the custom checkpoints, whose prompts do
+# not change.
 ImagePreset = Literal["illustrious", "noobai"]
 # The style each image preset draws (ADR 0104). A picture is stored with the style of the preset that drew it.
 PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType({"illustrious": "anime", "noobai": "anime"})

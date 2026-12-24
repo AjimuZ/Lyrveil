@@ -28,17 +28,15 @@ All are SDXL checkpoints with epsilon prediction and an embedded VAE.
 
 | Profile | File | Source, pinned revision | Bytes | SHA-256 | License |
 | --- | --- | --- | --- | --- | --- |
-| `illustrious-xl-v2.0` | `Illustrious-XL-v2.0.safetensors` | `OnomaAIResearch/Illustrious-XL-v2.0` at `69459c1fe6f46db41ab31e6114f05acc0e06bcaa` | 6,938,040,674 | `c2a1a3eaa13d4c107dc7e00c3fe830cab427aa026362740ea094745b3422a331` | `creativeml-openrail-m` per the card |
-| `illustrious-xl-v1.0` | `Illustrious-XL-v1.0.safetensors` | `OnomaAIResearch/Illustrious-XL-v1.0` at `89d625482edf06d545b740265482f5c8fb2cadb0` | 6,938,040,736 | `735cf3fefcbdc4f7817f53247e38b836ffd27c7641af6d8daa21d245242cb4bd` | CreativeML Open RAIL++-M |
 | `noobai-xl-1.1` | `NoobAI-XL-v1.1.safetensors` | `Laxhar/noobai-XL-1.1` at `814a274af2b8097c0828819d561ec74c7d0c6cea` | 7,105,349,958 | `6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51` | Fair AI Public License 1.0-SD |
 
 | Profile | What it is for |
 | --- | --- |
-| `illustrious-xl-v2.0` | Newest open Illustrious checkpoint, the default until 2026-12-09. The card calls this upload "v2.0-STABLE", the more stable checkpoint of the last training phase |
-| `illustrious-xl-v1.0` | The model named in the brief. Its card states native 1536 x 1536 |
 | `noobai-xl-1.1` | **Default** ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). Illustrious derivative trained further on Danbooru and e621 data, with stronger recognition of characters and styles. Its card gives recommended settings |
 
 Only the single-file checkpoint of NoobAI-XL is downloaded. The repository's diffusers folders are not needed.
+
+Illustrious XL v2.0 and v1.0 left the catalog on 2026-12-24 by an owner decision ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). Their files can still be registered as [custom profiles](#custom-profiles), and [Operations](operations.md#a-model-that-left-the-catalog) says how to delete them.
 
 Generation defaults per profile are in [Image generation](image-generation.md#default-parameters). The render flow is the same for all of them ([ADR 0026](decisions/0026-two-pass-image-rendering.md)).
 
@@ -82,15 +80,15 @@ Fixed rules:
 1. P02 measures the default with the [speed rule](gpu-orchestration.md#measuring-and-tuning). Applied in P02.7 on the reference machine on 2026-11-25 for `rocinante-x-12b` at its catalog values, context 12288 (T-GPU-14): a median of 53.1 tokens per second over 20 replies and a first token in 2.22 s for a 6087-token prompt, so it stays the default on both tiers ([evidence](verification/2026-11-25-p02-7-vram-tuning.md); the DROP.1 run of the same day measured 53.0 and 2.22 s, [evidence](verification/2026-11-25-rocinante-default-gpu.md)). It is a dense model that fits in VRAM, so the rule's fallback for a mixture-of-experts default does not apply.
 2. P04 runs the [Italian quality protocol](prompting.md#italian-quality-protocol) on both text profiles. If the default misses a target and the other profile meets all of them, that profile becomes the default through a new ADR.
 3. P04 runs the [consistency protocol](consistency-engine.md#consistency-protocol) and the [extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile. After one tuning round, a profile that misses a hard target leaves the catalog through a new ADR, and its file can still be registered as a custom profile. The default must pass the Italian protocol, the consistency protocol and the extraction evaluation ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
-4. P05 runs the [image grid](image-generation.md#default-parameters) on all three image profiles. The default changes only if another profile has fewer visible defects in the owner's blind review. Owner decision 2026-12-09: `noobai-xl-1.1` became the default without the grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). The rule stays for later changes. Between the two image models of a style the rule of the blind comparison T-QLT-12 decides instead ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
+4. P05 runs the [image grid](image-generation.md#default-parameters) on every catalog image profile. The default changes only if another profile has fewer visible defects in the owner's blind review. Owner decision 2026-12-09: `noobai-xl-1.1` became the default without the grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)). The rule stays for later changes. Between the two image models of a style the rule of the blind comparison T-QLT-12 decides instead ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
 
 Lyrveil never changes the active profile by itself, not even after a failure. A failure shows its reason and the profiles that would fit.
 
 ## Catalog file
 
 `config/model-catalog.json` is part of the repository and is reviewed like code. The backend validates it at startup with a Pydantic model and refuses to start on an error. `scripts\lyrveil.cmd models` reads it with the Python standard library. Delivered in P02.1a: the file and the validator `lyrveil.catalog` in the backend (`load_catalog`, `parse_catalog`).
-Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds seven profiles: the two text
-profiles, the three image profiles and the two speech profiles. The backend's startup
+Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds the two text
+profiles, the image profile and the two speech profiles. The backend's startup
 loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry, one image entry and one speech entry:
 
 ```json
@@ -124,18 +122,18 @@ loads the catalog through the validator (`main.py`) and refuses to start on an e
   ],
   "image": [
     {
-      "id": "illustrious-xl-v2.0",
-      "display_name": "Illustrious XL v2.0",
-      "file": "Illustrious-XL-v2.0.safetensors",
-      "url": "https://huggingface.co/OnomaAIResearch/Illustrious-XL-v2.0/resolve/69459c1fe6f46db41ab31e6114f05acc0e06bcaa/Illustrious-XL-v2.0.safetensors",
-      "bytes": 6938040674,
-      "sha256": "c2a1a3eaa13d4c107dc7e00c3fe830cab427aa026362740ea094745b3422a331",
-      "license": "CreativeML-OpenRAIL-M",
-      "license_url": "https://huggingface.co/OnomaAIResearch/Illustrious-XL-v2.0",
+      "id": "noobai-xl-1.1",
+      "display_name": "NoobAI-XL 1.1",
+      "file": "NoobAI-XL-v1.1.safetensors",
+      "url": "https://huggingface.co/Laxhar/noobai-XL-1.1/resolve/814a274af2b8097c0828819d561ec74c7d0c6cea/NoobAI-XL-v1.1.safetensors",
+      "bytes": 7105349958,
+      "sha256": "6681e8e4b134c81f16533acedb0d406d7e5e366e1624b4105178c64d00b05d51",
+      "license": "Fair AI Public License 1.0-SD",
+      "license_url": "https://huggingface.co/Laxhar/noobai-XL-1.1",
       "architecture": "sdxl",
       "prediction": "epsilon",
-      "defaults": "illustrious",
-      "default_tiers": []
+      "defaults": "noobai",
+      "default_tiers": ["reduced", "target"]
     }
   ],
   "speech": [
@@ -164,7 +162,7 @@ Rules checked by the validator:
 - Every URL is `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`. Moving branches are refused.
 - `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles. `prediction` is `epsilon` in 1.0.
 - `sampler` and `defaults` name presets defined in code, so the catalog cannot carry arbitrary parameters.
-- `sampler` is `nemo` or `generic`; `defaults` is `illustrious` or `noobai`. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
+- `sampler` is `nemo` or `generic`; `defaults` is `illustrious` or `noobai`. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
 - `swa_padding` is 0, 1024 or 2048, and above 0 only for a `gemma4` profile, so 0 for every shipped profile. `smart_cache` is 0 or 2, and 2 only for a target-tier profile.
 - `quality_evidence` is null or a path under `docs/verification/`. The P08 release check fails while a default profile has none.
 - Exactly one default text profile per tier and one default image profile exist. `default_tiers` lists the tiers

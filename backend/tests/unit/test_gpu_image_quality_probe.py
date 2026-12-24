@@ -12,6 +12,8 @@ from typing import Any
 
 import pytest
 
+from lyrveil.catalog import Catalog, parse_catalog
+
 PROBE_PATH = Path(__file__).resolve().parents[1] / "gpu_probe" / "image_quality.py"
 
 
@@ -25,6 +27,19 @@ def _load_probe() -> ModuleType:
 
 
 probe = _load_probe()
+# Read once: a test replaces the function of the probe.
+_shipped_catalog = probe._catalog
+
+
+OTHER = "other-xl-1.0"
+
+
+def _catalog_with_other() -> Catalog:
+    """Returns the shipped catalog with one more image profile, OTHER, a copy of the default that is no default."""
+    document = _shipped_catalog().model_dump(mode="json")
+    default = document["image"][0]
+    document["image"].append({**default, "id": OTHER, "default_tiers": []})
+    return parse_catalog(document)
 
 
 def _plan(profile: str, mode: str) -> dict[str, Any]:
@@ -37,8 +52,12 @@ def _cells(document: dict[str, Any], section: str) -> list[dict[str, Any]]:
     return [cell for cell in cells if cell["section"] == section]
 
 
-def test_the_full_grid_of_a_profile_is_three_characters_two_scenes_three_seeds_and_six_settings() -> None:
-    document = _plan("illustrious-xl-v2.0", "full")
+def test_the_full_grid_of_a_profile_is_three_characters_two_scenes_three_seeds_and_six_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The catalog has one profile of this kind, the default, so the test adds one that is not.
+    monkeypatch.setattr(probe, "_catalog", _catalog_with_other)
+    document = _plan(OTHER, "full")
 
     grid = _cells(document, "grid")
     assert document["is_default"] is False

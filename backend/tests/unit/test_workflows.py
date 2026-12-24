@@ -129,11 +129,12 @@ def test_sizes_follow_the_documented_buckets(aspect: Any) -> None:
 
 def test_ckpt_name_comes_from_the_spec_only_and_prompts_stay_data() -> None:
     hostile = '"}, "99": {"class_type": "LoadImage", "inputs": {}}, "x": {"'
-    graph = build_workflow(spec(positive=hostile, negative=hostile))
-    assert graph["1"]["inputs"]["ckpt_name"] == "NoobAI-XL-v1.1.safetensors"
+    graph = build_workflow(spec(positive=hostile, negative=hostile, ckpt_name="my-checkpoint.safetensors"))
+    assert graph["1"]["inputs"]["ckpt_name"] == "my-checkpoint.safetensors"
     assert graph["3"]["inputs"]["text"] == graph["4"]["inputs"]["text"] == hostile
     assert "99" not in graph
-    assert "Illustrious-XL-v2.0.safetensors" not in json.dumps(graph)
+    # The name in the template file is a placeholder.
+    assert "NoobAI-XL-v1.1.safetensors" not in json.dumps(graph)
 
 
 @pytest.mark.parametrize(

@@ -40,7 +40,7 @@ def refused(document: dict[str, Any], fragment: str) -> None:
 def test_the_shipped_catalog_validates() -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
     assert [profile.id for profile in catalog.text] == ["rocinante-x-12b", "rocinante-12b-v1.1"]
-    assert [profile.id for profile in catalog.image] == ["illustrious-xl-v2.0", "illustrious-xl-v1.0", "noobai-xl-1.1"]
+    assert [profile.id for profile in catalog.image] == ["noobai-xl-1.1"]
     assert [(profile.id, profile.task) for profile in catalog.speech] == [
         ("cohere-transcribe-2.0-nano", "transcription"),
         ("supertonic-3", "speech"),
@@ -212,7 +212,7 @@ def test_invalid_identifiers_are_refused(document: dict[str, Any], identifier: s
 
 
 def test_repeated_identifiers_are_refused(document: dict[str, Any]) -> None:
-    document["image"][1]["id"] = document["text"][0]["id"]
+    document["image"][0]["id"] = document["text"][0]["id"]
     refused(document, "identifiers must be unique")
 
 
@@ -249,7 +249,7 @@ def test_invalid_file_names_are_refused(document: dict[str, Any], name: str) -> 
 
 def test_a_checkpoint_needs_the_safetensors_extension(document: dict[str, Any]) -> None:
     image = document["image"][0]
-    image["file"] = "Illustrious-XL-v2.0.gguf"
+    image["file"] = "NoobAI-XL-v1.1.gguf"
     image["url"] = image["url"].replace(".safetensors", ".gguf")
     refused(document, "image.0")
 
