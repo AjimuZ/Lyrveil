@@ -1013,7 +1013,8 @@ Since P21.7, `MemoryStudioService.resolve` writes the user's choice in a contrad
 ([Contradictions](memory-engine.md#contradictions)), in one transaction. A memory that is true gets a revision with
 `actor = user` and `reason = resolve_kept`, then `status = active`, `provenance = user_confirmed`, `confidence = 1.0`,
 `needs_review = 0` and no `conflict_group_id`; `subject_key` and `value_text` become NULL, and its `memory_fts` row is
-replaced, only when another memory kept with it has that subject with another value or none. One that is not true gets a
+replaced, only when another memory kept with it has that subject, except a single-valued one of which they all give the
+same value. One that is not true gets a
 revision with `reason = resolve_refuted`, then `status = contradicted`, `valid_to` set to now, `needs_review = 0` and no
 `conflict_group_id`, and one `memory_tombstones` row like a deletion's; its row, sources and revisions stay.
 

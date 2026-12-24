@@ -436,6 +436,41 @@ def test_a_settled_doubt_reaches_the_prompt_as_certain(migrated: Engine, both_tr
     assert {item.label for item in found.items} == {"[sicuro]"}
 
 
+def test_two_true_facts_about_one_pet_both_reach_the_prompt(migrated: Engine) -> None:
+    """T-MEM-26: memories with the same subject and the same value can still say two things. The prompt held both while
+    they were in doubt, so it holds both once the user says that they are true."""
+
+    def seed(connection: Connection) -> tuple[str, str, list[str]]:
+        character = add_character(connection)
+        chat = add_chat(connection, character)
+        group = new_id()
+        made = [
+            add_memory(
+                connection,
+                character,
+                chat,
+                content,
+                subject="user.pet",
+                value="Briciola",
+                status="uncertain",
+                conflict_group_id=group,
+            )
+            for content in ("Briciola vive con lei.", "Briciola vive dai suoi genitori.")
+        ]
+        return character, chat, made
+
+    character, chat, made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated, token_cost=flat_cost)
+
+    def labels() -> dict[str, str]:
+        found = retriever.retrieve_relevant_memories(query(character, chat, "Dove vive Briciola?"))
+        return {item.id: item.label for item in found.items}
+
+    assert labels() == dict.fromkeys(made, "[incerto]")
+    MemoryStudioService(migrated).resolve(made[0], keep=made, refute=[])
+    assert labels() == dict.fromkeys(made, "[sicuro]")
+
+
 def test_statuses_expiry_and_identity_candidates_are_filtered_before_ranking(migrated: Engine) -> None:
     """T-MEM-05, candidates: only active and uncertain memories in use are seen; superseded ones join under past
     intent, labeled `[passato]`, beside the current fact of their subject."""

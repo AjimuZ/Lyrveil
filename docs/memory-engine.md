@@ -617,9 +617,9 @@ removed, and source references stay in place.
   records in no group. Every uncertain memory is in exactly one doubt, alone when nothing tells what contradicts it, as
   when a locked memory of a subject with many values does; an `identity_candidate` is in none.
 - **True.** A revision by `user` with reason `resolve_kept`, then `active`, `user_confirmed` with confidence 1.0, out of
-  the group, the review flag cleared. Memories kept with different values of one subject, or with a missing one, lose
-  the subject and the value, and their index rows are refreshed: a prompt takes one memory of each subject, and guard 3
-  allows one value of some.
+  the group, the review flag cleared. Memories kept with one subject lose the subject and the value, and their index rows
+  are refreshed, because a prompt takes one memory of each subject. A single-valued subject stays when they all give the
+  same value: guard 3 still needs it to see a later change.
 - **Not true.** A revision by `user` with reason `resolve_refuted`, then `contradicted` until now, out of the group, the
   review flag cleared, and a tombstone like the one of a deletion ([Delivered in P04.2c](#delivered-in-p042c)): the same
   messages cannot bring the memory back, a later one can. A memory it had superseded stays superseded.

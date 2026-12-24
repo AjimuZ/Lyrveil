@@ -22,8 +22,10 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A true memory becomes `active` and `user_confirmed`, out of its group. The others become `contradicted` and leave a
   tombstone, so the same messages cannot bring them back and a later one can. Each change records a revision by `user`.
   A locked memory changes like the others: a lock only stops automation.
-- Memories kept with different values of one subject lose the subject and the value. With them, a prompt would take only
-  one of the two, and guard 3 would put them in doubt again.
+- Memories kept with one subject lose the subject and the value, also when the value is the same ("Briciola vive con
+  lei" and "Briciola vive dai suoi"). With the subject, a prompt would take only one of them, and guard 3 would put
+  different values in doubt again. Memories that agree on a subject with one value at a time keep it, so that a later
+  change is still recognized.
 - The choice names every memory the user saw and is written whole or not at all. When the doubt holds other memories by
   then, the answer is `409` and the screen shows it again with nothing ticked.
 - Deleting one side of a contradiction frees the other by the rule that a deleted message already followed.

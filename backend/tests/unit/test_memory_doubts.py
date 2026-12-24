@@ -4,7 +4,7 @@ memories in use contradict each other, how they are gathered, and which subjects
 from dataclasses import replace
 from typing import Any
 
-from lyrveil.memory.doubts import DoubtMemory, contradict, find_doubts, subjects_with_two_values
+from lyrveil.memory.doubts import DoubtMemory, contradict, find_doubts, subjects_to_clear
 
 _MEMORY = DoubtMemory(
     id="a",
@@ -78,12 +78,14 @@ def test_a_doubt_holds_an_uncertain_memory_and_is_gathered_through_others() -> N
     assert gathered() == []
 
 
-def test_two_kept_values_of_one_subject_are_found() -> None:
+def test_kept_memories_cannot_share_a_subject_unless_it_holds_one_value_and_they_agree() -> None:
     rossi, bianchi = made("rossi"), made("bianchi", value_text="Studio Bianchi")
-    assert subjects_with_two_values([rossi, bianchi]) == {"user.employer"}
-    assert subjects_with_two_values([rossi, replace(bianchi, value_text=None)]) == {"user.employer"}
-    assert subjects_with_two_values([rossi, replace(bianchi, value_text="studio rossi")]) == frozenset()
-    assert subjects_with_two_values([rossi, replace(bianchi, subject_key="user.job")]) == frozenset()
-    assert (
-        subjects_with_two_values([replace(rossi, subject_key=None), replace(bianchi, subject_key=None)]) == frozenset()
-    )
+    assert subjects_to_clear([rossi, bianchi]) == {"user.employer"}
+    assert subjects_to_clear([rossi, replace(bianchi, value_text=None)]) == {"user.employer"}
+    assert subjects_to_clear([rossi, replace(bianchi, value_text="studio rossi")]) == frozenset()
+    assert subjects_to_clear([rossi, replace(bianchi, subject_key="user.job")]) == frozenset()
+    assert subjects_to_clear([replace(rossi, subject_key=None), replace(bianchi, subject_key=None)]) == frozenset()
+
+    home, parents = (made(name, subject_key="user.pet", value_text="Briciola") for name in ("home", "parents"))
+    assert subjects_to_clear([home, parents]) == {"user.pet"}, "two facts of one cat, and a prompt would take one"
+    assert subjects_to_clear([home]) == frozenset()

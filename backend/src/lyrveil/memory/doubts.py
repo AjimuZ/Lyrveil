@@ -61,16 +61,18 @@ def find_doubts(memories: Sequence[DoubtMemory]) -> list[tuple[DoubtMemory, ...]
     return [tuple(doubt) for doubt in doubts.values() if any(memory.status == "uncertain" for memory in doubt)]
 
 
-def subjects_with_two_values(memories: Sequence[DoubtMemory]) -> frozenset[str]:
-    """Returns the subjects that two or more of `memories` have with different values, or with a missing one.
+def subjects_to_clear(memories: Sequence[DoubtMemory]) -> frozenset[str]:
+    """Returns the subjects that two or more of `memories`, the ones the user keeps, cannot go on sharing.
 
-    The user who keeps them all says that the subject holds more than one value here, so they cannot keep sharing it:
-    guard 3 allows one value of some subjects, and a prompt takes one memory of each.
+    A prompt takes one memory of each subject, so the others would never reach it, whatever their values. Only a subject
+    that holds one value at a time stays, when they all give the same one: guard 3 needs it to see a later change.
     """
     values: dict[str, list[str | None]] = {}
     for memory in memories:
         if memory.subject_key is not None:
             values.setdefault(memory.subject_key, []).append(value_hash(memory.value_text, memory.language))
     return frozenset(
-        subject for subject, found in values.items() if len(found) > 1 and (None in found or len(set(found)) > 1)
+        subject
+        for subject, found in values.items()
+        if len(found) > 1 and (subject not in SINGLE_VALUED_SUBJECTS or None in found or len(set(found)) > 1)
     )
