@@ -670,7 +670,9 @@ Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `
 One chat with two or three characters. A decision and a measurement come first: whether one text model keeps the voices
 apart, and what a change of speaker costs.
 
-- [ ] P23.1 Planned: the proposed decision.
+- [ ] P23.1 The proposed decision ([ADR 0090](decisions/0090-group-conversations.md)): members fixed at the start, code
+  that decides who answers, one prompt for each member over a shared transcript, memories kept apart, and the targets
+  that accept or reject it. Only the static checks ran; waiting on T-QLT-11 and on the owner.
 - [ ] P23.2 Planned: the probe on the GPU and its quality test.
 - [ ] P23.3 Planned: the product, only if the measurement passes and the decision is accepted.
 
@@ -708,12 +710,15 @@ Candidates, not commitments, in this order for images:
 2. IP-Adapter or a LoRA per character. Both need extra models, so R-MOD-06 and the non-goals must change first.
 3. A face detailer.
 
-Other candidates: semantic memory search behind `MemoryRetriever`, group conversations, SillyTavern world-info files,
+Other candidates: semantic memory search behind `MemoryRetriever`, SillyTavern world-info files,
 an interface in other languages. Personas and lore are planned as P11 and P12 above. The Character Card import and
 export of P10 were removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), so CHARX cards are no
 longer a candidate.
 
-Group conversations need their own ADR and a measurement before any code. Each member has its own stable prefix, so
-KoboldCpp reprocesses the prompt at every change of speaker unless SmartCache keeps one slot per member
-([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). Memory would also have to record which
-member witnessed which message. Personas (P11) and worlds (P12) are designed so that a group can reuse them.
+Group conversations have their own phase, [P23](#p23-group-conversations): a proposed decision and a measurement before
+any product code. What a change of speaker costs depends on the template family. `chatml` and `gemma4` put the character
+before the history, so KoboldCpp reads the whole prompt again unless SmartCache keeps a slot for each member
+([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). `mistral_v3_tekken`, the family of the default
+profile, puts the history first, so there a change of speaker should cost no more than a normal reply; T-QLT-11 measures
+it. With members fixed at the start, every member reads every message, and memory needs no record of who saw what.
+Personas (P11) and worlds (P12) are designed so that a group can reuse them.
