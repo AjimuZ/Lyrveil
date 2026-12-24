@@ -244,6 +244,28 @@ def test_an_item_older_than_the_memory_it_would_change_is_stored_as_history() ->
     assert [change.memory.id for change in same_age.demote] == ["e1"]
 
 
+def test_an_item_older_than_a_memory_by_hand_is_stored_as_history() -> None:
+    """A memory the user wrote by hand has no source, so the moment it was written is compared with the messages of the
+    item: earlier messages never change it, later ones do."""
+    by_hand = known(
+        subject_key=None,
+        value_text=None,
+        provenance="user_confirmed",
+        source_max_seq=None,
+        valid_from="2026-06-01T10:00:00.000Z",
+    )
+    before = proposal(relation="update", said_at="2026-06-01T09:59:00.000Z")
+
+    for relation in ("update", "correction", "contradiction"):
+        decision = decide(replace(before, relation=relation), by_hand, None, [], [])
+        assert (decision.status, decision.superseded_by) == ("superseded", by_hand), relation
+        assert (decision.supersede, decision.demote, decision.group) == ((), (), ()), relation
+
+    after = decide(replace(before, said_at="2026-06-01T10:01:00.000Z"), by_hand, None, [], [])
+    assert (after.status, after.superseded_by) == ("active", None)
+    assert [change.memory.id for change in after.supersede] == ["e1"]
+
+
 def test_a_changed_source_flags_weakens_or_invalidates_a_memory() -> None:
     """docs/memory-engine.md (Invalidation after message changes), step 2."""
 

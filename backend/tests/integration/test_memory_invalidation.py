@@ -597,6 +597,28 @@ async def test_a_memory_by_hand_does_not_rest_on_the_messages_that_repeat_it(mig
 
 
 @pytest.mark.anyio
+async def test_an_older_message_does_not_replace_a_memory_by_hand(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-19: a re-evaluation reads a message from before the user wrote a memory by hand, and calls it an update of
+    that memory. The memory stays as it was, and the older fact is kept as history."""
+    chat = Chat(migrated, clock)
+    await chat.extract(output([]))
+    clock.now = START + timedelta(minutes=5)
+    written = MemoryStudioService(migrated, clock).create(chat.conversation_id, "Vive a Torino.", "user_fact", 4)
+    before = chat.memories()["Vive a Torino."]
+    chat.messages.edit(chat.message_ids[0], "Ciao! Oggi ho iniziato a lavorare allo Studio Rossi, a Milano, dove vivo.")
+
+    milan = memory(relation="update", target_ref="E1", content="Vive a Milano.", subject="user.city", value="Milano")
+    result = await chat.reevaluate(output([milan]))
+
+    assert chat.shown() == ["E1: Vive a Torino."]
+    assert (result["status"], result["memories_added"], result["memories_superseded"]) == ("completed", 1, 0)
+    stored = chat.memories()
+    assert stored["Vive a Torino."] == before
+    older = stored["Vive a Milano."]
+    assert (older["status"], older["superseded_by_id"]) == ("superseded", written["id"])
+
+
+@pytest.mark.anyio
 async def test_a_refuted_memory_does_not_come_back_from_its_own_messages(migrated: Engine, clock: Clock) -> None:
     """T-MEM-26: a re-evaluation that reads the message of a refuted memory again stores nothing and leaves the kept
     one alone; a later message that says it again is new information."""

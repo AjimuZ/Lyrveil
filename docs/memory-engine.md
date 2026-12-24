@@ -1083,7 +1083,9 @@ re-evaluation is `MemoryExtractionService`, registered for `memory_reevaluation`
   supersede or demote a memory resting on a later message (its target, or a guard-3 rival with another value) is
   stored `superseded` by that memory instead, with `valid_to` set to its `valid_from`, and changes nothing. A normal
   window always comes after every analyzed message, so only re-evaluation meets it. A temporary item of a
-  re-evaluation lasts from its newest source message, and one already past its expiry is stored `expired`.
+  re-evaluation lasts from its newest source message, and one already past its expiry is stored `expired`. Since P21.13
+  the same holds for a memory by hand, which has no source: the moment it was written is compared with the time of the
+  item's newest message, in a normal window too.
 - **Reactivation (step 7).** An item that would store a new memory with the fingerprint of an `invalidated` memory of
   the conversation brings that row back instead: a revision by `extraction`, reason `reevaluation`, the decision's
   status, provenance, confidence, review flag and group, the higher importance, its stale sources dropped and the new
@@ -1122,7 +1124,8 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   contradiction, and the form sends the user to **Modifica** for a memory that is already there. A later message can
   still change or contradict it, by the rules of every confirmed memory. A message that repeats it can raise its
   importance but does not become its source: the memory rests on the user's word, so it stays when that message is
-  edited, deleted or regenerated.
+  edited, deleted or regenerated. A message from before it was written never changes it
+  ([Delivered in P04.7](#delivered-in-p047)).
 - **Not delivered.** "Condividi", edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 

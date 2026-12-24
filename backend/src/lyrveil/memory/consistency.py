@@ -205,7 +205,8 @@ class KnownMemory:
 @dataclass(frozen=True)
 class Proposal:
     """An extracted item ready for the rules: its target and sources resolved, its text trimmed, its provenance passed
-    through checked_provenance and `confidence` the stored value of that provenance."""
+    through checked_provenance and `confidence` the stored value of that provenance. `said_at` is when its newest source
+    message was written (UTC text), None when unknown."""
 
     relation: str
     kind: str
@@ -221,6 +222,7 @@ class Proposal:
     has_user_source: bool
     source_max_seq: int
     change_cue: bool
+    said_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -322,21 +324,30 @@ def _guards_subject(proposal: Proposal) -> bool:
     )
 
 
+def _is_newer(memory: KnownMemory, proposal: Proposal) -> bool:
+    """Tells whether the memory rests on something later than every source of the item: a later message or, for a memory
+    without a source, which the user wrote by hand, the moment it was written."""
+    if memory.source_max_seq is not None:
+        return memory.source_max_seq > proposal.source_max_seq
+    return memory.valid_from is not None and proposal.said_at is not None and memory.valid_from > proposal.said_at
+
+
 def _newer_memory(
     proposal: Proposal, relation: str, target: KnownMemory | None, rivals: Sequence[KnownMemory]
 ) -> KnownMemory | None:
-    """Returns the memory the item would change (its target, or a guard-3 rival with another value) whose newest source
-    comes after every source of the item, the newest such one, or None.
+    """Returns the memory the item would change (its target, or a guard-3 rival with another value) that is newer than
+    every source of the item (_is_newer), the one with the newest source when there are more, or None.
 
-    Only a re-evaluation of old messages meets one, since a normal window comes after every message analyzed before.
-    Such an item is older information than the memory: changing the memory would let an old message undo a newer one.
+    A re-evaluation of old messages meets one. A normal window comes after every message analyzed before, so it only
+    meets a memory the user wrote by hand after the messages it reads. Such an item is older information than the
+    memory: changing the memory would let an old message undo a newer one.
     """
     touched: list[KnownMemory] = []
     if target is not None and relation in (UPDATE, CORRECTION, CONTRADICTION):
         touched.append(target)
     if _guards_subject(proposal):
         touched.extend(r for r in rivals if values_differ(r.value_text, proposal.value_text, proposal.language))
-    newer = [m for m in touched if m.source_max_seq is not None and m.source_max_seq > proposal.source_max_seq]
+    newer = [m for m in touched if _is_newer(m, proposal)]
     return max(newer, key=lambda m: (m.source_max_seq or 0, m.id), default=None)
 
 
@@ -358,7 +369,7 @@ def decide(
     guard 3 ask of each memory, then the lock (guard 4: the memory is left alone and the new one is `uncertain` with
     `needs_review`) and the inference limit (guard 2: the memory keeps its status and joins the group, the inference is
     `uncertain`). A correction that supersedes its target is stored `user_confirmed` with confidence 1.0. The age check:
-    an item that would change a memory resting on a later message (_newer_memory) is stored `superseded` by it.
+    an item that would change a memory newer than its messages (_newer_memory) is stored `superseded` by it.
     """
     relation, target = _effective(proposal, target)
     if relation == "duplicate":

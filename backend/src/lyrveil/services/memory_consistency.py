@@ -147,6 +147,7 @@ def _proposal(item: ExtractedMemory, sources: Sequence[WindowMessage], language:
         has_user_source=by_user,
         source_max_seq=max(source.seq for source in sources),
         change_cue=any(source.author is Author.USER and is_significant(source.content, cues) for source in sources),
+        said_at=max(source.created_at for source in sources),
     )
 
 
