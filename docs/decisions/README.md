@@ -60,8 +60,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0054](0054-photos-asked-for-in-words.md) | Photos are asked for in words, and the chat holds only ordinary messages | Accepted |
 | [0055](0055-prompts-follow-the-loaded-text-profile.md) | Prompts follow the format of the loaded text profile | Accepted |
 | [0056](0056-start-the-orchestrator-and-write-the-image-launch-file.md) | `start.cmd` starts the orchestrator, and the backend writes the image launch file | Accepted |
-| [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md) |
-| [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
+| [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md), the search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
 | [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted |
@@ -82,16 +81,16 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0076](0076-a-recorded-check-for-replies-in-person.md) | A recorded check, V14, for replies that act as if the two were together, with an adaptive note | Accepted; amended by [0084](0084-the-check-for-replies-in-person-reads-lei.md) |
 | [0077](0077-the-old-story-in-the-prompt-of-long-chats.md) | A prompt takes one summary of each level first, so the rollups of a long chat reach the model | Accepted |
 | [0078](0078-a-memory-shows-the-day-it-was-said.md) | A memory that says "domani" shows the day it was said | Accepted |
-| [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0079](0079-chats-that-share-their-memories.md) | The chats of one character and persona that opt in read each other's memories, and a fact they all hold enters the prompt once | Accepted |
 | [0080](0080-the-user-settles-a-contradiction.md) | The user says which memories of a contradiction are true, one, some or all, in one request | Accepted |
 | [0082](0082-the-character-knows-its-looks.md) | The character knows its looks: the Italian texts of the Aspetto tab in block 2 | Accepted |
 | [0083](0083-a-reply-knows-the-last-photo.md) | A reply knows the place (one hour) and the clothes (six hours) of the last photo of the character | Accepted |
 | [0084](0084-the-check-for-replies-in-person-reads-lei.md) | The recorded check V14 also reads the courtesy forms, for a character that says "lei" | Accepted |
+| [0085](0085-an-automatic-protocol-for-long-memory-and-phone-chats.md) | An automatic protocol over a chat of 336 or 1,008 messages scores the long memory and the phone rule | Accepted |
 | [0086](0086-proactive-settings-in-the-api-and-the-screens.md) | The proactive settings in the API and the screens; a switch-off forgets the events that wait | Accepted |
 | [0087](0087-the-find-bar-searches-the-whole-chat.md) | The find bar searches the whole chat on the server, and the page loads back to the match | Accepted |
 | [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted |
-| [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
-| [0085](0085-an-automatic-protocol-for-long-memory-and-phone-chats.md) | An automatic protocol over a chat of 336 or 1,008 messages scores the long memory and the phone rule | Accepted |
 | [0089](0089-backups-from-the-data-page.md) | The **Dati** page lists the backups and starts one, behind one lock with the daily backup; restoring stays a command | Accepted |
+| [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted |
+| [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
