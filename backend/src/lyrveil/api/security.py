@@ -85,14 +85,15 @@ class LanAccess:
         """True when the request carries the pairing cookie of `site`, made with the current key."""
         for part in headers.get("cookie", "").split(";"):
             name, _, value = part.strip().partition("=")
-            if name == site.cookie and hmac.compare_digest(value, self.cookie_value):
+            # Bytes: compare_digest raises for a str with other characters than ASCII, and any device can send one.
+            if name == site.cookie and hmac.compare_digest(value.encode(), self.cookie_value.encode()):
                 return True
         return False
 
     def pairing_answer(self, site: LanSite, path: str) -> RedirectResponse | None:
         """Answers a pairing link opened on `site`: a redirect to the app that sets its cookie, or None when the key
         is wrong."""
-        if not hmac.compare_digest(path.removeprefix(LAN_PAIR_PATH), self.key):
+        if not hmac.compare_digest(path.removeprefix(LAN_PAIR_PATH).encode(), self.key.encode()):
             return None
         answer = RedirectResponse("/", status_code=303)
         answer.set_cookie(

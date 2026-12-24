@@ -175,6 +175,13 @@ def test_an_unpaired_lan_device_is_refused_and_a_wrong_key_does_not_pair(lan_app
     assert TestClient(lan_app, base_url=APP_URL).get("/api/v1/lan/pair/" + LAN_KEY).status_code == 403
 
 
+def test_a_key_or_a_cookie_that_is_not_ascii_is_refused_like_any_wrong_one(lan_app: FastAPI) -> None:
+    client = TestClient(lan_app, base_url=LAN_URL, follow_redirects=False)
+    assert client.get("/api/v1/lan/pair/" + "é" * 64).status_code == 403
+    # Bytes, because the client refuses to send such a header as text.
+    assert client.get(LIVE, headers={b"Cookie": "lyrveil_lan=é".encode()}).status_code == 403
+
+
 def test_the_pairing_link_pairs_the_device_for_rest_and_the_websocket(lan_app: FastAPI) -> None:
     client = TestClient(lan_app, base_url=LAN_URL, follow_redirects=False)
     paired = client.get("/api/v1/lan/pair/" + LAN_KEY)
