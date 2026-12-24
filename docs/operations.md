@@ -623,7 +623,8 @@ Written with P24.1, in `scripts/lib/Phone.psm1`. It has not run yet. It needs a 
 3. It builds the image of `lyrveil-https` when it is missing, as on an installation from before P24.1.
 4. It makes the certificate when there is none for the address, when it ends within 30 days, or with `-Renew`:
    `python -m lyrveil.tools.lan_certificate make <address>` in a container with no network and only the data volume. The
-   container of the service is then removed, because nginx reads the certificate only when it starts.
+   container of the service is removed first, because nginx reads the certificate only when it starts: a run cut here
+   leaves no service with the old certificate.
 5. It writes in `.env` only what is missing: `LYRVEIL_LAN_ADDRESS`, a new `LYRVEIL_LAN_KEY`, `LYRVEIL_BIND_ADDRESS=0.0.0.0`
    in place of loopback, and `LYRVEIL_HTTPS_PORT=4243` (4244 when HTTP uses 4243). Every other byte of the file stays, and
    so do its access rights. The new key is named and never printed.
@@ -631,8 +632,8 @@ Written with P24.1, in `scripts/lib/Phone.psm1`. It has not run yet. It needs a 
 7. It asks the running app, with `GET /api/v1/lan`, whether it serves the address, then prints the address, the SHA-256
    fingerprint, the last day of the certificate, the firewall command for both ports and the steps on the phone.
 
-A step that fails stops the command, and the next run goes on from there. Until step 5 the `.env` is as it was, and a
-certificate that cannot be made leaves the old one in place.
+A step that fails stops the command, and the next run goes on from there. Until step 5 the `.env` is as it was. When a
+certificate cannot be made, the old one stays in place and a service that was running starts again with it.
 
 - `-CopyLink` puts `https://<address>:<port>/api/v1/lan/pair/<key>` on the Windows clipboard. The link opens your chats to
   whoever has it.

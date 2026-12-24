@@ -337,15 +337,51 @@ Describe 'Invoke-LyrveilPhone' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
         $script:World.State = $State
         Enable-FakeHttps
+        $script:Order = New-Object System.Collections.Generic.List[string]
         # The removed container is gone until the start.
-        Mock -ModuleName Phone Invoke-NativeShown { $script:World.Containers = @{ 'lyrveil-backend' = $script:Running }; 0 }
+        Mock -ModuleName Phone Invoke-NativeShown {
+            $script:Order.Add('remove')
+            $script:World.Containers = @{ 'lyrveil-backend' = $script:Running }
+            0
+        }
+        Mock -ModuleName Phone Invoke-CertificateTool { $script:Order.Add('make'); Get-Report -State 'ready' } -ParameterFilter { $Command -eq 'make' }
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = $Argument })
         $run.Status | Should -Be 0 -Because $run.Text
+        $script:Order -join ', ' | Should -Be 'remove, make' -Because 'a run cut in between must not leave a service with the old certificate'
         Should -Invoke -ModuleName Phone Read-Confirmation -Times 1 -Exactly
         Should -Invoke -ModuleName Phone Invoke-NativeShown -Times 1 -Exactly -ParameterFilter { ($Argument -join ' ') -match '--profile https rm --stop --force lyrveil-https$' }
         Should -Invoke -ModuleName Phone Invoke-LyrveilStart -Times 1 -Exactly
         Should -Invoke -ModuleName Phone Invoke-LyrveilRestart -Times 0 -Exactly
         Get-Content -LiteralPath $script:EnvPath | Should -Be $script:Complete
+    }
+
+    It 'starts the service again with the old certificate when the new one cannot be made, unless it was stopped' {
+        Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
+        $script:World.State = 'expiring'
+        Enable-FakeHttps
+        Mock -ModuleName Phone Invoke-CertificateTool { Get-Report -Problem 'openssl req failed: x' } -ParameterFilter { $Command -eq 'make' }
+        Mock -ModuleName Phone Invoke-HttpsStart { 'the certificate ends on 2029-03-24' }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters $script:Phone
+        $run.Status | Should -Be 1
+        $run.Text | Should -Match 'FAILURE  Certificate: not made: openssl req failed: x'
+        $run.Text | Should -Match 'WARNING  HTTPS for phones: the certificate ends on 2029-03-24'
+        Should -Invoke -ModuleName Phone Invoke-HttpsStart -Times 1 -Exactly
+        Get-Content -LiteralPath $script:EnvPath | Should -Be $script:Complete
+
+        # A stopped Lyrveil has no frontend for the service to reach.
+        $script:World.Containers = @{ 'lyrveil-https' = [pscustomobject]@{ State = 'exited'; Health = '' } }
+        (Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters $script:Phone).Status | Should -Be 1
+        Should -Invoke -ModuleName Phone Invoke-HttpsStart -Times 1 -Exactly
+    }
+
+    It 'keeps the old certificate when the container cannot be removed' {
+        Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
+        Enable-FakeHttps
+        Mock -ModuleName Phone Invoke-NativeShown { 9 }
+        $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = @('-Renew') })
+        $run.Status | Should -Be 1
+        $run.Text | Should -Match 'docker compose rm exited with 9'
+        Should -Invoke -ModuleName Phone Invoke-CertificateTool -Times 0 -Exactly -ParameterFilter { $Command -eq 'make' }
     }
 
     It 'returns the status of a restart that fails, and 3 when only the HTTPS service does not work' {

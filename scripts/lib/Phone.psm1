@@ -306,8 +306,9 @@ function Invoke-LyrveilPhone {
     already there, so a second run changes nothing and repairs what a cut run left out:
       1. the plan and one question, only when something is to be changed;
       2. the image of lyrveil-https, built when missing, as on an installation from before this command;
-      3. the certificate, made when there is none for the address, when it ends within 30 days, or with -Renew. A
-         failure leaves the old one and the .env as they were;
+      3. the certificate, made when there is none for the address, when it ends within 30 days, or with -Renew. The
+         container of the service is removed first. A failure leaves the old certificate and the .env as they were, and
+         starts a service that was running again;
       4. the .env: only what is missing (Get-EnvironmentChange), unless -Address asks for another address;
       5. a restart when the .env changed, otherwise start.cmd when HTTPS does not work yet. Start runs the service;
       6. the check that the running app serves the address, then the address, the fingerprint, the firewall command and
@@ -387,17 +388,24 @@ function Invoke-LyrveilPhone {
         }
     }
     if ($newCertificate) {
+        # Before the certificate changes, because nginx keeps the one it started with: a run cut in between would leave
+        # a healthy service with the old certificate beside the new files, and no later run would see the difference.
+        $container = (Get-ServiceContainer -Context $context)[$script:HttpsService]
+        if ($null -ne $container -and -not (Clear-HttpsContainer -Context $context)) {
+            Write-Host '         The .env and the certificate are unchanged. Run the command again.'
+            return 1
+        }
         $certificate = Invoke-CertificateTool -Target $target -Command 'make' -Address $address
         if ($certificate.Problem) {
             Write-Host "FAILURE  Certificate: not made: $($certificate.Problem)"
             Write-Host '         The .env and the certificate that was there are unchanged.'
+            if ($null -ne $container -and $container.State -eq 'running') {
+                $warning = Invoke-HttpsStart -Context $context -Project $project -WaitSeconds $WaitSeconds
+                if ($warning) { Write-Host "WARNING  HTTPS for phones: $warning" }
+            }
             return 1
         }
         Write-Host "PASS     Certificate: made for $address, valid until $($certificate.ExpiresOn)"
-        if ($null -ne (Get-ServiceContainer -Context $context)[$script:HttpsService] -and -not (Clear-HttpsContainer -Context $context)) {
-            Write-Host '         It still serves the old certificate. Run scripts\lyrveil.cmd phone -Renew.'
-            return 1
-        }
     }
     if ($change.Count -gt 0) {
         if (-not (Save-PhoneSetting -Path $context.InstallationEnvPath -Change $change)) { return 1 }
