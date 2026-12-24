@@ -57,6 +57,7 @@ class RetrievedMemory:
     `kind` is the memory kind, or `episode`. `status` is `active`, `uncertain` or `superseded` for a memory and
     `active` for an episode. `label` is the prompt label (`[sicuro]`, `[incerto]`, `[storia]`, `[per ora]`,
     `[passato]`, `[episodio]`) and `line` the rendered prompt line, whose estimated cost is `token_cost`.
+    `conversation_id` is the chat the item was learned in, None for a memory of the shared scope.
     """
 
     id: str
@@ -71,6 +72,7 @@ class RetrievedMemory:
     token_cost: int
     subject_key: str | None
     conflict_group_id: str | None
+    conversation_id: str | None = None
 
 
 @dataclass(frozen=True)

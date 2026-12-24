@@ -18,7 +18,8 @@ router = APIRouter(tags=["diagnostics"], include_in_schema=False)
 
 class MemoryUsed(BaseModel):
     """A memory or episode that was in the prompt, with its score and the parts of the score (each 0 to 1, before
-    weighting). `content` is its text now, null once it was deleted."""
+    weighting). `content` is its text now, null once it was deleted. `origin_title` is the title of the chat it was
+    learned in when that is not the reply's own, else null."""
 
     id: str
     type: str
@@ -29,6 +30,7 @@ class MemoryUsed(BaseModel):
     token_cost: int
     parts: dict[str, float]
     content: str | None
+    origin_title: str | None
 
 
 class LoreUsed(BaseModel):

@@ -618,6 +618,9 @@
                       {{ 'memory.diag.memory.score' | t: { score: decimals(item.score) } }} ·
                       {{ 'memory.diag.memory.cost' | t: { tokens: item.token_cost } }}
                     </p>
+                    @if (item.origin_title !== null) {
+                      <p class="meta">{{ 'memory.diag.memory.from' | t: { title: item.origin_title } }}</p>
+                    }
                     <details class="advanced">
                       <summary>{{ 'memory.diag.parts' | t }}</summary>
                       <dl class="values">

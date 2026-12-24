@@ -30,7 +30,7 @@ class Scope:
 
 _MEMORY_COLUMNS = """
 m.id, m.kind, m.content, m.subject_key, m.provenance, m.durability, m.status, m.importance, m.confidence, m.locked,
-m.conflict_group_id, m.language, m.updated_at, m.valid_from
+m.conflict_group_id, m.language, m.updated_at, m.valid_from, m.conversation_id
 """
 # The shared scope needs both the caller's flag and the conversation's own opt-in, so a wrong flag alone leaks nothing.
 # It is also per persona (ADR 0048): a shared memory is read only by a conversation of the persona it was shared with.
@@ -64,7 +64,7 @@ _CONFLICT_MEMBERS = (
     "AND m.conflict_group_id IN :groups ORDER BY m.id"
 )
 _MATCHING_EPISODES = (
-    "SELECT e.id, e.title, e.description, e.importance, e.locked, e.updated_at, e.occurred_at, "
+    "SELECT e.id, e.title, e.description, e.importance, e.locked, e.updated_at, e.occurred_at, e.conversation_id, "
     "-bm25(episode_fts, 0.0, 2.0, 1.0) AS relevance FROM episode_fts "
     "JOIN episodic_memories AS e ON e.id = episode_fts.episode_id "
     "WHERE episode_fts MATCH :match AND e.character_id = :character_id "
@@ -106,6 +106,7 @@ def _memory(row: RowMapping, bm25: float | None) -> Candidate:
         updated_at=from_utc_text(row["updated_at"]),
         bm25=bm25,
         said_at=None if row["valid_from"] is None else from_utc_text(row["valid_from"]),
+        conversation_id=row["conversation_id"],
     )
 
 
@@ -170,6 +171,7 @@ def matching_episodes(connection: Connection, scope: Scope, match: str, limit: i
             updated_at=from_utc_text(row["updated_at"]),
             bm25=float(row["relevance"]),
             said_at=from_utc_text(row["occurred_at"]),
+            conversation_id=row["conversation_id"],
         )
         for row in rows
     ]

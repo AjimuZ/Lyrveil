@@ -3,19 +3,20 @@ API only while `app.diagnostic_mode` is on, keeps the prompt text only for repli
 the newest 200 per conversation, and no message text reaches the logs.
 
 The reply is produced by the real ChatInferenceService and ContextBuilder on a migrated database; only the text runtime
-is the fake of test_reply_streaming.
+is the fake of test_reply_streaming. The origin of the memories (ADR 0063) is checked on assemblies the test writes.
 """
 
 import io
+import json
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from integration.test_reply_streaming import MARKER, FakeRuntime, Ticks, new_chat, worker_for
-from lyrveil.context.builder import BLOCK_NAMES
+from lyrveil.context.builder import BLOCK_NAMES, Assembly, ContextSettings
 from lyrveil.domain.errors import NotFoundError
 from lyrveil.events.hub import EventHub
 from lyrveil.jobs.policy import JobStatus
@@ -25,6 +26,9 @@ from lyrveil.main import create_app
 from lyrveil.persistence import assemblies
 from lyrveil.persistence.assemblies import NewAssembly
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.ports.memory_retriever import RetrievedMemory, ScoreParts
+from lyrveil.prompts.formatter import FormattedPrompt
+from lyrveil.services.conversations import ConversationService
 from lyrveil.services.diagnostics import DiagnosticsService
 from lyrveil.services.memory_studio import MemoryStudioService
 from lyrveil.services.messages import MessageService
@@ -197,3 +201,113 @@ async def test_only_the_newest_two_hundred_assemblies_of_a_conversation_are_kept
         ).scalar_one(),
     )
     assert oldest == 5, "the first five extra rows and the reply's own were trimmed"
+
+
+def assembly_with(*memories: tuple[str, str | None]) -> Assembly:
+    """Returns an assembly whose prompt holds the memories `(id, conversation id)`."""
+    used = tuple(
+        RetrievedMemory(
+            id=memory_id,
+            item_type="memory",
+            kind="user_fact",
+            content=CAT,
+            status="active",
+            label="[sicuro]",
+            line=f"- [sicuro] {CAT}",
+            score=0.5,
+            parts=ScoreParts(1, 0, 0, 0, 0, 0, 1, 0, 0),
+            token_cost=10,
+            subject_key=None,
+            conflict_group_id=None,
+            conversation_id=origin,
+        )
+        for memory_id, origin in memories
+    )
+    return Assembly(
+        prompt=FormattedPrompt(text=f"Ricordi pertinenti:\n- [sicuro] {CAT}", prefix=""),
+        max_length=120,
+        context_limit=8192,
+        available=8008,
+        token_total=20,
+        blocks={"memories": 10},
+        example_count=0,
+        memories=used,
+        summary_ids=(),
+        gaps=(),
+        history_seqs=(),
+        reductions=(),
+        current_truncated=False,
+    )
+
+
+@pytest.mark.anyio
+async def test_a_memory_of_another_chat_names_the_chat_it_was_learned_in(migrated: Engine) -> None:
+    chat = new_chat(migrated)
+    character = ConversationService(migrated).get(chat).character_id
+    other = ConversationService(migrated).create(character, title="Vacanze").id
+    studio = MemoryStudioService(migrated)
+    own_memory = studio.create(chat, CAT, "character_fact", 4)["id"]
+    other_memory = studio.create(other, "Vuole tornare a Genova.", "user_fact", 4)["id"]
+    service = DiagnosticsService(migrated)
+    service.set_enabled(True)
+    reply = await reply_to(migrated, chat, "Ciao")
+    variant = service.reply(reply)["variant_id"]
+
+    kept = service.record(
+        assembly_with((own_memory, chat), (other_memory, other), ("shared", None)),
+        ContextSettings(),
+        conversation_id=chat,
+        message_id=reply,
+        variant_id=variant,
+        notes=(),
+    )
+
+    assert kept
+    shown = service.reply(reply)
+    assert [(ref["content"], ref["origin_title"]) for ref in shown["memories"]] == [
+        (CAT, None),
+        ("Vuole tornare a Genova.", "Vacanze"),
+        (None, None),
+    ]
+
+    # An assembly stored before P21.6 names no chat for its memories.
+    def forget_origins(connection: Connection) -> None:
+        stored = connection.execute(
+            text("SELECT memory_refs_json FROM prompt_assemblies WHERE prompt_text LIKE 'Ricordi pertinenti%'")
+        ).scalar_one()
+        refs = [{key: value for key, value in ref.items() if key != "conversation_id"} for ref in json.loads(stored)]
+        connection.execute(
+            text("UPDATE prompt_assemblies SET memory_refs_json = :refs WHERE prompt_text LIKE 'Ricordi pertinenti%'"),
+            {"refs": json.dumps(refs)},
+        )
+
+    write(migrated, forget_origins)
+    assert [ref["origin_title"] for ref in service.reply(reply)["memories"]] == [None, None, None]
+
+
+@pytest.mark.anyio
+async def test_a_chat_deleted_while_a_reply_was_written_leaves_no_words_in_its_prompt_text(migrated: Engine) -> None:
+    """ADR 0063: the purge of the other chat ran before the reply was recorded, so it could not clear this row."""
+    chat = new_chat(migrated)
+    character = ConversationService(migrated).get(chat).character_id
+    other = ConversationService(migrated).create(character).id
+    service = DiagnosticsService(migrated)
+    service.set_enabled(True)
+    reply = await reply_to(migrated, chat, "Ciao")
+    variant = service.reply(reply)["variant_id"]
+    ConversationService(migrated).delete(other)
+
+    kept = service.record(
+        assembly_with(("gone", other)),
+        ContextSettings(),
+        conversation_id=chat,
+        message_id=reply,
+        variant_id=variant,
+        notes=(),
+    )
+
+    assert not kept
+    shown = service.reply(reply)
+    assert shown["prompt_text"] is None
+    assert shown["token_total"] == 20
+    assert [(ref["content"], ref["origin_title"]) for ref in shown["memories"]] == [(None, None)]

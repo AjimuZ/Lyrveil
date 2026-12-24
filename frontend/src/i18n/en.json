@@ -1044,6 +1044,7 @@
   "memory.diag.memory.episode": "Event",
   "memory.diag.memory.score": "Score {score}",
   "memory.diag.memory.cost": "{tokens} tokens",
+  "memory.diag.memory.from": "From the chat “{title}”",
   "memory.diag.lore": "Lore entries",
   "memory.diag.lore.empty": "No lore entries were active for this reply.",
   "memory.diag.lore.untitled": "Untitled entry",

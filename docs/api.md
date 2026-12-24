@@ -343,7 +343,9 @@ debug mode.
   transaction, the chat with everything written from it: messages and variants, jobs, relationship state and its
   history, its own memories and the shared memories that only it supports (a shared memory that another chat also
   supports stays, without this chat's sources), tombstones, episodes, extraction runs, summaries, prompt assemblies,
-  image proposals, scheduled events and notifications. With `delete_images=true` its images and their files go too,
+  image proposals, scheduled events and notifications. The prompt texts that diagnostic mode kept for replies of
+  other chats lose their text when they held a memory of this one (P21.6). With `delete_images=true` its images and
+  their files go too,
   else they stay in the gallery with a null `conversation_id`. An image that a live character asset shares stays in
   either case. After the commit the full-text indexes are merged, the write-ahead log is truncated and the backups
   written before are marked stale ([Backup and restore](operations.md#backup-and-restore)). `404 NOT_FOUND` for an
@@ -455,8 +457,10 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   an assembly stored before P11.2 has no `persona`), `budgets`
   (`context_limit`, `reply_reserve`, `safety_margin`, `available`, `memory_target`, `summary_target`), `notes`,
   `reductions`, `gaps`, `history_count`, `current_truncated`, `memories` (`id`, `type`, `kind`, `status`, `label`, `score`,
-  `token_cost`, `parts` and the memory's current `content`, null once it is deleted), `summaries` and `prompt_text`
-  (null unless it was stored while the mode was on). It is the assembly of the message's active variant, or the newest
+  `token_cost`, `parts`, the memory's current `content`, null once it is deleted, and since P21.6 `origin_title`,
+  the title of the other chat it was learned in, null for a memory of the reply's own chat), `summaries` and
+  `prompt_text` (null unless it was stored while the mode was on, and cleared when a chat whose memories it holds is
+  deleted). It is the assembly of the message's active variant, or the newest
   one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly.
 - `GET /conversations/{id}/diagnostics` answers `{"items": []}`: the replies of the chat that have a stored assembly,
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and

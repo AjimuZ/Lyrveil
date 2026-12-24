@@ -84,7 +84,8 @@ class Candidate:
     `content` is the text a prompt shows (for an episode, its title and description). `kind` is the memory kind or
     `episode`. `bm25` is `-bm25()` of the item's index row for the query, higher is better, or None when the row does
     not match. `confidence` is 1.0 for an episode, which stores none. `said_at` is when the newest message that proves
-    the item was written, None when unknown.
+    the item was written, None when unknown. `conversation_id` is the chat it was learned in, None for a memory of the
+    shared scope.
     """
 
     id: str
@@ -103,6 +104,7 @@ class Candidate:
     updated_at: datetime
     bm25: float | None
     said_at: datetime | None = None
+    conversation_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -333,6 +335,7 @@ def select(
                     token_cost=cost,
                     subject_key=candidate.subject_key,
                     conflict_group_id=candidate.conflict_group_id,
+                    conversation_id=candidate.conversation_id,
                 )
             )
         spent += sum(costs)

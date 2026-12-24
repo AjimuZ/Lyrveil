@@ -353,6 +353,19 @@ describe('MemoryStudioScreen', () => {
           token_cost: 14,
           parts: { fts: 0.9, importance: 0.8, recency: 1, topic: 0, kind: 0.5, confidence: 1, status_factor: 1, locked_bonus: 0, previous_bonus: 0.05 },
           content: 'Ha un gatto di nome Briciola.',
+          origin_title: null,
+        },
+        {
+          id: 'mem2',
+          type: 'memory',
+          kind: 'user_fact',
+          status: 'active',
+          label: '[sicuro]',
+          score: 0.5,
+          token_cost: 9,
+          parts: { fts: 0.5, importance: 0.5, recency: 1, topic: 0, kind: 0.8, confidence: 1, status_factor: 1, locked_bonus: 0, previous_bonus: 0 },
+          content: 'Vuole tornare a Genova.',
+          origin_title: 'Vacanze',
         },
       ],
       lore_refs: [
@@ -371,11 +384,14 @@ describe('MemoryStudioScreen', () => {
     const blocks = root.querySelector('[data-testid="diagnostics-blocks"]')?.textContent ?? '';
     expect(blocks).toContain('Promemoria finale');
     expect(blocks).toContain('261');
-    const memoryCard = root.querySelector('[data-testid="diagnostics-memory"]');
+    const [memoryCard, sharedCard] = root.querySelectorAll('[data-testid="diagnostics-memory"]');
     expect(memoryCard?.textContent).toContain('Ha un gatto di nome Briciola.');
     expect(memoryCard?.textContent).toContain('[sicuro]');
     expect(memoryCard?.textContent).toContain('Punteggio 0.81');
     expect(memoryCard?.textContent).toContain('Somiglianza col testo');
+    expect(memoryCard?.textContent).not.toContain('Dalla chat');
+    expect(sharedCard?.textContent).toContain('Vuole tornare a Genova.');
+    expect(sharedCard?.textContent).toContain('Dalla chat «Vacanze»');
     const loreCards = [...root.querySelectorAll('[data-testid="diagnostics-lore-entry"]')].map((card) => card.textContent ?? '');
     expect(root.textContent).toContain('Voci di lore');
     expect(loreCards).toHaveLength(2);
@@ -386,7 +402,7 @@ describe('MemoryStudioScreen', () => {
     expect(loreCards[1]).toContain('Voce eliminata dopo la risposta');
     expect(loreCards[1]).toContain('Tagliata');
     expect(loreCards[1]).toContain('Sempre presente');
-    expect(root.querySelectorAll('[data-testid="diagnostics-memory"]')).toHaveLength(1);
+    expect(root.querySelectorAll('[data-testid="diagnostics-memory"]')).toHaveLength(2);
     expect(root.querySelector('[data-testid="diagnostics-summaries"]')?.textContent).toContain('Messaggi da 1 a 2');
     expect(root.textContent).toContain('Evita le ripetizioni.');
     expect(root.textContent).toContain('Messaggi non coperti da nessun riassunto: 3–7');

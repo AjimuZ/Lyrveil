@@ -1043,11 +1043,14 @@ in the same transaction as every read.
   the delivered text (the last one, when a check made it generate again) with the corrective notes of its anchor. The
   counts, the ids, the scores and the budgets are stored always, so turning the mode on shows earlier replies too; the
   prompt text only while the mode is on, so a reply built while it was off shows "the text was not kept". Memories are
-  stored by id and read again when shown: an edited memory shows its current text, a deleted one says so.
+  stored by id and read again when shown: an edited memory shows its current text, a deleted one says so. Since P21.6
+  each one is stored with the chat it was learned in, and deleting that chat clears the prompt texts of the other
+  chats that held its memories ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)).
 - **What is shown.** Off, both reads answer 404 as if nothing was stored, and the Studio draws no Diagnostica tab. On,
   a reply shows the window, the reply reserve, the safety margin, the room left for the prompt and the targets of
   memories and summaries; the tokens of each block; the notes, reductions and uncovered ranges; each memory with its
-  label, score and the nine parts of the score; the summaries used; and, when kept, the whole prompt.
+  label, score and the nine parts of the score, and the title of the chat it comes from when that is another one; the
+  summaries used; and, when kept, the whole prompt.
 - **Privacy.** The log line of the record (`assembly_recorded`) holds counts only. No prompt, reply or memory text is
   logged, by this path or by the routes; the log filter drops any field that is not an identifier or a measure
   ([Backend](backend.md#logging)). `tests/integration/test_diagnostics.py` checks that a marker in the message reaches

@@ -479,10 +479,10 @@ Diagnostic record of a reply.
 | `id` | TEXT | PK |
 | `conversation_id`, `message_id`, `variant_id` | TEXT | FKs, SET NULL except conversation |
 | `blocks_json` | TEXT | Tokens per block, including the anchor, and the active corrective notes |
-| `memory_refs_json` | TEXT | Memory IDs, scores and score parts |
+| `memory_refs_json` | TEXT | Memory IDs, their chat (`conversation_id`, since P21.6), scores and score parts |
 | `summary_ids_json` | TEXT | Summaries used |
 | `token_total`, `context_limit` | INTEGER | |
-| `prompt_text` | TEXT | Stored only while diagnostic mode is on |
+| `prompt_text` | TEXT | Stored only while diagnostic mode is on. Cleared when a chat whose memories it holds is deleted |
 | `created_at` | TEXT | |
 
 Retention: the newest 200 per conversation.
@@ -960,7 +960,8 @@ non-negative token counts. `blocks_json` is one object: `blocks` (the tokens of 
 `safety_margin`, `available`, `memory_target`, `summary_target`), `example_count`, `notes` (the corrective notes of the
 anchor), `reductions`, `gaps`, `history_count` and `current_truncated`. `memory_refs_json` lists each memory or
 episode with its `id`, `type`, `kind`, `status`, prompt `label`, `score`, `token_cost` and the nine `parts` of the
-score, but not its text, which is read from the memory when shown. A row is written for every delivered reply, right
+score, but not its text, which is read from the memory when shown. Since P21.6 each one also has `conversation_id`,
+the chat it was learned in (null for the shared scope; a row stored before has no such key). A row is written for every delivered reply, right
 after the reply is stored; `prompt_text` is NULL unless diagnostic mode was on at that moment. Retention is applied on
 every insert: the newest 200 rows of the conversation by `created_at` are kept. A failure to write the row is logged
 and never fails the reply. The row of a reply that failed, was blocked or was cut is not written.
@@ -1073,7 +1074,9 @@ that stay, the sources its messages gave them, its tombstones, episodes with the
 `memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`, `scheduled_events`,
 `notifications`, the image rows the delete takes (with the deleted asset rows that shared their files), the message
 variants, messages and the conversation (the triggers clear `message_fts` and `conversation_fts`, and `lore_links`
-cascade). The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
+cascade). Since P21.6 it also sets to NULL the `prompt_text` of every assembly of another chat whose
+`memory_refs_json` names this one, and `DiagnosticsService.record` keeps no text for a reply whose prompt used a chat
+deleted in the meantime. The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
 deleted, whose files are gone, never stays. The character purge also deletes the notifications of its chats (and, before
 revision `0025`, its `card_imports` row). After the commit `lyrveil.services.erasure.Erasure` removes the files, runs
 the FTS5 `optimize` of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log

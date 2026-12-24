@@ -295,8 +295,10 @@ def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -
     search triggers clear the index rows of messages and of the conversation, and its world links follow it (ADR 0049).
 
     A shared memory stays when a message of another conversation is also a source of it; it only loses this chat's
-    sources. The images not in `images` stay in the gallery without a conversation (their keys are SET NULL). The
-    caller owns the transaction, the running-job check and the image files, which it removes after the commit."""
+    sources. A prompt text that diagnostic mode stored for a reply of another chat goes when that prompt held a memory
+    or episode of this one; the counts and scores of the reply stay. The images not in `images` stay in the gallery
+    without a conversation (their keys are SET NULL). The caller owns the transaction, the running-job check and the
+    image files, which it removes after the commit."""
     params = {"id": conversation_id}
     owned_episodes = "SELECT id FROM episodic_memories WHERE conversation_id = :id"
     doomed_memories = _ids(
@@ -333,6 +335,10 @@ def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -
         "DELETE FROM memory_extraction_runs WHERE conversation_id = :id",
         "DELETE FROM conversation_summaries WHERE conversation_id = :id",
         "DELETE FROM prompt_assemblies WHERE conversation_id = :id",
+        # What another chat keeps of the prompts that used this chat's memories would still hold their words.
+        "UPDATE prompt_assemblies SET prompt_text = NULL WHERE prompt_text IS NOT NULL AND EXISTS (SELECT 1 FROM "
+        "json_each(prompt_assemblies.memory_refs_json) AS ref "
+        "WHERE json_extract(ref.value, '$.conversation_id') = :id)",
         "DELETE FROM image_proposals WHERE conversation_id = :id",
         "DELETE FROM scheduled_events WHERE conversation_id = :id",
         f"DELETE FROM notifications WHERE conversation_id = :id OR message_id IN ({_OWNED_MESSAGES})",

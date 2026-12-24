@@ -1044,6 +1044,7 @@
   "memory.diag.memory.episode": "Evento",
   "memory.diag.memory.score": "Punteggio {score}",
   "memory.diag.memory.cost": "{tokens} token",
+  "memory.diag.memory.from": "Dalla chat «{title}»",
   "memory.diag.lore": "Voci di lore",
   "memory.diag.lore.empty": "Nessuna voce di lore era attiva per questa risposta.",
   "memory.diag.lore.untitled": "Voce senza titolo",

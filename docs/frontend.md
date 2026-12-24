@@ -697,7 +697,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   against the window; the **Budget** (window, space reserved for the reply, safety margin, space for the prompt,
   targets for memories and summaries); the tokens of each block; the active corrective notes, the reductions applied
   and any uncovered message ranges; every memory in the prompt with its text now (or that it was deleted since), its
-  label, score and the nine parts of the score in a `details`; the summaries used; and **Testo completo del prompt**
+  label, score, **Dalla chat «…»** when it was learned in another chat (P21.6), and the nine parts of the score in a
+  `details`; the summaries used; and **Testo completo del prompt**
   in a `details`, which says so when the text was not kept. The store is `memory-store.ts` (`diagnosticMode`,
   `replies`, `diagnostics`), the data comes from `GET /conversations/{id}/diagnostics` and
   `GET /messages/{id}/diagnostics` ([API](api.md#messages)). The switch for the mode is **Modalità diagnostica** on the

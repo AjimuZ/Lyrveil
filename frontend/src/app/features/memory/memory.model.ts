@@ -216,7 +216,10 @@ export const PROMPT_BUDGETS = [
 ] as const;
 export type PromptBudget = (typeof PROMPT_BUDGETS)[number];
 
-/** A memory or episode that was in the prompt. `content` is its text now, null once it was deleted. */
+/**
+ * A memory or episode that was in the prompt. `content` is its text now, null once it was deleted. `origin_title` is
+ * the title of the other chat it was learned in, null for a memory of the reply's own chat.
+ */
 export interface DiagnosticMemory {
   readonly id: string;
   readonly type: 'memory' | 'episode';
@@ -228,6 +231,7 @@ export interface DiagnosticMemory {
   readonly token_cost: number;
   readonly parts: Readonly<Record<ScorePart, number>>;
   readonly content: string | null;
+  readonly origin_title: string | null;
 }
 
 /**

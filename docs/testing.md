@@ -1096,6 +1096,11 @@ runs the flow in the browser. In this change `scripts/lyrveil.cmd test unit` wit
 `test_characters.py` passed (59 tests), and `scripts/lyrveil.cmd test lint` passed. The frontend unit specs and the
 end-to-end spec were written but not run, for the reason above.
 
+Written in P21.6 and not yet run: `test_diagnostics.py` also covers the origin of the memories (the title of another
+chat, nothing for the reply's own chat, for the shared scope and for a row stored before) and a reply recorded after
+that other chat was deleted, which keeps its counts and no text; `test_conversation_purge.py` the prompt texts of
+other chats that a delete clears and those it leaves; `memory-studio-screen.spec.ts` the line **Dalla chat «…»**.
+
 Written in P21.5 and not yet run: in the same files as P04.3 below, a text with a relative date shows the day it was
 said in the zone of the query, other texts and queries without a zone show none; the day in words is in
 `backend/tests/unit/test_time_context.py`.

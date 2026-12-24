@@ -243,6 +243,51 @@ def test_a_delete_removes_the_chat_and_everything_written_from_it(migrated: Engi
         ConversationService(migrated).delete("one-chat")
 
 
+def test_a_delete_clears_the_prompt_texts_of_other_chats_that_held_its_memories(migrated: Engine) -> None:
+    """ADR 0063: the stored prompt of another chat's reply loses its text when a memory or episode of the deleted chat
+    was in it, and keeps its counts; every other prompt text stays."""
+    refs = {
+        "used": '[{"id": "x", "conversation_id": "one-other"}, {"id": "one-1", "conversation_id": "one-chat"}]',
+        "event": '[{"id": "one-e1", "type": "episode", "conversation_id": "one-chat"}]',
+        "unused": '[{"id": "x", "conversation_id": "one-other"}, {"id": "s", "conversation_id": null}]',
+        "older": '[{"id": "x"}]',
+        "empty": "[]",
+    }
+
+    def seed(connection: Connection) -> None:
+        seed_character(connection, "one")
+        connection.execute(
+            text(
+                "INSERT INTO conversations (id, character_id, title, created_at, updated_at) "
+                "VALUES ('one-other', 'one', 'T', :now, :now)"
+            ),
+            {"now": NOW},
+        )
+        for row_id, chat, stored in (("own", "one-chat", "[]"), *((key, "one-other", refs[key]) for key in refs)):
+            connection.execute(
+                text(
+                    "INSERT INTO prompt_assemblies (id, conversation_id, blocks_json, memory_refs_json, "
+                    "summary_ids_json, token_total, context_limit, prompt_text, created_at) "
+                    "VALUES (:id, :chat, '{}', :refs, '[]', 410, 8192, 'Lavora a Milano', :now)"
+                ),
+                {"id": row_id, "chat": chat, "refs": stored, "now": NOW},
+            )
+
+    write(migrated, seed)
+    ConversationService(migrated).delete("one-chat")
+
+    with migrated.connect() as connection:
+        rows = connection.execute(text("SELECT id, prompt_text IS NOT NULL, token_total FROM prompt_assemblies"))
+        kept = {row[0]: (bool(row[1]), row[2]) for row in rows}
+    assert kept == {
+        "used": (False, 410),
+        "event": (False, 410),
+        "unused": (True, 410),
+        "older": (True, 410),
+        "empty": (True, 410),
+    }
+
+
 def test_a_delete_with_images_removes_their_rows_and_files_but_keeps_the_character_photos(
     migrated: Engine, tmp_path: Path
 ) -> None:

@@ -65,7 +65,8 @@ def assembly_record(
     `blocks` holds the token count of each block, the budgets (the window, the reply reserve, the safety margin, the
     room left for the prompt and the targets of memories and summaries), the corrective `notes` of the anchor, the
     reductions applied, the history size and the gaps no summary covers. `memory_refs` holds each memory or episode with
-    its score and the parts of the score, but not its text, which is read from the memory when shown. `lore_refs` holds
+    its score and the parts of the score, but not its text, which is read from the memory when shown, and with the chat
+    it was learned in (`conversation_id`), which the purge of that chat looks for. `lore_refs` holds
     each lore entry that was active for the reply: the kept ones first (block 11's, then block 12's), then the cut ones,
     each with its id, book, `content_hash`, `matched_key`, `block` (`lore_constant` or `lore_activated`) and `status`
     (`kept` or `cut`), and never its text. The prompt text is kept only when `keep_prompt` is true (diagnostic mode).
@@ -96,6 +97,7 @@ def assembly_record(
             "label": item.label,
             "score": item.score,
             "token_cost": item.token_cost,
+            "conversation_id": item.conversation_id,
             "parts": asdict(item.parts),
         }
         for item in assembly.memories
@@ -153,8 +155,9 @@ class DiagnosticsService:
     def reply(self, message_id: str) -> dict[str, Any]:
         """Returns the stored assembly of a reply: its ids, `token_total`, `context_limit`, the `blocks` token counts,
         the `budgets`, the `notes`, `reductions`, `gaps`, `example_count`, `history_count`, `current_truncated`, the
-        `memories` (id, type, kind, status, label, score, parts, token cost and the memory's current `content`, null
-        once it is deleted), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
+        `memories` (id, type, kind, status, label, score, parts, token cost, the memory's current `content`, null once
+        it is deleted, and `origin_title`, the title of the other chat it was learned in, null for a memory of this
+        chat), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
         both null once the entry is deleted), the `summaries` it used and the `prompt_text`, null unless it was
         stored. Raises
         NotFoundError while the mode is off and for a reply with no stored assembly."""
@@ -166,7 +169,14 @@ class DiagnosticsService:
                 raise NotFoundError(_NO_RECORD)
             refs: list[dict[str, Any]] = stored["memory_refs"]
             lines = repository.memory_lines(connection, [ref["id"] for ref in refs])
-            memories = [{**ref, "content": lines.get(ref["id"])} for ref in refs]
+            own = stored["conversation_id"]
+            # A row stored before P21.6 names no chat: its memories were all of the reply's own.
+            origins = [ref.get("conversation_id") or own for ref in refs]
+            titles = repository.conversation_titles(connection, sorted({origin for origin in origins if origin != own}))
+            memories = [
+                {**ref, "content": lines.get(ref["id"]), "origin_title": titles.get(origin)}
+                for ref, origin in zip(refs, origins, strict=True)
+            ]
             stored_lore: list[dict[str, Any]] = stored["lore_refs"]
             names = repository.lore_names(connection, [ref["entry_id"] for ref in stored_lore])
             lore = [
@@ -207,9 +217,14 @@ class DiagnosticsService:
         """Stores the assembly of a delivered reply in one write transaction, with the prompt text only if diagnostic
         mode is on at that moment, and returns whether the text was stored. Always records the counts, so turning the
         mode on later still has the earlier replies' blocks and memories. Blocks: run it in a thread."""
+        origins = {memory.conversation_id for memory in assembly.memories if memory.conversation_id is not None}
 
         def work(connection: Connection) -> bool:
             keep = settings_repository.get_flag(connection, DIAGNOSTIC_MODE, False)
+            if keep and len(repository.conversation_titles(connection, sorted(origins))) < len(origins):
+                # A chat whose memories are in this prompt was deleted while the reply was written: its purge has
+                # already passed, so the text would outlive it (ADR 0063).
+                keep = False
             new = assembly_record(
                 assembly,
                 settings,

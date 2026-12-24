@@ -143,6 +143,16 @@ def memory_lines(connection: Connection, ids: list[str]) -> dict[str, str]:
     return found
 
 
+def conversation_titles(connection: Connection, ids: list[str]) -> dict[str, str]:
+    """Returns the current title of the conversations among `ids`, by id. A deleted one is absent."""
+    if not ids:
+        return {}
+    statement = text("SELECT id, title FROM conversations WHERE id IN :ids").bindparams(
+        bindparam("ids", expanding=True)
+    )
+    return {row[0]: row[1] for row in connection.execute(statement, {"ids": ids})}
+
+
 def lore_names(connection: Connection, ids: list[str]) -> dict[str, tuple[str, str]]:
     """Returns the current title of the lore entries among `ids` and the name of their book, by entry id. An id with no
     row (the entry was deleted since the reply) is absent."""
