@@ -300,6 +300,15 @@ Describe 'The blind page' {
         @((Get-TestPageData -Page $page).pictures.PSObject.Properties | Where-Object { $_.Value.asked.person -ceq 'a </script><b> woman' }).Length | Should -Be 1
     }
 
+    It 'counts a held key once, keeps the focus after an answer, and takes the answers of another tab' {
+        # The script runs only in a browser, so this reads its text. T-QLT-12 is where the owner uses it.
+        $code = ($script:Template -split '<script>')[1]
+        $code | Should -Match '(?s)function onKey\(event\) \{\s+if \(event\.repeat \|\|.*?\) return;'
+        $code | Should -Match '(?s)if \(itemIndex < currentPart\(\)\.items\.length - 1\) move\(1\);\s+else go\(partIndex, itemIndex\);'
+        ($code -split 'function ' | Where-Object { $_ -match '^fillFine\(' }) | Should -Not -Match 'showItem\('
+        $code | Should -Match "(?s)addEventListener\('storage', \(event\) => \{\s+if \(event\.key !== storageKey .*?takeAnswers\(JSON\.parse\(event\.newValue\)\);"
+    }
+
     It 'leaves a failed render and its counterpart out of the pairs, and is then no evidence' {
         $cells = @(Get-TestCell -Style 'anime')
         $cells[0].Status = 'timeout'

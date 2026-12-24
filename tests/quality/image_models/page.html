@@ -194,11 +194,13 @@ function fieldOf(question) {
   return field;
 }
 
+// Ticks the answers in place: drawing the item again would take the keyboard focus away from the button.
 function fillFine() {
   for (const question of questionsOf(currentPart(), currentItem())) {
-    if (question.fine && answerOf(currentPart(), currentItem(), question) === undefined) setAnswer(question, question.fine);
+    if (!question.fine || answerOf(currentPart(), currentItem(), question) !== undefined) continue;
+    setAnswer(question, question.fine);
+    byId('item').querySelector(`input[name="${question.name}"][value="${question.fine}"]`).checked = true;
   }
-  showItem();
 }
 
 function showItem() {
@@ -279,9 +281,10 @@ async function loadFile(event) {
   byId('status').textContent = message;
 }
 
-// Letters only: the arrows belong to the radio buttons.
+// Letters only: the arrows belong to the radio buttons. A key held down counts once, or it would answer pairs that
+// nobody has looked at.
 function onKey(event) {
-  if (event.ctrlKey || event.altKey || event.metaKey || event.target.type === 'number') return;
+  if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.target.type === 'number') return;
   const key = event.key.toLowerCase();
   const choice = { a: 'A', b: 'B', s: 'same' }[key];
   if (key === 'p') move(-1);
@@ -289,7 +292,7 @@ function onKey(event) {
   else if (choice && currentPart().name === 'pairs') {
     setAnswer(data.questions.pairs[0], choice);
     if (itemIndex < currentPart().items.length - 1) move(1);
-    else showItem();
+    else go(partIndex, itemIndex);
   }
 }
 
@@ -307,6 +310,12 @@ byId('open').addEventListener('click', goToOpen);
 byId('save').addEventListener('click', saveFile);
 byId('load').addEventListener('change', loadFile);
 document.addEventListener('keydown', onKey);
+// The page is open in another tab too, which has newer answers: without them this tab would write its old ones over them.
+window.addEventListener('storage', (event) => {
+  if (event.key !== storageKey || !event.newValue) return;
+  takeAnswers(JSON.parse(event.newValue));
+  showItem();
+});
 window.addEventListener('beforeunload', (event) => {
   if (!isStored && !isSaved) event.preventDefault();
 });
