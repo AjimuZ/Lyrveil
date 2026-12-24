@@ -22,6 +22,7 @@ class JobKind(StrEnum):
     MEMORY_EXTRACTION = "memory_extraction"
     MEMORY_REEVALUATION = "memory_reevaluation"
     MAINTENANCE = "maintenance"
+    VOICE_TRANSCRIPTION = "voice_transcription"
 
 
 class JobStatus(StrEnum):
@@ -48,6 +49,14 @@ class JobClass(StrEnum):
     BACKGROUND = "background"
 
 
+class Lane(StrEnum):
+    """The worker that runs a kind. The speech model works on the processor in its own container, so its jobs run beside
+    a reply or a drawing instead of waiting behind it (ADR 0094)."""
+
+    MAIN = "main"
+    SPEECH = "speech"
+
+
 # The single stage of kinds that have one. Kinds with several stages list them in `stages`.
 DEFAULT_STAGE = "run"
 
@@ -58,6 +67,7 @@ class KindPolicy:
 
     `stages` maps each stage, in run order, to the mode it needs; the first one is where a new job starts.
     `backoff_s[n - 1]` is the wait after the failed attempt n; past the end of the tuple, its last value repeats.
+    `lane` names the worker that runs the kind.
     Always holds: `max_attempts >= 1`, and `stages` is not empty.
     """
 
@@ -68,6 +78,7 @@ class KindPolicy:
     stages: Mapping[str, RequiredMode] = field(
         default_factory=lambda: MappingProxyType({DEFAULT_STAGE: RequiredMode.LLM})
     )
+    lane: Lane = Lane.MAIN
 
     @property
     def first_stage(self) -> str:
@@ -76,6 +87,11 @@ class KindPolicy:
     def required_mode(self, stage: str) -> RequiredMode:
         """Returns the mode `stage` needs. Raises KeyError for a stage the kind does not have."""
         return self.stages[stage]
+
+    def stoppable(self, stage: str) -> bool:
+        """Tells whether the user can stop the job while `stage` runs: a stage that keeps a model at work, on the GPU or
+        for speech. Any other stage only stores what is ready, and ends in a moment."""
+        return self.lane is Lane.SPEECH or self.required_mode(stage) is not RequiredMode.NONE
 
     def retry_delay_s(self, failed_attempt: int) -> float:
         """Returns the seconds to wait after failed attempt number `failed_attempt`, 1-based; 0 without backoff."""
@@ -119,6 +135,10 @@ POLICIES: Mapping[JobKind, KindPolicy] = MappingProxyType(
         JobKind.MEMORY_EXTRACTION: KindPolicy(80, JobClass.BACKGROUND, 3, _LONG_BACKOFF_S),
         JobKind.MEMORY_REEVALUATION: KindPolicy(80, JobClass.BACKGROUND, 3, _LONG_BACKOFF_S),
         JobKind.MAINTENANCE: KindPolicy(90, JobClass.BACKGROUND, 1, (), _stages((DEFAULT_STAGE, RequiredMode.NONE))),
+        # ADR 0094: the user waits for the transcript, and a reply waits for it too.
+        JobKind.VOICE_TRANSCRIPTION: KindPolicy(
+            5, JobClass.FOREGROUND, 2, (3.0,), _stages((DEFAULT_STAGE, RequiredMode.NONE)), Lane.SPEECH
+        ),
     }
 )
 

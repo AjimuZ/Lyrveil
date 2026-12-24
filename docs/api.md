@@ -569,7 +569,8 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   answered, the message takes the `seq` the reply had, and the reply's `seq` and `created_at` move after it. A client
   replaces a message by its `id` and orders by `seq`. A chat that is
   deleted answers `404`, an archived one `409`, blank text `422` and text over 8000 characters `413`. `queue_position`
-  counts the queued and running jobs that run before the job, itself included. Since P05.5a the `image` intent, and an
+  counts the queued and running jobs that run before the job, itself included; since P24.4 the jobs of the speech, which
+  have a worker of their own, are counted apart. Since P05.5a the `image` intent, and an
   `auto` message of at most 1000 characters that the [request detector](image-generation.md#manual-mode) reads as a
   request (while `images.auto_detect_requests` is on), save the user's message and an image message (`kind` `image`) and
   queue an `image_request` job instead, in one transaction: a full queue answers `409` and saves nothing, and an `image`

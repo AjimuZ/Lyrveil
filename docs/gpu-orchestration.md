@@ -199,6 +199,13 @@ Lower numbers run first. Values are configurable under `jobs.priority.*`.
 | `summary_checkpoint` | `llm` | 70 | Background | 3 |
 | `memory_extraction`, `memory_reevaluation` | `llm` | 80 | Background | 3 |
 | `maintenance` | `none` | 90 | Background | 1 |
+| `voice_transcription` | `none` | 5 | Foreground | 2 |
+
+Since P24.4 `voice_transcription` has a second worker of its own, beside the one that follows the GPU
+([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). It holds no lease and asks for no mode, so a note is transcribed
+while a reply is written or a photo is drawn, and it never stops background work. A `chat_reply` waits until no
+transcription of its chat is queued or runs. Tests: `backend/tests/integration/test_speech_lane.py` (T-VOC-06). Written, not
+yet run.
 
 ### Selection
 
@@ -243,7 +250,8 @@ switch. "Text mode" and "image mode" are the desired mode the orchestrator repor
 - **The image wait** counts from the first pass that sees the job in stage `render`, and only while the text runtime
   is ready and wanted. A switch to text therefore gives foreground text a whole `images.max_wait_seconds` before an
   image takes the GPU back.
-- **The user is idle** from the last pass that saw foreground text queued, or the end of the last foreground run.
+- **The user is idle** from the last pass that saw foreground text queued, or the end of the last foreground run. Since
+  P24.4 a reply that waits for the transcript of a voice note counts as foreground text here.
 - **A batch** starts when the scheduler asks for `image`. The cap ends it only when soft or background text work
   waits: with nothing else queued, the images go on. After a capped batch, text mode does not switch to image for a
   queued image until text work has run or the image has waited its limit.
@@ -292,7 +300,8 @@ Delivered in P06.3 through `POST /api/v1/jobs/{id}/cancel` ([APIs](api.md#jobs-s
   `message.completed`. An image loses its placeholder, or shows its earlier version again, and loses any staged file.
   The job ends `cancelled`.
 - **Running, in a stage without a GPU** (`persist`, `maintenance`): refused with `409 CONFLICT`, because the stage
-  finishes in a moment. An ended job is refused the same way.
+  finishes in a moment. An ended job is refused the same way. Since P24.4 a running transcription is stopped instead: it
+  keeps the speech model at work, for minutes when the note is long.
 - A run that finishes before the stop takes effect keeps its result. For a reply this holds from its last word on: it
   is then stored, announced and followed by its memory work. A cancellation that lands as a run ends in a new stage ends
   the job at the next pass, with its placeholder.

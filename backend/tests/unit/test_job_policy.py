@@ -22,6 +22,7 @@ def test_every_kind_has_the_documented_priority_class_and_attempts() -> None:
         JobKind.MEMORY_EXTRACTION: (80, JobClass.BACKGROUND, 3),
         JobKind.MEMORY_REEVALUATION: (80, JobClass.BACKGROUND, 3),
         JobKind.MAINTENANCE: (90, JobClass.BACKGROUND, 1),
+        JobKind.VOICE_TRANSCRIPTION: (5, JobClass.FOREGROUND, 2),
     }
     found = {kind: (policy.priority, policy.job_class, policy.max_attempts) for kind, policy in POLICIES.items()}
     assert found == documented
@@ -44,6 +45,7 @@ def test_retry_delays_follow_the_retry_table() -> None:
     extraction = policy_for(JobKind.MEMORY_EXTRACTION)
     assert [extraction.retry_delay_s(attempt) for attempt in (1, 2, 3, 4)] == [60.0, 300.0, 1800.0, 1800.0]
     assert policy_for(JobKind.IMAGE_PROPOSAL).retry_delay_s(1) == 0.0
+    assert policy_for(JobKind.VOICE_TRANSCRIPTION).retry_delay_s(1) == 3.0
 
 
 def test_new_ids_are_uuid_version_7_in_creation_order() -> None:

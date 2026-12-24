@@ -1,4 +1,4 @@
-"""JobScheduler: the single worker that picks an eligible job, holds its lease, runs its handler and stores the outcome.
+"""JobScheduler: a worker that takes one eligible job at a time, holds its lease, runs it and stores the outcome.
 
 The base rule: a job runs when its stage needs no GPU or needs the mode the GPU is in, and a handler for its kind is
 registered; anything else waits in the queue. With a ModeSwitch (P05.7), the scheduler also asks the orchestrator for
@@ -11,6 +11,9 @@ lease is released, and an image job whose runtime failed its last load retry end
 While a GPU stage runs, the scheduler watches for the two reasons to stop it (P06.3): foreground work that arrives
 during background work preempts it, and the user's cancellation ends it `cancelled`. Either way it cancels the
 handler, asks the runtime to abort the run's work under the lease it still holds, then stores the outcome.
+
+Since P24.4 (ADR 0094) `main` runs two of them on the same queue: one for the kinds that follow the GPU, and one for the
+speech, which needs no GPU and no lease. A kind belongs to one of the two (KindPolicy.lane), so no job runs twice.
 
 Since P06.5 (docs/gpu-orchestration.md, Safe shutdown) a queue paused by the drain starts nothing and asks for no
 mode, and a run cut by the shutdown aborts its runtime work and releases its lease before the worker ends.
@@ -139,11 +142,13 @@ class _Plan:
 
 @dataclass(frozen=True)
 class _Groups:
-    """The eligible queued jobs of one pass, as the selection rules group them."""
+    """The eligible queued jobs of one pass, as the selection rules group them, and whether a reply waits for the
+    transcript of a voice note."""
 
     foreground: Job | None
     other: Job | None
     images: Sequence[Job]
+    reply_waits: bool
 
 
 def _vram_detail(blocked: BlockedVram | None) -> str:
@@ -237,14 +242,16 @@ class JobScheduler:
     The selection's clocks run on the monotonic `clock` and live in memory, so a restart starts them again:
     - an image's wait counts from the first pass that sees it in an image stage, and only while the text runtime is
       ready, so every visit to text mode gives foreground text `image_max_wait_s` before an image takes the GPU back;
-    - the user is idle from the last pass that saw foreground text queued, or the end of the last foreground run;
+    - the user is idle from the last pass that saw foreground text queued, also a reply that waits for a voice note, or
+      the end of the last foreground run;
     - a batch of images starts when the scheduler asks for `image`.
 
     While the orchestrator holds the load of that mode back with GPU_INSUFFICIENT_VRAM, the job that needs the mode
     waits `vram_wait_s` from the first pass that sees the hold for it. Then it fails with that code, not retried, and a
     detail naming the free and the required memory; the next job waits anew.
 
-    A running GPU stage is stopped on purpose for two reasons, checked at each `notify` and every `idle_poll_s`: a
+    A running stage that keeps a model at work is stopped on purpose for two reasons, checked at each `notify` and every
+    `idle_poll_s`: a
     foreground job queued after a background generation started preempts it (it is queued again at no attempt cost),
     and a cancellation requested with JobQueue.request_cancel ends it `cancelled`. The handler is cancelled with
     `context.stop` telling why, then `text_runtime.abort(genkey)` or `image_runtime.interrupt()` ends the runtime's
@@ -260,6 +267,9 @@ class JobScheduler:
     `main` reads there which model the runtime has loaded (ActivePrompting.observe). An error it raises is logged and
     the handler runs all the same: only the handler can record a failure on what the job shows the user, such as the
     placeholder of a reply.
+
+    `after_run` is called on the event loop after each run of run_forever: the speech worker wakes there the other
+    worker, for the reply that waited for a transcript.
 
     Shutdown (P06.5): while the queue is paused (JobQueue.paused), a pass does nothing. When the worker is cancelled
     in the middle of a GPU stage, the run's work is aborted and its lease released with `ok`, shielded from the
@@ -281,6 +291,7 @@ class JobScheduler:
         image_runtime: ImageRuntime | None = None,
         launch_levels: LaunchLevelLowering | None = None,
         before_text: Callable[[], Awaitable[None]] | None = None,
+        after_run: Callable[[], None] | None = None,
         heartbeat_interval_s: float = HEARTBEAT_INTERVAL_S,
         idle_poll_s: float = IDLE_POLL_S,
         vram_wait_s: float = VRAM_WAIT_S,
@@ -297,6 +308,7 @@ class JobScheduler:
         self._image_runtime = image_runtime
         self._launch_levels = launch_levels
         self._before_text = before_text
+        self._after_run = after_run
         kinds = tuple(self._handlers)
         self._foreground_kinds = tuple(kind for kind in kinds if policy_for(kind).job_class is JobClass.FOREGROUND)
         self._other_kinds = tuple(kind for kind in kinds if kind not in self._foreground_kinds)
@@ -315,13 +327,13 @@ class JobScheduler:
         self._text_since: float | None = None
         self._active_at: float | None = None
         self._wake = anyio.Event()
-        # Set by notify() while a GPU stage runs, so its watch looks at the queue at once.
+        # Set by notify() while a stage that can be stopped runs, so its watch looks at the queue at once.
         self._changed: anyio.Event | None = None
         # Whether the last pass found the queue paused, so the pause and its end are logged once each.
         self._paused = False
 
     def notify(self) -> None:
-        """Wakes the idle worker at once, for example after a commit that queued a job, and makes a running GPU stage
+        """Wakes the idle worker at once, for example after a commit that queued a job, and makes a running stage
         check for a preemption or a cancellation. Call it on the event loop; from a worker thread, use
         anyio.from_thread.run_sync(scheduler.notify)."""
         self._wake.set()
@@ -340,6 +352,8 @@ class JobScheduler:
                 with anyio.move_on_after(self._idle_poll_s):
                     await self._wake.wait()
                 self._wake = anyio.Event()
+            elif self._after_run is not None:
+                self._after_run()
 
     async def run_once(self) -> Job | None:
         """Runs the best eligible job once and returns it in its new state.
@@ -439,6 +453,7 @@ class JobScheduler:
             foreground=self._queue.next_eligible(connection, {RequiredMode.LLM}, self._foreground_kinds),
             other=self._queue.next_eligible(connection, {RequiredMode.LLM}, self._other_kinds),
             images=self._queue.eligible(connection, {RequiredMode.IMAGE}, tuple(self._handlers)),
+            reply_waits=self._queue.reply_waits(connection),
         )
 
     async def _follow_queue(self, switch: ModeSwitch) -> _Plan:
@@ -451,7 +466,7 @@ class JobScheduler:
         """
         groups = await to_thread.run_sync(read, self._engine, self._groups)
         now = self._clock()
-        if groups.foreground is not None:
+        if groups.foreground is not None or groups.reply_waits:
             self._active_at = now
         self._see_images(groups.images, now)
         if groups.foreground is None and groups.other is None and not groups.images and self._desired == "llm":
@@ -600,6 +615,7 @@ class JobScheduler:
         async with anyio.create_task_group() as group:
             if context.lease is not None:
                 group.start_soon(self._heartbeat, context.lease, run, group.cancel_scope)
+            if policy_for(job.kind).stoppable(job.stage):
                 group.start_soon(self._watch, job, context, group.cancel_scope)
             try:
                 if job.required_mode is RequiredMode.LLM:

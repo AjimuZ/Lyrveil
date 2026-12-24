@@ -32,6 +32,12 @@ JOB_INTERRUPTED = "JOB_INTERRUPTED"
 # The code of a job the user cancelled (docs/api.md, Errors).
 JOB_CANCELLED = "JOB_CANCELLED"
 ACTIVE_STATUSES = (JobStatus.QUEUED, JobStatus.RUNNING)
+# ADR 0094: a reply answers the voice notes of its chat too, so the job `j` waits while one is being transcribed. The
+# rule reads the jobs and never the messages, so a note that nobody transcribes any more holds nothing back.
+_WAITS_FOR_A_NOTE = (
+    "(j.kind = 'chat_reply' AND EXISTS (SELECT 1 FROM generation_jobs AS v WHERE v.status IN ('queued', 'running') "
+    "AND v.kind = 'voice_transcription' AND v.conversation_id = j.conversation_id))"
+)
 
 _COLUMNS = (
     "id, kind, status, stage, required_mode, priority, conversation_id, character_id, message_id, payload_json, "
@@ -235,7 +241,8 @@ class JobQueue:
         self, connection: Connection, modes: Collection[RequiredMode], kinds: Collection[JobKind]
     ) -> Job | None:
         """Returns the queued job that should run next among those whose stage needs one of `modes` and whose kind is
-        in `kinds`, or None. A job waiting for its backoff, or with a cancellation requested, is not eligible.
+        in `kinds`, or None. A job waiting for its backoff, one with a cancellation requested, and a reply whose chat
+        has a voice note without its transcript (ADR 0094) are not eligible.
 
         Order: lower priority first, then the oldest, then the id, so the choice is deterministic.
         """
@@ -272,8 +279,9 @@ class JobQueue:
         if not modes or not kinds:
             return []
         statement = text(
-            f"SELECT {_COLUMNS} FROM generation_jobs WHERE status = 'queued' AND cancel_requested_at IS NULL "
+            f"SELECT {_COLUMNS} FROM generation_jobs AS j WHERE status = 'queued' AND cancel_requested_at IS NULL "
             "AND required_mode IN :modes AND kind IN :kinds AND (not_before IS NULL OR not_before <= :now) "
+            f"AND NOT {_WAITS_FOR_A_NOTE} "
             "ORDER BY priority, created_at, id" + ("" if limit is None else f" LIMIT {int(limit)}")
         ).bindparams(bindparam("modes", expanding=True), bindparam("kinds", expanding=True))
         rows = connection.execute(
@@ -285,6 +293,29 @@ class JobQueue:
             },
         ).all()
         return [_job(row._mapping) for row in rows]
+
+    def transcribing(self, connection: Connection, conversation_id: str) -> bool:
+        """Tells whether a voice note of the conversation still waits for its transcript. A reply that reads its prompt
+        asks this in the same transaction: a note can arrive after the reply was chosen to run."""
+        found = connection.execute(
+            text(
+                "SELECT 1 FROM generation_jobs WHERE kind = 'voice_transcription' AND status IN ('queued', 'running') "
+                "AND conversation_id = :id LIMIT 1"
+            ),
+            {"id": conversation_id},
+        ).first()
+        return found is not None
+
+    def reply_waits(self, connection: Connection) -> bool:
+        """Tells whether a queued reply of any chat waits for a voice note. The user waits for that reply, though it is
+        not eligible yet."""
+        found = connection.execute(
+            text(
+                "SELECT 1 FROM generation_jobs AS j WHERE j.status = 'queued' AND j.cancel_requested_at IS NULL "
+                f"AND {_WAITS_FOR_A_NOTE} LIMIT 1"
+            )
+        ).first()
+        return found is not None
 
     def start(self, connection: Connection, job_id: str, lease_id: str | None, genkey: str) -> Job | None:
         """Marks a queued job running, counts the attempt and stores its lease and abort key; returns the job.

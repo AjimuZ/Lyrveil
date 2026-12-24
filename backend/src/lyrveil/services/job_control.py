@@ -2,8 +2,8 @@
 `remove_placeholder`, the removal of what a cancelled job showed, which the reply and image handlers share.
 
 A queued job is cancelled at once, in the same transaction as the removal of its placeholder. A running job in a stage
-that needs the GPU gets a cancellation request: the scheduler stops it, aborts the runtime's work and ends it
-`cancelled` (lyrveil.jobs.scheduler). A running stage that needs no GPU, such as an image's `persist`, is about to
+that keeps a model at work gets a cancellation request: the scheduler stops it, aborts the runtime's work and ends it
+`cancelled` (lyrveil.jobs.scheduler). Any other running stage, such as an image's `persist`, is about to
 finish and is not cancelled. No message text is ever logged.
 """
 
@@ -17,7 +17,7 @@ from sqlalchemy import Connection, Engine
 from lyrveil.domain.errors import ConflictError, NotFoundError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.messages import MessageStatus, VariantStatus, message_document
-from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
+from lyrveil.jobs.policy import JobKind, JobStatus, policy_for
 from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import write
 from lyrveil.logs import get_logger
@@ -124,10 +124,10 @@ class JobControlService:
         """Cancels the job, in one transaction, and returns what changed.
 
         A queued job ends `cancelled` at once with JOB_CANCELLED and its placeholder is removed (remove_placeholder);
-        an image's staged file is deleted after the commit. A running job whose stage needs the GPU keeps running with
-        its cancellation recorded: the scheduler, which the caller must wake, stops it. A repeated request for it
-        changes nothing. Raises NotFoundError for an unknown job, and ConflictError for a job that already ended or
-        runs a stage without a GPU, which finishes on its own in a moment.
+        an image's staged file is deleted after the commit. A running job whose stage keeps a model at work
+        (KindPolicy.stoppable) keeps running with its cancellation recorded: its worker, which the caller must wake,
+        stops it. A repeated request for it changes nothing. Raises NotFoundError for an unknown job, and ConflictError
+        for a job that already ended or runs a stage without a model, which finishes on its own in a moment.
         """
         moment = self._clock()
 
@@ -141,7 +141,7 @@ class JobControlService:
                 removed = remove_placeholder(connection, cancelled, moment, self._invalidation)
                 return Cancellation(cancelled, tuple(removed))
             if job.status is JobStatus.RUNNING:
-                if job.required_mode is RequiredMode.NONE:
+                if not policy_for(job.kind).stoppable(job.stage):
                     raise ConflictError(_FINISHING)
                 requested = self._queue.request_cancel(connection, job_id)
                 assert requested is not None

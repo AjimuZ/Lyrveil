@@ -31,6 +31,7 @@ SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.
        {MESSAGE_VOICE} AS voice_json
 FROM messages AS m
 """
+_SPEECH_KINDS = "('voice_transcription', 'voice_synthesis')"
 _VARIANT_SELECT = "SELECT id, message_id, variant_no, content, source, status, created_at FROM message_variants"
 
 
@@ -391,11 +392,13 @@ def job_exists(connection: Connection, idempotency_key: str) -> bool:
 
 def queue_position(connection: Connection, job_id: str) -> int:
     """Returns how many queued and running jobs run no later than the job (itself included), in the queue's own
-    order: priority, then age, then id. 0 when the job is not queued or running."""
+    order: priority, then age, then id. 0 when the job is not queued or running. The speech jobs have a worker of their
+    own (lyrveil.jobs.policy.Lane), so they are counted apart from all the others."""
     position: int = connection.execute(
         text(
             "SELECT count(*) FROM generation_jobs AS j, generation_jobs AS me "
             "WHERE me.id = :id AND me.status IN ('queued', 'running') AND j.status IN ('queued', 'running') "
+            f"AND (j.kind IN {_SPEECH_KINDS}) = (me.kind IN {_SPEECH_KINDS}) "
             "AND (j.priority < me.priority OR (j.priority = me.priority AND (j.created_at < me.created_at "
             "OR (j.created_at = me.created_at AND j.id <= me.id))))"
         ),

@@ -770,14 +770,17 @@ rules, preempts background work and stops cancelled jobs ([ADR 0039](decisions/0
 Since P25.11 `before_text=` runs before the handler of each text stage: `main` reads there which model the runtime has
 loaded, and the prompts of the stage use its format ([Sampler presets](prompting.md#sampler-presets)). An error there is
 logged and the handler still runs, because only the handler can end the reply that the chat shows. Written, not yet run.
+Since P24.4 the kinds of the speech have a worker of their own on the same queue
+([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)): a second `JobScheduler` with only their handlers, no mode switch and
+no lease.
 
 | Module | Responsibility |
 | --- | --- |
-| `jobs/policy.py` | `JobKind`, `JobStatus`, `RequiredMode`, `JobClass`, and per kind the priority, class, maximum attempts, backoff and stages of [Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities) |
+| `jobs/policy.py` | `JobKind`, `JobStatus`, `RequiredMode`, `JobClass`, and per kind the priority, class, maximum attempts, backoff, stages and, since P24.4, the worker (`Lane`) of [Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities) |
 | `jobs/queue.py` | `JobQueue`: every read and state change of `generation_jobs`, on a connection the caller owns |
 | `jobs/handlers.py` | The handler contract: `RunContext` with its `stop` (`StopReason`), the outcomes `JobDone` and `NextStage`, `JobFailedError` (since P06.4 with `fallback`), `JobPreemptedError`, since P06.2 `AbandoningHandler` for a failure before the stage runs, and since P06.3 `CancellingHandler` for a cancelled job's placeholder |
 | `jobs/selection.py` | Since P06.3: the pure selection rules (`decide`, `preempts`) and their settings (`SchedulingRules`) |
-| `jobs/scheduler.py` | `JobScheduler`, the single worker, and `recover_interrupted_jobs` for startup step 5 |
+| `jobs/scheduler.py` | `JobScheduler`, a worker that runs one job at a time, and `recover_interrupted_jobs` for startup step 5 |
 | `services/job_control.py` | Since P06.3: `JobControlService.cancel` for the cancel route, and `remove_placeholder`, which the reply and image handlers share |
 
 Behavior:
@@ -787,7 +790,8 @@ Behavior:
   `idempotency_key` returns the stored job. Past 200 queued and running jobs it raises `QueueFullError`.
 - **Selection.** `next_eligible` returns the queued job with the lowest priority, then the oldest, then the lowest id,
   among the jobs whose stage needs one of the given modes and whose kind has a handler. A job whose `not_before` lies in
-  the future, or with `cancel_requested_at` set, waits. The scheduler passes `none` and the mode whose runtime is ready,
+  the future, or with `cancel_requested_at` set, waits. Since P24.4 a `chat_reply` also waits while a
+  `voice_transcription` of its chat is queued or runs. The scheduler passes `none` and the mode whose runtime is ready,
   so a job of another mode waits instead of running.
 - **Leases.** A stage that needs `llm` or `image` runs under a lease of that mode, taken before the job is marked
   `running`. A refused lease (`NOT_READY`, `LEASE_HELD`) or a control API that does not answer leaves the job queued. The
@@ -812,7 +816,8 @@ Behavior:
   images) and applies `selection.decide`: batches of images, the 60 s image wait, at most 4 images in a row while text
   work waits, and soft and background work after 20 s of user idleness. The clocks live in memory
   ([Selection](gpu-orchestration.md#selection)).
-- **Preemption and cancellation.** Since P06.3 a running GPU stage is watched at each `notify()` and every second. A
+- **Preemption and cancellation.** Since P06.3 a running GPU stage, and since P24.4 a running transcription
+  (`KindPolicy.stoppable`), is watched at each `notify()` and every second. A
   foreground job queued after a background generation started preempts it; a cancellation request stops any job. The
   handler is cancelled with `RunContext.stop` set, the runtime is aborted under the lease (`TextRuntime.abort(genkey)`
   or `ImageRuntime.interrupt()`, which `main()` passes to the scheduler), and the job is queued again with its attempt
@@ -826,6 +831,8 @@ Choices the documents did not fix:
   says it records the last finished step; the two agree once a stage writes its results before the job moves on.
 - Backoffs the retry table does not give: 5 s for `character_draft`, `visual_profile_translate` and
   `proactive_message`, like a reply. `image_proposal` and `maintenance` have one attempt and no backoff.
+- `voice_transcription` waits 3 s: its first failure is mostly the speech service that starts, and somebody waits for
+  the reply.
 - Extraction and summaries list three waits, 1, 5 and 30 min, but have 3 attempts, so only the first two are used.
   The third applies if the maximum is raised.
 - A handler writes its results in its own transactions and must be idempotent per stage: a restart between its commit
