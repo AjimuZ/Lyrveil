@@ -272,8 +272,8 @@ Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.
   `proposed_fields`, `character_id` null and `attempts` 0. It stores no character. `422` for a card that `POST` refuses,
   `422 VALIDATION_ERROR` when no text waits for tags, `409 CONFLICT` when the queue is full.
 - `POST /characters?draft_job_id=ID` names the draft the card was edited from. A text that the user rewrote after it, or
-  that got no tags because the model failed, waits for new ones. Without it the tags of the card count as right. An
-  unknown job is ignored.
+  that got no tags because the model failed, waits for new ones. Without it the tags of the card count as right, and only
+  its texts without any tag wait. An unknown job is ignored.
 - `POST /characters` and `PUT /characters/{id}` also answer `tags_job`: the `visual_profile_translate` job that waits for
   the look, as `{"id", "kind", "status", "queue_position"}`, or null when no field waits or the queue is full, which
   never refuses the save. Its result is `{"version_no"}`, the version with the new tags, or null when it stored none.

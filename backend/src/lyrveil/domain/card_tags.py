@@ -4,8 +4,8 @@
 A look field is a lockable Italian field (`hair`, `clothing`) or a named outfit (`outfits.<key>`), and holds the tags
 of ADR 0035: its identity slots, the usual outfit, or the outfit's own tags. `extra` holds the free tags of the whole
 look and has no Italian field. The tag record maps a look field to the digest of the text its tags belong to, so a text
-that changed since then waits for new tags. A character without a record keeps the tags it has, or waits for all of them
-when it has none. The functions are pure; lyrveil.services.visual_profile_translation runs the translation.
+that changed since then waits for new tags. A character without a record keeps the tags it has, and its texts without a
+tag wait. The functions are pure; lyrveil.services.visual_profile_translation runs the translation.
 """
 
 import hashlib
@@ -88,10 +88,15 @@ def without_tags(visual: VisualProfile) -> VisualProfile:
     return visual.model_copy(update={"identity_en": VisualIdentityEn(), "usual_outfit_en": [], "outfits": outfits})
 
 
+def record_of_present_tags(visual: VisualProfile) -> TagRecord:
+    """Returns the record of a look that has none: the tags `visual` holds belong to its texts, and only a text without
+    tags waits."""
+    tags, texts = _tags(visual), look_texts(visual)
+    return {field: _digest(text) for field, text in texts.items() if any(tags[field])}
+
+
 def _known(visual: VisualProfile, record: TagRecord | None) -> TagRecord:
-    if record is not None:
-        return record
-    return {field: _digest(text) for field, text in look_texts(visual).items()} if has_tags(visual) else {}
+    return record_of_present_tags(visual) if record is None else record
 
 
 def fields_to_translate(visual: VisualProfile, record: TagRecord | None) -> list[str]:
@@ -112,13 +117,6 @@ def fields_to_translate(visual: VisualProfile, record: TagRecord | None) -> list
     extra, written = visual.identity_en.extra, known.get(EXTRA)
     free = not extra if written is None else written == _digest(extra)
     return [*waiting, EXTRA] if free else waiting
-
-
-def record_of_present_tags(visual: VisualProfile) -> TagRecord:
-    """Returns the record under which the tags `visual` holds belong to its texts, and only a text without tags
-    waits."""
-    tags, texts = _tags(visual), look_texts(visual)
-    return {field: _digest(text) for field, text in texts.items() if any(tags[field])}
 
 
 def record_after_save(record: TagRecord | None, before: VisualProfile, after: VisualProfile) -> TagRecord:

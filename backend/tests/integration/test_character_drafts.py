@@ -363,8 +363,12 @@ async def test_a_draft_over_a_character_renews_only_the_tags_of_the_texts_it_cha
     client: TestClient, migrated: Engine, fake: FakeKobold
 ) -> None:
     visual = {**EXAMPLE_DRAFT["visual"], "eyes": "Occhi grigi.", "outfits": []}
-    own = {"hair_color": "black hair", "eye_color": "grey eyes", "extra": ["mole"]}
-    card = {"identity": {"first_name": "Dario", "age": 34}, "visual": {**visual, "identity_en": own}}
+    own = {
+        **{slot: visual_profile.EXAMPLE_RESULT[slot] for slot in ("face", "marks", "accessories", "style")},
+        **{"hair_color": "black hair", "eye_color": "grey eyes", "body": ["slim"], "extra": ["mole"]},
+    }
+    tagged = {**visual, "identity_en": own, "usual_outfit_en": ["canvas jacket"]}
+    card = {"identity": {"first_name": "Dario", "age": 34}, "visual": tagged}
     created = client.post(f"{API}/characters", json=card).json()
     job = start(client, character_id=created["id"])
     fake.script("POST /api/v1/generate", answer(json.dumps(draft(), ensure_ascii=False)), look())
@@ -374,7 +378,7 @@ async def test_a_draft_over_a_character_renews_only_the_tags_of_the_texts_it_cha
     result = client.get(f"{API}/jobs/{job['id']}").json()["result"]
     slots = tags_of(result["card"])
     assert slots["eye_color"] == "brown eyes", "the draft wrote other eyes"
-    assert (slots["hair_color"], slots["extra"], slots["body"]) == ("black hair", ["mole"], [])
+    assert (slots["hair_color"], slots["extra"], slots["body"]) == ("black hair", ["mole"], ["slim"])
     assert result["card"]["visual"]["outfits"][0]["tags_en"] == ["grey sweater", "jeans"], "a new outfit"
     saved = client.put(f"{API}/characters/{created['id']}", json=result["card"]).json()
     assert (saved["current_version_no"], saved["tags_job"]) == (2, None)

@@ -195,12 +195,12 @@ of an outfit that has no description. `lyrveil.domain.card_tags` decides which f
 | Case | Result |
 | --- | --- |
 | The text changed since its tags were made | Waits. The tags of an emptied text are removed |
-| The text did not change | Keeps its tags, or stays without them |
+| The text did not change since the last translation, or since the user chose | Keeps its tags, or stays without them |
 | The field is locked | Never waits |
 | The same save changed the text and its tags | The tags are the user's choice and stay |
 | The look has text and no tag at all | Every unlocked field waits |
 | `extra`, the free tags of the whole look | Written with the others while it is empty or still what a translation wrote |
-| A character from before P28.1, or a new one with tags | Keeps its tags. Without any tag, it waits |
+| No translation yet: a character from before P28.1, a new or an imported one | Keeps its tags. Each text without any tag waits |
 
 The translation runs in three places:
 

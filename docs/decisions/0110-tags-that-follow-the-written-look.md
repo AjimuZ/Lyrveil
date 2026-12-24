@@ -17,10 +17,10 @@ Status: accepted (2026-12-24). Amends: [ADR 0035](0035-structured-visual-identit
   were made for: the tag record. A field waits for new tags when its text is no longer that one.
   - A locked field never waits. A field whose text did not change keeps its tags, also after a change of another field.
   - Tags that a save changed are the user's choice for the text beside them. An emptied slot stays empty.
-  - A look with no tag at all waits for all its unlocked fields. The record makes no other field wait only because it is
-    empty: the model may have found nothing to say.
+  - A look with no tag at all waits for all its unlocked fields. A field that a translation or the user left empty does
+    not wait only for that: the model may have found nothing to say.
   - `extra` belongs to no field. It is written again only while it is empty or still what a translation wrote.
-  - A character older than the record keeps the tags it has. One without tags waits.
+  - A character without a record, such as one older than it, keeps the tags it has. Its texts without any tag wait once.
 - **Where the record is.** In `character_visual_profiles.prompt_source_hash`, a column made for this and never written. It
   is not part of the card, so it is in no version and in no exported file.
 - **Who runs it.**
@@ -50,7 +50,8 @@ Status: accepted (2026-12-24). Amends: [ADR 0035](0035-structured-visual-identit
 - The first picture of a character without tags takes one more generation, or two after a refusal. The scene prompt,
   `image_scene.v5`, does not change.
 - Imported, demo, duplicated and restored characters are not translated at once. Their first picture does it, or their
-  next save. A duplicate takes the record of its source. An imported card has none, so its tags count as right.
+  next save. A duplicate takes the record of its source. An imported card has none, so its tags count as right and only
+  its texts without any tag wait.
 - Free tags that came with a draft or an import count as the user's, because the save cannot tell who wrote them.
 - The vocabulary closes the slots, and the free tags pass the card's own checks, among them the list of what
   [no picture draws](0103-nothing-switches-off-an-image-safeguard.md).

@@ -36,6 +36,13 @@ CARD: dict[str, Any] = {"identity": {"first_name": "Dario", "age": 34}, "visual"
 TAGS = {
     key: value for key, value in EXAMPLE_RESULT.items() if key not in {"schema_version", "usual_outfit_en", "outfits"}
 }
+OUTFITS = [{**EXAMPLE_VISUAL["outfits"][0], "tags_en": EXAMPLE_RESULT["outfits"][0]["tags_en"]}]
+# The look with a tag for each of its texts, as a user may have chosen them.
+FULL_TAGS: dict[str, Any] = {
+    "identity_en": TAGS,
+    "usual_outfit_en": EXAMPLE_RESULT["usual_outfit_en"],
+    "outfits": OUTFITS,
+}
 
 
 class EditingRuntime(ScriptedRuntime):
@@ -123,8 +130,8 @@ async def test_a_new_look_without_tags_is_translated_as_a_version_that_says_so(
 
 @pytest.mark.anyio
 async def test_saves_queue_one_translation_and_only_for_a_look_that_waits(client: TestClient, engine: Engine) -> None:
-    tagged = client.post(URL, json=with_look(identity_en={"hair_color": "brown hair"})).json()
-    assert tagged["tags_job"] is None, "a card with tags keeps them, even where a text has none"
+    tagged = client.post(URL, json=with_look(**FULL_TAGS)).json()
+    assert tagged["tags_job"] is None, "every text has its tags"
     created = client.post(URL, json=CARD).json()
     older = {**CARD, "identity": {**CARD["identity"], "age": 35}}
     saved = client.put(f"{URL}/{created['id']}", json=older).json()
@@ -142,9 +149,11 @@ async def test_saves_queue_one_translation_and_only_for_a_look_that_waits(client
 async def test_a_new_text_renews_only_its_tags_and_keeps_those_chosen_by_hand(
     client: TestClient, engine: Engine
 ) -> None:
-    own = {"hair_color": "black hair", "eye_color": "grey eyes", "extra": ["mole"]}
-    character_id = client.post(URL, json=with_look(identity_en=own)).json()["id"]
-    changed = with_look(identity_en={**own, "eye_color": "green eyes"}, hair="Capelli castani.", eyes="Verdi.")
+    own = {**TAGS, "hair_color": "black hair", "eye_color": "grey eyes", "body": ["slim"], "extra": ["mole"]}
+    chosen = {**FULL_TAGS, "identity_en": own, "usual_outfit_en": ["canvas jacket"]}
+    character_id = client.post(URL, json=with_look(**chosen)).json()["id"]
+    green = {**chosen, "identity_en": {**own, "eye_color": "green eyes"}}
+    changed = with_look(**green, hair="Capelli castani.", eyes="Verdi.")
     assert client.put(f"{URL}/{character_id}", json=changed).json()["tags_job"] is not None
     copy_id = client.post(f"{URL}/{character_id}/duplicate").json()["id"]
 
@@ -160,11 +169,23 @@ async def test_a_new_text_renews_only_its_tags_and_keeps_those_chosen_by_hand(
     assert (slots["eye_color"], slots["extra"], slots["body"], visual["usual_outfit_en"]) == (
         "green eyes",
         ["mole"],
-        [],
-        [],
+        ["slim"],
+        ["canvas jacket"],
     )
     copied = client.put(f"{URL}/{copy_id}", json=stored(client, copy_id)["card"]).json()
     assert copied["tags_job"] is not None, "the copy waits for the tags its source waited for"
+
+
+@pytest.mark.anyio
+async def test_one_tag_chosen_by_hand_stays_and_the_other_texts_get_theirs(client: TestClient, engine: Engine) -> None:
+    created = client.post(URL, json=with_look(identity_en={"hair_color": "black hair"})).json()
+    assert created["tags_job"] is not None, "the outfit and the eyes are written and have no tag"
+
+    await run_translation(engine, ScriptedRuntime(look()))
+
+    visual = stored(client, created["id"])["card"]["visual"]
+    assert visual["identity_en"] == {**TAGS, "hair_color": "black hair", "hair_length": None, "hairstyle": []}
+    assert (visual["usual_outfit_en"], visual["outfits"]) == (EXAMPLE_RESULT["usual_outfit_en"], OUTFITS)
 
 
 @pytest.mark.anyio
@@ -237,7 +258,7 @@ async def test_an_image_asked_before_the_translation_translates_first_with_the_s
     client: TestClient, engine: Engine, harness: Harness
 ) -> None:
     waiting = client.post(URL, json=CARD).json()
-    ready = client.post(URL, json=with_look(identity_en=TAGS, usual_outfit_en=EXAMPLE_RESULT["usual_outfit_en"])).json()
+    ready = client.post(URL, json=with_look(**FULL_TAGS)).json()
     harness.text.looks = [look()]
 
     harness.images.request_asset(waiting["id"], "avatar")

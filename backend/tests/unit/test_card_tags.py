@@ -21,7 +21,6 @@ TAGGED = VisualProfile.model_validate(
     {
         "hair": "Capelli rossi corti.",
         "eyes": "Occhi verdi.",
-        "distinctive_marks": "Un neo sul collo.",  # Written, and no tag of the vocabulary says it.
         "identity_en": {"hair_color": "red hair", "eye_color": "green eyes"},
         "usual_outfit_en": ["canvas jacket"],
     }
@@ -48,8 +47,13 @@ def test_a_written_look_without_any_tag_waits_whole_except_what_it_locks() -> No
     assert fields_to_translate(VisualProfile(hair="Capelli rossi.", locked_fields=["hair"]), None) == []
 
 
-def test_a_card_with_tags_and_no_record_keeps_them_even_where_a_text_has_none() -> None:
+def test_a_card_with_tags_and_no_record_keeps_them_and_its_texts_without_any_wait_once() -> None:
     assert fields_to_translate(TAGGED, None) == []
+    marked = edited(TAGGED, distinctive_marks="Un neo sul collo.")
+    fields = fields_to_translate(marked, None)
+    assert fields == ["distinctive_marks", "extra"]
+    record = record_after_translation(None, marked, marked, fields)
+    assert fields_to_translate(marked, record) == [], "the model found no tag for the text, so it is not asked again"
 
 
 def test_a_save_that_changes_a_text_makes_only_that_field_wait() -> None:
@@ -132,5 +136,5 @@ def test_a_save_from_an_older_version_keeps_newer_tags_unless_the_user_chose_oth
 
 
 def test_a_retry_over_an_unsaved_card_fills_only_the_texts_without_tags() -> None:
-    look = edited(TAGGED, distinctive_marks="", face="Lentiggini.")
+    look = edited(TAGGED, face="Lentiggini.")
     assert fields_to_translate(look, record_of_present_tags(look)) == ["face", "extra"]
