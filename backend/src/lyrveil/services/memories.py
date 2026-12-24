@@ -1,5 +1,5 @@
 """MemoryService: the user's own changes to a memory, an edit that records a revision and a deletion that leaves a
-tombstone (docs/memory-engine.md, Deletion and tombstones; ADR 0012).
+tombstone (docs/memory-engine.md, Deletion and tombstones; ADR 0012) and frees the memory it contradicted.
 
 Each operation is one write transaction. An edit never loses the earlier text: the whole row goes to
 `memory_revisions` first. A deletion removes the text, the revisions and the sources, and keeps hashes only, so
@@ -21,7 +21,9 @@ from lyrveil.persistence import memories as repository
 from lyrveil.persistence import memory_extraction
 from lyrveil.persistence.memories import StoredMemory
 from lyrveil.persistence.memory_index import index_memory
+from lyrveil.services.invalidation import free_last_member
 
+_IN_USE = frozenset({"active", "uncertain"})
 MAX_CONTENT_CHARS = 280
 MIN_IMPORTANCE = 1
 MAX_IMPORTANCE = 5
@@ -82,9 +84,8 @@ class MemoryService:
             ):
                 return memory
             new_fingerprint = memory.fingerprint if content == memory.content else fingerprint(content, memory.language)
-            in_use = memory.status in ("active", "uncertain")
             if (
-                in_use
+                memory.status in _IN_USE
                 and new_fingerprint != memory.fingerprint
                 and repository.fingerprint_in_use(connection, memory, new_fingerprint)
             ):
@@ -112,7 +113,8 @@ class MemoryService:
         The memory row, its revisions, sources and index row are removed. The tombstone keeps the fingerprint, subject
         key, value hash, the content hashes of the sources and the seq of the newest source, and no text. A memory with
         no source (a manual one) uses the conversation's extraction cursor, so no message already read can bring it
-        back. Raises NotFoundError for an unknown memory.
+        back. When it was in use in a conflict group, the last memory left there is no longer contradicted and leaves
+        the group (`free_last_member`). Raises NotFoundError for an unknown memory.
         """
         now = to_utc_text(self._clock())
 
@@ -137,6 +139,9 @@ class MemoryService:
             )
             repository.insert_tombstone(connection, memory, tombstone, now)
             repository.delete(connection, memory.id)
+            group_id = memory.conflict_group_id
+            if group_id is not None and memory.conversation_id is not None and memory.status in _IN_USE:
+                free_last_member(connection, memory.conversation_id, group_id, memory.language, now)
 
         write(self._engine, work)
 

@@ -1081,6 +1081,11 @@ tests/integration/test_memory_studio_api.py` passed (4 tests) and `scripts/lyrve
 strict frontend build). The frontend unit specs and the end-to-end spec were written but not run: no allowed command
 runs one frontend spec alone, and the full levels were not run.
 
+Written with P21.7, not yet run: `backend/tests/integration/test_memory_studio_api.py` deletes one side of a
+contradiction and finds the other `active` with no group and a `conflict_cleared` revision, and finds nothing freed
+when two memories are left in the group, when the last one is locked, or when another memory in use holds a different
+value of its single-valued subject.
+
 Delivered in P04.9b: `backend/tests/integration/test_diagnostics.py` runs the real `ChatInferenceService` and
 `ContextBuilder` on a migrated database (only the text runtime is the fake of `test_reply_streaming.py`) and covers
 R-STU-04 with T-MEM-21's assembly: the documented default is off and both reads answer `404`; with the mode on, a reply

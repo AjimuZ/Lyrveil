@@ -1,9 +1,10 @@
 """The Memory Studio routes (P04.9a) over memories, episodes, summaries and the relationship state that the real
 extraction pipeline wrote, on a real database: the list with its filters and pages, one memory with its sources and
-history, lock, confirm, edit (T-MEM-08), delete, a labeled contradiction (T-MEM-11), a manual memory, and the episodes,
-checkpoints, state and change log with their sources.
+history, lock, confirm, edit (T-MEM-08), delete, a labeled contradiction (T-MEM-11) and what is left of it when one side
+is deleted, a manual memory, and the episodes, checkpoints, state and change log with their sources.
 """
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -21,6 +22,8 @@ from lyrveil.settings import Settings
 
 API = "/api/v1"
 EMPLOYER = "Lavora allo Studio Rossi."
+BIANCHI = "Lavora allo Studio Bianchi."
+VERDI = "Lavora da Verdi & Co."
 CAT = "Ha un gatto di nome Briciola."
 
 
@@ -64,6 +67,31 @@ def memories_of(client: TestClient, character_id: str, **query: Any) -> list[dic
 
 def by_content(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {item["content"]: item for item in items}
+
+
+async def next_window(chat: Chat, clock: Clock, content: str, **fields: Any) -> None:
+    """Runs the chat's next window, a minute later, with one memory said in the user's new message."""
+    clock.now += timedelta(minutes=1)
+    await chat.extract(
+        output([memory(content=content, source_seqs=[len(chat.message_ids) + 1], **fields)]),
+        (Author.USER, "Forse lavoro altrove, non ne sono più sicura."),
+        (Author.CHARACTER, "Non ti seguo più."),
+    )
+
+
+async def chat_in_doubt(engine: Engine, clock: Clock) -> Chat:
+    """Returns a chat whose second window contradicts the first: EMPLOYER and BIANCHI are both `uncertain` in one
+    conflict group, EMPLOYER at version 2."""
+    chat = Chat(engine, clock)
+    await chat.extract(output([memory()]))
+    await next_window(chat, clock, BIANCHI, relation="contradiction", target_ref="E1", value="Studio Bianchi")
+    return chat
+
+
+def revisions_of(client: TestClient, memory_id: str) -> list[tuple[int, str, str]]:
+    """Returns `(version, actor, reason)` of each revision of the memory, newest first."""
+    items = client.get(f"{API}/memories/{memory_id}/revisions").json()["items"]
+    return [(item["version"], item["actor"], item["reason"]) for item in items]
 
 
 @pytest.mark.anyio
@@ -167,6 +195,59 @@ async def test_an_unresolved_contradiction_is_labeled_in_both_memories(
     assert [peer["id"] for peer in client.get(f"{API}/memories/{bianchi['id']}").json()["conflict"]] == [rossi["id"]]
     [revision] = client.get(f"{API}/memories/{rossi['id']}/revisions").json()["items"]
     assert (revision["reason"], revision["actor"], revision["status"]) == ("contradiction", "extraction", "active")
+
+
+@pytest.mark.anyio
+async def test_deleting_one_side_of_a_contradiction_frees_the_other(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """The last memory of a conflict group is no longer contradicted, so it is in use without doubt again."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    found = by_content(memories_of(client, character_id))
+
+    assert client.delete(f"{API}/memories/{found[BIANCHI]['id']}").status_code == 204
+
+    [rossi] = memories_of(client, character_id)
+    assert (rossi["content"], rossi["status"], rossi["conflict_group_id"]) == (EMPLOYER, "active", None)
+    assert (rossi["subject_key"], rossi["provenance"], rossi["version"]) == ("user.employer", "stated", 3)
+    assert revisions_of(client, rossi["id"]) == [
+        (2, "consistency", "conflict_cleared"),
+        (1, "extraction", "contradiction"),
+    ]
+
+
+@pytest.mark.anyio
+async def test_deleting_a_memory_leaves_the_others_in_doubt_when_they_still_are(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """Two memories left in the group still contradict each other, a locked one is never changed, and one whose
+    subject has another value in use would break guard 3."""
+    chat = await chat_in_doubt(migrated, clock)
+    await next_window(chat, clock, VERDI, relation="contradiction", target_ref="E1", value="Verdi & Co")
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    found = by_content(memories_of(client, character_id, status="uncertain"))
+    assert found.keys() == {EMPLOYER, BIANCHI, VERDI}
+
+    assert client.delete(f"{API}/memories/{found[VERDI]['id']}").status_code == 204
+    assert by_content(memories_of(client, character_id, status="uncertain")).keys() == {EMPLOYER, BIANCHI}
+
+    client.post(f"{API}/memories/{found[EMPLOYER]['id']}/lock")
+    before = revisions_of(client, found[EMPLOYER]["id"])
+    assert client.delete(f"{API}/memories/{found[BIANCHI]['id']}").status_code == 204
+    [rossi] = memories_of(client, character_id)
+    assert (rossi["status"], rossi["conflict_group_id"] is not None) == ("uncertain", True)
+    assert revisions_of(client, rossi["id"]) == before
+
+    other = await chat_in_doubt(migrated, clock)
+    await next_window(other, clock, VERDI, value="Verdi & Co")
+    character_id = character_of(migrated, other.conversation_id)
+    found = by_content(memories_of(client, character_id))
+    assert (found[VERDI]["status"], found[EMPLOYER]["status"]) == ("active", "uncertain")
+    assert client.delete(f"{API}/memories/{found[BIANCHI]['id']}").status_code == 204
+    assert by_content(memories_of(client, character_id))[EMPLOYER]["status"] == "uncertain"
 
 
 @pytest.mark.anyio

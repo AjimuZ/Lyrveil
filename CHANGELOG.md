@@ -92,6 +92,8 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Deleting one of two memories that contradict each other frees the other: it is no longer **Incerto**, unless it is
+  locked or another memory still says something different (P21.7). Written, not yet run.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as

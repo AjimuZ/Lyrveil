@@ -155,10 +155,7 @@ class InvalidationService:
             if found is not None and found.conflict_group_id is not None
         }
         for group_id in sorted(groups):
-            members = repository.group_members_in_use(connection, conversation.id, group_id)
-            if len(members) == 1 and not members[0].locked and self._subject_free(connection, conversation, members[0]):
-                repository.leave_conflict(connection, members[0].id, reason=consistency.CONFLICT_CLEARED, now=now)
-                restored += 1
+            restored += free_last_member(connection, conversation.id, group_id, conversation.effective_language, now)
         for memory_id in lost:
             for older in repository.superseded_by(connection, memory_id):
                 if older.locked or older.kind == consistency.IDENTITY_CANDIDATE:
@@ -166,20 +163,36 @@ class InvalidationService:
                 taken = repository.fingerprint_taken(
                     connection, conversation.character_id, conversation.id, older.fingerprint
                 )
-                if taken or not self._subject_free(connection, conversation, older):
+                if taken or not _subject_free(connection, conversation.id, older, conversation.effective_language):
                     continue
                 repository.restore_memory(connection, older.id, reason=consistency.REPLACEMENT_INVALIDATED, now=now)
                 restored += 1
         return restored
 
-    @staticmethod
-    def _subject_free(connection: Connection, conversation: Conversation, memory: KnownMemory) -> bool:
-        """Tells whether `memory` may be in use without breaking guard 3: true unless it is a lasting fact with a
-        single-valued subject and a value, and another lasting memory in use holds a different value of it."""
-        subject = memory.subject_key
-        single = subject is not None and subject in consistency.SINGLE_VALUED_SUBJECTS
-        if memory.durability != "lasting" or subject is None or not single or memory.value_text is None:
-            return True
-        language = conversation.effective_language
-        values = repository.subject_values_in_use(connection, conversation.id, subject, memory.id)
-        return not any(consistency.values_differ(value, memory.value_text, language) for value in values)
+
+def free_last_member(connection: Connection, conversation_id: str, group_id: str, language: str, now: str) -> bool:
+    """Takes the last memory in use of a conflict group out of it, since nothing contradicts it any more, and returns
+    whether it did: an uncertain one becomes active, unless it waits for the user's review.
+
+    Call it once a memory of the group is no longer in use, in the same transaction. Nothing changes while the group
+    still has two memories in use, when the last one is locked, or when another memory in use holds a different value
+    of its single-valued subject. `language` is the one its memories are written in.
+    """
+    members = repository.group_members_in_use(connection, conversation_id, group_id)
+    if len(members) != 1 or members[0].locked:
+        return False
+    if not _subject_free(connection, conversation_id, members[0], language):
+        return False
+    repository.leave_conflict(connection, members[0].id, reason=consistency.CONFLICT_CLEARED, now=now)
+    return True
+
+
+def _subject_free(connection: Connection, conversation_id: str, memory: KnownMemory, language: str) -> bool:
+    """Tells whether `memory` may be in use without breaking guard 3: true unless it is a lasting fact with a
+    single-valued subject and a value, and another lasting memory in use holds a different value of it."""
+    subject = memory.subject_key
+    single = subject is not None and subject in consistency.SINGLE_VALUED_SUBJECTS
+    if memory.durability != "lasting" or subject is None or not single or memory.value_text is None:
+        return True
+    values = repository.subject_values_in_use(connection, conversation_id, subject, memory.id)
+    return not any(consistency.values_differ(value, memory.value_text, language) for value in values)

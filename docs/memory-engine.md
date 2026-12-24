@@ -400,6 +400,8 @@ User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 i
   tombstone keeps the fingerprint, subject key, the fingerprint of the value as `value_hash`, the sorted content hashes
   of the sources and the seq of the newest source; no text. A memory with no source takes the conversation's cursor (at
   least 1), so no message already read can bring it back. A memory it had superseded stays superseded and loses the link.
+  When the deleted memory was in use in a conflict group, the last memory left there leaves the group by the rule of
+  [Repairs](#delivered-in-p047), reason `conflict_cleared`, since nothing contradicts it any more (P21.7).
 - **Guard 6.** Runs after `decide`, so only an item that would store a new memory can be blocked; an item that repeats a
   memory in use is a duplicate and adds its sources. The tombstones read are those of the same character and
   conversation with the candidate's fingerprint, or with its subject key and value hash. The item is blocked when every

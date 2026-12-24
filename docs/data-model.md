@@ -1002,7 +1002,8 @@ writes one `memory_tombstones` row and removes the `memories` row, its `memory_r
 keys cascade) and its `memory_fts` row. The tombstone's `value_hash` is the fingerprint of the memory's value, its
 `source_hashes_json` the sorted distinct `content_hash` of its sources, and `source_max_seq` the newest source `seq`; for
 a memory with no source it is the conversation's `last_extracted_seq`, at least 1. A memory it superseded keeps its row
-and loses `superseded_by_id`.
+and loses `superseded_by_id`. The last memory in use of its conflict group gets a revision by `consistency` with reason
+`conflict_cleared` and loses `conflict_group_id`, in the same transaction (P21.7).
 
 Since P04.7, invalidation after a message change writes in the transaction of the change
 ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). A memory whose changed source leaves another one gets a

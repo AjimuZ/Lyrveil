@@ -16,7 +16,8 @@ from lyrveil.persistence.memory_extraction import revise
 
 @dataclass(frozen=True)
 class StoredMemory:
-    """The columns of a memory a user edit reads and returns. `conversation_id` is None for a shared memory."""
+    """The columns of a memory a user edit reads and returns. `conversation_id` is None for a shared memory and
+    `conflict_group_id` for one that no other contradicts."""
 
     id: str
     character_id: str
@@ -29,6 +30,7 @@ class StoredMemory:
     version: int
     fingerprint: str
     language: str
+    conflict_group_id: str | None
 
 
 def get(connection: Connection, memory_id: str) -> StoredMemory | None:
@@ -37,7 +39,7 @@ def get(connection: Connection, memory_id: str) -> StoredMemory | None:
         connection.execute(
             text(
                 "SELECT id, character_id, conversation_id, content, subject_key, value_text, importance, status, "
-                "version, fingerprint, language FROM memories WHERE id = :id"
+                "version, fingerprint, language, conflict_group_id FROM memories WHERE id = :id"
             ),
             {"id": memory_id},
         )
