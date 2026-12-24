@@ -85,6 +85,7 @@ def test_a_text_becomes_a_sound_that_is_longer_for_a_longer_text_and_a_slower_vo
         {"text": ""},
         {"text": "..."},
         {"text": "a" * 901},
+        {"text": "Ciao\a"},
         {"language": "fr"},
         {"voice": "F6"},
         {"speed": 2.5},
@@ -97,6 +98,10 @@ def test_a_text_becomes_a_sound_that_is_longer_for_a_longer_text_and_a_slower_vo
 def test_a_request_outside_the_contract_is_refused(fake: FakeSpeech, changes: dict[str, object]) -> None:
     answer = speak(fake, **changes)
     assert (answer.status_code, answer.json()) == (400, {"code": "TEXT_INVALID"})
+
+
+def test_a_text_of_more_lines_is_spoken(fake: FakeSpeech) -> None:
+    assert speak(fake, text="Ciao.\n\tSono qui.").status_code == 200
 
 
 def test_a_missing_model_refuses_its_own_route_only(fake: FakeSpeech) -> None:

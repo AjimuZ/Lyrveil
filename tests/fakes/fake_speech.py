@@ -10,6 +10,7 @@ Run it in a container with `python -m fakes.fake_speech`. It listens on port 820
 
 import io
 import struct
+import unicodedata
 import wave
 from collections.abc import Callable
 
@@ -126,6 +127,8 @@ def _speakable(body: dict[str, object]) -> bool:
         isinstance(text, str)
         and 1 <= len(text) <= 900
         and any(character.isalnum() for character in text)
+        # Line breaks and the other white space become spaces, so only the rest of the control characters is refused.
+        and not any(unicodedata.category(character) == "Cc" for character in " ".join(text.split()))
         and body["language"] in LANGUAGES
         and body["voice"] in VOICES
         and isinstance(speed, int | float)
