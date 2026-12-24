@@ -206,7 +206,8 @@ Evidence:
 - [ ] P07.8 A message about a long silence is dropped when the user wrote in the meantime
   ([Scheduler](scheduler.md#evaluation)). Quiet hours could hold it back until the next morning, after the silence it was
   about had ended. A new silence is considered like any other. No record of its own: it applies the rule of one event
-  for each silence. Only the static checks ran; waiting on a run of the tests.
+  for each silence. What else outlives its reason goes too: the slots that fall while one waits, and what waits in an
+  archived chat. Only the static checks ran; waiting on a run of the tests.
 
 Exit: T-MSG-10 and T-SCH-01 to T-SCH-09 pass. AC-17 holds.
 

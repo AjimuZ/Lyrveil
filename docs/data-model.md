@@ -633,7 +633,7 @@ Delivered in revision `0016` (P07.1) with `CHECK` lists and `json_valid` on `rec
 the limits from the moment its event is `running` (`updated_at` is that moment) and stays counted as `delivered`.
 Deleting a conversation deletes its events, whatever their status (P16.1; until then the delete set its `pending`
 events to `cancelled`, `outcome_reason` `conversation_deleted`); purging a character deletes its events. Since P07.7 a
-switch-off deletes the `pending` events that `scheduler` created
+switch-off, and archiving a chat or its character, deletes the `pending` events that `scheduler` created
 ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). Since P07.8 a `pending` `inactivity_check`
 older than the chat's `last_message_at` ends `cancelled`, `outcome_reason` `silence_ended`.
 

@@ -165,6 +165,9 @@ an entry says "not yet run", the test was written and has not run.
 - The log of the frontend container no longer holds what is typed in a search: nginx writes each request without its
   query string, and leaves failed requests out of its error log, whose lines quote the whole address. Written, not yet
   run.
+  could hold it back until the next morning, and it arrived even if you had written during the night. After weeks
+  without an answer a character's own initiatives no longer arrive one after another when you write again, and a
+  restored chat does not send what waited before it was archived. Written, not yet run.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as

@@ -122,11 +122,11 @@ class SchedulerService:
         """Runs one pass and returns what it did. Blocks; run it in a worker thread.
 
         Does nothing, and takes no write lock, while `proactive.enabled` is off, which is the default. Otherwise, in one
-        transaction and for each conversation whose own `enabled` is true: creates the events that are due, ends the
-        waiting ones about a silence that a message has broken, then queues at most one job, for the oldest due event,
-        when no limit holds it back, no other message of the conversation is being written and the user was not active
-        in the last 2 minutes (the event then moves 10 minutes later). A full queue ends the pass; the event stays
-        pending for the next one.
+        transaction, first tidies what no later step would (`_tidy`), then for each conversation whose own `enabled` is
+        true: creates the events that are due, ends the waiting ones about a silence that a message has broken, then
+        queues at most one job, for the oldest due event, when no limit holds it back, no other message of the
+        conversation is being written and the user was not active in the last 2 minutes (the event then moves 10 minutes
+        later). A full queue ends the pass; the event stays pending for the next one.
         """
 
         if not read(self._engine, _switched_on):
@@ -139,23 +139,33 @@ class SchedulerService:
 
         Does nothing while `proactive.enabled` is off, and leaves the events of a conversation whose own switch is
         off as they are. For each other conversation, an event whose job was queued more than 10 minutes ago and has
-        not begun is `pending` again. Then a `pending` event whose `due_at` is more than 10 minutes old is missed, and
-        its own `missed_policy` decides: `skip` ends it `missed`; `deliver_once` keeps the newest such event of the
-        conversation pending and due now, which the evaluation queues at the next allowed moment, and ends the others
-        `missed`; `next_window` moves `due_at` to the next allowed moment (rules.next_window_start). It never writes a
-        message, so no message gets a time earlier than its generation. When anything was found it writes one
-        `missed_events` notification with the count and no other content; its id is in the result, and run_forever
-        announces it once the transaction committed. All in one transaction.
+        not begun is `pending` again, and one about a silence that a message has broken ends. Then a `pending` event
+        whose `due_at` is more than 10 minutes old is missed, and its own `missed_policy` decides: `skip` ends it
+        `missed`; `deliver_once` keeps the newest such event of the conversation pending and due now, which the
+        evaluation queues at the next allowed moment, and ends the others `missed`; `next_window` moves `due_at` to the
+        next allowed moment (rules.next_window_start). It never writes a message, so no message gets a time earlier than
+        its generation. When anything was found it writes one `missed_events` notification with the count and no other
+        content; its id is in the result, and run_forever announces it once the transaction committed. All in one
+        transaction.
         """
         if not read(self._engine, _switched_on):
             return MissedResolution()
         return write(self._engine, self._resolve)
 
+    @staticmethod
+    def _tidy(connection: Connection, stamp: str) -> int:
+        """Forgets what waits in archived chats, and ends the `running` events no job will finish, which would block
+        their conversation. Returns how many of these it ended."""
+        store.forget_archived(connection)
+        return store.end_interrupted_events(connection, stamp)
+
     def _resolve(self, connection: Connection) -> MissedResolution:
+        if not _switched_on(connection):  # Switched off since the caller looked.
+            return MissedResolution()
         now = self._clock()
         stamp = to_utc_text(now)
         missed_before = to_utc_text(now - MISSED_AFTER)
-        interrupted = store.end_interrupted_events(connection, stamp)
+        interrupted = self._tidy(connection, stamp)
         found = missed = kept = moved = 0
         for conversation in store.enabled_conversations(connection):
             settings = parse_settings(conversation.proactive_json)
@@ -165,6 +175,7 @@ class SchedulerService:
             for event_id, job_id in store.events_queued_before(connection, conversation.id, missed_before):
                 self._queue.cancel_queued(connection, job_id)
                 store.release(connection, event_id, stamp)
+            self._end_broken_silences(connection, conversation, stamp)
             stale = store.stale_pending_events(connection, conversation.id, missed_before)
             found += len(stale)
             # The list is oldest first, so the last `deliver_once` event is the newest one.
@@ -197,7 +208,10 @@ class SchedulerService:
         return MissedResolution(found, missed, kept, moved, interrupted, notification_id)
 
     def _pass(self, connection: Connection) -> Evaluation:
+        if not _switched_on(connection):  # Switched off since the caller looked: a new event would outlive it.
+            return Evaluation()
         now = self._clock()
+        self._tidy(connection, to_utc_text(now))
         cap = parse_global_cap(
             settings_repository.get_value(connection, settings_repository.PROACTIVE_MAX_PER_DAY_GLOBAL)
         )
@@ -258,9 +272,19 @@ class SchedulerService:
                 if not timedelta(0) <= now - slot <= MISSED_AFTER:
                     continue
                 due_at = to_utc_text(slot)
+                # One that still waits stands for this slot too: a limit can hold it back for weeks, and it can be this
+                # very slot, postponed. Otherwise they would all come out one after another once the user answers.
+                if store.has_pending_event(connection, conversation.id, EventKind.CONTEXTUAL_INITIATIVE):
+                    continue
                 if not store.has_event(connection, conversation.id, EventKind.CONTEXTUAL_INITIATIVE, due_at=due_at):
                     create(EventKind.CONTEXTUAL_INITIATIVE, due_at, None)
         return made
+
+    @staticmethod
+    def _end_broken_silences(connection: Connection, conversation: store.ConversationRow, stamp: str) -> None:
+        ended = store.end_broken_silences(connection, conversation, stamp)
+        if ended:
+            logger.info("proactive_silence_ended", conversation_id=conversation.id, events=ended)
 
     def _queue_one(
         self,
@@ -276,9 +300,7 @@ class SchedulerService:
         first, whatever the limits say.
         """
         stamp = to_utc_text(now)
-        ended = store.end_broken_silences(connection, conversation, stamp)
-        if ended:
-            logger.info("proactive_silence_ended", conversation_id=conversation.id, events=ended)
+        self._end_broken_silences(connection, conversation, stamp)
         event = next(
             (event for event in store.due_events(connection, conversation.id, stamp) if event.kind in settings.kinds),
             None,

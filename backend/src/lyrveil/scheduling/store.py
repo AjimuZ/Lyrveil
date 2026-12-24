@@ -115,6 +115,17 @@ def forget_pending(
     return int(result.rowcount)
 
 
+def forget_archived(connection: Connection) -> None:
+    """Deletes the `pending` events the scheduler made in conversations that are archived, or whose character is: a
+    chat restored months later would otherwise send them for an old reason. Deleted, not ended, as in forget_pending."""
+    connection.execute(
+        text(
+            "DELETE FROM scheduled_events WHERE status = 'pending' AND created_by = 'scheduler' "
+            f"AND conversation_id NOT IN (SELECT c.id {_OPEN})"
+        )
+    )
+
+
 def insert_event(
     connection: Connection,
     *,
@@ -176,6 +187,17 @@ def has_event(
             "due_at": due_at,
             "note": note,
         },
+    ).first()
+    return found is not None
+
+
+def has_pending_event(connection: Connection, conversation_id: str, kind: EventKind) -> bool:
+    """Tells whether an event of `kind` waits in the conversation."""
+    found = connection.execute(
+        text(
+            "SELECT 1 FROM scheduled_events WHERE conversation_id = :id AND kind = :kind AND status = 'pending' LIMIT 1"
+        ),
+        {"id": conversation_id, "kind": kind.value},
     ).first()
     return found is not None
 

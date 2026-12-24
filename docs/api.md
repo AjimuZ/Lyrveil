@@ -397,8 +397,8 @@ Written in P07.7, not yet run: the proactive settings of a chat
 
 - `PATCH` takes any of these fields and answers the whole document. A list replaces the stored one, and `kinds` is stored
   once each, in the order above. An unknown field, a null and a value out of its range are `422`; a window whose two times
-  are equal is `422 VALIDATION_ERROR`. Nothing changes then. Switching the chat off, or taking a kind out, also deletes
-  the events that wait for that reason ([Scheduler](scheduler.md)).
+  are equal is `422 VALIDATION_ERROR`. Nothing changes then. Switching the chat off, taking a kind out or asking for a
+  longer silence also deletes the events that wait for that reason ([Scheduler](scheduler.md)).
 - Both answer `404 NOT_FOUND` for an unknown or deleted chat.
 - A row holds `proactive_enabled`, whether the chat's own switch is on; it says nothing about the global one.
 

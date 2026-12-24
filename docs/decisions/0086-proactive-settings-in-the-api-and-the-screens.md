@@ -16,7 +16,8 @@ events that wait) and [ADR 0057](0057-obsidian-bloom-2.md) (its Deviations left 
 - **Two switches.** Switching a chat on does not switch the global setting on. The chat says when the global one is off
   and links to **Impostazioni**.
 - **What waits is forgotten.** Switching a chat off, switching the global setting off, or taking a kind out of `kinds`
-  deletes the `pending` events the scheduler made for it. An event the user made stays.
+  deletes the `pending` events the scheduler made for it. So does a longer `inactivity_hours`, for the event about the
+  silence, and archiving the chat or its character. An event the user made stays.
 - **The rules hold until the message arrives.** A run checks the switches, the reasons, the silence, the chat and the
   hours when it starts and again when it delivers. A message that is no longer allowed is thrown away. In quiet hours its
   event waits again for the next window. A job left from before a restart follows the missed-event policy.

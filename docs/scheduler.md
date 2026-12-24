@@ -11,14 +11,21 @@ user (the handler already serves them) and recurrence rules. Written with P07.7,
 that read and change the settings. Written with P07.8, not yet run: the end of an event about a silence that a message
 has broken.
 
-How P07.8 settles a point the text leaves open:
+How P07.8 settles points the text leaves open:
 
 - An `inactivity_check` can wait for hours, held back by quiet hours or a limit. Each pass, before it looks at the
   limits, ends as `cancelled` (`silence_ended`) the waiting ones created before the chat's last message, of either side:
-  what they are about is over. The other kinds stay, because a message of the user does not take their reason away.
+  what they are about is over. The other kinds stay, because a message of the user does not take their reason away. The
+  step at startup does the same before it applies the missed-event policies.
 - The next silence is considered like any other, because only an event created since the last message covers a silence.
 - An event whose job is already queued ends the same way when its run checks the rules, as P07.7 settles below, so a
   message that comes while the job waits, or while the model writes, stops it too.
+- Only one `contextual_initiative` of a chat waits at a time: a slot that falls while one waits is not created. Otherwise
+  a chat that waits for an answer would collect one for each slot and send them one after another at the user's return.
+- What the scheduler left waiting in an archived chat, or in a chat of an archived character, is deleted at the next
+  pass, as after a switch-off, so a chat restored after months does not send it.
+- Each pass ends the `running` events that no job will finish, as the step at startup does, so a job that died does not
+  hold its chat until the next start.
 
 How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)):
 
@@ -26,9 +33,10 @@ How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proacti
   global ones ([API](api.md#conversations)). A chat with no stored settings answers the defaults of
   [the table below](#per-conversation-settings).
 - Switching a chat off deletes the `pending` events the scheduler made for it, switching the global setting off those of
-  every chat, and taking a kind out of `kinds` those of that kind. They are deleted, not ended, because an event counts
-  as created in any status: an ended one would keep the same silence or open thread from being considered again after a
-  new switch-on. An event the user made stays `pending`.
+  every chat, and taking a kind out of `kinds` those of that kind. A longer `inactivity_hours` deletes the waiting
+  `inactivity_check`, which comes back once the silence is that long. They are deleted, not ended, because an event
+  counts as created in any status: an ended one would keep the same silence or open thread from being considered again
+  after a new switch-on. An event the user made stays `pending`.
 - The rules hold until the message arrives. A run checks them when it starts and again in the transaction that delivers,
   because a job can wait behind images, come back after a restart and take minutes. A switch that is off, a kind that was
   taken out and an `inactivity_hours` that now exceeds the silence end the event `skipped` (`switched_off`). A chat that
@@ -160,7 +168,7 @@ number generator. After `max_unanswered` messages with no answer, the conversati
 
 For each conversation with proactive messages enabled:
 
-1. Create due events for the triggers above.
+1. Create due events for the triggers above, at most one waiting `contextual_initiative`.
 2. End the waiting `inactivity_check` events whose silence a message has broken.
 3. Skip when any limit applies: quiet hours, interval, daily caps, unanswered limit.
 4. Postpone by 10 minutes when the user was active in the last 2 minutes.

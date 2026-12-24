@@ -310,3 +310,24 @@ def test_a_reason_taken_out_forgets_its_waiting_events_only(client: TestClient, 
 
     change_chat(client, chat, kinds=["scheduled_message", "inactivity_check"])
     assert states(engine) == [("inactivity_check", "pending")]
+
+
+def test_a_longer_silence_forgets_the_event_of_the_shorter_one_and_waits_for_the_new_length(
+    client: TestClient, engine: Engine, clock: FakeClock
+) -> None:
+    """The chat has been silent for three days; the event waits for quiet hours to end when the limit changes."""
+    chat = add_chat(engine, proactive_json=None)
+    change_global(client, {"proactive.enabled": True})
+    change_chat(client, chat, enabled=True)
+    clock.now = NIGHT
+    assert service(engine, clock).evaluate() == Evaluation(events_created=1)
+
+    change_chat(client, chat, inactivity_hours=12)
+    assert states(engine) == [("inactivity_check", "pending")], "a shorter silence is over too"
+    change_chat(client, chat, inactivity_hours=168)
+    assert states(engine) == []
+
+    clock.now = MORNING
+    assert service(engine, clock).evaluate() == Evaluation()
+    clock.now = NOW + timedelta(days=4)  # a week after the last message
+    assert service(engine, clock).evaluate() == Evaluation(events_created=1, jobs_queued=1)

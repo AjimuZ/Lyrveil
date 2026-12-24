@@ -17,7 +17,7 @@ from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.scheduling import store
-from lyrveil.scheduling.rules import ProactiveSettingsDocument, parse_document, to_settings
+from lyrveil.scheduling.rules import EventKind, ProactiveSettingsDocument, parse_document, to_settings
 
 _NO_CHAT = "Conversazione non trovata."
 _EQUAL_TIMES = "Una fascia oraria deve avere due orari diversi."
@@ -52,10 +52,10 @@ class ProactiveSettingsService:
         """Changes the fields present in `changes`, whose values are already in their ranges, and returns all of them.
 
         The events the scheduler left waiting for a reason the new settings no longer allow are forgotten in the same
-        transaction: every one when the conversation is switched off, else those of a kind taken out of `kinds`. A
-        message already queued or being written is not one of them: its run reads the settings again. Raises
-        NotFoundError as `get` does, and ValidationFailedError for a window whose two times are equal; nothing is
-        written then.
+        transaction: every one when the conversation is switched off, else those of a kind taken out of `kinds`, and the
+        one about the silence when `inactivity_hours` grows, which comes back once the silence is that long. A message
+        already queued or being written is not one of them: its run reads the settings again. Raises NotFoundError as
+        `get` does, and ValidationFailedError for a window whose two times are equal; nothing is written then.
         """
         now = to_utc_text(self._clock())
 
@@ -72,7 +72,10 @@ class ProactiveSettingsService:
             conversation_repository.update(
                 connection, conversation_id, now, proactive_json=document.model_dump_json(by_alias=True)
             )
-            store.forget_pending(connection, conversation_id, keep=settings.kinds if settings.enabled else frozenset())
+            keep = settings.kinds if settings.enabled else frozenset()
+            if document.inactivity_hours > current.inactivity_hours:
+                keep -= {EventKind.INACTIVITY_CHECK}
+            store.forget_pending(connection, conversation_id, keep=keep)
             return document
 
         return write(self._engine, work)
