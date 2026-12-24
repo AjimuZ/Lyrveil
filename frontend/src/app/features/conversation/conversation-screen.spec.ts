@@ -551,19 +551,26 @@ describe('ConversationScreen', () => {
     });
 
     it('offers Rigenera on the photo of the last message only, and closes while the new one is drawn', async () => {
-      await open([photo('m1', 1, 'i1'), photo('m2', 2, 'i2')]);
+      await open([photo('m1', 1, 'i1'), photo('m2', 2, 'i2', { kind: 'mixed', content: 'Al mare' })]);
       await show('m1');
       expect(viewer().querySelector('button[aria-label="Rigenera"]')).toBeNull();
       await press('Immagine successiva');
       await press('Rigenera');
       const request = backend.expectOne('/api/v1/images/i2/regenerate');
       expect(request.request.body).toEqual({ keep_seed: false });
-      request.flush({ message: photo('m2', 2, null, { status: 'queued', job_id: 'j2' }), variant_id: 'v2', job: {} });
+      // The message keeps its kind while it is drawn again, and has no caption until the photo is ready.
+      request.flush({ message: photo('m2', 2, null, { kind: 'mixed', status: 'queued', job_id: 'j2' }), variant_id: 'v2', job: {} });
       await settle();
       await settle();
       expect(viewer().open).toBe(false);
       expect(thumbnail('m2')).toBeNull();
+      expect(root().querySelector('#msg-m2 .drawing')?.textContent?.trim()).toBe("In coda: l'immagine arriverà a breve.");
       expect(document.activeElement?.id).toBe('composer');
+    });
+
+    it('says that the photo failed, not the reply, when a photo with a caption cannot be drawn again', async () => {
+      await open([photo('m1', 1, null, { kind: 'mixed', status: 'failed' })]);
+      expect(root().querySelector('#msg-m1 .warn')?.textContent?.trim()).toBe("L'immagine non è riuscita. Puoi chiederla di nuovo.");
     });
 
     it('stays open and says why when the server refuses to draw it again', async () => {

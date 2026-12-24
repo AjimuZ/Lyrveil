@@ -35,7 +35,7 @@ import { ChatFindStore } from './chat-find-store';
 import { ChatPhotos } from './chat-photos';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
-import { ConversationStore, isActive } from './conversation-store';
+import { ConversationStore, isActive, isDrawing } from './conversation-store';
 import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.model';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
@@ -274,7 +274,7 @@ export class ConversationScreen {
       previous = message;
       const active = isActive(message);
       const text = active ? (streams[message.id] ?? message.content) : message.content;
-      const drawing = active && message.kind === 'image';
+      const drawing = isDrawing(message);
       const progress = drawing ? (imageProgress[message.id] ?? null) : null;
       const fraction = progress === null ? null : progressFraction(progress);
       rows.push({

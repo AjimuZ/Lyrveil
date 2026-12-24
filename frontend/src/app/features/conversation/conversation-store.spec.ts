@@ -585,6 +585,14 @@ describe('ConversationStore', () => {
       expect(store.imageProgress()['i1']).toBeUndefined();
     });
 
+    it('follows a photo with a caption while it is drawn again', async () => {
+      const redrawn = message('i1', 1, { kind: 'mixed', status: 'queued', content: '', image_id: null, job_id: 'j1' });
+      await openWith([redrawn, message('u2', 2, { author: 'user' }), message('r2', 3, { status: 'queued', content: '' })]);
+      expect([...store.waitingForImage()]).toEqual(['r2']);
+      progress('sampling', 14, 28);
+      expect(store.drawing()).toBe(true);
+    });
+
     it('drops the progress of an image that failed', async () => {
       await openWith([placeholder()]);
       progress('loading');

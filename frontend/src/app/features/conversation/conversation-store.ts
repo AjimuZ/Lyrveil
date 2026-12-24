@@ -62,6 +62,11 @@ export function isActive(message: Message): boolean {
   return message.status === 'queued' || message.status === 'streaming';
 }
 
+/** True while the photo of the message is made. A photo with a caption is `mixed`, and stays so while it is drawn again. */
+export function isDrawing(message: Message): boolean {
+  return isActive(message) && (message.kind === 'image' || message.kind === 'mixed');
+}
+
 /** The `label_key`s of `gpu.state` that mean the GPU is busy with an image (docs/gpu-orchestration.md, Labels). */
 const IMAGE_WORK_LABELS: ReadonlySet<string> = new Set(['gpu.state.waiting', 'gpu.state.drawing']);
 
@@ -178,7 +183,7 @@ export class ConversationStore {
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
   readonly drawing = computed(() => {
     const progress = this.imageProgressState();
-    return this.messagesState().some((m) => m.kind === 'image' && isActive(m) && progress[m.id] !== undefined);
+    return this.messagesState().some((m) => isDrawing(m) && progress[m.id] !== undefined);
   });
   /**
    * The ids of queued text replies that wait for image work (T-ORC-13): a reply queued after an image of this chat
@@ -190,7 +195,7 @@ export class ConversationStore {
     const ids = new Set<string>();
     let imageBefore = false;
     for (const m of this.messagesState()) {
-      if (m.kind === 'image' && isActive(m)) {
+      if (isDrawing(m)) {
         imageBefore = true;
       } else if (m.author === 'character' && m.kind === 'text' && m.status === 'queued' && (imageBefore || gpuBusy)) {
         ids.add(m.id);

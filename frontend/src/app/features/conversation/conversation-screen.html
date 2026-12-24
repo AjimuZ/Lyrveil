@@ -133,7 +133,7 @@
                           <p class="text">{{ row.text }}</p>
                         }
                         @if (row.message.status === 'failed') {
-                          <p class="hint warn">{{ (row.message.kind === 'image' ? 'conv.image.failed' : 'conv.failed') | t }}</p>
+                          <p class="hint warn">{{ (row.message.kind === 'text' ? 'conv.failed' : 'conv.image.failed') | t }}</p>
                         } @else if (row.message.status === 'interrupted') {
                           <p class="hint warn">{{ 'conv.interrupted' | t }}</p>
                         }
