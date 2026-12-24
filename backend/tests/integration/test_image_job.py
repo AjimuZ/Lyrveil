@@ -430,6 +430,22 @@ async def test_a_photo_drawn_again_hours_later_is_as_old_as_its_message(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(("hours", "start"), [(2, "Ultima foto di questa chat, mandata 2 ore fa:"), (9, "")])
+async def test_the_next_scene_counts_the_hours_since_the_message_of_the_photo(
+    harness: Harness, hours: int, start: str
+) -> None:
+    """ADR 0070: a photo drawn again now, but sent hours ago, is not a recent one for the next photo."""
+    conversation_id = conversation_of(harness.engine)
+    await draw_again_after(harness, conversation_id, hours)
+    harness.images.request(conversation_id, "un'altra foto")
+    await harness.run_all()
+
+    after = scene_prompts(harness)[1]
+    assert start in after
+    assert ("Ultima foto di questa chat" in after) == bool(start)
+
+
+@pytest.mark.anyio
 async def test_the_caption_of_the_next_photo_does_not_read_the_photo_lines(harness: Harness) -> None:
     """T-CON-14: the request may ask for another place, and the scene follows the caption (ADR 0070)."""
     conversation_id = conversation_of(harness.engine)

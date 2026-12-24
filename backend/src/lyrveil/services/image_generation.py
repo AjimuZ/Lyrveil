@@ -338,9 +338,9 @@ class ImageGenerationService:
 
     def _previous(self, row: RowMapping) -> PreviousPhoto:
         """The previous photo of ADR 0070 from its image row: the stored scene's outfit, clothes, location and time of
-        day, and the whole minutes since the row was made, by this service's clock."""
+        day, and the whole minutes since its message was sent, by this service's clock."""
         scene = json.loads(row["scene_json"])
-        elapsed = self._clock() - from_utc_text(row["created_at"])
+        elapsed = self._clock() - from_utc_text(row["sent_at"])
         return PreviousPhoto(
             outfit=str(scene.get("outfit") or ""),
             scene_clothing=tuple(scene.get("scene_clothing") or ()),
