@@ -45,6 +45,7 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
 ## Consequences
 - Deleting a chat removes its memories from the pool and clears the stored prompt texts that held them. What another
   chat has said thanks to them, and what was learned from those replies, stays there: it is that chat's own history.
+  A spontaneous message that the model decides not to send said nothing, so its reason is not stored.
 - A memory deleted in one chat can still come from another that learned it by itself.
 - Two chats that say one fact in different words are recognized only for the closed list of subjects. For the others,
   the rule of one memory per subject applies, by score.

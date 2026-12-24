@@ -247,16 +247,16 @@ async def run(handler: ProactiveMessageService, job: Job) -> dict[str, Any]:
 
 @pytest.mark.anyio
 async def test_send_false_ends_the_event_skipped_and_creates_no_message(migrated: Engine) -> None:
-    """T-SCH-04."""
+    """T-SCH-04. The model's own sentence is stored nowhere: it can quote a memory of another chat (ADR 0079)."""
     conversation_id = new_chat(migrated)
     event_id, job = add_running_event(migrated, conversation_id)
-    runtime = FakeRuntime([decision(False, "Non c'è niente da dire.")], [])
+    runtime = FakeRuntime([decision(False, "Il colloquio è già passato.")], [])
     hub = EventHub("boot")
 
     result = await run(service(migrated, runtime, hub), job)
 
-    assert result == {"status": "skipped", "reason": "Non c'è niente da dire."}
-    assert event_row(migrated, event_id) == ("skipped", "Non c'è niente da dire.", None)
+    assert result == {"status": "skipped", "reason": "declined"}
+    assert event_row(migrated, event_id) == ("skipped", "declined", None)
     assert read(migrated, lambda c: c.execute(text("SELECT count(*) FROM messages")).scalar_one()) == 0
     assert runtime.requests == []
     assert not hub.missed(0, hub.boot_id)

@@ -3,7 +3,7 @@ so, writes the message (docs/scheduler.md, Generation flow; ADR 0020, ADR 0031).
 
 A run has two stages. `decide` asks the model for a ProactiveDecision under its grammar (one repair, like every
 structured task); a `scheduled_message` skips it, because the user asked for it. When `send` is false the event ends
-`skipped` with the reason and no message exists. `generate` builds the reply prompt with no current message: the same
+`skipped` (`declined`) and no message exists. `generate` builds the reply prompt with no current message: the same
 stable text and history as a reply, a dynamic context frame closed by the instruction of lyrveil.prompts.proactive, the
 `brevi` length band or the character's when it is shorter. The text passes the V2 and V3 cut, the card's normalizer
 and the reply checks exactly as a reply does, with the same corrective generation after a V6, V10 or V11 hit and one
@@ -117,6 +117,9 @@ DECISION_MEMORY_TOKENS = 400
 # The reason given to the generation when the user scheduled the message without a note, or the model gave no reason.
 SCHEDULED_REASON = "Hai deciso tu di scrivere a quest'ora."
 DEFAULT_REASON = "Hai voglia di scrivere."
+# What a skipped event keeps when the model decides not to write. Its own sentence is dropped: it may quote a memory,
+# even one of another chat of the pool (ADR 0079), and deleting that chat would not find it here.
+DECLINED = "declined"
 # The notification quotes this many characters of the message.
 PREVIEW_CHARS = 140
 
@@ -250,12 +253,12 @@ class ProactiveMessageService:
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
         """Serves the event the job's payload names and returns JobDone with a `status`.
 
-        `status` is `delivered` (with `message_id`), `skipped` (with `reason`: the model's own, or `repetition`,
-        `empty`, `blocked`, `switched_off`), `cancelled` (the chat is gone or archived, or the silence has ended),
-        `held_back` (quiet hours: the event waits again, and gets another job) or `not_running` (the event already
-        ended: a restart ran the stage twice). Raises JobFailedError STRUCTURED_OUTPUT_INVALID, retryable, when the
-        decision and its repair are both refused, INTERNAL for a payload without an event, and lets a TextRuntimeError
-        through for the scheduler to retry. A failure the scheduler will not retry ends the event `failed` first.
+        `status` is `delivered` (with `message_id`), `skipped` (with `reason`: `declined`, `repetition`, `empty`,
+        `blocked`, `switched_off`), `cancelled` (the chat is gone or archived, or the silence has ended), `held_back`
+        (quiet hours: the event waits again, and gets another job) or `not_running` (the event already ended: a
+        restart ran the stage twice). Raises JobFailedError STRUCTURED_OUTPUT_INVALID, retryable, when the decision
+        and its repair are both refused, INTERNAL for a payload without an event, and lets a TextRuntimeError through
+        for the scheduler to retry. A failure the scheduler will not retry ends the event `failed` first.
         """
         event_id = job.payload.get("event_id")
         if not isinstance(event_id, str):
@@ -295,9 +298,9 @@ class ProactiveMessageService:
         else:
             decision = await self._decide(prepared, context.genkey)
             if not decision.send:
-                await to_thread.run_sync(self._end, event.id, "skipped", decision.reason)
+                await to_thread.run_sync(self._end, event.id, "skipped", DECLINED)
                 logger.info("proactive_skipped", job_id=job.id, conversation_id=event.conversation_id, state="decided")
-                return JobDone({"status": "skipped", "reason": decision.reason})
+                return JobDone({"status": "skipped", "reason": DECLINED})
             reason = decision.reason.strip() or DEFAULT_REASON
         wanted = message_card(replace(wanted, instruction=prompts.instruction(user, reason)))
         outcome = await self._compose(job, replace(prepared, wanted=wanted), context.genkey)

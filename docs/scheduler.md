@@ -96,8 +96,10 @@ How P07.2 settles points the text leaves open:
 - Before it starts, the run checks that both switches are still on and that the chat is active; otherwise the event ends
   `skipped` (`switched_off`) or `cancelled` (`conversation_unavailable`) and nothing is generated. Since P07.7 it checks
   the other rules above too, and all of them again before it delivers.
-- A `skipped` event keeps its reason in `outcome_reason`: the model's own for `send: false`, otherwise `repetition`,
-  `empty` or `blocked` (a V4 hit). Two empty texts and a V4 hit end the event the same way, since there is no reply
+- A `skipped` event keeps its reason in `outcome_reason`: `declined` for `send: false`, otherwise `repetition`,
+  `empty` or `blocked` (a V4 hit). The model's own sentence is not stored: it may quote a memory of another chat
+  ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)), whose deletion would not reach it. Two empty
+  texts and a V4 hit end the event the same way, since there is no reply
   bubble to hold a failure notice. A failure the job will not retry ends the event `failed` with the job's error code;
   a cancelled job ends it `cancelled`.
 - The repetition check compares the lowercase, accent-free words of the text with each of the last 20 proactive
@@ -188,7 +190,7 @@ class ProactiveDecision(BaseModel):
     hook_ref: str | None = None      # Memory or thread that motivates the message
 ```
 
-When `send` is false, the event becomes `skipped` with the reason, and no message exists. `scheduled_message` skips this stage, because the user asked for it.
+When `send` is false, the event becomes `skipped` with the reason `declined`, and no message exists. `scheduled_message` skips this stage, because the user asked for it.
 
 **Stage `generate`.** The normal `ContextBuilder` runs without a current message
 ([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). The stable system text and the history are the
