@@ -1,0 +1,22 @@
+# Who a request phrase after "and" speaks of, for the image request detector in English (docs/image-generation.md,
+# Manual mode; ADR 0099). English writes "take a photo" for an order and for what one does, so a phrase right after a
+# joining word may share the subject before it: "I'll go to the beach and take some photos" is no request.
+# A pair is a subject and the joining word: the phrase right after that word is a statement when the subject stands
+# before it in its clause.
+i and
+we and
+he and
+she and
+they and
+people and
+i then
+we then
+he then
+she then
+they then
+# One word alone, before the phrase in its clause, keeps it a request: "I want you to go to the mirror and take a
+# selfie". A phrase that holds any word of this list itself also stays one: "I'm in bed and I want a photo", "I'm home
+# so be nice and send me a pic".
+you
+u
+me

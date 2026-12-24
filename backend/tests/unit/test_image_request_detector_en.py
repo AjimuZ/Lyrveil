@@ -151,6 +151,12 @@ NEGATIVE = [
     "Is that you in the photo?",
     "When you send me a selfie I smile",
     "Whenever I want a photo I ask",
+    "I'll go to the beach and take some photos",
+    "Tomorrow I'll wake up early and take some pictures of the sunrise",
+    "I need to renew my passport and take a new photo",
+    "We could go to the mountains and take a picture together",
+    "They stop in front of the church and take a photo",
+    "I have lunch with my sister and then take a photo of the harbour",
     "How are you?",
     "Good morning",
     "",
@@ -298,6 +304,22 @@ def test_a_wish_to_meet_or_to_see_something_else_is_not_a_request(message: str) 
 def test_the_english_lists_do_not_match_ordinary_italian(message: str) -> None:
     # Every message is read with the lists of both languages (ADR 0065).
     assert detect_image_request(message, "en") is False
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Go to the window and take a photo",
+        "Be good and send me a selfie",
+        "I want you to go to the mirror and take a selfie",
+        "Could you go outside and take a picture?",
+        "I'm in bed and I want a photo of you",
+        "I'm home so be nice and send me a pic",
+        "I miss you, go to the mirror and then take a selfie",
+    ],
+)
+def test_a_request_joined_to_what_comes_before_it_is_still_one(message: str) -> None:
+    assert detect_image_request(message, "en") is True
 
 
 def test_a_phrase_that_holds_the_noun_needs_no_other_one() -> None:

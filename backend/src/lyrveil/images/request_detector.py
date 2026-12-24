@@ -19,6 +19,7 @@ VERBS_FILE = "image_request_verbs.txt"
 NOUNS_FILE = "image_request_nouns.txt"
 NEGATIONS_FILE = "image_request_negations.txt"
 NOT_IMPERATIVE_FILE = "image_request_not_imperative.txt"
+JOINED_FILE = "image_request_joined.txt"
 # The view rule's lists (ADR 0069): what asks to be shown something, what asks to see the character, the words that
 # change nothing after them, the openings and the nouns of something to see, and what makes it a wish to meet.
 VIEW_SHOW_FILE = "image_request_view_show.txt"
@@ -88,9 +89,9 @@ def detect_image_request(text: str, language: str | None) -> bool:
 
     Case and accents are ignored. Each sentence (ended by . ! ? ; or a line break) is read on its own: a request verb
     counts when no negation stands among the NEGATION_REACH words before it in its clause, the word right before it
-    in the clause is not one that makes a statement of it, and an image noun is one of its own words or follows within
-    MAX_DISTANCE words. A sentence without an image noun goes to the view rule instead (`_asks_to_view`). Pure and
-    deterministic: the same text always gets the same answer.
+    in the clause is not one that makes a statement of it, it does not share the subject of a statement (`_is_joined`),
+    and an image noun is one of its own words or follows within MAX_DISTANCE words. A sentence without an image noun
+    goes to the view rule instead (`_asks_to_view`). Pure and deterministic: the same text always gets the same answer.
     """
     verbs = _phrases(language, VERBS_FILE)
     nouns = _words_of(language, NOUNS_FILE)
@@ -112,8 +113,10 @@ def detect_image_request(text: str, language: str | None) -> bool:
                 return True
             continue
         for start, end in _spans(words, verbs):
-            if _is_free(words, clause_starts, start, negations, statements) and any(
-                start <= position < end + MAX_DISTANCE for position in noun_positions
+            if (
+                _is_free(words, clause_starts, start, negations, statements)
+                and not _is_joined(words, clause_starts, start, end, language)
+                and any(start <= position < end + MAX_DISTANCE for position in noun_positions)
             ):
                 return True
     return False
@@ -133,6 +136,19 @@ def _is_free(words: list[str], clause_starts: set[int], start: int, negations: s
         if words[reach] in negations:
             return False
     return not (start > 0 and start not in clause_starts and words[start - 1] in statements)
+
+
+def _is_joined(words: list[str], clause_starts: set[int], start: int, end: int, language: str | None) -> bool:
+    """Tells whether the phrase words[start:end] says what an earlier subject of its clause does: a pair of JOINED_FILE,
+    a subject and the joining word right before the phrase, stands before it, with no single word of that file, which
+    names the character or the one who asks. A phrase that names someone itself ("I want a photo") shares no subject."""
+    clause = words[max(position for position in clause_starts if position <= start) : start]
+    joined = _phrases(language, JOINED_FILE)
+    if not clause or {phrase[0] for phrase in joined}.intersection(words[start:end]):
+        return False
+    if _words_of(language, JOINED_FILE).intersection(clause):
+        return False
+    return any((subject, clause[-1]) in joined for subject in clause)
 
 
 def _asks_to_view(

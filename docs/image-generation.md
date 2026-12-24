@@ -128,7 +128,9 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   `image_request_negations.txt` (`non`, `mai`, `senza`, `nessuna`...) stands among the 3 words before it in the same
   clause (a comma starts a clause), and the word right before it, in the clause, is not one of
   `image_request_not_imperative.txt` (`lei`, `chi`, `se`, `quando`, `ho`, and the object pronouns `mi`, `ti`, `gli`,
-  `le`, `ci`, `vi`...), which makes it a statement: `lei mi manda foto` is not a request. Only the listed phrases
+  `le`, `ci`, `vi`...), which makes it a statement: `lei mi manda foto` is not a request. In English a phrase right after
+  `and` or `then` also takes the subject before it in its clause (`image_request_joined.txt`), so `I'll go to the beach
+  and take some photos` is a statement and `go to the window and take a photo` is a request. Only the listed phrases
   count: `dammi una foto` is not detected, because `dammi una mano con la foto` would be too. A language without lists
   never matches on its own, but a message is read in every language that has lists, the chat's language first
   (`detect_image_request_any`, [ADR 0065](decisions/0065-photo-requests-in-the-users-language-and-new-characters-in-the-interface-language.md)):
