@@ -14,8 +14,9 @@ What a cell asks for never depends on the candidate; how it asks does, by the ca
 - `anima` (Anima Aesthetic v1.1): the app's own tags without its weights, with the quality tags and the negative of
   Anima's card, on the public graph of Anima;
 - `photograph` (Juggernaut XL Ragnarok): the same **Alta** graph with the sampler values of the model's card, and comma
-  separated English phrases as the card shows them. The app has no photographic preset yet, so the phrases are written
-  here;
+  separated English phrases as the card shows them. The sampler and the scheduler of the second pass stay those of
+  **Alta**, which the app does not let a profile change. The app has no photographic preset yet, so the phrases are
+  written here;
 - `moss` (Juggernaut Moss V1): the same content in sentences, on the public graph of Juggernaut Moss.
 
 The two public graphs use core nodes only and draw in one pass. Every negative prompt holds the whole safety negative of

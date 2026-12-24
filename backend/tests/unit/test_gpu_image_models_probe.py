@@ -200,6 +200,8 @@ def test_a_photographic_checkpoint_gets_its_own_sampler_and_phrases_without_tags
     assert (first["sampler_name"], first["scheduler"]) == ("dpmpp_2m_sde", "karras")
     assert (first["steps"], first["cfg"]) == (30, 5)
     assert (second["steps"], second["denoise"], second["cfg"]) == (15, 0.33, 5)
+    # The second pass keeps the sampler of Alta, which docs/testing.md says too.
+    assert (second["sampler_name"], second["scheduler"]) == ("dpmpp_2m", "karras")
     positive, negative = _prompts(graph)
     phrases = positive.split(", ")
     assert phrases[:2] == ["photograph", "28 year old adult woman"]
