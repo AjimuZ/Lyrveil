@@ -1292,7 +1292,7 @@
   "lan.invalid": "Paste the whole pairing link or the 64-character key.",
   "lan.refused": "Pairing refused: the link is not valid, or you are using an address other than the configured one.",
   "lan.note": "Pairing lasts a year, for this browser or for this app on the Home Screen.",
-  "phone.intro": "A phone's browser gives the microphone only to a secure page, over HTTPS. On the home network this needs a certificate made by your computer: here are the secure address and the steps for the phone.",
+  "phone.intro": "A phone's browser allows the microphone only on a secure page, over HTTPS. On the home network this needs a certificate made by your computer: here are the secure address and the steps for the phone.",
   "phone.notYet": "Lyrveil does not record yet: voice messages come with a later update.",
   "phone.loading": "Reading the state of the secure address…",
   "phone.check": "Check again",
@@ -1307,8 +1307,8 @@
   "phone.fingerprint": "SHA-256 fingerprint of the certificate",
   "phone.expiry": "Valid until",
   "phone.device": "On this device",
-  "phone.device.secure": "The page is secure: here the browser can give the microphone.",
-  "phone.device.plain": "The page is over HTTP: here the browser does not give the microphone.",
+  "phone.device.secure": "The page is secure: here the browser allows the microphone.",
+  "phone.device.plain": "The page is over HTTP: here the browser does not allow the microphone.",
   "phone.command": "On the computer, open PowerShell in the Lyrveil folder and run this command. It says what it will do and asks you to confirm, then it makes the certificate and restarts Lyrveil if needed.",
   "phone.reinstall": "Then install the new certificate on every phone: the previous one is no longer valid.",
   "phone.copy": "Copy the command",
@@ -1338,6 +1338,6 @@
   "phone.help.title": "If it does not work",
   "phone.help.closed": "The address does not open: the phone must be on the same Wi-Fi, and the computer on with Lyrveil started.",
   "phone.help.unsafe": "The phone says that the connection is not secure: on an iPhone the third step is missing, or the phone has an old certificate. Download and install the current one.",
-  "phone.help.microphone": "There is no microphone: the open address must begin with https. An old icon opens the one without.",
+  "phone.help.microphone": "There is no microphone: the open address must begin with https. An old icon still opens the one that begins with http.",
   "phone.help.command": "If that is not enough, run the command on the computer again: it repairs what is missing and shows the rule for the Windows firewall. The full guide is in docs/operations.md."
 }

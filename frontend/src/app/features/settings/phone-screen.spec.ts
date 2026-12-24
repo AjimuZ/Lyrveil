@@ -153,9 +153,9 @@ describe('PhoneScreen', () => {
     expect(card('phone-iphone')).toBeNull();
   });
 
-  it('says whether the browser of this device can give the microphone', async () => {
+  it('says whether the browser of this device allows the microphone', async () => {
     await open(READY, false);
-    expect(text()).toContain('La pagina è in HTTP: qui il browser non dà il microfono.');
+    expect(text()).toContain('La pagina è in HTTP: qui il browser non permette di usare il microfono.');
     expect(text()).not.toContain('La pagina è sicura');
   });
 
