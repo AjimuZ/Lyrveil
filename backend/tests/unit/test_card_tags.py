@@ -7,12 +7,15 @@ import pytest
 
 from lyrveil.domain.card import VisualProfile
 from lyrveil.domain.card_tags import (
+    PastLook,
     copy_tags,
     fields_to_translate,
     keep_newer_tags,
+    record_after_restore,
     record_after_save,
     record_after_translation,
     record_of_present_tags,
+    record_of_version,
     without_tags,
 )
 
@@ -115,6 +118,54 @@ def test_the_free_tags_are_rewritten_only_while_a_translation_wrote_them() -> No
     assert fields_to_translate(eyes, record_after_save(record, translated, eyes)) == ["eyes", "extra"]
     mine = edited(eyes, tags={"extra": ["mole on neck"]})
     assert fields_to_translate(mine, record_after_save(record, translated, mine)) == ["eyes"]
+
+
+BLACK_HAIR = edited(TAGGED, hair="Capelli neri.")
+TRANSLATED = edited(BLACK_HAIR, tags={"hair_color": "black hair"})
+
+
+@pytest.mark.parametrize(
+    ("history", "waiting"),
+    [
+        pytest.param([PastLook(TAGGED), PastLook(BLACK_HAIR)], ["hair", "extra"], id="the new text still waited"),
+        pytest.param([PastLook(TAGGED), PastLook(BLACK_HAIR), PastLook(TRANSLATED, translated=True)], [], id="tagged"),
+        pytest.param([PastLook(TAGGED), PastLook(TRANSLATED)], [], id="tags chosen with the text"),
+        pytest.param(
+            [
+                PastLook(TAGGED),
+                PastLook(BLACK_HAIR),
+                PastLook(TRANSLATED, translated=True),
+                PastLook(BLACK_HAIR, restored=True),
+            ],
+            ["hair", "extra"],
+            id="a restore of a version that waited",
+        ),
+        pytest.param(
+            [PastLook(BLACK_HAIR), PastLook(TAGGED), PastLook(BLACK_HAIR, restored=True)],
+            [],
+            id="a restore of one that did not",
+        ),
+    ],
+)
+def test_the_record_of_a_version_is_followed_through_the_history(history: list[PastLook], waiting: list[str]) -> None:
+    last = len(history) - 1
+    assert fields_to_translate(history[last].visual, record_of_version(history, last)) == waiting
+
+
+def test_the_first_version_of_a_draft_waited_for_the_texts_rewritten_before_the_save() -> None:
+    saved = edited(BLACK_HAIR, eyes="", tags={"extra": ["red streak"]})
+    tagged = edited(saved, tags={"hair_color": "black hair", "eye_color": None, "extra": []})
+    history = [PastLook(saved), PastLook(tagged, translated=True)]
+    assert fields_to_translate(saved, record_of_version(history, 0)) == ["hair", "eyes", "extra"]
+
+
+def test_a_restore_brings_back_the_tags_with_the_text_they_were_made_for() -> None:
+    history = [PastLook(TAGGED), PastLook(BLACK_HAIR), PastLook(TRANSLATED, translated=True)]
+    record = record_of_version(history, 2)
+    for position, waiting in ((0, []), (1, ["hair", "extra"]), (2, [])):
+        look = history[position].visual
+        restored = record_after_restore(record, TRANSLATED, look, record_of_version(history, position))
+        assert fields_to_translate(look, restored) == waiting
 
 
 @pytest.mark.parametrize(

@@ -210,7 +210,8 @@ The translation runs in three places:
   the job as `tags_job`. It runs when nobody is chatting. It reads the look again when it starts, so one job serves
   several saves, and it stores nothing when the look changed while the model was writing: that save has its own job.
 - **A picture.** An avatar or a photo of a character that still waits translates first, in its `prompt` stage. This is
-  how imported, demo and restored characters get their tags.
+  how imported, demo and restored characters get their tags. A restored version waits for what it waited for when it was
+  the current one, which `record_of_version` finds by following the history.
 
 A refused output is repaired once. After a second refusal the look still waits, so the next save or picture tries again.
 A character without any tag is not drawn then: the picture would show someone else.

@@ -19,13 +19,16 @@ from lyrveil.domain.card_diff import FieldChange, diff_cards
 from lyrveil.domain.card_locks import keep_locked
 from lyrveil.domain.card_tags import (
     DraftedLook,
+    PastLook,
     TagRecord,
     copy_tags,
     fields_to_translate,
     keep_newer_tags,
     look_texts,
+    record_after_restore,
     record_after_save,
     record_after_translation,
+    record_of_version,
 )
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
@@ -71,10 +74,12 @@ def save_card(
     now: str,
     force_version: bool = False,
     note: str | None = None,
+    past_record: TagRecord | None = None,
 ) -> StoredCharacter:
     """Stores `build(current card)` in the caller's write transaction and returns the character. It appends version
-    `current + 1` with `actor`, and the tag record that follows from the change (record_after_save), when the card
-    changes or `force_version` is set, and otherwise writes nothing.
+    `current + 1` with `actor`, and the tag record that follows from the change, when the card changes or
+    `force_version` is set, and otherwise writes nothing. The record is record_after_save, or record_after_restore when
+    the built card is an older version, whose record was `past_record`.
 
     Raises NotFoundError for an unknown character and ContentPolicyBlockedError when a text of the built card describes
     a minor; what `build` raises passes through. The caller's transaction must roll back then.
@@ -88,7 +93,11 @@ def save_card(
     if not changes and not force_version:
         return current
     version_no = current.current_version_no + 1
-    record = record_after_save(repository.get_tag_record(connection, character_id), current.card.visual, card.visual)
+    stored = repository.get_tag_record(connection, character_id)
+    if past_record is None:
+        record = record_after_save(stored, current.card.visual, card.visual)
+    else:
+        record = record_after_restore(stored, current.card.visual, card.visual, past_record)
     repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
     repository.set_tag_record(connection, character_id, record)
     repository.insert_version(
@@ -103,6 +112,16 @@ def save_card(
     saved = repository.get_card(connection, character_id)
     assert saved is not None
     return saved
+
+
+def _past_look(version: StoredVersion) -> PastLook:
+    """Returns the look of `version` with what made it, as record_of_version follows it."""
+    made = version.summary
+    return PastLook(
+        version.card.visual,
+        translated=made.actor == "proposal" and made.change_summary == _TAGS_SUMMARY,
+        restored=made.actor == "restore",
+    )
 
 
 class CharacterService:
@@ -371,17 +390,23 @@ class CharacterService:
 
     def restore(self, character_id: str, version_no: int) -> StoredCharacter:
         """Appends a new version, actor `restore`, holding the card of version `version_no`, and makes it current.
-        History is not rewritten. The version is appended even when the card equals the current one.
+        History is not rewritten. The version is appended even when the card equals the current one. A look field whose
+        tags waited for a translation in that version waits again (lyrveil.domain.card_tags).
 
         Raises NotFoundError for an unknown character or version, and ContentPolicyBlockedError, writing nothing, when
         the old card holds text that the content guard refuses today, since an old version may predate a list entry.
         """
-        found = read(self._engine, lambda connection: repository.get_version(connection, character_id, version_no))
-        if found is None:
+        history = read(self._engine, lambda connection: repository.list_version_cards(connection, character_id))
+        numbers = [version.summary.version_no for version in history]
+        if version_no not in numbers:
             self.get(character_id)
             raise NotFoundError(_NO_VERSION)
-        card, summary = found.card, f"Ripristinata la versione {version_no}"
-        return self._save(character_id, lambda _current: card, actor="restore", force_version=True, note=summary)
+        position = numbers.index(version_no)
+        card, summary = history[position].card, f"Ripristinata la versione {version_no}"
+        past = record_of_version([_past_look(version) for version in history], position)
+        return self._save(
+            character_id, lambda _current: card, actor="restore", force_version=True, note=summary, past_record=past
+        )
 
     def list_versions(self, character_id: str) -> list[VersionSummary]:
         """Returns the versions of the character, newest first. Raises NotFoundError for an unknown character."""
@@ -419,13 +444,21 @@ class CharacterService:
         actor: str,
         force_version: bool = False,
         note: str | None = None,
+        past_record: TagRecord | None = None,
     ) -> StoredCharacter:
         """Runs `save_card` in a write transaction of its own, at the clock's time."""
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> StoredCharacter:
             return save_card(
-                connection, character_id, build, actor=actor, now=now, force_version=force_version, note=note
+                connection,
+                character_id,
+                build,
+                actor=actor,
+                now=now,
+                force_version=force_version,
+                note=note,
+                past_record=past_record,
             )
 
         return write(self._engine, work)

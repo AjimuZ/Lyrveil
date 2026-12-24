@@ -10,8 +10,9 @@ tag wait. The functions are pure; lyrveil.services.visual_profile_translation ru
 
 import hashlib
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from lyrveil.domain.card import VisualIdentityEn, VisualProfile
@@ -31,6 +32,16 @@ class DraftedLook:
 
     visual: VisualProfile
     record: TagRecord
+
+
+@dataclass(frozen=True)
+class PastLook:
+    """The look of one version of a character, and what made that version: a translation, the restore of an older one,
+    or a save when it is neither."""
+
+    visual: VisualProfile
+    translated: bool = False
+    restored: bool = False
 
 
 def _digest(value: object) -> str:
@@ -147,6 +158,58 @@ def record_after_translation(
     if EXTRA in fields:
         written[EXTRA] = _digest(after.identity_en.extra)
     return {**_known(before, record), **written}
+
+
+def record_after_restore(
+    record: TagRecord | None, before: VisualProfile, after: VisualProfile, past: TagRecord
+) -> TagRecord:
+    """Returns the record of `after`, the look of an older version whose record was `past`, brought back in place of
+    `before`, whose record is `record`. Unlike the tags a save changes, those that come back are no new choice: they
+    belong to the text they were made for then, which may not be the one beside them."""
+    tags, replaced = _tags(after), _tags(before)
+    kept = {field for field in tags if tags[field] == replaced.get(field)}
+    current = record_after_save(record, before, after)
+    return {field: digest for field, digest in current.items() if field in kept} | {
+        field: digest for field, digest in past.items() if field not in kept
+    }
+
+
+def _record_of_first(history: Sequence[PastLook]) -> TagRecord:
+    """The record of the first look of `history`. Its tags belong to its texts, except the ones that a translation of
+    the same text was the first to replace: the user had rewritten that text of a draft before saving the card. When
+    a translation was the first to replace `extra`, the draft had written it."""
+    first = history[0].visual
+    tags, texts = _tags(first), look_texts(first)
+
+    def translated_over(field: str) -> bool:
+        later = next((past for past in history if _tags(past.visual).get(field) != tags[field]), None)
+        return later is not None and later.translated and look_texts(later.visual).get(field) == texts.get(field)
+
+    # An empty string is the digest of no text, so the field waits.
+    record = {
+        field: "" if translated_over(field) else digest for field, digest in record_of_present_tags(first).items()
+    }
+    return {**record, EXTRA: _digest(first.identity_en.extra)} if translated_over(EXTRA) else record
+
+
+def record_of_version(history: Sequence[PastLook], position: int) -> TagRecord:
+    """Returns the record that the look at `position` had as the current one. `history` holds the look of every version
+    of the character from the first: no version stores its record, so this follows it through them.
+
+    A translation that changed no tag left no version, so its text waits once more.
+    """
+    records = [_record_of_first(history)]
+    for before, after in pairwise(history[: position + 1]):
+        record = records[-1]
+        same = [known for past, known in zip(history, records, strict=False) if past.visual == after.visual]
+        if after.translated:
+            fields = fields_to_translate(before.visual, record)
+            records.append(record_after_translation(record, before.visual, after.visual, fields))
+        elif after.restored and same:
+            records.append(record_after_restore(record, before.visual, after.visual, same[-1]))
+        else:
+            records.append(record_after_save(record, before.visual, after.visual))
+    return records[position]
 
 
 def keep_newer_tags(base: VisualProfile, current: VisualProfile, saved: VisualProfile) -> VisualProfile:

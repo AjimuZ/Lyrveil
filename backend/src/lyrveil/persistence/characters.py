@@ -282,6 +282,20 @@ def get_version(connection: Connection, character_id: str, version_no: int) -> S
     return StoredVersion(_version_summary(row), CharacterCard.model_validate_json(row["snapshot_json"]))
 
 
+def list_version_cards(connection: Connection, character_id: str) -> list[StoredVersion]:
+    """Returns every version of a character with its card, oldest first."""
+    rows = connection.execute(
+        text(
+            "SELECT version_no, change_summary, actor, created_at, snapshot_json FROM character_versions "
+            "WHERE character_id = :id ORDER BY version_no"
+        ),
+        {"id": character_id},
+    ).mappings()
+    return [
+        StoredVersion(_version_summary(row), CharacterCard.model_validate_json(row["snapshot_json"])) for row in rows
+    ]
+
+
 def get_card(connection: Connection, character_id: str) -> StoredCharacter | None:
     """Returns the character with its whole card, or None when no row has that id. A character without a profile row
     reads with the default visual profile."""

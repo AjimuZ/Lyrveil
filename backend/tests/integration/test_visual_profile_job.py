@@ -189,6 +189,23 @@ async def test_one_tag_chosen_by_hand_stays_and_the_other_texts_get_theirs(clien
 
 
 @pytest.mark.anyio
+async def test_a_restored_version_whose_tags_waited_waits_again(client: TestClient, engine: Engine) -> None:
+    character_id = client.post(URL, json=with_look(**FULL_TAGS)).json()["id"]
+    client.put(f"{URL}/{character_id}", json=with_look(**FULL_TAGS, hair="Capelli rossi."))
+    await run_translation(engine, ScriptedRuntime(look(hair_color="red hair")))
+
+    waited = client.post(f"{URL}/{character_id}/versions/2/restore").json()
+    assert waited["card"]["visual"]["identity_en"]["hair_color"] == "brown hair", "the tags of the text before"
+    assert client.put(f"{URL}/{character_id}", json=waited["card"]).json()["tags_job"] is not None
+    job = await run_translation(engine, ScriptedRuntime(look(hair_color="red hair")))
+    assert job.result == {"version_no": 5}
+    assert stored(client, character_id)["card"]["visual"]["identity_en"]["hair_color"] == "red hair"
+
+    first = client.post(f"{URL}/{character_id}/versions/1/restore").json()
+    assert client.put(f"{URL}/{character_id}", json=first["card"]).json()["tags_job"] is None, "its tags fit its texts"
+
+
+@pytest.mark.anyio
 async def test_a_look_that_changes_during_the_translation_is_translated_again_from_its_new_text(
     client: TestClient, engine: Engine
 ) -> None:

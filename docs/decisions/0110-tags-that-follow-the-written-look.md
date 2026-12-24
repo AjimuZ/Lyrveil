@@ -52,6 +52,8 @@ Status: accepted (2026-12-24). Amends: [ADR 0035](0035-structured-visual-identit
 - Imported, demo, duplicated and restored characters are not translated at once. Their first picture does it, or their
   next save. A duplicate takes the record of its source. An imported card has none, so its tags count as right and only
   its texts without any tag wait.
+- No version holds its record. A restore follows the record again through the history, so a text that waited in the old
+  version waits after the restore too, and does not keep the tags of the text before it.
 - Free tags that came with a draft or an import count as the user's, because the save cannot tell who wrote them.
 - The vocabulary closes the slots, and the free tags pass the card's own checks, among them the list of what
   [no picture draws](0103-nothing-switches-off-an-image-safeguard.md).
