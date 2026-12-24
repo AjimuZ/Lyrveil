@@ -705,8 +705,9 @@ Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepte
 The user records, also from the phone, and the character can answer with its own voice, with two local models on the CPU
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
 
-- [ ] P24.1 Planned: HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
-  microphone.
+- [ ] P24.1 In progress: HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
+  microphone. Built so far: the headers `Permissions-Policy` and `Content-Security-Policy` let the app's own pages use the
+  microphone and play a recording. Only the static checks ran; waiting on T-SEC-01 and T-SEC-02.
 - [ ] P24.2 Planned: the speech container with its two engines, optional at the start.
 - [ ] P24.3 Planned: the two models in the catalog and in the download command, and the port of the backend.
 - [ ] P24.4 Planned: a recording is stored, shown and played, and deleted with its message.

@@ -175,6 +175,9 @@ an entry says "not yet run", the test was written and has not run.
   could hold it back until the next morning, and it arrived even if you had written during the night. After weeks
   without an answer a character's own initiatives no longer arrive one after another when you write again, and a
   restored chat does not send what waited before it was archived. Written, not yet run.
+- The app's own pages may ask for the microphone and play a recording that is not sent yet: the two security headers that
+  refused both now allow them to Lyrveil and to nobody else. It prepares the voice messages of P24, and nothing records
+  yet. Written, not yet run.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as

@@ -82,14 +82,14 @@ def documented_headers(http_port: int) -> dict[str, str]:
     return {
         "Content-Security-Policy": (
             "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
-            f"font-src 'self'; connect-src {connect}; manifest-src 'self'; base-uri 'none'; form-action 'none'; "
-            "frame-ancestors 'none'; object-src 'none'"
+            f"media-src 'self' blob:; font-src 'self'; connect-src {connect}; manifest-src 'self'; "
+            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
         ),
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-origin",
-        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
     }
 
 

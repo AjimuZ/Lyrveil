@@ -5,14 +5,14 @@ import { expect, test } from '@playwright/test';
 // nginx.conf names the default port in the WebSocket origins, whatever port the test project publishes.
 const DOCUMENTED = {
   'content-security-policy':
-    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; " +
-    "connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; manifest-src 'self'; base-uri 'none'; " +
-    "form-action 'none'; frame-ancestors 'none'; object-src 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; " +
+    "media-src 'self' blob:; font-src 'self'; connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; " +
+    "manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'",
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'cross-origin-opener-policy': 'same-origin',
   'cross-origin-resource-policy': 'same-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'permissions-policy': 'camera=(), microphone=(self), geolocation=()',
 };
 
 // A file name with the build's content hash, the form nginx caches for a year.

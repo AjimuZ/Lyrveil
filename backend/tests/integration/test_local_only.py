@@ -19,14 +19,14 @@ FOREIGN_ORIGIN = "http://evil.example"
 DOCUMENTED = {
     "content-security-policy": (
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; "
-        "font-src 'self'; connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; manifest-src 'self'; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
+        "media-src 'self' blob:; font-src 'self'; connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; "
+        "manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'"
     ),
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "cross-origin-opener-policy": "same-origin",
     "cross-origin-resource-policy": "same-origin",
-    "permissions-policy": "camera=(), microphone=(), geolocation=()",
+    "permissions-policy": "camera=(), microphone=(self), geolocation=()",
 }
 
 

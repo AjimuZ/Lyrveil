@@ -84,15 +84,15 @@ With the two values empty, any other name, a LAN address included, is refused as
 `nginx.conf` and the backend both set these on all responses, errors included:
 
 ```text
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws://localhost:4200 ws://127.0.0.1:4200; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'
 X-Content-Type-Options: nosniff
 Referrer-Policy: no-referrer
 Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Resource-Policy: same-origin
-Permissions-Policy: camera=(), microphone=(), geolocation=()
+Permissions-Policy: camera=(), microphone=(self), geolocation=()
 ```
 
-`'unsafe-inline'` for styles is needed by Angular's component styles and carries no script risk. Inline critical CSS is turned off in the build. HSTS does not apply to a loopback HTTP service.
+`'unsafe-inline'` for styles is needed by Angular's component styles and carries no script risk. Inline critical CSS is turned off in the build. `microphone=(self)` and `media-src 'self' blob:` let the app's own pages record and play voice messages, a recording not sent yet included ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)); no other site gets either, and the browser still asks the user before it opens the microphone. HSTS does not apply to a loopback HTTP service.
 
 nginx is what the browser sees. Its configuration is static, so its WebSocket origins name port 4200, and with another port `'self'` covers same-origin WebSockets in browsers that implement CSP Level 3. nginx drops the backend's copies with `proxy_hide_header`, so each header arrives once: a repeated `Cross-Origin-Opener-Policy` or `Cross-Origin-Resource-Policy` would no longer parse, and browsers would ignore it. `SecurityHeadersMiddleware` sets the same list in the backend, with the WebSocket origins on the configured port, on every answer and every WebSocket handshake answer, so an answer is covered even when it does not pass through nginx.
 
