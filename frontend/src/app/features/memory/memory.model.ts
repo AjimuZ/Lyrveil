@@ -82,6 +82,50 @@ export interface MemoryDoubt {
   readonly memories: readonly MemoryDetail[];
 }
 
+/**
+ * One field of the card that a proposal may change. The text the user confirms takes the place of the `current` one for
+ * `replace` and `append`, and `append` only starts from it; `add` adds a trait and has no current text. The server
+ * refuses a `locked` field.
+ */
+export interface ProposalField {
+  readonly path: string;
+  readonly mode: 'replace' | 'append' | 'add';
+  readonly current: string | null;
+  readonly locked: boolean;
+}
+
+/**
+ * A memory that asks to change the character, with what the form starts from: the suggested field, null when the text
+ * names none, its value, and the English tag that says the same in the photos.
+ */
+export interface Proposal {
+  readonly memory: MemoryDetail;
+  readonly field: string | null;
+  readonly value: string;
+  readonly photo_tag: string | null;
+}
+
+/** `GET /memories/proposals`: the proposals that wait for the user, newest first, and the fields they can change. */
+export interface ProposalList {
+  readonly items: readonly Proposal[];
+  readonly fields: readonly ProposalField[];
+}
+
+/** The body of `POST /memories/{id}/apply-to-profile`. `current` is the text of the field on the page. */
+export interface ProposalChange {
+  readonly field: string;
+  readonly value: string;
+  readonly photo_tag: string | null;
+  readonly current: string | null;
+}
+
+/** The version the card is at now; `changed` is false when it already said so. */
+export interface AppliedProposal {
+  readonly character_id: string;
+  readonly version_no: number;
+  readonly changed: boolean;
+}
+
 export interface MemoryPage {
   readonly items: readonly MemoryItem[];
   readonly next_cursor: string | null;

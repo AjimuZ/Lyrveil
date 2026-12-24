@@ -1,13 +1,13 @@
 // The Memory Studio of P04.9a: list, filter, search, edit with a new revision, lock and delete memories, and the empty
-// states of conflicts, events, relationship and summaries, in the browser through nginx and the real backend. The
+// states of conflicts, events, relationship, summaries and proposals, in the browser through nginx and the real backend. The
 // character, its chat and its memories are set up through the API; every action under test is a click, and the stored
 // result is read back through the API.
 //
 // The fake KoboldCpp answers every generation with one fixed text, so extraction never stores anything in this stack:
-// the memories here are written by hand (`POST /memories`). Sources, episodes, state changes, summaries and an
-// unresolved contradiction come from real extraction runs, and the backend integration test
-// `test_memory_studio_api.py` (T-MEM-08, T-MEM-11, T-MEM-26) and the screen's unit spec cover how the Studio shows them
-// and how the user settles a contradiction.
+// the memories here are written by hand (`POST /memories`). Sources, episodes, state changes, summaries, an unresolved
+// contradiction and a proposal for the card come from real extraction runs, and the backend integration tests
+// `test_memory_studio_api.py` (T-MEM-08, T-MEM-11, T-MEM-26) and `test_profile_proposals_api.py` (T-CON-12) and the
+// screen's unit spec cover how the Studio shows them, how the user settles a contradiction and applies a proposal.
 // The diagnostic mode of P04.9b (the last test) turns `app.diagnostic_mode` on through `PATCH /settings`, has the fake
 // runtime answer one message, and reads the stored assembly in the Diagnostica tab; it turns the mode off again.
 // This spec was written but not run in this change.
@@ -124,6 +124,10 @@ test('the other tabs say so when nothing was recorded yet, and which need a chat
 
   await page.getByRole('button', { name: 'Conflitti' }).click();
   await expect(page.getByText('Nessun ricordo in dubbio.')).toBeVisible();
+  await expectNoAccessibilityViolations(page);
+
+  await page.getByRole('button', { name: 'Proposte' }).click();
+  await expect(page.getByText('Nessuna proposta per la scheda.')).toBeVisible();
   await expectNoAccessibilityViolations(page);
 
   await page.getByRole('button', { name: 'Rapporto' }).click();

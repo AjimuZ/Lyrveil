@@ -37,9 +37,9 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-MEM-24 to R-MEM-27 | Context | [Context composition](memory-engine.md#context-composition) | P04 | T-MEM-21 |
 | R-CON-01 to R-CON-06 | Consistency rules | [Rules](consistency-engine.md#rules-and-enforcement) | P04, P05 | T-CON-01 to T-CON-11 |
 | R-CON-07 to R-CON-09 | State manager | [State manager](consistency-engine.md#character-state-manager) | P04 | T-CON-03, T-CON-06, T-MEM-23 |
-| R-CON-10 | Versioning | [Versioning](consistency-engine.md#versioning) | P03 | T-CHR-03, T-CHR-08, T-CHR-09 |
+| R-CON-10 | Versioning | [Versioning](consistency-engine.md#versioning), [ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md) | P03, P21 | T-CHR-03, T-CHR-08, T-CHR-09, T-MEM-27, T-CON-12 |
 | R-CON-11, R-CON-12 | Consistency on every profile | [Prompt format](prompting.md#prompt-format), [Reply normalization](consistency-engine.md#reply-normalization), [Consistency protocol](consistency-engine.md#consistency-protocol), [Extraction evaluation](consistency-engine.md#extraction-evaluation), ADRs [0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md), [0032](decisions/0032-model-independent-reply-normalization.md) and [0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md) | P02, P04, P08, P21 | T-MOD-05, T-CON-09 to T-CON-11, T-QLT-05, T-QLT-06, T-QLT-09, T-QLT-10 |
-| R-STU-01 | Memory Studio | [Frontend screen 5](frontend.md#5-character-memory-studio), [API](api.md#memory) | P04, P21 | T-MEM-08, T-MEM-11, T-MEM-26 |
+| R-STU-01 | Memory Studio | [Frontend screen 5](frontend.md#5-character-memory-studio), [API](api.md#memory) | P04, P21 | T-MEM-08, T-MEM-11, T-MEM-26, T-CON-12 |
 | R-STU-02 | No recreation | [Tombstones](memory-engine.md#deletion-and-tombstones) | P04 | T-MEM-09 |
 | R-STU-03 | Invalidation | [Invalidation](memory-engine.md#invalidation-after-message-changes) | P04 | T-MEM-19, T-MEM-20 |
 | R-STU-04 | Diagnostics | [Data model](data-model.md#prompt_assemblies), [API](api.md#messages) | P04, P25 | T-MEM-21, T-MSG-21 |

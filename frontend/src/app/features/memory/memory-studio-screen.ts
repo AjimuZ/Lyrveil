@@ -1,5 +1,5 @@
-// Screen 5 of docs/frontend.md: the Memory Studio. It draws the Ricordi, Conflitti, Eventi, Rapporto and Riassunti tabs,
-// and Diagnostica only while diagnostic mode is on; proposals for the profile are not drawn.
+// Screen 5 of docs/frontend.md: the Memory Studio. It draws the Ricordi, Conflitti, Eventi, Rapporto, Riassunti and
+// Proposte tabs, and Diagnostica only while diagnostic mode is on.
 import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -37,6 +37,8 @@ import {
   PROMPT_BUDGETS,
   PromptBlock,
   PromptBudget,
+  Proposal,
+  ProposalChange,
   RELATIONSHIP_DIMENSIONS,
   RelationshipDimension,
   SCORE_PARTS,
@@ -44,8 +46,9 @@ import {
   SummaryContent,
 } from './memory.model';
 import { LockFilter, MemoryFilters, MemoryStudioStore, StatusFilter } from './memory-store';
+import { ProposalForm } from './proposal-form';
 
-type TabId = 'memories' | 'conflicts' | 'events' | 'relationship' | 'summaries' | 'diagnostics';
+type TabId = 'memories' | 'conflicts' | 'events' | 'relationship' | 'summaries' | 'proposals' | 'diagnostics';
 
 interface Tab {
   readonly id: TabId;
@@ -58,6 +61,7 @@ const TABS: readonly Tab[] = [
   { id: 'events', label: 'memory.tab.events' },
   { id: 'relationship', label: 'memory.tab.relationship' },
   { id: 'summaries', label: 'memory.tab.summaries' },
+  { id: 'proposals', label: 'memory.tab.proposals' },
 ];
 
 /** Drawn after the others, and only while diagnostic mode is on. */
@@ -164,6 +168,7 @@ const REASON_LABEL: Readonly<Record<string, TextKey>> = {
   reevaluation: 'memory.reason.reevaluation',
   resolve_kept: 'memory.reason.resolve_kept',
   resolve_refuted: 'memory.reason.resolve_refuted',
+  applied_to_profile: 'memory.reason.applied_to_profile',
 };
 
 const ACTOR_LABEL: Readonly<Record<MemoryRevision['actor'], TextKey>> = {
@@ -220,15 +225,16 @@ const LOCK_FILTERS: readonly { value: LockFilter; label: TextKey }[] = [
  * contradicts and its history. A memory in an unresolved contradiction is labeled "Incerto" with a note, and leads to
  * **Conflitti**, where the memories that contradict each other stand together with their sources and the user says which
  * are true. **Eventi**, **Rapporto** and **Riassunti** show the episodes, the relationship (in words first, numbers only
- * in an advanced section) and the summary checkpoints, each with the messages it rests on. **Diagnostica** exists only
- * while diagnostic mode is on: for a chosen reply it shows the stored prompt assembly (budgets, tokens per block, the
- * memories with their score parts, the summaries and the full prompt when it was kept). Rapporto, Riassunti and
- * Diagnostica need one chosen conversation. The server is the source of truth: every action goes through the store,
- * which reads again.
+ * in an advanced section) and the summary checkpoints, each with the messages it rests on. **Proposte** lists the
+ * memories that ask to change the character, each with the form that applies it to one field of the card and a button
+ * that ignores it. **Diagnostica** exists only while diagnostic mode is on: for a chosen reply it shows the stored
+ * prompt assembly (budgets, tokens per block, the memories with their score parts, the summaries and the full prompt
+ * when it was kept). Rapporto, Riassunti and Diagnostica need one chosen conversation. The server is the source of
+ * truth: every action goes through the store, which reads again.
  */
 @Component({
   selector: 'lyr-memory-studio',
-  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, ObIcon],
+  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, ObIcon, ProposalForm],
   templateUrl: './memory-studio-screen.html',
   styleUrl: './memory-studio-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -246,7 +252,7 @@ export class MemoryStudioScreen {
   readonly conversation = input<string | undefined>();
   /**
    * The tab to start on, from the `tab` query parameter (the details' **Vedi tutti** links): `memories`, `conflicts`,
-   * `events`, `relationship` or `summaries`. Any other value, Diagnostica included, starts on Ricordi.
+   * `events`, `relationship`, `summaries` or `proposals`. Any other value, Diagnostica included, starts on Ricordi.
    */
   readonly tab = input<string | undefined>();
   /** The one memory to show in Ricordi, from the `memory` query parameter (**Perché questa risposta** in a chat). */
@@ -280,6 +286,12 @@ export class MemoryStudioScreen {
   private readonly ticked = signal<Readonly<Record<string, readonly string[]>>>({});
   /** The `doubtKey` of the contradiction whose "Nessuno è vero" or "Non è vero" waits for a confirmation, or null. */
   protected readonly confirmingFalse = signal<string | null>(null);
+  /** The memory of the proposal whose "Ignora" waits for a confirmation, or null. */
+  protected readonly confirmingIgnore = signal<string | null>(null);
+  /** The memory of the proposal the user acted on last, or null: a refusal of the server shows in its card. */
+  private readonly actedOn = signal<string | null>(null);
+  /** What the last applied or ignored proposal did, for the top of the tab; empty when there is nothing to say. */
+  protected readonly proposalNotice = signal('');
   protected readonly busy = signal(false);
 
   constructor() {
@@ -294,12 +306,15 @@ export class MemoryStudioScreen {
 
   protected async showTab(tab: TabId): Promise<void> {
     this.store.clearActionError();
+    this.proposalNotice.set('');
+    this.confirmingIgnore.set(null);
     this.activeTab.set(tab);
     await this.loadTab();
   }
 
   protected async chooseConversation(event: Event): Promise<void> {
     const value = this.valueOf(event);
+    this.proposalNotice.set('');
     await this.store.selectConversation(value === '' ? null : value);
     await this.loadTab();
   }
@@ -384,9 +399,12 @@ export class MemoryStudioScreen {
     }
   }
 
-  /** Whether a memory can still be confirmed: active and not yet confirmed. An uncertain one is settled in Conflitti. */
+  /**
+   * Whether a memory can still be confirmed: active and not yet confirmed. An uncertain one is settled in Conflitti, and
+   * a proposal for the profile in Proposte.
+   */
   protected canConfirm(memory: MemoryItem): boolean {
-    return memory.provenance !== 'user_confirmed' && memory.status === 'active';
+    return memory.provenance !== 'user_confirmed' && memory.status === 'active' && memory.kind !== 'identity_candidate';
   }
 
   /** Whether the memory is in the Conflitti tab: every uncertain one is, except a proposal for the profile. */
@@ -394,10 +412,57 @@ export class MemoryStudioScreen {
     return memory.status === 'uncertain' && memory.kind !== 'identity_candidate';
   }
 
+  /** Whether the memory is in the Proposte tab: a proposal for the profile that waits for the user. */
+  protected isOpenProposal(memory: MemoryItem): boolean {
+    return memory.kind === 'identity_candidate' && (memory.status === 'active' || memory.status === 'uncertain');
+  }
+
   /** Shows the Conflitti tab with the focus on the memory, among the ones it contradicts. */
   protected async openConflict(memory: MemoryItem): Promise<void> {
     await this.showTab('conflicts');
     this.focusConflict(memory.id);
+  }
+
+  /** Shows the Proposte tab with the focus on the memory's card. */
+  protected async openProposal(memory: MemoryItem): Promise<void> {
+    await this.showTab('proposals');
+    this.focusProposal(memory.id);
+  }
+
+  /** The refusal to show in the card of a proposal, or at the top of the tab for null, when its card is gone. */
+  protected proposalFailure(memoryId: string | null): ApiError | null {
+    const acted = this.actedOn();
+    const shown = this.store.proposals().data.items.some((item) => item.memory.id === acted);
+    return (shown ? acted : null) === memoryId ? this.store.actionError() : null;
+  }
+
+  /**
+   * Applies a proposal to the card. As in `settle`, the pressed button is disabled meanwhile, so the focus moves: to the
+   * tab's title once the proposal is closed, to its card when the server refused.
+   */
+  protected async applyProposal(proposal: Proposal, change: ProposalChange): Promise<void> {
+    const { memory } = proposal;
+    this.startProposal(memory.id);
+    const applied = await this.run(() => this.store.applyProposal(memory, change));
+    if (applied !== null) {
+      this.reportProposal(
+        applied.changed
+          ? this.translator.t('memory.proposals.saved', { version: applied.version_no })
+          : this.translator.t('memory.proposals.same'),
+      );
+    }
+    this.focusProposal(applied === null ? memory.id : null);
+  }
+
+  /** Refuses a proposal, which is deleted. The focus moves as in `applyProposal`. */
+  protected async ignoreProposal(proposal: Proposal): Promise<void> {
+    const { memory } = proposal;
+    this.startProposal(memory.id);
+    const ignored = await this.run(() => this.store.ignoreProposal(memory));
+    if (ignored) {
+      this.reportProposal(this.translator.t('memory.proposals.ignored'));
+    }
+    this.focusProposal(ignored ? null : memory.id);
   }
 
   /** What tells a contradiction from another, and from itself with other memories. */
@@ -432,6 +497,15 @@ export class MemoryStudioScreen {
 
   protected statusLabel(status: MemoryStatus): TextKey {
     return STATUS_LABEL[status];
+  }
+
+  /** Whether the memory is a proposal that the user applied to the profile, the only way one gets `superseded`. */
+  protected isApplied(memory: MemoryItem): boolean {
+    return memory.kind === 'identity_candidate' && memory.status === 'superseded';
+  }
+
+  protected stateLabel(memory: MemoryItem): TextKey {
+    return this.isApplied(memory) ? 'memory.reason.applied_to_profile' : STATUS_LABEL[memory.status];
   }
 
   protected kindLabel(kind: MemoryKind): TextKey {
@@ -546,6 +620,8 @@ export class MemoryStudioScreen {
     this.confirmingDelete.set(null);
     this.ticked.set({});
     this.confirmingFalse.set(null);
+    this.confirmingIgnore.set(null);
+    this.proposalNotice.set('');
     await this.store.open(character, conversation, memory);
     await this.loadTab();
   }
@@ -564,6 +640,9 @@ export class MemoryStudioScreen {
       case 'summaries':
         await this.store.loadSummaries();
         break;
+      case 'proposals':
+        await this.store.loadProposals();
+        break;
       case 'diagnostics':
         await this.store.loadReplies();
         break;
@@ -572,24 +651,41 @@ export class MemoryStudioScreen {
     }
   }
 
-  /**
-   * Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. Does
-   * nothing when the user left the screen while the server answered: Angular refuses a render callback there.
-   */
+  private startProposal(memoryId: string): void {
+    this.confirmingIgnore.set(null);
+    this.proposalNotice.set('');
+    this.actedOn.set(memoryId);
+  }
+
+  private reportProposal(text: string): void {
+    this.proposalNotice.set(text);
+    this.announcer.announce(text);
+  }
+
+  /** Moves the focus to a memory of the Conflitti tab, or to the tab's title for null or a memory it does not show. */
   private focusConflict(memoryId: string | null): void {
+    this.focusOn(`conflict-${String(memoryId)}`, 'conflicts-title');
+  }
+
+  /** Moves the focus to a card of the Proposte tab, or to the tab's title for null or a memory it does not show. */
+  private focusProposal(memoryId: string | null): void {
+    this.focusOn(`proposal-${String(memoryId)}`, 'proposals-title');
+  }
+
+  /**
+   * Moves the focus to the element `id`, or to `titleId` when the page does not show it. Does nothing when the user left
+   * the screen while the server answered: Angular refuses a render callback there.
+   */
+  private focusOn(id: string, titleId: string): void {
     if (this.destroyRef.destroyed) {
       return;
     }
-    afterNextRender(
-      () => {
-        const memory = memoryId === null ? null : document.getElementById(`conflict-${memoryId}`);
-        (memory ?? document.getElementById('conflicts-title'))?.focus();
-      },
-      { injector: this.injector },
-    );
+    afterNextRender(() => (document.getElementById(id) ?? document.getElementById(titleId))?.focus(), {
+      injector: this.injector,
+    });
   }
 
-  private async run(work: () => Promise<boolean>): Promise<boolean> {
+  private async run<T>(work: () => Promise<T>): Promise<T> {
     this.busy.set(true);
     try {
       return await work();

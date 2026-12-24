@@ -1,5 +1,5 @@
-"""T-MEM-18, T-MEM-19, T-MEM-20, T-CON-04 and the re-evaluation part of T-MEM-26: invalidation after message changes,
-re-evaluation, a restart and the canonical data, on a real database.
+"""T-MEM-18, T-MEM-19, T-MEM-20, T-CON-04 and the re-evaluation parts of T-MEM-26 and T-CON-12: invalidation after
+message changes, re-evaluation, a restart and the canonical data, on a real database.
 
 Messages change through MessageService, which invalidates in the transaction of the change; the extraction,
 `memory_reevaluation` and `summary_checkpoint` jobs run by calling their handlers, or through the real JobScheduler,
@@ -35,9 +35,11 @@ from lyrveil.persistence.database import create_database_engine
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.services.conversations import ConversationService
+from lyrveil.services.memories import MemoryService
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, MemoryExtractionService, queue_extraction_if_due
 from lyrveil.services.memory_studio import MemoryStudioService
 from lyrveil.services.messages import MessageService
+from lyrveil.services.profile_proposals import ProfileProposalService
 from lyrveil.services.summaries import SummaryService
 
 START = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -639,6 +641,41 @@ async def test_a_refuted_memory_never_stops_the_kept_one_from_coming_back(migrat
 
     chat.messages.delete(chat.message_ids[10])
     assert chat.memories()["Briciola vive dai suoi genitori."] == settled["Briciola vive dai suoi genitori."]
+
+
+@pytest.mark.anyio
+async def test_a_closed_proposal_does_not_come_back_from_its_own_messages(migrated: Engine, clock: Clock) -> None:
+    """T-CON-12: the user applies one proposal and refuses the other, then edits the message of both. The applied one
+    stays closed, and the re-evaluation proposes neither again; a later message can."""
+    chat = Chat(migrated, clock)
+    candidate = {"kind": "identity_candidate", "source_seqs": [9]}
+    age = memory(content="Dario ha 40 anni.", subject="character.age", value="40", **candidate)
+    beard = memory(content="Dario porta la barba.", subject="character.appearance", value="barba", **candidate)
+    await chat.extract(output([age, beard]))
+    stored = chat.memories()
+    applied, refused = stored[age["content"]]["id"], stored[beard["content"]]["id"]
+    ProfileProposalService(migrated, clock).apply(applied, "identity.age", "40", None, "34")
+    MemoryService(migrated, clock).delete(refused)
+    closed = values(migrated, "SELECT id, status, version FROM memories")
+    assert closed == [(applied, "superseded", 2)]
+    clock.now = START + timedelta(minutes=5)
+
+    chat.messages.edit(chat.message_ids[8], "Da oggi hai 40 anni e porti la barba.")
+    assert values(migrated, "SELECT id, status, version FROM memories") == closed
+    result = await chat.reevaluate(output([age, beard]))
+
+    assert (result["memories_added"], result["memories_reactivated"], result["blocked_items"]) == (0, 0, 2)
+    assert values(migrated, "SELECT id, status, version FROM memories") == closed
+    assert values(migrated, "SELECT age FROM characters") == [(40,)]
+
+    said_again = {"source_seqs": [11]}
+    returned = await chat.extract(
+        output([memory(**{**age, **said_again}), memory(**{**beard, **said_again})]),
+        (Author.USER, "Te lo ripeto: hai 40 anni e porti la barba."),
+        (Author.CHARACTER, "Va bene, va bene."),
+    )
+
+    assert (returned["memories_added"], returned["blocked_items"]) == (2, 0)
 
 
 # The tables a run writes, which a run cut by a crash must leave as they were.

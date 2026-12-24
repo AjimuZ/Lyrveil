@@ -617,7 +617,11 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   **Conflitti** the user says which of the memories that contradict each other are true (`memory/doubts.py`,
   `POST /memories/{id}/resolve`), and deleting one side frees the other. Only the static checks ran; waiting on the
   backend suite, on the frontend specs and on a contradiction settled in the real app.
-- [ ] P21.8 Planned: a memory that changes the character becomes a proposal the user applies to one field of the card.
+- [ ] P21.8 Proposals ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)): in the Memory Studio's tab
+  **Proposte** the user applies a memory that changes the character to one field of the card, or ignores it
+  (`services/proposal_rules.py`, `services/profile_proposals.py`, `POST /memories/{id}/apply-to-profile`). Only the
+  static checks ran; waiting on the backend suite, on the frontend specs and on a proposal of a real model applied in
+  the real app.
 - [ ] P21.9 The character knows its looks ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): block 2 has the
   lines `Aspetto` and `Di solito indossi`, from the Italian texts that only the photos read before (`blocks.py`). Only
   the static checks ran; waiting on the backend suite and on questions about the looks to the two text models.

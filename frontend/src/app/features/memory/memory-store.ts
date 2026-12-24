@@ -1,5 +1,5 @@
 // Memory Studio state: the memories of one character with their filters, the actions on a memory, the contradictions to
-// settle, and the events, relationship and summaries of the chosen conversation.
+// settle, the proposals for the card, and the events, relationship and summaries of the chosen conversation.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -8,6 +8,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { Conversation, ConversationList } from '../chats/chats.model';
 import { AppSettings } from '../settings/app-settings.model';
 import {
+  AppliedProposal,
   DiagnosticReply,
   Diagnostics,
   Episode,
@@ -20,6 +21,8 @@ import {
   MemoryProvenance,
   MemoryRevision,
   MemoryStatus,
+  ProposalChange,
+  ProposalList,
   Relationship,
   StateChange,
   Summary,
@@ -58,6 +61,8 @@ function part<T>(data: T, loading = false): Part<T> {
   return { data, loading, error: null };
 }
 
+const NO_PROPOSALS: ProposalList = { items: [], fields: [] };
+
 /**
  * Holds what the Memory Studio shows. Reads are `Readonly` signals; every action calls the REST API and then reads
  * the list again, because the server is the source of truth (docs/frontend.md, State). A read that a newer one
@@ -70,6 +75,7 @@ export class MemoryStudioStore {
   private tickets = {
     memories: 0,
     conflicts: 0,
+    proposals: 0,
     episodes: 0,
     relationship: 0,
     summaries: 0,
@@ -87,6 +93,7 @@ export class MemoryStudioStore {
   private readonly cursorState = signal<string | null>(null);
   private readonly memoriesState = signal<Part<readonly MemoryItem[]>>(part([], true));
   private readonly conflictsState = signal<Part<readonly MemoryDoubt[]>>(part([], true));
+  private readonly proposalsState = signal<Part<ProposalList>>(part(NO_PROPOSALS, true));
   private readonly episodesState = signal<Part<readonly Episode[]>>(part([], true));
   private readonly relationshipState = signal<Part<Relationship | null>>(part(null, true));
   private readonly historyState = signal<readonly StateChange[]>([]);
@@ -112,6 +119,8 @@ export class MemoryStudioStore {
   readonly memories = this.memoriesState.asReadonly();
   /** The contradictions the user can settle, of the character or of the chosen conversation. */
   readonly conflicts = this.conflictsState.asReadonly();
+  /** The proposals for the card that wait for the user, of the character or of the chosen conversation. */
+  readonly proposals = this.proposalsState.asReadonly();
   readonly episodes = this.episodesState.asReadonly();
   readonly relationship = this.relationshipState.asReadonly();
   readonly history = this.historyState.asReadonly();
@@ -144,6 +153,7 @@ export class MemoryStudioStore {
     this.actionErrorState.set(null);
     this.memoriesState.set(part([], true));
     this.conflictsState.set(part([], true));
+    this.proposalsState.set(part(NO_PROPOSALS, true));
     this.episodesState.set(part([], true));
     this.relationshipState.set(part(null, true));
     this.historyState.set([]);
@@ -160,6 +170,7 @@ export class MemoryStudioStore {
     this.onlyState.set(null);
     this.actionErrorState.set(null);
     this.conflictsState.set(part([], true));
+    this.proposalsState.set(part(NO_PROPOSALS, true));
     this.episodesState.set(part([], true));
     this.relationshipState.set(part(null, true));
     this.historyState.set([]);
@@ -304,6 +315,29 @@ export class MemoryStudioStore {
     }
   }
 
+  async loadProposals(): Promise<void> {
+    const characterId = this.characterState();
+    if (characterId === null) {
+      return;
+    }
+    const ticket = ++this.tickets.proposals;
+    try {
+      const list = await firstValueFrom(
+        this.api.get<ProposalList>('/memories/proposals', {
+          character_id: characterId,
+          conversation_id: this.conversationState(),
+        }),
+      );
+      if (ticket === this.tickets.proposals) {
+        this.proposalsState.set(part(list));
+      }
+    } catch (failure) {
+      if (ticket === this.tickets.proposals) {
+        this.proposalsState.update((current) => ({ ...current, loading: false, error: toApiError(failure) }));
+      }
+    }
+  }
+
   async loadEpisodes(): Promise<void> {
     const characterId = this.characterState();
     if (characterId === null) {
@@ -428,6 +462,40 @@ export class MemoryStudioStore {
     ids.forEach((id) => this.closeDetails(id));
     await Promise.all([this.loadConflicts(), this.reloadMemories()]);
     return true;
+  }
+
+  /**
+   * Writes what the user confirmed in one field of the card, which closes the proposal, then reads the proposals and
+   * the memories again. Returns the card's version, or null when the server refused; its reason is in `actionError`.
+   * When the proposal is closed or the card changed meanwhile, the proposals are read again with the card as it is.
+   */
+  async applyProposal(memory: MemoryItem, change: ProposalChange): Promise<AppliedProposal | null> {
+    this.actionErrorState.set(null);
+    let applied: AppliedProposal;
+    try {
+      applied = await firstValueFrom(
+        this.api.post<AppliedProposal>(`/memories/${memory.id}/apply-to-profile`, change),
+      );
+    } catch (failure) {
+      const error = toApiError(failure);
+      this.actionErrorState.set(error);
+      if (error.code === 'NOT_FOUND' || error.code === 'CONFLICT') {
+        await this.loadProposals();
+      }
+      return null;
+    }
+    this.closeDetails(memory.id);
+    await Promise.all([this.loadProposals(), this.reloadMemories()]);
+    return applied;
+  }
+
+  /** Refuses a proposal, which deletes its memory, then reads the proposals again unless the server refused. */
+  async ignoreProposal(memory: MemoryItem): Promise<boolean> {
+    const removed = await this.remove(memory);
+    if (removed || this.actionErrorState()?.code === 'NOT_FOUND') {
+      await this.loadProposals();
+    }
+    return removed;
   }
 
   /** Deletes the memory; the server keeps only hashes, so the same message cannot bring it back. */

@@ -34,6 +34,12 @@ an entry says "not yet run", the test was written and has not run.
   of the phone, and steps to the previous and next photo among the loaded ones. **Salva** downloads it, **Apri in
   Immagini** shows it in the gallery, and the photo of the last message has **Rigenera**. The gallery uses the same
   viewer. Written, not yet run.
+- The Memory Studio has the tab **Proposte** ([ADR 0081](docs/decisions/0081-a-proposal-changes-one-card-field.md),
+  P21.8): when a chat says that the character is different from now on, such as a new age or a beard, the user chooses
+  the field of the card, reviews the text and applies it, or ignores it. Nothing changes the card before that, a locked
+  field stays as it is, and the change is a version like the others, so it can be restored. **Usa anche nelle foto**
+  gives the photos the same detail when Lyrveil knows its tag. An ignored proposal does not come back from the same
+  messages. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

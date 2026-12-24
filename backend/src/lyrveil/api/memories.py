@@ -1,12 +1,14 @@
 """Memory routes of docs/api.md (Memory) that the Memory Studio uses: the memory list, one memory with its sources and
 conflict group, create, edit, delete, lock, unlock, confirm and history; the contradictions and the user's choice in
-one; the episode list; and a conversation's summary checkpoints, relationship state and change log.
+one; the proposals for the card and the application of one; the episode list; and a conversation's summary checkpoints,
+relationship state and change log.
 
-Not delivered: share, apply-to-profile, episode edits, relationship corrections and reprocess. Like the other
-routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with the Docker
-`openapi` target, so `include_in_schema` is off.
+Not delivered: share, episode edits, relationship corrections and reprocess. Like the other routes of this phase they
+stay out of the committed OpenAPI document until it is next regenerated with the Docker `openapi` target, so
+`include_in_schema` is off.
 """
 
+from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
@@ -16,6 +18,7 @@ from sqlalchemy import Engine
 from lyrveil.persistence.memory_studio import MemoryFilter
 from lyrveil.services.memories import MemoryEdit, MemoryService
 from lyrveil.services.memory_studio import DEFAULT_PAGE, MAX_PAGE, MemoryStudioService
+from lyrveil.services.profile_proposals import ProfileProposalService
 
 router = APIRouter(tags=["memory"], include_in_schema=False)
 
@@ -122,6 +125,51 @@ class ResolveDoubt(BaseModel):
 
     keep: list[str] = []
     refute: list[str] = []
+
+
+class ProposalOut(BaseModel):
+    """A memory that asks to change the character, with what the form starts from: `field` is the suggested one, null
+    when the text names none, and `photo_tag` the English tag that says the same in the photos."""
+
+    memory: MemoryDetail
+    field: str | None
+    value: str
+    photo_tag: str | None
+
+
+class ProposalFieldOut(BaseModel):
+    """A field of the card a proposal may change. `append` says that the box starts from the `current` text; `add` adds
+    a trait, and `current` is then null. A `locked` field is refused until the user unlocks it in the card."""
+
+    path: str
+    mode: Literal["replace", "append", "add"]
+    current: str | None
+    locked: bool
+
+
+class ProposalList(BaseModel):
+    items: list[ProposalOut]
+    fields: list[ProposalFieldOut]
+
+
+class ApplyProposal(BaseModel):
+    """What the user reviewed: the `value` to write in `field`, the photo tag to add when there is one, and `current`,
+    the text the field had on the page (null for the traits)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    field: str = Field(max_length=100)
+    value: str = Field(max_length=20_000)
+    photo_tag: str | None = Field(default=None, max_length=100)
+    current: str | None
+
+
+class AppliedProposalOut(BaseModel):
+    """The version the card is at now. `changed` is false when the card already said so and kept its version."""
+
+    character_id: str
+    version_no: int
+    changed: bool
 
 
 class RevisionOut(BaseModel):
@@ -273,8 +321,14 @@ def get_memories(request: Request) -> MemoryService:
     return MemoryService(_engine(request))
 
 
+def get_proposals(request: Request) -> ProfileProposalService:
+    """Returns the service of the proposals for the card on the application's engine."""
+    return ProfileProposalService(_engine(request))
+
+
 Studio = Depends(get_studio)
 Memories = Depends(get_memories)
+Proposals = Depends(get_proposals)
 
 
 @router.get("/memories", response_model=MemoryList)
@@ -323,6 +377,21 @@ def list_conflicts(
     """Lists the contradictions the user can settle, the oldest first, up to 200, each with its memories and their
     sources. Every uncertain memory is in one of them. 404 for an unknown character."""
     return DoubtList(items=[DoubtOut(**item) for item in studio.conflicts(character_id, conversation_id)])
+
+
+@router.get("/memories/proposals", response_model=ProposalList)
+def list_proposals(
+    character_id: str = Query(min_length=1),
+    conversation_id: str | None = None,
+    proposals: ProfileProposalService = Proposals,
+) -> ProposalList:
+    """Lists the memories that ask to change the character and wait for the user, the newest first, up to 200, each with
+    the suggested field and value, and the card fields they can change. 404 for an unknown character."""
+    found = proposals.list_proposals(character_id, conversation_id)
+    return ProposalList(
+        items=[ProposalOut(**item) for item in found["items"]],
+        fields=[ProposalFieldOut(**field) for field in found["fields"]],
+    )
 
 
 @router.get("/memories/{memory_id}", response_model=MemoryDetail)
@@ -378,6 +447,18 @@ def resolve_conflict(memory_id: str, body: ResolveDoubt, studio: MemoryStudioSer
     holds other memories than the ones named, and 422 for an empty choice or a memory in both lists."""
     studio.resolve(memory_id, body.keep, body.refute)
     return Response(status_code=204)
+
+
+@router.post("/memories/{memory_id}/apply-to-profile", response_model=AppliedProposalOut)
+def apply_to_profile(
+    memory_id: str, body: ApplyProposal, proposals: ProfileProposalService = Proposals
+) -> AppliedProposalOut:
+    """Writes the reviewed value in one field of the card, as a new version with actor `proposal`, and closes the
+    proposal. 404 when the memory does not exist; 409 when the proposal is closed, the field is locked or no longer
+    holds `current`; 422 for a memory that is no proposal and for a field, a value or a tag the card cannot take, with
+    `CONTENT_POLICY_BLOCKED` when the text describes a minor. A refusal changes nothing."""
+    applied = proposals.apply(memory_id, body.field, body.value, body.photo_tag, body.current)
+    return AppliedProposalOut(**asdict(applied))
 
 
 @router.get("/memories/{memory_id}/revisions", response_model=RevisionList)

@@ -133,7 +133,7 @@ class MemoryStudioService:
     def get_memory(self, memory_id: str) -> dict[str, Any]:
         """Returns the memory with its `sources` (see `memory_sources`) and the other memories of its conflict group as
         `conflict`. Raises NotFoundError for an unknown memory."""
-        return read(self._engine, lambda connection: self._detail(connection, memory_id))
+        return read(self._engine, lambda connection: memory_detail(connection, memory_id))
 
     def revisions(self, memory_id: str) -> list[dict[str, Any]]:
         """Returns the memory's history, newest first. Raises NotFoundError for an unknown memory."""
@@ -156,7 +156,7 @@ class MemoryStudioService:
                 raise NotFoundError(_NO_MEMORY)
             if memory["locked"] != locked:
                 repository.set_locked(connection, memory_id, locked, now)
-            return self._detail(connection, memory_id)
+            return memory_detail(connection, memory_id)
 
         return write(self._engine, work)
 
@@ -174,7 +174,7 @@ class MemoryStudioService:
                 raise ConflictError(_NOT_IN_USE)
             if memory["provenance"] != "user_confirmed":
                 repository.confirm(connection, memory_id, now)
-            return self._detail(connection, memory_id)
+            return memory_detail(connection, memory_id)
 
         return write(self._engine, work)
 
@@ -193,7 +193,7 @@ class MemoryStudioService:
             return [
                 {
                     "conversation_id": doubt[0].conversation_id,
-                    "memories": [self._detail(connection, memory.id) for memory in doubt],
+                    "memories": [memory_detail(connection, memory.id) for memory in doubt],
                 }
                 for doubt in doubts[:MAX_DOUBTS]
             ]
@@ -299,7 +299,7 @@ class MemoryStudioService:
                 now,
             )
             index_memory(connection, memory_id, text_, None, language)
-            return self._detail(connection, memory_id)
+            return memory_detail(connection, memory_id)
 
         return write(self._engine, work)
 
@@ -355,14 +355,16 @@ class MemoryStudioService:
 
         return read(self._engine, work)
 
-    @staticmethod
-    def _detail(connection: Connection, memory_id: str) -> dict[str, Any]:
-        memory = repository.get_memory(connection, memory_id)
-        if memory is None:
-            raise NotFoundError(_NO_MEMORY)
-        memory["sources"] = repository.memory_sources(connection, memory_id)
-        memory["conflict"] = repository.conflict_peers(connection, memory)
-        return memory
+
+def memory_detail(connection: Connection, memory_id: str) -> dict[str, Any]:
+    """Returns the memory with its `sources` (see `memory_sources`) and the other memories of its conflict group as
+    `conflict`, on the caller's connection. Raises NotFoundError for an unknown memory."""
+    memory = repository.get_memory(connection, memory_id)
+    if memory is None:
+        raise NotFoundError(_NO_MEMORY)
+    memory["sources"] = repository.memory_sources(connection, memory_id)
+    memory["conflict"] = repository.conflict_peers(connection, memory)
+    return memory
 
 
 def _subject_value(memory: DoubtMemory) -> tuple[str | None, str | None]:

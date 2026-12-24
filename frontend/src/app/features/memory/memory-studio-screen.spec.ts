@@ -6,7 +6,7 @@ import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Announcer } from '../../core/shell/announcer';
-import { MemoryDetail, MemoryItem } from './memory.model';
+import { MemoryDetail, MemoryItem, Proposal } from './memory.model';
 import { MemoryStudioScreen } from './memory-studio-screen';
 
 @Component({ selector: 'lyr-stub', template: '' })
@@ -47,9 +47,16 @@ function doubted(id: string, content: string, seq: number, overrides: Partial<Me
   };
 }
 
+/** A proposal to set the age of the character to 40, with one source message. */
+function older(id: string): Proposal {
+  const candidate = { kind: 'identity_candidate', status: 'active', conflict_group_id: null } as const;
+  return { memory: doubted(id, 'Dario ha 40 anni.', 5, candidate), field: 'identity.age', value: '40', photo_tag: null };
+}
+
 const CHAT = { id: 'chat1', title: 'Dario', character_id: 'c1' };
 const isMemories = (request: { url: string }): boolean => request.url === '/api/v1/memories';
 const isConflicts = (request: { url: string }): boolean => request.url === '/api/v1/memories/conflicts';
+const isProposals = (request: { url: string }): boolean => request.url === '/api/v1/memories/proposals';
 
 describe('MemoryStudioScreen', () => {
   let backend: HttpTestingController;
@@ -105,6 +112,15 @@ describe('MemoryStudioScreen', () => {
   const conflicts = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="conflict"]')];
   const boxes = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>('[data-testid="conflict"] input')];
 
+  /** Answers the list of the Proposte tab, with the age of the card. */
+  async function answerProposals(age: string, ...items: readonly Proposal[]): Promise<void> {
+    const fields = [{ path: 'identity.age', mode: 'replace', current: age, locked: false }];
+    backend.expectOne(isProposals).flush({ items, fields });
+    await settle();
+  }
+
+  const proposals = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="proposal"]')];
+
   const cards = (): HTMLElement[] => [...root.querySelectorAll<HTMLElement>('[data-testid="memory-card"]')];
 
   /** Opens the screen for character c1 and answers the chat list, the settings and the first page of memories. */
@@ -125,6 +141,7 @@ describe('MemoryStudioScreen', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'characters/:id', component: Stub },
+          { path: 'characters/:id/edit', component: Stub },
           { path: 'chats/:conversationId', component: Stub },
         ]),
       ],
@@ -335,6 +352,98 @@ describe('MemoryStudioScreen', () => {
     await expect(settling.mock.results[0]?.value).resolves.toBeUndefined();
   });
 
+  it('leads from a proposal in Ricordi to its card, and applies it to the profile (T-CON-12)', async () => {
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    const applied = memory('p0', { kind: 'identity_candidate', status: 'superseded' });
+    await open([memory('certain'), older('p1').memory, applied]);
+    const names = cards().map((card) => [...card.querySelectorAll('button')].map((button) => button.textContent?.trim()));
+    expect(names.map((found) => [found.includes('Conferma'), found.includes('Vai alle proposte')])).toEqual([
+      [true, false],
+      [false, true],
+      [false, false],
+    ]);
+    expect(cards()[2]?.textContent).toContain('Applicata al profilo');
+
+    await click(cards()[1] as HTMLElement, 'Vai alle proposte');
+    await answerProposals('34', older('p1'), older('p2'));
+    expect(document.activeElement?.id).toBe('proposal-p1');
+    const shown = proposals()[0] as HTMLElement;
+    for (const text of ['Dario ha 40 anni.', 'Messaggio 5', 'Ora: 34']) {
+      expect(shown.textContent).toContain(text);
+    }
+    expect(shown.querySelector('a[href="/characters/c1/edit"]')?.textContent).toContain('Apri la scheda');
+
+    await click(shown, 'Applica al profilo');
+    const post = backend.expectOne('/api/v1/memories/p1/apply-to-profile');
+    expect(post.request.body).toEqual({ field: 'identity.age', value: '40', photo_tag: null, current: '34' });
+    post.flush({ character_id: 'c1', version_no: 3, changed: true });
+    await settle();
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await answerProposals('40', older('p2'));
+    expect(root.querySelector('[data-testid="proposal-notice"]')?.textContent).toContain('Scheda aggiornata alla versione 3.');
+    expect(announce).toHaveBeenCalledWith('Scheda aggiornata alla versione 3.');
+    expect(document.activeElement?.id).toBe('proposals-title');
+
+    await click(proposals()[0] as HTMLElement, 'Applica al profilo');
+    backend
+      .expectOne('/api/v1/memories/p2/apply-to-profile')
+      .flush({ character_id: 'c1', version_no: 3, changed: false });
+    await settle();
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await answerProposals('40');
+    expect(root.textContent).toContain('La scheda diceva già così.');
+    expect(root.textContent).toContain('Nessuna proposta per la scheda.');
+  });
+
+  it('shows a refusal in the card of its proposal, with the card of the character as it is now (T-CON-12)', async () => {
+    await open([]);
+    await click(root, 'Proposte');
+    await answerProposals('34', older('p1'), older('p2'));
+
+    await click(proposals()[1] as HTMLElement, 'Applica al profilo');
+    backend
+      .expectOne('/api/v1/memories/p2/apply-to-profile')
+      .flush({ code: 'CONFLICT', detail: 'La scheda è cambiata.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    await answerProposals('38', older('p1'), older('p2'));
+    expect(proposals()[1]?.querySelector('[role="alert"]')?.textContent).toContain('La scheda è cambiata.');
+    expect(proposals()[1]?.textContent).toContain('Ora: 38');
+    expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(document.activeElement?.id).toBe('proposal-p2');
+
+    await click(proposals()[1] as HTMLElement, 'Applica al profilo');
+    backend
+      .expectOne('/api/v1/memories/p2/apply-to-profile')
+      .flush({ code: 'CONFLICT', detail: 'Già chiusa.' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    await answerProposals('38', older('p1'));
+    expect(proposals()[0]?.querySelector('[role="alert"]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Già chiusa.');
+    expect(document.activeElement?.id).toBe('proposals-title');
+  });
+
+  it('ignores a proposal after a confirmation (T-CON-12)', async () => {
+    await open([]);
+    await click(root, 'Proposte');
+    await answerProposals('34', older('p1'));
+
+    await click(proposals()[0] as HTMLElement, 'Ignora');
+    expect(proposals()[0]?.textContent).toContain('Ignorare questa proposta?');
+    await click(proposals()[0] as HTMLElement, 'Annulla');
+    backend.expectNone('/api/v1/memories/p1');
+    await click(proposals()[0] as HTMLElement, 'Ignora');
+    await click(proposals()[0] as HTMLElement, 'Sì, ignora');
+    const removal = backend.expectOne('/api/v1/memories/p1');
+    expect(removal.request.method).toBe('DELETE');
+    removal.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await settle();
+    await answerProposals('34');
+    expect(root.textContent).toContain('Proposta ignorata.');
+    expect(document.activeElement?.id).toBe('proposals-title');
+  });
+
   it('edits a memory only with a valid text, and deletes it after a confirmation', async () => {
     await open([memory('a', { content: 'Ama il mare.' })]);
     const card = cards()[0] as HTMLElement;
@@ -477,7 +586,7 @@ describe('MemoryStudioScreen', () => {
     await open([memory('a')]);
 
     const labels = [...root.querySelectorAll('.tab')].map((tab) => tab.textContent?.trim());
-    expect(labels).toEqual(['Ricordi', 'Conflitti', 'Eventi', 'Rapporto', 'Riassunti']);
+    expect(labels).toEqual(['Ricordi', 'Conflitti', 'Eventi', 'Rapporto', 'Riassunti', 'Proposte']);
   });
 
   it('shows the stored assembly of a chosen reply: budgets, blocks, memories with score parts, summaries and prompt', async () => {

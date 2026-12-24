@@ -6,8 +6,9 @@ run in full on any real profile, so P04.10 is pending. Since QLT.1 the `quality`
 ([The `quality` level](testing.md#the-quality-level)); only its short smoke mode has run, on `rocinante-x-12b`
 ([evidence](verification/2026-11-26-quality-level.md)). Delivered in P04.2b: extraction never writes canonical data, and an item the model labels `identity_candidate` is
 stored as a memory that no prompt shows and that changes nothing else
-([Delivered in P04.2b](memory-engine.md#delivered-in-p042b)). Code does not yet detect a card change the model did not
-label; "Applica al profilo" has no screen, because the Memory Studio's **Proposte** tab is not drawn. Delivered in P04.6: the Character State Manager with bounded updates and replay
+([Delivered in P04.2b](memory-engine.md#delivered-in-p042b)); since P21.8 the user applies it to one field of the card
+or refuses it ([Character evolution](#character-evolution)). Code does not yet detect a card change the model did not
+label. Delivered in P04.6: the Character State Manager with bounded updates and replay
 ([Delivered in P04.6](#delivered-in-p046)). Delivered in P04.8a and P04.8b: the reply normalizer
 ([Delivered in P04.8a](#delivered-in-p048a)), the reply checks V1 to V14, the corrective generation and the adaptive
 notes ([Delivered in P04.8b](#delivered-in-p048b)).
@@ -145,7 +146,9 @@ holds T-CON-03, the extraction half of T-CON-06 and the database half of T-MEM-2
 
 A story can change a character within one conversation without touching the card or other
 conversations. When extraction finds something that seems to change the card, it creates an
-`identity_candidate` memory. The Memory Studio shows these under "Proposte per il profilo".
+`identity_candidate` memory. The Memory Studio shows these under **Proposte**, where the user reviews the field and the
+text and applies them, or refuses them ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)). An applied one
+is a card version with actor `proposal`; a locked field is refused until the user unlocks it.
 
 ## Versioning
 

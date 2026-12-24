@@ -474,7 +474,8 @@ def test_two_true_facts_about_one_pet_both_reach_the_prompt(migrated: Engine) ->
 
 def test_statuses_expiry_and_identity_candidates_are_filtered_before_ranking(migrated: Engine) -> None:
     """T-MEM-05, candidates: only active and uncertain memories in use are seen; superseded ones join under past
-    intent, labeled `[passato]`, beside the current fact of their subject."""
+    intent, labeled `[passato]`, beside the current fact of their subject. A proposal for the card is never one, and
+    neither is one the user applied, which is superseded too (T-CON-12)."""
 
     def seed(connection: Connection) -> tuple[str, str, dict[str, str]]:
         character = add_character(connection)
@@ -515,6 +516,9 @@ def test_statuses_expiry_and_identity_candidates_are_filtered_before_ranking(mig
             "candidate": add_memory(
                 connection, character, chat, "Lavora come pittore.", kind="identity_candidate", importance=5
             ),
+            "applied": add_memory(
+                connection, character, chat, "Lavora in un faro.", kind="identity_candidate", status="superseded"
+            ),
         }
         return character, chat, made
 
@@ -537,7 +541,7 @@ def test_statuses_expiry_and_identity_candidates_are_filtered_before_ranking(mig
     assert past_labels[made["current"]] == "[sicuro]"
     past_item = next(item for item in past_result.items if item.id == made["past"])
     assert past_item.parts.status_factor == 0.7
-    for hidden in ("elapsed", "contradicted", "invalidated", "expired", "candidate"):
+    for hidden in ("elapsed", "contradicted", "invalidated", "expired", "candidate", "applied"):
         assert made[hidden] not in past_labels, hidden
 
 

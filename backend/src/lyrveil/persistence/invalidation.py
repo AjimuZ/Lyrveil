@@ -49,8 +49,9 @@ class AffectedEpisode:
 
 def affected_memories(connection: Connection, message_id: str) -> list[AffectedMemory]:
     """Returns the memories of any scope and status that cite `message_id` through a source that no longer holds, by id,
-    except the `invalidated` ones and those that the user marked as not true (`contradicted`), a choice that rests on no
-    message."""
+    except the `invalidated` ones and those the user has settled, a choice that rests on no message: the memories marked
+    as not true (`contradicted`) and the proposals written in the card, which are the `superseded` ones: an extraction
+    never supersedes an `identity_candidate`."""
     valid = _VALID_COUNT.format(sources="memory_sources", owner="memory_id", row="m")
     stale = _CITES_STALE.format(sources="memory_sources", owner="memory_id", row="m")
     rows = (
@@ -58,7 +59,8 @@ def affected_memories(connection: Connection, message_id: str) -> list[AffectedM
             text(
                 "SELECT m.id, m.status, m.locked, m.provenance, m.confidence, m.conflict_group_id, "
                 f"({valid}) AS valid_sources FROM memories AS m "
-                f"WHERE m.status NOT IN ('invalidated', 'contradicted') AND {stale} ORDER BY m.id"
+                "WHERE m.status NOT IN ('invalidated', 'contradicted') "
+                f"AND NOT (m.kind = 'identity_candidate' AND m.status = 'superseded') AND {stale} ORDER BY m.id"
             ),
             {"message_id": message_id},
         )

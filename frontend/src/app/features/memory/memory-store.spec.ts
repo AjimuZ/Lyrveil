@@ -2,7 +2,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
-import { MemoryDetail, MemoryDoubt, MemoryItem } from './memory.model';
+import { MemoryDetail, MemoryDoubt, MemoryItem, ProposalChange, ProposalList } from './memory.model';
 import { MEMORY_SEARCH_DELAY_MS, MemoryStudioStore } from './memory-store';
 
 function memory(id: string, overrides: Partial<MemoryItem> = {}): MemoryItem {
@@ -41,8 +41,22 @@ function doubt(...ids: string[]): MemoryDoubt {
   return { conversation_id: 'chat1', memories };
 }
 
+/** What GET /memories/proposals answers: a proposal for the age for each id. */
+function proposals(...ids: string[]): ProposalList {
+  return {
+    items: ids.map((id) => ({
+      memory: { ...memory(id, { kind: 'identity_candidate' }), sources: [], conflict: [] },
+      field: 'identity.age',
+      value: '40',
+      photo_tag: null,
+    })),
+    fields: [{ path: 'identity.age', mode: 'replace', current: '34', locked: false }],
+  };
+}
+
 const isMemories = (request: { url: string }): boolean => request.url === '/api/v1/memories';
 const isConflicts = (request: { url: string }): boolean => request.url === '/api/v1/memories/conflicts';
+const isProposals = (request: { url: string }): boolean => request.url === '/api/v1/memories/proposals';
 const isChats = (request: { url: string }): boolean => request.url === '/api/v1/conversations';
 const isSettings = (request: { url: string }): boolean => request.url === '/api/v1/settings';
 
@@ -312,6 +326,64 @@ describe('MemoryStudioStore', () => {
     await selected;
     expect(store.conflicts()).toEqual({ data: [], loading: true, error: null });
     expect(store.actionError()).toBeNull();
+  });
+
+  it('reads the proposals of the chosen chat, applies one and reads both lists again (T-CON-12)', async () => {
+    await open([], 'chat1');
+    const read = store.loadProposals();
+    const request = backend.expectOne(isProposals);
+    expect(request.request.params.get('character_id')).toBe('c1');
+    expect(request.request.params.get('conversation_id')).toBe('chat1');
+    request.flush(proposals('p1', 'p2'));
+    await read;
+    expect(store.proposals()).toEqual({ data: proposals('p1', 'p2'), loading: false, error: null });
+
+    const change: ProposalChange = { field: 'identity.age', value: '40', photo_tag: null, current: '34' };
+    const applied = store.applyProposal(memory('p1'), change);
+    const post = backend.expectOne('/api/v1/memories/p1/apply-to-profile');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual(change);
+    post.flush({ character_id: 'c1', version_no: 3, changed: true });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isProposals).flush(proposals('p2'));
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    expect(await applied).toEqual({ character_id: 'c1', version_no: 3, changed: true });
+    expect(store.proposals().data.items.map((item) => item.memory.id)).toEqual(['p2']);
+  });
+
+  it('reads the proposals again when the card changed meanwhile, and only then (T-CON-12)', async () => {
+    await open([]);
+    const change: ProposalChange = { field: 'identity.age', value: '17', photo_tag: null, current: '34' };
+    const young = store.applyProposal(memory('p1'), change);
+    backend
+      .expectOne('/api/v1/memories/p1/apply-to-profile')
+      .flush({ code: 'VALIDATION_ERROR', detail: "L'età deve essere almeno 18." }, { status: 422, statusText: 'Unprocessable' });
+    expect(await young).toBeNull();
+    expect(store.actionError()?.detail).toBe("L'età deve essere almeno 18.");
+    backend.expectNone(isProposals);
+
+    const stale = store.applyProposal(memory('p1'), change);
+    backend
+      .expectOne('/api/v1/memories/p1/apply-to-profile')
+      .flush({ code: 'CONFLICT', detail: 'La scheda è cambiata.' }, { status: 409, statusText: 'Conflict' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isProposals).flush(proposals('p1'));
+    expect(await stale).toBeNull();
+    expect(store.actionError()?.detail).toBe('La scheda è cambiata.');
+  });
+
+  it('ignores a proposal by deleting its memory, and reads both lists again (T-CON-12)', async () => {
+    await open([memory('p1')]);
+    const ignored = store.ignoreProposal(memory('p1'));
+    const request = backend.expectOne('/api/v1/memories/p1');
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
+    await vi.advanceTimersByTimeAsync(0);
+    backend.expectOne(isProposals).flush(proposals());
+    expect(await ignored).toBe(true);
+    expect(store.proposals().data.items).toEqual([]);
   });
 
   it('reads the relationship and its history of the chosen chat only, and nothing without one', async () => {

@@ -421,7 +421,8 @@ def split_sentences(text: str) -> list[Sentence]:
     return splitter.feed(text) + splitter.finish()
 
 
-def _number(word: str, language: str) -> int | None:
+def read_number(word: str, language: str) -> int | None:
+    """Returns the number a folded word states: digits, or in Italian a word from 0 to 100; None for anything else."""
     if word.isdigit():
         return int(word)
     return _ITALIAN_NUMBERS.get(word) if language == "it" else None
@@ -454,7 +455,7 @@ def _wrong_ages(folded: str, rules: CheckRules) -> int:
     for pattern in ages.phrases:
         for match in pattern.finditer(folded):
             stated = match.groupdict().get("n")
-            value = None if stated is None else _number(stated, rules.language)
+            value = None if stated is None else read_number(stated, rules.language)
             if value is None or value == rules.age:
                 continue
             after = _NEXT_WORD.match(folded, match.end())

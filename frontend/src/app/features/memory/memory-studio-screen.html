@@ -193,6 +193,11 @@
               >
                 {{ (memory.id in store.opened() ? 'memory.details.close' : 'memory.details') | t }}
               </button>
+              @if (isOpenProposal(memory)) {
+                <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy()" (click)="openProposal(memory)">
+                  {{ 'memory.proposals.open' | t }}
+                </button>
+              }
               @if (confirmingDelete() === memory.id) {
                 <span class="confirm" role="group" [attr.aria-label]="'memory.delete.confirm' | t">
                   <span>{{ 'memory.delete.confirm' | t }}</span>
@@ -569,6 +574,70 @@
       }
     }
 
+    @case ('proposals') {
+      <h2 class="subtitle" id="proposals-title" tabindex="-1">{{ 'memory.tab.proposals' | t }}</h2>
+      @if (proposalNotice() !== '') {
+        <p class="note" data-testid="proposal-notice">{{ proposalNotice() }}</p>
+      }
+      @if (proposalFailure(null); as failure) {
+        <p class="error" role="alert">{{ failureText(failure) }}</p>
+      }
+      @if (store.proposals().error; as failure) {
+        <div class="error" role="alert">
+          <p>{{ failure.textKey | t }}</p>
+          <button type="button" class="ob-btn ob-btn--secondary" (click)="store.loadProposals()">{{ 'memory.retry' | t }}</button>
+        </div>
+      } @else if (store.proposals().loading) {
+        <p class="note" role="status">{{ 'memory.loading' | t }}</p>
+      } @else if (store.proposals().data.items.length === 0) {
+        <p class="note">{{ 'memory.proposals.empty' | t }}</p>
+      } @else {
+        <p class="note">{{ 'memory.proposals.hint' | t }}</p>
+        <ul class="list" data-testid="proposals">
+          @for (proposal of store.proposals().data.items; track proposal.memory.id) {
+            <li class="ob-card card" data-testid="proposal" tabindex="-1" [id]="'proposal-' + proposal.memory.id">
+              <p class="content">{{ proposal.memory.content }}</p>
+              <ng-container [ngTemplateOutlet]="memoryPills" [ngTemplateOutletContext]="{ $implicit: proposal.memory }" />
+              <h3 class="section">{{ 'memory.sources.title' | t }}</h3>
+              <ng-container [ngTemplateOutlet]="sourceList" [ngTemplateOutletContext]="{ $implicit: proposal.memory.sources }" />
+              @if (proposalFailure(proposal.memory.id); as failure) {
+                <p class="error" role="alert">{{ failureText(failure) }}</p>
+              }
+              <lyr-proposal-form
+                [proposal]="proposal"
+                [fields]="store.proposals().data.fields"
+                [busy]="busy()"
+                (applied)="applyProposal(proposal, $event)"
+              />
+              <div class="card-actions">
+                <a class="ob-btn ob-btn--secondary" [routerLink]="['/characters', id(), 'edit']">{{ 'memory.proposals.edit' | t }}</a>
+                @if (confirmingIgnore() === proposal.memory.id) {
+                  <span class="confirm" role="group" [attr.aria-label]="'memory.proposals.ignore.confirm' | t">
+                    <span>{{ 'memory.proposals.ignore.confirm' | t }}</span>
+                    <button type="button" class="ob-btn ob-btn--danger" [disabled]="busy()" (click)="ignoreProposal(proposal)">
+                      {{ 'memory.proposals.ignore.yes' | t }}
+                    </button>
+                    <button type="button" class="ob-btn ob-btn--secondary" (click)="confirmingIgnore.set(null)">
+                      {{ 'memory.proposals.ignore.no' | t }}
+                    </button>
+                  </span>
+                } @else {
+                  <button
+                    type="button"
+                    class="ob-btn ob-btn--danger"
+                    [disabled]="busy()"
+                    (click)="confirmingIgnore.set(proposal.memory.id)"
+                  >
+                    {{ 'memory.proposals.ignore' | t }}
+                  </button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      }
+    }
+
     @case ('diagnostics') {
       <h2 class="subtitle">{{ 'memory.tab.diagnostics' | t }}</h2>
       <p class="note">{{ 'memory.diag.intro' | t }}</p>
@@ -780,7 +849,7 @@
     <span class="pill">{{ kindLabel(memory.kind) | t }}</span>
     <span class="pill">{{ provenanceLabel(memory.provenance) | t }}</span>
     @if (memory.status !== 'active') {
-      <span class="pill warn">{{ statusLabel(memory.status) | t }}</span>
+      <span class="pill" [class.warn]="!isApplied(memory)">{{ stateLabel(memory) | t }}</span>
     }
     @if (memory.locked) {
       <span class="pill">{{ 'memory.pill.locked' | t }}</span>

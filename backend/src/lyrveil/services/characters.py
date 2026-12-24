@@ -49,6 +49,46 @@ def _change_summary(changes: list[FieldChange]) -> str:
     return "Modificati: " + ", ".join(_SECTION_NAMES.get(section, section) for section in sections)
 
 
+def save_card(
+    connection: Connection,
+    character_id: str,
+    build: Callable[[CharacterCard], CharacterCard],
+    *,
+    actor: str,
+    now: str,
+    force_version: bool = False,
+    note: str | None = None,
+) -> StoredCharacter:
+    """Stores `build(current card)` in the caller's write transaction and returns the character. It appends version
+    `current + 1` with `actor` when the card changes or `force_version` is set, and otherwise writes nothing.
+
+    Raises NotFoundError for an unknown character and ContentPolicyBlockedError when a text of the built card describes
+    a minor; what `build` raises passes through. The caller's transaction must roll back then.
+    """
+    current = repository.get_card(connection, character_id)
+    if current is None:
+        raise NotFoundError(_NO_CHARACTER)
+    card = build(current.card)
+    check_card(card)
+    changes = diff_cards(current.card, card)
+    if not changes and not force_version:
+        return current
+    version_no = current.current_version_no + 1
+    repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
+    repository.insert_version(
+        connection,
+        character_id=character_id,
+        version_no=version_no,
+        card=card,
+        change_summary=note or _change_summary(changes),
+        actor=actor,
+        now=now,
+    )
+    saved = repository.get_card(connection, character_id)
+    assert saved is not None
+    return saved
+
+
 class CharacterService:
     """Reads and writes characters of `engine`. `clock` returns the aware current time; tests pass a fake one. `media`
     holds the asset files a purge removes; without it a purge leaves them for the orphan cleanup."""
@@ -230,8 +270,9 @@ class CharacterService:
         return self._save(character_id, lambda _current: card, actor="user")
 
     def apply_proposal(self, character_id: str, raw_card: Mapping[str, Any]) -> StoredCharacter:
-        """Saves a card an automatic source proposes, such as a reviewed `identity_candidate`. Locked traits and locked
-        visual fields of the stored card survive (`keep_locked`), and the version has actor `proposal`.
+        """Saves a whole card that an automatic source proposes. Locked traits and locked visual fields of the stored
+        card survive (`keep_locked`), and the version has actor `proposal`. A memory that proposes one field goes
+        through ProfileProposalService instead (ADR 0081), which refuses a locked field rather than dropping it.
 
         Returns the character, unchanged when the proposal changes nothing once the locks are applied. Raises
         NotFoundError, ValidationFailedError and ContentPolicyBlockedError as `update` does: a proposal goes through
@@ -291,34 +332,13 @@ class CharacterService:
         force_version: bool = False,
         note: str | None = None,
     ) -> StoredCharacter:
-        """Stores `build(current card)` in one transaction. It appends version `current + 1` when the card changes or
-        `force_version` is set, and otherwise writes nothing. Raises ContentPolicyBlockedError, writing nothing, when a
-        text of the built card describes a minor."""
+        """Runs `save_card` in a write transaction of its own, at the clock's time."""
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> StoredCharacter:
-            current = repository.get_card(connection, character_id)
-            if current is None:
-                raise NotFoundError(_NO_CHARACTER)
-            card = build(current.card)
-            check_card(card)
-            changes = diff_cards(current.card, card)
-            if not changes and not force_version:
-                return current
-            version_no = current.current_version_no + 1
-            repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
-            repository.insert_version(
-                connection,
-                character_id=character_id,
-                version_no=version_no,
-                card=card,
-                change_summary=note or _change_summary(changes),
-                actor=actor,
-                now=now,
+            return save_card(
+                connection, character_id, build, actor=actor, now=now, force_version=force_version, note=note
             )
-            saved = repository.get_card(connection, character_id)
-            assert saved is not None
-            return saved
 
         return write(self._engine, work)
 

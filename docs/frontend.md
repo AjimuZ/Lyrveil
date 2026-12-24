@@ -708,7 +708,8 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
   the list again. Tests: `avatar-tools.spec.ts` and `avatar.spec.mjs`, written and not yet run.
 - **Memoria** opens the [Memory Studio](#5-character-memory-studio) of the character.
 - **Not delivered, so no control is drawn for it:** generating images other than the avatar (profile image, scenes,
-  variants, the gallery: P05.6) and the proposals for the profile. Avatar generation is described under screen 2.
+  variants, the gallery: P05.6). The proposals for the profile are the tab **Proposte** of the
+  [Memory Studio](#5-character-memory-studio) (P21.8). Avatar generation is described under screen 2.
 - **Tests:** `character-profile-screen.spec.ts`, `delete-character-dialog.spec.ts` and `version-diff.spec.ts` (unit),
   and `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec was written but not run in
   this change, nor after its purge steps were rewritten for the single confirmation.
@@ -730,9 +731,9 @@ Tabs:
 | **Diagnostica** | Visible only when diagnostic mode is on. For a chosen reply it shows blocks, tokens, memories with score parts, and summaries. |
 
 Delivered in P04.9a (`features/memory/`): the route `/characters/:id/memory` loads `memory-studio-screen.ts`, and the
-profile's **Memoria** link goes to it. Five tabs are drawn, **Ricordi**, **Conflitti** (since P21.7), **Eventi**,
-**Rapporto** and **Riassunti**, and **Diagnostica** while diagnostic mode is on (P04.9b, below); **Proposte** is not (its
-route is later), and no control is drawn for it. A **Conversazione** choice at the top limits the memories, conflicts and events to one chat (the
+profile's **Memoria** link goes to it. Six tabs are drawn, **Ricordi**, **Conflitti** (since P21.7), **Eventi**,
+**Rapporto**, **Riassunti** and **Proposte** (since P21.8), and **Diagnostica** while diagnostic mode is on (P04.9b,
+below). A **Conversazione** choice at the top limits the memories, conflicts, events and proposals to one chat (the
 `conversation` query parameter chooses it on entry); **Rapporto** and **Riassunti** need one chat and say so
 otherwise. The state lives in `memory-store.ts`; every action calls the REST API and reads the list again.
 
@@ -743,7 +744,9 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   time of the last change. A memory in an unresolved contradiction (`uncertain` with a conflict group) also says so in a
   note. **Modifica** opens the text (1 to 280 characters) and the importance in place; **Blocca**/**Sblocca**;
   **Conferma** for an active memory that is not confirmed; **Risolvi** for an uncertain one, which opens **Conflitti**
-  with the focus on it (not for a proposal for the profile); **Elimina** asks for an inline confirmation first.
+  with the focus on it. A proposal for the profile has neither: it has **Vai alle proposte**, which opens **Proposte**
+  with the focus on it, and once applied the pill **Applicata al profilo**. **Elimina** asks for an inline confirmation
+  first.
   **Fonti e cronologia** opens, under the card, the source messages (number, the start of the text read, a flag when the
   message was changed or deleted, and a link to the chat), the memories it contradicts, and its history from the
   revisions (version, who, why, when, and the text it had). A refused action shows the server's reason and changes
@@ -767,6 +770,18 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   A chat whose state was never written says so. Corrections are not drawn (the route is not delivered).
 - **Riassunti.** Every checkpoint, oldest range first: message range, level, version, status, text, its lists (events,
   decisions, relationship changes, open questions, key facts) and the messages it rests on.
+- **Proposte** (P21.8, [ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)). One card for each memory that
+  asks to change the character, newest first, with its text, pills and source messages, and the form `proposal-form.ts`:
+  **Campo della scheda**, on the suggested field or on **Scegli un campo**, with the locked fields disabled and marked;
+  **Nuovo valore**, with the text of the card now under it; and **Usa anche nelle foto**, on, only for the suggested
+  field when it has a tag. A description starts from the text of the card with the new one after it, and choosing
+  another field fills the text again. **Applica al profilo** needs a field that is not locked and a text. **Apri la
+  scheda** goes to the Creator. **Ignora** asks for an inline confirmation and deletes the memory. After either one the
+  lists are read again, the title of the tab gets the focus, and a line under it, also said in the live region, gives
+  the outcome: the version of the card, that the card said so already, or that the proposal was ignored. A refusal shows
+  the server's reason in the card of its proposal, or over the list when that card is gone; when the card of the
+  character changed meanwhile the form shows its new text. A line above says that nothing changes before the user
+  applies it and that the card is one for all the chats.
 - **Diagnostica** (P04.9b). The tab is drawn only while `app.diagnostic_mode` is on, read from `GET /settings` when the
   screen opens (off when the read fails); with the mode off no control or request for it exists. It needs one chosen
   conversation. A **Risposta** choice lists the replies of that chat that have a stored assembly, newest first, each
@@ -785,7 +800,7 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   diagnostic mode: off by default, then the assembly of one reply). The end-to-end spec was written but not run in this
   change; the fake runtime never produces extraction output, so sources, events, state changes, summaries and a
   contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11, T-MEM-26) and the unit specs. The specs
-  of **Conflitti** were written and have not run.
+  of **Conflitti** were written and have not run, and so were those of **Proposte** (`proposal-form.spec.ts` too).
 
 ### 6. Gallery
 

@@ -83,6 +83,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0078](0078-a-memory-shows-the-day-it-was-said.md) | A memory that says "domani" shows the day it was said | Accepted |
 | [0079](0079-chats-that-share-their-memories.md) | The chats of one character and persona that opt in read each other's memories, and a fact they all hold enters the prompt once | Accepted |
 | [0080](0080-the-user-settles-a-contradiction.md) | The user says which memories of a contradiction are true, one, some or all, in one request | Accepted |
+| [0081](0081-a-proposal-changes-one-card-field.md) | A memory that changes the character is a proposal; the user applies it to one field of the card, or refuses it | Accepted |
 | [0082](0082-the-character-knows-its-looks.md) | The character knows its looks: the Italian texts of the Aspetto tab in block 2 | Accepted |
 | [0083](0083-a-reply-knows-the-last-photo.md) | A reply knows the place (one hour) and the clothes (six hours) of the last photo of the character | Accepted |
 | [0084](0084-the-check-for-replies-in-person-reads-lei.md) | The recorded check V14 also reads the courtesy forms, for a character that says "lei" | Accepted |

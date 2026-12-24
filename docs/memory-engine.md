@@ -2,8 +2,8 @@
 
 Status: accepted (2026-11-01), revised 2026-11-06 for the prompt layout. Implementation (2026-11-09): delivered in
 phase P04 and passed by its automated exit, which used scripted runtimes. No real model has written memories yet: the
-extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: the Memory Studio tab
-**Proposte** (so "Applica al profilo" has no screen), "Condividi" and manual creation in the interface. Delivered in
+extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: "Condividi" and manual creation in the
+interface. Delivered in
 P04.1: the memory tables of layers B to E, the `memory_fts` and `episode_fts` indexes, and the text preparation of
 [Stemming](#stemming). Delivered in P04.2a: the extraction pipeline without the consistency rules
 ([Delivered in P04.2a](#delivered-in-p042a)). Delivered in P04.2b: the consistency rules without tombstones
@@ -298,8 +298,8 @@ Guards applied after the table:
 4. **Lock.** A locked target is never changed. New information becomes `uncertain` with
    `needs_review`.
 5. **Identity.** Information that would change canonical data is stored only with
-   `kind = identity_candidate`. It never enters prompts. The Memory Studio is meant to offer
-   "Applica al profilo", which creates a new character version after the user's review (not delivered: see the status line).
+   `kind = identity_candidate`. It never enters prompts. The Memory Studio offers "Applica al profilo", which creates a
+   new character version after the user's review ([Proposals for the card](#proposals-for-the-card)).
 6. **Tombstone.** See below.
 
 ### Deduplication
@@ -314,7 +314,8 @@ chats meet ([Shared memory](#shared-memory)).
 
 Deleting a memory removes its text. A tombstone keeps the fingerprint, subject key, value
 hash, source hashes and newest source sequence. A memory the user says is not true keeps its
-text and leaves a tombstone too ([Contradictions](#contradictions)).
+text and leaves a tombstone too ([Contradictions](#contradictions)), and so does a proposal written in the card
+([Proposals for the card](#proposals-for-the-card)).
 
 A candidate is blocked when both hold:
 
@@ -373,8 +374,8 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
   `needs_review`.
 - **Identity (guard 5).** `identity_candidate` memories are stored with their sources but never shown in a prompt,
   never targeted, and never change another memory or the character's card. Code relies on the model's label: a card
-  change the model stores under another kind is not detected yet. "Applica al profilo" is designed for the Memory Studio's
-  **Proposte** tab, which is not drawn, so no screen applies an `identity_candidate` to the card yet.
+  change the model stores under another kind is not detected yet. Since P21.8 the user applies or refuses them
+  ([Proposals for the card](#proposals-for-the-card)).
 - **Revisions.** Every change to an existing memory first appends its whole row to `memory_revisions` under its current
   version, then moves it to the next `version`. `actor` is `extraction` and `run_id` the run; `reason` is `update`,
   `correction`, `contradiction`, `subject_change`, `subject_conflict` or `inference_conflict`. A duplicate writes no
@@ -641,6 +642,28 @@ removed, and source references stay in place.
 - **All or nothing.** One transaction works out the doubt again and refuses a choice that does not name exactly its
   memories, because an extraction may have added one meanwhile. A locked memory changes like the others: the lock only
   stops automation.
+
+## Proposals for the card
+
+An `identity_candidate` memory in use asks to change the character. No prompt shows it, in any chat, and nothing applies
+it but the user, in the Memory Studio's **Proposte** tab (P21.8,
+[ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)).
+
+- **Suggestion.** `services/proposal_rules.py` works out, each time the list is read, the field of the card, the text
+  and the photo tag, by the first rule that fits: the last part of the subject names the field (`character.age`,
+  `lavoro`); the value is only an age ("40 anni", "trent'anni"); the value is exactly a tag of the vocabulary or an
+  Italian alias of it ("barba" is **Viso** with `beard`; a name such as "Viola" is no hair color unless the subject is
+  the hair); a text with no subject states one adult age after a verb. When the subject is the age and the memory gives
+  no clear adult one, the text starts empty. A memory that says what the character no longer has gets no tag. When no
+  rule fits there is no field. Nothing is stored.
+- **Fields.** First and last name, age, occupation, setting, narrative identity, a new trait, and the seven texts of the
+  look. The box of a description starts from the text of the card with the new one after it.
+- **Applied.** One transaction (`services/profile_proposals.py`) writes the reviewed text in the field and the tag in
+  its slot, as a card version with actor `proposal`, then a revision of the memory by `user` with reason
+  `applied_to_profile`, `superseded` until now with the review flag cleared, and a tombstone like the one of a deletion.
+  The memory keeps its text and sources, and replaces nothing. A card that said so already keeps its version.
+- **Refused.** **Ignora** is the deletion of the memory ([Deletion and tombstones](#deletion-and-tombstones)).
+- **What stays.** Older memories, summaries and messages that say the opposite are not changed.
 
 ## Progressive summaries
 
@@ -1018,8 +1041,8 @@ re-evaluation is `MemoryExtractionService`, registered for `memory_reevaluation`
 - **What a source is.** A source row holds while its message is not deleted and still shows the variant the row names.
   A memory or episode is affected when it has a row of the changed message that no longer holds; a row of the variant
   shown again after a switch back holds again and is not touched. Memories of any status but `invalidated` are
-  affected, including superseded history, except since P21.7 a `contradicted` one: that is the user's choice, which rests
-  on no message.
+  affected, including superseded history, except since P21.7 a `contradicted` one and since P21.8 a `superseded`
+  `identity_candidate`, which is written in the card: both are the user's choice, which rests on no message.
 - **Memories (step 2).** The pure rule is `consistency.after_source_change`. A locked memory only gets `needs_review`:
   no revision, no new version, no change of `updated_at`, sources kept. With a source left that holds, the stale rows
   are dropped and the confidence falls by 0.1 (never below 0), with a revision by `consistency`, reason
@@ -1090,8 +1113,9 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
 - **Writes.** Lock and unlock (no revision), confirm (a revision by `user` with reason `confirm`, then `user_confirmed`
   at confidence 1.0, the review flag cleared; only for a memory in use), and a manual memory (`user_confirmed`, 1.0,
   lasting, active, in the chat's language, no source, indexed in the same transaction; a text equal to a memory in use is
-  refused). Since P21.7 also the user's choice in a contradiction ([Contradictions](#contradictions)).
-- **Not delivered.** "Condividi", applying an `identity_candidate` to the profile, edits of episodes and of the relationship
+  refused). Since P21.7 also the user's choice in a contradiction ([Contradictions](#contradictions)), and since P21.8
+  the end of a proposal ([Proposals for the card](#proposals-for-the-card)).
+- **Not delivered.** "Condividi", edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 
 `tests/integration/test_memory_studio_api.py` holds the API half of T-MEM-08 and T-MEM-11, and T-MEM-26

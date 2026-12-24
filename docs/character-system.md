@@ -171,6 +171,9 @@ the routes.
   holds `hair_color`, `hair_length` and `hairstyle`; `eyes` holds `eye_color`; `face` holds `face` and `skin`;
   `clothing` holds `usual_outfit_en`), and the list of locks does not change. Traits have no identifier, so a lock
   matches by category and description.
+- A memory that proposes a change is applied to one field that the user reviewed, not through `keep_locked`: a locked
+  visual field answers `409` and the user unlocks it first, and a new trait follows the others, unlocked
+  ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md), `lyrveil.services.proposal_rules`).
 - The user's own save carries the locks it wants, so it can change a locked item by unlocking it in the same save.
 - Since P05.3b the translation's merge (`apply_identity_result` in `lyrveil.services.visual_profile_translation`)
   keeps every slot a lock protects, with the same mapping. The job that runs it on save does not exist yet, so a save

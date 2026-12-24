@@ -1135,7 +1135,7 @@ passed (`scripts\lyrveil.cmd test unit tests/unit/test_character_draft.py`, 7 pa
 | T-MEM-24 | Shared memory: the chats of one character and one persona with the switch on read each other's memories and episodes, also when one is archived; with one of the two off, or after a delete, nothing crosses; each chat extracts and follows up only its own; its own standing memories come first (`test_memory_retrieval.py`, `test_conversation_purge.py`, `test_memory_extraction.py`, `test_proactive_evaluation.py`). Written, not yet run | Integration | P21 |
 | T-MEM-25 | The same fact in several chats enters the prompt once, and of two values of one fact the one the user affirmed last wins, after a lock and after what the user stated, also when one side is in doubt or denies the other; a conflict of another chat enters whole or not at all (both `test_memory_retrieval.py`). Written, not yet run | Unit, integration | P21 |
 | T-MEM-26 | The user settles a contradiction: one kept, all kept, none kept, or a lone doubt accepted or refuted; a stale page writes nothing; the choice holds in every chat that shares its memories. `test_memory_doubts.py`, `test_memory_studio_api.py`, `test_memory_invalidation.py`, `test_memory_retrieval.py` (unit and integration), `memory-store.spec.ts`, `memory-studio-screen.spec.ts`. Written, not yet run | Unit, integration | P21 |
-| T-MEM-27 | Planned. The field and the value suggested for a proposal, from its subject, value and text | Unit | P21 |
+| T-MEM-27 | The field, the value and the photo tag suggested for a proposal, from its subject, value and text, and the change of that one field of the card. In `backend/tests/unit/test_proposal_rules.py`. Written, not yet run | Unit | P21 |
 | T-MEM-28 | Planned. The idle flush: 15 quiet minutes and at least 4 unread messages start one extraction, never while a reply waits, and never twice | Unit, integration | P25 |
 | T-MEM-29 | Planned. With messages of any length, every message is in the history, in a summary, or in the part that waits for its summary, and the last one is never left out in silence | Unit, integration | P25 |
 | T-MEM-30 | Planned. A repeated fact becomes recent and stronger, and is not stored twice | Integration | P25 |
@@ -1174,8 +1174,9 @@ extraction prompt shows only the new fact), T-MEM-11 (both `uncertain` in one gr
 city is stored next to it, expires 7 days later with a `consistency` revision, and the lasting one stays active and
 shown), T-MEM-13 (a user correction supersedes and is stored `user_confirmed` at 1.0) and the extraction half of
 T-CON-05 (identity candidates are stored, never shown, never change their target, the `characters` row or
-`character_versions`). Applying a candidate to the profile is the Memory Studio's (P04.9), so the second half of
-T-CON-05 is not covered yet, and the reply-prompt half of T-MEM-10 and T-MEM-11 waits for retrieval (P04.3, P04.5). In
+`character_versions`). Applying a candidate to the profile is the Memory Studio's: the second half of T-CON-05 is in
+`test_profile_proposals_api.py` since P21.8, written and not yet run. The reply-prompt half of T-MEM-10 and T-MEM-11
+waits for retrieval (P04.3, P04.5). In
 this change `scripts/lyrveil.cmd test unit tests/unit/test_memory_consistency.py tests/unit/test_memory_extraction.py
 tests/unit/test_memory_text.py tests/integration/test_memory_extraction.py tests/integration/test_memory_index.py`
 passed (70 tests) and `scripts/lyrveil.cmd test lint` passed; the full levels were not run.
@@ -1220,6 +1221,12 @@ memory, which stays out, and brings a kept one back; `test_memory_retrieval.py` 
 certain and the refuted one absent, also when another chat of the pool holds it, by words or by value.
 `memory-store.spec.ts` and `memory-studio-screen.spec.ts` cover the requests, the ticks, the inline confirmation,
 the focus, **Risolvi** in **Ricordi** and a contradiction that changed meanwhile; the end-to-end spec opens the empty tab.
+
+Written with P21.8, not yet run: `backend/tests/unit/test_proposal_rules.py` holds T-MEM-27, the table of subjects,
+values and texts with the field, the text and the tag each one suggests, and the change of one field with its refusals.
+The rest is T-CON-12, listed under [Consistency](#consistency). `test_memory_invalidation.py` edits the message of an
+applied proposal and reads it again: the memory stays closed and is not proposed twice. `test_memory_retrieval.py` finds
+no applied proposal in a prompt, not even when the user asks about the past.
 
 Delivered in P04.9b: `backend/tests/integration/test_diagnostics.py` runs the real `ChatInferenceService` and
 `ContextBuilder` on a migrated database (only the text runtime is the fake of `test_reply_streaming.py`) and covers
@@ -1346,7 +1353,7 @@ passed (5), and `scripts/lyrveil.cmd test lint` passed; the full levels were not
 | T-CON-09 | Reply normalizer N1 to N5 on fixed raw replies from each template family, in one piece and split into stream chunks at every position. The delivered text is identical in both cases | Unit | P04 |
 | T-CON-10 | A V6, V10 or V11 hit aborts the stream, publishes `message.restarted` and regenerates once with the note in the anchor. A second hit is delivered and recorded. Adaptive notes start, last 3 replies and stay at most two | Integration | P04 |
 | T-CON-11 | Length bands set `max_length` and the reply reserve, capped by `llm.max_length`. The anchor holds the band's text. Block 3 renders examples in saved order and stops before the 500-token maximum | Unit | P04 |
-| T-CON-12 | Planned. A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was | Integration | P21 |
+| T-CON-12 | A proposal changes nothing until the user applies it; applying writes one version of the card and closes the memory, and a refused card leaves everything as it was. `backend/tests/integration/test_profile_proposals_api.py`, `memory-store.spec.ts`, `memory-studio-screen.spec.ts`, `proposal-form.spec.ts`. Written, not yet run | Unit, integration | P21 |
 | T-CON-13 | Block 2 holds the looks and the usual clothes of the card, in the stable text of each template family: the Italian texts only, no line for an empty tab, and their place in the reductions after the interests. In `backend/tests/unit/test_context_builder.py`. Written, not yet run | Unit | P21 |
 | T-CON-14 | The last photo of the character in block 4: its place for an hour and its clothes for six, only what was drawn, the words with real time on and off, and what drops it (another chat, an earlier reply, a deleted image or message, a new variant being drawn). A photo drawn again hours later is as old as its message. Photos of something else are passed over, and the caption and the proactive decision do not read it. In `backend/tests/unit/test_photo_context.py`, `test_context_builder.py` and `backend/tests/integration/test_image_job.py`. Written, not yet run | Unit, integration | P21 |
 | T-CON-15 | Planned. The language the user writes is told from the last messages, a short or mixed text says nothing, and the notice changes the chat only when the user accepts | Unit, integration | P25 |
@@ -1377,6 +1384,16 @@ a visual profile, 1000 synthetic messages, all 84 extraction windows (each propo
 fact, a relationship event and a mood) and all 29 summary steps (24 chunks, 5 rollups) leave the SHA-256 of every row of
 `characters`, `character_traits`, `character_visual_profiles` and `character_versions` unchanged, with every proposed
 age stored as an `identity_candidate` only. Its memory tests are listed under [Memory](#memory).
+
+Written with P21.8, not yet run: `backend/tests/integration/test_profile_proposals_api.py` holds T-CON-12 and the second
+half of T-CON-05 on candidates that the real extraction wrote. Listing them writes nothing; applying an age and a beard
+writes one version each with actor `proposal`, changes no other field and no other photo tag, and closes the memory with
+its text; a second time is refused; a card that says so already keeps its version. An age of 17, a text about a child, a
+locked field, a tag of another field, a fifth tag, a field outside the list, a card saved meanwhile, a memory that is no
+proposal and an unknown one leave every row as it was. Ignoring leaves a tombstone and the card alone. The frontend
+specs cover the requests, the form (the start text, another field, the tag, a locked field, a text typed before the list
+is read again), the way from **Ricordi**, the notice and the focus, a refusal in its card and over the list, and the
+confirmation of **Ignora**; the end-to-end spec opens the empty tab.
 
 Delivered in P04.8a: `backend/tests/unit/test_reply_normalizer.py` holds T-CON-09. Six fixed raw replies, two per
 template family and written in the habits of its profiles (Markdown, labels with a colon, a dash or bold, asterisk

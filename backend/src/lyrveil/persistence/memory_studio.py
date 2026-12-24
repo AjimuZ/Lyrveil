@@ -1,6 +1,7 @@
 """SQL of the Memory Studio: the filtered list of memories, a memory with its sources, conflict group and history, the
-memories in doubt, the episodes with their sources and links, the summary checkpoints, the relationship state with its
-change log, and the small writes of lock, unlock, confirm, a settled doubt and a manual memory.
+memories in doubt, the proposals for the card, the episodes with their sources and links, the summary checkpoints, the
+relationship state with its change log, and the small writes of lock, unlock, confirm, a settled doubt, an applied
+proposal and a manual memory.
 
 Every function works on a connection the caller owns and never commits. Readers use the READ option of
 lyrveil.persistence.database and writers the WRITE option, so a revision is written with the change it records.
@@ -302,6 +303,37 @@ def refute_memory(connection: Connection, memory_id: str, now: str) -> None:
             "UPDATE memories SET status = 'contradicted', valid_to = :now, needs_review = 0, "
             "conflict_group_id = NULL WHERE id = :id"
         ),
+        {"id": memory_id, "now": now},
+    )
+
+
+def proposal_ids(connection: Connection, character_id: str, conversation_id: str | None, limit: int) -> list[str]:
+    """Returns the ids of up to `limit` proposals for the card that wait for the user, the `identity_candidate`
+    memories in use, newest first. `conversation_id` keeps one conversation's."""
+    clauses = [
+        "character_id = :character_id",
+        "kind = 'identity_candidate'",
+        "status IN ('active', 'uncertain')",
+    ]
+    params: dict[str, Any] = {"character_id": character_id, "limit": limit}
+    if conversation_id is not None:
+        clauses.append("conversation_id = :conversation_id")
+        params["conversation_id"] = conversation_id
+    rows = connection.execute(
+        text(
+            "SELECT id FROM memories WHERE " + " AND ".join(clauses) + " ORDER BY created_at DESC, id DESC LIMIT :limit"
+        ),
+        params,
+    )
+    return [str(memory_id) for (memory_id,) in rows]
+
+
+def close_proposal(connection: Connection, memory_id: str, now: str) -> None:
+    """Records a revision by `user` with reason `applied_to_profile` and marks the proposal `superseded`, valid until
+    `now`, the review flag cleared: the card says it from now on. Its text, sources and lock are kept."""
+    revise(connection, memory_id, actor="user", reason="applied_to_profile", run_id=None, now=now)
+    connection.execute(
+        text("UPDATE memories SET status = 'superseded', valid_to = :now, needs_review = 0 WHERE id = :id"),
         {"id": memory_id, "now": now},
     )
 

@@ -238,8 +238,10 @@ Delivered in P03.1b: `PUT /characters/{id}` and the four version routes.
 - Delivered in P03.2a: `GET /characters/vocabulary` answers `{"items": [{"tag", "category", "aliases_it"}]}`, the whole tag
   vocabulary of the card categories in file order. The Creator builds its chips and its Italian search from it. It is
   declared before `/characters/{id}`, so `vocabulary` is never read as an id.
-- Automatic sources are not routes yet. The service applies a proposal with `CharacterService.apply_proposal`, which
-  keeps locked traits and locked visual fields and records actor `proposal`. Export, import and the format schema
+- A memory that proposes a change is applied to one field with `POST /memories/{id}/apply-to-profile`
+  ([Memory](#memory)), which records actor `proposal`. The service can also apply a whole proposed card with
+  `CharacterService.apply_proposal`, which keeps locked traits and locked visual fields; no route calls it.
+- Export, import and the format schema
   are delivered since P03.5 (`api/characters.py`; see the [CHANGELOG](../CHANGELOG.md)). Like the other routes of
   P02 to P07, they are not in the committed `backend/openapi.json` yet.
 
@@ -631,10 +633,10 @@ None of the image routes is in `backend/openapi.json` until it is next regenerat
 
 Delivered in P04.9a: `GET` and `POST /memories`, `GET`, `PATCH` and `DELETE /memories/{id}`, `lock`, `unlock`,
 `confirm` and `revisions`, `GET /episodes`, and `GET /conversations/{id}/summaries`, `/relationship` and
-`/relationship/history`. Built in P21.7: `GET /memories/conflicts` and `resolve`. Not routed yet: `share`, `unshare`,
-`apply-to-profile`, `PATCH` and `DELETE /episodes/{id}`, `PATCH /conversations/{id}/relationship` and
-`memory/reprocess`. Like the conversation routes, the delivered ones stay out of `backend/openapi.json` until it is next
-regenerated with Docker.
+`/relationship/history`. Built in P21.7: `GET /memories/conflicts` and `resolve`. Built in P21.8:
+`GET /memories/proposals` and `apply-to-profile`. Not routed yet: `share`, `unshare`, `PATCH` and
+`DELETE /episodes/{id}`, `PATCH /conversations/{id}/relationship` and `memory/reprocess`. Like the conversation routes,
+the delivered ones stay out of `backend/openapi.json` until it is next regenerated with Docker.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -648,7 +650,8 @@ regenerated with Docker.
 | `GET /memories/conflicts?character_id=&conversation_id=` | Memories that contradict each other, to be settled. `character_id` is required. |
 | `POST /memories/{id}/resolve` | Body `{"keep": ["..."], "refute": ["..."]}`. The user's choice in the contradiction the memory is in. |
 | `POST /memories/{id}/share`, `/unshare` | Copies to or removes from the shared scope. |
-| `POST /memories/{id}/apply-to-profile` | For `identity_candidate`. Opens a new character version. |
+| `GET /memories/proposals?character_id=&conversation_id=` | The `identity_candidate` memories that wait for the user, with the field and value to suggest. `character_id` is required. |
+| `POST /memories/{id}/apply-to-profile` | For `identity_candidate`. Body `{"field", "value", "photo_tag", "current"}`. Writes one field of the card as a new version. |
 | `GET /memories/{id}/revisions` | History. |
 | `GET /episodes?character_id=&conversation_id=&q=` | Events. |
 | `PATCH`, `DELETE /episodes/{id}` | Correct or remove. |
@@ -684,6 +687,19 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
   of the item, and answers `204`: the first become `active` and `user_confirmed`, the others `contradicted`, in one
   transaction. `404` for an unknown memory, `409` for a memory that is not in doubt or when the item holds other memories
   by now, and `422` for an empty choice, a memory in both lists or another field. A refusal writes nothing.
+- **Proposals for the card** (P21.8, [ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)).
+  `GET /memories/proposals` answers `{"items": [], "fields": []}`. `items` are the `identity_candidate` memories in use,
+  the newest first, up to 200, each with `memory` as `GET /memories/{id}` gives it and what the form starts from:
+  `field` (null when no rule names one), `value` and `photo_tag` (null without an exact tag). `fields` are the card
+  fields a proposal may change, in the order to show them: `path`, `mode` (`replace`, `append` to start the box from the
+  text there is, `add` for one more trait), the `current` text (null for `traits`) and `locked`. `404` for an unknown
+  character. `apply-to-profile` takes the `field`, the whole new `value`, the `photo_tag` or null, and `current`, the
+  text the page showed. It answers `{"character_id", "version_no", "changed"}`; `changed` is false when the card said so
+  already. In one transaction the card gets a version with actor `proposal` and the memory becomes `superseded`. `404`
+  for an unknown memory; `409` for a closed proposal, a locked field, or a field that no longer holds `current`; `422`
+  for another kind of memory, a field outside the list, an empty value, a value the card refuses (an age under 18) or a
+  tag that is not of that field or finds four there; `422 CONTENT_POLICY_BLOCKED` when the new text describes a minor. A
+  refusal writes nothing.
 - **History.** `GET /memories/{id}/revisions` answers `{"items": []}`, newest first: `version`, `actor`, `reason`,
   `created_at` and the text, subject, value, status, provenance, confidence and importance the memory had under that
   version.

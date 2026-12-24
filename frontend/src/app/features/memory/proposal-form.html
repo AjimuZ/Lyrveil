@@ -1,0 +1,64 @@
+<form class="form" novalidate (submit)="submit($event)">
+  <div class="field">
+    <label [for]="'proposal-field-' + proposal().memory.id">{{ 'memory.proposals.field' | t }}</label>
+    <span class="ob-select">
+      <select [id]="'proposal-field-' + proposal().memory.id" [disabled]="busy()" (change)="choose($event)">
+        <option value="" [selected]="chosen() === null">{{ 'memory.proposals.field.none' | t }}</option>
+        @for (option of fields(); track option.path) {
+          <option [value]="option.path" [selected]="option.path === chosen()" [disabled]="option.locked">{{ label(option) }}</option>
+        }
+      </select>
+      <ob-icon name="chevron-down" [size]="18" />
+    </span>
+  </div>
+
+  @if (field(); as field) {
+    <div class="field">
+      <label [for]="'proposal-value-' + proposal().memory.id">{{ 'memory.proposals.value' | t }}</label>
+      @if (field.mode === 'replace') {
+        <input
+          class="ob-input"
+          type="text"
+          autocomplete="off"
+          [id]="'proposal-value-' + proposal().memory.id"
+          [attr.aria-describedby]="'proposal-now-' + proposal().memory.id"
+          [disabled]="busy() || field.locked"
+          [value]="text()"
+          (input)="text.set(valueOf($event))"
+        />
+      } @else {
+        <textarea
+          class="ob-textarea"
+          rows="3"
+          [id]="'proposal-value-' + proposal().memory.id"
+          [attr.aria-describedby]="'proposal-now-' + proposal().memory.id"
+          [disabled]="busy() || field.locked"
+          [value]="text()"
+          (input)="text.set(valueOf($event))"
+        ></textarea>
+      }
+      <p class="hint" [id]="'proposal-now-' + proposal().memory.id">
+        @if (field.locked) {
+          {{ 'memory.proposals.locked' | t }}
+        } @else if (field.mode === 'add') {
+          {{ 'memory.proposals.trait' | t }}
+        } @else if (field.current) {
+          {{ 'memory.proposals.now' | t: { value: field.current } }}
+        } @else {
+          {{ 'memory.proposals.nowEmpty' | t }}
+        }
+      </p>
+    </div>
+  }
+
+  @if (photoTag(); as tag) {
+    <label class="check">
+      <input type="checkbox" [checked]="inPhotos()" [disabled]="busy()" (change)="togglePhotos($event)" />
+      <span>{{ 'memory.proposals.photos' | t: { tag } }}</span>
+    </label>
+  }
+
+  <button type="submit" class="ob-btn ob-btn--primary submit" [disabled]="busy() || !ready()">
+    {{ 'memory.proposals.apply' | t }}
+  </button>
+</form>
