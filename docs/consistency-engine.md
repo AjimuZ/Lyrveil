@@ -426,8 +426,9 @@ so a fact can come from the chat alone. The protocol does not cover questions th
 the dated memories of [ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md), since every message is sent on
 the same day.
 
-The script, the plan and the scores are written, not yet run; the file that drives the stack is still planned.
-`tests/scripts/LongMemory.Tests.ps1` holds their unit tests.
+`tests/quality/LongMemory.Tests.ps1` runs both tests with the calls of `scripts/lib/QualityStack.psm1`
+([how it works](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat)), and `tests/scripts/LongMemory.Tests.ps1`
+holds the unit tests of the plan and the scores. All of it is written, not yet run.
 
 ## Extraction evaluation
 

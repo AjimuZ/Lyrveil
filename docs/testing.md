@@ -1,6 +1,6 @@
 # Testing
 
-Status: accepted (2026-11-01), revised 2026-11-06 for the consistency and image identity tests, the delivered `lint` level and the backend gates, and 2026-11-06 for the `docker` level. **Reconciled on 2026-11-09: the catalog tests named by the exits of P01 to P07 have run, in the phase exit files under [verification](verification/), and the paragraph below is the history of how they came in.** The tests that need the real GPU or a real model (T-QLT-01 and T-QLT-05 to T-QLT-07 on real profiles, T-GPU-10 to T-GPU-13) have not run. The `gpu` level exists (GPU.1), and its T-GPU-01 passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-level.md)); T-GPU-02 to T-GPU-04 (GPU.2) passed there on 2026-11-25 too ([evidence](verification/2026-11-25-gpu-text-profiles.md)), and so did T-GPU-05 (GPU.4, [evidence](verification/2026-11-25-gpu-structured-output.md)), T-GPU-06 (GPU.5, [evidence](verification/2026-11-25-gpu-image-profiles.md)), T-GPU-07 to T-GPU-09 (GPU.6, [evidence](verification/2026-11-25-gpu-mode-switches.md); T-GPU-07's ten round trips in two runs of five) and T-GPU-14 (P02.7, [evidence](verification/2026-11-25-p02-7-vram-tuning.md)). The `quality` level exists (QLT.1) and automates T-QLT-05, with the SmartCache and SWA padding measurements, and T-QLT-06 ([The `quality` level](#the-quality-level)); only its short smoke mode has run, on `rocinante-x-12b` on 2026-11-26 ([evidence](verification/2026-11-26-quality-level.md)), so neither protocol is passed. The P08 specs `responsive.spec.mjs`, `accessibility.spec.mjs` (T-QLT-03), `performance.spec.mjs` and `empty-loading.spec.mjs` and the unit spec `virtual-window.spec.ts` are written and have not run. The Schemathesis contract test covers only the two health routes, because the other routers are not in the OpenAPI schema ([API](api.md)). The `e2e` level exists (P01.8c): its smoke test passed against the fakes ([evidence](verification/2026-11-06-e2e-level.md)). The fake runtimes of `tests/fakes/` and `compose.test.yaml` are written (P01.8b) ([evidence](verification/2026-11-06-fake-runtimes.md)); their Docker test, `tests/docker/TestFakes.Tests.ps1`, first ran and passed with P01.6a, after two fixes to the test itself. The CI workflow `.github/workflows/ci.yml` is written (P01.8d) and has not run; see [Continuous integration](#continuous-integration). Every catalog test that no exit file records is planned and assigned to a roadmap phase. Delivered so far: the `test` command with its `lint` level, the Pester tests of the scripts in the `unit` level ([evidence](verification/2026-11-06-lint.md)), and the backend's ruff, format and `mypy --strict` gates in `lint` and its pytest unit tests in `unit`, all in the backend test stage ([evidence](verification/2026-11-06-backend-skeleton.md)). The backend part of the `integration` level (database, migrations and health routes) is delivered too ([evidence](verification/2026-11-06-backend-persistence.md)). The orchestrator's gates and unit tests, with T-ORC-01, run in its own test stage ([evidence](verification/2026-11-06-orchestrator-state-machine.md)), and so does T-ORC-07, with the scan that confines the Docker socket to the container gate. The backend's unit tests run the same scan on the backend ([evidence](verification/2026-11-06-container-gate.md)). The orchestrator's integration tests, with T-ORC-10, run in the `integration` level, and its unit tests cover each threshold of the GPU preflight with a fake probe ([evidence](verification/2026-11-06-control-api.md)). T-ORC-03, in `orchestrator/tests/unit/test_leases.py`, and the supervisor's unit tests passed in a targeted `test unit -k` run (P02.2). T-MSG-03, T-MSG-09, T-MSG-12, T-MSG-13 and T-SEC-06 at the integration level, in `backend/tests/integration/test_reply_streaming.py`, and the event hub's tests in `backend/tests/unit/test_event_hub.py` passed in a targeted `test unit` run of those two files (P02.5c); their E2E halves are planned with the chat screens. The integration test of the text lifecycle through the control API, `tests/integration/test_text_lifecycle.py`, is written and has not run yet. The frontend's ESLint, color check and strict build run in `lint`, and its Vitest and Node tests, with T-SEC-09, run in `unit` ([evidence](verification/2026-11-06-frontend-shell.md)). The `docker` level ran in full and passed, with T-DCK-06, T-DCK-07 and T-DCK-13 for `setup.cmd` ([evidence](verification/2026-11-06-setup.md)). T-IMG-04 and T-ORC-02 (P06.1) passed in a targeted `test unit` run of their files on 2026-11-07, with the backend's `gpu.state` tests; the frontend translator spec that checks the Italian GPU labels passed `lint` but was not run on its own then.
+Status: accepted (2026-11-01), revised 2026-11-06 for the consistency and image identity tests, the delivered `lint` level and the backend gates, and 2026-11-06 for the `docker` level. **Reconciled on 2026-11-09: the catalog tests named by the exits of P01 to P07 have run, in the phase exit files under [verification](verification/), and the paragraph below is the history of how they came in.** The tests that need the real GPU or a real model (T-QLT-01, T-QLT-05 to T-QLT-07, T-QLT-09 and T-QLT-10 on real profiles, T-GPU-10 to T-GPU-13) have not run. The `gpu` level exists (GPU.1), and its T-GPU-01 passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-level.md)); T-GPU-02 to T-GPU-04 (GPU.2) passed there on 2026-11-25 too ([evidence](verification/2026-11-25-gpu-text-profiles.md)), and so did T-GPU-05 (GPU.4, [evidence](verification/2026-11-25-gpu-structured-output.md)), T-GPU-06 (GPU.5, [evidence](verification/2026-11-25-gpu-image-profiles.md)), T-GPU-07 to T-GPU-09 (GPU.6, [evidence](verification/2026-11-25-gpu-mode-switches.md); T-GPU-07's ten round trips in two runs of five) and T-GPU-14 (P02.7, [evidence](verification/2026-11-25-p02-7-vram-tuning.md)). The `quality` level exists (QLT.1) and automates T-QLT-05, with the SmartCache and SWA padding measurements, and T-QLT-06 ([The `quality` level](#the-quality-level)); only its short smoke mode has run, on `rocinante-x-12b` on 2026-11-26 ([evidence](verification/2026-11-26-quality-level.md)), so neither protocol is passed. The P08 specs `responsive.spec.mjs`, `accessibility.spec.mjs` (T-QLT-03), `performance.spec.mjs` and `empty-loading.spec.mjs` and the unit spec `virtual-window.spec.ts` are written and have not run. The Schemathesis contract test covers only the two health routes, because the other routers are not in the OpenAPI schema ([API](api.md)). The `e2e` level exists (P01.8c): its smoke test passed against the fakes ([evidence](verification/2026-11-06-e2e-level.md)). The fake runtimes of `tests/fakes/` and `compose.test.yaml` are written (P01.8b) ([evidence](verification/2026-11-06-fake-runtimes.md)); their Docker test, `tests/docker/TestFakes.Tests.ps1`, first ran and passed with P01.6a, after two fixes to the test itself. The CI workflow `.github/workflows/ci.yml` is written (P01.8d) and has not run; see [Continuous integration](#continuous-integration). Every catalog test that no exit file records is planned and assigned to a roadmap phase. Delivered so far: the `test` command with its `lint` level, the Pester tests of the scripts in the `unit` level ([evidence](verification/2026-11-06-lint.md)), and the backend's ruff, format and `mypy --strict` gates in `lint` and its pytest unit tests in `unit`, all in the backend test stage ([evidence](verification/2026-11-06-backend-skeleton.md)). The backend part of the `integration` level (database, migrations and health routes) is delivered too ([evidence](verification/2026-11-06-backend-persistence.md)). The orchestrator's gates and unit tests, with T-ORC-01, run in its own test stage ([evidence](verification/2026-11-06-orchestrator-state-machine.md)), and so does T-ORC-07, with the scan that confines the Docker socket to the container gate. The backend's unit tests run the same scan on the backend ([evidence](verification/2026-11-06-container-gate.md)). The orchestrator's integration tests, with T-ORC-10, run in the `integration` level, and its unit tests cover each threshold of the GPU preflight with a fake probe ([evidence](verification/2026-11-06-control-api.md)). T-ORC-03, in `orchestrator/tests/unit/test_leases.py`, and the supervisor's unit tests passed in a targeted `test unit -k` run (P02.2). T-MSG-03, T-MSG-09, T-MSG-12, T-MSG-13 and T-SEC-06 at the integration level, in `backend/tests/integration/test_reply_streaming.py`, and the event hub's tests in `backend/tests/unit/test_event_hub.py` passed in a targeted `test unit` run of those two files (P02.5c); their E2E halves are planned with the chat screens. The integration test of the text lifecycle through the control API, `tests/integration/test_text_lifecycle.py`, is written and has not run yet. The frontend's ESLint, color check and strict build run in `lint`, and its Vitest and Node tests, with T-SEC-09, run in `unit` ([evidence](verification/2026-11-06-frontend-shell.md)). The `docker` level ran in full and passed, with T-DCK-06, T-DCK-07 and T-DCK-13 for `setup.cmd` ([evidence](verification/2026-11-06-setup.md)). T-IMG-04 and T-ORC-02 (P06.1) passed in a targeted `test unit` run of their files on 2026-11-07, with the backend's `gpu.state` tests; the frontend translator spec that checks the Italian GPU labels passed `lint` but was not run on its own then.
 
 ## Levels
 
@@ -76,8 +76,13 @@ profile it runs on every catalog text profile (`Consistency`, `Extraction`, `Gro
 
 A plain `quality` run leaves out `LongMemory`, the file of T-QLT-09 and T-QLT-10, because it needs more than half an
 hour per profile. Only a command that names it runs it: `test quality LongMemory`, with `short`, with `long` or with
-neither. `long` goes with no other file, and not with `short`; both are refused before any GPU or Docker call. The
-command is ready; the file itself is still planned.
+neither. `long` goes with no other file, and not with `short`; both are refused before any GPU or Docker call:
+
+```powershell
+.\scripts\lyrveil.cmd test quality LongMemory rocinante-x-12b       # 336 messages and the scene on one profile
+.\scripts\lyrveil.cmd test quality LongMemory long rocinante-x-12b  # 1,008 messages and the scene
+.\scripts\lyrveil.cmd test quality LongMemory short rocinante-x-12b # the smoke mode, 17 replies
+```
 
 `quality-rating` takes the path of the owner's filled blind sheet of T-QLT-01, or of T-QLT-02 and T-QLT-07, and,
 optionally, the folder that holds its `key.json` (and `metrics.json`, for T-QLT-01); the sheet's own folder is the
@@ -434,7 +439,8 @@ automatic metrics and the blind sheet of T-QLT-01, with the `quality-rating` lev
 (see [T-QLT-01](#t-qlt-01-generation-blind-sheet-and-import)). Delivered with QLT.3: the renders, the blind sheet and
 the import of T-QLT-02 and T-QLT-07
 (see [T-QLT-02 and T-QLT-07](#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers)). C7, the owner's blind test
-of 20 replies, is not part of it.
+of 20 replies, is not part of it. Written with P21.12 and not yet run:
+[T-QLT-09 and T-QLT-10](#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat).
 
 `Invoke-QualityTestLevel` of [`scripts/lib/TestCommand.psm1`](../scripts/lib/TestCommand.psm1) runs
 `tests/quality/*.Tests.ps1` through `Invoke-GpuLevel` of [`scripts/lib/GpuLevel.psm1`](../scripts/lib/GpuLevel.psm1),
@@ -442,9 +448,9 @@ so it has the gpu level's steps exactly: the skip without a GPU (`test quality: 
 refusal while an installation's runtime or orchestrator runs, the project `lyrveil-gpu-test` with its own data volume
 `lyrveil-gpu-test-data`, `lyrveil-models` read-only, the configuration check and the removal of everything at the end,
 also on failure. `Resolve-QualityArgument` of [`scripts/lib/QualityLevel.psm1`](../scripts/lib/QualityLevel.psm1) sorts
-the arguments before any GPU or Docker call: a capitalized name must be a test file of `tests/quality`, and `short`, the
-catalog text profile ids and the catalog image profile ids reach every file that runs as its `Select` parameter (a file
-ignores the profiles of the kind it does not run). Anything else exits 1 with
+the arguments before any GPU or Docker call: a capitalized name must be a test file of `tests/quality`, and `short`,
+`long`, the catalog text profile ids and the catalog image profile ids reach every file that runs as its `Select`
+parameter (a file ignores the profiles of the kind it does not run). Anything else exits 1 with
 `Nothing ran.`. Both files hand `runtime/` of the data volume to the backend's user 10001, as an installation's volume
 has it, and write their launch lines as that user (`Set-GpuTestLaunchLine -AsBackendUser`), so they run in either order.
 
@@ -670,6 +676,55 @@ verdict** and are not passed. `tests/scripts/ImageQuality.Tests.ps1` covers the 
 sides, fixed seed), the reader, and every decision at and around its threshold on synthetic renders and answers;
 `backend/tests/unit/test_gpu_image_quality_probe.py` covers the plan (the counts, the sizes, the PAG node, the weight).
 
+#### T-QLT-09 and T-QLT-10: long memory and phone chat
+
+Written with P21.12 ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)), **not yet
+run**. `tests/quality/LongMemory.Tests.ps1` plays one invented chat on the real stack and reads both tests from it. The
+[protocol](consistency-engine.md#long-memory-and-phone-chat-protocol) has the script, the questions and the targets.
+
+The file prepares the stack as T-QLT-05 does, turns diagnostic mode on and the switch for the real date off, loads the
+demo characters and creates the persona Davide. Then, for each selected text profile:
+
+- **Profile.** It makes the profile active as **Applica ora** does, and creates a character with the card of the demo
+  Nerea and narration `libera`. The demo Nerea is not changed.
+- **Main chat.** It sends the messages of
+  [`tests/quality/long_memory/script.json`](../tests/quality/long_memory/script.json) one by one, 300 s at most for each
+  reply. After each chapter it waits until the chat has no memory job left to run: 21 s of quiet, then two reads in a
+  row without one, 600 s at most.
+- **Questions.** Before each block of questions it reads the memories, the episodes and the summaries of the chat from
+  the REST API. After each question it reads the diagnostics of the reply, to find how the fact reached the prompt.
+- **Scene.** It opens a second chat of the same two from a scenario in person, and sends the 25 messages of the scene.
+- **End.** It archives the character it created.
+
+V14 comes from the `checks_json` of every reply, read as in T-QLT-05. A profile stops at the first reply that is not
+complete and at the first wait that does not end, because the rest would no longer be the protocol; the next profile
+still runs. At the end the switch for the real date goes back to its value and the runtimes are removed.
+
+| Mode | Messages of the main chat | Replies | Estimated time for each profile |
+| --- | --- | --- | --- |
+| `short` | 28 | 17 | 6 minutes |
+| default | 336 | 193 | 32 minutes |
+| `long` | 1,008 | 529 | 87 minutes |
+
+The times are computed, not measured (`Get-LongMemoryDuration`): 7 s for a reply, 8 s for an extraction, 10 s for a
+summary, 21 s for a wait and 3 minutes to begin. The first run replaces them. `short` checks only the wiring, and its
+result says so.
+
+The tests fail when the stack, the settings or the persona are not ready, a reply is missing, memory work fails or does
+not end, no question had a merged summary in its prompt (not in `short`), or the checks of a reply cannot be read. The
+shares of right answers and the rates of V14 are written with their targets and fail nothing yet.
+
+`test-results/quality/long-memory-<mode>-<time>.json`, which Git ignores, holds every invented message with its reply,
+the verdict and the way of the fact, the waits, what the backend remembered and both tables of scores. It is written
+again after each chapter, so a stopped run keeps what it measured. A person reads the wrong answers before a target
+becomes hard: a right answer in other words counts as wrong.
+
+[`scripts/lib/QualityStack.psm1`](../scripts/lib/QualityStack.psm1) holds the calls to the stack, and
+[`scripts/lib/LongMemory.psm1`](../scripts/lib/LongMemory.psm1) the plan and the scores.
+`tests/scripts/LongMemory.Tests.ps1`, in the `unit` level, covers the second: the plan of the real script, the rules it
+must keep, the answers, the way of a fact, every score at and just past its target, and the estimated times. It is
+written and has not run.
+
 ### The `docker` level
 
 Delivered with P01.8b, P01.6a, P01.6b, P01.6c, P01.6d and P01.7b ([setup evidence](verification/2026-11-06-setup.md),
@@ -881,8 +936,10 @@ tests/
   e2e/               Playwright 1.64.1 and @axe-core/playwright 4.14.0: package.json, playwright.config.mjs, specs/
   docker/
   gpu/
-  quality/           Consistency.Tests.ps1 (T-QLT-05), Extraction.Tests.ps1 (T-QLT-06), GroupChat.Tests.ps1 (T-QLT-11), ImageGrid.Tests.ps1 (T-QLT-02, T-QLT-07)
+  quality/           Consistency.Tests.ps1 (T-QLT-05), Extraction.Tests.ps1 (T-QLT-06), GroupChat.Tests.ps1 (T-QLT-11),
+                     ImageGrid.Tests.ps1 (T-QLT-02, T-QLT-07), LongMemory.Tests.ps1 (T-QLT-09, T-QLT-10)
   quality/consistency/   script.json, the scripted conversations of T-QLT-05 and T-QLT-01
+  quality/long_memory/   script.json, the chat, the questions and the scene of T-QLT-09 and T-QLT-10
   quality/italian/   not used: T-QLT-01 reads the replies of the consistency conversations
   quality/images/    planned
 ```
@@ -1499,8 +1556,8 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |
 | T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
-| T-QLT-09 | Planned. Long memory: facts, updates, dates and questions on things never told, over a chat of 300 messages or more | P21 |
-| T-QLT-10 | Planned. Phone chat: the rate of V14 over the same chat, and a scene in person that returns to messages | P21 |
+| T-QLT-09 | [Long memory](consistency-engine.md#long-memory-and-phone-chat-protocol): facts, updates, dates and things never told, asked over a chat of 336 or 1,008 messages, with the step that lost each wrong answer; every reply, the memory work of every chapter and a merged summary in the prompt of a question. `tests/quality/LongMemory.Tests.ps1`; the plan and the scores in `tests/scripts/LongMemory.Tests.ps1`. Written, not yet run | P21 |
+| T-QLT-10 | [Phone chat](consistency-engine.md#long-memory-and-phone-chat-protocol): the rate of V14 after a gesture and elsewhere over the same chat, and in a second chat that opens in person and goes on by message; the checks of every reply are read. `tests/quality/LongMemory.Tests.ps1`; the scores in `tests/scripts/LongMemory.Tests.ps1`. Written, not yet run | P21 |
 | T-QLT-11 | [Group chat evaluation](consistency-engine.md#group-chat-evaluation) on every catalog text profile: whether one text model keeps two voices apart in two prompt layouts, against the same characters alone, and what a change of speaker costs. `tests/quality/GroupChat.Tests.ps1`, with the probe `backend/tests/gpu_probe/group_chat.py` and its unit tests `test_gpu_group_chat_probe.py`. Written, not yet run | P23 |
 
 ### Character cards

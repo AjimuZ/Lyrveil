@@ -623,7 +623,11 @@ on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and
   reads the courtesy forms in their own sections of `prompts/it/in_person.txt`, only for a character set to `lei`, and
   misses a case rather than count another woman (`checks.py`). Only the static checks ran; waiting on the backend suite
   and on the replies of a character that says "lei".
-- [ ] P21.12 Planned: an automatic protocol for long memory and phone chats, in the `quality` level.
+- [ ] P21.12 Long memory and phone chats, measured ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)):
+  `test quality LongMemory` plays an invented chat of 336 or 1,008 messages and a scene in person, asks about old
+  facts, waits for the memory work, and scores the answers and V14 (`LongMemory.Tests.ps1`, `QualityStack.psm1`,
+  `LongMemory.psm1`). Only the static checks ran; waiting on the `unit` level and on a full run of both catalog
+  profiles.
 - [ ] P21.13 Planned: the user writes a memory by hand in the Memory Studio.
 
 Exit: T-MEM-24 to T-MEM-27, T-CON-12 to T-CON-14, T-PSN-07, T-QLT-09 and T-QLT-10 pass, with the backend suite.
