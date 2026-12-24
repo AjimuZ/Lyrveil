@@ -289,10 +289,12 @@ def test_v14_counts_the_spans_and_sentences_that_act_in_the_same_place(text: str
         # Inside a span a gesture that only the character makes counts however "le" is written.
         ("*Le prende la mano* Venga, usciamo.", 1),
         ("*le prendo la mano e sorrido*", 1),
-        ("*Mi siedo accanto a lei. Sorrido.* Com'è andata?", 1),
+        ("*Mi siedo accanto a Lei. Sorrido.* Com'è andata?", 1),
+        ("Buonasera, signora. *Le porgo il braccio*", 1),
         # The other forms count with the capital of the courtesy form, inside a sentence.
         ("*si siede accanto a Lei*\n*sorride e L'abbraccia*", 2),
         ("*sfiora la Sua mano*", 1),
+        ("*sorrido e La abbraccio forte*", 1),
         ("Fa freddo, Le prendo la mano.", 1),
         ("Mi siedo accanto a Lei e ascolto.", 1),
         # Spoken: what only the user can be asked.
@@ -306,9 +308,18 @@ def test_v14_counts_the_spans_and_sentences_that_act_in_the_same_place(text: str
         ("*mescola la vernice con le sue mani*", 0),
         ("Le prendo la mano.", 0),
         ("Lei è qui accanto a me.", 0),
+        ("*La abbraccio forte*", 0),
+        ("*la locomotiva è ferma, mi avvicino a lei e controllo i freni*", 0),
+        ("*accendo la stufa e mi siedo vicino a lei*", 0),
         # Somebody else in the reply takes every lei form away.
         ("Mia nonna ha paura del temporale. *le prende la mano*", 0),
         ("*il gatto della vicina salta sul tavolo* Si sieda accanto a me!", 0),
+        ("*una passeggera sale sul vagone e le porgo il braccio*", 0),
+        ("*la viaggiatrice scende e le porgo la mano*", 0),
+        ("*la turista ha perso il treno, le verso un bicchiere d'acqua*", 0),
+        ("*un'ospite dell'albergo ha freddo: le porgo una tazza di tè*", 0),
+        ("*la signorina Elda sorride, le bacio la mano*", 0),
+        ("*la signora del terzo vagone ha freddo: le porgo una tazza di tè*", 0),
         # The past, a wish, a plan, a memory and a request about somebody else.
         ("Le ho preso la mano ieri.", 0),
         ("*le prendeva la mano*", 0),

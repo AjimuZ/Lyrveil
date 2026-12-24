@@ -149,12 +149,12 @@ a parole
 #   inside a sentence, after a word or a comma, as in address_forms.txt;
 # - an entry of [lei narrated] without a capital is a gesture that only the character makes, on a body that is not its
 #   own. A gesture that the wind or a cat makes too ("le accarezza il viso", "la guarda negli occhi") is there in the
-#   first person only;
+#   first person only, and "mi avvicino a lei" is not there, because it may be a stove;
 # - [lei spoken] has no "Le stringo la mano" and no "Le bacio la mano", ordinary endings of a formal message, and
 #   "Le porgo" needs its object, because of "Le porgo i miei saluti";
 # - a phrase of [lei excused] rules out its span or sentence, with those of [excused];
 # - a phrase of [lei others] anywhere in the reply, outside quotations, rules these sections out for the whole reply,
-#   because "le" may be that person. Titles are not there: "signora" and "dottoressa" may be the user.
+#   because "le" may be that person. A title is there only with its article: "signora" alone may call the user.
 [lei narrated]
 le prendo la mano
 le prende la mano
@@ -192,9 +192,6 @@ la prende sottobraccio
 la bacio sulla guancia
 la bacio sulla fronte
 la guardo negli occhi
-mi siedo accanto a lei
-mi siedo vicino a lei
-mi avvicino a lei
 La abbraccio
 La abbraccia
 L'abbraccio
@@ -337,6 +334,28 @@ una vicina
 mia vicina
 alla vicina
 della vicina
+passeggera
+passeggere
+viaggiatrice
+viaggiatrici
+turista
+turiste
+l'ospite
+un'ospite
+all'ospite
+dell'ospite
+la signora
+una signora
+alla signora
+della signora
+la signorina
+una signorina
+alla signorina
+della signorina
+la dottoressa
+una dottoressa
+alla dottoressa
+della dottoressa
 cameriera
 cameriere
 donna
