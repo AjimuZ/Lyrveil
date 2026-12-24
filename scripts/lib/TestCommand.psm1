@@ -13,6 +13,7 @@ Import-Module (Join-Path $PSScriptRoot 'GpuLevel.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'GpuTuning.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ItalianQuality.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ImageQuality.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'ImageModels.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'QualityLevel.psm1') -Force
 
 # Every level named in docs/testing.md. A level without a runner has no tests yet and always fails.
@@ -32,12 +33,12 @@ $script:Runners = [ordered]@{
 $script:SkippedStatus = 2
 
 # "all" runs every level except gpu and quality, which need the reference hardware and are always explicit, and
-# quality-rating, which needs the owner's filled sheet.
+# quality-rating, which needs the owner's answers.
 $script:AllLevels = @('lint', 'unit', 'integration', 'e2e', 'docker')
 
 # Levels that accept arguments after their name: unit passes them to pytest, gpu takes them as the trials of the
-# tuning procedure to run, quality as its test files, "short", "long" and the text profiles to run on, and
-# quality-rating as the path of the owner's filled sheet. Every other level refuses them.
+# tuning procedure to run, quality as its test files and the items they run on, and quality-rating as the path of the
+# owner's filled sheet or answers file. Every other level refuses them.
 $script:ArgumentLevels = @('unit', 'gpu', 'quality', 'quality-rating')
 
 # The gpu test file that a trial selection runs alone.
@@ -47,10 +48,10 @@ $script:TuningTestFile = 'tests/gpu/Tuning.Tests.ps1'
 # command names them, as in "test gpu Session" or "test gpu Session short".
 $script:OptInGpuTestFile = @('tests/gpu/Session.Tests.ps1')
 
-# The quality test files that a plain "test quality" leaves out because they need more than half an hour per profile
-# (T-QLT-09 and T-QLT-10). They run only when a command names them, as in "test quality LongMemory" or "test quality
-# LongMemory long rocinante-x-12b".
-$script:OptInQualityTestFile = @('tests/quality/LongMemory.Tests.ps1')
+# The quality test files that a plain "test quality" leaves out: LongMemory needs more than half an hour per profile
+# (T-QLT-09 and T-QLT-10), and ImageModels more than an hour and the files of four models (T-QLT-12). They run only when
+# a command names them, as in "test quality LongMemory long rocinante-x-12b" or "test quality ImageModels anime".
+$script:OptInQualityTestFile = @('tests/quality/LongMemory.Tests.ps1', 'tests/quality/ImageModels.Tests.ps1')
 
 function Write-CheckLine {
     # Prints one counted result and its failures. Not exported.
@@ -277,9 +278,10 @@ function Invoke-QualityTestLevel {
     arguments: the names of test files (such as Consistency) run only those files, and "short", "long" and catalog text
     profile ids reach every file that runs as its Select parameter, so "test quality rocinante-x-12b" runs the
     protocols on that profile and a plain "test quality" on every catalog text profile. A command that names no file
-    leaves out the opt-in files, and "long" goes only with LongMemory. Any other argument, or a catalog that cannot be
-    read, returns 1 before any GPU or Docker call. Returns 0 only when the tests ran and passed and the test project is
-    gone, 2 (the skip status) without a GPU, and 1 otherwise, also when no test file is left to run. Not exported.
+    leaves out the opt-in files, "long" goes only with LongMemory, and "anime" and "realistic" only with ImageModels. Any
+    other argument, or a catalog that cannot be read, returns 1 before any GPU or Docker call. Returns 0 only when the
+    tests ran and passed and the test project is gone, 2 (the skip status) without a GPU, and 1 otherwise, also when no
+    test file is left to run. Not exported.
     #>
     param([string]$Root, [string[]]$Argument = @())
 
@@ -301,7 +303,7 @@ function Invoke-QualityTestLevel {
     if ($resolved.Problems.Length -gt 0) {
         foreach ($problem in $resolved.Problems) { Write-Host $problem }
         $imageNote = if ($imageIds.Length -gt 0) { " (image profiles for ImageGrid: $($imageIds -join ', '))" } else { '' }
-        Write-Host "Test level 'quality' takes the names of its test files, 'short', 'long' (only for LongMemory) and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
+        Write-Host "Test level 'quality' takes the names of its test files, 'short', 'long' (only for LongMemory), 'anime' and 'realistic' (only for ImageModels) and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
         return 1
     }
     $files = [string[]]@($resolved.Files)
@@ -326,18 +328,20 @@ function Invoke-QualityRatingLevel {
     Runs the quality-rating level: imports the owner's filled blind sheet of T-QLT-01 (Italian quality protocol) with
     Invoke-ItalianRating of ItalianQuality.psm1 and prints the verdict per profile, or, when the sheet is the image
     review sheet of T-QLT-02 and T-QLT-07 (Test-ImageReviewSheet), with Invoke-ImageReview of ImageQuality.psm1 and
-    prints the verdicts and the default rule. Argument is the path of the sheet, sheet.md of a
-    test-results/quality/italian-<mode>-<time> or image-<mode>-<time> folder, and optionally the folder that holds its
-    key.json (and metrics.json, for the Italian sheet) when it is not the sheet's own; a relative path that names
-    nothing from the current location is tried from Root. It needs no GPU or Docker. Returns 0 only when the sheet read
-    without a problem and every profile met M1 to M6, or the image verdict is 'met', and 1 otherwise, also without or
-    with too many arguments. Not exported.
+    prints the verdicts and the default rule, or, when the file holds the answers of an image model page of T-QLT-12
+    (Test-ImageModelAnswer), with Invoke-ImageModelRating of ImageModels.psm1 and prints the verdict on the challenger.
+    Argument is the path of the sheet, sheet.md of a test-results/quality/italian-<mode>-<time> or image-<mode>-<time>
+    folder, or of the answers file, and optionally the folder that holds its key.json (and metrics.json, for the Italian
+    sheet) when it is not the file's own; a relative path that names nothing from the current location is tried from
+    Root. It needs no GPU or Docker. Returns 0 only when the sheet read without a problem and every profile met M1 to M6,
+    the image verdict is 'met', or every answer about the image models was read, whatever they decide, and 1 otherwise,
+    also without or with too many arguments. Not exported.
     #>
     param([string]$Root, [string[]]$Argument = @())
 
     $given = @($Argument | Where-Object { $_ })
     if ($given.Length -lt 1 -or $given.Length -gt 2) {
-        Write-Host "Usage: scripts\lyrveil.cmd test quality-rating <filled sheet.md> [folder of key.json and metrics.json]. Nothing ran."
+        Write-Host "Usage: scripts\lyrveil.cmd test quality-rating <filled sheet.md or answers.json> [folder of key.json and metrics.json]. Nothing ran."
         return 1
     }
     # A relative path that names nothing from the current location is tried from the repository root, where the
@@ -348,7 +352,9 @@ function Invoke-QualityRatingLevel {
         })
     $folder = ''
     if ($paths.Length -eq 2) { $folder = $paths[1] }
-    $result = if (Test-ImageReviewSheet -SheetPath $paths[0]) { Invoke-ImageReview -SheetPath $paths[0] -Folder $folder } else { Invoke-ItalianRating -SheetPath $paths[0] -Folder $folder }
+    $result = if (Test-ImageModelAnswer -Path $paths[0]) { Invoke-ImageModelRating -Root $Root -AnswerPath $paths[0] -Folder $folder }
+    elseif (Test-ImageReviewSheet -SheetPath $paths[0]) { Invoke-ImageReview -SheetPath $paths[0] -Folder $folder }
+    else { Invoke-ItalianRating -SheetPath $paths[0] -Folder $folder }
     foreach ($problem in $result.Problems) { Write-Host "  $problem" }
     if ($result.VerdictPath) { Write-Host "Verdict: $($result.VerdictPath)" }
     return [int]$result.Status
@@ -390,8 +396,8 @@ function Invoke-LyrveilTest {
     message, so no level reports a pass without running tests. A level that cannot run on this machine, as gpu without
     a GPU, is reported as SKIPPED and also returns 1. Only "unit" takes arguments, which go to pytest, "gpu",
     which takes the names of its test files or trial selectors of the tuning procedure, "quality", which takes the
-    names of its test files, "short", "long" and catalog text profiles, and "quality-rating", which takes the path of
-    the owner's filled sheet.
+    names of its test files, "short", "long", the image styles and catalog text profiles, and "quality-rating", which
+    takes the path of the owner's filled sheet or answers file.
     "all" runs lint, unit, integration, e2e and docker, and passes only when each of them does.
     #>
     [CmdletBinding()]
@@ -414,7 +420,7 @@ function Invoke-LyrveilTest {
     }
     $extra = [string[]]@($given | Select-Object -Skip 1)
     if ($extra.Length -gt 0 -and $script:ArgumentLevels -notcontains $name) {
-        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short, long and text profiles) and quality-rating (a filled sheet) take them."
+        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short, long, styles and text profiles) and quality-rating (a filled sheet or answers file) take them."
         return 1
     }
 

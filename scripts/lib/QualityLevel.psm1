@@ -38,6 +38,10 @@ $script:MarginMinMiB = 512
 # The only test file that has a mode longer than its default, which "long" selects (T-QLT-09 and T-QLT-10).
 $script:LongTestFile = 'tests/quality/LongMemory.Tests.ps1'
 
+# The comparison of the image models (T-QLT-12) and its own items, the two styles.
+$script:ModelsTestFile = 'tests/quality/ImageModels.Tests.ps1'
+$script:ModelStyles = @('anime', 'realistic')
+
 function ConvertTo-QualityFoldedText {
     <#
     Returns Text lowercase, without accents, with every typographic apostrophe as "'" and every run of whitespace as one
@@ -92,10 +96,12 @@ function Resolve-QualityArgument {
     Sorts the arguments of "test quality" and returns @{ Files; Items; Problems }. An argument that starts with a capital
     letter names a test file, and must be one of TestFile (repository-relative tests/quality/<Name>.Tests.ps1); Files
     lists them once each in argument order, and is empty when none is named, meaning every file of a plain run.
-    "short", "long", the ids of TextProfileId and the ids of ImageProfileId are items, listed once each in argument
-    order, which every file that runs receives as Select. "long" needs LongMemory as the only file named, and does not
-    go with "short". Every other argument, a file name that names no file, and each broken rule of "long" gives one
-    message in Problems, so the level refuses the command before any GPU or Docker call.
+    "short", "long", "anime", "realistic", the ids of TextProfileId and the ids of ImageProfileId are items, listed once
+    each in argument order, which every file that runs receives as Select. "long" needs LongMemory as the only file
+    named, and does not go with "short". The two styles need ImageModels as the only file named, and ImageModels takes no
+    other item than them and "short", because it compares fixed models. Every other argument, a file name that names no
+    file, and each broken rule gives one message in Problems, so the level refuses the command before any GPU or Docker
+    call.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -118,7 +124,7 @@ function Resolve-QualityArgument {
             else { $problems.Add("'$argument' names no test file of tests/quality.") }
             continue
         }
-        if (@('short', 'long') -ccontains $argument -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
+        if ((@('short', 'long') + $script:ModelStyles) -ccontains $argument -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
             if (-not $items.Contains($argument)) { $items.Add($argument) }
             continue
         }
@@ -128,6 +134,15 @@ function Resolve-QualityArgument {
     if ($items.Contains('long')) {
         if ($files.Count -ne 1 -or $files[0] -cne $script:LongTestFile) { $problems.Add("'long' is only for LongMemory.") }
         if ($items.Contains('short')) { $problems.Add("'short' and 'long' cannot be used together.") }
+    }
+    $isModelsAlone = ($files.Count -eq 1 -and $files[0] -ceq $script:ModelsTestFile)
+    foreach ($item in $items) {
+        if ($script:ModelStyles -ccontains $item) {
+            if (-not $isModelsAlone) { $problems.Add("'$item' is only for ImageModels.") }
+        }
+        elseif ($files.Contains($script:ModelsTestFile) -and @('short', 'long') -cnotcontains $item) {
+            $problems.Add("ImageModels compares fixed models and does not take '$item'.")
+        }
     }
     return @{ Files = [string[]]$files.ToArray(); Items = [string[]]$items.ToArray(); Problems = [string[]]$problems.ToArray() }
 }

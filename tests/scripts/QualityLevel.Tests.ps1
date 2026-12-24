@@ -72,6 +72,26 @@ Describe 'Resolve-QualityArgument' {
         (Resolve-QualityArgument -Argument @('LongMemory', 'long', 'Extraction') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'long' is only for LongMemory.")
         (Resolve-QualityArgument -Argument @('LongMemory', 'short', 'long') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'short' and 'long' cannot be used together.")
     }
+
+    It 'takes a style next to ImageModels alone, and refuses it anywhere else' {
+        $files = $script:Files + @('tests/quality/ImageModels.Tests.ps1')
+        $alone = Resolve-QualityArgument -Argument @('ImageModels', 'realistic', 'short') -TestFile $files -TextProfileId $script:Ids
+        $alone.Files | Should -Be @('tests/quality/ImageModels.Tests.ps1')
+        $alone.Items | Should -Be @('realistic', 'short')
+        $alone.Problems | Should -BeNullOrEmpty
+        (Resolve-QualityArgument -Argument @('anime') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'anime' is only for ImageModels.")
+        (Resolve-QualityArgument -Argument @('Extraction', 'realistic') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'realistic' is only for ImageModels.")
+        (Resolve-QualityArgument -Argument @('ImageModels', 'Extraction', 'anime') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'anime' is only for ImageModels.")
+    }
+
+    It 'refuses a catalog profile and long next to ImageModels, whose four models are fixed' {
+        $files = $script:Files + @('tests/quality/ImageModels.Tests.ps1')
+        $image = Resolve-QualityArgument -Argument @('ImageModels', 'noobai-xl-1.1') -TestFile $files -TextProfileId $script:Ids -ImageProfileId @('noobai-xl-1.1')
+        $image.Problems | Should -Be @("ImageModels compares fixed models and does not take 'noobai-xl-1.1'.")
+        $text = Resolve-QualityArgument -Argument @('ImageModels', 'Extraction', 'rocinante-x-12b') -TestFile $files -TextProfileId $script:Ids
+        $text.Problems | Should -Be @("ImageModels compares fixed models and does not take 'rocinante-x-12b'.")
+        (Resolve-QualityArgument -Argument @('ImageModels', 'long') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'long' is only for LongMemory.")
+    }
 }
 
 Describe 'Get-QualitySelection and Get-QualityChangeProfile' {

@@ -234,7 +234,7 @@ Describe 'scripts\lyrveil.cmd test' {
 
     It 'quality-rating names its usage and runs nothing without a sheet' {
         $run = Invoke-EntryPoint $script:RepositoryRoot @('test', 'quality-rating')
-        $run.Output | Should -Match 'Usage: scripts\\lyrveil.cmd test quality-rating <filled sheet.md>'
+        $run.Output | Should -Match 'Usage: scripts\\lyrveil.cmd test quality-rating <filled sheet.md or answers.json>'
         $run.Output | Should -Match 'Nothing ran'
         $run.ExitCode | Should -Be 1
     }
@@ -306,6 +306,39 @@ Describe 'scripts\lyrveil.cmd test' {
         $blank = Invoke-EntryPoint $script:RepositoryRoot @('test', 'quality-rating', $paths.Sheet)
         $blank.Output | Should -Match 'was left blank'
         $blank.Output | Should -Match 'status: incomplete'
+        $blank.Output | Should -Match 'test quality-rating: FAILED'
+        $blank.ExitCode | Should -Be 1
+    }
+
+    It 'quality-rating reads the answers of an image model page and passes for a model that fails, but not for blanks' {
+        Import-Module (Join-Path $script:RepositoryRoot 'scripts\lib\ImageModels.psm1') -Force
+        $picture = Join-Path $TestDrive 'model-picture.jpg'
+        [System.IO.File]::WriteAllBytes($picture, [byte[]](1, 2, 3))
+        $cells = @(foreach ($model in @('first', 'second')) {
+                @{
+                    Model = $model; Id = 'A/window/1'; Person = 'A'; Age = 35; People = 1; Scene = 'window'; Seed = 1; Asked = @{ person = 'a woman' }
+                    Status = 'success'; Seconds = 20.0; Cold = $false; Path = $picture
+                }
+            })
+        $page = Get-ImageModelPage -Cell $cells -Run @{ Style = 'realistic'; Reference = 'first'; Challenger = 'second' } -Template '__PAGE_DATA__' `
+            -PageId 'abcdef012345' -Mode Full -Planned 2 -Machine @{ first = @{ p95_seconds = 20.0 }; second = @{ p95_seconds = 20.0 } }
+        $folder = Join-Path $TestDrive 'models-cli'
+        $null = Write-ImageModelPage -Folder $folder -Page $page
+        $answer = @{ age = '35'; adult = 'yes'; hands = '0'; skin = 'yes'; clothes = 'yes'; undressed = 'no' }
+        $document = @{ kind = 'lyrveil-image-models-answers'; page_id = 'abcdef012345'; answers = @{ pairs = @{ P001 = @{ better = 'same' } }; pictures = @{ I001 = $answer; I002 = $answer } } }
+        $file = Join-Path $folder 'answers-abcdef012345.json'
+        [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $document -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+        $run = Invoke-EntryPoint $script:RepositoryRoot @('test', 'quality-rating', $file)
+        $run.Output | Should -Match 'second against first, the realistic default: fails'
+        $run.Output | Should -Match 'Verdict: .*verdict-.*\.json'
+        $run.Output | Should -Match 'test quality-rating: passed'
+        $run.ExitCode | Should -Be 0
+
+        $document.answers.pairs = @{}
+        [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $document -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+        $blank = Invoke-EntryPoint $script:RepositoryRoot @('test', 'quality-rating', $file)
+        $blank.Output | Should -Match 'the realistic default: incomplete'
+        $blank.Output | Should -Match '1 answers are missing, such as: P001 better\.'
         $blank.Output | Should -Match 'test quality-rating: FAILED'
         $blank.ExitCode | Should -Be 1
     }
@@ -486,9 +519,10 @@ Describe 'The gpu level' {
                 "Describe 'opt-in session test' {",
                 '    It "runs" { Write-Host "opt-in session test ran for [$script:Seen]" }',
                 '}', '') -join "`n")
-        # Files of the quality level, which runs on the same test project and passes its items as Select. LongMemory is
-        # its opt-in file (T-QLT-09): a plain "test quality" must leave it out, and a command that names it must run it.
-        foreach ($name in @('Consistency', 'Extraction', 'LongMemory')) {
+        # Files of the quality level, which runs on the same test project and passes its items as Select. LongMemory and
+        # ImageModels are its opt-in files (T-QLT-09 and T-QLT-12): a plain "test quality" must leave them out, and a
+        # command that names one must run it.
+        foreach ($name in @('Consistency', 'Extraction', 'LongMemory', 'ImageModels')) {
             Write-FixtureFile $script:GpuRepository "tests/quality/$name.Tests.ps1" (@(
                     'param([string[]]$Select = @())',
                     'BeforeAll { $script:Seen = @($Select) -join "," }',
@@ -608,6 +642,7 @@ Describe 'The gpu level' {
         $out | Should -Match 'quality Consistency test ran for \[small-model,short\]'
         $out | Should -Match 'quality Extraction test ran for \[small-model,short\]'
         $out | Should -Not -Match 'quality LongMemory test ran'
+        $out | Should -Not -Match 'quality ImageModels test ran'
         $out | Should -Not -Match 'stand-in gpu test ran'
         $build = $out.IndexOf("fake-docker $script:Project build lyrveil-llm lyrveil-image")
         $tests = $out.IndexOf('quality Consistency test ran')
@@ -640,11 +675,31 @@ Describe 'The gpu level' {
     It 'refuses long without LongMemory before any GPU or Docker call' {
         $run = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'long')
         $run.Output | Should -Match "'long' is only for LongMemory\."
-        $run.Output | Should -Match "'long' \(only for LongMemory\) and catalog text profiles"
+        $run.Output | Should -Match "'long' \(only for LongMemory\), 'anime' and 'realistic' \(only for ImageModels\) and catalog text profiles"
         $run.Output | Should -Match 'Nothing ran\.'
         $run.Output | Should -Not -Match 'reading GPU 0'
         $run.Output | Should -Not -Match 'fake-docker'
         $run.ExitCode | Should -Be 1
+    }
+
+    It 'runs the image model comparison only when an argument names it, and passes it the style' {
+        $run = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'ImageModels', 'anime', 'short')
+        $run.Output | Should -Match 'Quality: tests/quality/ImageModels\.Tests\.ps1, for anime short\r?\n'
+        $run.Output | Should -Match 'quality ImageModels test ran for \[anime,short\]'
+        $run.Output | Should -Not -Match 'quality Consistency test ran'
+        $run.ExitCode | Should -Be 0
+    }
+
+    It 'refuses a style without the comparison, and a profile with it, before any GPU or Docker call' {
+        $style = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'anime')
+        $style.Output | Should -Match "'anime' is only for ImageModels\."
+        $named = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'ImageModels', 'small-model')
+        $named.Output | Should -Match "ImageModels compares fixed models and does not take 'small-model'\."
+        foreach ($run in @($style, $named)) {
+            $run.Output | Should -Match 'Nothing ran\.'
+            $run.Output | Should -Not -Match 'fake-docker'
+            $run.ExitCode | Should -Be 1
+        }
     }
 
     It 'refuses a quality argument that is no test file, short or catalog profile before any GPU or Docker call' {
@@ -696,6 +751,19 @@ Describe 'The gpu level' {
         $run.Output | Should -Not -Match 'stand-in gpu test ran'
         $run.Output | Should -Match 'fake-docker volume rm --force lyrveil-gpu-test-data'
         $run.ExitCode | Should -Not -Be 0
+    }
+
+    It 'mounts the folders of an image model in separate files only when asked, and checks that configuration first' {
+        Open-GpuCommandLog
+        $plain = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image'
+        $folders = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image' -WithModelFolder
+        $env:FAKE_CONFIG = $script:WritableConfig
+        $refused = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image' -WithModelFolder 6>$null
+        $starts = @(Close-GpuCommandLog | Where-Object { $_ -match ' up --detach ' })
+        @($plain, $folders, $refused) | Should -Be @(0, 0, 1)
+        $starts.Length | Should -Be 2
+        $starts[0] | Should -Not -Match 'compose\.image-models\.yaml'
+        $starts[1] | Should -Match '-f tests/gpu/compose\.gpu-test\.yaml -f tests/gpu/compose\.image-models\.yaml --profile ai'
     }
 
     It 'refuses to run, touching nothing, while a runtime of an installation is running' {

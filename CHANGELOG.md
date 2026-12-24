@@ -44,6 +44,13 @@ an entry says "not yet run", the test was written and has not run.
   field stays as it is, and the change is a version like the others, so it can be restored. **Usa anche nelle foto**
   gives the photos the same detail when Lyrveil knows its tag. An ignored proposal does not come back from the same
   messages. Written, not yet run.
+- A blind comparison of the image models
+  ([ADR 0106](docs/decisions/0106-a-blind-comparison-decides-the-default-image-models.md), P26.7):
+  `scripts\lyrveil.cmd test quality ImageModels` draws the same invented adults with the two models of each style, NoobAI-XL
+  1.1 and Anima Aesthetic v1.1 for anime, Juggernaut XL Ragnarok and Juggernaut Moss V1 for realistic people. It
+  downloads nothing: it says where each missing file comes from. It writes a page on which the owner chooses the better
+  picture without knowing the model, and `test quality-rating` turns the answers into a verdict, which only proposes: no
+  default changes by itself. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same
   persona use each other's memories, so what was said in one is known in the others. It is off by default and needs

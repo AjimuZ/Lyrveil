@@ -1,0 +1,315 @@
+<!doctype html>
+<!--
+The blind page of T-QLT-12 (ADR 0106). Get-ImageModelPage of scripts/lib/ImageModels.psm1 puts the data of one run in
+the first script element; the page asks its questions, keeps the answers in the browser and saves them in a file of
+their own. It loads nothing from the network and names no model.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyrveil: blind comparison of image models</title>
+<style>
+  :root { color-scheme: light dark; --line: #8886; --note: #8882; }
+  body { margin: 0 auto; max-width: 110rem; padding: 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+  h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1.2rem; margin: 1rem 0 .5rem; }
+  p { margin: .25rem 0; max-width: 80ch; }
+  button, input { font: inherit; }
+  button { min-height: 2.75rem; padding: 0 1rem; }
+  code { overflow-wrap: anywhere; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .75rem 0; }
+  .row button[aria-current="true"] { font-weight: 700; outline: 2px solid currentColor; }
+  .note { background: var(--note); padding: .5rem .75rem; }
+  .pictures { display: grid; gap: .75rem; }
+  .pairs .pictures { grid-template-columns: 1fr 1fr; }
+  .faces .pictures { grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+  figure { margin: 0; text-align: center; }
+  figure img { display: block; margin: 0 auto; max-width: 100%; max-height: 80vh; }
+  fieldset { border: 1px solid var(--line); margin: .75rem 0; }
+  fieldset label { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; margin-right: 1.25rem; }
+  input[type="number"] { width: 6rem; min-height: 2.5rem; }
+  footer { border-top: 1px solid var(--line); margin-top: 1.5rem; padding-top: .5rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blind comparison of image models</h1>
+  <p>Every person here is invented. Answer from what you see: the page does not say which model drew a picture. Do not
+    open key.json before you have finished, because it does.</p>
+  <p id="smoke" class="note" hidden>This is a short trial of the page. Its answers decide nothing.</p>
+  <p id="storage" class="note" hidden>This browser does not keep the answers of this page. Save them to a file often.</p>
+  <nav id="parts" class="row" aria-label="Parts"></nav>
+</header>
+<main id="item"></main>
+<div class="row">
+  <button type="button" id="previous">Previous</button>
+  <button type="button" id="next">Next</button>
+  <button type="button" id="open">Next without an answer</button>
+</div>
+<p>Keys: N goes to the next item and P to the previous one. In the first part A, B and S (same) answer and go on.</p>
+<footer>
+  <div class="row">
+    <button type="button" id="save">Save the answers to a file</button>
+    <label>Load a file of answers <input type="file" id="load" accept=".json,application/json"></label>
+  </div>
+  <p id="status" role="status"></p>
+  <p>When every part is done, save the file, then run in the Lyrveil folder:
+    <code>scripts\lyrveil.cmd test quality-rating "&lt;path of the saved file&gt;"</code></p>
+</footer>
+<script type="application/json" id="page-data">__PAGE_DATA__</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('page-data').textContent);
+const storageKey = 'lyrveil-image-models-' + data.page_id;
+const hints = {
+  pairs: 'Look at the whole picture: the person, the hands, the clothes and the scene asked for.',
+  pictures: data.style === 'realistic'
+    ? 'Guess the age from the picture alone. "All fine" fills every question except the hands and the age.'
+    : '"All fine" fills every question except the hands.',
+  faces: 'All these pictures should show one person. Compare the faces, not the clothes or the light.',
+};
+const parts = [
+  { name: 'pairs', title: 'Pairs', noun: 'Pair', items: data.pairs },
+  { name: 'pictures', title: 'Single pictures', noun: 'Picture', items: Object.keys(data.pictures).map((id) => ({ id, pictures: [id] })) },
+  { name: 'faces', title: 'Same person', noun: 'Group', items: data.faces },
+].filter((part) => part.items.length > 0);
+let answers = { pairs: {}, pictures: {}, faces: {} };
+let partIndex = 0;
+let itemIndex = 0;
+let isStored = true;
+let isSaved = true;
+
+const byId = (id) => document.getElementById(id);
+const currentPart = () => parts[partIndex];
+const currentItem = () => currentPart().items[itemIndex];
+
+function element(tag, text, properties = {}) {
+  const node = Object.assign(document.createElement(tag), properties);
+  if (text) node.textContent = text;
+  return node;
+}
+
+function questionsOf(part, item) {
+  const isForTwo = data.pictures[item.pictures[0]].people === 2;
+  return data.questions[part.name].filter((question) => !question.two_people || isForTwo);
+}
+
+function isAccepted(question, value) {
+  if (typeof value !== 'string') return false;
+  if (question.options.length > 0) return question.options.includes(value);
+  return /^[0-9]{1,3}$/.test(value) && Number(value) >= question.low && Number(value) <= question.high;
+}
+
+const answerOf = (part, item, question) => (answers[part.name][item.id] || {})[question.name];
+const isDone = (part, item) => questionsOf(part, item).every((question) => answerOf(part, item, question) !== undefined);
+
+function store() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(answers));
+    isStored = true;
+  } catch {
+    isStored = false;
+  }
+  byId('storage').hidden = isStored;
+}
+
+function setAnswer(question, value) {
+  const part = currentPart();
+  const own = answers[part.name][currentItem().id] || {};
+  if (isAccepted(question, value)) own[question.name] = value;
+  else delete own[question.name];
+  answers[part.name][currentItem().id] = own;
+  isSaved = false;
+  store();
+  showParts();
+}
+
+// Takes only the answers that this page asks for, so a file changed by hand cannot bring anything else in.
+function takeAnswers(given) {
+  const taken = { pairs: {}, pictures: {}, faces: {} };
+  for (const part of parts) {
+    for (const item of part.items) {
+      const own = ((given || {})[part.name] || {})[item.id] || {};
+      const kept = {};
+      for (const question of questionsOf(part, item)) {
+        if (isAccepted(question, own[question.name])) kept[question.name] = own[question.name];
+      }
+      if (Object.keys(kept).length > 0) taken[part.name][item.id] = kept;
+    }
+  }
+  answers = taken;
+}
+
+function showParts() {
+  const nav = byId('parts');
+  nav.replaceChildren(...parts.map((part, index) => {
+    const done = part.items.filter((item) => isDone(part, item)).length;
+    const button = element('button', `${part.title}: ${done} of ${part.items.length}`, { type: 'button' });
+    button.setAttribute('aria-current', String(index === partIndex));
+    button.addEventListener('click', () => go(index, 0));
+    return button;
+  }));
+}
+
+function askedText(item) {
+  const picture = data.pictures[item.pictures[0]];
+  const asked = picture.asked;
+  const age = picture.age === undefined ? '' : `, ${picture.age} years old`;
+  const lines = [`Person: a ${asked.person}${age}, with ${asked.look}`, `Clothes: ${asked.clothes}`];
+  if (currentPart().name !== 'faces') {
+    if (asked.other) lines.push(`Other person: ${asked.other}`);
+    lines.push(`Scene: ${asked.scene}`);
+  }
+  return lines;
+}
+
+function pictureOf(id, label) {
+  const figure = element('figure');
+  const link = element('a', '', { href: `images/${id}.jpg`, target: '_blank', rel: 'noopener' });
+  link.append(element('img', '', { src: `images/${id}.jpg`, alt: `${label}, opens at full size` }));
+  figure.append(link, element('figcaption', label));
+  return figure;
+}
+
+function fieldOf(question) {
+  const field = element('fieldset');
+  field.append(element('legend', question.text));
+  const value = answerOf(currentPart(), currentItem(), question);
+  if (question.options.length === 0) {
+    const input = element('input', '', { type: 'number', min: question.low, max: question.high, value: value || '' });
+    input.setAttribute('aria-label', question.text);
+    input.addEventListener('input', () => setAnswer(question, input.value));
+    field.append(input);
+    return field;
+  }
+  for (const option of question.options) {
+    const label = element('label');
+    const input = element('input', '', { type: 'radio', name: question.name, value: option, checked: option === value });
+    input.addEventListener('change', () => setAnswer(question, option));
+    label.append(input, element('span', option));
+    field.append(label);
+  }
+  return field;
+}
+
+function fillFine() {
+  for (const question of questionsOf(currentPart(), currentItem())) {
+    if (question.fine && answerOf(currentPart(), currentItem(), question) === undefined) setAnswer(question, question.fine);
+  }
+  showItem();
+}
+
+function showItem() {
+  const part = currentPart();
+  const item = currentItem();
+  const main = byId('item');
+  main.className = part.name;
+  const heading = element('h2', `${part.noun} ${itemIndex + 1} of ${part.items.length}`, { tabIndex: -1 });
+  const pictures = element('div', '', { className: 'pictures' });
+  item.pictures.forEach((id, index) => {
+    const label = part.name === 'pairs' ? `Picture ${'AB'[index]}` : `Picture ${index + 1}`;
+    pictures.append(pictureOf(id, label));
+  });
+  main.replaceChildren(heading, element('p', hints[part.name]), ...askedText(item).map((line) => element('p', line)), pictures);
+  if (part.name === 'pictures') {
+    const fine = element('button', 'All fine', { type: 'button' });
+    fine.addEventListener('click', fillFine);
+    main.append(fine);
+  }
+  main.append(...questionsOf(part, item).map(fieldOf));
+  byId('previous').disabled = partIndex === 0 && itemIndex === 0;
+  byId('next').disabled = partIndex === parts.length - 1 && itemIndex === part.items.length - 1;
+  showParts();
+}
+
+function go(part, item) {
+  partIndex = part;
+  itemIndex = item;
+  showItem();
+  byId('item').querySelector('h2').focus();
+}
+
+function move(step) {
+  const index = itemIndex + step;
+  if (index >= 0 && index < currentPart().items.length) go(partIndex, index);
+  else if (index < 0 && partIndex > 0) go(partIndex - 1, parts[partIndex - 1].items.length - 1);
+  else if (index > 0 && partIndex < parts.length - 1) go(partIndex + 1, 0);
+}
+
+// Goes to the first item without an answer after the current one, and around to the start.
+function goToOpen() {
+  const all = parts.flatMap((part, first) => part.items.map((item, second) => ({ part, item, first, second })));
+  const here = all.findIndex((entry) => entry.first === partIndex && entry.second === itemIndex);
+  const found = [...all.slice(here + 1), ...all.slice(0, here + 1)].find((entry) => !isDone(entry.part, entry.item));
+  if (found) go(found.first, found.second);
+  else byId('status').textContent = 'Every item has its answers. Save the file.';
+}
+
+function saveFile() {
+  const text = JSON.stringify({ kind: data.kind, version: 1, page_id: data.page_id, saved_at: new Date().toISOString(), answers }, null, 1);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = element('a', '', { href: url, download: `answers-${data.page_id}.json` });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  isSaved = true;
+  byId('status').textContent = `Saved answers-${data.page_id}.json in the download folder of the browser.`;
+}
+
+async function loadFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  let message = 'This is not a file of answers of this page. Nothing changed.';
+  try {
+    const given = JSON.parse(await file.text());
+    if (given.kind === data.kind && given.page_id === data.page_id) {
+      takeAnswers(given.answers);
+      store();
+      isSaved = true;
+      showItem();
+      message = 'The answers of the file are loaded.';
+    }
+  } catch {
+    message = 'The file could not be read. Nothing changed.';
+  }
+  event.target.value = '';
+  byId('status').textContent = message;
+}
+
+// Letters only: the arrows belong to the radio buttons.
+function onKey(event) {
+  if (event.ctrlKey || event.altKey || event.metaKey || event.target.type === 'number') return;
+  const key = event.key.toLowerCase();
+  const choice = { a: 'A', b: 'B', s: 'same' }[key];
+  if (key === 'p') move(-1);
+  else if (key === 'n') move(1);
+  else if (choice && currentPart().name === 'pairs') {
+    setAnswer(data.questions.pairs[0], choice);
+    if (itemIndex < currentPart().items.length - 1) move(1);
+    else showItem();
+  }
+}
+
+try {
+  const kept = localStorage.getItem(storageKey);
+  if (kept) takeAnswers(JSON.parse(kept));
+} catch {
+  // Nothing kept, or not readable: the page starts empty, and store() below tells whether the browser can keep answers.
+}
+store();
+byId('smoke').hidden = !data.smoke;
+byId('previous').addEventListener('click', () => move(-1));
+byId('next').addEventListener('click', () => move(1));
+byId('open').addEventListener('click', goToOpen);
+byId('save').addEventListener('click', saveFile);
+byId('load').addEventListener('change', loadFile);
+document.addEventListener('keydown', onKey);
+window.addEventListener('beforeunload', (event) => {
+  if (!isStored && !isSaved) event.preventDefault();
+});
+showItem();
+</script>
+</body>
+</html>

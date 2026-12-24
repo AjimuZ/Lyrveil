@@ -823,7 +823,13 @@ the container and the memory that are measured already; newer models may draw be
 - [ ] P26.4 Planned: one image model for each style, chosen in **Modelli AI**, and the photographic checkpoints in the catalog.
 - [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
 - [ ] P26.6 Planned: a request for the likeness of a real person is refused.
-- [ ] P26.7 Planned: a blind comparison of image models on the owner's PC, for both styles, that no rebuild can spoil.
+- [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil
+  ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)):
+  `scripts\lyrveil.cmd test quality ImageModels` ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models))
+  draws the same invented adults, scenes and seeds with NoobAI-XL 1.1 and Anima Aesthetic v1.1, and with Juggernaut XL
+  Ragnarok and Juggernaut Moss V1. It writes a page that names no model, a key that is written once, and the times and the
+  memory of each model. `test quality-rating` reads the owner's answers and applies a rule written before anybody looked.
+  Only the static checks ran; waiting on a run of the tests, on the files of the four models and on the comparison.
 - [ ] P26.8 Moved to P27.1 and P27.2: the owner asked on 2026-12-24 for a second image model in each style.
 - [ ] P26.9 Planned, only after a measurement: the character's own approved portrait, drawn by Lyrveil, as the reference
   that keeps its face.

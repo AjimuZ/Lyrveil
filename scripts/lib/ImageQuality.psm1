@@ -25,7 +25,7 @@ $script:Attribute = [ordered]@{
 }
 
 function Get-ImageField {
-    # Returns the member Name of Value (a hashtable, ordered dictionary or parsed JSON object), or $null when it has none. Not exported.
+    # Returns the member Name of Value (a hashtable, ordered dictionary or parsed JSON object), or $null when it has none.
     param($Value, [string]$Name)
 
     if ($null -eq $Value) { return $null }
@@ -39,7 +39,7 @@ function Get-ImageField {
 }
 
 function Get-ImageShuffle {
-    # Returns Item in a random order drawn from Random (Fisher-Yates), so one seed gives one order. Not exported.
+    # Returns Item in a random order drawn from Random (Fisher-Yates), so one seed gives one order.
     param([object[]]$Item = @(), [System.Random]$Random)
 
     $list = New-Object System.Collections.Generic.List[object]
@@ -672,4 +672,4 @@ function Invoke-ImageReview {
 }
 
 Export-ModuleMember -Function Get-ImageNearestRank, Get-ImageReviewSheet, Read-ImageReview, Get-ImageVerdict, Write-ImageArtifact,
-    Test-ImageReviewSheet, Invoke-ImageReview
+    Test-ImageReviewSheet, Invoke-ImageReview, Get-ImageField, Get-ImageShuffle

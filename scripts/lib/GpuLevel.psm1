@@ -10,6 +10,8 @@ $script:ProjectName = 'lyrveil-gpu-test'
 $script:DataVolume = 'lyrveil-gpu-test-data'
 $script:ModelsVolume = 'lyrveil-models'
 $script:ComposeFiles = @('-f', 'compose.yaml', '-f', 'tests/gpu/compose.gpu-test.yaml')
+# The override that also mounts the folders of an image model in separate files (Start-GpuTestRuntime -WithModelFolder).
+$script:ModelFolderFile = 'tests/gpu/compose.image-models.yaml'
 $script:Services = @('lyrveil-llm', 'lyrveil-image')
 
 # The services that only the mode switch tests build and start (tests/gpu/ModeSwitch.Tests.ps1): the test-only
@@ -253,20 +255,21 @@ function Wait-GpuMemoryBelow {
 
 function Invoke-GpuCompose {
     <#
-    Runs "docker compose" for the test project in Root, with compose.yaml, tests/gpu/compose.gpu-test.yaml and the
-    "ai" profile, and returns @{ Status; Output } as Invoke-GpuNative does, with InputText, when given, on its
-    standard input.
+    Runs "docker compose" for the test project in Root, with compose.yaml, tests/gpu/compose.gpu-test.yaml, the
+    override files of ExtraFile and the "ai" profile, and returns @{ Status; Output } as Invoke-GpuNative does, with
+    InputText, when given, on its standard input.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
         [string[]]$Argument = @(),
+        [string[]]$ExtraFile = @(),
         [string]$InputText = $null,
         [switch]$Capture
     )
 
-    $arguments = Get-GpuComposeArgument -Argument $Argument
+    $arguments = Get-GpuComposeArgument -Argument $Argument -ExtraFile $ExtraFile
     if ($PSBoundParameters.ContainsKey('InputText')) {
         return (Invoke-GpuNative -Directory $Root -Command 'docker' -Argument $arguments -InputText $InputText -Capture:$Capture)
     }
@@ -274,10 +277,12 @@ function Invoke-GpuCompose {
 }
 
 function Get-GpuComposeArgument {
-    # Returns the docker arguments of "docker compose" for the test project with Argument appended. Not exported.
-    param([string[]]$Argument = @())
+    # Returns the docker arguments of "docker compose" for the test project, with the override files ExtraFile after its
+    # own, and Argument appended. Not exported.
+    param([string[]]$Argument = @(), [string[]]$ExtraFile = @())
 
-    return [string[]](@('compose', '-p', $script:ProjectName) + $script:ComposeFiles + @('--profile', 'ai') + @($Argument))
+    $files = $script:ComposeFiles + @($ExtraFile | ForEach-Object { '-f'; $_ })
+    return [string[]](@('compose', '-p', $script:ProjectName) + $files + @('--profile', 'ai') + @($Argument))
 }
 
 function Get-GpuTestProfile {
@@ -451,6 +456,17 @@ function Test-GpuTestConfiguration {
     return [string[]]$failures.ToArray()
 }
 
+function Get-GpuConfigurationProblem {
+    # Resolves the test project's configuration, with the override files ExtraFile, and returns what
+    # Test-GpuTestConfiguration says against it, or the status of "docker compose config" when that failed. None means
+    # that it is safe to start. Not exported.
+    param([string]$Root, [string[]]$ExtraFile = @())
+
+    $config = Invoke-GpuCompose -Root $Root -Capture -ExtraFile $ExtraFile -Argument (@('config', '--format', 'json') + $script:Services + $script:StackServices)
+    if ($config.Status -ne 0) { return [string[]]@("docker compose config exited with status $($config.Status).") }
+    return [string[]]@(Test-GpuTestConfiguration -Text ($config.Output -join "`n"))
+}
+
 function Get-GpuTestLeftover {
     <#
     Returns a line for every container that carries the test project's label and every volume whose name starts with
@@ -606,18 +622,29 @@ function Start-GpuTestRuntime {
     <#
     Starts Service of the test project from its built image, without dependencies, and waits up to TimeoutSecond, ten
     minutes by default, for its health check. Returns the exit status of "up --wait": 0 when the runtime is healthy. On
-    failure it prints the last 60 log lines, which hold no prompt because the runtimes run quiet.
+    failure it prints the last 60 log lines, which hold no prompt because the runtimes run quiet. With WithModelFolder,
+    for lyrveil-image and an image model in separate files (T-QLT-12), it adds tests/gpu/compose.image-models.yaml,
+    which also mounts the model's folders read-only; it checks that configuration as the level checks its own, and
+    returns 1, starting nothing, when it could reach an installation.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([int])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
         [Parameter(Mandatory = $true)] [string]$Service,
-        [ValidateRange(10, 600)] [int]$TimeoutSecond = 600
+        [ValidateRange(10, 600)] [int]$TimeoutSecond = 600,
+        [switch]$WithModelFolder
     )
 
     if (-not $PSCmdlet.ShouldProcess($Service, 'Start the test runtime')) { return 0 }
-    $up = Invoke-GpuCompose -Root $Root -Argument @('up', '--detach', '--wait', '--wait-timeout', "$TimeoutSecond", '--no-deps', '--no-build', $Service)
+    $extra = [string[]]@()
+    if ($WithModelFolder) {
+        $extra = [string[]]@($script:ModelFolderFile)
+        $problems = @(Get-GpuConfigurationProblem -Root $Root -ExtraFile $extra)
+        foreach ($problem in $problems) { Write-Host "  $problem" }
+        if ($problems.Length -gt 0) { return 1 }
+    }
+    $up = Invoke-GpuCompose -Root $Root -ExtraFile $extra -Argument @('up', '--detach', '--wait', '--wait-timeout', "$TimeoutSecond", '--no-deps', '--no-build', $Service)
     if ($up.Status -ne 0) {
         Write-Host "  $Service did not become healthy (exit $($up.Status)). Its last log lines:"
         $null = Invoke-GpuCompose -Root $Root -Argument @('logs', '--no-color', '--tail', '60', $Service)
@@ -793,7 +820,7 @@ function Invoke-GpuBackendProbe {
     JSON line it printed, or $null. structured_task (T-GPU-05) takes "prompt" and "check"; image_presets (T-GPU-06,
     T-IMG-14) takes "workflow" and "rule"; extraction_eval (T-QLT-06, and the structured prompts of the SmartCache
     measurement of T-QLT-05) takes "prompt", "check" and "score"; image_quality (T-QLT-02, T-QLT-07) takes "plan";
-    group_chat (T-QLT-11) takes "plan", "prompt" and "score". The
+    group_chat (T-QLT-11) takes "plan", "prompt" and "score"; image_models (T-QLT-12) takes "plan". The
     container has no network, a read-only root and no
     capability, carries the test project's label, so the level's leftover check would see it, and is removed when it
     exits.
@@ -802,7 +829,7 @@ function Invoke-GpuBackendProbe {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
-        [ValidateSet('structured_task', 'image_presets', 'extraction_eval', 'image_quality', 'group_chat')] [string]$Probe = 'structured_task',
+        [ValidateSet('structured_task', 'image_presets', 'extraction_eval', 'image_quality', 'group_chat', 'image_models')] [string]$Probe = 'structured_task',
         [Parameter(Mandatory = $true)] [ValidateSet('prompt', 'check', 'workflow', 'rule', 'score', 'plan')] [string]$Action,
         [Parameter(Mandatory = $true)] [hashtable]$Body
     )
@@ -824,8 +851,9 @@ function Invoke-GpuBackendProbe {
 # workflow to ComfyUI, polls its history every half second, reads the PNG header of the first saved image through
 # /view, and prints one JSON line. execution_seconds comes from ComfyUI's own execution_start and execution_success
 # timestamps (milliseconds), so it holds no polling delay. With __EXPORT__ true it first prints one line "DATA " and
-# the first image re-encoded as a JPEG of quality 92, in base64, so the last line stays the JSON line.
-# __WORKFLOW__, __TIMEOUT__ and __EXPORT__ are replaced.
+# the first image re-encoded as a JPEG of quality 92, in base64, so the last line stays the JSON line; a __SIZE__ that
+# is not None is the (width, height) it scales that image to first. __WORKFLOW__, __TIMEOUT__, __EXPORT__ and __SIZE__
+# are replaced.
 $script:ImageJobClient = @'
 import json, struct, time, urllib.parse, urllib.request as request
 workflow = json.loads(r'''__WORKFLOW__''')
@@ -868,7 +896,11 @@ if images:
         import base64, io
         from PIL import Image
         buffer = io.BytesIO()
-        Image.open(io.BytesIO(data)).convert('RGB').save(buffer, 'JPEG', quality=92)
+        picture = Image.open(io.BytesIO(data)).convert('RGB')
+        size = __SIZE__
+        if size and picture.size != size:
+            picture = picture.resize(size, Image.Resampling.LANCZOS)
+        picture.save(buffer, 'JPEG', quality=92)
         print('DATA ' + base64.b64encode(buffer.getvalue()).decode())
 print(json.dumps({'prompt_id': prompt_id, 'status': status, 'seconds': seconds, 'execution_seconds': execution, 'images': len(images), 'width': width, 'height': height}))
 '@
@@ -934,7 +966,9 @@ function Invoke-GpuImageGraph {
     timestamps ($null when it reported none), images (the number saved) and width and height of the first saved PNG
     (0 when none was read). The image stays in the runtime's tmpfs and is never copied out, unless SavePath is given:
     then the first saved image goes, as a JPEG of quality 92, to that file (its folder must exist; the quality review
-    needs the pictures), and Result has saved $true when the file was written. Without SavePath nothing is written.
+    needs the pictures), and Result has saved $true when the file was written. SaveWidth and SaveHeight, both above 0,
+    scale that file to one size, so a review can show the pictures of every model alike; width and height stay those of
+    the PNG. Without SavePath nothing is written.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -942,13 +976,16 @@ function Invoke-GpuImageGraph {
         [Parameter(Mandatory = $true)] [string]$Root,
         [Parameter(Mandatory = $true)] [ValidatePattern('^[\x20-\x7E]+$')] [string]$WorkflowJson,
         [ValidateRange(10, 600)] [int]$TimeoutSecond = 240,
-        [string]$SavePath = ''
+        [string]$SavePath = '',
+        [ValidateRange(0, 8192)] [int]$SaveWidth = 0,
+        [ValidateRange(0, 8192)] [int]$SaveHeight = 0
     )
 
     # The text goes into a raw triple-quoted Python string, which three quotes in a row would end.
     if ($WorkflowJson.Contains("'''")) { throw 'The workflow JSON holds three single quotes in a row.' }
     $export = if ($SavePath) { 'True' } else { 'False' }
-    $client = $script:ImageJobClient.Replace('__WORKFLOW__', $WorkflowJson).Replace('__TIMEOUT__', "$TimeoutSecond").Replace('__EXPORT__', $export)
+    $size = if ($SaveWidth -gt 0 -and $SaveHeight -gt 0) { "($SaveWidth, $SaveHeight)" } else { 'None' }
+    $client = $script:ImageJobClient.Replace('__TIMEOUT__', "$TimeoutSecond").Replace('__EXPORT__', $export).Replace('__SIZE__', $size).Replace('__WORKFLOW__', $WorkflowJson)
     $run = Invoke-GpuCompose -Root $Root -Capture -InputText $client -Argument @('exec', '-T', 'lyrveil-image', 'python', '-')
     $parsed = $null
     $last = @($run.Output | Where-Object { $_.Trim() } | Select-Object -Last 1)
@@ -969,6 +1006,81 @@ function Invoke-GpuImageGraph {
         if ($null -ne $parsed) { $parsed | Add-Member -NotePropertyName 'saved' -NotePropertyValue $saved -Force }
     }
     return @{ Status = [int]$run.Status; Result = $parsed }
+}
+
+# The probe of Get-GpuImageMemory, run by the Python of lyrveil-image from its standard input.
+$script:ImageMemoryProbe = @'
+import json, os
+def read(path, name):
+    with open(path) as lines:
+        for line in lines:
+            if line.startswith(name + ':'):
+                return int(line.split()[1])
+    return 0
+peak = 0
+for entry in os.listdir('/proc'):
+    if entry.isdigit():
+        try:
+            peak = max(peak, read('/proc/' + entry + '/status', 'VmHWM'))
+        except OSError:
+            pass
+swap = read('/proc/meminfo', 'SwapTotal') - read('/proc/meminfo', 'SwapFree')
+print(json.dumps({'peak_kib': peak, 'swap_kib': swap}))
+'@
+
+function Get-GpuImageMemory {
+    <#
+    Returns @{ PeakMiB; SwapMiB } of the running lyrveil-image: the most RAM that one of its processes has held since it
+    started (VmHWM, which the kernel keeps, so no sample can miss it; it counts the pages of a model file that the
+    process maps), and the swap in use now in the whole Docker VM. Both are -1 when the container does not answer.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory = $true)] [string]$Root)
+
+    $run = Invoke-GpuCompose -Root $Root -Capture -InputText $script:ImageMemoryProbe -Argument @('exec', '-T', 'lyrveil-image', 'python', '-')
+    $parsed = $null
+    if ($run.Status -eq 0) {
+        try { $parsed = ($run.Output -join "`n") | ConvertFrom-Json }
+        catch { $parsed = $null }
+    }
+    if ($null -eq (Get-JsonProperty $parsed 'peak_kib')) { return @{ PeakMiB = -1; SwapMiB = -1 } }
+    return @{ PeakMiB = [int][math]::Round($parsed.peak_kib / 1024); SwapMiB = [int][math]::Round($parsed.swap_kib / 1024) }
+}
+
+function Get-GpuModelFile {
+    <#
+    Returns a hashtable from each file of Path that exists, such as image/vae/x.safetensors in the models volume, to
+    @{ Bytes; Sha256 }: its size and, with Hash, its SHA-256 in lower case ('' without). Hash reads the whole files,
+    which takes a while. It runs a one-off container of the built image runtime image as the user 10001, with no network
+    and the volume read-only. Returns $null when the volume does not exist or the container failed, so an unread
+    volume never looks like an empty one.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param(
+        [Parameter(Mandatory = $true)] [string]$Root,
+        [Parameter(Mandatory = $true)] [ValidatePattern('^image/[a-z_]+/[A-Za-z0-9._-]{1,128}$')] [string[]]$Path,
+        [switch]$Hash
+    )
+
+    # "docker run --volume" would create a volume that does not exist.
+    $volume = Invoke-GpuNative -Directory $Root -Command 'docker' -Capture -Argument @('volume', 'inspect', '--format', '{{.Name}}', $script:ModelsVolume)
+    if ($volume.Status -ne 0) { return $null }
+    # No double quote, which Windows PowerShell 5.1 would pass unescaped, and no path with a space (ValidatePattern).
+    $sum = if ($Hash) { '$(sha256sum $f | cut -c1-64)' } else { '-' }
+    $shellScript = 'set -eu; cd /models; for f; do if [ -f $f ]; then echo $f $(stat -c %s $f) ' + $sum + '; fi; done'
+    $run = Invoke-GpuNative -Directory $Root -Command 'docker' -Capture -Argument (@(
+            'run', '--rm', '--network', 'none', '--read-only', '--user', '10001:10001', '--cap-drop', 'ALL',
+            '--security-opt', 'no-new-privileges:true', '--label', "com.docker.compose.project=$script:ProjectName",
+            '--volume', "$($script:ModelsVolume):/models:ro", '--entrypoint', '/bin/sh', 'lyrveil/image:gpu-test', '-c', $shellScript, 'sh') + $Path)
+    if ($run.Status -ne 0) { return $null }
+    $files = @{}
+    foreach ($line in $run.Output) {
+        if ($line -notmatch '^(image/\S+) (\d+) (-|[0-9a-f]{64})\s*$') { continue }
+        $files[$Matches[1]] = @{ Bytes = [long]$Matches[2]; Sha256 = $(if ($Matches[3] -eq '-') { '' } else { $Matches[3] }) }
+    }
+    return $files
 }
 
 function Invoke-GpuTextPost {
@@ -1719,9 +1831,7 @@ function Invoke-GpuLevel {
         if (-not $ready) { Write-Host "  [FAIL] ${Level}: an earlier test project or its volume could not be removed" }
         if ($ready) {
             Write-Host 'GPU: checking the resolved configuration'
-            $config = Invoke-GpuCompose -Root $Root -Capture -Argument (@('config', '--format', 'json') + $script:Services + $script:StackServices)
-            $problems = @("docker compose config exited with status $($config.Status).")
-            if ($config.Status -eq 0) { $problems = @(Test-GpuTestConfiguration -Text ($config.Output -join "`n")) }
+            $problems = @(Get-GpuConfigurationProblem -Root $Root)
             foreach ($problem in $problems) { Write-Host "         $problem" }
             $ready = ($problems.Length -eq 0)
             if (-not $ready) { Write-Host "  [FAIL] ${Level}: the resolved configuration could reach an installation; nothing was started" }
@@ -1765,4 +1875,5 @@ Export-ModuleMember -Function Invoke-GpuLevel, Get-GpuTestSetting, Get-GpuSample
     Stop-GpuMemorySampler, Open-GpuCommandLog, Close-GpuCommandLog, Initialize-GpuStackImage, New-GpuTestRuntimeContainer,
     Set-GpuTestDataOwner, Invoke-GpuServiceApi, Start-GpuVramLoad, Get-GpuVramLoad, Stop-GpuVramLoad, Start-GpuTimelineSampler,
     Stop-GpuTimelineSampler, Get-GpuTestServiceLog, Read-GpuTestLaunchFile, Get-GpuTestServiceTop, Invoke-GpuHostProcessProbe,
-    Invoke-GpuRouteProbe, Invoke-GpuRouteControl, Get-GpuTestNetworkFact, Get-GpuTestMemory, Get-GpuDockerMemoryTotal
+    Invoke-GpuRouteProbe, Invoke-GpuRouteControl, Get-GpuTestNetworkFact, Get-GpuTestMemory, Get-GpuDockerMemoryTotal,
+    Get-GpuImageMemory, Get-GpuModelFile
