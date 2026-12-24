@@ -117,6 +117,9 @@ an entry says "not yet run", the test was written and has not run.
   the **Aspetto** tab, face, hair, eyes, body, marks, accessories and usual clothes, now reach the chat too, so "di che
   colore hai i capelli?" gets the answer the photos show. Before, only the images read them and the character made the
   answer up. Written, not yet run or measured.
+- A spontaneous message about a long silence is no longer sent when someone wrote in the meantime (P07.8). Quiet hours
+  could hold it back until the next morning, and it arrived even if you had written during the night. Written, not yet
+  run.
 - Characters stay on the phone in long chats too
   ([ADR 0074](docs/decisions/0074-the-phone-rule-outlasts-the-chat.md), P21.1): the rule that the two write from their
   phones now also outranks the memories, the summary and the messages already written, and a gesture the user writes as

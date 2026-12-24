@@ -122,10 +122,11 @@ class SchedulerService:
         """Runs one pass and returns what it did. Blocks; run it in a worker thread.
 
         Does nothing, and takes no write lock, while `proactive.enabled` is off, which is the default. Otherwise, in one
-        transaction and for each conversation whose own `enabled` is true: creates the events that are due, then
-        queues at most one job, for the oldest due event, when no limit holds it back, no other message of the
-        conversation is being written and the user was not active in the last 2 minutes (the event then moves 10
-        minutes later). A full queue ends the pass; the event stays pending for the next one.
+        transaction and for each conversation whose own `enabled` is true: creates the events that are due, ends the
+        waiting ones about a silence that a message has broken, then queues at most one job, for the oldest due event,
+        when no limit holds it back, no other message of the conversation is being written and the user was not active
+        in the last 2 minutes (the event then moves 10 minutes later). A full queue ends the pass; the event stays
+        pending for the next one.
         """
 
         if not read(self._engine, _switched_on):
@@ -230,11 +231,10 @@ class SchedulerService:
             made += 1
 
         if EventKind.INACTIVITY_CHECK in settings.kinds:
-            last = conversation.last_message_at or conversation.created_at
-            quiet_for = now - from_utc_text(last)
+            quiet_for = now - from_utc_text(conversation.silent_since)
             # One check per silence: an event created since the last message already covers it.
             if quiet_for >= timedelta(hours=settings.inactivity_hours) and not store.has_event(
-                connection, conversation.id, EventKind.INACTIVITY_CHECK, created_since=last
+                connection, conversation.id, EventKind.INACTIVITY_CHECK, created_since=conversation.silent_since
             ):
                 create(EventKind.INACTIVITY_CHECK, stamp, None)
         if EventKind.FOLLOW_UP in settings.kinds:
@@ -264,8 +264,15 @@ class SchedulerService:
         now: datetime,
         global_cap: int,
     ) -> int:
-        """Queues a job for the oldest due event of an enabled kind when the rules allow it. Returns 1 or 0."""
+        """Queues a job for the oldest due event of an enabled kind when the rules allow it. Returns 1 or 0.
+
+        An event that quiet hours or a limit held back can outlive its reason, so the silences that ended are dropped
+        first, whatever the limits say.
+        """
         stamp = to_utc_text(now)
+        ended = store.end_broken_silences(connection, conversation, stamp)
+        if ended:
+            logger.info("proactive_silence_ended", conversation_id=conversation.id, events=ended)
         event = next(
             (event for event in store.due_events(connection, conversation.id, stamp) if event.kind in settings.kinds),
             None,

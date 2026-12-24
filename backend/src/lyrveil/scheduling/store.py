@@ -29,6 +29,12 @@ class ConversationRow:
     initiative_frequency: str | None
     shares_memory: bool
 
+    @property
+    def silent_since(self) -> str:
+        """When the current silence began: at the newest message of either side, or at the creation of an empty
+        chat."""
+        return self.last_message_at or self.created_at
+
 
 @dataclass(frozen=True)
 class EventRow:
@@ -154,6 +160,24 @@ def has_event(
         },
     ).first()
     return found is not None
+
+
+def end_broken_silences(connection: Connection, conversation: ConversationRow, now: str) -> int:
+    """Ends as `cancelled` (reason `silence_ended`) the `pending` inactivity events of the conversation created before
+    its current silence began: a message came after them, so what they are about is over. Returns how many.
+
+    The row stays as a trace. It cannot hold back the event of a later silence, because has_event then asks only for
+    events created since that silence began.
+    """
+    result = connection.execute(
+        text(
+            "UPDATE scheduled_events SET status = 'cancelled', outcome_reason = 'silence_ended', updated_at = :now "
+            "WHERE conversation_id = :id AND kind = 'inactivity_check' AND status = 'pending' "
+            "AND created_at < :silent_since"
+        ),
+        {"id": conversation.id, "silent_since": conversation.silent_since, "now": now},
+    )
+    return int(result.rowcount)
 
 
 def expired_open_threads(connection: Connection, conversation: ConversationRow, since: str, until: str) -> list[str]:

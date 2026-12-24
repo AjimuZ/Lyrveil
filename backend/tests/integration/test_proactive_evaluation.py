@@ -1,9 +1,10 @@
-"""T-SCH-01 and T-SCH-06 (queue side): SchedulerService on a migrated database with a fake clock.
+"""T-SCH-01, T-SCH-06 (queue side) and T-SCH-09: SchedulerService on a migrated database with a fake clock.
 
 Checks that nothing is created while the global switch or the conversation's own switch is off, the events each trigger
 creates once, that a due event becomes a `proactive_message` job under the limits, the postponement after recent user
-activity, that a job needs only the text mode, that a chat follows up its own open threads and those shared with its
-persona only, and that deleting a conversation cancels its pending events.
+activity, that an event about a silence ends when a message breaks it, that a job needs only the text mode, that a chat
+follows up its own open threads and those shared with its persona only, and that deleting a conversation cancels its
+pending events.
 """
 
 import json
@@ -19,7 +20,7 @@ from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
-from lyrveil.scheduling.service import SchedulerService
+from lyrveil.scheduling.service import Evaluation, MissedResolution, SchedulerService
 from lyrveil.services.conversations import ConversationService
 
 ROME = ZoneInfo("Europe/Rome")
@@ -83,6 +84,8 @@ def add_chat(
 
 
 def add_user_message(engine: Engine, conversation_id: str, at: datetime) -> None:
+    """Inserts a message of the user and moves the chat's `last_message_at` to it, like the message service does."""
+
     def work(connection: Connection) -> None:
         connection.execute(
             text(
@@ -90,6 +93,28 @@ def add_user_message(engine: Engine, conversation_id: str, at: datetime) -> None
                 "VALUES (:id, :conversation_id, 1, 'user', 'text', 'complete', 'ciao', :at)"
             ),
             {"id": new_id(), "conversation_id": conversation_id, "at": to_utc_text(at)},
+        )
+        connection.execute(
+            text("UPDATE conversations SET last_message_at = :at WHERE id = :id"),
+            {"id": conversation_id, "at": to_utc_text(at)},
+        )
+
+    write(engine, work)
+
+
+def add_open_thread(engine: Engine, conversation_id: str, due: datetime) -> None:
+    """Inserts an active `open_thread` memory of the chat whose `valid_until` is `due`."""
+
+    def work(connection: Connection) -> None:
+        connection.execute(
+            text(
+                "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, provenance, "
+                "durability, status, importance, confidence, locked, expires_at, fingerprint, language, created_at, "
+                "updated_at) SELECT :id, c.character_id, 'conversation', c.id, 'open_thread', 'esame di giovedi', "
+                "'stated', 'lasting', 'active', 3, 0.9, 0, :due, 'fp', 'it', :due, :due FROM conversations AS c "
+                "WHERE c.id = :conversation"
+            ),
+            {"id": new_id(), "conversation": conversation_id, "due": to_utc_text(due)},
         )
 
     write(engine, work)
@@ -103,6 +128,16 @@ def events(engine: Engine) -> list[tuple[str, str, str]]:
         ).all(),
     )
     return [(row.kind, row.status, row.due_at) for row in rows]
+
+
+def outcomes(engine: Engine) -> list[tuple[str, str, str | None]]:
+    rows = read(
+        engine,
+        lambda connection: connection.execute(
+            text("SELECT kind, status, outcome_reason FROM scheduled_events ORDER BY created_at, id")
+        ).all(),
+    )
+    return [(row.kind, row.status, row.outcome_reason) for row in rows]
 
 
 def jobs(engine: Engine) -> list[tuple[str, str, str, str]]:
@@ -211,6 +246,61 @@ def test_quiet_hours_hold_the_job_back_and_the_event_waits(migrated: Engine, clo
     assert (result.events_created, result.jobs_queued) == (0, 1)
 
 
+def test_a_message_of_the_user_drops_the_waiting_event_about_the_silence_it_broke(
+    migrated: Engine, clock: FakeClock
+) -> None:
+    """T-SCH-09: quiet hours hold the event back, the user writes, and nothing arrives in the morning; the next silence
+    is considered like any other."""
+    switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
+    conversation = add_chat(migrated, proactive_json=ENABLED)
+    clock.now = datetime(2026, 11, 9, 23, 0, tzinfo=UTC)  # 00:00 local: the event waits
+    assert service(migrated, clock).evaluate() == Evaluation(events_created=1)
+
+    add_user_message(migrated, conversation, clock.now + timedelta(minutes=30))
+    clock.now = datetime(2026, 11, 10, 8, 0, tzinfo=UTC)  # 09:00 local: the window is open
+    assert service(migrated, clock).evaluate() == Evaluation()
+    assert outcomes(migrated) == [("inactivity_check", "cancelled", "silence_ended")]
+    assert jobs(migrated) == []
+
+    clock.now = datetime(2026, 11, 11, 8, 0, tzinfo=UTC)  # more than a day after the message: a new silence
+    assert service(migrated, clock).evaluate() == Evaluation(events_created=1, jobs_queued=1)
+    assert outcomes(migrated) == [
+        ("inactivity_check", "cancelled", "silence_ended"),
+        ("inactivity_check", "running", None),
+    ]
+
+
+def test_a_broken_silence_is_dropped_at_the_next_pass_even_in_quiet_hours(migrated: Engine, clock: FakeClock) -> None:
+    """T-SCH-09: a restart in the night must not count it among the missed messages."""
+    switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
+    conversation = add_chat(migrated, proactive_json=ENABLED)
+    clock.now = datetime(2026, 11, 9, 23, 0, tzinfo=UTC)
+    service(migrated, clock).evaluate()
+
+    add_user_message(migrated, conversation, clock.now + timedelta(minutes=30))
+    clock.now += timedelta(minutes=31)
+    assert service(migrated, clock).evaluate() == Evaluation()
+
+    assert outcomes(migrated) == [("inactivity_check", "cancelled", "silence_ended")]
+    clock.now += timedelta(hours=1)
+    assert service(migrated, clock).resolve_missed() == MissedResolution()
+
+
+def test_a_message_of_the_user_leaves_the_other_waiting_events(migrated: Engine, clock: FakeClock) -> None:
+    """T-SCH-09: an open thread is still a reason to write after the user has written."""
+    switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
+    conversation = add_chat(migrated, proactive_json=json.dumps({"enabled": True, "kinds": ["follow_up"]}))
+    add_open_thread(migrated, conversation, NOW)
+    clock.now = datetime(2026, 11, 9, 23, 0, tzinfo=UTC)
+    assert service(migrated, clock).evaluate() == Evaluation(events_created=1)
+
+    add_user_message(migrated, conversation, clock.now + timedelta(minutes=30))
+    clock.now = datetime(2026, 11, 10, 8, 0, tzinfo=UTC)
+
+    assert service(migrated, clock).evaluate() == Evaluation(jobs_queued=1)
+    assert outcomes(migrated) == [("follow_up", "running", None)]
+
+
 def test_the_unanswered_limit_keeps_a_conversation_silent_until_the_user_writes(
     migrated: Engine, clock: FakeClock
 ) -> None:
@@ -241,22 +331,7 @@ def test_the_unanswered_limit_keeps_a_conversation_silent_until_the_user_writes(
 def test_recent_user_activity_postpones_the_event_by_ten_minutes(migrated: Engine, clock: FakeClock) -> None:
     switch(migrated, settings_repository.PROACTIVE_ENABLED, True)
     conversation = add_chat(migrated, proactive_json=json.dumps({"enabled": True, "kinds": ["follow_up"]}))
-    due = NOW - timedelta(minutes=5)
-    memory = new_id()
-
-    def work(connection: Connection) -> None:
-        connection.execute(
-            text(
-                "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, provenance, "
-                "durability, status, importance, confidence, locked, expires_at, fingerprint, language, created_at, "
-                "updated_at) SELECT :id, c.character_id, 'conversation', c.id, 'open_thread', 'esame di giovedi', "
-                "'stated', 'lasting', 'active', 3, 0.9, 0, :due, 'fp', 'it', :due, :due FROM conversations AS c "
-                "WHERE c.id = :conversation"
-            ),
-            {"id": memory, "conversation": conversation, "due": to_utc_text(due)},
-        )
-
-    write(migrated, work)
+    add_open_thread(migrated, conversation, NOW - timedelta(minutes=5))
     add_user_message(migrated, conversation, NOW - timedelta(seconds=30))
 
     result = service(migrated, clock).evaluate()
@@ -271,20 +346,7 @@ def test_a_follow_up_is_created_once_per_open_thread(migrated: Engine, clock: Fa
     conversation = add_chat(
         migrated, proactive_json=json.dumps({"enabled": True, "kinds": ["follow_up"]}), silent_for=timedelta(hours=1)
     )
-
-    def work(connection: Connection) -> None:
-        connection.execute(
-            text(
-                "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, provenance, "
-                "durability, status, importance, confidence, locked, expires_at, fingerprint, language, created_at, "
-                "updated_at) SELECT :id, c.character_id, 'conversation', c.id, 'open_thread', 'esame di giovedi', "
-                "'stated', 'lasting', 'active', 3, 0.9, 0, :due, 'fp', 'it', :due, :due FROM conversations AS c "
-                "WHERE c.id = :conversation"
-            ),
-            {"id": new_id(), "conversation": conversation, "due": to_utc_text(NOW - timedelta(hours=2))},
-        )
-
-    write(migrated, work)
+    add_open_thread(migrated, conversation, NOW - timedelta(hours=2))
 
     first = service(migrated, clock).evaluate()
     second = service(migrated, clock).evaluate()

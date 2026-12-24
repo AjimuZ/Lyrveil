@@ -8,7 +8,17 @@ repetition check. Delivered with P07.3: the missed-event policies at startup (`S
 stored `missed_events` notification. Delivered with P07.4: the time context lines of block 4. Delivered with P07.5: the
 in-app notifications (see [Notifications](#notifications)). Not delivered yet: `scheduled_message` events made by the
 user (the handler already serves them) and recurrence rules. Written with P07.7, not yet run: the routes and the screens
-that read and change the settings.
+that read and change the settings. Written with P07.8, not yet run: the end of an event about a silence that a message
+has broken.
+
+How P07.8 settles a point the text leaves open:
+
+- An `inactivity_check` can wait for hours, held back by quiet hours or a limit. Each pass, before it looks at the
+  limits, ends as `cancelled` (`silence_ended`) the waiting ones created before the chat's last message, of either side:
+  what they are about is over. The other kinds stay, because a message of the user does not take their reason away.
+- The next silence is considered like any other, because only an event created since the last message covers a silence.
+- An event whose job is already queued is not checked again, so a message the user sends in the moment before the job
+  starts does not stop it. The `decide` stage reads the newest messages and can still answer `send: false`.
 
 How P07.7 settles points the text leaves open ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)):
 
@@ -83,7 +93,8 @@ How P07.1 settles points the text leaves open:
   unanswered count is the sent messages after the user's last live message (all of them when the user never wrote).
 - The caps count the local day in `LYRVEIL_TZ`. A window whose `from` is after its `to` crosses midnight; `from` is
   included and `to` excluded.
-- `inactivity_check` is created once per silence: one event after the last message covers it. `follow_up` is created once
+- `inactivity_check` is created once per silence: one event after the last message covers it, and since P07.8 a message
+  ends the one that still waits. `follow_up` is created once
   per thread, for threads whose `valid_until` passed in the last 7 days. `contextual_initiative` slots older than
   10 minutes are not created, because nothing is simulated for a time the backend was off.
 - At most one job per conversation at a time, for the oldest due event whose kind is enabled. A held-back event stays
@@ -138,9 +149,10 @@ number generator. After `max_unanswered` messages with no answer, the conversati
 For each conversation with proactive messages enabled:
 
 1. Create due events for the triggers above.
-2. Skip when any limit applies: quiet hours, interval, daily caps, unanswered limit.
-3. Postpone by 10 minutes when the user was active in the last 2 minutes.
-4. Create a `proactive_message` job.
+2. End the waiting `inactivity_check` events whose silence a message has broken.
+3. Skip when any limit applies: quiet hours, interval, daily caps, unanswered limit.
+4. Postpone by 10 minutes when the user was active in the last 2 minutes.
+5. Create a `proactive_message` job.
 
 The job has priority 50, runs only in `LLM_READY` and never causes a mode change. During image work it simply waits.
 
