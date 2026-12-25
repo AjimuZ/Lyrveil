@@ -30,6 +30,7 @@ from lyrveil.domain.card_tags import (
     record_after_translation,
     record_of_edited_draft,
     record_of_version,
+    with_drafted_tags,
 )
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
@@ -118,6 +119,13 @@ def save_card(
     return saved
 
 
+def _with_drafted_tags(card: CharacterCard, drafted: DraftedLook | None) -> CharacterCard:
+    """Returns `card`, which was edited from `drafted` when given, with the tags a portrait wrote for it meanwhile."""
+    if drafted is None:
+        return card
+    return card.model_copy(update={"visual": with_drafted_tags(drafted, card.visual)})
+
+
 def _past_look(version: StoredVersion) -> PastLook:
     """Returns the look of `version` with what made it, as record_of_version follows it."""
     made = version.summary
@@ -148,15 +156,15 @@ class CharacterService:
     def create(self, raw_card: Mapping[str, Any], drafted: DraftedLook | None = None) -> CharacterSummary:
         """Returns a new active character at version 1. `raw_card` holds `identity` and, when given, `traits`,
         `communication` and `visual`; only the first name and the age are required. `drafted` is the look of the draft
-        that the card was edited from: its tags do not fit a text that the user rewrote since, so that text waits for
-        new ones (lyrveil.domain.card_tags).
+        or of the portrait that the card was edited from: its tags do not fit a text that the user rewrote since, so
+        that text waits for new ones, and the card takes those the portrait wrote (lyrveil.domain.card_tags).
 
         Raises ValidationFailedError, with an Italian detail, for anything validate_card refuses: an age under 18 or
         over 120, an empty or over-long name, a value outside the closed lists, an unknown field, a slot tag the
         vocabulary lacks, or an outfit with a reserved key. Raises ContentPolicyBlockedError when a text describes a
         minor or a free tag is one that no picture draws. Nothing is written in either case.
         """
-        card = validate_card(raw_card)
+        card = _with_drafted_tags(validate_card(raw_card), drafted)
         record = None if drafted is None else record_of_edited_draft(drafted, card.visual)
         return self._insert_new(card, actor="user", summary="Creazione", tag_record=record)
 
@@ -318,7 +326,7 @@ class CharacterService:
 
         `base_version_no` is the version the user was editing. With it, the English tags that `raw_card` still holds
         as that version had them take their current value, so a save does not undo the tags that a translation stored
-        meanwhile (keep_newer_tags). `drafted` is the look of the draft that the card was edited from, as in `create`.
+        meanwhile (keep_newer_tags). `drafted` is the look that the card was edited from, as in `create`.
 
         Returns the character. A card equal to the stored one writes nothing and keeps the version number; any other
         appends a version with actor `user` and a summary of the sections that changed.
@@ -327,7 +335,7 @@ class CharacterService:
         refuses and ContentPolicyBlockedError when a text describes a minor or a free tag is one that no picture draws;
         the stored card stays as it was in every case.
         """
-        card = validate_card(raw_card)
+        card = _with_drafted_tags(validate_card(raw_card), drafted)
         if base_version_no is None:
             return self._save(character_id, lambda _current: card, actor="user", drafted=drafted)
         base = self.get_version(character_id, base_version_no).card.visual

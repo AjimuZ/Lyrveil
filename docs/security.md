@@ -139,8 +139,9 @@ Error responses are generic. An unexpected exception answers `500` with the code
 - `/media/...` routes take identifiers and look up the path in the database.
 - Every delete resolves the real path and verifies that it sits below `data/media`, at least one level down. A refusal is logged and stops the operation.
 - Orphan cleanup only touches files matching the identifier pattern below `data/media`.
-- Writes go to `data/media/.staging` first and move into place with an atomic rename; startup empties `.staging`. No read,
-  write or delete accepts a path that resolves into `.staging`, to `data/media` itself or to a file directly in it.
+- Writes go to `data/media/.staging` first and move into place with an atomic rename; startup empties `.staging`, except
+  the folders of jobs. No read, write or delete accepts a path that resolves into `.staging`, to `data/media` itself or to
+  a file directly in it. The portrait of a card not saved yet is read there by the id of its job, a plain identifier.
 
 Delivered in P03.4a for character assets. An upload is checked in this order: size (over 15 MB is `413
 PAYLOAD_TOO_LARGE`), magic bytes, which must be PNG, JPEG or WebP and agree with the declared type (`415
@@ -399,6 +400,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Deleted conversations | Removed at once since P16.1; a leftover `deleted` row from before is purged at the next start |
 | `memory_extraction_runs.raw_output` | 30 days. Written since P04.2a; the removal, a `maintenance` job, is not delivered yet |
 | `prompt_assemblies` | Newest 200 per conversation, trimmed on every insert (since P04.9b). `prompt_text` only while diagnostic mode is on |
+| Portraits of characters not saved yet | 24 hours after they ended, the picture and the job with its look and prompts (P28.2, [ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)) |
 | `model_lifecycle_events` | Newest 50,000 rows, trimmed on every insert (since P06.5) |
 | Backups | Newest 7 in the data volume, the ones before a migration included; newest 14 in the Windows folder (`LYRVEIL_BACKUP_KEEP`, P25.18) |
 | Docker logs | 5 files of 10 MB per service |

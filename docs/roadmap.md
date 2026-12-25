@@ -915,7 +915,11 @@ the character is saved.
   and offers to try again. A save has them written when nobody is chatting, and a first picture writes them before it is
   drawn. Only the texts that changed get new tags: locked fields and tags chosen by hand stay. Only the static checks
   ran; waiting on the tests of T-CHR-17 and on a real model.
-- [ ] P28.2 Planned: the portrait of a character that is not saved yet, drawn again with another seed or with other looks.
+- [ ] P28.2 The portrait of a character that is not saved yet, drawn again with another seed or with other looks
+  ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). The backend draws the card in the form with a
+  fixed scene, so another portrait needs no text model. The one that is chosen becomes the avatar when the character is
+  saved, and the others go after a day. Its screen is P28.3. Only the static checks ran; waiting on the tests of T-CHR-18
+  and on a real model.
 - [ ] P28.3 Planned: **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to
   check. Writing everything by hand stays possible.
 - [ ] P28.4 A second request changes the draft instead of writing it again from nothing. **Cambia questa scheda** sends

@@ -96,6 +96,7 @@ from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.migration_backup import MigrationRefusedError, back_up_before_migration
 from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
+from lyrveil.services.portraits import PortraitService
 from lyrveil.services.proactive_messages import ProactiveMessageService
 from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
@@ -197,7 +198,8 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
     scheduler aborts a stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
     `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
-    `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. On shutdown the running
+    `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody
+    saved are removed beside it (PortraitService.run_forever). On shutdown the running
     reply keeps its flushed text and stays `streaming` for the next start to mark `interrupted`; since P06.5 the
     scheduler aborts the run's generation and releases its lease first.
     """
@@ -282,6 +284,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
         )
         async with anyio.create_task_group() as group:
             group.start_soon(scheduler.run_forever)
+            group.start_soon(PortraitService(engine, app.state.media).run_forever)
             if worker.gpu_states is not None:
                 observers: list[Callable[[GpuStatus], object]] = []
                 if worker.launch_levels is not None:

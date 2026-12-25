@@ -1,9 +1,10 @@
 """Character routes of docs/api.md (Characters): list, create with the whole card, read and save the card, its
 versions with diff and restore, duplicate, archive, purge, the tag vocabulary the Creator offers, the assisted
-draft and its tags, the exchange routes (export as a file or a character picture, import and the JSON Schema of the
-format, ADR 0073), the load of the demo characters, the avatar an import queues for a character it leaves without one
-(ADR 0066), and the translation a create or a save queues for a look that waits for English tags (ADR 0110). Not in the
-committed OpenAPI document yet, for the reason given in lyrveil.api.conversations.
+draft and its tags, the portrait of a card that is not saved yet (ADR 0109), the exchange routes (export as a file or a
+character picture, import and the JSON Schema of the format, ADR 0073), the load of the demo characters, the avatar an
+import queues for a character it leaves without one (ADR 0066), and the translation a create or a save queues for a look
+that waits for English tags (ADR 0110). Not in the committed OpenAPI document yet, for the reason given in
+lyrveil.api.conversations.
 """
 
 from typing import Annotated, Any, Literal
@@ -27,6 +28,7 @@ from lyrveil.services.character_exchange import CharacterExchangeService
 from lyrveil.services.characters import CharacterService
 from lyrveil.services.demo_characters import DemoCharacterService
 from lyrveil.services.import_avatar import queue_missing_avatar
+from lyrveil.services.portraits import PortraitService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 
 router = APIRouter(prefix="/characters", tags=["characters"], include_in_schema=False)
@@ -155,7 +157,7 @@ class DraftBody(BaseModel):
     draft_job_id: str | None = None
 
 
-class DraftTagsBody(BaseModel):
+class UnsavedCardBody(BaseModel):
     """The card is checked by the service, which answers 422 with an Italian detail."""
 
     model_config = ConfigDict(extra="forbid")
@@ -262,6 +264,14 @@ def get_exchange(request: Request) -> CharacterExchangeService:
 Exchange = Depends(get_exchange)
 
 
+def get_portraits(request: Request) -> PortraitService:
+    """Returns the portrait service on the application's engine and media store."""
+    return PortraitService(_engine(request), request.app.state.media)
+
+
+Portraits = Depends(get_portraits)
+
+
 @router.get("", response_model=CharacterList)
 def list_characters(
     status: str = "active", q: str | None = Query(default=None, max_length=200), service: CharacterService = Service
@@ -276,17 +286,22 @@ def create_character(
     body: Annotated[dict[str, Any], Body()],
     request: Request,
     draft_job_id: Annotated[str | None, Query()] = None,
+    portrait_job_id: Annotated[str | None, Query()] = None,
     service: CharacterService = Service,
+    portraits: PortraitService = Portraits,
 ) -> CreatedOut:
     """Creates an active character from a card. The body is either `{"identity": {...}, "traits": [...],
     "communication": {...}, "visual": {...}}` or the flat form with the identity fields at the top level; only the first
     name and the age are required. Answers 422 `VALIDATION_ERROR` with an Italian detail for an age under 18 or over
     120, an empty name, a value outside the closed lists, an unknown field, a slot tag the vocabulary lacks or an outfit
     with a reserved key, and 422 `CONTENT_POLICY_BLOCKED`, naming the field, when a text describes a minor. A look
-    that waits for English tags queues its translation, answered as `tags_job`. `draft_job_id` is the draft the card
-    was edited from: a text the user rewrote after it waits for new tags too. An unknown job is ignored."""
+    that waits for English tags queues its translation, answered as `tags_job`. `draft_job_id` is the draft or the
+    portrait the card was edited from: a text the user rewrote after it waits for new tags too. `portrait_job_id` is the
+    portrait that becomes the avatar: `avatar_url` stays null when it is gone. An unknown job is ignored."""
     drafted = CharacterCreatorService(_engine(request)).drafted_look(draft_job_id)
     created = service.create(_as_card(body), drafted)
+    if portrait_job_id is not None:
+        created = portraits.keep(portrait_job_id, created.id) or created
     return CreatedOut(**_out(created).model_dump(), tags_job=_queue_tags(request, created.id))
 
 
@@ -295,7 +310,8 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
     """Queues a `character_draft` job that drafts a card from `description` and answers it with `202`. The job's result
     (`GET /jobs/{id}`) holds the card to review; no character is written until the user saves it. With `character_id`
     the description changes that character's stored card, and with `card`, in the forms of the create route, a card not
-    saved yet; locked traits and visual fields stay. `draft_job_id` is the draft that `card` was edited from. Answers
+    saved yet; locked traits and visual fields stay. `draft_job_id` is the draft or the portrait that `card` was edited
+    from. Answers
     422 `VALIDATION_ERROR` for a blank description or one over 2000 characters and for a `card` beside a `character_id`,
     422 `CONTENT_POLICY_BLOCKED` when the description describes a minor, 422 as the create route does for a card it
     refuses (no job is queued in any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the
@@ -306,7 +322,7 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
 
 
 @router.post("/drafts/tags", response_model=JobOut, status_code=202)
-def start_draft_tags(body: DraftTagsBody, request: Request) -> JobOut:
+def start_draft_tags(body: UnsavedCardBody, request: Request) -> JobOut:
     """Queues a `character_draft` job that only writes the English tags of `card`, a card not saved yet, and answers it
     with `202`: the retry after a draft whose result has a `tags_error`. `draft_job_id` is that draft: the look fields
     that still wait for tags after it get them; without it, those with a text and no tag. The job's result has the shape
@@ -314,6 +330,26 @@ def start_draft_tags(body: DraftTagsBody, request: Request) -> JobOut:
     `VALIDATION_ERROR` when no field waits for tags and 409 `CONFLICT` when the queue is full."""
     service = CharacterCreatorService(_engine(request))
     return _job_out(request, service.start_tags(_as_card(body.card), body.draft_job_id))
+
+
+@router.post("/portraits", response_model=JobOut, status_code=202)
+def start_portrait(body: UnsavedCardBody, request: Request, portraits: PortraitService = Portraits) -> JobOut:
+    """Queues an `image_request` job that draws the portrait of `card`, a card not saved yet, with a new seed, and
+    answers it with `202`. `draft_job_id` is the draft or the earlier portrait that the card was edited from. The job's
+    result holds `width`, `height` and `seed`, and `GET /media/portraits/{job id}/original` the picture, for 24 hours or
+    until `POST /characters?portrait_job_id=` makes it an avatar. No character is written. Answers 422 as the create
+    route does for a card it refuses, and 409 `CONFLICT` when the queue is full."""
+    drafted = CharacterCreatorService(_engine(request)).drafted_look(body.draft_job_id)
+    return _job_out(request, portraits.start(_as_card(body.card), drafted))
+
+
+@router.delete("/portraits/{job_id}", status_code=204)
+def discard_portrait(job_id: str, request: Request, portraits: PortraitService = Portraits) -> Response:
+    """Removes a portrait that no character took, with its picture; one that is being drawn stops. Answers 404
+    `NOT_FOUND` for any other id."""
+    portraits.discard(job_id)
+    wake_worker(request)
+    return Response(status_code=204)
 
 
 @router.post("/import", response_model=ImportOut, status_code=201)

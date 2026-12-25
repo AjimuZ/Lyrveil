@@ -13,6 +13,11 @@ saves them there: the tags, the checkpoint and the stored row of one image alway
 Since P06.4 an out of memory on Alta that the tiled retry did not cure gets one last tiled try with Rapida
 (render_retry).
 
+A portrait (ADR 0109) shows a card that is not saved yet, whose look is in the payload (PortraitService). Its `prompt`
+stage, skipped when no text of the look waits, only gives the look its tags. `render` builds the prompt from the fixed
+scene of lyrveil.images.portrait, without the text model. `persist` leaves the checked file staged and writes no row,
+until the card is saved.
+
 The message stays `queued` while its job works, so the startup rule that interrupts `streaming` messages never touches
 it. Persistence is idempotent: `generated_images.job_id` is unique and the file names derive from the job id, so a
 `persist` that runs twice leaves one image. No prompt, scene, caption or request text is ever logged.
@@ -22,7 +27,7 @@ import json
 import secrets
 import uuid
 from collections.abc import Callable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, tzinfo
 from typing import Any, Literal
 
@@ -32,11 +37,12 @@ from sqlalchemy import Connection, Engine, RowMapping
 
 from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
-from lyrveil.domain.card import CharacterCard, RenderStyle
-from lyrveil.domain.card_tags import has_tags
+from lyrveil.domain.card import CharacterCard, RenderStyle, VisualProfile
+from lyrveil.domain.card_tags import fields_to_translate, has_tags, record_after_translation
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
+from lyrveil.images.portrait import PORTRAIT_SCENE, portrait_prompt
 from lyrveil.images.settings import ImageSettings, ImageSettingsSource, current_image_settings
 from lyrveil.images.workflows import (
     ALTA_SCALE,
@@ -60,7 +66,7 @@ from lyrveil.jobs.handlers import (
 from lyrveil.jobs.queue import Job
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
-from lyrveil.media.images import prepare_upload
+from lyrveil.media.images import PNG, EncodedImage, prepare_upload
 from lyrveil.media.store import MediaPathError, MediaStore
 from lyrveil.persistence import assets as asset_repository
 from lyrveil.persistence import characters as character_repository
@@ -89,11 +95,13 @@ from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING, ProfileUnavailableError
-from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
+from lyrveil.services.visual_profile_translation import VisualProfileTranslationService, translate_visual_profile
 
 STAGE_PROMPT = "prompt"
 STAGE_RENDER = "render"
 STAGE_PERSIST = "persist"
+# The purpose of a job that draws a card not saved yet. No image row has it: a portrait that is kept becomes an avatar.
+PORTRAIT_PURPOSE = "portrait"
 # docs/api.md (Errors): the job error of a request the card cannot satisfy, such as an outfit it does not offer.
 VALIDATION_ERROR = "VALIDATION_ERROR"
 _NO_TAGS = (
@@ -138,6 +146,89 @@ def _sampling(payload: Mapping[str, Any], settings: ImageSettings) -> tuple[int,
     steps = payload.get("steps")
     cfg = payload.get("cfg")
     return (settings.steps if steps is None else steps), max(settings.cfg if cfg is None else cfg, MIN_CFG)
+
+
+def is_portrait(job: Job) -> bool:
+    """Whether the `image_request` job draws the portrait of a card that is not saved yet (ADR 0109)."""
+    return job.payload.get("purpose") == PORTRAIT_PURPOSE
+
+
+def staged_image(media: MediaStore, job: Job) -> EncodedImage:
+    """Returns the staged file of `job`, checked and re-encoded without metadata (prepare_upload, whose errors pass
+    through). Raises JobFailedError when nothing is staged."""
+    data = media.read_staged(job.id)
+    if data is None:
+        raise JobFailedError(INTERNAL, "Il file dell'immagine non è più disponibile.", retryable=False)
+    return prepare_upload(data, _MEDIA_TYPE)
+
+
+def image_location(job: Job, moment: datetime) -> tuple[str, str, str]:
+    """Returns the identifier, the file path and the thumbnail path of the image of `job` stored at `moment`. They
+    derive from the job id and the month, so storing it again overwrites the same files."""
+    image_id = str(uuid.uuid5(uuid.UUID(job.id), "image"))
+    folder = f"{moment:%Y}/{moment:%m}"
+    return image_id, f"images/{folder}/{image_id}.{PNG.extension}", f"thumbs/{folder}/{image_id}.webp"
+
+
+def store_image(
+    media: MediaStore,
+    job: Job,
+    encoded: EncodedImage,
+    settings: ImageSettings,
+    *,
+    character_id: str,
+    purpose: str,
+    moment: datetime,
+) -> NewImage:
+    """Writes the thumbnail and then the original of `encoded`, the staged_image of `job`, and returns the row to
+    insert, whose values come from the payload that `render` left and from `settings`."""
+    payload = job.payload
+    quality: QualityPreset = payload["quality"]
+    image_id, file_path, thumb_path = image_location(job, moment)
+    media.save(thumb_path, encoded.thumbnail)
+    media.save(file_path, encoded.data)
+    alta = quality == "alta"
+    steps, cfg = _sampling(payload, settings)
+    return NewImage(
+        id=image_id,
+        job_id=job.id,
+        message_id=job.message_id,
+        conversation_id=job.conversation_id,
+        character_id=character_id,
+        purpose=purpose,
+        render_style=settings.render_style,
+        file_path=file_path,
+        thumb_path=thumb_path,
+        media_type=encoded.format.media_type,
+        width=encoded.width,
+        height=encoded.height,
+        byte_size=len(encoded.data),
+        sha256=encoded.sha256,
+        user_request=payload["request"],
+        scene=payload["scene"],
+        aspect=payload["aspect"],
+        outfit_key=payload["outfit_key"],
+        prompt_positive=payload["positive"],
+        prompt_negative=payload["negative"],
+        seed=payload["seed"],
+        steps=steps,
+        cfg=cfg,
+        sampler=settings.sampler,
+        scheduler=settings.scheduler,
+        clip_skip=settings.clip_skip,
+        checkpoint_file=settings.checkpoint_file,
+        checkpoint_sha256=settings.checkpoint_sha256,
+        model_version=None,
+        profile_id=settings.profile_id,
+        quality_preset=quality,
+        hires_denoise=settings.refine_denoise if alta else None,
+        hires_scale=ALTA_SCALE if alta else None,
+        hires_steps=settings.refine_steps if alta else None,
+        workflow_id=payload["workflow_id"],
+        workflow=payload["workflow"],
+        comfyui_version=payload.get("comfyui_version"),
+        created_at=to_utc_text(moment),
+    )
 
 
 def job_error(error: Exception) -> Exception:
@@ -218,6 +309,8 @@ class ImageGenerationService:
     ) -> None:
         self._engine = engine
         self._zone = zone
+        self._text = text_runtime
+        self._replies = replies
         self._images = image_runtime
         self._media = media
         self._events = events
@@ -231,7 +324,8 @@ class ImageGenerationService:
 
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
         """Runs the stage the job waits in and returns its outcome: NextStage with the whole payload for `prompt` and
-        `render`, JobDone with the image and message ids for `persist`, or `skipped` when the message is gone.
+        `render`, JobDone with the image and message ids for `persist`, or `skipped` when the message is gone. A
+        portrait ends with its `width`, `height` and `seed`.
 
         On a failure the message and its variant become `failed` and `message.failed` is published, unless the
         scheduler will retry the stage; then the failure is raised as job_error gives it. A preempted or cancelled
@@ -240,8 +334,10 @@ class ImageGenerationService:
         """
         try:
             if job.stage == STAGE_PROMPT:
-                return await self._prompt(job, context)
+                return await (self._tag_portrait(job, context) if is_portrait(job) else self._prompt(job, context))
             if job.stage == STAGE_RENDER:
+                # The job itself changes, so render_retry finds the quality in the payload too.
+                job = await to_thread.run_sync(self._with_portrait_prompt, job)
                 return await self._render(job)
             if job.stage == STAGE_PERSIST:
                 return await self._persist(job)
@@ -350,6 +446,50 @@ class ImageGenerationService:
             return card
         return card if refreshed is None else card.model_copy(update={"visual": refreshed.visual})
 
+    async def _tag_portrait(self, job: Job, context: RunContext) -> JobOutcome:
+        """Gives the look of a portrait the English tags that it waits for and keeps them in the payload, where
+        PortraitService finds them for the card. When the translation and its repair are both refused, a look that has
+        tags is drawn with them and one that has none fails, as in _tagged_card."""
+        self._progress(job, "prompt")
+        payload = job.payload
+        look, record = VisualProfile.model_validate(payload["visual"]), payload["tag_record"]
+        fields = fields_to_translate(look, record)
+        try:
+            translated = await translate_visual_profile(
+                self._text, look, fields, template=current_settings(self._replies).template, genkey=context.genkey
+            )
+        except StructuredOutputInvalidError:
+            if not has_tags(look):
+                raise JobFailedError(STRUCTURED_OUTPUT_INVALID, _NO_TAGS, retryable=False) from None
+            logger.info("image_tags_not_refreshed", job_id=job.id, error_code=STRUCTURED_OUTPUT_INVALID)
+            return NextStage(STAGE_RENDER, payload)
+        tagged: dict[str, Any] = {
+            **payload,
+            "visual": translated.visual.model_dump(mode="json"),
+            "tag_record": dict(record_after_translation(record, look, translated.visual, fields)),
+        }
+        return NextStage(STAGE_RENDER, tagged)
+
+    def _with_portrait_prompt(self, job: Job) -> Job:
+        """Returns `job` with the image settings of now, the scene and the prompts of its portrait in the payload, or
+        `job` itself when it draws no portrait or an earlier run saved them. Blocks: run it in a thread. Raises
+        ProfileUnavailableError as ModelProfiles does."""
+        payload = job.payload
+        if not is_portrait(job) or "positive" in payload:
+            return job
+        visual = VisualProfile.model_validate(payload["visual"])
+        settings = self._settings_of(payload, visual.render_style)
+        built = portrait_prompt(visual, payload["age"], settings.preset)
+        drawn = {
+            "image_settings": asdict(settings),
+            "quality": settings.quality,
+            "scene": PORTRAIT_SCENE.model_dump(mode="json"),
+            "positive": built.positive,
+            "negative": built.negative,
+            "outfit_key": built.outfit_key,
+        }
+        return replace(job, payload={**payload, **drawn})
+
     def _load_target(self, job: Job) -> _Target | None:
         """Returns the card and reply context of the job's message, or None when the message is gone. Blocks: run it in
         a thread."""
@@ -435,6 +575,10 @@ class ImageGenerationService:
 
     async def _persist(self, job: Job) -> JobOutcome:
         self._progress(job, "saving")
+        if is_portrait(job):
+            kept = await to_thread.run_sync(self._keep_portrait, job)
+            logger.info("portrait_drawn", job_id=job.id)
+            return JobDone(kept)
         image, message = await to_thread.run_sync(self._store, job)
         await to_thread.run_sync(self._media.discard_staged, job.id)
         self._events.publish(IMAGE_COMPLETED, {"image": image, "message_id": None if message is None else message.id})
@@ -442,6 +586,13 @@ class ImageGenerationService:
             self._events.publish(MESSAGE_COMPLETED, {"message": message_document(message)})
         logger.info("image_persisted", job_id=job.id, image_id=image["id"])
         return JobDone({"image_id": image["id"], "message_id": job.message_id})
+
+    def _keep_portrait(self, job: Job) -> dict[str, Any]:
+        """Checks the staged file of a portrait and stages it again without metadata, its only copy until the card is
+        saved. Returns the result of the job. Running it twice changes nothing. Blocks: run it in a thread."""
+        encoded = staged_image(self._media, job)
+        self._media.stage_job_file(job.id, encoded.data)
+        return {"width": encoded.width, "height": encoded.height, "seed": job.payload["seed"]}
 
     def _store(self, job: Job) -> tuple[dict[str, Any], Message | None]:
         """Persists the staged file of `job` once and returns the image's metadata and its completed message.
@@ -491,67 +642,18 @@ class ImageGenerationService:
         return image_repository.document(found), message
 
     def _write_files(self, job: Job) -> NewImage:
-        """Validates the staged file, writes the thumbnail and then the original, and returns the row to insert.
-
-        The identifier and both paths derive from the job id and the clock's month, so a restart overwrites the same
-        files. Raises JobFailedError when nothing is staged.
-        """
-        data = self._media.read_staged(job.id)
-        if data is None:
-            raise JobFailedError(INTERNAL, "Il file dell'immagine non è più disponibile.", retryable=False)
-        encoded = prepare_upload(data, _MEDIA_TYPE)
-        payload = job.payload
-        settings = self._settings_of(payload)
-        quality: QualityPreset = payload["quality"]
-        now = self._clock()
-        image_id = str(uuid.uuid5(uuid.UUID(job.id), "image"))
-        folder = f"{now:%Y}/{now:%m}"
-        file_path = f"images/{folder}/{image_id}.{encoded.format.extension}"
-        thumb_path = f"thumbs/{folder}/{image_id}.webp"
-        self._media.save(thumb_path, encoded.thumbnail)
-        self._media.save(file_path, encoded.data)
-        alta = quality == "alta"
-        steps, cfg = _sampling(payload, settings)
+        """Stores the staged file of a job that names its character (store_image) and returns the row to insert.
+        Raises JobFailedError when nothing is staged."""
+        encoded = staged_image(self._media, job)
         assert job.character_id is not None, "an image job names its character"
-        return NewImage(
-            id=image_id,
-            job_id=job.id,
-            message_id=job.message_id,
-            conversation_id=job.conversation_id,
+        return store_image(
+            self._media,
+            job,
+            encoded,
+            self._settings_of(job.payload),
             character_id=job.character_id,
-            purpose=payload.get("purpose") or "chat",
-            render_style=settings.render_style,
-            file_path=file_path,
-            thumb_path=thumb_path,
-            media_type=encoded.format.media_type,
-            width=encoded.width,
-            height=encoded.height,
-            byte_size=len(encoded.data),
-            sha256=encoded.sha256,
-            user_request=payload["request"],
-            scene=payload["scene"],
-            aspect=payload["aspect"],
-            outfit_key=payload["outfit_key"],
-            prompt_positive=payload["positive"],
-            prompt_negative=payload["negative"],
-            seed=payload["seed"],
-            steps=steps,
-            cfg=cfg,
-            sampler=settings.sampler,
-            scheduler=settings.scheduler,
-            clip_skip=settings.clip_skip,
-            checkpoint_file=settings.checkpoint_file,
-            checkpoint_sha256=settings.checkpoint_sha256,
-            model_version=None,
-            profile_id=settings.profile_id,
-            quality_preset=quality,
-            hires_denoise=settings.refine_denoise if alta else None,
-            hires_scale=ALTA_SCALE if alta else None,
-            hires_steps=settings.refine_steps if alta else None,
-            workflow_id=payload["workflow_id"],
-            workflow=payload["workflow"],
-            comfyui_version=payload.get("comfyui_version"),
-            created_at=to_utc_text(now),
+            purpose=job.payload.get("purpose") or "chat",
+            moment=self._clock(),
         )
 
     async def _failed(self, job: Job, error: Exception) -> None:

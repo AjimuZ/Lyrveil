@@ -166,6 +166,8 @@ route reads settings and files: it does not know whether the HTTPS service is ru
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
 | `POST /characters/drafts` | Body `{"description": "..."}`, with `card` or `character_id` to change a card. Starts `character_draft`. The job result is an unsaved draft. |
 | `POST /characters/drafts/tags` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `character_draft` for its English tags alone. |
+| `POST /characters/portraits` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `image_request` for its portrait. |
+| `DELETE /characters/portraits/{job id}` | Removes a portrait that no character took, or stops one that is being drawn. |
 
 Delivered in P03.5: the three exchange routes. `GET .../export` answers the file as a download named after the first name
 (`include_assets` is `false` by default); `POST /characters/import` takes the multipart field `file` (up to 64 MB, else
@@ -287,6 +289,22 @@ Delivered in P28.4: `POST /characters/drafts` also takes `card`, a card not save
 ([Assisted creation](character-system.md#assisted-creation)). The description is then a change to that card, and
 `proposed_fields` lists what changed from it. `422 VALIDATION_ERROR` when `character_id` is given too, and `422` for a
 card that `POST /characters` refuses; no job is queued. The result has `character_id` null.
+
+Delivered in P28.2 ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md),
+[A portrait before the save](character-system.md#a-portrait-before-the-save)):
+
+- `POST /characters/portraits` takes the card nested or flat, as `POST /characters` takes it, and answers `202` with an
+  `image_request` job. `draft_job_id` names the draft or the earlier portrait that the card was edited from. Each request
+  has a new seed. The result is `{"width", "height", "seed"}`. No character is written. `422` for a card that
+  `POST /characters` refuses, `409 CONFLICT` when the queue is full; no job is queued in either case.
+- The picture is at `GET /media/portraits/{job id}/original` and `/thumbnail`, from the end of the job until the character
+  is saved with it, and at most 24 hours. `POST /jobs/{id}/cancel` stops a drawing, as for every image.
+- `POST /characters?portrait_job_id=ID` makes the portrait the primary avatar of the new character, and `avatar_url`
+  names it. A portrait that is gone, still being drawn or already kept is ignored: the character is saved without it.
+- Wherever a route takes `draft_job_id`, it can name a portrait. The card then gets the tags that the portrait wrote for
+  it, unless the user chose others since.
+- `DELETE /characters/portraits/{job id}` answers `204` and removes the picture and the job. `404 NOT_FOUND` for an id that
+  names no unsaved portrait.
 
 Delivered in P03.2b: duplicate, archive, unarchive and purge.
 
@@ -625,6 +643,7 @@ Files are served outside the JSON API:
 | `GET /media/images/{id}/original` | Full image. |
 | `GET /media/images/{id}/thumbnail` | WebP, longest side 512 px. |
 | `GET /media/assets/{id}` | Character asset. |
+| `GET /media/portraits/{job id}/original`, `/thumbnail` | The portrait of a card that is not saved yet. |
 
 Media is looked up by identifier. A request path never becomes a file path.
 

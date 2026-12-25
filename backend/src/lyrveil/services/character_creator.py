@@ -7,7 +7,7 @@ same lease (ADR 0110) and stores the card in the job's `result_json`. It never w
 only when the user saves it through `POST /characters` or `PUT /characters/{id}`. A draft can also change a card, that
 of a stored character or one not saved yet, and then keeps what the card locks (`keep_locked`). `start_tags` queues the
 second half alone, for a card whose look still waits for tags. The result carries the tag record of the look, which
-`drafted_look` reads back when the card is saved.
+`drafted_look` reads back when the card is saved, as it does that of a portrait (ADR 0109).
 The content guard (ADR 0018) checks the description before the job is queued, and the draft's text as part of its
 validation. No description, prompt or generated text is ever logged.
 """
@@ -36,6 +36,7 @@ from lyrveil.domain.card_tags import (
     record_after_translation,
     record_of_edited_draft,
     record_of_present_tags,
+    with_drafted_tags,
     without_tags,
 )
 from lyrveil.domain.errors import ConflictError, ContentPolicyBlockedError, NotFoundError, ValidationFailedError
@@ -57,6 +58,7 @@ from lyrveil.prompts.structured import (
     generate_structured,
 )
 from lyrveil.services.card_rules import describe_error, validate_card
+from lyrveil.services.portraits import portrait_look
 from lyrveil.services.visual_profile_translation import translate_visual_profile
 
 MAX_DESCRIPTION_CHARS = 2000
@@ -150,8 +152,8 @@ class CharacterCreatorService:
         """Queues a `character_draft` job for `description` and returns it. Nothing else is written.
 
         With `character_id` the draft changes the stored card of that character, and with `raw_card` that unsaved card;
-        it keeps what the card locks. `draft_job_id` is the draft that `raw_card` was edited from, whose tags the card
-        still holds: a text the user rewrote since gets new tags in the same job.
+        it keeps what the card locks. `draft_job_id` is the draft or the portrait that `raw_card` was edited from: a
+        text the user rewrote since gets new tags in the same job.
 
         Raises ValidationFailedError for a blank description, one over MAX_DESCRIPTION_CHARS and a character given
         with a card, ContentPolicyBlockedError when the description describes a minor (checked before anything is
@@ -168,8 +170,7 @@ class CharacterCreatorService:
             return self._enqueue({"description": text_value}, character_id)
         if character_id is not None:
             raise ValidationFailedError(_TWO_CARDS)
-        card = validate_card(raw_card)
-        record = self._record(card, draft_job_id)
+        card, record = self._edited(raw_card, draft_job_id)
         payload = {"description": text_value, "card": card.model_dump(mode="json")}
         return self._enqueue(payload if record is None else {**payload, "tag_record": dict(record)}, None)
 
@@ -177,30 +178,35 @@ class CharacterCreatorService:
         """Queues a `character_draft` job that only writes the English tags of `raw_card`, an unsaved card, and returns
         it. Nothing else is written.
 
-        `draft_job_id` is the job whose result the card was edited from: the look fields that waited then, or whose text
-        the user rewrote since, get tags. Without it, or when that job is gone, the fields that hold a text and no tag
-        do. Raises ValidationFailedError and ContentPolicyBlockedError for a card that validate_card refuses,
+        `draft_job_id` is the draft or the portrait that the card was edited from: the look fields that waited then, or
+        whose text the user rewrote since, get tags. Without it, or when that job is gone, the fields that hold a text
+        and no tag do. Raises ValidationFailedError and ContentPolicyBlockedError for a card that validate_card refuses,
         ValidationFailedError when no field waits for tags, and ConflictError when the queue is full.
         """
-        card = validate_card(raw_card)
-        record = self._record(card, draft_job_id)
+        card, record = self._edited(raw_card, draft_job_id)
         if record is None:
             record = record_of_present_tags(card.visual)
         if not fields_to_translate(card.visual, record):
             raise ValidationFailedError(_NOTHING_TO_TAG)
         return self._enqueue({"card": card.model_dump(mode="json"), "tag_record": dict(record)}, None)
 
-    def _record(self, card: CharacterCard, draft_job_id: str | None) -> TagRecord | None:
-        """The tag record of `card`, which the user edited from the draft of `draft_job_id`; None without that draft."""
-        drafted = self.drafted_look(draft_job_id)
-        return None if drafted is None else record_of_edited_draft(drafted, card.visual)
+    def _edited(self, raw_card: Mapping[str, Any], draft_job_id: str | None) -> tuple[CharacterCard, TagRecord | None]:
+        """Returns the card of `raw_card`, which the user edited from the draft or the portrait `draft_job_id`, with the
+        tags the portrait wrote, and its tag record; None without that job. Raises as validate_card does."""
+        card, drafted = validate_card(raw_card), self.drafted_look(draft_job_id)
+        if drafted is None:
+            return card, None
+        look = with_drafted_tags(drafted, card.visual)
+        return card.model_copy(update={"visual": look}), record_of_edited_draft(drafted, look)
 
     def drafted_look(self, job_id: str | None) -> DraftedLook | None:
-        """Returns the look that the completed draft job `job_id` proposed, or None when `job_id` is None or names no
-        such job: a card is saved also when its draft is gone."""
+        """Returns the look that the completed draft job `job_id` proposed, or that the portrait `job_id` draws, or None
+        when `job_id` is None or names no such job: a card is saved also when its draft is gone."""
         if job_id is None:
             return None
         job = read(self._engine, lambda connection: self._queue.get(connection, job_id))
+        if job is not None and job.kind is JobKind.IMAGE_REQUEST:
+            return portrait_look(job)
         if job is None or job.kind is not JobKind.CHARACTER_DRAFT or job.result is None:
             return None
         record = job.result.get("tag_record")

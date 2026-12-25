@@ -340,6 +340,11 @@ worker registers no handler and such jobs wait). Each stage hands the next one t
   as the variant's text, sets the message `complete` (`kind` `mixed`, or `image` without a caption) and its
   `image_id`. Then `image.completed` and `message.completed`.
 
+A portrait of a card that is not saved yet (P28.2, [ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md))
+is the same job with no character and `purpose: portrait`. `PortraitService` (`services/portraits.py`) queues it, serves
+its staged file, makes it an avatar when the character is created, and removes what nobody kept: the lifespan runs its
+`run_forever` beside the job worker, at once and every hour.
+
 The message stays `queued` while the job works, so the startup rule that interrupts `streaming` messages never touches
 it. A failure with no attempt left sets the message and the variant `failed` and publishes `message.failed`; a
 `ContentPolicyBlockedError` is `CONTENT_POLICY_BLOCKED`, an outfit the card does not offer is `VALIDATION_ERROR`, and an

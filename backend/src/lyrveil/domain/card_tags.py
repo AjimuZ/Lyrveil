@@ -27,11 +27,16 @@ TagRecord = Mapping[str, str]
 
 @dataclass(frozen=True)
 class DraftedLook:
-    """The look that an assisted draft proposed, with the record of its tags. A card that was edited from it, and is not
-    stored yet, has no record of its own: record_of_edited_draft gives it one."""
+    """The look that an assisted draft proposed, or that a portrait drew, with the record of its tags. A card that was
+    edited from it, and is not stored yet, has no record of its own: record_of_edited_draft gives it one.
+
+    `before`, which only a portrait has, is the look as the form held it when the portrait was asked for: the form does
+    not see the tags that a portrait writes, and with_drafted_tags gives them to its card. A draft brings its tags to
+    the form, so it has none."""
 
     visual: VisualProfile
     record: TagRecord
+    before: VisualProfile | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +158,12 @@ def record_of_edited_draft(drafted: DraftedLook, edited: VisualProfile) -> TagRe
     """Returns the record of `edited`, the look of a card that the user edited from `drafted` and has not stored: a text
     that the user rewrote after the draft waits, unless the user chose its tags too."""
     return record_after_save(drafted.record, drafted.visual, edited)
+
+
+def with_drafted_tags(drafted: DraftedLook, edited: VisualProfile) -> VisualProfile:
+    """Returns `edited`, a look that the user edited from `drafted`, with the tags that a portrait wrote for it
+    meanwhile (keep_newer_tags). record_of_edited_draft judges the look this returns, not the one in the form."""
+    return edited if drafted.before is None else keep_newer_tags(drafted.before, drafted.visual, edited)
 
 
 def record_after_translation(

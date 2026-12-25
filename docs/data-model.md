@@ -588,6 +588,10 @@ and `attempt` counts the runs of that stage ([Job queue](backend.md#job-queue)).
 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)), so `kind` holds the kinds of
 [Job kinds and priorities](gpu-orchestration.md#job-kinds-and-priorities).
 
+The portrait of a card that is not saved yet is an `image_request` row with no `character_id` and `purpose: portrait` in its
+payload ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). Saving the character sets the
+`character_id` and empties the payload. A portrait that nobody keeps is deleted 24 hours after `finished_at`.
+
 ### `model_lifecycle_events`
 
 Written by the backend from the orchestrator's event stream.

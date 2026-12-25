@@ -283,6 +283,27 @@ Delivered in P03.3, with these limits and choices:
   engine yet. It has the shared shape of [Structured tasks](prompting.md#structured-tasks) and an original worked
   example, which a unit test validates as a draft.
 
+## A portrait before the save
+
+Delivered in P28.2 ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)), backend only: no screen asks
+for a portrait yet. `PortraitService` (`lyrveil.services.portraits`) draws a card that is only in a form.
+
+1. `POST /characters/portraits` checks the card as a save would and queues an `image_request` job without a character. The
+   job holds the look, the age and the tag record, and neither the name nor the character's story.
+2. When a text of the look waits for English tags, the text model translates it first and the tags stay in the job. A look
+   without any tag is not drawn when that fails. Otherwise the job starts at the drawing.
+3. The picture is the [portrait without a text model](image-generation.md#the-portrait-without-a-text-model), in the
+   style of the card, with the model and the quality chosen for that style. Another portrait is another job with a new
+   seed.
+4. `POST /characters?portrait_job_id=ID` makes the chosen portrait the primary avatar. It then is a generated avatar like
+   any other, with its seed, prompts and model, and its job keeps neither the look nor the prompts.
+5. The other portraits go when the user discards them, or 24 hours after they ended. The backend looks at its start and
+   every hour.
+
+The form does not see the tags that a portrait writes. The next request names the portrait in `draft_job_id`, and
+`with_drafted_tags` gives them to the card wherever the user did not choose others, so the look is translated once and the
+character is saved with the tags its picture shows. A text that the user rewrote after the portrait waits for its own.
+
 ## Avatars and images
 
 | Action | Implementation |

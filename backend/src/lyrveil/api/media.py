@@ -1,17 +1,19 @@
-"""Media routes of docs/api.md (Images): the files of character assets and generated images, served outside the JSON
-API under `/media`.
+"""Media routes of docs/api.md (Images): the files of character assets and generated images, and the portraits of cards
+that are not saved yet, served outside the JSON API under `/media`.
 
 A route takes an identifier and looks the path up in the database; no part of the request path becomes a file path
 (docs/security.md, File safety). The image routes read the stored files only, so they work with ComfyUI off.
 """
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from lyrveil.api.assets import Service
+from lyrveil.api.characters import Portraits
 from lyrveil.api.images import ImageApiService
 from lyrveil.services.assets import CharacterAssetService
 from lyrveil.services.images import ImageService
+from lyrveil.services.portraits import PortraitService
 
 router = APIRouter(prefix="/media", tags=["media"], include_in_schema=False)
 
@@ -56,3 +58,17 @@ def read_image_thumbnail(image_id: str, service: ImageService = ImageApiService)
     """Serves the WebP thumbnail of a live generated image, longest side at most 512 pixels. Answers 404 `NOT_FOUND`
     for an id that names no live image."""
     return _image_file(service, image_id, thumbnail=True)
+
+
+@router.get("/portraits/{job_id}/original")
+def read_portrait(job_id: str, portraits: PortraitService = Portraits) -> Response:
+    """Serves the PNG of a portrait that is drawn and not saved (ADR 0109). Answers 404 `NOT_FOUND` for any other id, a
+    portrait that became an avatar included."""
+    return Response(portraits.picture(job_id), media_type="image/png", headers={"Cache-Control": _CACHE_CONTROL})
+
+
+@router.get("/portraits/{job_id}/thumbnail")
+def read_portrait_thumbnail(job_id: str, portraits: PortraitService = Portraits) -> Response:
+    """Serves the WebP thumbnail of the same portrait, longest side at most 512 pixels. Answers as the route above."""
+    picture = portraits.picture(job_id, small=True)
+    return Response(picture, media_type="image/webp", headers={"Cache-Control": _CACHE_CONTROL})

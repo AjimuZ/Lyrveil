@@ -103,11 +103,18 @@ A seed outside 0 to `MAX_SEED` raises `ValueError`. A tag of the card that
 `settings` is a `lyrveil.images.settings.ImageSettings`, which moved out of `services/image_generation.py` so that code
 without the database can import it; the `image_request` job uses the same class.
 
+Since P28.2 the backend draws a card that is not saved yet with the same scene and prompt (`portrait_prompt`,
+[ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)), and there the portrait does follow the choices on
+**Modelli AI**. It is an `image_request` job with `purpose: portrait` and no character. `render` builds the prompt, since the
+`prompt` stage, which only translates a look that waits for tags, is skipped when nothing waits. `persist` checks the
+file, stages it again without metadata and writes no row. The failures and the retries are those of every image.
+
 The Forgia personaggi app, a local tool outside this repository, uses it to draw the portrait of the character it has
 written: it stops its own text model, starts a throwaway ComfyUI container of `lyrveil/image:local` with no network
 and the `lyrveil-models` volume read-only, draws the portrait, removes the container, and writes the
-[character picture](character-system.md#the-character-picture). Lyrveil itself still draws avatars from a scene the text
-model writes, through `POST /characters/{id}/assets/generate` (**Genera**). The portrait's prompt is checked by
+[character picture](character-system.md#the-character-picture). Lyrveil itself still draws the avatars of a saved character
+from a scene the text model writes, through `POST /characters/{id}/assets/generate` (**Genera**). The portrait's prompt is
+checked by
 T-CHR-15 (`backend/tests/unit/test_character_picture.py`), and its graph against an avatar job's by
 `backend/tests/integration/test_image_job.py`. On 2026-12-17 the five avatars of the demo characters had the
 portrait's graph node by node for their card and seed
@@ -846,7 +853,7 @@ Percentages come only from real `progress` values. Other phases show an indeterm
 
 ```text
 data/media/
-  .staging/<job_id>/...              Removed at startup when unfinished
+  .staging/<job_id>/...              The file between `render` and `persist`, or a portrait not saved yet
   images/YYYY/MM/<image_id>.png      Original. About 2 to 3 MB for Rapida, 4 to 6 MB for Alta
   thumbs/YYYY/MM/<image_id>.webp     Longest side 512 px
   assets/<character_id>/<asset_id>.<ext>

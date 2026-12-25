@@ -143,6 +143,18 @@ def prepare_upload(data: bytes, declared_type: str | None) -> EncodedImage:
     return _encode(_open_clean(data, image_format), image_format)
 
 
+def thumbnail(data: bytes) -> bytes:
+    """Returns the WebP thumbnail of the image `data`, whose longest side is at most THUMBNAIL_SIDE.
+
+    Raises UnsupportedMediaError for bytes that are not PNG, JPEG or WebP or do not decode, and PayloadTooLargeError
+    over the pixel limits.
+    """
+    image_format = sniff(data)
+    if image_format is None:
+        raise UnsupportedMediaError(_UNSUPPORTED)
+    return _thumbnail(_open_clean(data, image_format))
+
+
 def to_png_with_itxt(data: bytes, keyword: str, text: str) -> bytes:
     """Returns the PNG of the image `data`, whatever its format, whose only metadata is one compressed `iTXt` chunk
     `keyword` holding the UTF-8 `text`. The image is decoded with the upload limits and keeps no metadata of its own.

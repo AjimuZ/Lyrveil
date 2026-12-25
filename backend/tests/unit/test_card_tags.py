@@ -1,5 +1,6 @@
 """T-CHR-17, the rule of ADR 0110 without a database: which look fields wait for English tags, what a save and a
-translation record, and which tags a save made from an older version keeps."""
+translation record, and which tags a save made from an older version keeps. T-CHR-18: the tags a portrait wrote reach
+the card in the form."""
 
 from typing import Any
 
@@ -18,6 +19,7 @@ from lyrveil.domain.card_tags import (
     record_of_edited_draft,
     record_of_present_tags,
     record_of_version,
+    with_drafted_tags,
     without_tags,
 )
 
@@ -227,3 +229,22 @@ def test_a_save_from_an_older_version_keeps_newer_tags_unless_the_user_chose_oth
 def test_a_retry_over_an_unsaved_card_fills_only_the_texts_without_tags() -> None:
     look = edited(TAGGED, face="Lentiggini.")
     assert fields_to_translate(look, record_of_present_tags(look)) == ["face", "extra"]
+
+
+def test_a_card_takes_the_tags_its_portrait_wrote_and_keeps_those_the_user_chose_since() -> None:
+    form = VisualProfile.model_validate({"hair": "Capelli rossi corti.", "eyes": "Occhi verdi."})
+    fields = fields_to_translate(form, None)
+    record = record_after_translation(None, form, TAGGED, fields)
+    drawn = DraftedLook(TAGGED, record, before=form)
+
+    assert with_drafted_tags(drawn, form) == TAGGED
+    chosen = with_drafted_tags(drawn, edited(form, tags={"eye_color": "blue eyes"}, hair="Capelli neri."))
+    assert (chosen.hair, chosen.identity_en.hair_color) == ("Capelli neri.", "red hair")
+    assert chosen.identity_en.eye_color == "blue eyes"
+    assert fields_to_translate(chosen, record_of_edited_draft(drawn, chosen)) == ["hair", "extra"]
+
+
+def test_the_card_of_a_draft_already_holds_its_tags() -> None:
+    drafted = DraftedLook(TAGGED, record_of_present_tags(TAGGED))
+    cleared = without_tags(TAGGED)
+    assert with_drafted_tags(drafted, cleared) == cleared, "the user took them away"
