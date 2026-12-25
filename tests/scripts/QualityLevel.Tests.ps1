@@ -73,6 +73,15 @@ Describe 'Resolve-QualityArgument' {
         (Resolve-QualityArgument -Argument @('LongMemory', 'short', 'long') -TestFile $files -TextProfileId $script:Ids).Problems | Should -Be @("'short' and 'long' cannot be used together.")
     }
 
+    It 'takes group next to Extraction alone, also with short, and refuses it anywhere else' {
+        $alone = Resolve-QualityArgument -Argument @('Extraction', 'group', 'short', 'rocinante-x-12b') -TestFile $script:Files -TextProfileId $script:Ids
+        $alone.Files | Should -Be @('tests/quality/Extraction.Tests.ps1')
+        $alone.Items | Should -Be @('group', 'short', 'rocinante-x-12b')
+        $alone.Problems | Should -BeNullOrEmpty
+        (Resolve-QualityArgument -Argument @('group') -TestFile $script:Files -TextProfileId $script:Ids).Problems | Should -Be @("'group' is only for Extraction.")
+        (Resolve-QualityArgument -Argument @('Extraction', 'Consistency', 'group') -TestFile $script:Files -TextProfileId $script:Ids).Problems | Should -Be @("'group' is only for Extraction.")
+    }
+
     It 'takes a style next to ImageModels alone, and refuses it anywhere else' {
         $files = $script:Files + @('tests/quality/ImageModels.Tests.ps1')
         $alone = Resolve-QualityArgument -Argument @('ImageModels', 'realistic', 'short') -TestFile $files -TextProfileId $script:Ids
@@ -107,6 +116,14 @@ Describe 'Get-QualitySelection and Get-QualityChangeProfile' {
         $selection.Mode | Should -Be 'Short'
         $selection.Profiles | Should -Be @('rocinante-12b-v1.1')
         $selection.Unknown | Should -Be @('nosuch')
+    }
+
+    It 'reads group beside the mode, not as an unknown item' {
+        $selection = Get-QualitySelection -Select @('group', 'short') -TextProfileId $script:Ids
+        $selection.Group | Should -BeTrue
+        $selection.Mode | Should -Be 'Short'
+        $selection.Unknown | Should -BeNullOrEmpty
+        (Get-QualitySelection -Select @('short') -TextProfileId $script:Ids).Group | Should -BeFalse
     }
 
     It 'reads long as its own mode, not as an unknown item' {

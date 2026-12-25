@@ -303,7 +303,7 @@ function Invoke-QualityTestLevel {
     if ($resolved.Problems.Length -gt 0) {
         foreach ($problem in $resolved.Problems) { Write-Host $problem }
         $imageNote = if ($imageIds.Length -gt 0) { " (image profiles for ImageGrid: $($imageIds -join ', '))" } else { '' }
-        Write-Host "Test level 'quality' takes the names of its test files, 'short', 'long' (only for LongMemory), 'anime' and 'realistic' (only for ImageModels) and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
+        Write-Host "Test level 'quality' takes the names of its test files, 'short', 'long' (only for LongMemory), 'group' (only for Extraction), 'anime' and 'realistic' (only for ImageModels) and catalog text profiles ($($profileIds -join ', '))$imageNote. Nothing ran."
         return 1
     }
     $files = [string[]]@($resolved.Files)
@@ -396,7 +396,7 @@ function Invoke-LyrveilTest {
     message, so no level reports a pass without running tests. A level that cannot run on this machine, as gpu without
     a GPU, is reported as SKIPPED and also returns 1. Only "unit" takes arguments, which go to pytest, "gpu",
     which takes the names of its test files or trial selectors of the tuning procedure, "quality", which takes the
-    names of its test files, "short", "long", the image styles and catalog text profiles, and "quality-rating", which
+    names of its test files, "short", "long", "group", the image styles and catalog text profiles, and "quality-rating", which
     takes the path of the owner's filled sheet or answers file.
     "all" runs lint, unit, integration, e2e and docker, and passes only when each of them does.
     #>
@@ -420,7 +420,7 @@ function Invoke-LyrveilTest {
     }
     $extra = [string[]]@($given | Select-Object -Skip 1)
     if ($extra.Length -gt 0 -and $script:ArgumentLevels -notcontains $name) {
-        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short, long, styles and text profiles) and quality-rating (a filled sheet or answers file) take them."
+        Write-Host "Test level '$name' takes no arguments. Only unit (pytest arguments), gpu (test files or tuning trials), quality (test files, short, long, group, styles and text profiles) and quality-rating (a filled sheet or answers file) take them."
         return 1
     }
 

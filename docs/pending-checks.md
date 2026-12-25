@@ -276,10 +276,12 @@ changed.
 - [ ] **Read the group replies** in `group-full-<time>.json`: you can tell who speaks, and the two voices do not
   become alike over time. Also look at the time of a whole round and at `extra_prompt_s`, the cost of a change of
   speaker ([P23.1](roadmap.md#p23-group-conversations)).
-- [ ] **What a group leaves in the memory.** T-QLT-06 has no window with two characters yet: they are still to be
-  written, and then run with both text models. The words of one character are never stored as a fact about you or about
-  the other one, and the facts about you are found as in a chat with one character. Until then, after a long group
-  chat, open the **Memory Studio** of each character and read what it kept
+- [ ] **What a group leaves in the memory.** `test quality Extraction group short rocinante-x-12b`, then
+  `test quality Extraction group`: 18 windows with each text model, time not known. The words of one character are
+  never stored as a fact about you or about the other one, and at least 85 % of what should be kept is found, as in a
+  chat with one character ([targets](consistency-engine.md#in-a-group)). A missed target is a result: it decides
+  whether the rules of the prompt or the guard change. Then, after a long group chat, open the **Memory Studio** of
+  each character and read what it kept
   ([P23.7](roadmap.md#p23-group-conversations), [guard 7](memory-engine.md#delivered-in-p237), [ADR
   0090](decisions/0090-group-conversations.md)).
 

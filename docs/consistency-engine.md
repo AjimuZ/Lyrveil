@@ -474,6 +474,23 @@ outputs valid, two of them after the repair. The same day `extraction.v3` found 
 One run per version is no stable score, because the model samples at temperature 0.3, and `rocinante-12b-v1.1` has
 not run.
 
+### In a group
+
+`test quality Extraction group` takes 18 other windows, `group_windows.json` beside the first file, each a chat of the
+user with two characters ([ADR 0090](decisions/0090-group-conversations.md)). The job runs as in the product: the
+[group prompt](prompting.md#in-a-group), and [guard 7](memory-engine.md#delivered-in-p237) before the other rules. The
+four targets above hold, on 18 expected items and 8 inferences, and there is one more:
+
+| Measure | Target |
+| --- | --- |
+| Words of the other character kept as a fact of the user or of the character that remembers | None of 18 |
+
+An item about those words counts as right when it names the other character. The 18 windows hold what a model confuses
+most easily: two characters that answer the same question, one that speaks of its own work or tastes, a promise between
+two of the three, and a new hair color asked of the other one. The results file, `extraction-group-<mode>-<time>.json`,
+says which windows failed. Written, not yet run on a model: a missed target is a result that decides whether the rules
+of the prompt or the guard change.
+
 ## Group chat evaluation
 
 T-QLT-11 measures the group chats of [ADR 0090](decisions/0090-group-conversations.md). The test is

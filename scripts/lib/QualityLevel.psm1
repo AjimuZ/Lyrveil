@@ -37,6 +37,8 @@ $script:MarginMinMiB = 512
 
 # The only test file that has a mode longer than its default, which "long" selects (T-QLT-09 and T-QLT-10).
 $script:LongTestFile = 'tests/quality/LongMemory.Tests.ps1'
+# The only test file with windows of a chat with two characters, which "group" selects (T-QLT-06).
+$script:GroupTestFile = 'tests/quality/Extraction.Tests.ps1'
 
 # The comparison of the image models (T-QLT-12) and its own items, the two styles.
 $script:ModelsTestFile = 'tests/quality/ImageModels.Tests.ps1'
@@ -96,9 +98,9 @@ function Resolve-QualityArgument {
     Sorts the arguments of "test quality" and returns @{ Files; Items; Problems }. An argument that starts with a capital
     letter names a test file, and must be one of TestFile (repository-relative tests/quality/<Name>.Tests.ps1); Files
     lists them once each in argument order, and is empty when none is named, meaning every file of a plain run.
-    "short", "long", "anime", "realistic", the ids of TextProfileId and the ids of ImageProfileId are items, listed once
-    each in argument order, which every file that runs receives as Select. "long" needs LongMemory as the only file
-    named, and does not go with "short". The two styles need ImageModels as the only file named, and ImageModels takes no
+    "short", "long", "group", "anime", "realistic", the ids of TextProfileId and the ids of ImageProfileId are items,
+    listed once each in argument order, which every file that runs receives as Select. "long" needs LongMemory as the
+    only file named, and does not go with "short". "group" needs Extraction as the only file named. The two styles need ImageModels as the only file named, and ImageModels takes no
     other item than them and "short", because it compares fixed models. Every other argument, a file name that names no
     file, and each broken rule gives one message in Problems, so the level refuses the command before any GPU or Docker
     call.
@@ -124,7 +126,7 @@ function Resolve-QualityArgument {
             else { $problems.Add("'$argument' names no test file of tests/quality.") }
             continue
         }
-        if ((@('short', 'long') + $script:ModelStyles) -ccontains $argument -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
+        if ((@('short', 'long', 'group') + $script:ModelStyles) -ccontains $argument -or @($TextProfileId) -ccontains $argument -or @($ImageProfileId) -ccontains $argument) {
             if (-not $items.Contains($argument)) { $items.Add($argument) }
             continue
         }
@@ -135,12 +137,13 @@ function Resolve-QualityArgument {
         if ($files.Count -ne 1 -or $files[0] -cne $script:LongTestFile) { $problems.Add("'long' is only for LongMemory.") }
         if ($items.Contains('short')) { $problems.Add("'short' and 'long' cannot be used together.") }
     }
+    if ($items.Contains('group') -and ($files.Count -ne 1 -or $files[0] -cne $script:GroupTestFile)) { $problems.Add("'group' is only for Extraction.") }
     $isModelsAlone = ($files.Count -eq 1 -and $files[0] -ceq $script:ModelsTestFile)
     foreach ($item in $items) {
         if ($script:ModelStyles -ccontains $item) {
             if (-not $isModelsAlone) { $problems.Add("'$item' is only for ImageModels.") }
         }
-        elseif ($files.Contains($script:ModelsTestFile) -and @('short', 'long') -cnotcontains $item) {
+        elseif ($files.Contains($script:ModelsTestFile) -and @('short', 'long', 'group') -cnotcontains $item) {
             $problems.Add("ImageModels compares fixed models and does not take '$item'.")
         }
     }
@@ -149,8 +152,8 @@ function Resolve-QualityArgument {
 
 function Get-QualitySelection {
     <#
-    Returns @{ Mode; Profiles; ImageProfiles; Unknown } for the Select items a quality test file receives: Mode is Short
-    when "short" is among them, Long when "long" is, and Full otherwise; Profiles are the named catalog text profiles in
+    Returns @{ Mode; Group; Profiles; ImageProfiles; Unknown } for the Select items a quality test file receives: Mode is
+    Short when "short" is among them, Long when "long" is, and Full otherwise; Group tells whether "group" is; Profiles are the named catalog text profiles in
     the order named, or every one of TextProfileId in catalog order when none is named; ImageProfiles are the same for
     the catalog image profiles of ImageProfileId; Unknown lists the items that are none of these, so a file ignores the
     profiles of the kind it does not run.
@@ -166,11 +169,11 @@ function Get-QualitySelection {
     $given = [string[]]@($Select | Where-Object { $_ })
     $named = [string[]]@($given | Where-Object { @($TextProfileId) -ccontains $_ } | Select-Object -Unique)
     $namedImage = [string[]]@($given | Where-Object { @($ImageProfileId) -ccontains $_ } | Select-Object -Unique)
-    $unknown = [string[]]@($given | Where-Object { @('short', 'long') -cnotcontains $_ -and @($TextProfileId) -cnotcontains $_ -and @($ImageProfileId) -cnotcontains $_ })
+    $unknown = [string[]]@($given | Where-Object { @('short', 'long', 'group') -cnotcontains $_ -and @($TextProfileId) -cnotcontains $_ -and @($ImageProfileId) -cnotcontains $_ })
     $mode = if ($given -ccontains 'short') { 'Short' } elseif ($given -ccontains 'long') { 'Long' } else { 'Full' }
     $profiles = if ($named.Length -gt 0) { $named } else { [string[]]@($TextProfileId) }
     $imageProfiles = if ($namedImage.Length -gt 0) { $namedImage } else { [string[]]@($ImageProfileId) }
-    return @{ Mode = $mode; Profiles = [string[]]$profiles; ImageProfiles = [string[]]$imageProfiles; Unknown = $unknown }
+    return @{ Mode = $mode; Group = [bool]($given -ccontains 'group'); Profiles = [string[]]$profiles; ImageProfiles = [string[]]$imageProfiles; Unknown = $unknown }
 }
 
 function Get-QualityChangeProfile {

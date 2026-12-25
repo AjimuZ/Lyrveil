@@ -574,7 +574,7 @@ How a member of a group reads the messages of the others. Written, not yet run.
   nobody, the item is dropped. What is dropped counts in `dropped_items`.
 - **Summaries.** One chain for the chat, which every member reads. The prompt names all the characters and asks who did
   what; its version is `summary.v1.group.v1`.
-- **Tests.** T-GRP-06.
+- **Tests.** T-GRP-06, and for the models [T-QLT-06 with `group`](consistency-engine.md#in-a-group), not yet run.
 
 ## Retrieval
 

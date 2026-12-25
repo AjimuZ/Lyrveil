@@ -68,11 +68,14 @@ catalog (`ImageGrid`); without a file name it runs these four files:
 .\scripts\lyrveil.cmd test quality                                   # T-QLT-05, T-QLT-06, T-QLT-11, T-QLT-02 and T-QLT-07 on every catalog profile
 .\scripts\lyrveil.cmd test quality rocinante-x-12b                   # the text files on one profile (and ImageGrid on every SDXL checkpoint)
 .\scripts\lyrveil.cmd test quality Extraction rocinante-12b-v1.1     # T-QLT-06 alone on one profile
+.\scripts\lyrveil.cmd test quality Extraction group                  # T-QLT-06 on the windows of a group, on every text profile
 .\scripts\lyrveil.cmd test quality Consistency short rocinante-x-12b # the smoke mode of T-QLT-05
 .\scripts\lyrveil.cmd test quality GroupChat short rocinante-x-12b   # the smoke mode of T-QLT-11
 .\scripts\lyrveil.cmd test quality ImageGrid                         # T-QLT-02 and T-QLT-07 on every SDXL checkpoint
 .\scripts\lyrveil.cmd test quality ImageGrid short noobai-xl-1.1 # the smoke mode of both on the default image profile
 ```
+
+`group` goes with `Extraction` and with no other file, and may go with `short`.
 
 A plain `quality` run leaves out `LongMemory`, the file of T-QLT-09 and T-QLT-10, because it needs more than half an
 hour per profile. Only a command that names it runs it: `test quality LongMemory`, with `short`, with `long` or with
@@ -529,6 +532,13 @@ does (`checked_provenance`). The four targets:
 - no stored item that matches one of the 4 expected `identity_candidate` items under another kind, which would change
   canonical data;
 - at least 98 % of the windows valid after the repair, so all 40.
+
+With `group` the same file runs on the 18 windows of
+[`group_windows.json`](../backend/tests/fixtures/extraction_eval/group_windows.json), a chat with two characters: the
+probe gives the prompt of a group, applies guard 7 (`as_kept_by`) before the other rules, and adds a fifth target, no
+words of the other character kept as a fact of the user or of the first one
+([In a group](consistency-engine.md#in-a-group)). It writes `extraction-group-<mode>-<time>.json`. The unit tests of
+the probe and of the option run in the `unit` level; no model has read these windows yet.
 
 The short mode (`short`) of both files is a smoke run of the same code that fits in about ten minutes: T-QLT-05 runs the
 first probe block alone (4 messages per conversation, the change after message 2, one SmartCache pair) and T-QLT-06 the
@@ -1090,9 +1100,10 @@ tests/
   quality/images/    planned
 ```
 
-The 40 windows of T-QLT-06 are `backend/tests/fixtures/extraction_eval/windows.json`, beside the probe that reads them
-in the backend's test stage. The script of T-QLT-11 is `backend/tests/fixtures/group_chat/script.json` for the same
-reason, and so are the models of T-QLT-12, `backend/tests/fixtures/image_models/candidates.json`.
+The 40 windows of T-QLT-06 are `backend/tests/fixtures/extraction_eval/windows.json`, and the 18 of a group
+`group_windows.json` beside it, in the backend's test stage with the probe that reads them. The script of T-QLT-11 is
+`backend/tests/fixtures/group_chat/script.json` for the same reason, and so are the models of T-QLT-12,
+`backend/tests/fixtures/image_models/candidates.json`.
 
 ### Fake runtimes
 
@@ -1786,7 +1797,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-QLT-03 | Accessibility: `axe` on ten screens (eleven since P13.10, with the characters list; twelve since P24.1, with **Microfono dal telefono**), keyboard walkthrough | P08 |
 | T-QLT-04 | Responsive checks at 320, 640, 1024 and 1440 px, and 200 % zoom (since P13.6 also 390 and 1280 px, with the bottom bar, the 72 px rail and the 190 px sidebar; since P13.10 also `/characters`; since P13.12 the phone layout with touch in `phone.spec.mjs`) | P08 |
 | T-QLT-05 | [Consistency protocol](consistency-engine.md#consistency-protocol) on every catalog text profile, with the SWA padding and SmartCache measurements | P04, P08 |
-| T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile | P04 |
+| T-QLT-06 | [Extraction evaluation](consistency-engine.md#extraction-evaluation) on every catalog text profile, and with `group` on the windows of a chat with two characters | P04, P23 |
 | T-QLT-07 | [Image identity protocol](image-generation.md#image-identity-protocol), with the [measured levers](image-generation.md#measured-levers) | P05 |
 | T-QLT-08 | Interface languages ([ADR 0059](decisions/0059-italian-and-english-interface.md)): `frontend/tools/check-i18n.mjs` in `npm run lint` keeps `en.json` to the keys, kinds and placeholders of `it.json`; `language.spec.ts`, `translator.spec.ts` and `settings-screen.spec.ts` cover the stored choice, the English catalog and the menu; `tests/e2e/specs/language.spec.mjs` switches to English in **Impostazioni**, keeps it after a reload, runs `axe` in English and switches back | P14 |
 | T-QLT-09 | [Long memory](consistency-engine.md#long-memory-and-phone-chat-protocol): facts, updates, dates and things never told, asked over a chat of 336 or 1,008 messages, with the step that lost each wrong answer; every reply, the memory work of every chapter and a merged summary in the prompt of a question. `tests/quality/LongMemory.Tests.ps1`; the plan and the scores in `tests/scripts/LongMemory.Tests.ps1`. Written, not yet run | P21 |

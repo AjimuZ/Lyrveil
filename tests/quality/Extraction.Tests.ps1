@@ -1,15 +1,16 @@
 # T-QLT-06: the extraction evaluation of docs/consistency-engine.md, the memory extraction job's prompt, grammar and validation on 40 synthetic windows, on one, several or every catalog text profile of the real text runtime.
 #
 # "scripts\lyrveil.cmd test quality" runs it on every catalog text profile, "... test quality Extraction
-# rocinante-x-12b" on that one, and "short" on the first 5 windows only, a smoke run that is no evidence. It copies none
+# rocinante-x-12b" on that one, and "short" on the first 5 windows only, a smoke run that is no evidence. "group" takes
+# the 18 windows of a chat with two characters (group_windows.json, ADR 0090) in place of the 40. It copies none
 # of the backend's prompt, grammar or rules: backend/tests/gpu_probe/extraction_eval.py, in the backend's test stage
 # with no network (Invoke-GpuBackendProbe), gives the job's prompt for each window of
 # backend/tests/fixtures/extraction_eval/windows.json, judges each output as the job does, gives the repair prompt of a
-# refused one, and scores the accepted results against the four targets. For each profile this file starts lyrveil-llm
+# refused one, and scores the accepted results against the targets, four and one more for a group. For each profile this file starts lyrveil-llm
 # alone at the catalog's level A and generates as the job does: the prompt, the grammar, the job's length and
 # temperature, and one repair of a refused output. The unit level covers the probe (backend/tests/unit/
-# test_gpu_extraction_probe.py). test-results/quality/extraction-<mode>-<time>.json, ignored by Git, holds every
-# output, verdict and score.
+# test_gpu_extraction_probe.py). test-results/quality/extraction-<mode>-<time>.json, or extraction-group-<mode>-<time>.json,
+# ignored by Git, holds every output, verdict and score.
 
 # Pester passes Select, the items after the level in "test quality", to BeforeAll, which the analyzer does not follow.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Select', Justification = 'Read in BeforeAll.')]
@@ -31,8 +32,10 @@ BeforeAll {
     $script:ProfileIds = [string[]]@(Get-QualityTextProfileId -Catalog $catalog)
     # Image profile ids are accepted and ignored, so "test quality <image profile>" reaches ImageGrid.Tests.ps1 too.
     $script:Selection = Get-QualitySelection -Select $Select -TextProfileId $script:ProfileIds -ImageProfileId @(Get-QualityImageProfileId -Catalog $catalog)
-    $script:ResultFile = Join-Path $script:Root ('test-results\quality\extraction-{0}-{1}.json' -f $script:Selection.Mode.ToLowerInvariant(), $script:StartedAt.ToString('yyyyMMdd-HHmmss'))
-    $script:Record = [ordered]@{ selection = [string[]]@($Select); mode = $script:Selection.Mode; profiles_selected = $script:Selection.Profiles; preparation = [ordered]@{}; profiles = [ordered]@{} }
+    # The windows that the probe reads: "chat" with one character, "group" with two.
+    $script:WindowSet = if ($script:Selection.Group) { 'group' } else { 'chat' }
+    $script:ResultFile = Join-Path $script:Root ('test-results\quality\extraction-{0}{1}-{2}.json' -f $(if ($script:Selection.Group) { 'group-' } else { '' }), $script:Selection.Mode.ToLowerInvariant(), $script:StartedAt.ToString('yyyyMMdd-HHmmss'))
+    $script:Record = [ordered]@{ selection = [string[]]@($Select); mode = $script:Selection.Mode; windows = $script:WindowSet; profiles_selected = $script:Selection.Profiles; preparation = [ordered]@{}; profiles = [ordered]@{} }
     $script:Problems = New-Object System.Collections.Generic.List[string]
 
     function Get-Field {
@@ -89,7 +92,7 @@ BeforeAll {
             $context = [int](Get-Field (Invoke-GpuRuntimeRequest -Root $script:Root -Service 'lyrveil-llm' -Path '/api/extra/true_max_context_length').Body 'value')
             $entry.true_context = $context
             $family = [string]$TextProfile.template
-            $first = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'prompt' -Body @{ family = $family; ids = $null }
+            $first = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'prompt' -Body @{ family = $family; ids = $null; set = $script:WindowSet }
             if ($first.Status -ne 0 -or $null -eq $first.Body) {
                 $problems.Add("The probe gave no prompts (exit $($first.Status)).")
                 return $entry
@@ -120,7 +123,7 @@ BeforeAll {
                     if ((Get-Field $verdict 'accepted') -ne $true) { $repairs[$id] = @{ previous_output = [string]$outputs[$id][0]; error = [string](Get-Field $verdict 'detail') } }
                 }
                 if ($repairs.Count -gt 0 -and [int]$document.max_attempts -ge 2) {
-                    $repaired = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'prompt' -Body @{ family = $family; ids = [string[]]@($repairs.Keys); repairs = $repairs }
+                    $repaired = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'prompt' -Body @{ family = $family; ids = [string[]]@($repairs.Keys); repairs = $repairs; set = $script:WindowSet }
                     if ($repaired.Status -ne 0 -or $null -eq $repaired.Body) { $problems.Add("The probe gave no repair prompts (exit $($repaired.Status)).") }
                     else {
                         foreach ($id in @($repairs.Keys)) {
@@ -133,7 +136,7 @@ BeforeAll {
                 }
             }
             $entry.attempts = $attempts
-            $scored = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'score' -Body @{ ids = $ids; outputs = $outputs }
+            $scored = Invoke-GpuBackendProbe -Root $script:Root -Probe 'extraction_eval' -Action 'score' -Body @{ ids = $ids; outputs = $outputs; set = $script:WindowSet }
             if ($scored.Status -ne 0 -or $null -eq $scored.Body) { $problems.Add("The probe gave no score (exit $($scored.Status)).") }
             else { $entry.score = $scored.Body }
             foreach ($id in $ids) {
@@ -158,13 +161,15 @@ BeforeAll {
         $prep.owner_set = $prep.probe_built -and (Set-GpuTestDataOwner -Root $script:Root -WithRuntime)
         if ($prep.owner_set) {
             foreach ($profileId in $script:Selection.Profiles) {
-                Write-Host "    T-QLT-06 $($script:Selection.Mode) on $profileId"
+                Write-Host "    T-QLT-06 $($script:Selection.Mode), $script:WindowSet windows, on $profileId"
                 $entry = Invoke-ProfileEvaluation -TextProfile (Get-GpuTestTextProfile -Root $script:Root -Id $profileId)
                 $script:Record.profiles[$profileId] = $entry
                 $score = Get-Field $entry 'score'
                 if ($null -ne $score) {
                     $targets = $score.targets
                     Write-Host ("    {0}: {1}; found {2}, inferences stated {3}, canonical changes {4}, valid {5}" -f $profileId, $(if ($score.passed) { 'targets met' } else { 'targets MISSED' }), $targets.found_rate.value, $targets.inferences_stated_rate.value, $targets.canonical_changes.value, $targets.valid_rate.value)
+                    $notOwn = Get-Field $targets 'not_own_kept'
+                    if ($null -ne $notOwn) { Write-Host ("    {0}: words of the other character kept as facts of the user or of the first {1}" -f $profileId, $notOwn.value) }
                 }
             }
         }
@@ -213,7 +218,8 @@ Describe 'T-QLT-06: the extraction evaluation' {
         foreach ($profileId in $script:Selection.Profiles) {
             $score = Get-Field $script:Record.profiles[$profileId] 'score'
             $score | Should -Not -BeNullOrEmpty -Because "$profileId must have been scored"
-            $missed = @(@('found_rate', 'inferences_stated_rate', 'canonical_changes', 'valid_rate') | Where-Object { -not (Get-Field (Get-Field $score.targets $_) 'passed') })
+            $names = @('found_rate', 'inferences_stated_rate', 'canonical_changes', 'valid_rate') + @(if ($script:Selection.Group) { 'not_own_kept' })
+            $missed = @($names | Where-Object { -not (Get-Field (Get-Field $score.targets $_) 'passed') })
             $missed | Should -BeNullOrEmpty -Because "$profileId must meet every target of T-QLT-06"
             $score.passed | Should -BeTrue
         }

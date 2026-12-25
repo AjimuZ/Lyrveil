@@ -95,7 +95,7 @@ On 2026-12-25 the owner asked to build groups at once. The measurement does not 
 - the product takes the first layout, the transcript. If only the second one passes, the prompt changes and nothing
   else does. If none passes, the owner chooses between new wording, groups for one text model alone, and removing them;
 - memory is built with the rest, so no group ever runs without it. The extraction and summary prompts of a one-to-one
-  chat keep the same bytes, and a group adds its own lines. T-QLT-06 on group windows is still to be run;
+  chat keep the same bytes, and a group adds its own lines. T-QLT-06 has 18 group windows, still to be run on a model;
 - a group has two members until a run with three passes: one constant, `MAX_MEMBERS`, holds the limit.
 
 What the design above left open:

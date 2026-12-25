@@ -17,6 +17,9 @@ an entry says "not yet run", the test was written and has not run.
   relationship with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody
   writes to you first and there is no scenario. How well the text models keep two characters apart has not been measured
   yet, so for now a group has two at most. Written, not yet run.
+- `scripts\lyrveil.cmd test quality Extraction group` measures what a group leaves in the memory (T-QLT-06): 18 windows
+  of a chat with two characters, with a target for the words of one character kept as a fact about you or about the
+  other. Written, not yet run.
 - Write "mandami un vocale", "rispondimi a voce" or "send me a voice note" and the character answers with a voice
   message (P24.10, [ADR 0114](docs/decisions/0114-a-voice-message-asked-for-in-words.md)). It is read by lists of words,
   in Italian and in English. Where **Risposte vocali** is **Mai**, every reply stays written. Written, not yet run.

@@ -741,6 +741,8 @@ measurement, which still decides whether groups stay as they are.
   words of another member out of the facts about the user and about the member that remembers; the one summary names
   everybody. A chat with one character sends the same bytes, compared before and after. Only the static checks ran, and
   the functions without a database were called by hand; waiting on T-GRP-06 in the `unit` and `integration` levels.
+  T-QLT-06 has 18 windows of a group and a target for the words of the other character
+  ([In a group](consistency-engine.md#in-a-group)); no model has read them yet.
 - [ ] P23.8 The voice messages and the photos of a group ([Groups](prompting.md#groups)): a note is for everybody until
   its transcript is there, and then only the members that its words call answer; each member speaks with its own voice.
   One member sends a photo, from its own card and its own last photo, and nobody else answers

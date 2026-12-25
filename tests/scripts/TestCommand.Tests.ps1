@@ -675,7 +675,7 @@ Describe 'The gpu level' {
     It 'refuses long without LongMemory before any GPU or Docker call' {
         $run = Invoke-EntryPoint $script:GpuRepository @('test', 'quality', 'long')
         $run.Output | Should -Match "'long' is only for LongMemory\."
-        $run.Output | Should -Match "'long' \(only for LongMemory\), 'anime' and 'realistic' \(only for ImageModels\) and catalog text profiles"
+        $run.Output | Should -Match "'long' \(only for LongMemory\), 'group' \(only for Extraction\), 'anime' and 'realistic' \(only for ImageModels\) and catalog text profiles"
         $run.Output | Should -Match 'Nothing ran\.'
         $run.Output | Should -Not -Match 'reading GPU 0'
         $run.Output | Should -Not -Match 'fake-docker'
