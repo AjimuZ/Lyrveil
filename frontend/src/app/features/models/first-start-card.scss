@@ -1,0 +1,70 @@
+// The card of the first start at the top of the chat list: as wide as the rows below it, from 320 px on.
+:host {
+  display: block;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ob-sp-3);
+  margin: 0 var(--ob-sp-4) var(--ob-sp-4);
+  padding: var(--ob-sp-4);
+  border-color: color-mix(in srgb, var(--ob-primary) 45%, transparent);
+}
+
+.title,
+.text {
+  margin: 0;
+}
+
+.title {
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.models {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: var(--ob-sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2-5);
+  font-size: var(--ob-fs-ui);
+}
+
+.icon {
+  flex: none;
+  color: var(--ob-lavender);
+}
+
+.what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  overflow-wrap: anywhere;
+}
+
+.size {
+  flex: none;
+}

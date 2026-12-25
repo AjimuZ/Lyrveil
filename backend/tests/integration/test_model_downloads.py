@@ -183,6 +183,7 @@ def make_app(
             container,
             folder,
             launch_settings=lambda: {"MODEL_PROFILE": loaded} if loaded else None,
+            needed=lambda _connection: {catalog.default_text(tier).id, catalog.default_image(tier).id, "custom-0123"},
             clock=lambda: datetime(2026, 12, 24, 10, 0, tzinfo=UTC),
             timer=ticks,
         )
@@ -225,6 +226,8 @@ def test_the_overview_lists_every_catalog_profile_with_what_is_there(app: App) -
     )
     speech = [item for item in answer["profiles"] if item["kind"] == "speech"]
     assert [(item["default"], item["runs_here"]) for item in speech] == [(False, True)] * len(app.catalog.speech)
+    # What a new chat uses, present or not. A chosen custom file is not of the catalog, so nothing stands for it.
+    assert [item["id"] for item in answer["profiles"] if item["needed"]] == [app.text, app.image]
     assert app.container.calls == []
 
 

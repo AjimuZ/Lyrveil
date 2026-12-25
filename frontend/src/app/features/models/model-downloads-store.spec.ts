@@ -172,6 +172,23 @@ describe('ModelDownloadsStore', () => {
     expect(store.actionError()).toBeNull();
   });
 
+  it('names the models that a chat needs and that are not there', async () => {
+    store.acquire();
+    expect(store.missing()).toEqual([]);
+    backend.expectOne(URL).flush(
+      overview({
+        profiles: [
+          downloadable('piccolo', { needed: true }),
+          downloadable('altro'),
+          downloadable('img', { kind: 'image', needed: true, state: 'verified' }),
+          downloadable('grande', { needed: true, runs_here: false }),
+        ],
+      }),
+    );
+    await settle();
+    expect(store.missing().map((one) => one.id)).toEqual(['piccolo']);
+  });
+
   it('keeps the values of before when a read fails', async () => {
     await start(overview({ download: download() }));
     const read = store.refresh();

@@ -1,0 +1,37 @@
+@if (models().length > 0) {
+  <section class="ob-card card" aria-labelledby="first-start-title">
+    <p #title class="title" id="first-start-title" tabindex="-1">
+      {{ (models().length > 1 ? 'firstStart.titleTwo' : 'firstStart.titleOne') | t }}
+    </p>
+    <p class="text">{{ 'firstStart.text' | t }}</p>
+    <ul class="models" role="list">
+      @for (model of models(); track model.id) {
+        <li class="model">
+          <ob-icon class="icon" [name]="model.icon" [size]="18" />
+          <span class="what">
+            <span class="purpose">{{ model.purpose | t }}</span>
+            <span class="name">{{ model.name }}</span>
+          </span>
+          <span class="size ob-tnum">{{ model.size }}</span>
+        </li>
+      }
+    </ul>
+    @if (progress(); as progress) {
+      <p class="text">{{ progress.text | t: { percent: progress.percent } }}</p>
+      <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
+    } @else {
+      <button
+        type="button"
+        class="ob-btn ob-btn--primary"
+        aria-describedby="first-start-title"
+        [attr.aria-disabled]="store.busy() ? 'true' : null"
+        (click)="download()"
+      >
+        <ob-icon name="download" [size]="18" />
+        {{ 'models.download.get' | t }}
+      </button>
+    }
+  </section>
+}
+
+<lyr-download-dialog (started)="started()" />

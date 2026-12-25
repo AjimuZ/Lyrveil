@@ -385,7 +385,7 @@ Three quarters of 12288 is 9216, which the entrypoint does not allow, so level B
 | Three failures in a row | `ERROR`. Retries every 300 s, at most 3 times per hour, or on the user's action. |
 | Level below A in use | The interface shows it in the settings. `GET /api/extra/true_max_context_length` sizes the budgets. The user can return to A. |
 | `IMAGE_OOM` | One retry with the tiled workflow of the same preset, after a runtime restart. Then **Rapida** once. See [Image failures](image-generation.md#failures). |
-| Model file missing or with the wrong size | `MODEL_FILE_MISSING` before any mode change. Nothing is stopped. The settings screen shows the download command. |
+| Model file missing or with the wrong size | `MODEL_FILE_MISSING` before any mode change. Nothing is stopped. **Modelli AI** downloads it. |
 | `IMAGE_LOAD_FAILED` | Retry after 5 s and 20 s. Then the job fails, and the mode returns to text. |
 
 Delivered in P06.4 ([ADR 0040](decisions/0040-load-failures-launch-levels-and-timed-recovery.md)):

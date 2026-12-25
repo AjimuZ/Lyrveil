@@ -18,6 +18,7 @@ export function downloadable(id: string, overrides: Partial<DownloadableProfile>
     license_accepted_on: null,
     default: false,
     runs_here: true,
+    needed: false,
     ...overrides,
   };
 }

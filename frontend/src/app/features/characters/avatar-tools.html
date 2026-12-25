@@ -17,7 +17,12 @@
       </p>
     }
     @if (generationFailure(); as reason) {
-      <p class="banner error" role="alert">{{ 'avatar.generate.failed' | t }} {{ reason }}</p>
+      <p class="banner error" role="alert">
+        {{ 'avatar.generate.failed' | t }} {{ reason }}
+        @if (modelMissing()) {
+          <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
+        }
+      </p>
     } @else if (generationFailure() === '') {
       <p class="banner error" role="alert">{{ 'avatar.generate.failed' | t }}</p>
     }

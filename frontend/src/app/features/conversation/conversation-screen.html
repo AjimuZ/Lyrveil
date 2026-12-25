@@ -128,7 +128,12 @@
                             }
                           </div>
                         } @else if (row.waiting) {
-                          @if (row.message.status === 'queued') {
+                          @if (row.message.status === 'queued' && noTextModel()) {
+                            <p class="hint warn">
+                              {{ 'conv.noTextModel' | t }}
+                              <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
+                            </p>
+                          } @else if (row.message.status === 'queued') {
                             <p class="hint">{{ (row.afterImage ? 'conv.queuedAfterImage' : 'conv.queued') | t }}</p>
                           } @else {
                             <span class="typing" role="status" [attr.aria-label]="typingLabel()">

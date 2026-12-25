@@ -262,6 +262,12 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - **Search and tabs.** The field has a visually hidden label **Cerca nelle conversazioni** and the placeholder "Cerca
   nelle conversazioni…"; the **Attive** and **Archiviate** chips (`aria-pressed`) follow. From 640 px both stay on top
   while the rows scroll.
+- **First start** (`lyr-first-start-card`, P27.4, [ADR 0107](decisions/0107-download-models-from-the-app.md)). While the
+  chosen text model or the chosen image model is not there, a card above the rows says **Per iniziare servono due
+  modelli**, or **Serve ancora un modello**, with what each is for and what is left to fetch. **Scarica** opens the
+  license dialog of **Modelli AI** for all of them, and they are downloaded one after the other. While a download is
+  open the button gives way to how far it is and to **Apri Modelli AI**. The card goes when both are there. The other
+  models are never in it.
 - **Rows** (`ul` "Conversazioni"): the primary avatar (`ob-avatar`, 60 px, 52 px on phones), the title, the
   character's name when it differs, a pin icon for a pinned chat with the hidden word **Fissata**, the time (lavender
   while replies are unread), the preview or the lavender activity hint, and the unread badge.
@@ -292,7 +298,7 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - Not drawn, because nothing backs them: the prototype's tooltip on **+** and a separate style for **Tu:**.
 - **Tests:** `chats-layout.spec.ts` (the heading level and the open row follow the address; the list survives a chat
   opening; a row's delete asks once and closes the open chat), `chats-store.spec.ts` (the delete with and without the
-  pictures, the dropped row and draft, a refusal), `delete-chat-dialog.spec.ts`, `long-press.spec.ts` and
+  pictures, the dropped row and draft, a refusal), `first-start-card.spec.ts`, `delete-chat-dialog.spec.ts`, `long-press.spec.ts` and
   `app.routes.spec.ts` (unit); `chat-list.spec.mjs` (T-MSG-11 with the delete's confirmation), `read-state.spec.mjs`,
   `avatar.spec.mjs`, `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
 
@@ -363,12 +369,16 @@ provides its own `ConversationStore` and opens the chat named by the route.
   coda: risponderà appena finisce l'immagine.** instead of **In coda: la risposta arriverà a breve.**
   (`ConversationStore.waitingForImage`). Tests: the "image requests" block of `conversation-store.spec.ts` and the
   T-ORC-13 test of `tests/e2e/specs/image-request.spec.mjs`, both written in P06.3 and not run there.
+- **A reply without its model (P27.4).** While the chosen text model is not on the computer, a `queued` reply says **Il
+  modello che scrive le risposte non c'è ancora: arriveranno appena lo scarichi.** with **Apri Modelli AI**
+  (`ModelDownloadsStore.missing`). The reply stays in the queue and is written once the model arrives.
 - **Avatar generation (P05.5b)** (`avatar-tools.ts`, in the profile and in the Creator's Images tab). **Genera un
   avatar**, which is **Un altro avatar** once there is one (P28.3), sends `POST /characters/{id}/assets/generate` with `purpose: avatar`, then reads `GET /jobs/{id}` every second
   (the backend publishes no `job.updated` yet) and shows **In coda: posizione N**, then the stage (**Preparo la scena
   dell'avatar…**, **Disegno l'avatar…**, **Salvo l'avatar…**). When the job completes the list is read again; a generated
   variant has a **Generato** mark. The server makes the new avatar primary only when the character had none; otherwise
-  **Rendi principale** chooses it. A failed job shows its Italian reason. Leaving the screen stops the polling.
+  **Rendi principale** chooses it. A failed job shows its Italian reason, with **Apri Modelli AI** when the image model
+  is not there (P27.4). Leaving the screen stops the polling.
 - **Read state and drafts (P07.6, T-MSG-10).** The user's message shows two checks (**Letto**) once a later character
   message is streaming, complete or interrupted, and one (**Inviato**) before; the screen applies the rule to the live
   messages (`MessageRow.read`), the server applies it to a reload. `ConversationStore.markRead` posts

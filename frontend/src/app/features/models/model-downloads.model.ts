@@ -52,6 +52,8 @@ export interface DownloadableProfile {
   readonly default: boolean;
   /** Whether this computer has the memory it needs. */
   readonly runs_here: boolean;
+  /** Whether a new chat uses it: it is the chosen text model or the chosen image model. */
+  readonly needed: boolean;
 }
 
 /** What `GET /settings/models/download` and each of its commands answer. */

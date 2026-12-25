@@ -29,6 +29,7 @@ import { ObSkeleton } from '../../shared/ui/skeleton';
 import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind } from './chat-find';
 import { ChatFindStore } from './chat-find-store';
@@ -219,6 +220,7 @@ export class ConversationScreen {
   private readonly rememberDialog = viewChild.required(RememberMessage);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
+  private readonly downloads = inject(ModelDownloadsStore);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
   private readonly follow = signal(true);
   /** Pixels the viewport's top is below the top of the message list (virtual list only), and the viewport's height. */
@@ -262,6 +264,8 @@ export class ConversationScreen {
   private findAfterPage = false;
 
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
+  /** Whether the replies wait for a text model that is not on this computer. The shell keeps the store up to date. */
+  protected readonly noTextModel = computed(() => this.downloads.missing().some((model) => model.kind === 'text'));
 
   /** Day separators and messages in display order. */
   protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {

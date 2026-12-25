@@ -15,6 +15,8 @@ import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
+import { ModelDownloadsStore } from '../models/model-downloads-store';
+import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
 import { Message } from './conversation.model';
@@ -161,6 +163,34 @@ describe('ConversationScreen', () => {
     escape(root().querySelector('.scroller') as Element);
     await settle();
     expect(findBar()).toBeNull();
+  });
+
+  it('says that a waiting reply needs a model that is not there, with the way to its download', async () => {
+    const now = new Date().toISOString();
+    await open([message('m1', 1, now, { status: 'queued', content: '', job_id: 'j1' })]);
+    const bubble = (): Element => root().querySelector('li.message') as Element;
+    expect(bubble().textContent).toContain('In coda: la risposta arriverà a breve.');
+
+    const downloads = TestBed.inject(ModelDownloadsStore);
+    downloads.acquire();
+    const text = downloadable('testo', { needed: true });
+    const image = downloadable('anime', { kind: 'image', needed: true });
+    backend
+      .expectOne((request) => request.url === '/api/v1/settings/models/download')
+      .flush(overview({ profiles: [text, image] }));
+    await settle();
+    expect(bubble().textContent).toContain("Il modello che scrive le risposte non c'è ancora");
+    expect(bubble().querySelector('a.ob-link')?.getAttribute('href')).toBe('/settings/models');
+
+    // Without the image model alone the replies arrive as usual.
+    const read = downloads.refresh();
+    backend
+      .expectOne((request) => request.url === '/api/v1/settings/models/download')
+      .flush(overview({ profiles: [{ ...text, state: 'verified' }, image] }));
+    await read;
+    await settle();
+    expect(bubble().textContent).toContain('In coda: la risposta arriverà a breve.');
+    downloads.release();
   });
 
   describe('the find bar over the whole chat (T-MSG-14)', () => {

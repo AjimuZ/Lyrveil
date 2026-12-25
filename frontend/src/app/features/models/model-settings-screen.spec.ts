@@ -297,6 +297,9 @@ describe('ModelSettingsScreen', () => {
     expect(patch.request.body).toEqual({ images_profile_id: 'disegno' });
     patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'disegno', realistic_image: 'foto' } }));
     await settle();
+    // Another model is needed now, so what the app offers to download is read again.
+    backend.expectOne(DOWNLOAD).flush(files());
+    await settle();
 
     expect(card('Profilo disegno').textContent).toContain('In uso');
     expect(card('Profilo img').textContent).not.toContain('In uso');
@@ -397,6 +400,8 @@ describe('ModelSettingsScreen', () => {
     expect(patch.request.method).toBe('PATCH');
     expect(patch.request.body).toEqual({ llm_profile_id: 'altro' });
     patch.flush(settings('altro'));
+    await settle();
+    backend.expectOne(DOWNLOAD).flush(files());
     await settle();
 
     expect(card('Profilo altro').textContent).toContain('In uso');

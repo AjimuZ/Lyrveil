@@ -929,7 +929,8 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
   ([ADR 0107](decisions/0107-download-models-from-the-app.md)). **Modelli AI** has **Scarica** on every model that is not
   there, a dialog with the license and the space before the first byte, and a card with the progress, **Pausa**,
   **Riprendi** and **Annulla** ([Frontend](frontend.md#9-model-settings)). Every screen shows a line with the percent
-  while a download is open.
+  while a download is open. The chat list offers the two models that every chat needs while one is missing, and a reply
+  or an avatar that waits for a missing model leads to **Modelli AI**.
   Only the static checks ran; waiting on the tests of T-MOD-10 and on an eye on the screens.
 - [ ] P27.5 Planned: a smaller file takes the place of a present one only after it passes the measurement of the
   [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. `--fast-disk` for the

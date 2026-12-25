@@ -311,7 +311,10 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected async choose(slot: ProfileSlot, profile: ModelProfile): Promise<void> {
     this.saving.set(true);
     try {
-      await this.store.select(slot, profile.id);
+      if (await this.store.select(slot, profile.id)) {
+        // Another model is needed now, so what the chat list and the chats offer to download can change.
+        void this.downloads.refresh();
+      }
     } finally {
       this.saving.set(false);
     }

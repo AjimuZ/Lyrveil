@@ -517,6 +517,10 @@ def main() -> int:
             orchestrator,
             DOWNLOADS_FOLDER,
             launch_settings=model_profiles.launch_settings,
+            needed=lambda connection: {
+                model_profiles.active_text_id(connection),
+                model_profiles.active_image_id(connection),
+            },
         )
         # The text runtime cannot start without a launch file: a first start writes the active profile's.
         try:

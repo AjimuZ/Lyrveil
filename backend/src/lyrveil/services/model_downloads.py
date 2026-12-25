@@ -23,7 +23,7 @@ worker thread.
 import time
 import uuid
 from collections import deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -177,7 +177,8 @@ class ModelDownloads:
     `models_root`, with the request in `folder` of the data volume.
 
     `container` starts and stops what downloads. `launch_settings` returns the values of the text runtime's launch
-    file: a finished download of the profile it names lets the text runtime try again at once. `clock` returns the
+    file: a finished download of the profile it names lets the text runtime try again at once. `needed` returns the
+    identifiers of the profiles that a new chat uses, which the app offers first. `clock` returns the
     aware current time and `timer` seconds that only grow; tests replace both.
     """
 
@@ -191,6 +192,7 @@ class ModelDownloads:
         folder: Path,
         *,
         launch_settings: Callable[[], Mapping[str, str] | None],
+        needed: Callable[[Connection], Collection[str]],
         clock: Callable[[], datetime] = _utc_now,
         timer: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -202,6 +204,7 @@ class ModelDownloads:
         self._container = container
         self._folder = folder
         self._launch_settings = launch_settings
+        self._needed = needed
         self._clock = clock
         self._timer = timer
         self._lock = Lock()
@@ -236,14 +239,18 @@ class ModelDownloads:
         """Returns what GET /settings/models/download answers: the open download or None, the bytes a download may use,
         and every profile of the catalog with its state, its license and what of it is there already."""
         view = self._view
-        accepted = read(self._engine, self._accepted_licenses)
+        accepted, needed = read(
+            self._engine, lambda connection: (self._accepted_licenses(connection), self._needed(connection))
+        )
         return {
             "download": None if view is None or view["state"] in ENDED else view,
             "available_bytes": self._available_bytes(),
-            "profiles": [self._entry(profile, accepted) for profile in self._profiles.values()],
+            "profiles": [self._entry(profile, accepted, needed) for profile in self._profiles.values()],
         }
 
-    def _entry(self, profile: CatalogProfile, accepted: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    def _entry(
+        self, profile: CatalogProfile, accepted: Sequence[Mapping[str, Any]], needed: Collection[str]
+    ) -> dict[str, Any]:
         return {
             "id": profile.id,
             "kind": _kind(profile),
@@ -259,6 +266,7 @@ class ModelDownloads:
             # The speech profiles are optional, so none is a default (ADR 0092).
             "default": not isinstance(profile, SpeechProfile) and self._tier in profile.default_tiers,
             "runs_here": self._runs_here(profile),
+            "needed": profile.id in needed,
         }
 
     def _runs_here(self, profile: CatalogProfile) -> bool:

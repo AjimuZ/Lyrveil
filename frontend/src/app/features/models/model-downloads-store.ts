@@ -49,6 +49,10 @@ export class ModelDownloadsStore {
   });
   /** Every catalog profile, or null until the first answer. */
   readonly profiles = this.profilesState.asReadonly();
+  /** The models that a chat needs and that are not there, in the order of the catalog. Empty until the first answer. */
+  readonly missing = computed(() =>
+    (this.profilesState() ?? []).filter((one) => one.needed && one.runs_here && one.state !== 'verified'),
+  );
   /** The bytes a download may use, or null when they are not known. */
   readonly available = this.availableState.asReadonly();
   /** The failure of the last read, or null. The values before it stay. */

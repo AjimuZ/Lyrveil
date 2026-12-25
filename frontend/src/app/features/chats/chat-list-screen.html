@@ -43,6 +43,8 @@
       </div>
     </div>
 
+    <lyr-first-start-card />
+
     @if (store.actionError(); as failure) {
       <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
     }

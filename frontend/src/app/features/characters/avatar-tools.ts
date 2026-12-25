@@ -15,6 +15,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
@@ -42,7 +43,8 @@ interface Generation {
  * Shows the avatars of `characterId` as variants, marks the primary one and offers: choosing a file and seeing it
  * before it is sent, generating an avatar, cropping a variant to a square (saved as a new variant, the original
  * stays), making a variant primary and deleting one. The server is the source of truth: every action is followed by
- * reading the list again. A refused action shows the catalog text of its error code, never raw server text.
+ * reading the list again. A refused action shows the catalog text of its error code, never raw server text. A drawing that
+ * failed because the image model is not there has the link to **Modelli AI**, where it is downloaded.
  *
  * The server never deletes the primary avatar, so that variant has no **Elimina** and a note says to choose another
  * one first. The confirmation says what is lost: an uploaded image or a crop goes for good, a drawn image stays in the
@@ -56,7 +58,7 @@ interface Generation {
  */
 @Component({
   selector: 'lyr-avatar-tools',
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './avatar-tools.html',
   styleUrl: './avatar-tools.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,6 +82,8 @@ export class AvatarTools {
   protected readonly generation = signal<Generation | null>(null);
   /** Why the last generation did not end: the server's Italian reason (possibly empty), or null. */
   protected readonly generationFailure = signal<string | null>(null);
+  /** Whether that generation failed because the image model is not there: the reason then has the way to its download. */
+  protected readonly modelMissing = signal(false);
   protected readonly generationText = computed<{ readonly key: TextKey; readonly position: number }>(() => {
     const current = this.generation();
     if (current === null || current.status === 'queued') {
@@ -187,6 +191,7 @@ export class AvatarTools {
           break;
         }
         if (job.status === 'failed' || job.status === 'cancelled') {
+          this.modelMissing.set(job.error_code === 'MODEL_FILE_MISSING');
           this.generationFailure.set(job.error_detail ?? '');
           break;
         }

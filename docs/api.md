@@ -1012,7 +1012,7 @@ answers this document, `GET` with `200` and the others with `202`:
     {"id": "noobai-xl-1.1", "kind": "image", "display_name": "NoobAI-XL 1.1", "state": "missing",
      "bytes": 7105349958, "present_bytes": 2147483648, "license": "Fair AI Public License 1.0-SD",
      "license_url": "https://huggingface.co/Laxhar/noobai-XL-1.1", "license_accepted_on": "2026-12-24", "default": true,
-     "runs_here": true}
+     "runs_here": true, "needed": true}
   ]
 }
 ```
@@ -1028,8 +1028,9 @@ answers this document, `GET` with `200` and the others with `202`:
   of `GET /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a
   download needs `bytes` less `present_bytes`. `available_bytes` is what a download may use: the free space of Docker's
   disk less 1 GiB, which stays for the chats, or null when it cannot be read. `default` marks the default of its kind on
-  this machine, `runs_here` is false for a profile that needs a larger one, and `license_accepted_on` is the day on
-  which the user accepted this license in the app, or null.
+  this machine, `runs_here` is false for a profile that needs a larger one, `needed` marks the two profiles that a new
+  chat uses, the active text one and the active image one, and `license_accepted_on` is the day on which the user
+  accepted this license in the app, or null.
 - `POST /settings/models/download` takes `{"profiles": ["noobai-xl-1.1"], "accept_licenses": true}`, 1 to 16
   identifiers of the catalog and nothing else, and downloads them one after the other. Profiles that are there already
   are left out. It answers `404 NOT_FOUND` for an unknown identifier, `422 LICENSE_NOT_ACCEPTED`, or `409` with

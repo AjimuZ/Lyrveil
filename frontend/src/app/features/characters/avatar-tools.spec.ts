@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { CharacterAsset } from './asset.model';
@@ -80,7 +81,7 @@ describe('AvatarTools and the avatar drawing an import queued (ADR 0066)', () =>
     root.querySelector('[data-testid="avatar-generation"]')?.textContent?.trim() ?? null;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     backend = TestBed.inject(HttpTestingController);
     store = TestBed.inject(CharactersStore);
     fixture = null;
@@ -124,6 +125,27 @@ describe('AvatarTools and the avatar drawing an import queued (ADR 0066)', () =>
     expect(status(root)).toBeNull();
     expect(root.querySelector('img')?.getAttribute('src')).toContain('/media/assets/a1');
     expect(store.avatarJob('c9')).toBeUndefined();
+  });
+
+  it('leads to the download when the image model is not there, and not after another failure', async () => {
+    const failed = { ...job('failed', 'prompt', 0), error_code: 'MODEL_FILE_MISSING', error_detail: 'Manca il file.' };
+    await importNative(QUEUED);
+    const root = open('c9');
+    backend.expectOne('/api/v1/characters/c9/assets?kind=avatar').flush({ items: [] });
+    backend.expectOne('/api/v1/jobs/j1').flush(failed);
+    await settle();
+    const alert = root.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Manca il file.');
+    expect(alert?.querySelector('a')?.getAttribute('href')).toBe('/settings/models');
+    expect(alert?.querySelector('a')?.textContent).toBe('Apri Modelli AI');
+
+    root.querySelector<HTMLButtonElement>('button.ob-btn--secondary')?.click();
+    backend.expectOne('/api/v1/characters/c9/assets/generate').flush({ job: QUEUED });
+    await new Promise((resolve) => setTimeout(resolve, GENERATION_POLL_MS + 50));
+    backend.expectOne('/api/v1/jobs/j1').flush({ ...failed, error_code: 'INTERNAL', error_detail: 'Riprova.' });
+    await settle();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Riprova.');
+    expect(root.querySelector('[role="alert"] a')).toBeNull();
   });
 
   it('keeps the job for the next tools when the screen is left before the drawing ends', async () => {
@@ -190,7 +212,7 @@ describe('AvatarTools and the deletion of a variant', () => {
   const question = (): string | undefined => root.querySelector('#avatar-delete-question')?.textContent?.trim();
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(AvatarTools);
     fixture.componentRef.setInput('characterId', 'c9');

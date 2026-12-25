@@ -1366,7 +1366,7 @@ the Windows folder.
 | "Altri programmi stanno usando la scheda video" | Games, browsers, video tools | Close them. Lyrveil retries by itself |
 | Replies are slow | Partial GPU offload, low free VRAM | **Risorse AI** shows free VRAM and speed. Close GPU programs |
 | Level B or C in use | Earlier out-of-memory | Free VRAM, then return to level A in **Impostazioni > Modelli** |
-| `MODEL_FILE_MISSING`, or a picture that says its model is not ready | The active profile's file was not downloaded or was moved. The realistic image model is never downloaded by itself | Run the command shown in **Impostazioni > Modelli**, or choose another profile |
+| `MODEL_FILE_MISSING`, or a picture that says its model is not ready | The active profile's file was not downloaded or was moved. The realistic image model comes only on request | **Scarica** in **Impostazioni > Modelli AI**, or `.\scripts\lyrveil.cmd models -Model <id>`, or choose another profile |
 | State `ERROR` | Repeated failures | **Riprova** in **Risorse AI**, then `.\logs.cmd lyrveil-orchestrator` |
 | `RUNTIME_CONTAINER_MISSING` | Runtime containers removed | `.\setup.cmd` |
 | `WARNING  lyrveil-speech: not started` | Its image is missing, or Docker refused the container, for example with fewer than 4 processors | Everything else works. Run `.\setup.cmd` to build the image, then `.\start.cmd` |

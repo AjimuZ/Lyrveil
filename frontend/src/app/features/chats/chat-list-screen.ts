@@ -28,6 +28,7 @@ import { ObIcon } from '../../shared/ui/icon';
 import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
 import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
+import { FirstStartCard } from '../models/first-start-card';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { formatActivity } from './activity-time';
 import { ChatsStore } from './chats-store';
@@ -64,6 +65,8 @@ type RowAction = 'pin' | 'archive' | 'delete';
  * list always had. **Elimina** opens the one confirmation (`lyr-delete-chat-dialog`); the chat is then gone for good,
  * and deleting the open chat closes it.
  *
+ * While a model that every chat needs is not there, `lyr-first-start-card` above the rows offers its download.
+ *
  * On phones the **+** gives way to a floating **Nuova conversazione** button with the same name, so exactly one of
  * them is shown. The rows follow the event socket while the list exists (`ChatsStore.follow`). Ctrl+K focuses the
  * search field and Ctrl+N opens the new-chat dialog (`ShortcutService.pending`), once no chat is open.
@@ -74,6 +77,7 @@ type RowAction = 'pin' | 'archive' | 'delete';
     RouterLink,
     TranslatePipe,
     DeleteChatDialog,
+    FirstStartCard,
     NewChatDialog,
     ObAvatar,
     ObEmptyState,

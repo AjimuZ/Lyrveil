@@ -964,7 +964,7 @@ safety negative is always appended and the guard always runs.
 
 | Failure | Handling |
 | --- | --- |
-| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile and the download command. Since P22.2 the first stage checks it; a regeneration starts at `render`, so its check comes after the change. Since P26.4 the profile is that of the character's style, and a missing realistic model never means an anime picture. The bubble then says that the model is not ready and links **Modelli AI**; after the page is read again it shows only that the image failed |
+| Checkpoint file missing or with the wrong size | The job fails with `MODEL_FILE_MISSING` before the mode change. The message names the profile, **Modelli AI** and the download command. Since P22.2 the first stage checks it; a regeneration starts at `render`, so its check comes after the change. Since P26.4 the profile is that of the character's style, and a missing realistic model never means an anime picture. The bubble then says that the model is not ready and links **Modelli AI**; after the page is read again it shows only that the image failed |
 | Model returns an invalid scene | Repair attempt, then the fallback scene: `upper body`, the usual outfit, and the words of the request that match the vocabulary |
 | Caption fails | The image is sent without text |
 | `IMAGE_OOM` | Lease ends with `oom`. Runtime restarts. One retry with the tiled file of the same preset. If **Alta** fails again, one last try with **Rapida**. The message says which preset produced the image |

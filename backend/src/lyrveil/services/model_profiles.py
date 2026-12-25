@@ -471,12 +471,13 @@ class ModelProfiles:
             state = self._catalog_state(profile)
             if state == "missing":
                 raise ProfileUnavailableError(
-                    f"Il file del profilo {profile_id} non c'è. Scaricalo con {download_command(profile_id)}"
+                    f"Il file del profilo {profile_id} non c'è. Scaricalo in Modelli AI, oppure con "
+                    f"{download_command(profile_id)}"
                 )
             if state == "size_mismatch":
                 raise ProfileUnavailableError(
                     f"Il file del profilo {profile_id} ha una dimensione diversa da quella attesa. Scaricalo di nuovo "
-                    f"con {download_command(profile_id)}"
+                    f"in Modelli AI, oppure con {download_command(profile_id)}"
                 )
             return
         custom = next((item for item in self.customs(connection) if item.id == profile_id), None)
