@@ -2,7 +2,7 @@
 API only while `app.diagnostic_mode` is on, keeps the prompt text only for replies built while it was on, is trimmed to
 the newest 200 per conversation, and no message text reaches the logs. The memories behind a reply are named in the chat
 with the mode off too (T-MSG-21), and only those of the version on screen. It also shows how the reply was made
-(T-MSG-19).
+(T-MSG-19), and the facts of the user's profile among the memories, marked as such (T-MEM-31).
 
 The reply is produced by the real ChatInferenceService and ContextBuilder on a migrated database; only the text runtime
 is the fake of test_reply_streaming. The origin of the memories (ADR 0063) is checked on assemblies the test writes.
@@ -25,6 +25,7 @@ from lyrveil.jobs.policy import JobStatus
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import configure_logging
 from lyrveil.main import create_app
+from lyrveil.memory.profile import HOME, WORK, ProfileFact
 from lyrveil.persistence import assemblies
 from lyrveil.persistence.assemblies import NewAssembly
 from lyrveil.persistence.migrations import upgrade_to_head
@@ -134,6 +135,7 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
     assert 0 < diagnostics["token_total"] <= budgets["available"]
     [used] = diagnostics["memories"]
     assert (used["content"], used["type"], used["kind"], used["label"]) == (CAT, "memory", "character_fact", "[sicuro]")
+    assert used["place"] == "recalled"
     assert used["score"] > 0
     assert used["token_cost"] > 0
     assert set(used["parts"]) == {
@@ -237,8 +239,8 @@ async def test_only_the_newest_two_hundred_assemblies_of_a_conversation_are_kept
     assert oldest == 5, "the first five extra rows and the reply's own were trimmed"
 
 
-def assembly_with(*memories: tuple[str, str | None]) -> Assembly:
-    """Returns an assembly whose prompt holds the memories `(id, conversation id)`."""
+def assembly_with(*memories: tuple[str, str | None], profile: tuple[ProfileFact, ...] = ()) -> Assembly:
+    """Returns an assembly whose prompt holds the memories `(id, conversation id)` and the facts of `profile`."""
     used = tuple(
         RetrievedMemory(
             id=memory_id,
@@ -271,6 +273,7 @@ def assembly_with(*memories: tuple[str, str | None]) -> Assembly:
         history_seqs=(),
         reductions=(),
         current_truncated=False,
+        profile=profile,
     )
 
 
@@ -335,6 +338,7 @@ async def test_the_chat_names_the_memories_behind_a_reply_without_diagnostic_mod
         "id": cat,
         "type": "memory",
         "kind": "character_fact",
+        "place": "recalled",
         "content": CAT,
         "conversation_id": chat,
         "origin_title": None,
@@ -357,6 +361,101 @@ async def test_the_chat_names_the_memories_behind_a_reply_without_diagnostic_mod
     assert client.delete(f"{API}/messages/{reply}").status_code == 204
     assert client.get(f"{API}/messages/{reply}/memories").status_code == 404
     assert client.get(f"{API}/messages/unknown/memories").status_code == 404
+
+
+@pytest.mark.anyio
+async def test_the_facts_of_the_profile_follow_the_recalled_memories_without_a_score(
+    migrated: Engine, settings: Settings
+) -> None:
+    """T-MEM-31: both answers say which memories stood in the profile of the user, with the chat they come from, and a
+    record stored before the profile existed calls every memory recalled."""
+    chat = new_chat(migrated)
+    character = ConversationService(migrated).get(chat).character_id
+    other = ConversationService(migrated).create(character, title="Vacanze").id
+    studio = MemoryStudioService(migrated)
+    cat = studio.create(chat, CAT, "character_fact", 4)["id"]
+    home = studio.create(chat, "Vive a Genova.", "user_fact", 4)["id"]
+    work = studio.create(other, "Lavora come cuoca.", "user_fact", 4)["id"]
+    service = DiagnosticsService(migrated)
+    service.set_enabled(True)
+    reply = await reply_to(migrated, chat, "Ciao")
+    kept = service.record(
+        assembly_with(
+            (cat, chat),
+            profile=(
+                ProfileFact(home, "user_fact", "Vive a Genova.", HOME, chat),
+                ProfileFact(work, "user_fact", "Lavora come cuoca.", WORK, other),
+            ),
+        ),
+        ContextSettings(),
+        conversation_id=chat,
+        message_id=reply,
+        variant_id=service.reply(reply)["variant_id"],
+        notes=(),
+    )
+    assert kept
+    client = TestClient(create_app(settings, migrated), base_url="http://localhost:4200")
+
+    shown = client.get(f"{API}/messages/{reply}/diagnostics").json()["memories"]
+    assert [(ref["id"], ref["place"], ref["origin_title"]) for ref in shown] == [
+        (cat, "recalled", None),
+        (work, "profile", "Vacanze"),
+        (home, "profile", None),
+    ], "the profile in the order of the prompt"
+    assert shown[0]["score"] == 0.5
+    assert [(ref["score"], ref["parts"], ref["label"]) for ref in shown[1:]] == [(None, {}, "")] * 2
+    assert all(ref["token_cost"] > 0 for ref in shown)
+    behind = client.get(f"{API}/messages/{reply}/memories").json()["memories"]
+    assert [(memory["id"], memory["place"], memory["content"]) for memory in behind] == [
+        (cat, "recalled", CAT),
+        (work, "profile", "Lavora come cuoca."),
+        (home, "profile", "Vive a Genova."),
+    ]
+
+    def forget_places(connection: Connection) -> None:
+        rows = connection.execute(text("SELECT id, memory_refs_json FROM prompt_assemblies")).all()
+        for row in rows:
+            refs = [{k: v for k, v in ref.items() if k != "place"} for ref in json.loads(row.memory_refs_json)]
+            connection.execute(
+                text("UPDATE prompt_assemblies SET memory_refs_json = :refs WHERE id = :id"),
+                {"refs": json.dumps(refs), "id": row.id},
+            )
+
+    write(migrated, forget_places)
+    assert {ref["place"] for ref in service.reply(reply)["memories"]} == {"recalled"}
+
+
+@pytest.mark.anyio
+async def test_a_deleted_chat_takes_the_words_of_its_profile_fact_out_of_the_prompt_text(migrated: Engine) -> None:
+    """T-MEM-31 with ADR 0063: a fact of the profile learned in a deleted chat clears the stored prompt text, whether
+    the reply was recorded before or after the purge."""
+    chat = new_chat(migrated)
+    character = ConversationService(migrated).get(chat).character_id
+    service = DiagnosticsService(migrated)
+    service.set_enabled(True)
+
+    async def recorded(deleted_first: bool) -> dict[str, Any]:
+        other = ConversationService(migrated).create(character).id
+        reply = await reply_to(migrated, chat, "Ciao")
+        variant = service.reply(reply)["variant_id"]
+        if deleted_first:
+            ConversationService(migrated).delete(other)
+        kept = service.record(
+            assembly_with(profile=(ProfileFact("gone", "user_fact", "Vive a Genova.", HOME, other),)),
+            ContextSettings(),
+            conversation_id=chat,
+            message_id=reply,
+            variant_id=variant,
+            notes=(),
+        )
+        assert kept is not deleted_first
+        if not deleted_first:
+            assert service.reply(reply)["prompt_text"] is not None
+            ConversationService(migrated).delete(other)
+        return service.reply(reply)
+
+    for deleted_first in (False, True):
+        assert (await recorded(deleted_first))["prompt_text"] is None
 
 
 @pytest.mark.anyio

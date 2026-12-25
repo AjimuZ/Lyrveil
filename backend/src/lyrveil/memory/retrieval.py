@@ -88,7 +88,8 @@ class Candidate:
     not match. `confidence` is 1.0 for an episode, which stores none. `said_at` is when the newest message that proves
     the item was written, None when unknown. `conversation_id` is the chat it was learned in, None for a memory of the
     shared scope. `fingerprint` and `value_text` are the stored ones, empty and None for an episode. `affirmed_at` is
-    when the user last said, edited or confirmed the memory, None when unknown or not read.
+    when the user last said, edited or confirmed the memory, None when unknown or not read. `needs_review` tells that
+    the memory waits for the user to look at it, as a locked one does when its source message changes.
     """
 
     id: str
@@ -111,6 +112,7 @@ class Candidate:
     fingerprint: str = ""
     value_text: str | None = None
     affirmed_at: datetime | None = None
+    needs_review: bool = False
 
 
 @dataclass(frozen=True)

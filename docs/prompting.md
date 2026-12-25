@@ -44,7 +44,7 @@ receives the same four logical parts for every family
 
 | Part | Blocks | Changes when |
 | --- | --- | --- |
-| Stable system text | 1, 2, 3, 10, the scenario copy, 6 | The card, the persona or the conversation's note is edited, the profile changes or a summary checkpoint is added |
+| Stable system text | 1, 2, 3, 10, 11, the scenario copy, 6, 13 | The card, the persona, the conversation's note or a constant lore entry is edited, the text profile changes, a summary checkpoint is added or a basic fact about the user changes |
 | History | 7, as plain turns | A new exchange is appended |
 | Dynamic context | 4, 5, 9, inside the frame below | Every reply |
 | Current message | 8 | Every reply |
@@ -499,7 +499,8 @@ P11.2,
 `grammatical_gender` of the conversation's persona.
 
 **Order of the stable text.** It becomes blocks 1, 2, 3, 10 and 11, then the scenario, then block 6. Block 12 joins the
-dynamic context after block 5 and before the anchor. An empty block adds nothing, not even its heading.
+dynamic context after block 5 and before the anchor. An empty block adds nothing, not even its heading. Since P25.4
+[block 13](#block-13-profile-of-the-user) follows block 6.
 
 Block 10, user persona, stable:
 
@@ -585,6 +586,21 @@ Delivered in P12.2b:
   anchor. `Assembly.blocks` counts them as `lore_constant` and `lore_activated`, and `Assembly.lore` and
   `Assembly.lore_cut` hold the kept and the left-out entries, which the stored assembly records as `lore_refs` (P12.3,
   [Context composition](memory-engine.md#planned-for-version-11)).
+
+### Block 13: profile of the user
+
+Part of the stable text, after block 6. Written in P25.4 and not yet run
+([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)):
+
+```jinja
+Cosa ti ha raccontato {{ user.display_name }} di sé, da tenere a mente senza ripeterlo:
+{% for fact in profile %}- {{ fact.content }}
+{% endfor %}
+```
+
+The facts are sure memories, so they have no label. Which ones enter, their order and their size are in
+[Context composition](memory-engine.md#context-composition). The heading asks not to repeat them because they are in
+every prompt of the chat.
 
 ## Structured tasks
 

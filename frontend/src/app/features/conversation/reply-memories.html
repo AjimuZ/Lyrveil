@@ -19,6 +19,9 @@
             <li class="memory">
               <p class="meta">
                 <span class="ob-pill ob-pill--sm ob-pill--violet">{{ memory.label | t }}</span>
+                @if (memory.place === 'profile') {
+                  <span class="origin">{{ 'conv.why.profile' | t }}</span>
+                }
                 @if (memory.origin_title !== null) {
                   <span class="origin">{{ 'memory.diag.memory.from' | t: { title: memory.origin_title } }}</span>
                 }
@@ -30,7 +33,7 @@
                 <a
                   class="ob-link"
                   [routerLink]="['/characters', chat?.character_id, 'memory']"
-                  [queryParams]="memory.place"
+                  [queryParams]="memory.target"
                   [attr.aria-describedby]="'why-' + memory.id"
                   >{{ 'conv.why.open' | t }}</a
                 >

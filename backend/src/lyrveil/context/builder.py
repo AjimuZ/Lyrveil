@@ -2,8 +2,8 @@
 composition; docs/prompting.md, System blocks and Length bands; ADR 0031).
 
 The blocks fill the four parts of lyrveil.prompts.formatter.ChatParts: the stable text (blocks 1, 2, 3, 10 and 11, the
-conversation's scenario copy and block 6), the history (block 7), the dynamic context (blocks 4, 5, 12 and 9) and the
-current message (block 8). The user every block names is the conversation's persona (ADR 0048). Every count that
+conversation's scenario copy, block 6 and block 13), the history (block 7), the dynamic context (blocks 4, 5, 12 and 9)
+and the current message (block 8). The user every block names is the conversation's persona (ADR 0048). Every count that
 decides is the runtime's (TokenCounter): blocks and messages are counted one by one to choose what to try, and the whole
 prompt is counted with `special` before it is sent. The retriever's estimate only packs block 5. Nothing is written: the
 caller records the memory use after the reply is committed.
@@ -27,6 +27,7 @@ from lyrveil.context.blocks import (
     lore_block,
     memory_block,
     persona_block,
+    profile_block,
     reply_length,
     stable_text,
     state_block,
@@ -43,6 +44,7 @@ from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.lore import ACTIVATED_BLOCK_MAX_TOKENS, CONSTANT_BLOCK_MAX_TOKENS, rendered_line
 from lyrveil.domain.messages import Author, Message
 from lyrveil.domain.personas import ChatPersona
+from lyrveil.memory.profile import ProfileFact
 from lyrveil.memory.retrieval import is_past_intent
 from lyrveil.memory.summaries import ACTIVE, Checkpoint, choose_summaries, coverage_gaps
 from lyrveil.ports.memory_retriever import MemoryRetriever, RetrievalQuery, RetrievalResult, RetrievedMemory
@@ -80,6 +82,7 @@ MEMORIES = "memories"
 HISTORY = "history"
 IDENTITY = "identity"
 PERSONA = "persona"
+PROFILE = "profile"
 LORE_CONSTANT = "lore_constant"
 STATE = "state"
 HISTORY_BELOW_FLOOR = "history_below_floor"
@@ -91,13 +94,14 @@ REDUCTION_ORDER = (
     HISTORY,
     IDENTITY,
     PERSONA,
+    PROFILE,
     LORE_CONSTANT,
     STATE,
     HISTORY_BELOW_FLOOR,
 )
 
-# The keys of Assembly.blocks: the token count of each block of the final prompt. `lore_constant` is block 11 and
-# `lore_activated` block 12.
+# The keys of Assembly.blocks: the token count of each block of the final prompt. `lore_constant` is block 11,
+# `lore_activated` block 12 and `profile` block 13.
 BLOCK_NAMES = (
     "global",
     "identity",
@@ -106,6 +110,7 @@ BLOCK_NAMES = (
     "lore_constant",
     "scenario",
     "summary",
+    "profile",
     "history",
     "state",
     "memories",
@@ -192,6 +197,9 @@ class ContextRequest:
     with their stored texts; the build orders them, renders `{{char}}` and `{{user}}` in them and keeps them within
     the budgets of blocks 11 and 12 (ADR 0049).
 
+    `profile` holds the facts of block 13 (lyrveil.services.memory_retrieval.user_profile, ADR 0097), the one to keep
+    longest first. They are in the stable text, so none of them is asked to the retriever again.
+
     `debug_mode` adds the debug line (lyrveil.context.debug_mode) to the anchor, after the notes (ADR 0063).
     """
 
@@ -220,6 +228,7 @@ class ContextRequest:
     photo: Sequence[str] = ()
     day_markers: Mapping[str, str] = field(default_factory=dict)
     length: MessageLength | None = None
+    profile: Sequence[ProfileFact] = ()
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -252,6 +261,7 @@ class Assembly:
     `lore` holds the entries in blocks 11 and 12, block 11's first, each block in the order it shows them; `lore_cut`
     the active entries left out, by a budget, by their block's maximum or by a reduction, in the order of
     lyrveil.context.lore.ordered. `model` is the name the runtime reported of the model whose tokenizer counted it.
+    `profile` holds the facts in block 13, the one to keep longest first.
     """
 
     prompt: FormattedPrompt
@@ -270,6 +280,7 @@ class Assembly:
     lore: tuple[LoreItem, ...] = ()
     lore_cut: tuple[LoreItem, ...] = ()
     model: str = ""
+    profile: tuple[ProfileFact, ...] = ()
 
     @property
     def fits(self) -> bool:
@@ -329,6 +340,8 @@ class _Draft:
     dropped: set[str] = field(default_factory=set)
     persona_dropped: set[str] = field(default_factory=set)
     state_details: bool = True
+    # The facts of block 13, the one to keep longest first.
+    profile: list[ProfileFact] = field(default_factory=list)
     # The entries of blocks 11 and 12 in the order they are shown, so the last one is the lowest and goes first.
     constant_lore: list[LoreItem] = field(default_factory=list)
     activated_lore: list[LoreItem] = field(default_factory=list)
@@ -357,13 +370,13 @@ class ContextBuilder:
         The window is the context size the runtime reports. The reply reserve is the band's `max_length` capped by
         `llm_max_length`, and the safety margin is kept free too. Blocks 1, 2, 3 (examples in saved order while block 3
         stays within COMMUNICATION_MAX_TOKENS), 10 (without `appearance`, then without `about`, while it is over
-        PERSONA_MAX_TOKENS), 4, 8 (cut to CURRENT_MAX_TOKENS) and 9 are rendered first. Blocks 11 and 12 (lore,
-        lyrveil.context.lore.select), memories and summaries are chosen at their targets, and the history takes what
-        is left, from the newest message back, never less than HISTORY_FLOOR_TOKENS. Lore never takes the room the
-        history leaves, so block 11 does not depend on the chat's length. When the whole history fits, the room left
-        goes to memories, then
-        summaries, up to their maxima. The whole prompt is then counted; while it is over `available` it is reduced in
-        REDUCTION_ORDER and counted again, at most MAX_ROUNDS times. Raises what the runtime or the retriever raise.
+        PERSONA_MAX_TOKENS), 13 (chosen by the caller), 4, 8 (cut to CURRENT_MAX_TOKENS) and 9 are rendered first.
+        Blocks 11 and 12 (lore, lyrveil.context.lore.select), memories and summaries are chosen at their targets, and
+        the history takes what is left, from the newest message back, never less than HISTORY_FLOOR_TOKENS. Lore never
+        takes the room the history leaves, so block 11 does not depend on the chat's length. When the whole history
+        fits, the room left goes to memories, then summaries, up to their maxima. The whole prompt is then counted;
+        while it is over `available` it is reduced in REDUCTION_ORDER and counted again, at most MAX_ROUNDS times.
+        Raises what the runtime or the retriever raise.
         """
         info = await self._runtime.info()
         run = _Run(self._counter, self._retriever, self._settings, request, formatter, info.model)
@@ -436,6 +449,7 @@ class _Run:
             summaries=[by_id[c.id] for c in selection.checkpoints],
             memories=list(retrieved.items),
             persona_dropped=await self._persona_over_max(),
+            profile=list(request.profile),
             constant_lore=await self._select_lore(
                 [item for item in lore if item.constant],
                 CONSTANT_LORE_HEADER,
@@ -501,6 +515,7 @@ class _Run:
             lore=kept_lore,
             lore_cut=tuple(item for item in lore if item.entry_id not in kept_ids),
             model=self._tokenizer,
+            profile=tuple(draft.profile),
         )
 
     # Rendering
@@ -532,6 +547,9 @@ class _Run:
             return ""
         return history_start_line(from_utc_text(history[0].created_at), zone)
 
+    def _profile(self, draft: _Draft) -> str:
+        return profile_block(self._request.persona, draft.profile)
+
     def _state(self, draft: _Draft) -> str:
         request, state = self._request, self._request.state
         time = (self._start_line(draft.history), *request.time)
@@ -551,6 +569,7 @@ class _Run:
                 self._constant_lore(draft),
                 self._scenario,
                 self._summary(draft),
+                self._profile(draft),
             ),
             history=tuple(turn for message in draft.history for turn in self._history_turns(message)),
             state=self._state(draft),
@@ -616,6 +635,7 @@ class _Run:
             "lore_constant": self._constant_lore(draft),
             "scenario": self._scenario,
             "summary": self._summary(draft),
+            "profile": self._profile(draft),
             "state": self._state(draft),
             "memories": memory_block(draft.memories),
             "lore_activated": self._activated_lore(draft),
@@ -692,6 +712,7 @@ class _Run:
             past_intent=is_past_intent(request.current_text, request.language),
             previous_ids=request.previous_memory_ids,
             zone=request.zone,
+            known_ids=frozenset(fact.id for fact in request.profile),
         )
         # The retriever reads the database: off the event loop, like every other read of a reply.
         return await to_thread.run_sync(self._retriever.retrieve_relevant_memories, query)
@@ -788,6 +809,12 @@ class _Run:
                 if reduced != full:
                     return await self._tokens(full) - await self._tokens(reduced)
             return None
+        if name == PROFILE:
+            if not draft.profile:
+                return None
+            before = await self._tokens(self._profile(draft))
+            draft.profile.pop()
+            return before - await self._tokens(self._profile(draft))
         if name == STATE:
             if not draft.state_details or not self._request.state.details:
                 return None

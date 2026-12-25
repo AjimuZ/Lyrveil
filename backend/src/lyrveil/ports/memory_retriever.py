@@ -20,6 +20,8 @@ class RetrievalQuery:
     `previous_ids` is the selection of the previous reply. `now` must be aware.
     With a `zone`, a memory whose text counts from the day it was said ("domani") shows that day in the zone (ADR
     0078); None, the value while real time is off, shows no day.
+    `known_ids` are the memories that the prompt already holds elsewhere, in the profile of the user (ADR 0097): none of
+    them is returned.
     """
 
     character_id: str
@@ -34,6 +36,7 @@ class RetrievalQuery:
     previous_ids: frozenset[str]
     max_items: int = DEFAULT_MAX_ITEMS
     zone: tzinfo | None = None
+    known_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,7 @@ class MemoryRetriever(Protocol):
 
         Results always belong to `character_id`, and to `conversation_id` or, when
         `include_shared` is true, to the chats that share their memories with it or to
-        the shared scope. Each item holds its score parts for diagnostics. An empty
-        result is valid. Raises only on a database failure.
+        the shared scope, and never name one of `known_ids`. Each item holds its score
+        parts for diagnostics. An empty result is valid. Raises only on a database failure.
         """
         ...

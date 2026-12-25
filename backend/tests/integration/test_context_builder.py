@@ -2,7 +2,8 @@
 
 The text runtime is a fake whose tokenizer counts `per_word` tokens per whitespace-separated word, so a test can make
 the same chat cost more and see the runtime's counts decide. Checks the budgets at 8192 and 4096, the reduction order
-under pressure, the blocks that are never removed, and a reply built through ChatInferenceService.
+under pressure, the blocks that are never removed, and a reply built through ChatInferenceService, with the profile of
+the user in its stable text (T-MEM-31).
 """
 
 from collections.abc import AsyncIterator
@@ -45,6 +46,7 @@ from lyrveil.prompts.formatter import formatter_for
 from lyrveil.services.chat_inference import ChatInferenceService, load_context_request
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.memory_studio import MemoryStudioService
 from lyrveil.services.messages import MessageService
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -368,6 +370,49 @@ async def test_a_reply_is_built_by_the_context_builder_and_records_the_memories_
     )
     shown = request.prompt.count("- [sicuro] Memoria ")
     assert used == shown > 0
+
+
+@pytest.mark.anyio
+async def test_a_reply_holds_the_profile_in_the_stable_text_and_does_not_recall_it(migrated: Engine) -> None:
+    """T-MEM-31 (ADR 0097): two facts the user wrote stand after the summary in every prompt of the chat, also when the
+    message is about something else, and no other line of the prompt says them. They are not counted as recalled."""
+    chat = seed(migrated, messages=59)
+    studio = MemoryStudioService(migrated, lambda: NOW)
+    facts = [
+        studio.create(chat, content, "user_fact", 4)["id"]
+        for content in ("Vive a Torino vicino al porto vecchio.", "Lavora come guardiana di un faro.")
+    ]
+    assembly, _ = await assemble(migrated, chat, 8192)
+
+    lines = (
+        "Cosa ti ha raccontato Utente di sé, da tenere a mente senza ripeterlo:\n"
+        "- Lavora come guardiana di un faro.\n- Vive a Torino vicino al porto vecchio."
+    )
+    assert lines in assembly.prompt.prefix
+    assert assembly.prompt.prefix.index("Riassunto3 ") < assembly.prompt.prefix.index(lines)
+    assert assembly.prompt.text.count("Vive a Torino") == 1
+    assert {fact.id for fact in assembly.profile} == set(facts)
+    assert not {item.id for item in assembly.memories} & set(facts), "the question names the port and the lighthouse"
+    assert assembly.memories
+
+    service = ChatInferenceService(migrated, CountingRuntime(8192), EventHub("boot"), clock=lambda: NOW)
+    scheduler = JobScheduler(migrated, JobQueue(), {JobKind.CHAT_REPLY: service}, Leases(), lambda: RequiredMode.LLM)
+    MessageService(migrated).send(chat, QUESTION)
+    finished = await scheduler.run_once()
+    assert finished is not None
+    assert finished.status is JobStatus.COMPLETED
+    counts = read(
+        migrated,
+        lambda connection: (
+            connection.execute(
+                text("SELECT use_count FROM memories WHERE id IN (:first, :second)"),
+                {"first": facts[0], "second": facts[1]},
+            )
+            .scalars()
+            .all()
+        ),
+    )
+    assert list(counts) == [0, 0]
 
 
 def test_real_time_puts_the_time_lines_in_block_4_until_it_is_turned_off(migrated: Engine) -> None:

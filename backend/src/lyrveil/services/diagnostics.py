@@ -22,6 +22,8 @@ from lyrveil.context.lore import LoreItem, content_hash
 from lyrveil.domain.errors import NotFoundError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.memory.profile import shown_order
+from lyrveil.memory.retrieval import estimate_tokens
 from lyrveil.persistence import assemblies as repository
 from lyrveil.persistence import memory_studio
 from lyrveil.persistence import settings as settings_repository
@@ -38,6 +40,9 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+# Where a memory stood in the prompt: among the recalled ones of block 5, or in the profile of the user (block 13).
+RECALLED = "recalled"
+IN_PROFILE = "profile"
 KEPT = "kept"
 CUT = "cut"
 
@@ -69,7 +74,9 @@ def assembly_record(
     room left for the prompt and the targets of memories and summaries), the corrective `notes` of the anchor, the
     reductions applied, the history size and the gaps no summary covers. `memory_refs` holds each memory or episode with
     its score and the parts of the score, but not its text, which is read from the memory when shown, and with the chat
-    it was learned in (`conversation_id`), which the purge of that chat looks for. `lore_refs` holds
+    it was learned in (`conversation_id`), which the purge of that chat looks for. The recalled ones come first, then
+    the facts of the profile, whose `place` is `profile` and whose `score` is null, because nothing scored them.
+    `lore_refs` holds
     each lore entry that was active for the reply: the kept ones first (block 11's, then block 12's), then the cut ones,
     each with its id, book, `content_hash`, `matched_key`, `block` (`lore_constant` or `lore_activated`) and `status`
     (`kept` or `cut`), and never its text. The prompt text is kept only when `keep_prompt` is true (diagnostic mode).
@@ -102,8 +109,24 @@ def assembly_record(
             "token_cost": item.token_cost,
             "conversation_id": item.conversation_id,
             "parts": asdict(item.parts),
+            "place": RECALLED,
         }
         for item in assembly.memories
+    ]
+    refs += [
+        {
+            "id": fact.id,
+            "type": "memory",
+            "kind": fact.kind,
+            "status": "active",
+            "label": "",
+            "score": None,
+            "token_cost": estimate_tokens(fact.line),
+            "conversation_id": fact.conversation_id,
+            "parts": {},
+            "place": IN_PROFILE,
+        }
+        for fact in shown_order(assembly.profile)
     ]
     lore_refs = [
         *(_lore_ref(item, KEPT) for item in assembly.lore),
@@ -158,9 +181,9 @@ class DiagnosticsService:
     def reply(self, message_id: str) -> dict[str, Any]:
         """Returns the stored assembly of a reply: its ids, `token_total`, `context_limit`, the `blocks` token counts,
         the `budgets`, the `notes`, `reductions`, `gaps`, `example_count`, `history_count`, `current_truncated`, the
-        `memories` (id, type, kind, status, label, score, parts, token cost, the memory's current `content`, null once
-        it is deleted, and `origin_title`, the title of the other chat it was learned in, null for a memory of this
-        chat), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
+        `memories` (id, type, kind, status, label, `place`, score, parts, token cost, the memory's current `content`,
+        null once it is deleted, and `origin_title`, the title of the other chat it was learned in, null for a memory of
+        this chat), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
         both null once the entry is deleted), the `summaries` it used, the `generation` record of its variant
         (lyrveil.services.generation_record), null for a reply written before it existed, and the `prompt_text`, null
         unless it was stored. Raises
@@ -204,10 +227,11 @@ class DiagnosticsService:
         """Returns the memories that were in the prompt of the version of the message shown now, whatever the mode.
 
         `recorded` is false when nothing is stored for that version: it was written by hand or stopped, it is older
-        than the assemblies a chat keeps, or the message is not a text reply. `memories` holds, in the order of the
-        prompt, each one's `id`, `type` (`memory` or `episode`), `kind`, the current `content` (null once it is
-        deleted), the chat it was learned in (`conversation_id`) and `origin_title`, that chat's title when it is not
-        the reply's own. Raises NotFoundError for a message that does not exist or was deleted."""
+        than the assemblies a chat keeps, or the message is not a text reply. `memories` holds, the recalled ones first
+        and then the facts of the profile (`place`), each one's `id`, `type` (`memory` or `episode`), `kind`, the
+        current `content` (null once it is deleted), the chat it was learned in (`conversation_id`) and
+        `origin_title`, that chat's title when it is not the reply's own. Raises NotFoundError for a message that does
+        not exist or was deleted."""
 
         def work(connection: Connection) -> dict[str, Any]:
             found = repository.memories_of_shown_version(connection, message_id)
@@ -233,7 +257,9 @@ class DiagnosticsService:
         """Stores the assembly of a delivered reply in one write transaction, with the prompt text only if diagnostic
         mode is on at that moment, and returns whether the text was stored. Always records the counts, so turning the
         mode on later still has the earlier replies' blocks and memories. Blocks: run it in a thread."""
-        origins = {memory.conversation_id for memory in assembly.memories if memory.conversation_id is not None}
+        used = {memory.conversation_id for memory in assembly.memories}
+        used |= {fact.conversation_id for fact in assembly.profile}
+        origins = {origin for origin in used if origin is not None}
 
         def work(connection: Connection) -> bool:
             keep = settings_repository.get_flag(connection, DIAGNOSTIC_MODE, False)
@@ -257,15 +283,22 @@ class DiagnosticsService:
 
 
 def _memories_now(connection: Connection, refs: Sequence[dict[str, Any]], own: str) -> list[dict[str, Any]]:
-    """Returns the stored references of a reply of the chat `own` with what is true now: the memory's `content`, null
-    once it is deleted, the chat it was learned in (`conversation_id`), and `origin_title`, the title of that chat when
-    it is another one and still exists."""
+    """Returns the stored references of a reply of the chat `own` with their `place` and what is true now: the memory's
+    `content`, null once it is deleted, the chat it was learned in (`conversation_id`), and `origin_title`, the title of
+    that chat when it is another one and still exists."""
     lines = repository.memory_lines(connection, [ref["id"] for ref in refs])
     # A row stored before P21.6 names no chat: its memories were all of the reply's own.
     origins = [ref.get("conversation_id") or own for ref in refs]
     titles = repository.conversation_titles(connection, sorted({origin for origin in origins if origin != own}))
     return [
-        {**ref, "content": lines.get(ref["id"]), "conversation_id": origin, "origin_title": titles.get(origin)}
+        {
+            **ref,
+            # A row stored before P25.4 names no place: there was no profile.
+            "place": ref.get("place") or RECALLED,
+            "content": lines.get(ref["id"]),
+            "conversation_id": origin,
+            "origin_title": titles.get(origin),
+        }
         for ref, origin in zip(refs, origins, strict=True)
     ]
 

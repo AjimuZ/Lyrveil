@@ -1,0 +1,26 @@
+# Italian phrases of a memory that tells a basic fact about the user (family and partner), for the short profile of
+# ADR 0097 when the subject of the memory does not tell. One phrase per line. Matching ignores case and accents, starts
+# at the beginning of a word and may end inside one.
+ha una sorella
+ha un fratello
+ha due sorelle
+ha due fratelli
+ha un figlio
+ha una figlia
+ha due figli
+ha un marito
+ha una moglie
+ha un compagno
+ha una compagna
+è sposat
+è fidanzat
+è divorziat
+è single
+è figlia unica
+è figlio unico
+suo marito
+sua moglie
+suo compagno
+sua compagna
+suo fidanzato
+sua fidanzata

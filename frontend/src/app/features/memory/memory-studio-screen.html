@@ -725,7 +725,7 @@
             <dl class="values" data-testid="diagnostics-blocks">
               @for (block of blocks; track block) {
                 <dt>{{ blockLabel(block) | t }}</dt>
-                <dd>{{ assembly.blocks[block] }}</dd>
+                <dd>{{ assembly.blocks[block] ?? 0 }}</dd>
               }
             </dl>
             <p class="meta">{{ 'memory.diag.history' | t: { count: assembly.history_count } }}</p>
@@ -775,7 +775,7 @@
                       }
                     </p>
                     <div class="pills">
-                      <span class="pill">{{ item.label }}</span>
+                      <span class="pill">{{ item.place === 'profile' ? ('memory.diag.memory.profile' | t) : item.label }}</span>
                       @if (item.type === 'episode') {
                         <span class="pill">{{ 'memory.diag.memory.episode' | t }}</span>
                       } @else if (kindName(item.kind); as key) {
@@ -785,21 +785,25 @@
                       }
                     </div>
                     <p class="meta">
-                      {{ 'memory.diag.memory.score' | t: { score: decimals(item.score) } }} ·
+                      @if (item.score !== null) {
+                        {{ 'memory.diag.memory.score' | t: { score: decimals(item.score) } }} ·
+                      }
                       {{ 'memory.diag.memory.cost' | t: { tokens: item.token_cost } }}
                     </p>
                     @if (item.origin_title !== null) {
                       <p class="meta">{{ 'memory.diag.memory.from' | t: { title: item.origin_title } }}</p>
                     }
-                    <details class="advanced">
-                      <summary>{{ 'memory.diag.parts' | t }}</summary>
-                      <dl class="values">
-                        @for (part of scoreParts; track part) {
-                          <dt>{{ partLabel(part) | t }}</dt>
-                          <dd>{{ decimals(item.parts[part]) }}</dd>
-                        }
-                      </dl>
-                    </details>
+                    @if (item.score !== null) {
+                      <details class="advanced">
+                        <summary>{{ 'memory.diag.parts' | t }}</summary>
+                        <dl class="values">
+                          @for (part of scoreParts; track part) {
+                            <dt>{{ partLabel(part) | t }}</dt>
+                            <dd>{{ decimals(item.parts[part] ?? 0) }}</dd>
+                          }
+                        </dl>
+                      </details>
+                    }
                   </li>
                 }
               </ul>

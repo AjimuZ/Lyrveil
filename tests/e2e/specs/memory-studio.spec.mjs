@@ -189,7 +189,10 @@ test('diagnostic mode is off by default and then shows the stored prompt assembl
     await expect(page.getByRole('button', { name: 'Diagnostica' })).toHaveCount(0);
     expect((await page.request.get(`/api/v1/conversations/${chatId}/diagnostics`)).status()).toBe(404);
 
-    // With the mode on, a reply built from a message that matches a memory leaves its assembly.
+    // With the mode on, a reply built from a message that matches a memory leaves its assembly. The taste is a basic fact
+    // about the user, so it is in the profile that every prompt holds (ADR 0097); the broken cup is only recalled.
+    const cup = { conversation_id: chatId, content: 'Ha rotto la tazza del caffè amaro.', kind: 'user_fact' };
+    expect((await page.request.post('/api/v1/memories', { data: cup })).status()).toBe(201);
     expect((await setMode(true)).status()).toBe(200);
     const sent = await page.request.post(`/api/v1/conversations/${chatId}/messages`, {
       data: { content: 'Ricordi che amo il caffè amaro?' },
@@ -206,9 +209,9 @@ test('diagnostic mode is off by default and then shows the stored prompt assembl
     await expect(page.getByTestId('diagnostics-total')).toContainText('token su');
     await expect(page.getByTestId('diagnostics-budgets')).toContainText('Spazio per il prompt');
     await expect(page.getByTestId('diagnostics-blocks')).toContainText('Promemoria finale');
-    const used = page.getByTestId('diagnostics-memory').filter({ hasText: 'Ama il caffè amaro.' });
-    await expect(used).toBeVisible();
-    await expect(used).toContainText('Punteggio');
+    const used = page.getByTestId('diagnostics-memory');
+    await expect(used.filter({ hasText: 'Ha rotto la tazza' })).toContainText('Punteggio');
+    await expect(used.filter({ hasText: 'Ama il caffè amaro.' })).toContainText("Nel profilo dell'utente");
     await page.getByText('Testo completo del prompt').click();
     await expect(page.getByTestId('diagnostics-prompt')).toContainText('Ricordi che amo il caffè amaro?');
     await expectNoAccessibilityViolations(page);

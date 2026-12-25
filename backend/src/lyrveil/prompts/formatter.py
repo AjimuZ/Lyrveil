@@ -45,9 +45,9 @@ class Turn:
 class ChatParts:
     """The parts of a chat prompt that a reply and a proactive message share (docs/prompting.md, Prompt format).
 
-    `stable_text` is blocks 1, 2, 3, 10 and 11, the scenario and block 6. `history` is block 7, oldest first. `state`,
-    `memories`, `lore` and `anchor` are blocks 4, 5, 12 and 9 of the dynamic context, in that order: an empty block is
-    left out of the frame, and trailing line breaks of a block are dropped. The names fill the frame markers.
+    `stable_text` is blocks 1, 2, 3, 10 and 11, the scenario, block 6 and block 13. `history` is block 7, oldest first.
+    `state`, `memories`, `lore` and `anchor` are blocks 4, 5, 12 and 9 of the dynamic context, in that order: an empty
+    block is left out of the frame, and trailing line breaks of a block are dropped. The names fill the frame markers.
     `closing_note`, when not empty, follows the user's message on its own line in a reply, never in a proactive
     message: the debug mode's note (ADR 0063).
     """

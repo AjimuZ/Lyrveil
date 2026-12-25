@@ -15,7 +15,7 @@ from datetime import datetime
 from sqlalchemy import BindParameter, Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
-from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE
+from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE, USER_KINDS
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
 from lyrveil.memory.text import negated_stems
 
@@ -36,7 +36,8 @@ class Scope:
 
 _MEMORY_COLUMNS = """
 m.id, m.kind, m.content, m.subject_key, m.provenance, m.durability, m.status, m.importance, m.confidence, m.locked,
-m.conflict_group_id, m.language, m.updated_at, m.valid_from, m.conversation_id, m.fingerprint, m.value_text
+m.conflict_group_id, m.language, m.updated_at, m.valid_from, m.conversation_id, m.fingerprint, m.value_text,
+m.needs_review
 """
 # The pool of ADR 0079: the chats of the same character and persona that share their memories with this one, which must
 # share its own too. A wrong flag of the caller, or one chat alone, opens nothing. An archived chat stays in the pool.
@@ -110,6 +111,14 @@ _ONE_VALUE = f"""
 m.durability = 'lasting' AND m.value_text IS NOT NULL
 AND m.subject_key IN ({", ".join(f"'{subject}'" for subject in sorted(SINGLE_VALUED_SUBJECTS))})
 """
+# What the profile of the user is chosen from (ADR 0097): the values that two chats can be compared by come first, then
+# the memories in doubt, which can hold a fact back, so that the limit never leaves out one that decides.
+_USER_FACTS = f"""
+SELECT {_MEMORY_COLUMNS} FROM memories AS m WHERE {_MEMORY_FILTER} AND m.durability = 'lasting'
+AND (m.kind IN ({", ".join(f"'{kind}'" for kind in sorted(USER_KINDS))}) OR ({_ONE_VALUE}))
+ORDER BY coalesce({_ONE_VALUE}, 0) DESC, m.status = 'uncertain' DESC, m.locked DESC, m.importance DESC, m.id DESC
+LIMIT :limit
+"""
 # The choices of ADR 0080 made in another chat of the pool after the user last stood by the memory. The memory's own
 # chat is left out: a choice there already changed every memory it was about.
 _REFUTED_ELSEWHERE = f"""
@@ -181,6 +190,7 @@ def _memory(row: RowMapping, bm25: float | None) -> Candidate:
         conversation_id=row["conversation_id"],
         fingerprint=row["fingerprint"],
         value_text=row["value_text"],
+        needs_review=bool(row["needs_review"]),
     )
 
 
@@ -222,6 +232,14 @@ def subject_values(connection: Connection, scope: Scope, subjects: Sequence[str]
         bindparam("statuses", expanding=True), bindparam("subjects", expanding=True)
     )
     rows = connection.execute(statement, {**_params(scope), "subjects": list(subjects)}).mappings().all()
+    return [_memory(row, None) for row in rows]
+
+
+def user_facts(connection: Connection, scope: Scope, limit: int) -> list[Candidate]:
+    """Returns up to `limit` lasting memories in scope and in use, sure or in doubt, that tell something about the user,
+    with no BM25: the user's facts and preferences, and every value of a single-valued subject whatever its kind."""
+    statement = text(_USER_FACTS).bindparams(bindparam("statuses", expanding=True))
+    rows = connection.execute(statement, {**_params(scope), "limit": limit}).mappings().all()
     return [_memory(row, None) for row in rows]
 
 

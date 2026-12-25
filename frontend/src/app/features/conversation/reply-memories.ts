@@ -16,6 +16,8 @@ interface MemoryBehind {
   readonly id: string;
   readonly type: 'memory' | 'episode';
   readonly kind: string;
+  /** `profile` for a basic fact about the user that every reply of the chat has, `recalled` for the others. */
+  readonly place: 'recalled' | 'profile';
   readonly content: string | null;
   /** The chat it was learned in, and that chat's title when it is not this one. */
   readonly conversation_id: string;
@@ -30,10 +32,10 @@ interface ReplyMemoriesAnswer {
 
 /**
  * A modal `ob-dialog` that `open(messageId)` fills with the memories that were in the prompt of the version of the reply
- * on screen (`GET /messages/{id}/memories`): each one's kind, its text as it is now and, when it was learned in another
- * chat, which one. **Apri nella memoria** goes to it in the Memory Studio; an event goes to the Eventi tab. The text says
- * that these are the memories the character had, because having one does not prove that it made the reply. A reply
- * without memories and a version with nothing stored each say so.
+ * on screen (`GET /messages/{id}/memories`): each one's kind, its text as it is now, whether the character always has it
+ * at hand and, when it was learned in another chat, which one. **Apri nella memoria** goes to it in the Memory Studio;
+ * an event goes to the Eventi tab. The text says that these are the memories the character had, because having one does
+ * not prove that it made the reply. A reply without memories and a version with nothing stored each say so.
  */
 @Component({
   selector: 'lyr-reply-memories',
@@ -56,7 +58,7 @@ export class ReplyMemories {
     (this.answer()?.memories ?? []).map((memory) => ({
       ...memory,
       label: labelOf(memory),
-      place:
+      target:
         memory.type === 'memory'
           ? { conversation: memory.conversation_id, memory: memory.id }
           : { conversation: memory.conversation_id, tab: 'events' },

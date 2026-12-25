@@ -106,3 +106,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0104](0104-the-style-of-a-character-and-its-image-model.md) | The user chooses the style of a character, anime or realistic, and each style has its image model | Accepted |
 | [0110](0110-tags-that-follow-the-written-look.md) | Tags that follow the written look: when the translation runs, what it leaves to the user, and how a save keeps it | Accepted; a portrait carries tags too since [0109](0109-a-portrait-before-the-character-is-saved.md) |
 | [0109](0109-a-portrait-before-the-character-is-saved.md) | A portrait before the character is saved: drawn from the card in the form with a fixed scene, private to its job, an avatar once the character is saved and gone after a day otherwise | Accepted |
+| [0097](0097-a-short-profile-of-the-user.md) | A short profile of the user, chosen by code from the sure memories, closes the stable text of every prompt | Accepted |

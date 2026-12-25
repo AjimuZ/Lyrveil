@@ -134,7 +134,7 @@ from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.job_control import Announcement, remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
-from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
 from lyrveil.services.summaries import queue_summary_if_due
 
 # docs/backend.md (Streaming persistence): the streamed text reaches the database at least this often.
@@ -381,10 +381,10 @@ def load_context_request(
     (empty until a run has written one), and as `notes` the adaptive notes that the checks recorded on its last replies
     started (lyrveil.consistency.checks.active_notes).
 
-    Everything is keyed by this conversation, so another chat of the same character, or another persona, adds nothing;
-    memories are read later by the builder, under the same scope. The notes read only replies before `before_seq`, so a
-    regenerated reply gets the notes its first variant had. Returns None when no user message has text. The
-    conversation must exist.
+    Everything is keyed by this conversation, so another chat of the same character adds nothing, except to `profile`
+    when the two share their memories, and another persona never does; memories are read later by the builder, under the
+    same scope. The notes read only replies before `before_seq`, so a regenerated reply gets the notes its first variant
+    had. Returns None when no user message has text. The conversation must exist.
 
     The current message is the newest one of the user. With `burst`, as for a reply, it holds every message the user
     wrote after the character's last one (split_messages, ADR 0100).
@@ -401,6 +401,9 @@ def load_context_request(
 
     `topic` is what the last extraction run said the chat is about
     (lyrveil.services.memory_extraction.topic_of_the_moment). It only scores the memories: no prompt line shows it.
+
+    `profile` holds the few sure facts about the user that every prompt of the chat shows
+    (lyrveil.services.memory_retrieval.user_profile, ADR 0097), as the memories are now, also for a reply written again.
 
     `photo` tells the place and the clothes of the last photo of the character that this chat shows before
     `before_seq`, while it is recent (lyrveil.context.photo_context.photo_lines, ADR 0083). Nothing is stored for it: a
@@ -489,6 +492,14 @@ def load_context_request(
         zone=zone if real_time else None,
         photo=photo,
         day_markers=markers,
+        profile=user_profile(
+            connection,
+            character_id=conversation.character_id,
+            conversation_id=conversation_id,
+            include_shared=conversation.shares_memory,
+            persona=persona,
+            now=now,
+        ),
     )
 
 

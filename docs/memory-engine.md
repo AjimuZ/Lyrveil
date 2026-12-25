@@ -479,6 +479,7 @@ class RetrievalQuery:
     previous_ids: frozenset[str]    # Selection used for the previous reply
     max_items: int = 24
     zone: tzinfo | None = None      # Dates the memories that need it; None while real time is off
+    known_ids: frozenset[str] = frozenset()  # The memories of the user's profile, which are not returned
 
 
 class MemoryRetriever(Protocol):
@@ -487,8 +488,8 @@ class MemoryRetriever(Protocol):
 
         Results always belong to `character_id`, and to `conversation_id` or, when
         `include_shared` is true, to the chats that share their memories with it or to
-        the shared scope. Each item holds its score parts for diagnostics. An empty
-        result is valid. Raises only on a database failure.
+        the shared scope, and never name one of `known_ids`. Each item holds its score
+        parts for diagnostics. An empty result is valid. Raises only on a database failure.
         """
 ```
 
@@ -904,6 +905,25 @@ Delivered in P12.3 (`lyrveil/services/diagnostics.py`, `lyrveil/persistence/asse
   `tests/integration/test_lore_diagnostics.py` runs an extraction on a chat with a constant and a keyed entry and checks
   that neither reaches the request.
 
+Written in P25.4 and not yet run ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)): block 13, the short
+profile of the user. Its text is in [Prompting](prompting.md#block-13-profile-of-the-user).
+
+| # | Block | Part | Priority when over budget | Min | Target | Max |
+| --- | --- | --- | --- | --- | --- | --- |
+| 13 | User profile | Stable | One fact at a time, health last | 0 | 150 | 150 |
+
+- **Choice.** `user_profile` (`services/memory_retrieval.py`) reads the lasting memories about the user in the scope of
+  the retriever, settles them across the chats that share, and `choose_profile` (`memory/profile.py`) takes the few sure
+  ones that tell a basic fact, up to 150 tokens by `estimate_tokens`, heading included. `load_context_request` puts them
+  in `ContextRequest.profile` for replies, proactive messages and image captions. The proactive decision has no
+  profile, so there the same facts are recalled like the others.
+- **Place.** It closes the stable text, after block 6. Its text depends on nothing that changes at a reply.
+- **Reduction.** `profile` stands between `persona` and `lore_constant` in `REDUCTION_ORDER`, one fact at a time.
+- **Recalled memories.** The builder passes the ids as `known_ids`: the retriever compares them with the others, so that
+  what they replace stays out, and does not return them. `record_use` does not count them.
+- **Record.** `Assembly.blocks` counts `profile` and `Assembly.profile` holds its facts. `memory_refs` names them after
+  the recalled memories with `place` `profile`, no score and no parts, so the purge of a chat finds them too.
+
 ### Token counting
 
 - `POST /api/extra/tokencount` is the authority.
@@ -920,7 +940,8 @@ KoboldCpp reuses the cached part of the prompt up to the first changed token. To
 - Everything that changes on most turns (state, time, memories and the anchor) is placed after the
   history, in the last user turn. Old turns are rendered without it, so the stable text and the history
   stay byte-identical between replies ([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)).
-- The summary changes only at a checkpoint, so it stays in the stable text.
+- The summary changes only at a checkpoint, so it stays in the stable text. The profile of the user follows it, and
+  changes only when a fact about the user does.
 - Time context uses coarse values such as "stasera" and "tre giorni fa".
 - A [day marker](prompting.md#day-markers) holds a date and never changes, so a message has the same text at every
   prompt.

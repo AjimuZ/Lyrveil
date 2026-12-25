@@ -1,8 +1,8 @@
 """Tests of lyrveil/context/blocks.py and lyrveil/context/builder.py without a database: T-CON-11 (length bands, the
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
-budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17) and the
-length and the line of a direction (T-MSG-20).
+budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17), the
+length and the line of a direction (T-MSG-20), and the place, the cut order and the cache of block 13 (T-MEM-31).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -24,6 +24,7 @@ from lyrveil.context.blocks import (
     canonical_identity,
     communication_profile,
     persona_block,
+    profile_block,
     reply_length,
 )
 from lyrveil.context.builder import (
@@ -32,14 +33,17 @@ from lyrveil.context.builder import (
     CURRENT_MAX_TOKENS,
     EXAMPLES,
     IDENTITY,
+    LORE_CONSTANT,
     PERSONA,
     PERSONA_MAX_TOKENS,
+    PROFILE,
     REDUCTION_ORDER,
     STATE,
     Assembly,
     ContextBuilder,
     ContextRequest,
     StateText,
+    SummaryText,
     split_messages,
 )
 from lyrveil.context.debug_mode import debug_line, debug_note
@@ -48,7 +52,9 @@ from lyrveil.domain.card import CharacterCard, MessageLength
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import Author, Message, MessageStatus
 from lyrveil.domain.personas import ChatPersona
+from lyrveil.memory.profile import HEALTH, HOME, WORK, ProfileFact
 from lyrveil.memory.retrieval import estimate_tokens
+from lyrveil.memory.summaries import ACTIVE, Checkpoint
 from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult, RetrievedMemory, ScoreParts
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.prompts.formatter import formatter_for
@@ -764,3 +770,79 @@ async def test_consecutive_replies_share_block_10_in_the_stable_text(family: Tex
             assert block in prompt.prefix
     if family == "mistral_v3_tekken":
         assert stable_parts[0] == stable_parts[1]
+
+
+# The facts of block 13 with the one to keep longest first, as lyrveil.memory.profile.choose_profile gives them.
+PROFILE_FACTS = (
+    ProfileFact("f3", "user_fact", "È allergica alle arachidi.", HEALTH, "chat"),
+    ProfileFact("f2", "user_fact", "Lavora come cuoca.", WORK, "chat"),
+    ProfileFact("f1", "user_fact", "Vive a Genova.", HOME, "other"),
+)
+PROFILE_LINES = (
+    "Cosa ti ha raccontato Utente di sé, da tenere a mente senza ripeterlo:\n"
+    "- Lavora come cuoca.\n- Vive a Genova.\n- È allergica alle arachidi."
+)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_the_profile_closes_the_stable_text_and_its_facts_are_not_recalled_too(family: TextTemplate) -> None:
+    """T-MEM-31 (ADR 0097): block 13 follows the summary, so a changed fact moves nothing before it, and two replies
+    with the same facts share it byte for byte. The retriever is told which memories it holds."""
+    assert profile_block(USER, PROFILE_FACTS) == PROFILE_LINES
+    retriever = Retriever([memory(1, "Suona il violoncello.")])
+    summaries = (SummaryText(Checkpoint("s1", 0, 1, 2, 1, ACTIVE, 5, "h"), "Si sono scritti del mare."),)
+    first = await build(card(), chat(5), family=family, retriever=retriever, profile=PROFILE_FACTS, summaries=summaries)
+    second = await build(
+        card(),
+        chat(7),
+        family=family,
+        retriever=Retriever([memory(2, "Ama il mare.")]),
+        profile=PROFILE_FACTS,
+        summaries=summaries,
+        notes=("Hai 29 anni.",),
+    )
+
+    assert f"Si sono scritti del mare.\n\n{PROFILE_LINES}" in first.prompt.text
+    before_frame, frame = first.prompt.text.split(FRAME)
+    assert PROFILE_LINES in before_frame
+    assert "Vive a Genova." not in frame
+    if family != "mistral_v3_tekken":
+        assert PROFILE_LINES in first.prompt.prefix
+    assert second.prompt.text.startswith(first.prompt.prefix)
+    assert first.profile == PROFILE_FACTS
+    assert first.blocks["profile"] == len(PROFILE_LINES.split())
+    assert {query.known_ids for query in retriever.queries} == {frozenset({"f1", "f2", "f3"})}
+
+    empty = await build(card(), chat(5), family=family)
+    assert "Cosa ti ha raccontato" not in empty.prompt.text
+    assert empty.blocks["profile"] == 0
+
+
+@pytest.mark.anyio
+async def test_under_pressure_the_profile_loses_its_last_facts_after_the_persona_and_keeps_health_longest() -> None:
+    """T-MEM-31: block 13 goes one fact at a time, after what the user wrote about the persona and before the constant
+    lore, and a limit of health is the last one to go."""
+    order = REDUCTION_ORDER.index
+    assert order(PERSONA) < order(PROFILE) < order(LORE_CONSTANT) < order(STATE)
+    character = card()
+    roomy = await build(character, chat(3), profile=PROFILE_FACTS)
+    assert roomy.reductions == ()
+    full_identity = len(canonical_identity(character).split())
+    identity_parts = full_identity - len(canonical_identity(character, frozenset(OPTIONAL_IDENTITY)).split())
+
+    def window(short: int) -> int:
+        """A window `short` tokens too small for the roomy prompt."""
+        return roomy.token_total - short + roomy.max_length + 64
+
+    one = await build(character, chat(3), profile=PROFILE_FACTS, window=window(identity_parts + 1))
+    assert one.fits
+    assert one.reductions == (IDENTITY, PROFILE)
+    assert one.profile == PROFILE_FACTS[:2]
+    assert "Vive a Genova." not in one.prompt.text
+    assert "- Lavora come cuoca.\n- È allergica alle arachidi." in one.prompt.text
+
+    home, work = (len(PROFILE_FACTS[place].line.split()) for place in (2, 1))
+    two = await build(character, chat(3), profile=PROFILE_FACTS, window=window(identity_parts + home + work))
+    assert two.fits
+    assert two.profile == PROFILE_FACTS[:1]

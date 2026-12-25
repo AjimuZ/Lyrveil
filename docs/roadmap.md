@@ -764,8 +764,10 @@ Memory:
   [memory engine](memory-engine.md), designed and never delivered).
 - [ ] P25.2 Planned: no message falls between the newest summary and the history when long messages fill the prompt.
 - [ ] P25.3 Planned: a fact the user says again counts as said now.
-- [ ] P25.4 Planned: a short profile of the user (work, city, family, tastes) is always in the prompt, also when no word
-  of the message recalls it.
+- [ ] P25.4 A short profile of the user (work, home, family, animals, health, tastes), chosen by code from the sure
+  memories, closes the stable text of every prompt, and its facts are not recalled a second time
+  ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)). Only the static checks ran; waiting on T-MEM-31 and on
+  `test quality LongMemory` before and after.
 - [ ] P25.5 Planned: the strongest recalled memory brings the user's own words with it, with their day.
 - [ ] P25.6 The topic that the last extraction run named scores the memories of a reply, while the messages it was read
   from are unchanged and recent, and the newest three goals and two changes of the story follow the open threads in

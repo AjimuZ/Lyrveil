@@ -4,8 +4,9 @@ migrated database.
 Checks the ranking and its score parts, the token budget, the maximum of items and the caps per kind, the subject and
 conflict-group rules, the statuses each query may see, what a doubt the user settled leaves in the prompt (T-MEM-26),
 the episodes, the isolation of characters and conversations with shared memory only on opt-in, the pool of the chats
-that share theirs and the facts that several of them hold (ADR 0079), the use counters, and recall at 8 on the
-synthetic set of `tests/fixtures/memory_retrieval/evaluation.json`.
+that share theirs and the facts that several of them hold (ADR 0079), the profile of the user and what it takes away
+from the recalled memories (T-MEM-31, ADR 0097), the use counters, and recall at 8 on the synthetic set of
+`tests/fixtures/memory_retrieval/evaluation.json`.
 """
 
 import json
@@ -19,14 +20,16 @@ import pytest
 from sqlalchemy import Connection, Engine, text
 
 from lyrveil.domain.identifiers import new_id, to_utc_text
+from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.memory.profile import ProfileFact
 from lyrveil.memory.retrieval import MAX_EPISODES, MAX_PER_KIND, is_past_intent
 from lyrveil.memory.text import fingerprint
 from lyrveil.persistence.memory_index import index_episode, index_memory
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
 from lyrveil.services.memories import MemoryEdit, MemoryService
-from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
 from lyrveil.services.memory_studio import MemoryStudioService
 
 NOW = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -1178,6 +1181,145 @@ def test_a_large_pool_never_hides_the_standing_memories_of_the_chat(migrated: En
     assert boundary in ids(result)
     assert result.candidate_count == 16
     assert len(result.items) == MAX_PER_KIND + 1
+
+
+def profile(
+    engine: Engine, character_id: str, conversation_id: str, *, include_shared: bool = True
+) -> tuple[ProfileFact, ...]:
+    return read(
+        engine,
+        lambda connection: user_profile(
+            connection,
+            character_id=character_id,
+            conversation_id=conversation_id,
+            include_shared=include_shared,
+            persona=ChatPersona("Marco"),
+            now=NOW,
+        ),
+    )
+
+
+def test_the_profile_holds_what_the_chats_of_one_persona_and_character_share(migrated: Engine) -> None:
+    """T-MEM-31: the profile has the scope of the recalled memories (ADR 0079), and each fact names its chat."""
+
+    def seed(connection: Connection) -> tuple[dict[str, str], str]:
+        alba, other = add_character(connection), add_character(connection)
+        marco, anna = add_persona(connection, "Marco"), add_persona(connection, "Anna")
+        chats = {
+            "first": add_chat(connection, alba, shares_memory=True, persona_id=marco),
+            "second": add_chat(connection, alba, shares_memory=True, persona_id=marco),
+            "private": add_chat(connection, alba, persona_id=marco),
+            "anna": add_chat(connection, alba, shares_memory=True, persona_id=anna),
+        }
+        elsewhere = add_chat(connection, other, shares_memory=True, persona_id=marco)
+        for chat, content in (("first", "Vive a Torino."), ("second", "Ha un cane."), ("private", "È celiaca.")):
+            add_memory(connection, alba, chats[chat], content)
+        add_memory(connection, alba, chats["anna"], "Vive a Genova.")
+        add_memory(connection, other, elsewhere, "Lavora come cuoco.")
+        return chats, alba
+
+    chats, alba = write(migrated, seed)
+
+    def told(chat: str, *, include_shared: bool = True) -> set[tuple[str, str | None]]:
+        facts = profile(migrated, alba, chats[chat], include_shared=include_shared)
+        return {(fact.content, fact.conversation_id) for fact in facts}
+
+    both = {("Vive a Torino.", chats["first"]), ("Ha un cane.", chats["second"])}
+    assert told("first") == told("second") == both
+    assert told("first", include_shared=False) == {("Vive a Torino.", chats["first"])}
+    assert told("private") == {("È celiaca.", chats["private"])}, "a wrong flag of the caller opens nothing"
+    assert told("anna") == {("Vive a Genova.", chats["anna"])}
+
+
+def test_the_profile_follows_a_correction_and_drops_a_contested_or_a_flagged_fact(migrated: Engine) -> None:
+    """T-MEM-31: the city told last is the one of every chat that shares, a refuted one leaves all of them, a doubt
+    holds both cities back, and a locked fact whose message changed waits for the user."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        character = add_character(connection)
+        made = {
+            "character": character,
+            "first": add_chat(connection, character, shares_memory=True),
+            "second": add_chat(connection, character, shares_memory=True),
+        }
+        for key, chat, city, days in (("turin", "first", "Torino", 30), ("milan", "second", "Milano", 2)):
+            made[key] = add_memory(
+                connection,
+                character,
+                made[chat],
+                f"Vive a {city}.",
+                subject="user.city",
+                value=city,
+                said_at=NOW - timedelta(days=days),
+            )
+        made["dog"] = add_memory(connection, character, made["first"], "Ha un cane.", subject="user.pet", locked=True)
+        return made
+
+    made = write(migrated, seed)
+
+    def both() -> list[set[str]]:
+        return [{fact.id for fact in profile(migrated, made["character"], made[chat])} for chat in ("first", "second")]
+
+    assert both() == [{made["milan"], made["dog"]}] * 2
+    assert {fact.id for fact in profile(migrated, made["character"], made["first"], include_shared=False)} == {
+        made["turin"],
+        made["dog"],
+    }
+
+    def change(sql: str, **params: str) -> None:
+        write(migrated, lambda connection: connection.execute(text(sql), params))
+
+    change("UPDATE memories SET needs_review = 1 WHERE id = :id", id=made["dog"])
+    assert both() == [{made["milan"]}] * 2
+    change("UPDATE memories SET status = 'superseded' WHERE id = :id", id=made["milan"])
+    assert both() == [{made["turin"]}] * 2
+
+    def contest(connection: Connection) -> str:
+        return add_memory(
+            connection,
+            made["character"],
+            made["first"],
+            "Vive a Roma.",
+            subject="user.city",
+            value="Roma",
+            status="uncertain",
+        )
+
+    write(migrated, contest)
+    assert both() == [set(), set()]
+
+
+def test_what_the_profile_holds_is_not_recalled_and_brings_no_older_value_back(migrated: Engine) -> None:
+    """T-MEM-31: a memory of the profile leaves its place among the recalled ones to another, and the older city that
+    it replaces in another chat stays out too."""
+
+    def seed(connection: Connection) -> tuple[str, str, str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        for chat, city, days in ((first, "Torino", 30), (second, "Milano", 2)):
+            add_memory(
+                connection,
+                character,
+                chat,
+                f"Vive a {city}.",
+                subject="user.city",
+                value=city,
+                said_at=NOW - timedelta(days=days),
+            )
+        tram = add_memory(connection, character, first, "Prende il tram che vive nei suoi ricordi.")
+        return character, first, second, tram
+
+    character, first, _, tram = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+    words = "Dove vive? Torino o Milano?"
+    known = frozenset(fact.id for fact in profile(migrated, character, first))
+    assert len(known) == 1
+    without = retriever.retrieve_relevant_memories(query(character, first, words, include_shared=True))
+    assert set(ids(without)) == {*known, tram}
+    result = retriever.retrieve_relevant_memories(query(character, first, words, include_shared=True, known_ids=known))
+    assert ids(result) == [tram]
+    assert result.candidate_count == 1
 
 
 def use_counters(connection: Connection) -> tuple[Any, ...]:

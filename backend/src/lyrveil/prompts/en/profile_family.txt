@@ -1,0 +1,23 @@
+# English phrases of a memory that tells a basic fact about the user (family and partner), for the short profile of
+# ADR 0097 when the subject of the memory does not tell. One phrase per line. Matching ignores case and accents, starts
+# at the beginning of a word and may end inside one.
+has a sister
+has a brother
+has two sisters
+has two brothers
+has a son
+has a daughter
+has two children
+has a husband
+has a wife
+has a boyfriend
+has a girlfriend
+is married
+is engaged
+is divorced
+is single
+is an only child
+husband is
+wife is
+boyfriend is
+girlfriend is

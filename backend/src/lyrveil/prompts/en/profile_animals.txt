@@ -1,0 +1,12 @@
+# English phrases of a memory that tells a basic fact about the user (animals), for the short profile of
+# ADR 0097 when the subject of the memory does not tell. One phrase per line. Matching ignores case and accents, starts
+# at the beginning of a word and may end inside one.
+has a cat
+has a dog
+has two cats
+has two dogs
+has a rabbit
+has a horse
+has a parrot
+cat is
+dog is

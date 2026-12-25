@@ -624,13 +624,22 @@ describe('ConversationScreen', () => {
 
     it('names the memories the reply had, each with its place in the Memory Studio', async () => {
       await open([message('m1', 1, now)]);
-      const cat = { id: 'r1', type: 'memory', kind: 'user_fact', content: 'Ha un gatto.', conversation_id: 'c1', origin_title: null };
+      const cat = {
+        id: 'r1',
+        type: 'memory',
+        kind: 'user_fact',
+        place: 'recalled',
+        content: 'Ha un gatto.',
+        conversation_id: 'c1',
+        origin_title: null,
+      };
       await explain('m1', {
         recorded: true,
         memories: [
           cat,
           { ...cat, id: 'e1', type: 'episode', kind: 'episode', content: 'La gita al lago', conversation_id: 'c2', origin_title: 'Vacanze' },
           { ...cat, id: 'r2', kind: 'promise', content: null },
+          { ...cat, id: 'r3', place: 'profile', content: 'Vive a Torino.' },
         ],
       });
       expect(sheet().open).toBe(true);
@@ -642,11 +651,13 @@ describe('ConversationScreen', () => {
         ["Fatto sull'utente", 'Ha un gatto.', 'Apri nella memoria'],
         ['Evento della storia', 'Dalla chat «Vacanze»', 'La gita al lago', 'Apri nella memoria'],
         ['Promessa', 'Questo ricordo è stato eliminato.'],
+        ["Fatto sull'utente", 'Sempre presente', 'Vive a Torino.', 'Apri nella memoria'],
       ]);
       const links = Array.from(sheet().querySelectorAll('li a')).map((link) => link.getAttribute('href'));
       expect(links).toEqual([
         '/characters/ch1/memory?conversation=c1&memory=r1',
         '/characters/ch1/memory?conversation=c2&tab=events',
+        '/characters/ch1/memory?conversation=c1&memory=r3',
       ]);
 
       Array.from(sheet().querySelectorAll<HTMLButtonElement>('button')).at(-1)?.click();

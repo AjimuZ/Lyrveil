@@ -12,9 +12,12 @@ from datetime import datetime
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.context.blocks import PROFILE_HEADER
 from lyrveil.context.time_context import day_in_words
 from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.memory.profile import ProfileFact, category_of, choose_profile
 from lyrveil.memory.retrieval import (
     MAX_EPISODE_CANDIDATES,
     MAX_FTS_CANDIDATES,
@@ -36,6 +39,9 @@ from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
 
 # The query is the last three turns; past this many distinct stems the rest adds little and slows the MATCH.
 MAX_QUERY_TERMS = 48
+# The memories the profile of the user is chosen from. A chat reaches it only after thousands of messages, and then the
+# ones left out are the least important.
+MAX_USER_FACTS = 400
 
 
 def _line(candidate: Candidate, query: RetrievalQuery) -> str:
@@ -43,6 +49,41 @@ def _line(candidate: Candidate, query: RetrievalQuery) -> str:
     if query.zone is None or candidate.said_at is None or not has_relative_date(candidate):
         return render_line(candidate)
     return render_line(candidate, day_in_words(candidate.said_at, query.now, query.zone))
+
+
+def user_profile(
+    connection: Connection,
+    *,
+    character_id: str,
+    conversation_id: str,
+    include_shared: bool,
+    persona: ChatPersona,
+    now: datetime,
+) -> tuple[ProfileFact, ...]:
+    """Returns the short profile of the user that every prompt of the conversation holds (ADR 0097), the fact to keep
+    longest first; empty when nothing sure is known. `persona` is the conversation's own.
+
+    The scope is the retriever's: the conversation and, with `include_shared` and `shares_memory = 1`, the chats of the
+    same character and persona that share their memories (ADR 0079), settled among them as the recalled memories are.
+    Raises only on a database failure, and ValueError for a naive `now`.
+    """
+    scope = Scope(character_id, conversation_id, include_shared, past_intent=False, now=to_utc_text(now))
+    found = {
+        candidate.id: candidate
+        for candidate in repository.user_facts(connection, scope, MAX_USER_FACTS)
+        if category_of(candidate) is not None or holds_single_value(candidate)
+    }
+    overruled: frozenset[str] = frozenset()
+    if include_shared:
+        # What the retriever compares the chats by, a whole doubt included, so that both tell the same fact.
+        doubts = {item.conflict_group_id for item in found.values() if item.status == "uncertain"}
+        for member in repository.conflict_members(connection, scope, sorted(filter(None, doubts))):
+            found.setdefault(member.id, member)
+        for memory_id, moment in repository.affirmed_dates(connection, sorted(found)).items():
+            found[memory_id] = replace(found[memory_id], affirmed_at=moment)
+        overruled = repository.overruled_memories(connection, scope, list(found))
+    settled = settle_across_chats(list(found.values()), conversation_id, overruled)
+    return choose_profile(settled, persona, PROFILE_HEADER.format(name=persona.name))
 
 
 class FtsMemoryRetriever:
@@ -72,6 +113,7 @@ class FtsMemoryRetriever:
         and up to 16 matching episodes. A fact that several chats of the pool hold comes from one of them, and one that
         the user settled otherwise in another chat does not come (lyrveil.memory.retrieval.settle_across_chats). Each
         item holds its score parts. With a `zone`, an item whose text counts from the day it was said shows that day.
+        A memory of `known_ids` is compared like the others and then left out, so what it replaces does not come back.
         An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
         """
         scope = Scope(
@@ -123,7 +165,8 @@ class FtsMemoryRetriever:
             return list(found.values()), overruled
 
         found, overruled = read(self._engine, work)
-        candidates = settle_across_chats(found, query.conversation_id, overruled)
+        settled = settle_across_chats(found, query.conversation_id, overruled)
+        candidates = [candidate for candidate in settled if candidate.id not in query.known_ids]
         scored = score_all(
             candidates,
             topic_stems=frozenset(stems(query.topic or "", query.language)),

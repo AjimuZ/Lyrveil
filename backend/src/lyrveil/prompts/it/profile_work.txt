@@ -1,0 +1,20 @@
+# Italian phrases of a memory that tells a basic fact about the user (work or study), for the short profile of
+# ADR 0097 when the subject of the memory does not tell. One phrase per line. Matching ignores case and accents, starts
+# at the beginning of a word and may end inside one.
+lavora da
+lavora come
+lavora per
+lavora in
+lavora al
+lavora a
+lavora con
+di lavoro
+di mestiere
+di professione
+studia
+insegna a
+insegna in
+fa il
+fa la
+è disoccupat
+è in pensione

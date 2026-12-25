@@ -251,6 +251,7 @@ export const PROMPT_BLOCKS = [
   'communication',
   'scenario',
   'summary',
+  'profile',
   'history',
   'state',
   'memories',
@@ -271,7 +272,9 @@ export type PromptBudget = (typeof PROMPT_BUDGETS)[number];
 
 /**
  * A memory or episode that was in the prompt. `content` is its text now, null once it was deleted. `origin_title` is
- * the title of the other chat it was learned in, null for a memory of the reply's own chat.
+ * the title of the other chat it was learned in, null for a memory of the reply's own chat. One whose `place` is
+ * `profile` is a basic fact that every prompt of the chat holds: nothing scored it, so its `score` is null, its `parts`
+ * are empty and its `label` is an empty text.
  */
 export interface DiagnosticMemory {
   readonly id: string;
@@ -280,9 +283,10 @@ export interface DiagnosticMemory {
   readonly status: string;
   /** The label the prompt put before it, such as `[sicuro]`. */
   readonly label: string;
-  readonly score: number;
+  readonly place: 'recalled' | 'profile';
+  readonly score: number | null;
   readonly token_cost: number;
-  readonly parts: Readonly<Record<ScorePart, number>>;
+  readonly parts: Readonly<Partial<Record<ScorePart, number>>>;
   readonly content: string | null;
   readonly origin_title: string | null;
 }
@@ -339,7 +343,8 @@ export interface Diagnostics {
   readonly message_id: string;
   readonly token_total: number;
   readonly context_limit: number;
-  readonly blocks: Readonly<Record<PromptBlock, number>>;
+  /** The tokens of each block. A reply stored before a block existed does not name it. */
+  readonly blocks: Readonly<Partial<Record<PromptBlock, number>>>;
   readonly budgets: Readonly<Record<PromptBudget, number>>;
   readonly notes: readonly string[];
   readonly reductions: readonly string[];

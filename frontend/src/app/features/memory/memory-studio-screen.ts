@@ -77,6 +77,7 @@ const BLOCK_LABEL: Readonly<Record<PromptBlock, TextKey>> = {
   communication: 'memory.diag.block.communication',
   scenario: 'memory.diag.block.scenario',
   summary: 'memory.diag.block.summary',
+  profile: 'memory.diag.block.profile',
   history: 'memory.diag.block.history',
   state: 'memory.diag.block.state',
   memories: 'memory.diag.block.memories',
@@ -121,6 +122,7 @@ const REDUCTION_LABEL: Readonly<Record<string, TextKey>> = {
   memories: 'memory.diag.reduction.memories',
   history: 'memory.diag.reduction.history',
   identity: 'memory.diag.reduction.identity',
+  profile: 'memory.diag.reduction.profile',
   state: 'memory.diag.reduction.state',
   history_below_floor: 'memory.diag.reduction.history_below_floor',
 };

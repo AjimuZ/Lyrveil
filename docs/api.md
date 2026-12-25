@@ -593,12 +593,13 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
 
 - `GET /messages/{id}/diagnostics` answers the prompt assembly stored for the reply: `message_id`, `conversation_id`,
   `variant_id`, `created_at`, `token_total`, `context_limit`, `blocks` (tokens per prompt block: `global`, `identity`,
-  `communication`, `persona` since P11.2, `scenario`, `summary`, `history`, `state`, `memories`, `anchor`, `current`;
-  an assembly stored before P11.2 has no `persona`), `budgets`
+  `communication`, `persona` since P11.2, `scenario`, `summary`, `profile` since P25.4, `history`, `state`, `memories`,
+  `anchor`, `current`; an assembly stored before a block existed does not name it), `budgets`
   (`context_limit`, `reply_reserve`, `safety_margin`, `available`, `memory_target`, `summary_target`), `notes`,
   `reductions`, `gaps`, `history_count`, `current_truncated`, `memories` (`id`, `type`, `kind`, `status`, `label`, `score`,
   `token_cost`, `parts`, the memory's current `content`, null once it is deleted, and since P21.6 `origin_title`,
-  the title of the other chat it was learned in, null for a memory of the reply's own chat), `summaries` and
+  the title of the other chat it was learned in, null for a memory of the reply's own chat, and since P25.4 `place`:
+  `recalled`, or `profile` for a fact of the user's profile, which has a null `score` and no `parts`), `summaries` and
   `prompt_text` (null unless it was stored while the mode was on, and cleared when a chat whose memories it holds is
   deleted). It is the assembly of the message's active variant, or the newest
   one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly. Since
@@ -610,8 +611,9 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   Studio its choice list.
 - `GET /messages/{id}/memories` (P25.15) answers `{"recorded": true, "memories": []}` for **Perché questa risposta**:
   the memories that were in the prompt of the version of the message shown now, each with `id`, `type` (`memory` or
-  `episode`), `kind`, the current `content` (null once it is deleted), the chat it was learned in (`conversation_id`) and
-  `origin_title`, as above. It gives no prompt text, score or token count, and works with diagnostic mode off, because
+  `episode`), `kind`, `place` as above, the current `content` (null once it is deleted), the chat it was learned in
+  (`conversation_id`) and `origin_title`, as above. It gives no prompt text, score or token count, and works with
+  diagnostic mode off, because
   the record itself is always stored. `recorded` is false when nothing is stored for that version: a text written by
   hand, a stopped reply, a photo, a message of the user, or a reply older than the newest 200 of the chat. Another
   version's record never stands in for it. `404` for a message that does not exist or was deleted.

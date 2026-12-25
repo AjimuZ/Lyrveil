@@ -505,7 +505,7 @@ Diagnostic record of a reply. The chat reads only its memories, for **Perché qu
 | `id` | TEXT | PK |
 | `conversation_id`, `message_id`, `variant_id` | TEXT | FKs, SET NULL except conversation |
 | `blocks_json` | TEXT | Tokens per block, including the anchor, and the active corrective notes |
-| `memory_refs_json` | TEXT | Memory IDs, their chat (`conversation_id`, since P21.6), scores and score parts |
+| `memory_refs_json` | TEXT | Memory IDs, their chat (`conversation_id`, since P21.6), their `place` (since P25.4), scores and score parts |
 | `summary_ids_json` | TEXT | Summaries used |
 | `token_total`, `context_limit` | INTEGER | |
 | `prompt_text` | TEXT | Stored only while diagnostic mode is on. Cleared when a chat whose memories it holds is deleted |
@@ -996,7 +996,9 @@ non-negative token counts. `blocks_json` is one object: `blocks` (the tokens of 
 anchor), `reductions`, `gaps`, `history_count` and `current_truncated`. `memory_refs_json` lists each memory or
 episode with its `id`, `type`, `kind`, `status`, prompt `label`, `score`, `token_cost` and the nine `parts` of the
 score, but not its text, which is read from the memory when shown. Since P21.6 each one also has `conversation_id`,
-the chat it was learned in (null for the shared scope; a row stored before has no such key). A row is written for every delivered reply, right
+the chat it was learned in (null for the shared scope; a row stored before has no such key). Since P25.4 each one has a
+`place`, `recalled` or `profile`; a fact of the profile has an empty `label`, a null `score` and empty `parts`.
+A row is written for every delivered reply, right
 after the reply is stored; `prompt_text` is NULL unless diagnostic mode was on at that moment. Retention is applied on
 every insert: the newest 200 rows of the conversation by `created_at` are kept. A failure to write the row is logged
 and never fails the reply. The row of a reply that failed, was blocked or was cut is not written.

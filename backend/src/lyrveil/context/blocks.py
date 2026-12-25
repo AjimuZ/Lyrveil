@@ -1,7 +1,7 @@
-"""The text of the reply prompt's blocks (docs/prompting.md, System blocks, Blocks 10 to 12 and Length bands), with no
-database and no runtime: block 1, block 2 with its optional parts, block 3 with a given number of examples, blocks 4, 5
-and 6 from their items, the anchor (block 9), block 10 with its optional parts, blocks 11 and 12 from their lines and
-the length bands.
+"""The text of the reply prompt's blocks (docs/prompting.md, System blocks, Blocks 10 to 12, Block 13 and Length bands),
+with no database and no runtime: block 1, block 2 with its optional parts, block 3 with a given number of examples,
+blocks 4, 5 and 6 from their items, the anchor (block 9), block 10 with its optional parts, blocks 11 and 12 from their
+lines, block 13 from the facts of the user's profile, and the length bands.
 
 Pure and deterministic: the same card, persona and items give the same bytes, so the stable text stays identical
 between replies and KoboldCpp reuses it from its cache (ADR 0031). An empty line of a template is left out. The user is
@@ -18,6 +18,7 @@ from lyrveil.consistency.state import DIMENSIONS, RelationshipState, band
 from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
 from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory, VisualProfile
 from lyrveil.domain.personas import ChatPersona
+from lyrveil.memory.profile import ProfileFact, shown_order
 from lyrveil.policy.allowed import FICTION_FRAME
 from lyrveil.policy.forbidden import CHAT_LIMITS
 from lyrveil.ports.memory_retriever import RetrievedMemory
@@ -30,6 +31,8 @@ PERSONA_HEADER = "Cosa sai di {name}:"
 # The headings of block 11 (constant lore entries, stable) and block 12 (activated lore entries, dynamic).
 CONSTANT_LORE_HEADER = "Il tuo mondo:"
 ACTIVATED_LORE_HEADER = "Cose che sai su quello di cui state parlando:"
+# Block 13's heading (ADR 0097). It asks not to repeat the facts, because they are in every prompt of the chat.
+PROFILE_HEADER = "Cosa ti ha raccontato {name} di sé, da tenere a mente senza ripeterlo:"
 # The anchor holds the first sentence of this many main traits and at most this many corrective notes (ADR 0031).
 ANCHOR_TRAITS = 2
 MAX_NOTES = 2
@@ -334,6 +337,13 @@ def persona_block(persona: ChatPersona, dropped: frozenset[str] = frozenset()) -
     ]
     kept = [line for line in lines if line]
     return "\n".join([PERSONA_HEADER.format(name=persona.name), *kept]) if kept else ""
+
+
+def profile_block(persona: ChatPersona, facts: Sequence[ProfileFact]) -> str:
+    """Returns block 13 (docs/prompting.md, Block 13), what `persona` told the character of itself: the heading
+    and one line per fact, in the order of lyrveil.memory.profile.shown_order whatever the order given, or "" with no
+    fact."""
+    return "\n".join([PROFILE_HEADER.format(name=persona.name), *(f.line for f in shown_order(facts))]) if facts else ""
 
 
 def lore_block(header: str, lines: Sequence[str]) -> str:
