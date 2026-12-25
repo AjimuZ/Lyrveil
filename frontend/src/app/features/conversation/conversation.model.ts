@@ -79,6 +79,9 @@ export interface VoiceAbilities {
   readonly speech_ready: boolean;
 }
 
+/** The languages of a chat that a character's voice can speak; in any other every reply stays written (ADR 0095). */
+export const SPOKEN_LANGUAGES: ReadonlySet<string> = new Set(['it', 'en']);
+
 /** Where the sound of a voice message is served from, by the id of its `voice`. */
 export const voiceUrl = (voiceId: string): string => `/media/voice/${encodeURIComponent(voiceId)}`;
 

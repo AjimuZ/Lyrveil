@@ -1,0 +1,37 @@
+@if (shown()) {
+  <ul class="ob-list-group" data-testid="details-voice">
+    <li>
+      <div class="ob-list-row">
+        <span class="ob-icon-tile ob-icon-tile--teal"><ob-icon name="mic" /></span>
+        <span class="ob-list-row__body">
+          <label class="ob-list-row__label wrap" for="dtl-voice">{{ 'conv.details.voice' | t }}</label>
+          @if (hint(); as key) {
+            <span class="ob-list-row__sublabel wrap" id="dtl-voice-hint">{{ key | t }}</span>
+          }
+        </span>
+      </div>
+      <span class="ob-select menu">
+        <select
+          id="dtl-voice"
+          [attr.aria-describedby]="descriptions()"
+          [attr.aria-disabled]="saving() ? 'true' : null"
+          (change)="choose($event)"
+        >
+          @for (choice of choices; track choice.value) {
+            <option [value]="choice.value" [selected]="choice.value === value()">{{ choice.name | t }}</option>
+          }
+        </select>
+        <ob-icon name="chevron-down" [size]="18" />
+      </span>
+      @if (refusal(); as text) {
+        <p class="error" role="alert">{{ text }}</p>
+      }
+      @if (obstacle(); as found) {
+        <p class="obstacle">
+          <span id="dtl-voice-obstacle">{{ found.text | t }}</span>
+          <a [routerLink]="found.link">{{ found.linkText | t }}</a>
+        </p>
+      }
+    </li>
+  </ul>
+}

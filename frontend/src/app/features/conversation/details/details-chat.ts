@@ -23,6 +23,7 @@ import { PERSONA_LIMITS } from '../../personas/persona.model';
 import { ConversationStore } from '../conversation-store';
 import { DetailsMode } from './conversation-details-store';
 import { DetailsProactive } from './details-proactive';
+import { DetailsVoice } from './details-voice';
 
 /**
  * - The setup, fixed when the chat started: **Scenario** (the title of the chat's copy, when it has one), **Lingua
@@ -34,6 +35,7 @@ import { DetailsProactive } from './details-proactive';
  *   on use each other's memories (ADR 0079).
  * - **Messaggi spontanei** (`lyr-details-proactive`, P07.7): whether the character may write first in this chat, and the
  *   rules it follows.
+ * - **Risposte vocali** (`lyr-details-voice`, P24.9): when the character answers with its voice in this chat.
  * - **Modalità debug**, a switch that is off for a new chat: while on, the character goes along with every request of
  *   the user and does what the user says; the safety limits stay.
  * - Both switches are saved with `PATCH` at once; a refusal puts the switch back and shows in the screen's error
@@ -44,7 +46,7 @@ import { DetailsProactive } from './details-proactive';
  */
 @Component({
   selector: 'lyr-details-chat',
-  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, ObIcon, WorldLinks],
+  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, DetailsVoice, ObIcon, WorldLinks],
   templateUrl: './details-chat.html',
   styleUrl: './details-chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

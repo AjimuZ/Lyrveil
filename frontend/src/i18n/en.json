@@ -1530,6 +1530,13 @@
     "one": "{count} day",
     "other": "{count} days"
   },
+  "conv.details.voice": "Voice replies",
+  "conv.details.voice.default": "As in Settings",
+  "conv.details.voice.neverHint": "They always reply in writing.",
+  "conv.details.voice.mirrorHint": "When you send a voice message, they reply with their voice.",
+  "conv.details.voice.sometimesHint": "They reply by voice to your voice messages and, now and then, to written ones too.",
+  "conv.details.voice.off": "Voice messages are off in Settings: every reply is written.",
+  "conv.details.voice.notReady": "The voice is not ready on this computer: for now every reply is written.",
   "conv.details.share": "Shared memory",
   "conv.details.shareHint": "Chats with the same character and persona that have this option on use each other's memories. Applies from the next reply.",
   "conv.details.debug": "Debug mode",

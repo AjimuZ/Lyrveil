@@ -780,9 +780,9 @@ The user records, also from the phone, and the character can answer with its own
   chat list names a voice message. Only the static checks ran; waiting on T-VOC-12.
 - [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
   speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters
-  answer with their voice; **Sta registrando un vocale…** in the chat and in the list. Planned: the state of the two
-  models in the settings, the voice of a character in its profile with **Ascolta**, and the choice of a chat. Only the
-  static checks ran; waiting on T-VOC-12.
+  answer with their voice; **Sta registrando un vocale…** in the chat and in the list; **Risposte vocali** in the
+  details of a chat. Planned: the state of the two models in the settings, and the voice of a character in its profile
+  with **Ascolta**. Only the static checks ran; waiting on T-VOC-12.
 
 Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app, from an iPhone and an
 Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is

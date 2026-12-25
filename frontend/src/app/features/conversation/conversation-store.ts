@@ -8,7 +8,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { ChatsStore } from '../chats/chats-store';
-import { Conversation } from '../chats/chats.model';
+import { ChatVoiceReplies, Conversation } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
@@ -574,6 +574,21 @@ export class ConversationStore {
     this.latestProactiveRead += 1;
     this.proactiveState.set(settings);
     this.conversationState.update((chat) => (chat === null ? null : { ...chat, proactive_enabled: settings.enabled }));
+  }
+
+  /**
+   * Chooses when the character answers by voice in the open chat (`PATCH /conversations/{id}` with `voice_replies`, ADR
+   * 0095), from the next reply on. `conversation` takes the answer. Rejects when the server refuses it, for the caller to
+   * say why beside its control; nothing changes then.
+   */
+  async setVoiceReplies(replies: ChatVoiceReplies): Promise<void> {
+    const ticket = this.generation;
+    const updated = await firstValueFrom(
+      this.api.patch<Conversation>(`/conversations/${this.conversationId}`, { voice_replies: replies }),
+    );
+    if (ticket === this.generation) {
+      this.conversationState.set(updated);
+    }
   }
 
   /** The character stops writing first in the open chat. Resolves false and sets `actionError` on failure. */

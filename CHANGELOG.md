@@ -41,9 +41,10 @@ an entry says "not yet run", the test was written and has not run.
   missing. It has not been tried on a computer yet, and its row says so. Written, not yet run.
 - A character can answer with a voice message (P24.7,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). As the first choice it does so
-  when you send it one; it can also do so now and then, or never, and each chat can have its own rule. The chat says that
-  it is recording, then the text and its sound arrive together. When the voice is not available the reply is written as
-  always, and no text is ever lost. The controls come with P24.9. Written, not yet run.
+  when you send it one; it can also do so now and then, or never: **Messaggi vocali** in **Impostazioni** says it for all
+  chats, and **Risposte vocali** in the details of a chat for that one (P24.9). The chat says that it is recording, then
+  the text arrives, and its sound after it. When the voice is not available the reply is written as always, and no text
+  is ever lost. Written, not yet run.
 - A message of a character can be heard in its voice (P24.7,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The text stays as it is, and the
   sound comes after it: prices, times, dates and short forms are said in words, emoji and gestures are not. A sound that

@@ -783,16 +783,15 @@ The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
   or emoji, they are not longer than about a minute, and the character does not act as if you were in the same place
   ([spoken reply](prompting.md#spoken-reply), [P24.7](roadmap.md#p24-voice-messages)).
 - [ ] **A voice message without the speech service.** Send a note and wait for its text, then `docker stop lyrveil-speech`
-  before the answer starts, or write in a chat set to `sometimes`. The answer is written within its usual time and 3
+  before the answer starts, or write in a chat set to **Ogni tanto**. The answer is written within its usual time and 3
   seconds more. `docker start lyrveil-speech`: the next one is spoken again. Then stop it while a sound is made: the text
   stays, the sound says why it failed, and it can be asked for again
   ([P24.7](roadmap.md#p24-voice-messages), [T-VOC-10](testing.md#voice-messages)).
 - [ ] **Stop and restart while it records.** **Ferma** leaves no half text. `.\stop.cmd` and `.\start.cmd` in the middle:
   the character records again by itself, and between the text and the sound only the sound is made
   ([P24.7](roadmap.md#p24-voice-messages), [T-VOC-10](testing.md#voice-messages)).
-- [ ] **Now and then feels right.** Set a chat to `sometimes` for some days; until the control is built, with a `PATCH` of
-  `/api/v1/conversations/<id>` and `{"voice_replies": "sometimes"}` in the same console. About one answer in four to a
-  written message is spoken. Decides whether one in four stays (`SOMETIMES_ONE_IN` in `voice/policy.py`,
+- [ ] **Now and then feels right.** In the details of a chat, **Chat** tab, set **Risposte vocali** to **Ogni tanto** for
+  some days. About one answer in four to a written message is spoken. Decides whether one in four stays (`SOMETIMES_ONE_IN` in `voice/policy.py`,
   [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)).
 - [ ] **Delete a chat with notes.** Its files are gone from `media/voice/` in the data volume, and the next daily backup
   has none of them ([T-VOC-07](testing.md#voice-messages)).

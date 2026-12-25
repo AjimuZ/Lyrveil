@@ -1,6 +1,8 @@
 // Shapes of the conversation and character routes. The committed OpenAPI document does not hold these routes yet;
 // once `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
 
+import { VoiceReplies } from '../settings/app-settings.model';
+
 /** The states a conversation can be in. A deleted conversation is gone for good: no route returns it again. */
 export type ConversationStatus = 'active' | 'archived';
 
@@ -15,6 +17,9 @@ export interface LastMessage {
 
 /** What the character is doing in a chat: producing text, drawing an image, or waiting in the queue. */
 export type ConversationActivity = 'typing' | 'drawing' | 'queued';
+
+/** When the character answers by voice in one chat; `default` follows the setting `voice.replies` (ADR 0095). */
+export type ChatVoiceReplies = 'default' | VoiceReplies;
 
 /** One row of `GET /conversations` (docs/api.md, Conversations). */
 export interface Conversation {
@@ -46,6 +51,8 @@ export interface Conversation {
   readonly activity?: ConversationActivity | null;
   /** Whether the reply that `activity` calls `typing` is a voice message; absent means no. */
   readonly recording?: boolean;
+  /** Absent means `default`. */
+  readonly voice_replies?: ChatVoiceReplies;
   /** The persona the chat started with, which never changes; null (or absent) only for a row older than P11. */
   readonly persona_id?: string | null;
   readonly persona_name?: string | null;

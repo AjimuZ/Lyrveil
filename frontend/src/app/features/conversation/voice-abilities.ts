@@ -1,4 +1,4 @@
-// Whether voice messages can be recorded now: the switch in the settings and the model that transcribes.
+// What the voice messages can do now: the settings, and which of the two models can work.
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -15,6 +15,8 @@ export class VoiceAbilitiesStore {
   private readonly state = signal<VoiceAbilities | null>(null);
   private latest = 0;
 
+  /** The last answer, null before the first one. */
+  readonly abilities = this.state.asReadonly();
   /** The chat can offer the microphone: voice messages are on, and their text can be made. */
   readonly canRecord = computed(() => this.state()?.enabled === true && this.state()?.transcription_ready === true);
 

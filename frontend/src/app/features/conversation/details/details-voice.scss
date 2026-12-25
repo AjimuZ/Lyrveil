@@ -1,0 +1,26 @@
+// **Risposte vocali** in the Chat tab: one row of the global list group. The first choice is a sentence, so the menu takes
+// the whole line under the row, as the one of the missed messages does.
+.wrap {
+  white-space: normal;
+}
+
+.menu {
+  display: flex;
+  margin: 0 var(--ob-sp-4) var(--ob-sp-3);
+}
+
+.error,
+.obstacle {
+  margin: 0;
+  padding: 0 var(--ob-sp-4) var(--ob-sp-3);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+.error {
+  color: var(--ob-danger);
+}
+
+.obstacle {
+  color: var(--ob-text-muted);
+}
