@@ -49,6 +49,15 @@ def test_a_message_shows_its_author_its_time_and_the_words_of_its_photo() -> Non
     assert message_block(None, AT, "", False, EN) == "**You**, 09:05\n\n*Deleted photo*\n\n"
 
 
+def test_a_voice_message_shows_its_length_and_whether_it_has_a_transcript() -> None:
+    heard = message_block("Marco", AT, "Arrivo", None, IT, sound_ms=12_400)
+    assert heard == "**Marco**, 09:05\n\n*Messaggio vocale, 0:12*\n\nArrivo\n\n"
+    lost = message_block("Marco", AT, "", None, IT, sound_ms=180_000)
+    assert lost == "**Marco**, 09:05\n\n*Messaggio vocale, 3:00, senza trascrizione*\n\n"
+    assert "*Voice message, 0:01*" in message_block(None, AT, "Hi", None, EN, sound_ms=300)
+    assert "*Voice message, 1:00, no transcript*" in message_block(None, AT, "", None, EN, sound_ms=59_700)
+
+
 def test_the_headings_follow_the_language_and_the_level() -> None:
     assert chat_heading("Se*ra", "Alba", "Marco", IT, level=1) == "# Se\\*ra\n\nChat con Alba. Tu sei Marco.\n\n"
     assert chat_heading("Sera", "Alba", None, EN, level=2) == "## Sera\n\nChat with Alba.\n\n"

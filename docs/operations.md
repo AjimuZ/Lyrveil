@@ -1308,7 +1308,8 @@ before a migration and the limit of the Windows folder.
 
 **Scarica la chat**, in the menu of a chat (P25.16), saves it as a Markdown file: the title, who is in it, a heading for
 each day in `LYRVEIL_TZ`, and every finished message with its author and time. A photo is the word *Foto* with its
-caption under it. The file holds what the chat shows: no deleted message, no other version of a reply, no failed one, no
+caption under it, and a voice message is *Messaggio vocale* with its length and its transcript, if it has one: the sound
+is not in the file. The file holds what the chat shows: no deleted message, no other version of a reply, no failed one, no
 memory, prompt or photo. Its headings are in the language of the interface. Nothing reads it back, so it is not a backup.
 **Impostazioni > Dati** saves every chat in one file, archived ones included, by character.
 

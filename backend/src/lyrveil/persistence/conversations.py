@@ -18,9 +18,14 @@ from lyrveil.domain.conversations import (
     ConversationStatus,
     LastMessage,
 )
+from lyrveil.persistence.voice import HAS_SOUND
 
-# A message the user can read: not deleted and finished. Queued, streaming and failed replies are not read yet.
-_FINISHED = "m.conversation_id = c.id AND m.deleted_at IS NULL AND m.status IN ('complete', 'interrupted')"
+# A message the user can read: not deleted and finished. Queued, streaming and failed replies are not read yet, while a
+# message of the user is there as soon as it is sent, also a voice note without its transcript.
+_FINISHED = (
+    "m.conversation_id = c.id AND m.deleted_at IS NULL "
+    "AND (m.author = 'user' OR m.status IN ('complete', 'interrupted'))"
+)
 _SELECT = f"""
 SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, ch.primary_language, c.status,
        c.pinned_at, c.shares_memory, c.next_seq, c.last_read_seq, c.last_message_at, c.created_at, c.updated_at,
@@ -33,7 +38,8 @@ SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, c
         LIMIT 1) AS avatar_asset_id,
        (SELECT count(*) FROM messages AS m
         WHERE {_FINISHED} AND m.author = 'character' AND m.seq > c.last_read_seq) AS unread_count,
-       (SELECT json_object('author', m.author, 'kind', m.kind, 'text', substr(m.content, 1, {PREVIEW_CHARS + 1}))
+       (SELECT json_object('author', m.author, 'kind', m.kind, 'text', substr(m.content, 1, {PREVIEW_CHARS + 1}),
+                           'voice', {HAS_SOUND})
         FROM messages AS m WHERE {_FINISHED} ORDER BY m.seq DESC LIMIT 1) AS last_message_json,
        (SELECT json_object('kind', m.kind, 'status', m.status) FROM messages AS m
         WHERE m.conversation_id = c.id AND m.deleted_at IS NULL AND m.author = 'character'
@@ -55,7 +61,7 @@ def _last_message(raw: str | None) -> LastMessage | None:
     text_value: str = fields["text"]
     if len(text_value) > PREVIEW_CHARS:
         text_value = text_value[:PREVIEW_CHARS].rstrip() + "…"
-    return LastMessage(author=fields["author"], kind=fields["kind"], text=text_value)
+    return LastMessage(author=fields["author"], kind=fields["kind"], text=text_value, voice=bool(fields["voice"]))
 
 
 def _activity(raw: str | None) -> Activity | None:

@@ -1,10 +1,10 @@
 """ChatExportService: one chat, or every chat, as a Markdown file for reading (docs/operations.md, Downloading a chat).
 
 The file holds what the chat shows: the messages that are finished and not deleted, each in the version on screen, with
-their days, their authors and the words that go with a photo. It holds no other version, memory, prompt or photo, and
-nothing imports it. It is written while it is sent, in pages of PAGE messages that each open a read transaction of
-their own, so a long chat is never whole in memory and no transaction lasts as long as a download. Nothing is kept or
-logged.
+their days, their authors and the words that go with a photo or a voice note. It holds no other version, memory, prompt,
+photo or sound, and nothing imports it. It is written while it is sent, in pages of PAGE messages that each open a read
+transaction of their own, so a long chat is never whole in memory and no transaction lasts as long as a download.
+Nothing is kept or logged.
 """
 
 from collections.abc import Callable, Iterator
@@ -109,6 +109,7 @@ class ChatExportService:
                     blocks.append(markdown.day_heading(day, language, level=level + 1))
                 author = chat.character_name if message.author is Author.CHARACTER else chat.persona_name
                 photo = message.image_id is not None if message.kind in _PHOTO_KINDS else None
-                blocks.append(markdown.message_block(author, at, message.content, photo, language))
+                sound_ms = None if message.voice is None else message.voice.duration_ms
+                blocks.append(markdown.message_block(author, at, message.content, photo, language, sound_ms=sound_ms))
             yield "".join(blocks)
             page = self._page(chat.id, page[-1].seq) if len(page) == PAGE else []

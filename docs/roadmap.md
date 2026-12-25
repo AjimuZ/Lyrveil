@@ -746,7 +746,8 @@ The user records, also from the phone, and the character can answer with its own
   repeated or typed ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: the second worker, the settings and
   `GET /voice`; the upload, the transcription and the reply that waits for it; the photo asked by voice; what a failure, a
   stop, a deletion and a restart leave; the failed note sent again, transcribed or typed; the marks that tell the
-  character which words were dictated. Only the static checks ran; waiting on T-VOC-05 and T-VOC-06.
+  character which words were dictated; the notes in the chat list and in the downloaded chat. Only the
+  static checks ran; waiting on T-VOC-05 and T-VOC-06.
 - [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.
 - [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
 - [ ] P24.8 Planned: the recorder, the voice bubble and the player, on the computer and on the phone.

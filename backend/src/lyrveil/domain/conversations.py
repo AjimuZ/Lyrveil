@@ -38,12 +38,14 @@ PREVIEW_CHARS = 140
 
 @dataclass(frozen=True)
 class LastMessage:
-    """The newest visible message of a chat that has finished, as the list previews it. `kind` is the message kind
-    (`text`, `image` or `mixed`); `text` is its text cut to PREVIEW_CHARS and may be empty for an image."""
+    """The newest visible message of a chat that has finished, or that the user sent, as the list previews it. `kind` is
+    the message kind (`text`, `image` or `mixed`); `text` is its text cut to PREVIEW_CHARS and may be empty for an
+    image. `voice` tells that it has a sound: a voice note without its transcript has an empty text too."""
 
     author: str
     kind: str
     text: str
+    voice: bool = False
 
 
 @dataclass(frozen=True)

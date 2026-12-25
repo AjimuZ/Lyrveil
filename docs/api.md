@@ -459,8 +459,8 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   language of the user's 12 newest messages (`it`, `en`, `fr`, `de` or `es`), or null while they do not tell it. The list
   always gives null ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)). The chat's own
   `language` changes only with `PATCH`.
-- A row holds `last_message`, `{"author", "kind", "text"}` of the newest finished message that is not deleted (the text cut
-  to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
+- A row holds `last_message`, `{"author", "kind", "text", "voice"}` of the newest finished message that is not deleted (the
+  text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
   `typing` while a text reply is produced, `drawing` while an image is, else null.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
@@ -513,7 +513,8 @@ Written in P25.16, not yet run: the chats as files for reading
 
 - `GET /conversations/{id}/export` answers `text/markdown` with `Content-Disposition: attachment` and `Cache-Control:
   no-store`, sent while it is written. It holds the messages that are `complete` or `interrupted` and not deleted, each in
-  its active version. `language` is `it` (the default) or `en` and changes only the words around the messages. `404
+  its active version, and since P24.5 every voice note of the user, also without a transcript.
+  `language` is `it` (the default) or `en` and changes only the words around the messages. `404
   NOT_FOUND`, before the file starts, for an unknown or deleted chat; `422` for another language.
 - `GET /conversations/export` answers the same for every chat, archived ones included. A request to the address of the home
   network ([ADR 0053](decisions/0053-lan-access-with-a-pairing-key.md)) gets `409 CONFLICT`: a paired phone downloads one
@@ -662,6 +663,9 @@ These routes are not in `backend/openapi.json` until it is next regenerated with
 ```
 
 - `voice` is null for every other message. The `content` of the message is the transcript, empty until it is there.
+- In the chat list `last_message.voice` is true when that message has a sound to play. A note counts as soon as it is
+  sent, so its `text` can be empty: the note waits for its transcript, or got none.
+- The character has read only what has a transcript, so a note that waits or failed keeps the `read_state` `sent`.
 - `source` is `recorded` for a note of the user and `synthesized` for a character's message that is spoken (P24.7).
 - `status` is `queued`, `ready` or `failed`. A recorded clip can be played in every state: `queued` means that its
   transcript is on its way, and `failed` that it has none. `error_code` says why.

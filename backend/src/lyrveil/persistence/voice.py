@@ -19,6 +19,9 @@ MESSAGE_VOICE = """(SELECT json_object('id', c.id, 'source', c.source, 'status',
           'waveform', json(coalesce(c.waveform_json, '[]')), 'truncated', c.truncated, 'error_code', c.error_code)
          FROM voice_clips AS c WHERE c.message_id = m.id AND c.deleted_at IS NULL
           AND (c.source = 'recorded' OR c.variant_id = m.active_variant_id) ORDER BY c.id DESC LIMIT 1)"""
+# Whether the message `m` has a sound that can be played, as 1 or 0.
+HAS_SOUND = """EXISTS (SELECT 1 FROM voice_clips AS s WHERE s.message_id = m.id AND s.deleted_at IS NULL
+          AND (s.source = 'recorded' OR (s.variant_id = m.active_variant_id AND s.status = 'ready')))"""
 
 
 @dataclass(frozen=True)

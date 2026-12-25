@@ -42,6 +42,8 @@ class _Words:
     private: str
     photo: str
     photo_deleted: str
+    voice: str
+    voice_unread: str
     empty: str
 
 
@@ -57,6 +59,8 @@ _WORDS = {
         private="Questo file non è cifrato: chi lo apre può leggere tutto.",
         photo="Foto",
         photo_deleted="Foto eliminata",
+        voice="Messaggio vocale, {length}",
+        voice_unread="Messaggio vocale, {length}, senza trascrizione",
         empty="Nessun messaggio.",
     ),
     FileLanguage.ENGLISH: _Words(
@@ -83,6 +87,8 @@ _WORDS = {
         private="This file is not encrypted: anyone who opens it can read everything.",
         photo="Photo",
         photo_deleted="Deleted photo",
+        voice="Voice message, {length}",
+        voice_unread="Voice message, {length}, no transcript",
         empty="No messages.",
     ),
 }
@@ -142,15 +148,29 @@ def day_heading(day: date, language: FileLanguage, *, level: int) -> str:
     return f"{'#' * level} {_day(day, _WORDS[language])}\n\n"
 
 
-def message_block(author: str | None, at: datetime, content: str, photo: bool | None, language: FileLanguage) -> str:
+def message_block(
+    author: str | None,
+    at: datetime,
+    content: str,
+    photo: bool | None,
+    language: FileLanguage,
+    *,
+    sound_ms: int | None = None,
+) -> str:
     """Returns a message: its author, None for a user without a name, its local time and its text. `photo` is None for a
-    message without one, else whether the photo still exists; the text is then its caption."""
+    message without one, else whether the photo still exists; the text is then its caption. `sound_ms` is the length of
+    a voice message, whose text is its transcript, and None for a message without a sound."""
     words = _WORDS[language]
     name = words.you if author is None else escaped_name(author)
     parts = [f"**{name}**, {at:%H:%M}"]
     if photo is not None:
         parts.append(f"*{words.photo if photo else words.photo_deleted}*")
     text = escaped_text(content)
+    if sound_ms is not None:
+        # At least one second, as the chat shows it.
+        minutes, seconds = divmod(max(1, round(sound_ms / 1000)), 60)
+        label = words.voice if text else words.voice_unread
+        parts.append(f"*{label.format(length=f'{minutes}:{seconds:02d}')}*")
     if text:
         parts.append(text)
     return "\n\n".join(parts) + "\n\n"

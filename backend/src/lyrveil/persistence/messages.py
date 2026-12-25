@@ -17,7 +17,7 @@ from lyrveil.persistence.voice import MESSAGE_VOICE, voice_of
 # `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload.
 _MESSAGE_SELECT = f"""
 SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.status,
-       CASE WHEN m.author = 'user' AND EXISTS (
+       CASE WHEN m.author = 'user' AND m.status = 'complete' AND EXISTS (
               SELECT 1 FROM messages AS r WHERE r.conversation_id = m.conversation_id AND r.author = 'character'
                 AND r.seq > m.seq AND r.deleted_at IS NULL AND r.status IN ('streaming', 'complete', 'interrupted'))
             THEN 'read' ELSE m.read_state END AS read_state,
@@ -294,12 +294,12 @@ def page(connection: Connection, conversation_id: str, before_seq: int | None, l
 
 def finished_after(connection: Connection, conversation_id: str, after_seq: int, limit: int) -> list[Message]:
     """Returns up to `limit` of the first messages above `after_seq` that the user can read, oldest first: not deleted,
-    and `complete` or `interrupted`."""
+    and `complete` or `interrupted`, or sent by the user, such as a voice note without a transcript."""
     rows = (
         connection.execute(
             text(
                 f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.deleted_at IS NULL AND m.seq > :after_seq "
-                "AND m.status IN ('complete', 'interrupted') ORDER BY m.seq LIMIT :limit"
+                "AND (m.author = 'user' OR m.status IN ('complete', 'interrupted')) ORDER BY m.seq LIMIT :limit"
             ),
             {"id": conversation_id, "after_seq": after_seq, "limit": limit},
         )

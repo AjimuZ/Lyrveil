@@ -83,7 +83,7 @@ def test_only_finished_character_messages_are_unread_and_the_row_previews_the_ne
     reply = send(client, chat, "Come stai?")["reply"]
     waiting = row(client, chat)
     assert (waiting["unread_count"], waiting["activity"]) == (0, "queued")
-    assert waiting["last_message"] == {"author": "user", "kind": "text", "text": "Come stai?"}
+    assert waiting["last_message"] == {"author": "user", "kind": "text", "text": "Come stai?", "voice": False}
 
     set_reply(engine, reply, "streaming", "Be")
     assert (row(client, chat)["unread_count"], row(client, chat)["activity"]) == (0, "typing")
@@ -91,7 +91,8 @@ def test_only_finished_character_messages_are_unread_and_the_row_previews_the_ne
     set_reply(engine, reply, "complete", "Bene, grazie!")
     done = row(client, chat)
     assert (done["unread_count"], done["activity"]) == (1, None)
-    assert done["last_message"] == {"author": "character", "kind": "text", "text": "Bene, grazie!"}
+    preview = {"author": "character", "kind": "text", "text": "Bene, grazie!", "voice": False}
+    assert done["last_message"] == preview
 
 
 def test_a_long_reply_is_cut_in_the_preview(client: TestClient, engine: Engine, chat: str) -> None:

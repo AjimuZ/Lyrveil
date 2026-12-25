@@ -28,11 +28,13 @@ _ONLY_ON_THE_PC = (
 
 
 class LastMessageOut(BaseModel):
-    """The preview of a chat's newest finished message: who wrote it, its kind and its text cut to 140 characters."""
+    """The preview of a chat's newest finished message: who wrote it, its kind, its text cut to 140 characters and
+    whether it has a sound. The text of a voice note is empty until its transcript is there."""
 
     author: str
     kind: str
     text: str
+    voice: bool
 
 
 class ConversationOut(BaseModel):
@@ -152,6 +154,7 @@ def _out(conversation: Conversation) -> ConversationOut:
                 author=conversation.last_message.author,
                 kind=conversation.last_message.kind,
                 text=conversation.last_message.text,
+                voice=conversation.last_message.voice,
             )
         ),
         activity=conversation.activity,

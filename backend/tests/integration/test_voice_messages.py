@@ -799,6 +799,36 @@ async def test_the_transcript_route_repeats_or_takes_the_text(settings: Settings
 
 
 @pytest.mark.anyio
+async def test_the_chat_list_and_the_downloaded_chat_show_a_note_with_and_without_its_transcript(
+    settings: Settings, chat_with: MakeChat
+) -> None:
+    chat = chat_with("Arrivo", "")
+    client = _client(settings, chat)
+
+    def preview() -> dict[str, object]:
+        [listed] = client.get(f"{API}/conversations").json()["items"]
+        shown: dict[str, object] = listed["last_message"]
+        return shown
+
+    chat.note("a")
+    assert preview() == {"author": "user", "kind": "text", "text": "", "voice": True}
+    assert await chat.speech.run_once() is not None
+    assert preview() == {"author": "user", "kind": "text", "text": "Arrivo", "voice": True}
+    lost = chat.note("b").message
+    assert await chat.speech.run_once() is not None
+    assert chat.message(lost.id).status is MessageStatus.FAILED
+    assert preview() == {"author": "user", "kind": "text", "text": "", "voice": True}
+
+    blocks = client.get(f"{API}/conversations/{chat.id}/export").text.split("\n\n")
+    assert blocks[blocks.index("*Messaggio vocale, 0:01*") + 1] == "Arrivo"
+    assert "*Messaggio vocale, 0:01, senza trascrizione*" in blocks
+
+    # The character answers the first note and never read the second one.
+    assert await chat.main.run_once() is not None
+    assert [message.read_state for message in chat.shown()] == ["read", "sent", None]
+
+
+@pytest.mark.anyio
 async def test_the_application_answers_a_note_by_itself(settings: Settings, chat_with: MakeChat) -> None:
     """The two workers of `main` together: the upload wakes the one of the speech, whose end wakes the other."""
     chat = chat_with("Ciao")
