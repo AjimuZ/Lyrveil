@@ -19,6 +19,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from integration.chats import writer
 from lyrveil.domain.errors import ConflictError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.memory_extraction import ExtractedMemory
@@ -161,6 +162,7 @@ def add_message(engine: Engine, conversation_id: str, author: Author, content: s
             seq=message_repository.take_seq(connection, conversation_id, now),
             client_message_id=None,
             author=author,
+            character_id=writer(connection, conversation_id, author),
             status=MessageStatus.COMPLETE,
             read_state="sent" if author is Author.USER else None,
             content=content,
@@ -189,8 +191,7 @@ def seeded_chat(engine: Engine) -> tuple[str, list[str]]:
 
 def enqueue(engine: Engine, queue: JobQueue, conversation_id: str) -> Job:
     def work(connection: Connection) -> Job:
-        job = queue_extraction_if_due(connection, queue, conversation_id, ExtractionSettings())
-        assert job is not None, "ten unprocessed messages make the chat due"
+        [job] = queue_extraction_if_due(connection, queue, conversation_id, ExtractionSettings())
         return job
 
     return write(engine, work)
@@ -295,8 +296,8 @@ def count(engine: Engine, table: str) -> int:
 
 
 def cursor(engine: Engine, conversation_id: str) -> int:
-    found = rows(engine, "SELECT last_extracted_seq FROM conversations WHERE id = :id", id=conversation_id)
-    return int(found[0]["last_extracted_seq"])
+    sql = "SELECT last_extracted_seq FROM conversation_members WHERE conversation_id = :id AND position = 0"
+    return int(rows(engine, sql, id=conversation_id)[0]["last_extracted_seq"])
 
 
 def stored_state(engine: Engine) -> dict[str, int]:
@@ -503,7 +504,8 @@ async def test_the_same_window_twice_gives_one_result(migrated: Engine, clock: C
     write(
         migrated,
         lambda connection: connection.execute(
-            text("UPDATE conversations SET last_extracted_seq = 0 WHERE id = :id"), {"id": conversation_id}
+            text("UPDATE conversation_members SET last_extracted_seq = 0 WHERE conversation_id = :id"),
+            {"id": conversation_id},
         ),
     )
     replayed = await service(job, context)
@@ -545,25 +547,24 @@ def test_the_trigger_queues_one_job_when_the_chat_is_due(migrated: Engine, clock
     queue = JobQueue(clock=clock)
     settings = ExtractionSettings()
 
-    def trigger(conversation_id: str) -> Job | None:
+    def trigger(conversation_id: str) -> list[Job]:
         return write(migrated, lambda connection: queue_extraction_if_due(connection, queue, conversation_id, settings))
 
     quiet = start_chat(migrated)
     for author, line in CHAT[:9]:
         add_message(migrated, quiet, author, line)
-    assert trigger(quiet) is None, "nine messages are not a window yet"
+    assert trigger(quiet) == [], "nine messages are not a window yet"
     add_message(migrated, quiet, Author.CHARACTER, "Ultimo messaggio.")
-    queued = trigger(quiet)
-    assert queued is not None
+    [queued] = trigger(quiet)
     assert (queued.kind, queued.status) == (JobKind.MEMORY_EXTRACTION, JobStatus.QUEUED)
     assert queued.conversation_id == quiet
-    assert trigger(quiet) is None, "one extraction job per chat at a time"
+    assert trigger(quiet) == [], "one extraction job per member at a time"
 
     significant = start_chat(migrated)
     add_message(migrated, significant, Author.USER, "Ricordati che sono allergica alle noci.")
-    assert trigger(significant) is None, "a significant event needs two unprocessed messages"
+    assert trigger(significant) == [], "a significant event needs two unprocessed messages"
     add_message(migrated, significant, Author.CHARACTER, "Me lo segno.")
-    assert trigger(significant) is not None
+    assert len(trigger(significant)) == 1
 
 
 @pytest.mark.anyio

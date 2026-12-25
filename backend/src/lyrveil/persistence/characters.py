@@ -387,17 +387,17 @@ def set_status(connection: Connection, *, character_id: str, status: str, now: s
 
 
 def count_purge(connection: Connection, character_id: str) -> PurgeCounts:
-    """Counts what `purge` would delete for the character."""
+    """Counts what deleting the character removes, with the groups it is in."""
     params = {"id": character_id}
 
     def count(sql: str) -> int:
         return int(connection.execute(text(sql), params).scalar_one())
 
     return PurgeCounts(
-        conversations=count("SELECT COUNT(*) FROM conversations WHERE character_id = :id"),
+        conversations=count("SELECT COUNT(*) FROM conversation_members WHERE character_id = :id"),
         messages=count(
             "SELECT COUNT(*) FROM messages WHERE conversation_id IN "
-            "(SELECT id FROM conversations WHERE character_id = :id)"
+            "(SELECT conversation_id FROM conversation_members WHERE character_id = :id)"
         ),
         versions=count("SELECT COUNT(*) FROM character_versions WHERE character_id = :id"),
     )
@@ -426,8 +426,9 @@ def purge(connection: Connection, character_id: str) -> None:
     extraction runs, summary checkpoints, prompt assemblies), its generated image rows and image proposals, the
     notifications of its chats, its voice clips, message variants, messages and conversations (the search triggers clear
     their index rows), then its traits, asset rows, voices, visual profile, versions and the character row; its own lore
-    book follows it (ADR 0049). The caller owns the transaction and the asset, image and voice files, which it removes
-    after the commit."""
+    book follows it (ADR 0049). Requires the groups the character is in to be purged already
+    (persistence.conversations.purge), because they also hold what the other members remember. The caller owns the
+    transaction and the asset, image and voice files, which it removes after the commit."""
     params = {"id": character_id}
     owned_conversations = "SELECT id FROM conversations WHERE character_id = :id"
     owned_messages = f"SELECT id FROM messages WHERE conversation_id IN ({owned_conversations})"

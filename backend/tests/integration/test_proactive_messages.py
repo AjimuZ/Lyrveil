@@ -17,6 +17,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import writer
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.events.hub import EventHub
@@ -146,6 +147,7 @@ def add_proactive_message(engine: Engine, conversation_id: str, content: str) ->
             seq=repository.take_seq(connection, conversation_id, to_utc_text(NOW)),
             client_message_id=None,
             author=Author.CHARACTER,
+            character_id=writer(connection, conversation_id, Author.CHARACTER),
             status=MessageStatus.COMPLETE,
             read_state=None,
             content=content,

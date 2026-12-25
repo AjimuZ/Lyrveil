@@ -78,7 +78,7 @@ from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines
 from lyrveil.context.time_context import day_markers, time_lines
-from lyrveil.domain.conversations import ConversationStatus
+from lyrveil.domain.conversations import ConversationStatus, MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import (
@@ -463,7 +463,8 @@ def load_context_request(
     else:
         history = [message for message in messages if message.author is not Author.SYSTEM]
     persona = persona_repository.chat_persona(connection, conversation_id)
-    stored_state = state_repository.load_state(connection, conversation_id)
+    member = MemberKey(conversation_id, conversation.character_id)
+    stored_state = state_repository.load_state(connection, member)
     language = conversation.effective_language
     state = StateText() if stored_state is None else StateText(*state_lines(stored_state.state, persona, language))
     # The newest NOTE_REPLIES replies start notes, and the one before them tells whether a V7 hit was the second.
@@ -494,7 +495,7 @@ def load_context_request(
         for book in lore_repository.reply_books(connection, conversation.character_id, conversation_id)
     ]
     window = [message.content for message in (*history, *([] if current is None else [current]))]
-    topic = topic_of_the_moment(connection, conversation_id, messages[-1].seq) if messages else None
+    topic = topic_of_the_moment(connection, member, messages[-1].seq) if messages else None
     return ContextRequest(
         character_id=conversation.character_id,
         conversation_id=conversation_id,
@@ -773,8 +774,9 @@ class ChatInferenceService:
 
     def _queue_extraction(self, conversation_id: str, seq: int) -> None:
         """The extraction trigger of docs/backend.md (Job handlers), in its own transaction after the reply's commit:
-        queues a `memory_extraction` job when the chat is due for one, a `summary_checkpoint` job when a summary is
-        due, and a `memory_reevaluation` job when extraction had already passed the reply's `seq` (a regeneration).
+        queues a `memory_extraction` job for each member of the chat that is due for one, a `summary_checkpoint` job
+        when a summary is due, and a `memory_reevaluation` job for each member whose extraction had already passed the
+        reply's `seq` (a regeneration).
         Blocks: run it in a thread."""
 
         def work(connection: Connection) -> None:

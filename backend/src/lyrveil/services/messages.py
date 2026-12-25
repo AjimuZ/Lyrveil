@@ -159,7 +159,8 @@ class MessageService:
                 client_message_id=client_message_id,
                 seq=seq,
             )
-            return user, joined or insert_reply(connection, conversation_id, now), conversation.character_id
+            reply = joined or insert_reply(connection, conversation_id, conversation.character_id, now)
+            return user, reply, conversation.character_id
 
         user, reply, character_id = write(self._engine, save)
         assert reply.active_variant_id is not None
@@ -554,8 +555,9 @@ def take_place(connection: Connection, conversation_id: str, now: str) -> tuple[
     return joined.seq, _reload(connection, joined.id)
 
 
-def insert_reply(connection: Connection, conversation_id: str, now: str) -> Message:
-    """Adds the empty reply that a `chat_reply` job fills, after every other message, and returns it."""
+def insert_reply(connection: Connection, conversation_id: str, character_id: str, now: str) -> Message:
+    """Adds the empty reply of `character_id` that a `chat_reply` job fills, after every other message, and returns
+    it."""
     return insert_with_variant(
         connection,
         conversation_id,
@@ -565,6 +567,7 @@ def insert_reply(connection: Connection, conversation_id: str, now: str) -> Mess
         VariantSource.GENERATED,
         VariantStatus.STREAMING,
         now,
+        character_id=character_id,
     )
 
 
@@ -586,9 +589,11 @@ def insert_with_variant(
     *,
     client_message_id: str | None = None,
     seq: int | None = None,
+    character_id: str | None = None,
 ) -> Message:
     """Adds a message with its first variant, active, and returns it. It takes the number `seq`, which must be free, or
-    the conversation's next one when that is None. Only a user message starts `sent`."""
+    the conversation's next one when that is None. Only a user message starts `sent`; one of a character needs its
+    `character_id`."""
     message_id = new_id()
     variant_id = new_id()
     repository.insert_message(
@@ -598,6 +603,7 @@ def insert_with_variant(
         seq=repository.take_seq(connection, conversation_id, now) if seq is None else seq,
         client_message_id=client_message_id,
         author=author,
+        character_id=character_id,
         status=status,
         read_state="sent" if author is Author.USER else None,
         content=content,

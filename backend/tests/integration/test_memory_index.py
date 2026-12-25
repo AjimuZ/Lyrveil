@@ -67,8 +67,8 @@ def seed_character(connection: Connection, character: str) -> None:
         "INSERT INTO character_state_history (id, conversation_id, character_id, event_kind, reason, "
         "source_message_ids_json, run_id, created_at) VALUES (:c || '-h', :chat, :c, 'relationship_change', 'r', "
         "'[\"x\"]', :c || '-run', :now)",
-        "INSERT INTO relationship_states (conversation_id, last_history_id, updated_at) "
-        "VALUES (:chat, :c || '-h', :now)",
+        "INSERT INTO relationship_states (conversation_id, character_id, last_history_id, updated_at) "
+        "VALUES (:chat, :c, :c || '-h', :now)",
     ):
         connection.execute(text(sql), params)
     index_memory(connection, f"{character}-1", "Lavora a Milano", "user.city", "it")

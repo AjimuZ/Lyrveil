@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, text
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.memory.consistency import KnownMemory
 from lyrveil.persistence.memory_extraction import VALID_SOURCE, drop_stale_memory_sources, known_memory, revise
 
@@ -27,9 +28,11 @@ _CITES_STALE = (
 
 @dataclass(frozen=True)
 class AffectedMemory:
-    """A memory with a source the change made stale. `valid_sources` counts its sources that still hold."""
+    """A memory with a source the change made stale, and the character it belongs to. `valid_sources` counts its sources
+    that still hold."""
 
     id: str
+    character_id: str
     status: str
     locked: bool
     provenance: str
@@ -57,7 +60,7 @@ def affected_memories(connection: Connection, message_id: str) -> list[AffectedM
     rows = (
         connection.execute(
             text(
-                "SELECT m.id, m.status, m.locked, m.provenance, m.confidence, m.conflict_group_id, "
+                "SELECT m.id, m.character_id, m.status, m.locked, m.provenance, m.confidence, m.conflict_group_id, "
                 f"({valid}) AS valid_sources FROM memories AS m "
                 "WHERE m.status NOT IN ('invalidated', 'contradicted') "
                 f"AND NOT (m.kind = 'identity_candidate' AND m.status = 'superseded') AND {stale} ORDER BY m.id"
@@ -70,6 +73,7 @@ def affected_memories(connection: Connection, message_id: str) -> list[AffectedM
     return [
         AffectedMemory(
             id=row["id"],
+            character_id=row["character_id"],
             status=row["status"],
             locked=bool(row["locked"]),
             provenance=row["provenance"],
@@ -113,43 +117,47 @@ def superseded_by(connection: Connection, memory_id: str) -> list[KnownMemory]:
     return [memory for memory in (known_memory(connection, found) for found in ids) if memory is not None]
 
 
-def group_members_in_use(connection: Connection, conversation_id: str, group_id: str) -> list[KnownMemory]:
-    """Returns the conversation's memories in use (active or uncertain) in the conflict group, oldest first."""
+def _owner(member: MemberKey) -> dict[str, str]:
+    return {"id": member.conversation_id, "character_id": member.character_id}
+
+
+def group_members_in_use(connection: Connection, member: MemberKey, group_id: str) -> list[KnownMemory]:
+    """Returns the memories of a member of a chat in use (active or uncertain) in the conflict group, oldest first."""
     ids = connection.execute(
         text(
-            "SELECT id FROM memories WHERE conversation_id = :id AND conflict_group_id = :group_id "
-            f"AND status IN {_IN_USE} ORDER BY created_at, id"
+            "SELECT id FROM memories WHERE conversation_id = :id AND character_id = :character_id "
+            f"AND conflict_group_id = :group_id AND status IN {_IN_USE} ORDER BY created_at, id"
         ),
-        {"id": conversation_id, "group_id": group_id},
+        {**_owner(member), "group_id": group_id},
     ).scalars()
     return [memory for memory in (known_memory(connection, found) for found in ids) if memory is not None]
 
 
-def fingerprint_taken(connection: Connection, character_id: str, conversation_id: str, fingerprint: str) -> bool:
-    """Tells whether a memory of the conversation in use has this fingerprint, which the unique index allows once."""
+def fingerprint_taken(connection: Connection, member: MemberKey, fingerprint: str) -> bool:
+    """Tells whether a memory of the member in use has this fingerprint, which the unique index allows once."""
     return (
         connection.execute(
             text(
                 "SELECT 1 FROM memories WHERE character_id = :character_id AND conversation_id = :id "
                 f"AND fingerprint = :fingerprint AND status IN {_IN_USE} LIMIT 1"
             ),
-            {"character_id": character_id, "id": conversation_id, "fingerprint": fingerprint},
+            {**_owner(member), "fingerprint": fingerprint},
         ).first()
         is not None
     )
 
 
-def subject_values_in_use(connection: Connection, conversation_id: str, subject_key: str, exclude_id: str) -> list[str]:
-    """Returns the values of the conversation's lasting memories in use with this subject, other than `exclude_id`
+def subject_values_in_use(connection: Connection, member: MemberKey, subject_key: str, exclude_id: str) -> list[str]:
+    """Returns the values of the member's lasting memories in use with this subject, other than `exclude_id`
     and identity candidates: the values guard 3 keeps from coexisting."""
     return list(
         connection.execute(
             text(
-                "SELECT value_text FROM memories WHERE conversation_id = :id AND subject_key = :subject "
-                f"AND status IN {_IN_USE} AND durability = 'lasting' AND value_text IS NOT NULL "
-                "AND kind <> 'identity_candidate' AND id <> :exclude"
+                "SELECT value_text FROM memories WHERE conversation_id = :id AND character_id = :character_id "
+                f"AND subject_key = :subject AND status IN {_IN_USE} AND durability = 'lasting' "
+                "AND value_text IS NOT NULL AND kind <> 'identity_candidate' AND id <> :exclude"
             ),
-            {"id": conversation_id, "subject": subject_key, "exclude": exclude_id},
+            {**_owner(member), "subject": subject_key, "exclude": exclude_id},
         ).scalars()
     )
 

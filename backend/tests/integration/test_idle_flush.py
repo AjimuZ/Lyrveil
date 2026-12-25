@@ -14,6 +14,7 @@ import anyio
 import pytest
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import writer
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
@@ -146,6 +147,7 @@ def add_message(
             seq=message_repository.take_seq(connection, conversation_id, now),
             client_message_id=None,
             author=author,
+            character_id=writer(connection, conversation_id, author),
             status=status,
             read_state="sent" if author is Author.USER else None,
             content=content,
@@ -351,7 +353,7 @@ async def test_the_loop_queues_the_job_and_the_job_reads_the_last_messages(migra
     cursor = read(
         migrated,
         lambda connection: connection.execute(
-            text("SELECT last_extracted_seq FROM conversations WHERE id = :id"), {"id": chat}
+            text("SELECT last_extracted_seq FROM conversation_members WHERE conversation_id = :id"), {"id": chat}
         ).scalar_one(),
     )
     assert cursor == 7

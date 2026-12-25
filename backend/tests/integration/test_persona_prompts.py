@@ -247,10 +247,9 @@ async def test_the_extraction_and_summary_prompts_name_the_conversations_persona
     Marta."""
     chat, _ = start(migrated, messages=30)
     queue = JobQueue(clock=lambda: NOW)
-    extraction = write(
+    [extraction] = write(
         migrated, lambda connection: queue_extraction_if_due(connection, queue, chat, ExtractionSettings())
     )
-    assert extraction is not None
     extractor_runtime = RecordingRuntime(outputs=[output([])])
     extractor = MemoryExtractionService(migrated, extractor_runtime, queue=queue, clock=lambda: NOW)
     done = await extractor(extraction, RunContext(lease=None, genkey="genkey-extraction"))

@@ -17,7 +17,7 @@ from lyrveil.persistence.voice import MESSAGE_VOICE, voice_of
 # `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload. The job of a
 # sound is never that one: the text it speaks is already there.
 _MESSAGE_SELECT = f"""
-SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.status,
+SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.character_id, m.kind, m.status,
        CASE WHEN m.author = 'user' AND m.status = 'complete' AND EXISTS (
               SELECT 1 FROM messages AS r WHERE r.conversation_id = m.conversation_id AND r.author = 'character'
                 AND r.seq > m.seq AND r.deleted_at IS NULL AND r.status IN ('streaming', 'complete', 'interrupted'))
@@ -55,6 +55,7 @@ def _message(row: RowMapping) -> Message:
         image_id=row["image_id"],
         job_id=row["job_id"],
         voice=voice_of(row["voice_json"]),
+        character_id=row["character_id"],
     )
 
 
@@ -93,18 +94,24 @@ def insert_message(
     seq: int,
     client_message_id: str | None,
     author: Author,
+    character_id: str | None,
     status: MessageStatus,
     read_state: str | None,
     content: str,
     now: str,
     scheduled_event_id: str | None = None,
 ) -> None:
-    """Adds a text message with no active variant yet. `scheduled_event_id` marks a proactive message."""
+    """Adds a text message with no active variant yet. `character_id` is the member of the chat that writes it, None for
+    the user and the system; raises ValueError when it does not agree with `author`. `scheduled_event_id` marks a
+    proactive message."""
+    if (author is Author.CHARACTER) is (character_id is None):
+        raise ValueError("a message of a character, and no other, names the character that wrote it")
     connection.execute(
         text(
-            "INSERT INTO messages (id, conversation_id, seq, client_message_id, author, kind, status, read_state, "
-            "content, scheduled_event_id, created_at) VALUES (:id, :conversation_id, :seq, :client_message_id, "
-            ":author, 'text', :status, :read_state, :content, :scheduled_event_id, :now)"
+            "INSERT INTO messages (id, conversation_id, seq, client_message_id, author, character_id, kind, status, "
+            "read_state, content, scheduled_event_id, created_at) VALUES (:id, :conversation_id, :seq, "
+            ":client_message_id, :author, :character_id, 'text', :status, :read_state, :content, "
+            ":scheduled_event_id, :now)"
         ),
         {
             "id": message_id,
@@ -112,6 +119,7 @@ def insert_message(
             "seq": seq,
             "client_message_id": client_message_id,
             "author": author.value,
+            "character_id": character_id,
             "status": status.value,
             "read_state": read_state,
             "content": content,

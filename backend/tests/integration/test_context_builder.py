@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import writer
 from lyrveil.context.builder import (
     EXAMPLES,
     HISTORY_FLOOR_TOKENS,
@@ -162,6 +163,7 @@ def add_message(engine: Engine, conversation_id: str, author: Author, content: s
             seq=message_repository.take_seq(connection, conversation_id, STAMP),
             client_message_id=None,
             author=author,
+            character_id=writer(connection, conversation_id, author),
             status=MessageStatus.COMPLETE,
             read_state="sent" if author is Author.USER else None,
             content=content,

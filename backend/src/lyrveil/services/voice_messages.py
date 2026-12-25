@@ -150,7 +150,7 @@ class VoiceMessageService:
             repository.update_message(connection, note.id, seq=seq, created_at=now, status=MessageStatus.QUEUED.value)
             voice_repository.set_state(connection, clip.id, VoiceStatus.QUEUED, now)
             self._queue_transcription(connection, conversation, note.id, clip.id)
-            reply = joined or insert_reply(connection, conversation.id, now)
+            reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
             self._queue_reply(connection, conversation, note.id, reply)
             return _sent(connection, note.id, reply.id)
 
@@ -187,7 +187,7 @@ class VoiceMessageService:
             if photo:
                 sent = self._images.queue_proposed(connection, conversation.id, content, key=photo_key(note.id))
                 return _sent(connection, note.id, sent.reply.id)
-            reply = joined or insert_reply(connection, conversation.id, now)
+            reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
             self._queue_reply(connection, conversation, note.id, reply)
             return _sent(connection, note.id, reply.id)
 
@@ -232,7 +232,7 @@ class VoiceMessageService:
         )
         voice_repository.insert_recording(connection, clip, now)
         self._queue_transcription(connection, conversation, note.id, sound.clip_id)
-        reply = joined or insert_reply(connection, conversation.id, now)
+        reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
         self._queue_reply(connection, conversation, note.id, reply)
         return _sent(connection, note.id, reply.id)
 

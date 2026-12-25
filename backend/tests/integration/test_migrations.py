@@ -1,4 +1,5 @@
-"""Checks that `alembic upgrade head` builds the schema on an empty database, and that the code can do the same."""
+"""Checks that `alembic upgrade head` builds the schema on an empty database, and that the code can do the same. The
+revision of the group chats is T-GRP-01."""
 
 import json
 import sqlite3
@@ -45,7 +46,8 @@ CHARACTER_BOOKS = "0023"
 DEFINITIVE_DELETION = "0024"
 CARDS_DROPPED = "0025"
 RENDER_STYLE = "0030"
-HEAD = "0031"
+VOICE = "0031"
+HEAD = "0032"
 CONVERSATION_TABLES = {"alembic_version", "application_settings", "generation_jobs", "characters", "conversations"}
 MESSAGE_TABLES = {*CONVERSATION_TABLES, "messages", "message_variants"}
 
@@ -86,7 +88,8 @@ TABLES_WITH_PERSONAS = {*TABLES_WITH_CARD_IMPORTS, "user_personas"}
 TABLES_WITH_LORE = {*TABLES_WITH_PERSONAS, "lore_books", "lore_entries", "lore_links"}
 # Revision 0025 drops the two tables of the Character Cards (ADR 0073).
 TABLES_WITHOUT_VOICE = TABLES_WITH_LORE - {"card_imports", "character_sources"}
-TABLES = {*TABLES_WITHOUT_VOICE, "voice_clips", "character_voices"}
+TABLES_WITH_VOICE = {*TABLES_WITHOUT_VOICE, "voice_clips", "character_voices"}
+TABLES = {*TABLES_WITH_VOICE, "conversation_members"}
 
 
 def alembic(database_path: Path, *command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
@@ -136,6 +139,7 @@ def test_the_revisions_follow_one_another() -> None:
         DEFINITIVE_DELETION,
         CARDS_DROPPED,
         RENDER_STYLE,
+        VOICE,
         HEAD,
     }
 
@@ -170,6 +174,8 @@ def test_upgrading_twice_changes_nothing_and_downgrading_removes_the_tables(
     assert user_tables(database_path) == TABLES
     with sqlite3.connect(database_path) as connection:
         assert "lore_refs_json" in [row[1] for row in connection.execute("PRAGMA table_info(prompt_assemblies)")]
+    assert alembic(database_path, "downgrade", VOICE, cwd=tmp_path).returncode == 0
+    assert user_tables(database_path) == TABLES_WITH_VOICE
     assert alembic(database_path, "downgrade", RENDER_STYLE, cwd=tmp_path).returncode == 0
     assert user_tables(database_path) == TABLES_WITHOUT_VOICE
     assert alembic(database_path, "downgrade", DEFINITIVE_DELETION, cwd=tmp_path).returncode == 0
@@ -506,7 +512,8 @@ def test_state_events_need_sources_unless_the_user_corrected_them_and_runs_are_u
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
             connection.execute(run.replace("'w'", "'w2'"), ("run3", 0, "completed", NOW))
         connection.execute(
-            "INSERT INTO relationship_states (conversation_id, last_history_id, updated_at) VALUES ('v', 'h1', ?)",
+            "INSERT INTO relationship_states (conversation_id, character_id, last_history_id, updated_at) "
+            "VALUES ('v', 'c', 'h1', ?)",
             (NOW,),
         )
         with pytest.raises(sqlite3.IntegrityError, match="CHECK"):
@@ -1244,5 +1251,89 @@ def test_the_voice_revision_keeps_the_chats_and_its_downgrade_leaves_no_message_
         assert connection.execute("SELECT status FROM messages").fetchall() == [("failed",)]
         assert connection.execute("SELECT status FROM message_variants").fetchall() == [("failed",)]
         assert "voice_replies" not in [row[1] for row in connection.execute("PRAGMA table_info(conversations)")]
+    finally:
+        connection.close()
+
+
+def test_the_group_revision_gives_every_chat_its_first_member_and_goes_back_only_without_groups(
+    database_path: Path, tmp_path: Path
+) -> None:
+    """Revision 0032 on a chat of before: its character becomes the member at position 0 with the extraction cursor of
+    the chat, and its messages, runs and state name that character. A new chat gets that member by itself. The
+    downgrade refuses while a chat has two members and changes nothing, then gives the cursor back."""
+    assert alembic(database_path, "upgrade", VOICE, cwd=tmp_path).returncode == 0
+    connection = open_database(database_path)
+    try:
+        seed_chat(connection)
+        connection.execute("UPDATE conversations SET last_extracted_seq = 1")
+        for sql in (
+            "INSERT INTO messages (id, conversation_id, seq, author, status, content, created_at) "
+            "VALUES ('r', 'v', 2, 'character', 'complete', 'Bello!', ?)",
+            "INSERT INTO memory_extraction_runs (id, conversation_id, from_seq, to_seq, window_hash, prompt_version, "
+            "schema_version, status, created_at) VALUES ('run1', 'v', 1, 1, 'w', 'p1', '1', 'completed', ?)",
+            "INSERT INTO relationship_states (conversation_id, trust, narrative, updated_at) "
+            "VALUES ('v', 42, 'Si fida.', ?)",
+        ):
+            connection.execute(sql, (NOW,))
+    finally:
+        connection.close()
+    result = alembic(database_path, "upgrade", "head", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+
+    members = "SELECT conversation_id, character_id, position, last_extracted_seq FROM conversation_members"
+    connection = open_database(database_path)
+    try:
+        assert connection.execute(members).fetchall() == [("v", "c", 0, 1)]
+        assert connection.execute("SELECT id, character_id FROM messages ORDER BY seq").fetchall() == [
+            ("m", None),
+            ("r", "c"),
+        ]
+        assert connection.execute("SELECT character_id FROM memory_extraction_runs").fetchall() == [("c",)]
+        states = connection.execute("SELECT conversation_id, character_id, trust, narrative FROM relationship_states")
+        assert states.fetchall() == [("v", "c", 42, "Si fida.")]
+        assert "last_extracted_seq" not in [row[1] for row in connection.execute("PRAGMA table_info(conversations)")]
+
+        connection.execute(
+            "INSERT INTO characters (id, first_name, age, created_at, updated_at) VALUES ('c2', 'Chiara', 31, ?, ?)",
+            (NOW, NOW),
+        )
+        connection.execute(
+            "INSERT INTO conversations (id, character_id, title, created_at, updated_at) "
+            "VALUES ('v2', 'c2', 'Faro', ?, ?)",
+            (NOW, NOW),
+        )
+        assert connection.execute(f"{members} WHERE conversation_id = 'v2'").fetchall() == [("v2", "c2", 0, 0)]
+        join = "INSERT INTO conversation_members (conversation_id, character_id, position) VALUES ('v', ?, ?)"
+        for character, position, broken in (("c", 1, "UNIQUE"), ("c2", 0, "UNIQUE"), ("c2", 3, "CHECK")):
+            with pytest.raises(sqlite3.IntegrityError, match=broken):
+                connection.execute(join, (character, position))
+        connection.execute(join, ("c2", 1))
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            connection.execute("DELETE FROM characters WHERE id = 'c2'")
+        assert connection.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        connection.close()
+
+    refused = alembic(database_path, "downgrade", VOICE, cwd=tmp_path)
+    assert refused.returncode != 0
+    assert "delete the group chats first" in refused.stderr
+    assert user_tables(database_path) == TABLES
+    connection = open_database(database_path)
+    try:
+        connection.execute("DELETE FROM conversation_members WHERE position > 0")
+    finally:
+        connection.close()
+    result = alembic(database_path, "downgrade", VOICE, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert user_tables(database_path) == TABLES_WITH_VOICE
+    connection = open_database(database_path)
+    try:
+        assert connection.execute("SELECT id, last_extracted_seq FROM conversations ORDER BY id").fetchall() == [
+            ("v", 1),
+            ("v2", 0),
+        ]
+        assert connection.execute("SELECT trust, narrative FROM relationship_states").fetchall() == [(42, "Si fida.")]
+        assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         connection.close()

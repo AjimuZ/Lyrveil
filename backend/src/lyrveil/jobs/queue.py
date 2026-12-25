@@ -208,17 +208,22 @@ class JobQueue:
         return self.depth(connection) < self._max_active
 
     def has_queued(
-        self, connection: Connection, kind: JobKind, conversation_id: str, payload: Mapping[str, Any]
+        self,
+        connection: Connection,
+        kind: JobKind,
+        conversation_id: str,
+        payload: Mapping[str, Any],
+        character_id: str | None = None,
     ) -> bool:
-        """Tells whether a job of `kind` for the conversation waits `queued` with this payload, compared as the JSON
-        `enqueue` stores (so with the same key order). A running job does not count: it may have read its input
-        before the change that asks again."""
+        """Tells whether a job of `kind` for the conversation, and for its member `character_id` when given, waits
+        `queued` with this payload, compared as the JSON `enqueue` stores (so with the same key order). A running job
+        does not count: it may have read its input before the change that asks again."""
         found = connection.execute(
             text(
                 "SELECT 1 FROM generation_jobs WHERE kind = :kind AND conversation_id = :id AND status = 'queued' "
-                "AND payload_json = :payload LIMIT 1"
+                "AND payload_json = :payload AND (:character_id IS NULL OR character_id = :character_id) LIMIT 1"
             ),
-            {"kind": kind.value, "id": conversation_id, "payload": _json(payload)},
+            {"kind": kind.value, "id": conversation_id, "payload": _json(payload), "character_id": character_id},
         ).first()
         return found is not None
 

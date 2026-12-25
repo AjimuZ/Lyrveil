@@ -196,6 +196,7 @@ class CreateMemory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     conversation_id: str = Field(min_length=1)
+    character_id: str | None = Field(default=None, min_length=1)
     content: str = Field(min_length=1, max_length=400)
     kind: Kind = "user_fact"
     importance: int = Field(default=3, ge=1, le=5)
@@ -383,16 +384,20 @@ def list_memories(
 
 @router.post("/memories", response_model=MemoryDetail, status_code=201)
 def create_memory(body: CreateMemory, studio: MemoryStudioService = Studio) -> MemoryDetail:
-    """Adds a memory the user wrote to a conversation, confirmed by the user. 404 for an unknown conversation, 409 when
-    the conversation already has a memory in use with the same content, and 422 for text or an importance out of range
-    or a kind that only an extraction gives, with `CONTENT_POLICY_BLOCKED` when the text describes a minor."""
-    return MemoryDetail(**studio.create(body.conversation_id, body.content, body.kind, body.importance))
+    """Adds a memory the user wrote to a conversation, confirmed by the user, for its member `character_id`: the first
+    one when it is left out, which is the only one outside a group. 404 for an unknown conversation or member, 409 when
+    that member already has a memory in use with the same content, and 422 for text or an importance out of range or a
+    kind that only an extraction gives, with `CONTENT_POLICY_BLOCKED` when the text describes a minor."""
+    return MemoryDetail(
+        **studio.create(body.conversation_id, body.content, body.kind, body.importance, body.character_id)
+    )
 
 
 @router.post("/messages/{message_id}/remember", response_model=Remembered)
 def remember_message(message_id: str, body: RememberMessage, studio: MemoryStudioService = Studio) -> Remembered:
     """**Ricorda questo**: writes a memory by hand in the message's conversation, or turns into one the memory in use
-    that already says the same. 404 for a message that does not exist or was deleted, 409 for one without a finished
+    that already says the same. In a group every member remembers a message of the user, and `memory` is the first
+    one's. 404 for a message that does not exist or was deleted, 409 for one without a finished
     text and when a memory with the same words says the opposite, is a proposal for the card or is about the other of
     the two, and 422 for a text out of range or a kind the message cannot have, with `CONTENT_POLICY_BLOCKED` when the
     text describes a minor."""
@@ -521,14 +526,19 @@ def conversation_summaries(conversation_id: str, studio: MemoryStudioService = S
 
 
 @router.get("/conversations/{conversation_id}/relationship", response_model=RelationshipOut)
-def conversation_relationship(conversation_id: str, studio: MemoryStudioService = Studio) -> RelationshipOut:
-    """Returns the relationship state of the conversation; `written` is false before a run wrote one. 404 for an
-    unknown conversation."""
-    return RelationshipOut(**studio.relationship(conversation_id))
+def conversation_relationship(
+    conversation_id: str, character_id: str | None = None, studio: MemoryStudioService = Studio
+) -> RelationshipOut:
+    """Returns the relationship state of the member `character_id` of the conversation, its first one when that is left
+    out; `written` is false before a run wrote one. 404 for an unknown conversation or member."""
+    return RelationshipOut(**studio.relationship(conversation_id, character_id))
 
 
 @router.get("/conversations/{conversation_id}/relationship/history", response_model=HistoryList)
-def conversation_relationship_history(conversation_id: str, studio: MemoryStudioService = Studio) -> HistoryList:
-    """Returns the change log of the relationship state, newest first, with reasons and sources; 404 for an unknown
-    conversation."""
-    return HistoryList(items=[HistoryOut(**item) for item in studio.relationship_history(conversation_id)])
+def conversation_relationship_history(
+    conversation_id: str, character_id: str | None = None, studio: MemoryStudioService = Studio
+) -> HistoryList:
+    """Returns the change log of that member's relationship state, newest first, with reasons and sources; 404 as the
+    route above."""
+    found = studio.relationship_history(conversation_id, character_id)
+    return HistoryList(items=[HistoryOut(**item) for item in found])

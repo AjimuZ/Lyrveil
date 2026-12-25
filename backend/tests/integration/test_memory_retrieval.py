@@ -22,6 +22,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import add_second_member
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
@@ -830,6 +831,40 @@ def test_a_pool_never_crosses_a_persona_or_a_character(migrated: Engine) -> None
             )
             assert set(ids(result)) == expected, key
             assert result.candidate_count == len(expected), key
+
+
+def test_a_group_shares_with_the_other_chats_of_each_member_apart(migrated: Engine) -> None:
+    """A group is a chat of each of its members (ADR 0090): Chiara finds there what she remembers from her own chat,
+    and finds in her own chat what she remembers of the group. What the other member remembers of the same messages
+    never reaches her, neither in the group nor outside."""
+
+    def seed(connection: Connection) -> dict[str, str]:
+        alba = add_character(connection)
+        group = add_chat(connection, alba, shares_memory=True)
+        chiara = add_second_member(connection, group, to_utc_text(NOW))
+        apart = add_chat(connection, chiara, shares_memory=True)
+        return {
+            "alba": alba,
+            "chiara": chiara,
+            "group": group,
+            "apart": apart,
+            "of_alba": add_memory(connection, alba, group, "Suona la chitarra con gli amici."),
+            "of_chiara": add_memory(connection, chiara, group, "Suona la chitarra da sola."),
+            "told_apart": add_memory(connection, chiara, apart, "Ha comprato una chitarra rossa."),
+        }
+
+    made = write(migrated, seed)
+    retriever = FtsMemoryRetriever(migrated)
+
+    def found(member: str, chat: str, *, include_shared: bool = True) -> set[str]:
+        asked = query(made[member], made[chat], "La mia chitarra", include_shared=include_shared)
+        return set(ids(retriever.retrieve_relevant_memories(asked)))
+
+    hers = {made["of_chiara"], made["told_apart"]}
+    assert found("chiara", "group") == found("chiara", "apart") == hers
+    assert found("alba", "group") == {made["of_alba"]}
+    assert found("chiara", "group", include_shared=False) == {made["of_chiara"]}
+    assert found("alba", "apart") == set(), "Alba is not in Chiara's own chat"
 
 
 def test_a_fact_that_several_chats_hold_enters_once(migrated: Engine) -> None:

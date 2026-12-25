@@ -717,9 +717,14 @@ measurement, which still decides whether groups stay as they are.
   gives the decision of ADR 0090, and `tests/quality/GroupChat.Tests.ps1`, which runs it on the real text model. The
   product does not change. Only the static checks ran; waiting on the unit tests and on a full
   `test quality GroupChat` on the GPU.
-- [ ] P23.3 Planned: the members of a chat, the author of each message and one extraction cursor for each member
-  (revision 0032).
-- [ ] P23.4 Planned: memories, episodes and relationship state read and written for one member.
+- [ ] P23.3 The members of a chat, the author of each message and one extraction cursor for each member
+  ([`conversation_members`](data-model.md#conversation_members), revision 0032). Every stored chat gets its character as
+  its only member, and nothing changes for it. Only the static checks ran, and the revision went up and down on a
+  scratch database; waiting on the `integration` level.
+- [ ] P23.4 Memories, episodes, extraction runs and relationship state read and written for one member, never by chat
+  alone; a changed message weighed for each of them; **Ricorda questo** for every member that read the message; a group
+  hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). No group can
+  be started yet. Only the static checks ran; waiting on T-GRP-01 to T-GRP-03 in the `integration` level.
 - [ ] P23.5 Planned: the prompt of a member of a group, and the probe of T-QLT-11 on the product's own texts.
 - [ ] P23.6 Planned: who answers, one job for each reply, and messages that join the replies still waiting.
 - [ ] P23.7 Planned: extraction and summaries of a group.
@@ -728,8 +733,8 @@ measurement, which still decides whether groups stay as they are.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: the `unit`, `integration` and `e2e` levels pass, T-QLT-11 has run on both catalog text profiles, and ADR 0090
-holds its numbers and what the owner decided with them.
+Exit: T-GRP-01, T-GRP-02 and T-GRP-03 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on
+both catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
 

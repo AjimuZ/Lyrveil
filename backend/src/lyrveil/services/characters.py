@@ -39,6 +39,7 @@ from lyrveil.jobs.scheduler import read, write
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import assets as asset_repository
 from lyrveil.persistence import characters as repository
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import images as image_repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.services.card_rules import validate_card
@@ -221,11 +222,13 @@ class CharacterService:
     def purge(self, character_id: str) -> None:
         """Hard-deletes the character with its conversations, messages, memories, versions, assets, images, voice
         messages and notifications in one transaction, then finishes the deletion with the Erasure (files, database
-        scrub, backup mark; ADR 0063). Nothing asks for the name any more: the interface confirms once.
+        scrub, backup mark; ADR 0063). Nothing asks for the name any more: the interface confirms once. The groups it is
+        in go with it (ADR 0090), with what the other members remember of them; the pictures of the other members stay
+        in the gallery.
 
-        Raises NotFoundError for an unknown character and ConflictError, deleting nothing, while a job of the
-        character is running. The paths of its files are checked inside the transaction, so a path outside the media
-        root (MediaPathError) rolls the purge back.
+        Raises NotFoundError for an unknown character and ConflictError, deleting nothing, while a job of the character
+        or of one of its groups is running. The paths of its files are checked inside the transaction, so a path outside
+        the media root (MediaPathError) rolls the purge back.
         """
         erasure = self._erasure
 
@@ -233,13 +236,22 @@ class CharacterService:
             character = repository.get(connection, character_id)
             if character is None:
                 raise NotFoundError(_NO_CHARACTER)
-            if repository.has_running_job(connection, character_id):
+            groups = conversation_repository.groups_of(connection, character_id)
+            if repository.has_running_job(connection, character_id) or any(
+                conversation_repository.has_running_job(connection, group) for group in groups
+            ):
                 raise ConflictError(_JOB_RUNNING)
             paths = [
                 *asset_repository.file_paths(connection, character_id),
                 *image_repository.file_paths(connection, character_id),
                 *voice_repository.character_files(connection, character_id),
             ]
+            for group in groups:
+                paths.extend(voice_repository.conversation_files(connection, group))
+                gone = conversation_repository.doomed_images(connection, group, delete_images=False)
+                paths.extend(path for row in gone for path in (row["file_path"], row["thumb_path"]))
+                conversation_repository.purge(connection, group, [row["id"] for row in gone])
+            paths = list(dict.fromkeys(paths))
             erasure.check(paths)
             repository.purge(connection, character_id)
             return paths

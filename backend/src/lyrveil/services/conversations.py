@@ -84,7 +84,9 @@ def _with_written_language(connection: Connection, conversation: Conversation) -
     return replace(conversation, written_language=written_language(texts))
 
 
-def _write_opening_message(connection: Connection, conversation_id: str, content: str, now: str) -> None:
+def _write_opening_message(
+    connection: Connection, conversation_id: str, character_id: str, content: str, now: str
+) -> None:
     """Adds the scenario's opening message as the chat's first message: a complete character message with one
     generated variant, as a reply leaves it, so history, search and the prompt treat it like any other turn."""
     message_id, variant_id = new_id(), new_id()
@@ -95,6 +97,7 @@ def _write_opening_message(connection: Connection, conversation_id: str, content
         seq=message_repository.take_seq(connection, conversation_id, now),
         client_message_id=None,
         author=Author.CHARACTER,
+        character_id=character_id,
         status=MessageStatus.COMPLETE,
         read_state=None,
         content=content,
@@ -190,7 +193,7 @@ class ConversationService:
                 # ADR 0049: the conversation keeps its own copy of the scenario's world links from here on.
                 lore_repository.copy_scenario_links(connection, scenario.id, conversation_id, now, new_id)
             if scenario is not None and scenario.opening_message:
-                _write_opening_message(connection, conversation_id, scenario.opening_message, now)
+                _write_opening_message(connection, conversation_id, character.id, scenario.opening_message, now)
             created = repository.get(connection, conversation_id)
             assert created is not None
             return created

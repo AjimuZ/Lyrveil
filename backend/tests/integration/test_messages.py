@@ -454,6 +454,7 @@ def add_messages(engine: Engine, chat: str, contents: list[str]) -> None:
                 seq=take_seq(connection, chat, NOW),
                 client_message_id=None,
                 author=Author.USER,
+                character_id=None,
                 status=MessageStatus.COMPLETE,
                 read_state="sent",
                 content=content,

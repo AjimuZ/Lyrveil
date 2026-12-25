@@ -11,6 +11,9 @@ checkpoints covering it are invalidated and their level-0 range is queued to be 
 When a memory in use is invalidated, what it had changed is repaired where the rules allow: the memory it superseded
 becomes active again, and the last member left in its conflict group leaves the group, unless that would give a
 single-valued subject two values in use or a fingerprint twice.
+
+In a group every member may have remembered the message (ADR 0090): each one's memories, episodes and state change
+apart, and each reads the messages around it again.
 """
 
 from collections.abc import Sequence
@@ -19,7 +22,7 @@ from datetime import UTC, datetime, tzinfo
 
 from sqlalchemy import Connection
 
-from lyrveil.domain.conversations import Conversation
+from lyrveil.domain.conversations import Conversation, MemberKey
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.messages import PENDING, Message
 from lyrveil.jobs.queue import JobQueue
@@ -78,7 +81,7 @@ class InvalidationService:
         assert conversation is not None, "a message's conversation cannot be removed while the message exists"
         stamp = to_utc_text(now)
         flagged = weakened = invalidated = 0
-        lost: list[str] = []
+        lost: list[repository.AffectedMemory] = []
         for memory in repository.affected_memories(connection, message.id):
             change = consistency.after_source_change(
                 locked=memory.locked,
@@ -98,7 +101,7 @@ class InvalidationService:
                 repository.invalidate_memory(connection, memory.id, reason=consistency.INVALIDATED, now=stamp)
                 invalidated += 1
                 if memory.status in _IN_USE:
-                    lost.append(memory.id)
+                    lost.append(memory)
         restored = self._repair(connection, conversation, lost, stamp)
         episodes_weakened = episodes_invalidated = 0
         for episode in repository.affected_episodes(connection, message.id):
@@ -110,17 +113,20 @@ class InvalidationService:
             else:
                 repository.invalidate_episode(connection, episode.id, stamp)
                 episodes_invalidated += 1
-        state_rows = self._state.invalidate(connection, conversation.id, [message.id], now)
-        if not state_rows and episodes_invalidated and self._state.current(connection, conversation.id) is not None:
-            # The state row lists the newest episodes, which must not name an invalidated one.
-            self._state.refresh(connection, conversation.id, now)
+        state_rows = 0
+        for member in conversation.member_keys:
+            changed = self._state.invalidate(connection, member, [message.id], now)
+            state_rows += changed
+            if not changed and episodes_invalidated and self._state.current(connection, member) is not None:
+                # The state row lists the newest episodes, which must not name an invalidated one.
+                self._state.refresh(connection, member, now)
         summaries = summary_repository.invalidate_covering(connection, conversation.id, message.seq)
         jobs = 0
         for first, last in summary_repository.invalidated_ranges(connection, conversation.id, message.seq):
             jobs += queue_resummarize(connection, self._queue, conversation.id, first, last) is not None
         pending = message.deleted_at is None and message.status in PENDING
         if not pending:
-            jobs += queue_reevaluation(connection, self._queue, conversation.id, message.seq) is not None
+            jobs += len(queue_reevaluation(connection, self._queue, conversation.id, message.seq))
         result = Invalidation(
             memories_flagged=flagged,
             memories_weakened=weakened,
@@ -143,56 +149,57 @@ class InvalidationService:
         )
         return result
 
-    def _repair(self, connection: Connection, conversation: Conversation, lost: Sequence[str], now: str) -> int:
+    def _repair(
+        self, connection: Connection, conversation: Conversation, lost: Sequence[repository.AffectedMemory], now: str
+    ) -> int:
         """Repairs what the memories `lost` (invalidated while in use) had changed and returns how many memories hold
         again. The last member in use of each of their conflict groups leaves it first, then the memories they had
         superseded come back, so a later fact keeps its place before an older one returns. A locked memory is never
         changed, and nothing comes back over a fingerprint or a single-valued subject already in use."""
         restored = 0
+        language = conversation.effective_language
         groups = {
-            found.conflict_group_id
-            for found in (memory_repository.known_memory(connection, memory_id) for memory_id in lost)
-            if found is not None and found.conflict_group_id is not None
+            (memory.character_id, memory.conflict_group_id) for memory in lost if memory.conflict_group_id is not None
         }
-        for group_id in sorted(groups):
-            restored += free_last_member(connection, conversation.id, group_id, conversation.effective_language, now)
-        for memory_id in lost:
-            for older in repository.superseded_by(connection, memory_id):
+        for character_id, group_id in sorted(groups):
+            member = MemberKey(conversation.id, character_id)
+            restored += free_last_member(connection, member, group_id, language, now)
+        for memory in lost:
+            member = MemberKey(conversation.id, memory.character_id)
+            for older in repository.superseded_by(connection, memory.id):
                 if older.locked or older.kind == consistency.IDENTITY_CANDIDATE:
                     continue
-                taken = repository.fingerprint_taken(
-                    connection, conversation.character_id, conversation.id, older.fingerprint
-                )
-                if taken or not _subject_free(connection, conversation.id, older, conversation.effective_language):
+                taken = repository.fingerprint_taken(connection, member, older.fingerprint)
+                if taken or not _subject_free(connection, member, older, language):
                     continue
                 repository.restore_memory(connection, older.id, reason=consistency.REPLACEMENT_INVALIDATED, now=now)
                 restored += 1
         return restored
 
 
-def free_last_member(connection: Connection, conversation_id: str, group_id: str, language: str, now: str) -> bool:
-    """Takes the last memory in use of a conflict group out of it, since nothing contradicts it any more, and returns
-    whether it did: an uncertain one becomes active, unless it waits for the user's review.
+def free_last_member(connection: Connection, member: MemberKey, group_id: str, language: str, now: str) -> bool:
+    """Takes the last memory in use of a conflict group of `member` out of it, since nothing contradicts it any more,
+    and returns whether it did: an uncertain one becomes active, unless it waits for the user's review.
 
     Call it once a memory of the group is no longer in use, in the same transaction. Nothing changes while the group
     still has two memories in use, when the last one is locked, or when another memory in use holds a different value
     of its single-valued subject. `language` is the one its memories are written in.
     """
-    members = repository.group_members_in_use(connection, conversation_id, group_id)
-    if len(members) != 1 or members[0].locked:
+    left = repository.group_members_in_use(connection, member, group_id)
+    if len(left) != 1 or left[0].locked:
         return False
-    if not _subject_free(connection, conversation_id, members[0], language):
+    if not _subject_free(connection, member, left[0], language):
         return False
-    repository.leave_conflict(connection, members[0].id, reason=consistency.CONFLICT_CLEARED, now=now)
+    repository.leave_conflict(connection, left[0].id, reason=consistency.CONFLICT_CLEARED, now=now)
     return True
 
 
-def _subject_free(connection: Connection, conversation_id: str, memory: KnownMemory, language: str) -> bool:
+def _subject_free(connection: Connection, member: MemberKey, memory: KnownMemory, language: str) -> bool:
     """Tells whether `memory` may be in use without breaking guard 3: true unless it is a lasting fact with a
     single-valued subject and a value, and another lasting memory in use holds a different value of it."""
     subject = memory.subject_key
     single = subject is not None and subject in consistency.SINGLE_VALUED_SUBJECTS
     if memory.durability != "lasting" or subject is None or not single or memory.value_text is None:
         return True
-    values = repository.subject_values_in_use(connection, conversation_id, subject, memory.id)
+    values = repository.subject_values_in_use(connection, member, subject, memory.id)
     return not any(consistency.values_differ(value, memory.value_text, language) for value in values)

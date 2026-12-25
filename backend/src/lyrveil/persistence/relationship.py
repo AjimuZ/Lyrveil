@@ -1,9 +1,9 @@
 """SQL of the Character State Manager: the applied rows of `character_state_history` in the order they were written, new
 rows, their invalidation by source message, the messages the applied rows cite, and the one `relationship_states` row
-of a conversation.
+of a character in a conversation.
 
-Every function works on a connection the caller owns and never commits, and reads or writes the rows of one
-conversation only.
+Every function works on a connection the caller owns and never commits, and reads or writes the rows of one member of
+one conversation only.
 """
 
 import json
@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.consistency.state import APPLIED, INVALIDATED, RelationshipState, StateEvent
+from lyrveil.domain.conversations import MemberKey
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,7 @@ class NewStateRow:
 
 @dataclass(frozen=True)
 class StoredState:
-    """The `relationship_states` row of a conversation: its state, the newest episodes and when it was written."""
+    """The `relationship_states` row of a member: its state, the newest episodes and when it was written."""
 
     state: RelationshipState
     recent_event_ids: tuple[str, ...]
@@ -57,17 +58,21 @@ def _event(row: RowMapping) -> StateEvent:
     )
 
 
-def applied_events(connection: Connection, conversation_id: str) -> list[StateEvent]:
-    """Returns the applied history rows of the conversation in the order they were written: by `created_at`, then by
-    rowid, which follows the insertion order of the rows of one run, since they share their `created_at`."""
+def _owner(member: MemberKey) -> dict[str, str]:
+    return {"id": member.conversation_id, "character_id": member.character_id}
+
+
+def applied_events(connection: Connection, member: MemberKey) -> list[StateEvent]:
+    """Returns the applied history rows of the member in the order they were written: by `created_at`, then by rowid,
+    which follows the insertion order of the rows of one run, since they share their `created_at`."""
     rows = (
         connection.execute(
             text(
                 "SELECT id, event_kind, dimension, delta, value_before, value_after, run_id, created_at "
-                "FROM character_state_history WHERE conversation_id = :id AND status = :applied "
-                "ORDER BY created_at, rowid"
+                "FROM character_state_history WHERE conversation_id = :id AND character_id = :character_id "
+                "AND status = :applied ORDER BY created_at, rowid"
             ),
-            {"id": conversation_id, "applied": APPLIED},
+            {**_owner(member), "applied": APPLIED},
         )
         .mappings()
         .all()
@@ -75,11 +80,14 @@ def applied_events(connection: Connection, conversation_id: str) -> list[StateEv
     return [_event(row) for row in rows]
 
 
-def last_created_at(connection: Connection, conversation_id: str) -> str | None:
-    """Returns the newest `created_at` of the conversation's history rows in any status, or None without one."""
+def last_created_at(connection: Connection, member: MemberKey) -> str | None:
+    """Returns the newest `created_at` of the member's history rows in any status, or None without one."""
     value: str | None = connection.execute(
-        text("SELECT max(created_at) FROM character_state_history WHERE conversation_id = :id"),
-        {"id": conversation_id},
+        text(
+            "SELECT max(created_at) FROM character_state_history "
+            "WHERE conversation_id = :id AND character_id = :character_id"
+        ),
+        _owner(member),
     ).scalar_one()
     return value
 
@@ -111,44 +119,46 @@ def insert_event(connection: Connection, row: NewStateRow) -> None:
     )
 
 
-def invalidate_citing(connection: Connection, conversation_id: str, message_ids: Sequence[str]) -> int:
-    """Marks `invalidated` the applied rows of the conversation whose sources name one of `message_ids`, and returns
-    how many it changed. Rows of other conversations are never read."""
+def invalidate_citing(connection: Connection, member: MemberKey, message_ids: Sequence[str]) -> int:
+    """Marks `invalidated` the applied rows of the member whose sources name one of `message_ids`, and returns how many
+    it changed. Rows of other conversations, and of the other members of this one, are never read."""
     if not message_ids:
         return 0
     statement = text(
         "UPDATE character_state_history SET status = :invalidated "
-        "WHERE conversation_id = :id AND status = :applied AND EXISTS ("
+        "WHERE conversation_id = :id AND character_id = :character_id AND status = :applied AND EXISTS ("
         "SELECT 1 FROM json_each(character_state_history.source_message_ids_json) AS source "
         "WHERE source.value IN :message_ids)"
     ).bindparams(bindparam("message_ids", expanding=True))
     result = connection.execute(
         statement,
-        {"invalidated": INVALIDATED, "applied": APPLIED, "id": conversation_id, "message_ids": list(message_ids)},
+        {**_owner(member), "invalidated": INVALIDATED, "applied": APPLIED, "message_ids": list(message_ids)},
     )
     return int(result.rowcount)
 
 
-def cited_messages(connection: Connection, conversation_id: str) -> tuple[frozenset[str], int | None]:
-    """Returns the ids of the messages the conversation's applied rows cite, and the highest seq among them (None
-    when no applied row cites a message that still exists)."""
+def cited_messages(connection: Connection, member: MemberKey) -> tuple[frozenset[str], int | None]:
+    """Returns the ids of the messages the member's applied rows cite, and the highest seq among them (None when no
+    applied row cites a message that still exists)."""
     rows = connection.execute(
         text(
             "SELECT DISTINCT source.value, msg.seq FROM character_state_history AS history, "
             "json_each(history.source_message_ids_json) AS source LEFT JOIN messages AS msg ON msg.id = source.value "
-            "WHERE history.conversation_id = :id AND history.status = :applied"
+            "WHERE history.conversation_id = :id AND history.character_id = :character_id "
+            "AND history.status = :applied"
         ),
-        {"id": conversation_id, "applied": APPLIED},
+        {**_owner(member), "applied": APPLIED},
     ).all()
     newest = max((seq for _, seq in rows if seq is not None), default=None)
     return frozenset(str(message_id) for message_id, _ in rows), newest
 
 
-def load_state(connection: Connection, conversation_id: str) -> StoredState | None:
-    """Returns the conversation's `relationship_states` row, or None when the state was never written."""
+def load_state(connection: Connection, member: MemberKey) -> StoredState | None:
+    """Returns the member's `relationship_states` row, or None when the state was never written."""
     row = (
         connection.execute(
-            text("SELECT * FROM relationship_states WHERE conversation_id = :id"), {"id": conversation_id}
+            text("SELECT * FROM relationship_states WHERE conversation_id = :id AND character_id = :character_id"),
+            _owner(member),
         )
         .mappings()
         .first()
@@ -174,18 +184,19 @@ def load_state(connection: Connection, conversation_id: str) -> StoredState | No
 
 
 def save_state(
-    connection: Connection, conversation_id: str, state: RelationshipState, recent_event_ids: Sequence[str], now: str
+    connection: Connection, member: MemberKey, state: RelationshipState, recent_event_ids: Sequence[str], now: str
 ) -> None:
-    """Writes the conversation's `relationship_states` row, inserting it the first time and replacing every column
-    after that."""
+    """Writes the member's `relationship_states` row, inserting it the first time and replacing every column after
+    that."""
     connection.execute(
         text(
-            "INSERT INTO relationship_states (conversation_id, familiarity, trust, confidence, tension, narrative, "
-            "expectations, boundaries, emotional_state, current_topic, open_threads_json, goals_json, "
-            "recent_event_ids_json, narrative_changes_json, last_history_id, updated_at) VALUES (:id, :familiarity, "
-            ":trust, :confidence, :tension, :narrative, :expectations, :boundaries, :emotional_state, :current_topic, "
-            ":open_threads, :goals, :recent_events, :narrative_changes, :last_history_id, :now) "
-            "ON CONFLICT (conversation_id) DO UPDATE SET familiarity = excluded.familiarity, trust = excluded.trust, "
+            "INSERT INTO relationship_states (conversation_id, character_id, familiarity, trust, confidence, tension, "
+            "narrative, expectations, boundaries, emotional_state, current_topic, open_threads_json, goals_json, "
+            "recent_event_ids_json, narrative_changes_json, last_history_id, updated_at) VALUES (:id, :character_id, "
+            ":familiarity, :trust, :confidence, :tension, :narrative, :expectations, :boundaries, :emotional_state, "
+            ":current_topic, :open_threads, :goals, :recent_events, :narrative_changes, :last_history_id, :now) "
+            "ON CONFLICT (conversation_id, character_id) DO UPDATE SET "
+            "familiarity = excluded.familiarity, trust = excluded.trust, "
             "confidence = excluded.confidence, tension = excluded.tension, narrative = excluded.narrative, "
             "expectations = excluded.expectations, boundaries = excluded.boundaries, "
             "emotional_state = excluded.emotional_state, current_topic = excluded.current_topic, "
@@ -195,7 +206,7 @@ def save_state(
             "updated_at = excluded.updated_at"
         ),
         {
-            "id": conversation_id,
+            **_owner(member),
             "familiarity": state.familiarity,
             "trust": state.trust,
             "confidence": state.confidence,

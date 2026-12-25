@@ -140,7 +140,8 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-12](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
+[T-VOC-13](testing.md#voice-messages), [T-GRP-01](testing.md#group-chats) to
+[T-GRP-03](testing.md#group-chats), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
@@ -164,7 +165,9 @@ tests. [Testing](testing.md#commands) describes each level.
   ([P25.18](roadmap.md#p25-long-memory-and-daily-use), [T-DCK-15](testing.md#docker),
   [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
 - [ ] **Look at your data before you change anything:** the list of chats, the end of the longest one, the characters
-  with their pictures, the memories, the gallery, and the backups in **Impostazioni > Dati**. Nothing is missing.
+  with their pictures, the memories, the gallery, and the backups in **Impostazioni > Dati**. Nothing is missing. Open
+  the details of that chat too: the relationship and its reasons are as before. The update rewrites that table and moves
+  the point up to which each chat was read ([P23.3](roadmap.md#p23-group-conversations)).
 - [ ] **Read the state.** `.\status.cmd` prints `Lyrveil: ready`, marks `lyrveil-speech` as optional and shows
   `lyrveil-downloader` as `created`: the update makes this container, and only the app starts it
   ([P27.3](roadmap.md#p27-models-inside-the-app)).

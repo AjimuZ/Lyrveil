@@ -20,9 +20,11 @@ from zoneinfo import ZoneInfo
 import pytest
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import writer
 from lyrveil.consistency.state import DAY_LIMIT, INITIAL_VALUES, RUN_LIMIT, UPDATE_REASONS, RelationshipState, replay
 from lyrveil.context.builder import StateText
 from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.memory_extraction import RelationshipEvent, StateUpdate
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
@@ -125,6 +127,7 @@ def add_message(engine: Engine, conversation_id: str, author: Author, content: s
             seq=message_repository.take_seq(connection, conversation_id, STAMP),
             client_message_id=None,
             author=author,
+            character_id=writer(connection, conversation_id, author),
             status=MessageStatus.COMPLETE,
             read_state="sent" if author is Author.USER else None,
             content=content,
@@ -201,12 +204,11 @@ class Chat:
         self.message_ids = [add_message(engine, self.conversation_id, author, line) for author, line in CHAT]
         queue = JobQueue(clock=lambda: START)
 
-        def due(connection: Connection) -> Job | None:
+        def due(connection: Connection) -> list[Job]:
             return queue_extraction_if_due(connection, queue, self.conversation_id, ExtractionSettings())
 
-        job = write(engine, due)
-        assert job is not None, "ten messages make the chat due"
-        self.job = job
+        [self.job] = write(engine, due)
+        self.member = MemberKey(self.conversation_id, character_id)
         self.runtime = ScriptedRuntime()
         self.service = MemoryExtractionService(engine, self.runtime, queue=queue, clock=lambda: START, zone=ROME)
 
@@ -250,7 +252,7 @@ class Chat:
 
     def replayed(self) -> RelationshipState:
         def load(connection: Connection) -> RelationshipState:
-            return replay(state_repository.applied_events(connection, self.conversation_id), ROME).state
+            return replay(state_repository.applied_events(connection, self.member), ROME).state
 
         return read(self.engine, load)
 
@@ -376,8 +378,8 @@ async def test_a_state_change_in_one_chat_leaves_another_chat_unchanged(migrated
 
     def invalidate_across(connection: Connection) -> tuple[int, int]:
         return (
-            manager.invalidate(connection, second.conversation_id, first.message_ids, START),
-            manager.invalidate(connection, first.conversation_id, second.message_ids, START),
+            manager.invalidate(connection, second.member, first.message_ids, START),
+            manager.invalidate(connection, first.member, second.message_ids, START),
         )
 
     assert write(migrated, invalidate_across) == (0, 0), "a chat's rows never cite another chat's messages"
@@ -416,7 +418,7 @@ async def test_a_topic_goes_when_its_messages_change_or_are_far(migrated: Engine
     await chat.extract(output(current_topic="il lavoro"))
 
     def topic_at(last_seq: int) -> str | None:
-        return read(migrated, lambda connection: topic_of_the_moment(connection, chat.conversation_id, last_seq))
+        return read(migrated, lambda connection: topic_of_the_moment(connection, chat.member, last_seq))
 
     assert topic_at(10) == "il lavoro"
     assert topic_at(10 + TOPIC_SPAN) == "il lavoro"
@@ -456,10 +458,8 @@ def _oracle(changes: Sequence[Asked]) -> dict[str, int]:
     return values
 
 
-def _invalidate(
-    engine: Engine, manager: CharacterStateManager, conversation_id: str, message: str, at: datetime
-) -> int:
-    return write(engine, lambda connection: manager.invalidate(connection, conversation_id, [message], at))
+def _invalidate(engine: Engine, manager: CharacterStateManager, member: MemberKey, message: str, at: datetime) -> int:
+    return write(engine, lambda connection: manager.invalidate(connection, member, [message], at))
 
 
 def _apply_run(
@@ -483,10 +483,10 @@ def _apply_run(
     write(engine, work)
 
 
-def _stored_and_replayed(engine: Engine, conversation_id: str) -> tuple[StoredState | None, RelationshipState]:
+def _stored_and_replayed(engine: Engine, member: MemberKey) -> tuple[StoredState | None, RelationshipState]:
     def load(connection: Connection) -> tuple[StoredState | None, RelationshipState]:
-        stored = state_repository.load_state(connection, conversation_id)
-        return stored, replay(state_repository.applied_events(connection, conversation_id), ROME).state
+        stored = state_repository.load_state(connection, member)
+        return stored, replay(state_repository.applied_events(connection, member), ROME).state
 
     return read(engine, load)
 
@@ -542,6 +542,7 @@ def test_random_invalidations_keep_the_stored_state_equal_to_a_replay(migrated: 
     for seed in range(6):
         rng = random.Random(seed)
         conversation_id = ConversationService(migrated).create(character_id).id
+        member = MemberKey(conversation_id, character_id)
         messages = [add_message(migrated, conversation_id, Author.USER, f"Messaggio {n}.") for n in range(8)]
         asked: list[Asked] = []
         invalidated: set[int] = set()
@@ -552,14 +553,14 @@ def test_random_invalidations_keep_the_stored_state_equal_to_a_replay(migrated: 
             message = rng.choice(messages)
             if roll < 0.3:
                 invalidated |= {index for index, item in enumerate(asked) if message in item[4]}
-                _invalidate(migrated, manager, conversation_id, message, moment)
+                _invalidate(migrated, manager, member, message, moment)
             if roll < 0.15 or roll >= 0.3:
                 cited = message if roll < 0.15 else None
                 run, events, update, more = _random_run(rng, conversation_id, character_id, messages, cited, moment)
                 _apply_run(migrated, manager, run, events, update)
                 asked += more
 
-            stored, replayed = _stored_and_replayed(migrated, conversation_id)
+            stored, replayed = _stored_and_replayed(migrated, member)
             if stored is None:
                 assert not asked, "a run that wrote a row also wrote the state"
                 continue

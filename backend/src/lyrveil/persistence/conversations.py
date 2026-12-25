@@ -17,6 +17,7 @@ from lyrveil.domain.conversations import (
     Conversation,
     ConversationStatus,
     LastMessage,
+    Member,
 )
 from lyrveil.persistence.voice import HAS_SOUND
 
@@ -26,6 +27,14 @@ _FINISHED = (
     "m.conversation_id = c.id AND m.deleted_at IS NULL "
     "AND (m.author = 'user' OR m.status IN ('complete', 'interrupted'))"
 )
+# The characters of the chat with their primary pictures, in no order: `_members` sorts them by position.
+_MEMBERS = """
+(SELECT json_group_array(json_object('position', cm.position, 'id', cm.character_id, 'first_name', mc.first_name,
+        'last_name', mc.last_name, 'avatar', (SELECT a.id FROM character_assets AS a
+         WHERE a.character_id = cm.character_id AND a.kind = 'avatar' AND a.is_primary = 1 AND a.deleted_at IS NULL
+         LIMIT 1)))
+ FROM conversation_members AS cm JOIN characters AS mc ON mc.id = cm.character_id WHERE cm.conversation_id = c.id)
+"""
 _SELECT = f"""
 SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, ch.primary_language, c.status,
        c.pinned_at, c.shares_memory, c.next_seq, c.last_read_seq, c.last_message_at, c.created_at, c.updated_at,
@@ -33,6 +42,7 @@ SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, c
        c.persona_id, c.persona_note, c.debug_mode, c.voice_replies,
        json_extract(c.proactive_json, '$.enabled') IS 1 AS proactive_enabled,
        (SELECT p.name FROM user_personas AS p WHERE p.id = c.persona_id) AS persona_name,
+       {_MEMBERS} AS members_json,
        (SELECT a.id FROM character_assets AS a
         WHERE a.character_id = c.character_id AND a.kind = 'avatar' AND a.is_primary = 1 AND a.deleted_at IS NULL
         LIMIT 1) AS avatar_asset_id,
@@ -55,6 +65,19 @@ _ORDER = "ORDER BY c.pinned_at IS NULL, c.pinned_at DESC, COALESCE(c.last_messag
 
 def _display_name(first_name: str, last_name: str | None) -> str:
     return first_name if not last_name else f"{first_name} {last_name}"
+
+
+def _members(raw: str) -> tuple[Member, ...]:
+    rows = sorted(json.loads(raw), key=lambda row: int(row["position"]))
+    return tuple(
+        Member(
+            character_id=row["id"],
+            first_name=row["first_name"],
+            name=_display_name(row["first_name"], row["last_name"]),
+            avatar_asset_id=row["avatar"],
+        )
+        for row in rows
+    )
 
 
 def _last_message(raw: str | None) -> LastMessage | None:
@@ -113,6 +136,7 @@ def _conversation(row: RowMapping) -> Conversation:
         debug_mode=bool(row["debug_mode"]),
         proactive_enabled=bool(row["proactive_enabled"]),
         voice_replies=row["voice_replies"],
+        members=_members(row["members_json"]),
     )
 
 
@@ -216,15 +240,19 @@ def get(connection: Connection, conversation_id: str) -> Conversation | None:
 def list_all(
     connection: Connection, status: ConversationStatus, character_id: str | None, match: str | None = None
 ) -> list[Conversation]:
-    """Returns the conversations in `status`, optionally of one character, in list order: pinned first, then by
-    activity. Without a `character_id` the conversations of an archived character are left out, because archiving a
-    character hides them with it; asking for one character's conversations lists them whatever its status.
+    """Returns the conversations in `status`, optionally those with one character among their members, in list order:
+    pinned first, then by activity. Without a `character_id` the conversations with an archived member are left out,
+    because archiving a character hides them with it, groups included; asking for one character's conversations lists
+    them whatever its status.
 
     A `match` (from lyrveil.persistence.search.match_query) keeps the conversations whose title matches or that hold a
     message, not deleted, that matches.
     """
     clause = "WHERE c.status = :status" + (
-        " AND ch.status = 'active'" if character_id is None else " AND c.character_id = :character_id"
+        " AND NOT EXISTS (SELECT 1 FROM conversation_members AS cm JOIN characters AS mc ON mc.id = cm.character_id"
+        " WHERE cm.conversation_id = c.id AND mc.status <> 'active')"
+        if character_id is None
+        else " AND c.id IN (SELECT conversation_id FROM conversation_members WHERE character_id = :character_id)"
     )
     if match is not None:
         clause += (
@@ -246,6 +274,19 @@ def ids_by_character(connection: Connection) -> list[str]:
             "WHERE c.status != :deleted ORDER BY ch.first_name, ch.last_name, ch.id, c.created_at, c.id"
         ),
         {"deleted": ConversationStatus.DELETED.value},
+    )
+    return [row[0] for row in rows]
+
+
+def groups_of(connection: Connection, character_id: str) -> list[str]:
+    """Returns the groups the character is in, the oldest first, whatever their status."""
+    rows = connection.execute(
+        text(
+            "SELECT c.id FROM conversations AS c JOIN conversation_members AS cm ON cm.conversation_id = c.id "
+            "WHERE cm.character_id = :id AND EXISTS (SELECT 1 FROM conversation_members AS other "
+            "WHERE other.conversation_id = c.id AND other.position > 0) ORDER BY c.created_at, c.id"
+        ),
+        {"id": character_id},
     )
     return [row[0] for row in rows]
 
@@ -326,8 +367,8 @@ def purge(connection: Connection, conversation_id: str, images: Sequence[str]) -
     memories that stay, its tombstones and episodes, extraction runs, summary
     checkpoints, prompt assemblies, image proposals, scheduled events, notifications, the image rows in `images` (and
     deleted asset rows that shared their files), its voice clips, message variants and messages, and the conversation
-    row. The search triggers clear the index rows of messages and of the conversation, and its world links follow it
-    (ADR 0049).
+    row, which its members follow. The search triggers clear the index rows of messages and of the conversation, and
+    its world links follow it too (ADR 0049).
 
     A shared memory stays when a message of another conversation is also a source of it; it only loses this chat's
     sources. A prompt text that diagnostic mode stored for a reply of another chat goes when that prompt held a memory

@@ -362,10 +362,11 @@ def release(connection: Connection, event_id: str, now: str) -> None:
 
 @dataclass(frozen=True)
 class RunningEvent:
-    """An event as the message stages read it: its conversation, kind, note, status and creation time."""
+    """An event as the message stages read it: its conversation and character, kind, note, status and creation time."""
 
     id: str
     conversation_id: str
+    character_id: str
     kind: EventKind
     note: str | None
     status: str
@@ -376,7 +377,10 @@ def get_event(connection: Connection, event_id: str) -> RunningEvent | None:
     """Returns the event with that id in any status, or None."""
     row = (
         connection.execute(
-            text("SELECT id, conversation_id, kind, note, status, created_at FROM scheduled_events WHERE id = :id"),
+            text(
+                "SELECT id, conversation_id, character_id, kind, note, status, created_at FROM scheduled_events "
+                "WHERE id = :id"
+            ),
             {"id": event_id},
         )
         .mappings()
@@ -385,7 +389,13 @@ def get_event(connection: Connection, event_id: str) -> RunningEvent | None:
     if row is None:
         return None
     return RunningEvent(
-        row["id"], row["conversation_id"], EventKind(row["kind"]), row["note"], row["status"], row["created_at"]
+        row["id"],
+        row["conversation_id"],
+        row["character_id"],
+        EventKind(row["kind"]),
+        row["note"],
+        row["status"],
+        row["created_at"],
     )
 
 

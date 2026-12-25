@@ -57,6 +57,7 @@ class WindowMessage:
     """A message after the cursor, with its active variant: `content` and `content_hash` are that variant's.
 
     `variant_id` and `content_hash` are None only for a message without an active variant, which is never readable.
+    `character_id` is the member of the chat that wrote it, None for the user.
     """
 
     message_id: str
@@ -68,6 +69,7 @@ class WindowMessage:
     variant_id: str | None
     content_hash: str | None
     created_at: str
+    character_id: str | None = None
 
     @property
     def pending(self) -> bool:
@@ -121,6 +123,13 @@ def window_hash(messages: Sequence[WindowMessage]) -> str:
     for message in messages:
         digest.update(f"{message.message_id}\x1f{message.variant_id}\x1f{message.content_hash}\x1e".encode())
     return digest.hexdigest()
+
+
+def member_hash(hash_of_window: str, character_id: str) -> str:
+    """Returns the key of a window for one member of a group after the first (ADR 0090). Each member reads the same
+    messages for itself, and the run of a window is unique in its chat: the first member keeps the plain hash, which is
+    also the one of every one-to-one chat."""
+    return hashlib.sha256(f"{hash_of_window}\x1f{character_id}".encode()).hexdigest()
 
 
 def select_window(

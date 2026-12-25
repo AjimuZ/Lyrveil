@@ -183,7 +183,14 @@ class ImageService:
                 client_message_id=client_message_id,
             )
             reply = _add_message(
-                connection, conversation_id, Author.CHARACTER, MessageStatus.QUEUED, "", now, kind="image"
+                connection,
+                conversation_id,
+                Author.CHARACTER,
+                MessageStatus.QUEUED,
+                "",
+                now,
+                kind="image",
+                character_id=conversation.character_id,
             )
             assert reply.active_variant_id is not None
             payload: dict[str, Any] = {
@@ -277,7 +284,14 @@ class ImageService:
         conversation = _active_conversation(connection, conversation_id)
         now = to_utc_text(self._clock())
         placeholder = _add_message(
-            connection, conversation_id, Author.CHARACTER, MessageStatus.QUEUED, "", now, kind="image"
+            connection,
+            conversation_id,
+            Author.CHARACTER,
+            MessageStatus.QUEUED,
+            "",
+            now,
+            kind="image",
+            character_id=conversation.character_id,
         )
         assert placeholder.active_variant_id is not None
         payload: dict[str, Any] = {
@@ -577,9 +591,10 @@ def _add_message(
     *,
     kind: str = "text",
     client_message_id: str | None = None,
+    character_id: str | None = None,
 ) -> Message:
-    """Adds a message with its first variant, active, and returns it. Only a user message starts `sent`; a character
-    message with no text yet gets a `streaming` variant that its job fills."""
+    """Adds a message with its first variant, active, and returns it. Only a user message starts `sent`; a message of
+    the character `character_id`, with no text yet, gets a `streaming` variant that its job fills."""
     message_id = new_id()
     variant_id = new_id()
     repository.insert_message(
@@ -589,6 +604,7 @@ def _add_message(
         seq=repository.take_seq(connection, conversation_id, now),
         client_message_id=client_message_id,
         author=author,
+        character_id=character_id,
         status=status,
         read_state="sent" if author is Author.USER else None,
         content=content,

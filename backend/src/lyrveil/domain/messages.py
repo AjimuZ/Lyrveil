@@ -87,6 +87,7 @@ class Message:
     of the active variant, None for a message that shows no image; the image's metadata is `GET /images/{id}`.
     `job_id` is the queued or running job that produces the message while it is pending, None otherwise. `voice` is the
     sound of a voice message, whose `content` is its transcript, and None for every other message (ADR 0094).
+    `character_id` is the member of the chat that wrote it, None for a message of the user or the system (ADR 0090).
     """
 
     id: str
@@ -106,6 +107,7 @@ class Message:
     image_id: str | None = None
     job_id: str | None = None
     voice: Voice | None = None
+    character_id: str | None = None
 
 
 def message_document(message: Message) -> dict[str, object]:
@@ -118,6 +120,7 @@ def message_document(message: Message) -> dict[str, object]:
         "conversation_id": message.conversation_id,
         "seq": message.seq,
         "author": message.author.value,
+        "character_id": message.character_id,
         "kind": message.kind,
         "status": message.status.value,
         "read_state": message.read_state,

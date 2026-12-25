@@ -16,6 +16,7 @@ from datetime import datetime
 
 from sqlalchemy import Connection
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.memory_extraction import ExtractedMemory, stored_confidence
 from lyrveil.domain.messages import Author
@@ -47,6 +48,10 @@ class RunScope:
     language: str
     now: datetime
     reevaluation: bool = False
+
+    @property
+    def member(self) -> MemberKey:
+        return MemberKey(self.conversation_id, self.character_id)
 
 
 @dataclass(frozen=True)
@@ -95,19 +100,17 @@ class MemoryConsistencyService:
             if target is None or target.status not in _IN_USE:
                 return None
         proposal = _proposal(item, sources, scope.language)
-        same = repository.known_by_fingerprint(
-            connection, scope.character_id, scope.conversation_id, proposal.fingerprint
-        )
+        same = repository.known_by_fingerprint(connection, scope.member, proposal.fingerprint)
         match = match_query(proposal.content, scope.language, max_terms=MAX_SIMILAR_TERMS)
         similar = (
             []
             if match is None
             else repository.similar_candidates(
-                connection, scope.conversation_id, proposal.kind, proposal.subject_key, match, MAX_SIMILAR_CANDIDATES
+                connection, scope.member, proposal.kind, proposal.subject_key, match, MAX_SIMILAR_CANDIDATES
             )
         )
         rivals = (
-            repository.subject_rivals(connection, scope.conversation_id, proposal.subject_key)
+            repository.subject_rivals(connection, scope.member, proposal.subject_key)
             if proposal.subject_key in consistency.SINGLE_VALUED_SUBJECTS
             else []
         )
@@ -118,10 +121,10 @@ class MemoryConsistencyService:
             return Blocked()
         return _insert(connection, scope, item, proposal, decision, sources)
 
-    def expire(self, connection: Connection, conversation_id: str, now: datetime) -> list[str]:
-        """Marks `expired` the temporary memories of the conversation past their `expires_at`, each with a revision,
-        and returns their ids. Lasting memories are never touched, so the fact a temporary one sat next to stays."""
-        return repository.expire_memories(connection, conversation_id, consistency.EXPIRED, to_utc_text(now))
+    def expire(self, connection: Connection, member: MemberKey, now: datetime) -> list[str]:
+        """Marks `expired` the temporary memories of the member past their `expires_at`, each with a revision, and
+        returns their ids. Lasting memories are never touched, so the fact a temporary one sat next to stays."""
+        return repository.expire_memories(connection, member, consistency.EXPIRED, to_utc_text(now))
 
 
 def _proposal(item: ExtractedMemory, sources: Sequence[WindowMessage], language: str) -> Proposal:
@@ -156,7 +159,7 @@ def _proposal(item: ExtractedMemory, sources: Sequence[WindowMessage], language:
 
 def _blocked(connection: Connection, scope: RunScope, proposal: Proposal, sources: Sequence[WindowMessage]) -> bool:
     """Guard 6: tells whether the candidate is a memory put away before, with nothing new to bring it back. A tombstone
-    of this conversation stops it (consistency.is_blocked).
+    of this member stops it (consistency.is_blocked).
 
     About the user, only the user's own words are new. The character's prompt still holds the old messages, so it can
     repeat what the user deleted, refuted or replaced, and its words alone never bring that back."""
@@ -165,11 +168,11 @@ def _blocked(connection: Connection, scope: RunScope, proposal: Proposal, source
     if consistency.is_about_user(proposal.kind, proposal.subject_key):
         news = [source for source in sources if source.author is Author.USER]
         if not news and repository.was_replaced(
-            connection, scope.conversation_id, proposal.fingerprint, proposal.subject_key, hashed
+            connection, scope.member, proposal.fingerprint, proposal.subject_key, hashed
         ):
             return True
     tombstones = repository.matching_tombstones(
-        connection, scope.character_id, scope.conversation_id, proposal.fingerprint, proposal.subject_key, hashed
+        connection, scope.member, proposal.fingerprint, proposal.subject_key, hashed
     )
     return consistency.is_blocked(
         tombstones,
@@ -267,9 +270,7 @@ def _insert(
                 run_id=scope.run_id,
                 now=now,
             )
-    revived = repository.invalidated_by_fingerprint(
-        connection, scope.character_id, scope.conversation_id, proposal.fingerprint
-    )
+    revived = repository.invalidated_by_fingerprint(connection, scope.member, proposal.fingerprint)
     memory = repository.NewMemory(
         id=revived or new_id(),
         character_id=scope.character_id,

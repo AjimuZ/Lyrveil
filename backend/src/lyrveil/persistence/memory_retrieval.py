@@ -44,18 +44,21 @@ m.needs_review
 """
 # The pool of ADR 0079: the chats of the same character and persona that share their memories with this one, which must
 # share its own too. A wrong flag of the caller, or one chat alone, opens nothing. An archived chat stays in the pool.
+# A chat is of each of its members, groups included (ADR 0090), and each reads only what it remembers itself.
 # `IS` compares NULL safely, so rows written outside the services, with no persona on either side, still match.
 _POOL_CHATS = """
-SELECT other.id FROM conversations AS own JOIN conversations AS other
-ON other.character_id = own.character_id AND other.persona_id IS own.persona_id
-WHERE own.id = :conversation_id AND own.character_id = :character_id AND own.shares_memory = 1
-AND other.shares_memory = 1 AND other.status <> 'deleted'
+SELECT other.id FROM conversations AS own
+JOIN conversation_members AS here ON here.conversation_id = own.id AND here.character_id = :character_id
+JOIN conversation_members AS there ON there.character_id = here.character_id
+JOIN conversations AS other ON other.id = there.conversation_id AND other.persona_id IS own.persona_id
+WHERE own.id = :conversation_id AND own.shares_memory = 1 AND other.shares_memory = 1 AND other.status <> 'deleted'
 """
 # The shared scope is also per persona (ADR 0048): a shared memory is read only by a conversation of the persona it was
 # shared with. Nothing writes this scope yet.
 _SHARED_SCOPE = """
 m.scope = 'shared' AND EXISTS (
-    SELECT 1 FROM conversations AS own WHERE own.id = :conversation_id AND own.character_id = :character_id
+    SELECT 1 FROM conversations AS own JOIN conversation_members AS here ON here.conversation_id = own.id
+    WHERE own.id = :conversation_id AND here.character_id = :character_id
     AND own.shares_memory = 1 AND m.persona_id IS own.persona_id)
 """
 _MEMORY_OWNER = f"""
@@ -162,7 +165,8 @@ _MATCHING_EPISODES = (
 # no longer true, no longer sure or part of a story, when the user rewrote or deleted a memory of it, or when the prompt
 # already holds one in the profile (`:known`). While other chats share their memories with this one, it must have given
 # no other memory: one of those chats may have replaced it. A voice note counts only once the user corrected or typed
-# its text: a word that the model heard wrong would stand between quotation marks as theirs (ADR 0094).
+# its text: a word that the model heard wrong would stand between quotation marks as theirs (ADR 0094). What another
+# member of a group learned from the same message is its own, and decides nothing here.
 _QUOTABLE_MESSAGES = f"""
 SELECT src.memory_id, msg.id AS message_id, msg.content, msg.created_at
 FROM memory_sources AS src JOIN messages AS msg ON msg.id = src.message_id
@@ -173,7 +177,7 @@ AND (msg.edited_at IS NOT NULL OR NOT EXISTS (
     SELECT 1 FROM voice_clips AS heard WHERE heard.message_id = msg.id AND heard.source = 'recorded'))
 AND NOT EXISTS (
     SELECT 1 FROM memory_sources AS cited JOIN memories AS o ON o.id = cited.memory_id
-    WHERE cited.message_id = msg.id AND (
+    WHERE cited.message_id = msg.id AND o.character_id = :character_id AND (
         o.status <> 'active' OR o.needs_review = 1 OR o.kind = 'identity_candidate' OR o.provenance = 'fictional'
         OR o.id IN :known
         OR (o.expires_at IS NOT NULL AND o.expires_at <= :now)

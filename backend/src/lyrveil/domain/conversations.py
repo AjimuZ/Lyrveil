@@ -26,6 +26,26 @@ class CharacterRef:
     active: bool
 
 
+@dataclass(frozen=True)
+class MemberKey:
+    """One character in one chat: the owner of a conversation memory, an episode, a relationship state and an extraction
+    cursor (ADR 0090). Whoever reads or writes one of them names both, so no member of a group gets another's."""
+
+    conversation_id: str
+    character_id: str
+
+
+@dataclass(frozen=True)
+class Member:
+    """One character of a chat. `name` is its display name, and `first_name` what the others call it by and what tells
+    who wrote a message of a group (ADR 0090). `avatar_asset_id` is its picture, None without one."""
+
+    character_id: str
+    first_name: str
+    name: str
+    avatar_asset_id: str | None = None
+
+
 class Activity(StrEnum):
     """What the character is doing in a chat right now, for the list row and the header."""
 
@@ -68,6 +88,8 @@ class Conversation:
     the character answers by voice in this chat (ADR 0095); `default` follows the setting.
     `written_language` is the code of the language the user's newest messages are written in (ADR 0099), None when they
     do not tell. The service fills it in for one open chat, never for the list.
+    `members` are the characters of the chat in their order; the first one is `character_id`. A chat with more than one
+    is a group (ADR 0090).
     """
 
     id: str
@@ -97,7 +119,22 @@ class Conversation:
     proactive_enabled: bool = False
     voice_replies: ChatVoiceReplies = "default"
     written_language: str | None = None
+    members: tuple[Member, ...] = ()
 
     @property
     def pinned(self) -> bool:
         return self.pinned_at is not None
+
+    @property
+    def is_group(self) -> bool:
+        return len(self.members) > 1
+
+    @property
+    def member_ids(self) -> tuple[str, ...]:
+        """The ids of the characters of the chat, in their order."""
+        return tuple(member.character_id for member in self.members)
+
+    @property
+    def member_keys(self) -> tuple[MemberKey, ...]:
+        """The owners of what each character of the chat remembers, in their order."""
+        return tuple(MemberKey(self.id, character_id) for character_id in self.member_ids)

@@ -2,13 +2,15 @@
 episodes with their sources, and the triggers that queue it (docs/memory-engine.md, Extraction pipeline): after a
 reply, and when a chat goes quiet (ADR 0096).
 
-A run takes the window after the conversation's cursor, looks up the run of that window under the current prompt and
-schema version, and stops there when it is already completed. Otherwise it generates `ExtractionResult` under the
-grammar of its schema with the loaded text model, validates it and repairs it once (lyrveil.prompts.structured). Then
-one transaction applies the consistency rules to each memory item (MemoryConsistencyService) and writes the memories,
-their sources, revisions and index rows, the episodes, the relationship events and state update through
-CharacterStateManager, the run and the new cursor. Invalid output, a runtime failure or an interruption changes no
-memory, no state, no message and no cursor; the job retries with the backoff of its kind.
+Every job is of one member of a chat (ADR 0090): the members of a group read the same messages, each with its own cursor
+and runs, and store what each remembers. A run takes the window after the member's cursor, looks up the run of that
+window under the current prompt and schema version, and stops there when it is already completed. Otherwise it generates
+`ExtractionResult` under the grammar of its schema with the loaded text model, validates it and repairs it once
+(lyrveil.prompts.structured). Then one transaction applies the consistency rules to each memory item
+(MemoryConsistencyService) and writes the memories, their sources, revisions and index rows, the episodes, the
+relationship events and state update through CharacterStateManager, the run and the new cursor. Invalid output, a
+runtime failure or an interruption changes no memory, no state, no message and no cursor; the job retries with the
+backoff of its kind.
 
 An item with an unknown E/P label or a source outside the window is dropped and counted; a proposed `current_topic` has
 no state event and is counted as deferred: `topic_of_the_moment` reads it from the run row, for the retrieval. No
@@ -31,7 +33,7 @@ from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.consistency.state import LARGE_MIN_EPISODE_IMPORTANCE, one_line
-from lyrveil.domain.conversations import ConversationStatus
+from lyrveil.domain.conversations import Conversation, ConversationStatus, MemberKey
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.memory_extraction import (
     SCHEMA_VERSION,
@@ -58,6 +60,7 @@ from lyrveil.memory.window import (
     WindowMessage,
     is_due,
     is_idle_due,
+    member_hash,
     select_window,
     significant_patterns,
 )
@@ -133,22 +136,29 @@ def validate_result(raw: dict[str, Any]) -> ExtractionResult:
         raise OutputRejectedError(_describe(error)) from None
 
 
-def topic_of_the_moment(connection: Connection, conversation_id: str, last_seq: int) -> str | None:
+def topic_of_the_moment(connection: Connection, member: MemberKey, last_seq: int) -> str | None:
     """Returns what the conversation is about around the message `last_seq`, on one line, or None: the `current_topic`
-    that the last extraction run up to there proposed.
+    that the member's last extraction run up to there proposed.
 
     The run row is its only store, so what makes a state change go away must make it go too: a run whose messages are no
     longer the ones it read, after an edit, a deletion or another variant, is passed over, and so is one whose window
     ends more than TOPIC_SPAN messages earlier.
     """
-    for run in repository.run_topics(connection, conversation_id, last_seq - TOPIC_SPAN, last_seq, TOPIC_RUNS):
+    for run in repository.run_topics(connection, member, last_seq - TOPIC_SPAN, last_seq, TOPIC_RUNS):
         found = repository.messages_after(
-            connection, conversation_id, run.from_seq - 1, limit=SCAN_LIMIT, up_to_seq=run.to_seq
+            connection, member.conversation_id, run.from_seq - 1, limit=SCAN_LIMIT, up_to_seq=run.to_seq
         )
         window = select_window(found, run.from_seq - 1)
-        if window is not None and window.hash == run.window_hash:
+        if window is not None and run.window_hash in (window.hash, member_hash(window.hash, member.character_id)):
             return one_line(run.topic)
     return None
+
+
+def _run_key(conversation: Conversation, member: MemberKey, window: Window) -> str:
+    """Returns the hash that makes the member's run of `window` unique in the chat
+    (lyrveil.memory.window.member_hash)."""
+    first = member.character_id == conversation.character_id
+    return window.hash if first else member_hash(window.hash, member.character_id)
 
 
 def queue_extraction_if_due(
@@ -158,97 +168,100 @@ def queue_extraction_if_due(
     settings: ExtractionSettings,
     *,
     exclude_job_id: str | None = None,
-) -> Job | None:
-    """Queues a `memory_extraction` job for the conversation in the caller's write transaction when it is due
-    (lyrveil.memory.window.is_due), and returns it; otherwise returns None and writes nothing.
+) -> list[Job]:
+    """Queues a `memory_extraction` job for each member of the conversation that is due (lyrveil.memory.window.is_due),
+    in the caller's write transaction, and returns them; none is due most of the times.
 
-    Never queues for a missing or deleted conversation, nor while another extraction job of the conversation is queued
+    Never queues for a missing or deleted conversation, nor for a member while another extraction job of it is queued
     or running (`exclude_job_id` is the run that asks, which does not count). A full queue queues nothing and raises
     nothing: the next trigger tries again.
     """
     conversation = conversation_repository.get(connection, conversation_id)
     if conversation is None or conversation.status is ConversationStatus.DELETED:
-        return None
-    if repository.has_active_extraction_job(connection, conversation_id, exclude_job_id):
-        return None
-    cursor = repository.cursor(connection, conversation_id)
-    after = repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)
-    if not is_due(after, settings.every_messages, significant_patterns(conversation.effective_language)):
-        return None
-    return _enqueue_extraction(connection, queue, conversation_id, conversation.character_id)
+        return []
+    patterns = significant_patterns(conversation.effective_language)
+    queued: list[Job | None] = []
+    for member in conversation.member_keys:
+        if repository.has_active_extraction_job(connection, member, exclude_job_id):
+            continue
+        cursor = repository.cursor(connection, member)
+        after = repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)
+        if is_due(after, settings.every_messages, patterns):
+            queued.append(_enqueue_extraction(connection, queue, member))
+    return [job for job in queued if job is not None]
 
 
-def _enqueue_extraction(connection: Connection, queue: JobQueue, conversation_id: str, character_id: str) -> Job | None:
+def _enqueue_extraction(connection: Connection, queue: JobQueue, member: MemberKey) -> Job | None:
     try:
         return queue.enqueue(
             connection,
             JobKind.MEMORY_EXTRACTION,
             {},
-            conversation_id=conversation_id,
-            character_id=character_id,
+            conversation_id=member.conversation_id,
+            character_id=member.character_id,
         )
     except QueueFullError:
-        logger.info("memory_extraction_not_queued", conversation_id=conversation_id, state="queue_full")
+        logger.info("memory_extraction_not_queued", conversation_id=member.conversation_id, state="queue_full")
         return None
 
 
-def idle_flush_due(connection: Connection, settings: ExtractionSettings, now: datetime) -> str | None:
-    """Returns the chat whose last messages are to be read now because it went quiet (docs/memory-engine.md, Triggers,
-    Idle flush), or None. Only reads.
+def idle_flush_due(connection: Connection, settings: ExtractionSettings, now: datetime) -> MemberKey | None:
+    """Returns the member that is to read the last messages of its chat now because the chat went quiet
+    (docs/memory-engine.md, Triggers, Idle flush), or None. Only reads.
 
-    The chat has had no new message for `idle_flush_minutes`, has enough of them unread and none still being produced
-    (lyrveil.memory.window.is_idle_due). With more than one, the chat that went quiet last goes first. The chats that
-    persistence.memory_extraction.quiet_conversations leaves out are never returned.
+    The chat has had no new message for `idle_flush_minutes`, and the member has enough of them unread and none still
+    being produced (lyrveil.memory.window.is_idle_due). With more than one, the chat that went quiet last goes first.
+    The members that persistence.memory_extraction.quiet_members leaves out are never returned.
     """
     quiet_before = to_utc_text(now - timedelta(minutes=settings.idle_flush_minutes))
-    for conversation_id in repository.quiet_conversations(connection, quiet_before, IDLE_FLUSH_MIN_MESSAGES):
-        cursor = repository.cursor(connection, conversation_id)
-        if is_idle_due(repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)):
-            return conversation_id
+    for member in repository.quiet_members(connection, quiet_before, IDLE_FLUSH_MIN_MESSAGES):
+        cursor = repository.cursor(connection, member)
+        if is_idle_due(repository.messages_after(connection, member.conversation_id, cursor, limit=SCAN_LIMIT)):
+            return member
     return None
 
 
 def queue_idle_flush(
     connection: Connection, queue: JobQueue, settings: ExtractionSettings, now: datetime
 ) -> Job | None:
-    """Queues a `memory_extraction` job for the chat of idle_flush_due, in the caller's write transaction, and returns
-    it; None when no chat is due or the queue is full (logged).
+    """Queues a `memory_extraction` job for the member of idle_flush_due, in the caller's write transaction, and
+    returns it; None when no chat is due or the queue is full (logged).
 
-    One chat at a time: the caller asks again a minute later. The check and the job are in one transaction and the job
-    is what makes the chat not due, so two callers never queue the same messages twice.
+    One at a time: the caller asks again a minute later. The check and the job are in one transaction and the job is
+    what makes the member not due, so two callers never queue the same messages twice.
     """
-    conversation_id = idle_flush_due(connection, settings, now)
-    conversation = None if conversation_id is None else conversation_repository.get(connection, conversation_id)
-    if conversation is None:
-        return None
-    return _enqueue_extraction(connection, queue, conversation.id, conversation.character_id)
+    member = idle_flush_due(connection, settings, now)
+    return None if member is None else _enqueue_extraction(connection, queue, member)
 
 
-def queue_reevaluation(connection: Connection, queue: JobQueue, conversation_id: str, seq: int) -> Job | None:
-    """Queues a `memory_reevaluation` job for the messages around `seq`, in the caller's write transaction, and
-    returns it (docs/memory-engine.md, Invalidation after message changes, step 6).
+def queue_reevaluation(connection: Connection, queue: JobQueue, conversation_id: str, seq: int) -> list[Job]:
+    """Queues a `memory_reevaluation` job for the messages around `seq`, one for each member of the conversation, in
+    the caller's write transaction, and returns them (docs/memory-engine.md, Invalidation after message changes, step
+    6).
 
-    The range runs from `seq - REEVALUATION_SPAN` to `seq + REEVALUATION_SPAN`, cut to the messages extraction has
-    passed (1 to `last_extracted_seq`): later ones are read by the next extraction anyway. Returns None, writing
-    nothing, when extraction has not passed `seq`, for a missing or deleted conversation, when a queued job already
-    names the same range, or when the queue is full (logged).
+    The range runs from `seq - REEVALUATION_SPAN` to `seq + REEVALUATION_SPAN`, cut to the messages that the member's
+    extraction has passed (1 to `last_extracted_seq`): later ones are read by the next extraction anyway. Queues nothing
+    for a member whose extraction has not passed `seq` or that has a queued job of the same range, for a missing or
+    deleted conversation, or when the queue is full (logged).
     """
     conversation = conversation_repository.get(connection, conversation_id)
     if conversation is None or conversation.status is ConversationStatus.DELETED:
-        return None
-    cursor = repository.cursor(connection, conversation_id)
+        return []
+    queued = [_enqueue_reevaluation(connection, queue, member, seq) for member in conversation.member_keys]
+    return [job for job in queued if job is not None]
+
+
+def _enqueue_reevaluation(connection: Connection, queue: JobQueue, member: MemberKey, seq: int) -> Job | None:
+    cursor = repository.cursor(connection, member)
     if seq > cursor:
         return None
+    kind, conversation_id = JobKind.MEMORY_REEVALUATION, member.conversation_id
     payload = {"from_seq": max(1, seq - REEVALUATION_SPAN), "to_seq": min(seq + REEVALUATION_SPAN, cursor)}
-    if queue.has_queued(connection, JobKind.MEMORY_REEVALUATION, conversation_id, payload):
+    if queue.has_queued(connection, kind, conversation_id, payload, member.character_id):
         return None
     try:
         return queue.enqueue(
-            connection,
-            JobKind.MEMORY_REEVALUATION,
-            payload,
-            conversation_id=conversation_id,
-            character_id=conversation.character_id,
+            connection, kind, payload, conversation_id=conversation_id, character_id=member.character_id
         )
     except QueueFullError:
         logger.info("memory_reevaluation_not_queued", conversation_id=conversation_id, state="queue_full")
@@ -298,6 +311,10 @@ class _Prepared:
     memory_refs: Mapping[str, repository.ShownMemory]
     episode_refs: Mapping[str, repository.ShownEpisode]
     reevaluation: bool = False
+
+    @property
+    def member(self) -> MemberKey:
+        return MemberKey(self.conversation_id, self.character_id)
 
 
 @dataclass
@@ -366,8 +383,9 @@ class MemoryExtractionService:
         self._clock = clock
 
     async def __call__(self, job: Job, context: RunContext) -> JobOutcome:
-        """Analyzes the next window of the job's conversation, or for `memory_reevaluation` the window of the range its
-        payload names (`{"from_seq", "to_seq"}`), and returns JobDone with `status` and what it stored.
+        """Analyzes the next window of the job's member (the chat's first one when the job names none), or for
+        `memory_reevaluation` the window of the range its payload names (`{"from_seq", "to_seq"}`), and returns JobDone
+        with `status` and what it stored.
 
         `status` is `completed` (with `run_id`, `run_attempt`, `from_seq`, `to_seq`, `attempts` and the counts of
         _Counts), `already_extracted` (the window's run was completed before: no generation, the cursor moves past
@@ -454,8 +472,9 @@ class MemoryExtractionService:
             conversation = conversation_repository.get(connection, conversation_id)
             if conversation is None or conversation.status is ConversationStatus.DELETED:
                 return _Skipped("conversation_deleted")
-            self._consistency.expire(connection, conversation_id, moment)
-            cursor = repository.cursor(connection, conversation_id)
+            member = MemberKey(conversation_id, job.character_id or conversation.character_id)
+            self._consistency.expire(connection, member, moment)
+            cursor = repository.cursor(connection, member)
             if named is None:
                 after = repository.messages_after(connection, conversation_id, cursor, limit=SCAN_LIMIT)
                 window = select_window(after, cursor)
@@ -469,9 +488,10 @@ class MemoryExtractionService:
                 window = select_window(found, first - 1)
             if window is None:
                 return _Skipped("nothing_to_extract")
-            run = repository.find_run(connection, conversation_id, window.hash, PROMPT_VERSION, SCHEMA_VERSION)
+            run_key = _run_key(conversation, member, window)
+            run = repository.find_run(connection, conversation_id, run_key, PROMPT_VERSION, SCHEMA_VERSION)
             if run is not None and run.status == "completed" and named is None:
-                repository.advance_cursor(connection, conversation_id, window.to_seq)
+                repository.advance_cursor(connection, member, window.to_seq)
                 queue_extraction_if_due(connection, self._queue, conversation_id, self._settings, exclude_job_id=job.id)
                 return _Skipped("already_extracted", run.id)
             if run is not None and run.status == "completed" and not _completed_before(run, job):
@@ -481,8 +501,9 @@ class MemoryExtractionService:
                 repository.insert_run(
                     connection,
                     run_id=run_id,
-                    conversation_id=conversation_id,
+                    member=member,
                     window=window,
+                    window_hash=run_key,
                     prompt_version=PROMPT_VERSION,
                     schema_version=SCHEMA_VERSION,
                     now=now,
@@ -490,12 +511,12 @@ class MemoryExtractionService:
             else:
                 run_id, run_attempt = run.id, run.attempt + 1
                 repository.restart_run(connection, run_id, window)
-            character = conversation_repository.find_profile(connection, conversation.character_id)
+            character = conversation_repository.find_profile(connection, member.character_id)
             assert character is not None, "a conversation's character cannot be removed while the chat exists"
             language = conversation.effective_language
-            existing = _existing(connection, conversation_id, window, language)
-            state = self._state.current(connection, conversation_id)
-            episodes = repository.recent_episodes(connection, conversation_id, MAX_RECENT_EPISODES)
+            existing = _existing(connection, member, window, language)
+            state = self._state.current(connection, member)
+            episodes = repository.recent_episodes(connection, member, MAX_RECENT_EPISODES)
             context = repository.context_before(connection, conversation_id, window.from_seq, CONTEXT_MESSAGES)
             memory_refs = {f"E{number}": memory for number, memory in enumerate(existing, 1)}
             episode_refs = {f"P{number}": episode for number, episode in enumerate(episodes, 1)}
@@ -518,7 +539,7 @@ class MemoryExtractionService:
                 run_id=run_id,
                 run_attempt=run_attempt,
                 conversation_id=conversation_id,
-                character_id=conversation.character_id,
+                character_id=member.character_id,
                 language=language,
                 window=window,
                 prompt=prompt,
@@ -557,7 +578,7 @@ class MemoryExtractionService:
         }
 
         def work(connection: Connection) -> dict[str, Any]:
-            moved = not prepared.reevaluation and repository.cursor(connection, conversation_id) != window.from_seq - 1
+            moved = not prepared.reevaluation and repository.cursor(connection, prepared.member) != window.from_seq - 1
             again = repository.messages_after(
                 connection, conversation_id, window.from_seq - 1, limit=SCAN_LIMIT, up_to_seq=window.to_seq
             )
@@ -576,7 +597,7 @@ class MemoryExtractionService:
                 connection, prepared.run_id, "completed", raw_output=result.text, error_code=None, now=now
             )
             if not prepared.reevaluation:
-                repository.advance_cursor(connection, conversation_id, window.to_seq)
+                repository.advance_cursor(connection, prepared.member, window.to_seq)
                 queue_extraction_if_due(connection, self._queue, conversation_id, self._settings, exclude_job_id=job.id)
             outcome: dict[str, Any] = {
                 "status": "completed",
@@ -630,7 +651,7 @@ class MemoryExtractionService:
         cited: frozenset[str] = frozenset()
         update = result.state
         if prepared.reevaluation:
-            cited, newest = state_repository.cited_messages(connection, prepared.conversation_id)
+            cited, newest = state_repository.cited_messages(connection, prepared.member)
             if newest is not None and newest > prepared.window.to_seq and update != StateUpdate():
                 update = StateUpdate()
                 counts.state_update_skipped = True
@@ -702,18 +723,16 @@ def _prompt_messages(messages: Sequence[WindowMessage], names: Mapping[Author, s
     return [PromptMessage(m.seq, names.get(m.author, m.author.value), m.content) for m in messages]
 
 
-def _existing(
-    connection: Connection, conversation_id: str, window: Window, language: str
-) -> list[repository.ShownMemory]:
-    """Returns the memories the prompt shows: those whose words the window shares, best match first, then the most
-    recently changed ones, up to MAX_EXISTING_MEMORIES."""
+def _existing(connection: Connection, member: MemberKey, window: Window, language: str) -> list[repository.ShownMemory]:
+    """Returns the member's memories the prompt shows: those whose words the window shares, best match first, then the
+    most recently changed ones, up to MAX_EXISTING_MEMORIES."""
     match = match_query(" ".join(m.content for m in window.messages), language, max_terms=MAX_QUERY_TERMS)
     shown: list[repository.ShownMemory] = []
     if match is not None:
-        shown = repository.related_memories(connection, conversation_id, match, MAX_EXISTING_MEMORIES)
+        shown = repository.related_memories(connection, member, match, MAX_EXISTING_MEMORIES)
     if len(shown) < MAX_EXISTING_MEMORIES:
         known = {memory.id for memory in shown}
-        recent = repository.recent_memories(connection, conversation_id, MAX_EXISTING_MEMORIES)
+        recent = repository.recent_memories(connection, member, MAX_EXISTING_MEMORIES)
         shown += [memory for memory in recent if memory.id not in known][: MAX_EXISTING_MEMORIES - len(shown)]
     return shown
 
@@ -741,13 +760,13 @@ def _apply_episode(
         counts.dropped_items += 1
         return
     episode_print = fingerprint(f"{title} {description}", prepared.language)
-    same = repository.find_episode_by_fingerprint(connection, prepared.conversation_id, episode_print)
+    same = repository.find_episode_by_fingerprint(connection, prepared.member, episode_print)
     counts.top_episode_importance = max(counts.top_episode_importance, item.importance)
     if same is not None:
         counts.sources_added += repository.add_episode_sources(connection, same.id, sources)
         counts.episodes_confirmed += 1
         return
-    revived = repository.invalidated_episode_by_fingerprint(connection, prepared.conversation_id, episode_print)
+    revived = repository.invalidated_episode_by_fingerprint(connection, prepared.member, episode_print)
     if revived is not None:
         # Step 7 of the invalidation, for episodes: the same event read again brings its row back.
         repository.reactivate_episode(connection, revived, item.importance, to_utc_text(now))

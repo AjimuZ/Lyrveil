@@ -1,7 +1,10 @@
 """SQL of memory extraction: the messages of a window, the cursor, the runs, the memories and episodes a run shows and
 writes, the changes the consistency rules make with their revisions, the reactivation of invalidated memories and
-episodes by a re-evaluation, the tombstones that block a candidate, the conversation's extraction jobs, and the chats
-that went quiet before an extraction read them.
+episodes by a re-evaluation, the tombstones that block a candidate, the extraction jobs of a member, and the chats that
+went quiet before an extraction read them.
+
+What a character remembers is its own, also in a group (ADR 0090): a function that reads or writes memories, episodes,
+runs or the cursor takes the MemberKey of the character in its chat. Only the messages are common to the members.
 
 Every function works on a connection the caller owns and never commits. Writers open that connection with the WRITE
 option of lyrveil.persistence.database, so the service decides what one transaction holds: a run's memories, sources,
@@ -14,16 +17,18 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, RowMapping, text
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.memory.consistency import KnownMemory, Tombstone, value_hash
 from lyrveil.memory.window import Window, WindowMessage
 
 _WINDOW_SELECT = """
-SELECT m.id, m.seq, m.author, m.status, m.deleted_at, m.created_at, v.id AS variant_id, v.content, v.content_hash
+SELECT m.id, m.seq, m.author, m.character_id, m.status, m.deleted_at, m.created_at, v.id AS variant_id, v.content,
+       v.content_hash
 FROM messages AS m LEFT JOIN message_variants AS v ON v.id = m.active_variant_id
 """
-# The memories in use: those of the conversation that prompts use and the fingerprint index keeps unique.
+# The memories in use: those of the member that prompts use and the fingerprint index keeps unique.
 _SHOWN_STATUSES = "('active', 'uncertain')"
 # The memories a run shows: in use, and never an `identity_candidate`, which no prompt shows
 # (docs/consistency-engine.md, Rules and enforcement).
@@ -35,6 +40,7 @@ m.locked, m.conflict_group_id, m.fingerprint, m.valid_from, m.created_at, m.upda
 AS source_max_seq
 """
 _KNOWN_SELECT = f"SELECT {_KNOWN_COLUMNS} FROM memories AS m"
+_OWN_MEMORIES = "m.conversation_id = :id AND m.character_id = :character_id"
 # A source that still holds: its message is visible and shows the variant the source read. `src` is the source row and
 # `msg` its message.
 VALID_SOURCE = "msg.deleted_at IS NULL AND msg.active_variant_id = src.variant_id"
@@ -134,24 +140,35 @@ def _window_message(row: RowMapping) -> WindowMessage:
         variant_id=row["variant_id"],
         content_hash=row["content_hash"],
         created_at=row["created_at"],
+        character_id=row["character_id"],
     )
 
 
-def cursor(connection: Connection, conversation_id: str) -> int:
-    """Returns `last_extracted_seq`, the seq of the last message extraction has passed (0 before the first run). The
-    conversation must exist."""
+def _owner(member: MemberKey) -> dict[str, str]:
+    return {"id": member.conversation_id, "character_id": member.character_id}
+
+
+def cursor(connection: Connection, member: MemberKey) -> int:
+    """Returns the member's `last_extracted_seq`, the seq of the last message its extraction has passed (0 before the
+    first run). The member must exist."""
     value: int = connection.execute(
-        text("SELECT last_extracted_seq FROM conversations WHERE id = :id"), {"id": conversation_id}
+        text(
+            "SELECT last_extracted_seq FROM conversation_members "
+            "WHERE conversation_id = :id AND character_id = :character_id"
+        ),
+        _owner(member),
     ).scalar_one()
     return value
 
 
-def advance_cursor(connection: Connection, conversation_id: str, to_seq: int) -> None:
-    """Moves `last_extracted_seq` to `to_seq` when that is further; it never moves back. `updated_at` is left alone,
-    because the cursor is not a change the user sees."""
+def advance_cursor(connection: Connection, member: MemberKey, to_seq: int) -> None:
+    """Moves the member's `last_extracted_seq` to `to_seq` when that is further; it never moves back."""
     connection.execute(
-        text("UPDATE conversations SET last_extracted_seq = max(last_extracted_seq, :seq) WHERE id = :id"),
-        {"seq": to_seq, "id": conversation_id},
+        text(
+            "UPDATE conversation_members SET last_extracted_seq = max(last_extracted_seq, :seq) "
+            "WHERE conversation_id = :id AND character_id = :character_id"
+        ),
+        {**_owner(member), "seq": to_seq},
     )
 
 
@@ -221,17 +238,18 @@ def find_run(
     )
 
 
-def run_topics(connection: Connection, conversation_id: str, oldest: int, newest: int, limit: int) -> list[RunTopic]:
-    """Returns the topics of up to `limit` completed runs whose window ends from seq `oldest` to `newest`, the last
-    window first and, of the runs of one window, the last finished first."""
+def run_topics(connection: Connection, member: MemberKey, oldest: int, newest: int, limit: int) -> list[RunTopic]:
+    """Returns the topics of up to `limit` completed runs of the member whose window ends from seq `oldest` to
+    `newest`, the last window first and, of the runs of one window, the last finished first."""
     rows = connection.execute(
         text(
             "SELECT from_seq, to_seq, window_hash, "
             "CASE WHEN json_valid(raw_output) THEN json_extract(raw_output, '$.state.current_topic') END AS topic "
-            "FROM memory_extraction_runs WHERE conversation_id = :id AND status = 'completed' "
-            "AND to_seq BETWEEN :oldest AND :newest ORDER BY to_seq DESC, finished_at DESC, id LIMIT :limit"
+            "FROM memory_extraction_runs WHERE conversation_id = :id AND character_id = :character_id "
+            "AND status = 'completed' AND to_seq BETWEEN :oldest AND :newest "
+            "ORDER BY to_seq DESC, finished_at DESC, id LIMIT :limit"
         ),
-        {"id": conversation_id, "oldest": oldest, "newest": newest, "limit": limit},
+        {**_owner(member), "oldest": oldest, "newest": newest, "limit": limit},
     ).mappings()
     return [RunTopic(row["from_seq"], row["to_seq"], row["window_hash"], row["topic"]) for row in rows]
 
@@ -240,25 +258,28 @@ def insert_run(
     connection: Connection,
     *,
     run_id: str,
-    conversation_id: str,
+    member: MemberKey,
     window: Window,
+    window_hash: str,
     prompt_version: str,
     schema_version: str,
     now: str,
 ) -> None:
-    """Adds the `running` run of a window, at attempt 1."""
+    """Adds the `running` run of a window for the member, at attempt 1, under the key `window_hash`
+    (lyrveil.memory.window.member_hash)."""
     connection.execute(
         text(
-            "INSERT INTO memory_extraction_runs (id, conversation_id, from_seq, to_seq, window_hash, prompt_version, "
-            "schema_version, status, attempt, created_at) VALUES (:id, :conversation_id, :from_seq, :to_seq, :hash, "
-            ":prompt, :schema, 'running', 1, :now)"
+            "INSERT INTO memory_extraction_runs (id, conversation_id, character_id, from_seq, to_seq, window_hash, "
+            "prompt_version, schema_version, status, attempt, created_at) VALUES (:id, :conversation_id, "
+            ":character_id, :from_seq, :to_seq, :hash, :prompt, :schema, 'running', 1, :now)"
         ),
         {
             "id": run_id,
-            "conversation_id": conversation_id,
+            "conversation_id": member.conversation_id,
+            "character_id": member.character_id,
             "from_seq": window.from_seq,
             "to_seq": window.to_seq,
-            "hash": window.hash,
+            "hash": window_hash,
             "prompt": prompt_version,
             "schema": schema_version,
             "now": now,
@@ -297,17 +318,17 @@ def _shown_memory(row: RowMapping) -> ShownMemory:
     return ShownMemory(id=row["id"], content=row["content"], status=row["status"])
 
 
-def related_memories(connection: Connection, conversation_id: str, match: str, limit: int) -> list[ShownMemory]:
-    """Returns up to `limit` memories of the conversation a run shows (active or uncertain, no `identity_candidate`)
+def related_memories(connection: Connection, member: MemberKey, match: str, limit: int) -> list[ShownMemory]:
+    """Returns up to `limit` memories of the member a run shows (active or uncertain, no `identity_candidate`)
     whose index row matches `match` (from lyrveil.memory.text.match_query), best match first."""
     rows = (
         connection.execute(
             text(
                 "SELECT m.id, m.content, m.status FROM memory_fts JOIN memories AS m "
-                "ON m.id = memory_fts.memory_id WHERE memory_fts MATCH :match AND m.conversation_id = :id "
+                f"ON m.id = memory_fts.memory_id WHERE memory_fts MATCH :match AND {_OWN_MEMORIES} "
                 f"AND {_SHOWN} ORDER BY bm25(memory_fts, 0.0, 2.0, 1.0), m.id LIMIT :limit"
             ),
-            {"match": match, "id": conversation_id, "limit": limit},
+            {**_owner(member), "match": match, "limit": limit},
         )
         .mappings()
         .all()
@@ -315,15 +336,15 @@ def related_memories(connection: Connection, conversation_id: str, match: str, l
     return [_shown_memory(row) for row in rows]
 
 
-def recent_memories(connection: Connection, conversation_id: str, limit: int) -> list[ShownMemory]:
-    """Returns up to `limit` memories of the conversation a run shows, the most recently changed first."""
+def recent_memories(connection: Connection, member: MemberKey, limit: int) -> list[ShownMemory]:
+    """Returns up to `limit` memories of the member a run shows, the most recently changed first."""
     rows = (
         connection.execute(
             text(
-                f"SELECT m.id, m.content, m.status FROM memories AS m WHERE m.conversation_id = :id AND {_SHOWN} "
+                f"SELECT m.id, m.content, m.status FROM memories AS m WHERE {_OWN_MEMORIES} AND {_SHOWN} "
                 "ORDER BY m.updated_at DESC, m.id DESC LIMIT :limit"
             ),
-            {"id": conversation_id, "limit": limit},
+            {**_owner(member), "limit": limit},
         )
         .mappings()
         .all()
@@ -358,18 +379,16 @@ def known_memory(connection: Connection, memory_id: str) -> KnownMemory | None:
     return None if row is None else _known_memory(row)
 
 
-def known_by_fingerprint(
-    connection: Connection, character_id: str, conversation_id: str, fingerprint: str
-) -> KnownMemory | None:
-    """Returns the memory of the conversation in use (active or uncertain) with this fingerprint, the one the unique
+def known_by_fingerprint(connection: Connection, member: MemberKey, fingerprint: str) -> KnownMemory | None:
+    """Returns the memory of the member in use (active or uncertain) with this fingerprint, the one the unique
     index allows, of any kind, or None."""
     row = (
         connection.execute(
             text(
-                f"{_KNOWN_SELECT} WHERE m.character_id = :character_id AND m.conversation_id = :id "
-                f"AND m.fingerprint = :fingerprint AND m.status IN {_SHOWN_STATUSES}"
+                f"{_KNOWN_SELECT} WHERE {_OWN_MEMORIES} AND m.fingerprint = :fingerprint "
+                f"AND m.status IN {_SHOWN_STATUSES}"
             ),
-            {"character_id": character_id, "id": conversation_id, "fingerprint": fingerprint},
+            {**_owner(member), "fingerprint": fingerprint},
         )
         .mappings()
         .first()
@@ -378,20 +397,20 @@ def known_by_fingerprint(
 
 
 def similar_candidates(
-    connection: Connection, conversation_id: str, kind: str, subject: str | None, match: str, limit: int
+    connection: Connection, member: MemberKey, kind: str, subject: str | None, match: str, limit: int
 ) -> list[KnownMemory]:
-    """Returns up to `limit` memories of the conversation in use, of this kind and subject (both None counts as the
+    """Returns up to `limit` memories of the member in use, of this kind and subject (both None counts as the
     same), whose index row matches `match`, best match first: the only memories that can be near duplicates, since
     those share most stems."""
     rows = (
         connection.execute(
             text(
                 f"SELECT {_KNOWN_COLUMNS} FROM memory_fts JOIN memories AS m ON m.id = memory_fts.memory_id "
-                "WHERE memory_fts MATCH :match AND m.conversation_id = :id AND m.kind = :kind "
+                f"WHERE memory_fts MATCH :match AND {_OWN_MEMORIES} AND m.kind = :kind "
                 f"AND m.subject_key IS :subject AND m.status IN {_SHOWN_STATUSES} "
                 "ORDER BY bm25(memory_fts, 0.0, 2.0, 1.0), m.id LIMIT :limit"
             ),
-            {"match": match, "id": conversation_id, "kind": kind, "subject": subject, "limit": limit},
+            {**_owner(member), "match": match, "kind": kind, "subject": subject, "limit": limit},
         )
         .mappings()
         .all()
@@ -399,17 +418,17 @@ def similar_candidates(
     return [_known_memory(row) for row in rows]
 
 
-def subject_rivals(connection: Connection, conversation_id: str, subject: str) -> list[KnownMemory]:
-    """Returns the active lasting memories of the conversation with this subject and a value, other than identity
+def subject_rivals(connection: Connection, member: MemberKey, subject: str) -> list[KnownMemory]:
+    """Returns the active lasting memories of the member with this subject and a value, other than identity
     candidates: those guard 3 compares a new value with."""
     rows = (
         connection.execute(
             text(
-                f"{_KNOWN_SELECT} WHERE m.conversation_id = :id AND m.subject_key = :subject AND m.status = 'active' "
+                f"{_KNOWN_SELECT} WHERE {_OWN_MEMORIES} AND m.subject_key = :subject AND m.status = 'active' "
                 "AND m.durability = 'lasting' AND m.value_text IS NOT NULL AND m.kind <> 'identity_candidate' "
                 "ORDER BY m.created_at, m.id"
             ),
-            {"id": conversation_id, "subject": subject},
+            {**_owner(member), "subject": subject},
         )
         .mappings()
         .all()
@@ -418,14 +437,9 @@ def subject_rivals(connection: Connection, conversation_id: str, subject: str) -
 
 
 def matching_tombstones(
-    connection: Connection,
-    character_id: str,
-    conversation_id: str,
-    fingerprint: str,
-    subject: str | None,
-    value_hash: str | None,
+    connection: Connection, member: MemberKey, fingerprint: str, subject: str | None, value_hash: str | None
 ) -> list[Tombstone]:
-    """Returns the tombstones of the character's conversation that can block a candidate: those with its fingerprint,
+    """Returns the tombstones of the member that can block a candidate: those with its fingerprint,
     and those with its subject key and value hash. The comparison with the sources is `consistency.is_blocked`."""
     rows = (
         connection.execute(
@@ -436,13 +450,7 @@ def matching_tombstones(
                 "(subject_key IS NOT NULL AND subject_key IS :subject AND value_hash IS NOT NULL "
                 "AND value_hash IS :value_hash))"
             ),
-            {
-                "character_id": character_id,
-                "id": conversation_id,
-                "fingerprint": fingerprint,
-                "subject": subject,
-                "value_hash": value_hash,
-            },
+            {**_owner(member), "fingerprint": fingerprint, "subject": subject, "value_hash": value_hash},
         )
         .mappings()
         .all()
@@ -460,17 +468,17 @@ def matching_tombstones(
 
 
 def was_replaced(
-    connection: Connection, conversation_id: str, fingerprint: str, subject: str | None, hashed_value: str | None
+    connection: Connection, member: MemberKey, fingerprint: str, subject: str | None, hashed_value: str | None
 ) -> bool:
-    """Tells whether a `superseded` memory of the conversation has this fingerprint, or this subject key and value hash,
+    """Tells whether a `superseded` memory of the member has this fingerprint, or this subject key and value hash,
     as a tombstone matches."""
     rows = connection.execute(
         text(
             "SELECT fingerprint, value_text, language FROM memories WHERE conversation_id = :id "
-            "AND status = 'superseded' AND (fingerprint = :fingerprint OR "
+            "AND character_id = :character_id AND status = 'superseded' AND (fingerprint = :fingerprint OR "
             "(subject_key IS NOT NULL AND subject_key IS :subject AND value_text IS NOT NULL))"
         ),
-        {"id": conversation_id, "fingerprint": fingerprint, "subject": subject},
+        {**_owner(member), "fingerprint": fingerprint, "subject": subject},
     ).mappings()
     return any(
         row["fingerprint"] == fingerprint
@@ -618,16 +626,16 @@ def join_conflict(
     )
 
 
-def expire_memories(connection: Connection, conversation_id: str, reason: str, now: str) -> list[str]:
-    """Marks `expired`, each with a revision by `consistency`, the temporary memories of the conversation in use whose
+def expire_memories(connection: Connection, member: MemberKey, reason: str, now: str) -> list[str]:
+    """Marks `expired`, each with a revision by `consistency`, the temporary memories of the member in use whose
     `expires_at` is at or before `now`, and returns their ids."""
     expired = list(
         connection.execute(
             text(
-                "SELECT id FROM memories WHERE conversation_id = :id AND durability = 'temporary' "
-                f"AND status IN {_SHOWN_STATUSES} AND expires_at <= :now ORDER BY id"
+                "SELECT id FROM memories WHERE conversation_id = :id AND character_id = :character_id "
+                f"AND durability = 'temporary' AND status IN {_SHOWN_STATUSES} AND expires_at <= :now ORDER BY id"
             ),
-            {"id": conversation_id, "now": now},
+            {**_owner(member), "now": now},
         ).scalars()
     )
     for memory_id in expired:
@@ -657,17 +665,15 @@ def add_memory_sources(connection: Connection, memory_id: str, sources: Sequence
     return added
 
 
-def invalidated_by_fingerprint(
-    connection: Connection, character_id: str, conversation_id: str, fingerprint: str
-) -> str | None:
-    """Returns the id of the conversation's `invalidated` memory with this fingerprint, the most recently changed one
+def invalidated_by_fingerprint(connection: Connection, member: MemberKey, fingerprint: str) -> str | None:
+    """Returns the id of the member's `invalidated` memory with this fingerprint, the most recently changed one
     when there are several, or None."""
     found: str | None = connection.execute(
         text(
             "SELECT id FROM memories WHERE character_id = :character_id AND conversation_id = :id "
             "AND fingerprint = :fingerprint AND status = 'invalidated' ORDER BY updated_at DESC, id DESC LIMIT 1"
         ),
-        {"character_id": character_id, "id": conversation_id, "fingerprint": fingerprint},
+        {**_owner(member), "fingerprint": fingerprint},
     ).scalar()
     return found
 
@@ -724,15 +730,15 @@ def drop_stale_memory_sources(connection: Connection, memory_id: str) -> int:
     return int(result.rowcount)
 
 
-def recent_episodes(connection: Connection, conversation_id: str, limit: int) -> list[ShownEpisode]:
-    """Returns up to `limit` active episodes of the conversation, the most recent first."""
+def recent_episodes(connection: Connection, member: MemberKey, limit: int) -> list[ShownEpisode]:
+    """Returns up to `limit` active episodes of the member, the most recent first."""
     rows = (
         connection.execute(
             text(
-                "SELECT id, title FROM episodic_memories WHERE conversation_id = :id AND status = 'active' "
-                "ORDER BY occurred_at DESC, id DESC LIMIT :limit"
+                "SELECT id, title FROM episodic_memories WHERE conversation_id = :id AND character_id = :character_id "
+                "AND status = 'active' ORDER BY occurred_at DESC, id DESC LIMIT :limit"
             ),
-            {"id": conversation_id, "limit": limit},
+            {**_owner(member), "limit": limit},
         )
         .mappings()
         .all()
@@ -740,16 +746,15 @@ def recent_episodes(connection: Connection, conversation_id: str, limit: int) ->
     return [ShownEpisode(id=row["id"], title=row["title"]) for row in rows]
 
 
-def find_episode_by_fingerprint(connection: Connection, conversation_id: str, fingerprint: str) -> ShownEpisode | None:
-    """Returns the active episode of the conversation with this fingerprint, the one the unique index allows, or
-    None."""
+def find_episode_by_fingerprint(connection: Connection, member: MemberKey, fingerprint: str) -> ShownEpisode | None:
+    """Returns the active episode of the member with this fingerprint, the one the unique index allows, or None."""
     row = (
         connection.execute(
             text(
-                "SELECT id, title FROM episodic_memories WHERE conversation_id = :id AND fingerprint = :fingerprint "
-                "AND status = 'active'"
+                "SELECT id, title FROM episodic_memories WHERE conversation_id = :id AND character_id = :character_id "
+                "AND fingerprint = :fingerprint AND status = 'active'"
             ),
-            {"id": conversation_id, "fingerprint": fingerprint},
+            {**_owner(member), "fingerprint": fingerprint},
         )
         .mappings()
         .first()
@@ -757,15 +762,15 @@ def find_episode_by_fingerprint(connection: Connection, conversation_id: str, fi
     return None if row is None else ShownEpisode(id=row["id"], title=row["title"])
 
 
-def invalidated_episode_by_fingerprint(connection: Connection, conversation_id: str, fingerprint: str) -> str | None:
-    """Returns the id of the conversation's `invalidated` episode with this fingerprint, the most recently changed one
+def invalidated_episode_by_fingerprint(connection: Connection, member: MemberKey, fingerprint: str) -> str | None:
+    """Returns the id of the member's `invalidated` episode with this fingerprint, the most recently changed one
     when there are several, or None."""
     found: str | None = connection.execute(
         text(
-            "SELECT id FROM episodic_memories WHERE conversation_id = :id AND fingerprint = :fingerprint "
-            "AND status = 'invalidated' ORDER BY updated_at DESC, id DESC LIMIT 1"
+            "SELECT id FROM episodic_memories WHERE conversation_id = :id AND character_id = :character_id "
+            "AND fingerprint = :fingerprint AND status = 'invalidated' ORDER BY updated_at DESC, id DESC LIMIT 1"
         ),
-        {"id": conversation_id, "fingerprint": fingerprint},
+        {**_owner(member), "fingerprint": fingerprint},
     ).scalar()
     return found
 
@@ -850,43 +855,44 @@ def link_episodes(connection: Connection, from_episode_id: str, to_episode_id: s
     )
 
 
-def has_active_extraction_job(connection: Connection, conversation_id: str, exclude_job_id: str | None) -> bool:
-    """Tells whether a `memory_extraction` job of the conversation is queued or running, other than
-    `exclude_job_id`."""
+def has_active_extraction_job(connection: Connection, member: MemberKey, exclude_job_id: str | None) -> bool:
+    """Tells whether a `memory_extraction` job of the member is queued or running, other than `exclude_job_id`."""
     return (
         connection.execute(
             text(
                 "SELECT 1 FROM generation_jobs WHERE kind = 'memory_extraction' AND conversation_id = :id "
-                "AND status IN ('queued', 'running') AND (:exclude IS NULL OR id != :exclude) LIMIT 1"
+                "AND character_id = :character_id AND status IN ('queued', 'running') "
+                "AND (:exclude IS NULL OR id != :exclude) LIMIT 1"
             ),
-            {"id": conversation_id, "exclude": exclude_job_id},
+            {**_owner(member), "exclude": exclude_job_id},
         ).first()
         is not None
     )
 
 
-def quiet_conversations(connection: Connection, quiet_before: str, least: int) -> list[str]:
-    """Returns the chats whose last message is not after `quiet_before` (UTC text) and that have at least `least`
-    message numbers after the cursor, the one that went quiet last first. The caller reads the messages: a number can
-    belong to a deleted, failed or pending one.
+def quiet_members(connection: Connection, quiet_before: str, least: int) -> list[MemberKey]:
+    """Returns the members of the chats whose last message is not after `quiet_before` (UTC text) that have at least
+    `least` message numbers after their cursor, those of the chat that went quiet last first, each chat's in their
+    order. The caller reads the messages: a number can belong to a deleted, failed or pending one.
 
-    Leaves out deleted chats, chats with an extraction queued or running, and chats where one that began after the last
-    message failed or was cancelled: it had its attempts, and the next message starts another. Archived chats count,
-    because the chats that share their memories read theirs. Returns none while an image is asked for or drawn, since a
-    text job that waits there makes the scheduler cut a batch of images and load the models once more.
+    Leaves out deleted chats, members with an extraction queued or running, and members for whom one that began after
+    the last message failed or was cancelled: it had its attempts, and the next message starts another. Archived chats
+    count, because the chats that share their memories read theirs. Returns none while an image is asked for or drawn,
+    since a text job that waits there makes the scheduler cut a batch of images and load the models once more.
     """
-    return list(
-        connection.execute(
-            text(
-                "SELECT c.id FROM conversations AS c WHERE c.status != 'deleted' "
-                "AND c.last_message_at <= :quiet_before AND c.next_seq - 1 - c.last_extracted_seq >= :least "
-                "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS i WHERE i.kind = 'image_request' "
-                "AND i.status IN ('queued', 'running')) "
-                "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS j WHERE j.kind = 'memory_extraction' "
-                "AND j.conversation_id = c.id AND (j.status IN ('queued', 'running') "
-                "OR (j.status IN ('failed', 'cancelled') AND j.created_at >= c.last_message_at))) "
-                "ORDER BY c.last_message_at DESC, c.id DESC"
-            ),
-            {"quiet_before": quiet_before, "least": least},
-        ).scalars()
+    rows = connection.execute(
+        text(
+            "SELECT c.id, cm.character_id FROM conversations AS c JOIN conversation_members AS cm "
+            "ON cm.conversation_id = c.id WHERE c.status != 'deleted' "
+            "AND c.last_message_at <= :quiet_before AND c.next_seq - 1 - cm.last_extracted_seq >= :least "
+            "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS i WHERE i.kind = 'image_request' "
+            "AND i.status IN ('queued', 'running')) "
+            "AND NOT EXISTS (SELECT 1 FROM generation_jobs AS j WHERE j.kind = 'memory_extraction' "
+            "AND j.conversation_id = c.id AND j.character_id = cm.character_id "
+            "AND (j.status IN ('queued', 'running') "
+            "OR (j.status IN ('failed', 'cancelled') AND j.created_at >= c.last_message_at))) "
+            "ORDER BY c.last_message_at DESC, c.id DESC, cm.position"
+        ),
+        {"quiet_before": quiet_before, "least": least},
     )
+    return [MemberKey(conversation_id, character_id) for conversation_id, character_id in rows]

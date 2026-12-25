@@ -2,9 +2,11 @@
 settle, episodes, summary checkpoints, the relationship state and its change log) and its small writes (lock, unlock,
 confirm, the user's choice in a doubt, a manual memory, and **Ricorda questo** on a message of the chat).
 
-Reads open one read transaction. Each write is one write transaction, and a confirmation or a settled doubt records its
-revisions with the change. Edits and deletions are MemoryService's. Every read names its owner (a character or a
-conversation), so one chat's data never mixes with another's.
+Reads open one read transaction. In a group each member has its own memories and its own relationship with the user (ADR
+0090): what is of one character names it, and the first member stands for a caller that names none. Each write is one
+write transaction, and a confirmation or a settled doubt records its revisions with the change. Edits and deletions are
+MemoryService's. Every read names its owner (a character or a conversation), so one chat's data never mixes with
+another's.
 """
 
 from collections.abc import Callable, Sequence
@@ -15,6 +17,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine
 
 from lyrveil.consistency.state import DIMENSIONS, INITIAL_VALUES, band
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus
@@ -24,6 +27,7 @@ from lyrveil.memory.doubts import DoubtMemory, find_doubts, subjects_to_clear
 from lyrveil.memory.retrieval import RELATIVE_DATE_FILE
 from lyrveil.memory.text import fingerprint, negated_stems
 from lyrveil.memory.window import is_significant, phrase_patterns
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import memories as stored_memories
 from lyrveil.persistence import memory_studio as repository
 from lyrveil.persistence import messages as message_repository
@@ -269,14 +273,17 @@ class MemoryStudioService:
 
         write(self._engine, work)
 
-    def create(self, conversation_id: str, content: str, kind: str, importance: int) -> dict[str, Any]:
-        """Adds a memory the user wrote to the conversation: provenance `user_confirmed`, confidence 1.0, lasting,
-        active, in the conversation's language, with no source message. Returns it as `get_memory` does.
+    def create(
+        self, conversation_id: str, content: str, kind: str, importance: int, character_id: str | None = None
+    ) -> dict[str, Any]:
+        """Adds a memory the user wrote for the member `character_id` of the conversation: provenance
+        `user_confirmed`, confidence 1.0, lasting, active, in the conversation's language, with no source message.
+        Returns it as `get_memory` does.
 
-        Raises NotFoundError for an unknown conversation, ValidationFailedError for a text outside 1 to 280 characters,
-        a kind that is not one of MANUAL_KINDS or an importance outside 1 to 5, ContentPolicyBlockedError for a text
-        that fails the content guard, as the text of a persona may (the model reads both, and this one as a certain
-        fact), and ConflictError when a memory in use of the conversation already has the same fingerprint.
+        Raises NotFoundError for an unknown conversation or member, ValidationFailedError for a text outside 1 to 280
+        characters, a kind that is not one of MANUAL_KINDS or an importance outside 1 to 5, ContentPolicyBlockedError
+        for a text that fails the content guard, as the text of a persona may (the model reads both, and this one as a
+        certain fact), and ConflictError when a memory in use of the member already has the same fingerprint.
         """
         text_ = _checked_by_hand(content.strip(), kind)
         if not 1 <= importance <= 5:
@@ -284,14 +291,10 @@ class MemoryStudioService:
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> dict[str, Any]:
-            owner = repository.conversation_owner(connection, conversation_id)
-            if owner is None:
-                raise NotFoundError(_NO_CONVERSATION)
-            character_id, language = owner
-            digest = fingerprint(text_, language)
-            if repository.fingerprint_taken(connection, character_id, conversation_id, digest):
+            member, language = _member(connection, conversation_id, character_id)
+            if repository.fingerprint_taken(connection, member, fingerprint(text_, language)):
                 raise ConflictError(_DUPLICATE)
-            memory = _by_hand(character_id, conversation_id, language, text_, kind, importance, valid_from=now)
+            memory = _by_hand(member, language, text_, kind, importance, valid_from=now)
             return _insert_by_hand(connection, memory, now)
 
         return write(self._engine, work)
@@ -300,6 +303,10 @@ class MemoryStudioService:
         """**Ricorda questo**: keeps `content`, what the user wants remembered of the message, as a memory by hand of
         its conversation, and returns it as `get_memory` does with whether it is new. Line breaks and repeated spaces
         become one space.
+
+        In a group a message of the user is remembered by every member, since they all read it, and a message of a
+        member by that member alone. Either all of them take it or none does: the memory returned is the first one's,
+        and it is new when it is for any of them.
 
         Like every memory by hand it rests on the user's word and has no source, so it stays when the message is edited,
         deleted or regenerated. A text that counts from its day, such as "Domani ha un esame", takes the message's date.
@@ -320,47 +327,49 @@ class MemoryStudioService:
 
         def work(connection: Connection) -> tuple[dict[str, Any], bool]:
             message = message_repository.get_message(connection, message_id)
-            owner = None if message is None else repository.conversation_owner(connection, message.conversation_id)
-            if message is None or message.deleted_at is not None or owner is None:
+            if message is None or message.deleted_at is not None:
+                raise NotFoundError(_NO_MESSAGE)
+            conversation = conversation_repository.get(connection, message.conversation_id)
+            if conversation is None or conversation.deleted_at is not None:
                 raise NotFoundError(_NO_MESSAGE)
             if message.author is Author.SYSTEM or message.status not in _FINISHED or not message.content.strip():
                 raise ConflictError(_NOT_FINISHED)
             from_character = message.author is Author.CHARACTER
             if from_character and kind not in CHARACTER_KINDS:
                 raise ValidationFailedError(_ABOUT_USER)
-            character_id, language = owner
+            language = conversation.effective_language
             from_its_day = is_significant(text_, phrase_patterns(language, RELATIVE_DATE_FILE))
-            digest = fingerprint(text_, language)
-            known = known_by_fingerprint(connection, character_id, message.conversation_id, digest)
-            if known is None:
-                memory = _by_hand(
-                    character_id,
-                    message.conversation_id,
-                    language,
-                    text_,
-                    kind,
-                    REMEMBERED_IMPORTANCE,
-                    valid_from=message.created_at if from_its_day else now,
-                )
-                return _insert_by_hand(connection, memory, now), True
-            if known.kind == IDENTITY_CANDIDATE:
-                raise ConflictError(_PROPOSED)
-            if negated_stems(known.content, language) != negated_stems(text_, language):
-                raise ConflictError(_OPPOSITE)
-            if known.kind in USER_KINDS and (from_character or kind == CHARACTER_FACT):
-                raise ConflictError(_DUPLICATE)
-            if known.kind == CHARACTER_FACT and kind in USER_KINDS:
-                raise ConflictError(_DUPLICATE)
-            kept = known.by_hand and known.durability == "lasting" and known.importance >= REMEMBERED_IMPORTANCE
-            if known.status == "active" and not kept:
-                repository.make_by_hand(
-                    connection,
-                    known.id,
-                    importance=REMEMBERED_IMPORTANCE,
-                    valid_from=None if from_its_day else now,
-                    now=now,
-                )
-            return memory_detail(connection, known.id), False
+
+            def remember_for(member: MemberKey) -> tuple[str, bool]:
+                """Keeps the text for one member and returns the id of its memory, and whether that is new."""
+                known = known_by_fingerprint(connection, member, fingerprint(text_, language))
+                if known is None:
+                    day = message.created_at if from_its_day else now
+                    memory = _by_hand(member, language, text_, kind, REMEMBERED_IMPORTANCE, valid_from=day)
+                    _insert_by_hand(connection, memory, now)
+                    return memory.id, True
+                if known.kind == IDENTITY_CANDIDATE:
+                    raise ConflictError(_PROPOSED)
+                if negated_stems(known.content, language) != negated_stems(text_, language):
+                    raise ConflictError(_OPPOSITE)
+                if known.kind in USER_KINDS and (from_character or kind == CHARACTER_FACT):
+                    raise ConflictError(_DUPLICATE)
+                if known.kind == CHARACTER_FACT and kind in USER_KINDS:
+                    raise ConflictError(_DUPLICATE)
+                kept = known.by_hand and known.durability == "lasting" and known.importance >= REMEMBERED_IMPORTANCE
+                if known.status == "active" and not kept:
+                    repository.make_by_hand(
+                        connection,
+                        known.id,
+                        importance=REMEMBERED_IMPORTANCE,
+                        valid_from=None if from_its_day else now,
+                        now=now,
+                    )
+                return known.id, False
+
+            members = [member for member in conversation.member_keys if member.character_id == message.character_id]
+            kept_ids = [remember_for(member) for member in members or conversation.member_keys]
+            return memory_detail(connection, kept_ids[0][0]), any(created for _, created in kept_ids)
 
         return write(self._engine, work)
 
@@ -394,30 +403,30 @@ class MemoryStudioService:
 
         return read(self._engine, work)
 
-    def relationship(self, conversation_id: str) -> dict[str, Any]:
-        """Returns the conversation's relationship state: `written` (false before any run wrote one), the narrative,
-        expectations, boundaries, emotional state, topic, open threads, goals, narrative changes, recent events, the
-        `description` in words, the `bands` per dimension and the four `values`, which the Studio shows as advanced.
-        The topic is the one that scores the memories of the next reply (topic_of_the_moment), not a stored column.
-        Raises NotFoundError for an unknown or deleted conversation."""
+    def relationship(self, conversation_id: str, character_id: str | None = None) -> dict[str, Any]:
+        """Returns the relationship state of the member `character_id` of the conversation: `written` (false before any
+        run wrote one), the narrative, expectations, boundaries, emotional state, topic, open threads, goals, narrative
+        changes, recent events, the `description` in words, the `bands` per dimension and the four `values`, which the
+        Studio shows as advanced. The topic is the one that scores the memories of the next reply (topic_of_the_moment),
+        not a stored column. Raises NotFoundError for an unknown or deleted conversation and for an unknown member."""
 
         def work(connection: Connection) -> dict[str, Any]:
-            _require_conversation(connection, conversation_id)
-            row = repository.relationship_row(connection, conversation_id)
+            member, _ = _member(connection, conversation_id, character_id)
+            row = repository.relationship_row(connection, member)
             newest = message_repository.last_visible(connection, conversation_id)
             if row is not None and newest is not None:
-                row["current_topic"] = topic_of_the_moment(connection, conversation_id, newest.seq)
+                row["current_topic"] = topic_of_the_moment(connection, member, newest.seq)
             return _relationship(row)
 
         return read(self._engine, work)
 
-    def relationship_history(self, conversation_id: str) -> list[dict[str, Any]]:
-        """Returns the newest 200 rows of the conversation's change log, each with its reason and source messages.
-        Raises NotFoundError for an unknown or deleted conversation."""
+    def relationship_history(self, conversation_id: str, character_id: str | None = None) -> list[dict[str, Any]]:
+        """Returns the newest 200 rows of the change log of the member `character_id`, each with its reason and source
+        messages. Raises NotFoundError as `relationship` does."""
 
         def work(connection: Connection) -> list[dict[str, Any]]:
-            _require_conversation(connection, conversation_id)
-            return repository.state_history(connection, conversation_id, MAX_HISTORY)
+            member, _ = _member(connection, conversation_id, character_id)
+            return repository.state_history(connection, member, MAX_HISTORY)
 
         return read(self._engine, work)
 
@@ -444,22 +453,24 @@ def _checked_by_hand(content: str, kind: str) -> str:
     return content
 
 
+def _member(connection: Connection, conversation_id: str, character_id: str | None) -> tuple[MemberKey, str]:
+    """Returns the member of the conversation, its first one when `character_id` is None, and the language of the
+    conversation. Raises NotFoundError for an unknown or deleted conversation and for a character that is not in it."""
+    owner = repository.conversation_owner(connection, conversation_id, character_id)
+    if owner is None:
+        raise NotFoundError(_NO_CONVERSATION)
+    return owner
+
+
 def _by_hand(
-    character_id: str,
-    conversation_id: str,
-    language: str,
-    content: str,
-    kind: str,
-    importance: int,
-    *,
-    valid_from: str,
+    member: MemberKey, language: str, content: str, kind: str, importance: int, *, valid_from: str
 ) -> NewMemory:
     """Returns a memory that rests on the user's word: `user_confirmed` with confidence 1.0, lasting, active, with no
     subject and no value."""
     return NewMemory(
         id=new_id(),
-        character_id=character_id,
-        conversation_id=conversation_id,
+        character_id=member.character_id,
+        conversation_id=member.conversation_id,
         kind=kind,
         content=content,
         subject_key=None,

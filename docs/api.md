@@ -349,15 +349,16 @@ Delivered in P03.2b: duplicate, archive, unarchive and purge.
   an archived character, unless it is asked for that character with `character_id`; a new conversation with an archived
   character is refused with `409 CONFLICT`, as before. `404 NOT_FOUND` for an unknown character.
 - `GET /characters/{id}/purge-preview` answers `{"conversations", "messages", "versions"}`: the conversations in any
-  status, their messages and the card versions that a purge deletes. Memories, images and assets join the preview when
-  their tables exist.
+  status, groups included, their messages and the card versions that a purge deletes. Memories, images and assets join
+  the preview when their tables exist.
 - `POST /characters/{id}/purge` answers `204` after it deletes, in one transaction, the jobs that name the character,
   its conversations or their messages, its memories, images and image proposals, the notifications of its chats, the
   message variants, messages, conversations, traits, asset rows, visual profile, versions and the character (until
   [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), also its original card and the card
   import that created it); the asset and image files are removed after the commit, and the database and the
   backups are cleaned as for a chat (see Conversations). The preview does not count assets yet. Since [ADR
-  0063](decisions/0063-definitive-deletion-and-debug-mode.md) it takes no body: the `confirm_name` check is gone, and
+  0063](decisions/0063-definitive-deletion-and-debug-mode.md) it takes no body: the `confirm_name` check is gone. Since
+  P23.4 the groups of the character go too, and a job of one of them that is running answers `409` like its own; and
   the interface asks once. `409 CONFLICT` while one of those jobs is running. `404 NOT_FOUND` for an unknown character.
   Nothing is deleted in any refusal.
 
@@ -665,7 +666,9 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   same words says the opposite, is an `identity_candidate`, or is about the user where this one is about the character or
   comes from its message, or the other way round. `422` for a text outside 1 to 280 characters, the kind `identity_candidate`, and a `user_fact`,
   `user_preference` or `boundary` from a message of the character; `422 CONTENT_POLICY_BLOCKED` as for `POST /memories`.
-  A refusal writes nothing.
+  A refusal writes nothing. In a group every member remembers a message of the user, and a message of a character is
+  remembered by that one alone; `memory` is that of the first, and `created` is true when it is new for any of them
+  (P23.4).
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
   "proactive.max_per_day_global": 6, "images.auto_detect_requests": true, "voice.enabled": true,
   "voice.replies": "mirror"}` and `PATCH /settings` takes the
@@ -965,9 +968,9 @@ the delivered ones stay out of `backend/openapi.json` ([The OpenAPI document](#t
 | `GET /episodes?character_id=&conversation_id=&q=` | Events. |
 | `PATCH`, `DELETE /episodes/{id}` | Correct or remove. |
 | `GET /conversations/{id}/summaries` | All checkpoints with status. |
-| `GET /conversations/{id}/relationship` | Current state. |
+| `GET /conversations/{id}/relationship?character_id=` | Current state of a member, the first one without `character_id` (P23.4). |
 | `PATCH /conversations/{id}/relationship` | Correct the narrative, expectations or limits. Records `user_correction`. |
-| `GET /conversations/{id}/relationship/history` | Change log with reasons. |
+| `GET /conversations/{id}/relationship/history?character_id=` | Change log with reasons, of a member as above. |
 | `POST /conversations/{id}/memory/reprocess` | Re-runs extraction on the whole conversation. |
 
 What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persistence/memory_studio.py`):
@@ -984,10 +987,12 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
   memories of its conflict group. `POST /memories` takes `{"conversation_id", "content", "kind", "importance"}` and writes
   a lasting, active memory in the conversation's language, `user_confirmed` with confidence 1.0 and no source (`404`,
   `409` for the same content as a memory in use, `422` for text outside 1 to 280 characters, an importance outside 1 to 5
-  or the kind `identity_candidate`); shared memories are not written yet. `PATCH` takes `content`, `subject`, `value`
-  and `importance`, answers the memory, and records a revision (`409` for a duplicate, `422` for a bad value). `DELETE`
-  answers `204`. Since P21.13 the text of `POST`, and that of `PATCH` when it changes, passes the
-  [content guard](security.md#content-safeguards): `422 CONTENT_POLICY_BLOCKED`, and nothing is written.
+  or the kind `identity_candidate`); shared memories are not written yet. Since P23.4 it also takes `character_id`, the
+  member of a group that is to remember it: without it, the first one, and `404` for one that is not in the chat.
+  `PATCH` takes `content`, `subject`, `value` and `importance`, answers the memory, and records a revision (`409` for a
+  duplicate, `422` for a bad value). `DELETE` answers `204`. Since P21.13 the text of `POST`, and that of `PATCH` when
+  it changes, passes the [content guard](security.md#content-safeguards): `422 CONTENT_POLICY_BLOCKED`, and nothing is
+  written.
 - **Lock and confirm.** `lock` and `unlock` write no revision and keep the version. `confirm` records a revision (actor
   `user`, reason `confirm`) and sets provenance `user_confirmed` and confidence 1.0; confirming a confirmed memory
   changes nothing, and `409` answers a memory that is not active or uncertain.

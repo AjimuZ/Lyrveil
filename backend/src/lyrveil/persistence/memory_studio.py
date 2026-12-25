@@ -15,6 +15,7 @@ from typing import Any
 
 from sqlalchemy import Connection, RowMapping, bindparam, text
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.memory.doubts import DoubtMemory
 from lyrveil.memory.text import match_query
 from lyrveil.persistence.memory_extraction import VALID_SOURCE, revise
@@ -74,16 +75,21 @@ def character_exists(connection: Connection, character_id: str) -> bool:
     return connection.execute(text("SELECT 1 FROM characters WHERE id = :id"), {"id": character_id}).first() is not None
 
 
-def conversation_owner(connection: Connection, conversation_id: str) -> tuple[str, str] | None:
-    """Returns `(character_id, effective language)` of a conversation that is not deleted, or None."""
+def conversation_owner(
+    connection: Connection, conversation_id: str, character_id: str | None = None
+) -> tuple[MemberKey, str] | None:
+    """Returns the member `character_id` of a conversation that is not deleted, its first member when that is None,
+    with the effective language of the conversation. None when the conversation or that member does not exist."""
     row = connection.execute(
         text(
-            "SELECT c.character_id, coalesce(c.language, ch.primary_language) FROM conversations AS c "
-            "JOIN characters AS ch ON ch.id = c.character_id WHERE c.id = :id AND c.deleted_at IS NULL"
+            "SELECT cm.character_id, coalesce(c.language, ch.primary_language) FROM conversations AS c "
+            "JOIN characters AS ch ON ch.id = c.character_id "
+            "JOIN conversation_members AS cm ON cm.conversation_id = c.id "
+            "WHERE c.id = :id AND c.deleted_at IS NULL AND cm.character_id = coalesce(:character_id, c.character_id)"
         ),
-        {"id": conversation_id},
+        {"id": conversation_id, "character_id": character_id},
     ).first()
-    return None if row is None else (str(row[0]), str(row[1]))
+    return None if row is None else (MemberKey(conversation_id, str(row[0])), str(row[1]))
 
 
 def search_languages(connection: Connection, character_id: str) -> list[str]:
@@ -361,15 +367,19 @@ def close_proposal(connection: Connection, memory_id: str, now: str) -> None:
     )
 
 
-def fingerprint_taken(connection: Connection, character_id: str, conversation_id: str, fingerprint: str) -> bool:
-    """Tells whether a memory in use (active or uncertain) of the conversation already has this fingerprint."""
+def fingerprint_taken(connection: Connection, member: MemberKey, fingerprint: str) -> bool:
+    """Tells whether a memory in use (active or uncertain) of the member already has this fingerprint."""
     return (
         connection.execute(
             text(
                 "SELECT 1 FROM memories WHERE character_id = :character_id AND conversation_id = :conversation_id "
                 "AND fingerprint = :fingerprint AND status IN ('active', 'uncertain') LIMIT 1"
             ),
-            {"character_id": character_id, "conversation_id": conversation_id, "fingerprint": fingerprint},
+            {
+                "character_id": member.character_id,
+                "conversation_id": member.conversation_id,
+                "fingerprint": fingerprint,
+            },
         ).first()
         is not None
     )
@@ -463,12 +473,13 @@ def conversation_summaries(connection: Connection, conversation_id: str) -> list
     return summaries
 
 
-def relationship_row(connection: Connection, conversation_id: str) -> dict[str, Any] | None:
-    """Returns the conversation's `relationship_states` row with its lists decoded and the titles of its recent
+def relationship_row(connection: Connection, member: MemberKey) -> dict[str, Any] | None:
+    """Returns the member's `relationship_states` row with its lists decoded and the titles of its recent
     episodes, or None when the state was never written."""
     row = (
         connection.execute(
-            text("SELECT * FROM relationship_states WHERE conversation_id = :id"), {"id": conversation_id}
+            text("SELECT * FROM relationship_states WHERE conversation_id = :id AND character_id = :character_id"),
+            {"id": member.conversation_id, "character_id": member.character_id},
         )
         .mappings()
         .first()
@@ -492,16 +503,16 @@ def relationship_row(connection: Connection, conversation_id: str) -> dict[str, 
     return state
 
 
-def state_history(connection: Connection, conversation_id: str, limit: int) -> list[dict[str, Any]]:
-    """Returns up to `limit` rows of the conversation's change log in any status, the newest first, each with its
+def state_history(connection: Connection, member: MemberKey, limit: int) -> list[dict[str, Any]]:
+    """Returns up to `limit` rows of the member's change log in any status, the newest first, each with its
     cited messages as `sources` (a message that no longer exists is left out)."""
     rows = connection.execute(
         text(
             "SELECT id, event_kind, dimension, delta, value_before, value_after, reason, source_message_ids_json, "
             "run_id, status, created_at FROM character_state_history WHERE conversation_id = :id "
-            "ORDER BY created_at DESC, rowid DESC LIMIT :limit"
+            "AND character_id = :character_id ORDER BY created_at DESC, rowid DESC LIMIT :limit"
         ),
-        {"id": conversation_id, "limit": limit},
+        {"id": member.conversation_id, "character_id": member.character_id, "limit": limit},
     ).mappings()
     history = []
     for row in rows:

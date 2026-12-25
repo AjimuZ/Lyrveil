@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from integration.chats import writer
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
 from lyrveil.jobs.handlers import JobDone, JobHandler, RunContext
@@ -187,6 +188,7 @@ def add_messages(engine: Engine, conversation_id: str, turns: Sequence[tuple[Aut
                 seq=message_repository.take_seq(connection, conversation_id, now),
                 client_message_id=None,
                 author=author,
+                character_id=writer(connection, conversation_id, author),
                 status=MessageStatus.COMPLETE,
                 read_state="sent" if author is Author.USER else None,
                 content=content,
@@ -342,14 +344,13 @@ class Chat:
         self.runtime = ScriptedRuntime()
         self.service = MemoryExtractionService(engine, self.runtime, queue=self.queue, clock=clock)
         self.messages = MessageService(engine, self.queue, clock=clock)
-        job = write(
+        self.job: Job
+        [self.job] = write(
             engine,
             lambda connection: queue_extraction_if_due(
                 connection, self.queue, self.conversation_id, ExtractionSettings()
             ),
         )
-        assert job is not None, "ten unprocessed messages make the chat due"
-        self.job: Job = job
 
     async def extract(self, answer: str, *turns: tuple[Author, str]) -> dict[str, Any]:
         """Adds `turns` as new messages, runs the next window with `answer` and returns the job's result."""
@@ -493,7 +494,7 @@ async def test_an_edit_invalidates_derived_data_and_reevaluation_restores_what_h
     assert {row["status"] for row in rows(migrated, "SELECT status FROM episodic_memories")} == {"active"}
     [restored] = rows(migrated, "SELECT trust, emotional_state FROM relationship_states")
     assert (restored["trust"], restored["emotional_state"]) == (before["trust"], "Stanca ma serena")
-    [cursor] = rows(migrated, "SELECT last_extracted_seq FROM conversations")
+    [cursor] = rows(migrated, "SELECT last_extracted_seq FROM conversation_members")
     assert cursor["last_extracted_seq"] == 10, "a re-evaluation never moves the cursor"
 
     [summary_job] = queued(migrated, chat.queue, JobKind.SUMMARY_CHECKPOINT)
@@ -723,6 +724,10 @@ async def test_a_closed_proposal_does_not_come_back_from_its_own_messages(migrat
 
 
 # The tables a run writes, which a run cut by a crash must leave as they were.
+CURSORS = (
+    "SELECT cm.last_extracted_seq, c.last_summarized_seq FROM conversations AS c "
+    "JOIN conversation_members AS cm ON cm.conversation_id = c.id"
+)
 DERIVED = ("memories", "memory_sources", "memory_fts", "episodic_memories", "episodic_sources", "relationship_states")
 
 
@@ -757,7 +762,7 @@ async def test_a_restart_keeps_memories_and_cursors_and_resumes_the_interrupted_
         assert (recovered.id, recovered.status) == (chat.job.id, JobStatus.QUEUED)
         assert recovered.error_code == "JOB_INTERRUPTED"
         assert derived_rows(restarted) == kept
-        [cursors] = rows(restarted, "SELECT last_extracted_seq, last_summarized_seq FROM conversations")
+        [cursors] = rows(restarted, CURSORS)
         assert (cursors["last_extracted_seq"], cursors["last_summarized_seq"]) == (10, 0)
         runs = "SELECT from_seq, to_seq, status, attempt FROM memory_extraction_runs ORDER BY from_seq"
         assert values(restarted, runs) == [(1, 10, "completed", 1), (11, 20, "running", 1)]
@@ -776,7 +781,7 @@ async def test_a_restart_keeps_memories_and_cursors_and_resumes_the_interrupted_
             "Ama il mare.",
             "Lavora allo Studio Rossi.",
         ]
-        [cursors] = rows(restarted, "SELECT last_extracted_seq FROM conversations")
+        [cursors] = rows(restarted, CURSORS)
         assert cursors["last_extracted_seq"] == 20
     finally:
         restarted.dispose()
@@ -849,10 +854,9 @@ async def test_a_long_chat_never_changes_the_canonical_data(migrated: Engine, cl
     add_messages(migrated, conversation_id, turns)
     queue = JobQueue(clock=clock)
     runtime = ScriptedRuntime(answer=synthetic_answer)
-    extraction = write(
+    [extraction] = write(
         migrated, lambda connection: queue_extraction_if_due(connection, queue, conversation_id, ExtractionSettings())
     )
-    assert extraction is not None
     summary = write(
         migrated,
         lambda connection: queue.enqueue(
@@ -872,7 +876,7 @@ async def test_a_long_chat_never_changes_the_canonical_data(migrated: Engine, cl
     assert canonical_hash(migrated) == before
     assert count(migrated, "character_versions") == 0
     assert windows == 84, "1000 messages in windows of 12"
-    [cursors] = rows(migrated, "SELECT last_extracted_seq, last_summarized_seq FROM conversations")
+    [cursors] = rows(migrated, CURSORS)
     assert (cursors["last_extracted_seq"], cursors["last_summarized_seq"]) == (1000, 960)
     candidates = rows(migrated, "SELECT count(*) AS n FROM memories WHERE kind = 'identity_candidate'")
     assert candidates[0]["n"] == windows, "each proposed age is kept as a candidate only"

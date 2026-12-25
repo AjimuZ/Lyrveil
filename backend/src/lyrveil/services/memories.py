@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import write
@@ -131,7 +132,8 @@ class MemoryService:
             repository.delete(connection, memory.id)
             group_id = memory.conflict_group_id
             if group_id is not None and memory.conversation_id is not None and memory.status in _IN_USE:
-                free_last_member(connection, memory.conversation_id, group_id, memory.language, now)
+                member = MemberKey(memory.conversation_id, memory.character_id)
+                free_last_member(connection, member, group_id, memory.language, now)
 
         write(self._engine, work)
 

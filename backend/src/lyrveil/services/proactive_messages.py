@@ -575,6 +575,7 @@ class ProactiveMessageService:
                 seq=repository.take_seq(connection, event.conversation_id, now),
                 client_message_id=None,
                 author=Author.CHARACTER,
+                character_id=event.character_id,
                 status=MessageStatus.COMPLETE,
                 read_state=None,
                 content=written.text,

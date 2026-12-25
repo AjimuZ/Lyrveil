@@ -135,6 +135,8 @@ flowchart TD
 | Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
 | Re-evaluation | A source message changed. See [Invalidation](#invalidation-after-message-changes). |
 
+In a group each member is checked apart and has its own job ([Delivered in P23.4](#delivered-in-p234)).
+
 Extraction uses the already loaded model. Its jobs are eligible only in `LLM_READY`, never
 cause a mode change and yield to any foreground job
 ([scheduling](gpu-orchestration.md#scheduling-rules)).
@@ -143,7 +145,8 @@ cause a mode change and yield to any foreground job
 
 - From `last_extracted_seq + 1` to the newest complete message, at most 12 messages.
 - The 2 previous messages are added as read-only context.
-- `window_hash` covers the identifier and content hash of each active variant.
+- `window_hash` covers the identifier and content hash of each active variant, and the member after the first of a
+  group.
 
 ### Idempotency and failure
 
@@ -523,6 +526,27 @@ the pure `is_blocked` ([Testing](testing.md#memory)).
 `tests/unit/test_memory_consistency.py`, `tests/integration/test_memory_studio_api.py`,
 `tests/integration/test_memory_retrieval.py`, `conversation-screen.spec.ts`, `remember-message.spec.ts` and
 `tests/e2e/specs/conversation.spec.mjs` hold T-MEM-34. Written, not yet run.
+
+### Delivered in P23.4
+
+What a character remembers in a group is its own ([ADR 0090](decisions/0090-group-conversations.md)). The messages are
+common, everything that extraction writes from them is not. Written, not yet run. A group cannot be started yet, and
+the lines that a group adds to the extraction prompt come with P23.7.
+
+- **The key.** `MemberKey` (`lyrveil/domain/conversations.py`) is a chat and one of its characters. Every function that
+  reads or writes memories, episodes, runs, the cursor or the state takes it, so no query can filter by chat alone.
+- **Extraction.** `queue_extraction_if_due` checks each member against its own cursor and queues one job for each that
+  is due. A run writes for its member only. The run of a window is unique in its chat, so the hash of a member after the
+  first also covers its id (`member_hash`); the first one keeps the plain hash, which is that of every one-to-one chat.
+- **Idle flush.** One member at a time, the chat that went quiet last first.
+- **Invalidation.** A changed message is weighed for every member: its memories and episodes, its state, and one
+  re-evaluation for each member whose cursor has passed the message.
+- **Ricorda questo.** Every member remembers what the user wrote, because all of them read it, and only the author
+  remembers from its own message. All of them take the memory or none does: a refusal for one refuses it for all.
+- **Shared memory.** A group with the switch on is in the pool of each member, with its other chats that have the same
+  persona. A member never reads what another one keeps in the same group.
+- **Deletion.** Deleting a character deletes its groups too, and with them what the other members remember of them.
+  The photos of the other members stay in the gallery.
 
 ## Retrieval
 

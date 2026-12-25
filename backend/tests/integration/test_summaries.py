@@ -15,6 +15,7 @@ import pytest
 from sqlalchemy import Connection, Engine, RowMapping, text
 from sqlalchemy.exc import IntegrityError
 
+from integration.chats import writer
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
 from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, RunContext
@@ -134,6 +135,7 @@ def add_message(engine: Engine, conversation_id: str, author: Author, content: s
             seq=message_repository.take_seq(connection, conversation_id, now),
             client_message_id=None,
             author=author,
+            character_id=writer(connection, conversation_id, author),
             status=MessageStatus.COMPLETE,
             read_state="sent" if author is Author.USER else None,
             content=content,

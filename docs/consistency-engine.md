@@ -32,7 +32,8 @@ what reaches the user, so the character stays the same whichever verified profil
 
 ## Character State Manager
 
-One state per conversation, in `relationship_states`.
+One state for each member of a conversation, in `relationship_states`: one in a chat with one character, and in a group
+one for each, which the others do not read ([ADR 0090](decisions/0090-group-conversations.md)).
 
 | Field | Form | Example |
 | --- | --- | --- |
@@ -121,7 +122,8 @@ memories and episodes, so the state rows are written with the run or not at all.
   re-evaluation proposes the state of its window again, without counting twice a relationship change a remaining row
   holds or overriding a newer state ([Delivered in P04.7](memory-engine.md#delivered-in-p047)).
 - **Isolation.** Every read, write and invalidation names one conversation, and the fold reads one conversation's
-  rows, so a change in one chat never reaches another (T-CON-03).
+  rows, so a change in one chat never reaches another (T-CON-03). Since P23.4 it names one member of the conversation
+  too, so in a group a change of one relationship never reaches the others (T-GRP-02).
 - **Prompt.** A chat with a `relationship_states` row has block 4 ([Block 4](prompting.md#block-4-state-and-time)). The
   table above words the bands from the user's side ("si fida di te"); block 4 speaks to the character, so it uses the
   same phrases turned to the second person with the user's name ("ti fidi di Sara"). A chat whose state was never

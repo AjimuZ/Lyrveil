@@ -44,6 +44,8 @@ erDiagram
   characters ||--|| character_visual_profiles : "has"
   characters ||--o{ character_assets : "has"
   characters ||--o{ conversations : "talks in"
+  conversations ||--|{ conversation_members : "is between"
+  characters ||--o{ conversation_members : "takes part in"
   scenarios |o--o{ conversations : "frames"
   conversations ||--o{ messages : "contains"
   messages ||--o{ message_variants : "has"
@@ -56,7 +58,7 @@ erDiagram
   messages ||--o{ memory_sources : "supports"
   conversations ||--o{ episodic_memories : "records"
   conversations ||--o{ conversation_summaries : "checkpoints"
-  conversations ||--|| relationship_states : "current"
+  conversation_members ||--o| relationship_states : "current"
   conversations ||--o{ character_state_history : "log"
   conversations ||--o{ memory_extraction_runs : "runs"
   generation_jobs ||--o| generated_images : "produces"
@@ -184,7 +186,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | TEXT | PK |
-| `character_id` | TEXT | FK, RESTRICT |
+| `character_id` | TEXT | FK, RESTRICT. In a group, the member at position 0 |
 | `scenario_id` | TEXT | FK, SET NULL |
 | `scenario_snapshot_json` | TEXT | Copy at creation. Later scenario edits never change a running story. |
 | `title` | TEXT | Default: the character's name |
@@ -197,7 +199,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |
-| `last_extracted_seq`, `last_summarized_seq` | INTEGER | Pipeline cursors |
+| `last_summarized_seq` | INTEGER | Cursor of the summaries. The one of extraction is of each member since revision `0032` |
 | `proactive_json` | TEXT | Settings, see [Scheduler](scheduler.md#per-conversation-settings). NULL until the first change; since P07.7 `ProactiveSettingsService` writes the whole document |
 | `created_at`, `updated_at`, `deleted_at` | TEXT | |
 
@@ -211,6 +213,21 @@ the delete is not stored. The delete also cancels the conversation's `pending` s
 P16.1: a delete removes the conversation and everything that belongs to it at once, its scheduled events included,
 and nothing restores it; see [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md).)
 
+### `conversation_members`
+
+The characters of a chat, one row each, one-to-one chats included ([ADR 0090](decisions/0090-group-conversations.md)).
+Revision `0032` (P23.3).
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `conversation_id` | TEXT | PK, FK, CASCADE |
+| `character_id` | TEXT | PK, FK, RESTRICT |
+| `position` | INTEGER | 0 to 2, unique in the chat. 0 is `conversations.character_id` |
+| `last_extracted_seq` | INTEGER | Up to which message extraction has read the chat for this member. Default 0 |
+
+Index: `(character_id)`. The trigger `conversations_first_member` writes the row at position 0 with the chat, so no chat
+is ever without it. Members are written when the chat starts and never change.
+
 ### `messages`
 
 | Column | Type | Rules |
@@ -220,6 +237,7 @@ and nothing restores it; see [ADR 0063](decisions/0063-definitive-deletion-and-d
 | `seq` | INTEGER | NOT NULL, unique with `conversation_id` |
 | `client_message_id` | TEXT | NULL, unique with `conversation_id`. Makes sending idempotent. |
 | `author` | TEXT | `user`, `character`, `system` |
+| `character_id` | TEXT | FK, RESTRICT. The member that wrote a message of a character, NULL for the user and the system. Since revision `0032` |
 | `kind` | TEXT | `text`, `image`, `mixed`, `notice` |
 | `status` | TEXT | `queued`, `streaming`, `complete`, `failed`, `interrupted` |
 | `read_state` | TEXT | `sent`, `read`. Simulated, user messages only |
@@ -450,8 +468,9 @@ Idempotency key and audit of each analysis.
 | --- | --- | --- |
 | `id` | TEXT | PK |
 | `conversation_id` | TEXT | FK, RESTRICT |
+| `character_id` | TEXT | FK, RESTRICT. The member for which the window was read, since revision `0032`. NULL is not written |
 | `from_seq`, `to_seq` | INTEGER | Window |
-| `window_hash` | TEXT | Hash of the active variants in the window |
+| `window_hash` | TEXT | Hash of the active variants in the window. For a member after the first it covers the member too, so that each has its own run |
 | `prompt_version`, `schema_version` | TEXT | |
 | `status` | TEXT | `running`, `completed`, `failed`, `superseded` |
 | `attempt` | INTEGER | |
@@ -508,11 +527,12 @@ Unique: `(conversation_id, level, from_seq, to_seq, version)`. Partial index on 
 
 ### `relationship_states`
 
-Layer E and the Character State Manager's current state. One row per conversation.
+Layer E and the Character State Manager's current state. One row for each member of a conversation.
 
 | Column | Type | Rules |
 | --- | --- | --- |
 | `conversation_id` | TEXT | PK, FK, RESTRICT |
+| `character_id` | TEXT | PK, FK, RESTRICT. Since revision `0032` |
 | `familiarity`, `trust`, `confidence`, `tension` | INTEGER | 0 to 100. Internal support |
 | `narrative` | TEXT | Description of the relationship. Primary |
 | `expectations`, `boundaries` | TEXT | Stated by the user or established in the story |
@@ -1055,7 +1075,7 @@ and never fails the reply. The row of a reply that failed, was blocked or was cu
 
 Since P04.2a, memory extraction (`lyrveil.persistence.memory_extraction`) writes `memory_extraction_runs`, conversation
 `memories` with `memory_sources` and `memory_fts`, `episodic_memories` with `episodic_sources`, `episode_links` and
-`episode_fts`, and `conversations.last_extracted_seq`, in one transaction per run
+`episode_fts`, and `last_extracted_seq` (of `conversation_members` since P23.3), in one transaction per run
 ([Delivered in P04.2a](memory-engine.md#delivered-in-p042a)). A source row names the message, its active variant at
 extraction time and that variant's `content_hash`. The cursor only moves forward and leaves `updated_at` alone. A run
 row is written `running` before generation and ends `completed`, `failed` or `superseded`; a later attempt on the same
@@ -1177,24 +1197,24 @@ files (delivered for the sounds of `media/voice/` only, since P24.4).
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): deleting a conversation and
 purging a character are definitive and leave no copy on the machine. The two rows above replace the soft delete with its
 30-day restore and the typed name. `lyrveil.persistence.conversations.purge` deletes, children first, the chat's jobs,
-`relationship_states` and `character_state_history`, its own memories and the shared memories that only its messages
-support (with their index rows, sources and revisions), the revisions its extraction runs wrote on the shared memories
-that stay, the sources its messages gave them, its tombstones, episodes with their sources, links and index rows,
-`memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`, `scheduled_events`,
-`notifications`, the image rows the delete takes (with the deleted asset rows that shared their files), the message
-variants, messages and the conversation (the triggers clear `message_fts` and `conversation_fts`, and `lore_links`
-cascade). Since P21.6 it also sets to NULL the `prompt_text` of every assembly of another chat whose
+`relationship_states` and `character_state_history` of every member, its own memories and the shared memories that only
+its messages support (with their index rows, sources and revisions), the revisions its extraction runs wrote on the
+shared memories that stay, the sources its messages gave them, its tombstones, episodes with their sources, links and
+index rows, `memory_extraction_runs`, `conversation_summaries`, `prompt_assemblies`, `image_proposals`,
+`scheduled_events`, `notifications`, the image rows the delete takes (with the deleted asset rows that shared their
+files), the message variants, messages and the conversation (the triggers clear `message_fts` and `conversation_fts`,
+and `lore_links` cascade). Since P21.6 it also sets to NULL the `prompt_text` of every assembly of another chat whose
 `memory_refs_json` names this one, and `DiagnosticsService.record` keeps no text for a reply whose prompt used a chat
-deleted in the meantime. The images the delete keeps lose their chat through their `SET NULL` keys; an image row already marked
-deleted, whose files are gone, never stays. Since P24.4 both purges also delete the `voice_clips` rows, before the
-variants they point at, and all their files, also when the images stay; the character purge deletes `character_voices`
-too. The character purge also deletes the notifications of its chats (and, before
-revision `0025`, its `card_imports` row). After the commit `lyrveil.services.erasure.Erasure` removes the files, runs
-the FTS5 `optimize` of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log
-and writes the backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets
-`PRAGMA secure_delete = ON`, so the freed pages are zeroed. Revision `0024` adds `conversations.debug_mode` (`INTEGER
-NOT NULL DEFAULT 0`, `CHECK` 0 or 1) and keeps `deleted` in the status `CHECK`; the backend purges the chats still in
-that status at its next start, keeping their images, and a delete answers `404` for them until then.
+deleted in the meantime. The images the delete keeps lose their chat through their `SET NULL` keys; an image row already
+marked deleted, whose files are gone, never stays. Since P24.4 both purges also delete the `voice_clips` rows, before
+the variants they point at, and all their files, also when the images stay; the character purge deletes
+`character_voices` too. The character purge also deletes the notifications of its chats (and, before revision `0025`,
+its `card_imports` row). After the commit `lyrveil.services.erasure.Erasure` removes the files, runs the FTS5 `optimize`
+of `message_fts`, `conversation_fts`, `memory_fts` and `episode_fts`, truncates the write-ahead log and writes the
+backups' erasure mark ([Backup and restore](operations.md#backup-and-restore)); every connection sets `PRAGMA
+secure_delete = ON`, so the freed pages are zeroed. Revision `0024` adds `conversations.debug_mode` (`INTEGER NOT NULL
+DEFAULT 0`, `CHECK` 0 or 1) and keeps `deleted` in the status `CHECK`; the backend purges the chats still in that status
+at its next start, keeping their images, and a delete answers `404` for them until then.
 
 Delivered in P03.2b: archiving and purging a character (`CharacterService.archive`, `unarchive`, `purge`; the SQL is in
 `lyrveil.persistence.characters`). Archive sets `status = archived` and `archived_at`, and the main conversation list then
@@ -1225,5 +1245,9 @@ delivered.
 - Revision `0031` ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)) adds `voice_clips`, `character_voices`,
   `conversations.voice_replies` and the two job kinds of speech. Its downgrade drops them, and the next start after an
   upgrade removes the sounds left in `media/voice/`.
+- Revision `0032` ([ADR 0090](decisions/0090-group-conversations.md)) adds `conversation_members` and
+  `messages.character_id`, moves the extraction cursor to each member and gives the runs, the relationship state and the
+  uniqueness of an episode their member. Every stored chat gets its character as its only member. The downgrade is
+  refused while a chat has more than one: delete the groups first.
 - A test applies all migrations on an empty database and compares the result with the
   models.
