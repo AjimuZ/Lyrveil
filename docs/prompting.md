@@ -63,7 +63,8 @@ The frame of the dynamic context:
 Old turns never carry the frame, so the stable text and the history stay byte-identical between
 replies, and KoboldCpp reuses them from its cache. A line that starts with a frame marker inside user
 text, character text, memories or summaries has its opening `[` replaced with `(`. Validator V2
-removes markers from replies. Structured tasks keep one system text and one user turn.
+removes markers from replies. The line before the current message has two more forms, for a
+[dictated message](#dictated-messages). Structured tasks keep one system text and one user turn.
 
 KoboldCpp parses control tokens written in the prompt and adds BOS itself, so no template writes BOS.
 Thinking is always off.
@@ -90,6 +91,27 @@ current message has none, because block 4 tells today's date.
 
 Replies, proactive messages and image captions have the markers; structured tasks have none. The effect on
 long chats is not measured: `test quality LongMemory` runs before and after, with the same models.
+
+### Dictated messages
+
+Written in P24.5 and not yet run. A model writes the transcript of a voice note
+([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)), so a word can be wrong. The prompt says so, and the character
+reads the message for its sense (`lyrveil/context/dictation.py`):
+
+| The current message | The line before it |
+| --- | --- |
+| Dictated, also several notes in a row | `[Messaggio vocale di {user_display_name}, trascritto in automatico: qualche parola può essere sbagliata]` |
+| Written and dictated messages in a row | `[Messaggio di {user_display_name}. Dopo (vocale) la trascrizione è automatica: qualche parola può essere sbagliata]`, and `(vocale) ` before each dictated one |
+
+- In the history a dictated message starts with `(vocale) `, after its day marker if it has one. It depends only on the
+  message, so the history stays the same text at every prompt.
+- A transcript that the user corrected or typed has no mark: the words are the user's own.
+- The marks are never stored. The memory retrieval, the lore, the reply checks, the memories and the summaries read the
+  transcript alone.
+- **Not copied.** V2 ends a reply at a copied line, and N6 removes `(vocale)` at the start of a line
+  ([Reply normalization](consistency-engine.md#reply-normalization)).
+
+Whether the marks help a real model with a wrong word is not measured.
 
 ### `gemma4`
 

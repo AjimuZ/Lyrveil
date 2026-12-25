@@ -2,8 +2,8 @@
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
 budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17), the
-length and the line of a direction (T-MSG-20), the place, the cut order and the cache of block 13 (T-MEM-31), and the
-user's words under a memory (T-MEM-32).
+length and the line of a direction (T-MSG-20), the place, the cut order and the cache of block 13 (T-MEM-31), the
+user's words under a memory (T-MEM-32) and the marks of the dictated messages (T-VOC-05).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -51,11 +51,13 @@ from lyrveil.context.builder import (
     split_messages,
 )
 from lyrveil.context.debug_mode import debug_line, debug_note
+from lyrveil.context.dictation import dictation_of
 from lyrveil.context.time_context import day_markers
 from lyrveil.domain.card import CharacterCard, MessageLength
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import Author, Message, MessageStatus
 from lyrveil.domain.personas import ChatPersona
+from lyrveil.domain.voice import Voice, VoiceSource, VoiceStatus
 from lyrveil.memory.profile import HEALTH, HOME, WORK, ProfileFact
 from lyrveil.memory.retrieval import estimate_tokens
 from lyrveil.memory.summaries import ACTIVE, Checkpoint
@@ -449,6 +451,61 @@ def test_the_messages_written_since_the_last_answer_are_one_current_message() ->
     # Without a number, as for a photo's caption, only the newest message is the current one.
     assert split_messages(messages) == split
     assert split_messages([], 0) is None
+
+
+def spoken(seq: int, content: str, *, author: Author = Author.USER, edited: bool = False) -> Message:
+    source = VoiceSource.RECORDED if author is Author.USER else VoiceSource.SYNTHESIZED
+    voice = Voice(f"voice-{seq}", source, VoiceStatus.READY, 1000, (), truncated=False, error_code=None)
+    return replace(message(seq, author, content), voice=voice, edited_at="2026-11-07T10:05:00.000Z" if edited else None)
+
+
+@pytest.mark.anyio
+async def test_a_dictated_message_says_so_and_the_retrieval_reads_only_its_words() -> None:
+    messages = [
+        spoken(1, "Ho visto Marta al porto."),
+        spoken(2, "Davvero?", author=Author.CHARACTER),
+        spoken(3, "Sì, ieri.", edited=True),
+        message(4, Author.CHARACTER, "E come sta?"),
+        spoken(5, "Sta benone."),
+        spoken(6, "Ti saluta."),
+    ]
+    split = split_messages(messages, 4)
+    assert split is not None
+    history, current = split
+    retriever = Retriever()
+    built = await build(
+        card(),
+        messages,
+        retriever=retriever,
+        history=history,
+        current=current,
+        dictation=dictation_of(messages, current),
+    )
+
+    line = "[Messaggio vocale di Utente, trascritto in automatico: qualche parola può essere sbagliata]"
+    assert f"{line}\nSta benone.\nTi saluta.<turn|>" in built.prompt.text
+    # The history marks the user's note alone: not the character's voice, and not a transcript that the user corrected.
+    assert built.prompt.text.count("(vocale) ") == 1
+    assert "(vocale) Ho visto Marta al porto." in built.prompt.prefix
+    [query] = retriever.queries
+    assert query.text.endswith("Sta benone.\nTi saluta.")
+    assert "(vocale)" not in query.text
+
+
+@pytest.mark.anyio
+async def test_only_the_dictated_messages_of_a_mixed_burst_have_the_mark() -> None:
+    messages = [message(1, Author.USER, "Ciao"), spoken(2, "Sono in treno."), spoken(3, "Arrivo.", edited=True)]
+    split = split_messages(messages, 0)
+    assert split is not None
+    history, current = split
+    dictation = dictation_of(messages, current)
+    built = await build(card(), messages, history=history, current=current, dictation=dictation)
+
+    line = "[Messaggio di Utente. Dopo (vocale) la trascrizione è automatica: qualche parola può essere sbagliata]"
+    assert f"{line}\nCiao\n(vocale) Sono in treno.\nArrivo.<turn|>" in built.prompt.text
+    # A written message, and a transcript that the user typed, need no mark.
+    assert dictation_of(messages, messages[0]) is not None
+    assert dictation_of([messages[0], messages[2]], messages[0]) is None
 
 
 def test_a_burst_over_its_limit_keeps_the_newest_messages() -> None:

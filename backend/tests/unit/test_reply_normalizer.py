@@ -277,6 +277,28 @@ def test_n6_removes_a_copied_day_marker_at_the_start_of_a_line(raw: str, expecte
         assert released + normalizer.finish("stop").tail == expected, chunks
 
 
+@pytest.mark.parametrize(
+    ("raw", "expected", "fired"),
+    [
+        ("(vocale) Ciao! Dormito bene?", "Ciao! Dormito bene?", {"N6": 1}),
+        ("Buonanotte!\n (Vocale) Anzi, no.", "Buonanotte!\nAnzi, no.", {"N6": 1}),
+        ("[Sabato 7 novembre 2026]\n(vocale) Ciao!", "Ciao!", {"N6": 2}),
+        ("(vocale)", "", {"N6": 1}),
+        # Another word in brackets, and the mark inside a line, are the reply's own text.
+        ("(voce bassa) Ci sei?", "(voce bassa) Ci sei?", {}),
+        ("Il tuo messaggio (vocale) era bello", "Il tuo messaggio (vocale) era bello", {}),
+        ("(voc", "(voc", {}),
+    ],
+)
+def test_n6_removes_a_copied_mark_of_a_dictated_message(raw: str, expected: str, fired: dict[str, int]) -> None:
+    whole = normalize_reply(raw, TESSA)
+    assert (whole.text, whole.fired) == (expected, fired)
+    for chunks in splits(raw):
+        normalizer = ReplyNormalizer(TESSA)
+        released = "".join(normalizer.feed(chunk) for chunk in chunks)
+        assert released + normalizer.finish("stop").tail == expected, chunks
+
+
 def test_n5_removes_emoji_only_for_mai_and_collapses_blank_lines_and_trailing_spaces() -> None:
     raw = "Ciao 😊! Ci vediamo \N{HEAVY BLACK HEART}\N{VARIATION SELECTOR-16} domani 👍"
     assert run(raw, ILARIO) == "Ciao! Ci vediamo domani"

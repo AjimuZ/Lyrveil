@@ -8,7 +8,7 @@ thinking is always off. Turn text is placed verbatim, except that frame markers 
 
 import re
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
@@ -16,10 +16,20 @@ from lyrveil.catalog import TextTemplate
 
 Role = Literal["user", "character"]
 
-# A line that starts, after optional spaces, with one of the two frame markers of docs/prompting.md, in any case.
+# How much of the current message a model wrote from a voice note (lyrveil.context.dictation); None for a written one.
+Dictated = Literal["whole", "part"] | None
+
+# The line before the current message. A character that knows of the transcription reads a wrong word for its sense.
+_MESSAGE_MARKERS: Mapping[Dictated, str] = {
+    None: "[Messaggio di {user}]",
+    "whole": "[Messaggio vocale di {user}, trascritto in automatico: qualche parola può essere sbagliata]",
+    "part": "[Messaggio di {user}. Dopo (vocale) la trascrizione è automatica: qualche parola può essere sbagliata]",
+}
+
+# A line that starts, after optional spaces, with one of the frame markers of docs/prompting.md, in any case.
 # A lone "\r" also starts a line, because the tokenizer and the model read it as a line break.
 _FRAME_MARKER_LINE = re.compile(
-    r"(?:^|(?<=\r))([^\S\r\n]*)\[(?=(?:contesto[^\S\r\n]+per|messaggio[^\S\r\n]+di)\b)",
+    r"(?:^|(?<=\r))([^\S\r\n]*)\[(?=(?:contesto[^\S\r\n]+per|messaggio(?:[^\S\r\n]+vocale)?[^\S\r\n]+di)\b)",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -27,8 +37,9 @@ _FRAME_MARKER_LINE = re.compile(
 def neutralize_frame_markers(text: str) -> str:
     """Returns `text` with the opening `[` of every line that starts with a frame marker replaced with `(`.
 
-    Only `[Contesto per` and `[Messaggio di` at the start of a line count, so other brackets, such as the `[sicuro]`
-    labels of memories, are kept. The function is idempotent, and it changes nothing else in the text.
+    Only `[Contesto per`, `[Messaggio di` and `[Messaggio vocale di` at the start of a line count, so other brackets,
+    such as the `[sicuro]` labels of memories, are kept. The function is idempotent, and it changes nothing else in the
+    text.
     """
     return _FRAME_MARKER_LINE.sub(r"\1(", text)
 
@@ -49,7 +60,7 @@ class ChatParts:
     `state`, `memories`, `lore` and `anchor` are blocks 4, 5, 12 and 9 of the dynamic context, in that order: an empty
     block is left out of the frame, and trailing line breaks of a block are dropped. The names fill the frame markers.
     `closing_note`, when not empty, follows the user's message on its own line in a reply, never in a proactive
-    message: the debug mode's note (ADR 0063).
+    message: the debug mode's note (ADR 0063). `dictated` chooses the line before the user's message of a reply.
     """
 
     stable_text: str
@@ -61,6 +72,7 @@ class ChatParts:
     user_display_name: str
     lore: str = ""
     closing_note: str = ""
+    dictated: Dictated = None
 
 
 @dataclass(frozen=True)
@@ -94,7 +106,8 @@ class PromptFormatter(ABC):
     def chat(self, parts: ChatParts, current_message: str) -> FormattedPrompt:
         """Renders a reply: stable text, history, then a last user turn with the frame, `current_message` and the
         closing note, if any."""
-        closing = f"[Messaggio di {parts.user_display_name}]\n{neutralize_frame_markers(current_message)}"
+        marker = _MESSAGE_MARKERS[parts.dictated].format(user=parts.user_display_name)
+        closing = f"{marker}\n{neutralize_frame_markers(current_message)}"
         if parts.closing_note:
             closing = f"{closing}\n{parts.closing_note}"
         return self._chat_prompt(parts, closing)

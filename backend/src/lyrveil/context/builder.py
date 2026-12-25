@@ -34,6 +34,7 @@ from lyrveil.context.blocks import (
     summary_block,
 )
 from lyrveil.context.debug_mode import debug_line, debug_note
+from lyrveil.context.dictation import Dictation, marked
 from lyrveil.context.lore import LoreItem, ordered, select
 from lyrveil.context.minimal import scenario_block
 from lyrveil.context.time_context import history_start_line
@@ -172,6 +173,10 @@ class ContextRequest:
     the image caption's request (image_caption_line), or the direction of a new version of a reply
     (lyrveil.context.direction, ADR 0101).
 
+    `dictation`, when not None, tells that a model wrote some of the current message, from a voice note, and holds its
+    text with the marks (lyrveil.context.dictation, ADR 0094). Only block 8 shows it: the retrieval and the checks read
+    `current`. The dictated messages of the history have their mark too.
+
     `length`, when not None, is the length band of this reply instead of the card's: the anchor's length text and the
     reply's reserve follow it. Block 3 keeps the card's own words, so the stable text is the same bytes.
 
@@ -231,6 +236,7 @@ class ContextRequest:
     day_markers: Mapping[str, str] = field(default_factory=dict)
     length: MessageLength | None = None
     profile: Sequence[ProfileFact] = ()
+    dictation: Dictation | None = None
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -325,9 +331,11 @@ def split_messages(
 
 def _turns(message: Message, marker: str) -> tuple[Turn, ...]:
     """Returns the turns of one message of the history. Its day `marker`, "" for most, stands at the start of the user's
-    turn, and before a message of the character in a user turn of its own: the character never reads it as its own."""
+    turn, and before a message of the character in a user turn of its own: the character never reads it as its own. A
+    dictated message has its mark after it (lyrveil.context.dictation)."""
     if message.author is Author.USER:
-        return (Turn("user", f"{marker}\n{message.content}" if marker else message.content),)
+        text = marked(message)
+        return (Turn("user", f"{marker}\n{text}" if marker else text),)
     reply = Turn("character", message.content)
     return (Turn("user", marker), reply) if marker else (reply,)
 
@@ -586,6 +594,7 @@ class _Run:
             closing_note=self._closing_note,
             character_first_name=request.card.identity.first_name,
             user_display_name=request.persona.name,
+            dictated=None if request.dictation is None else ("whole" if request.dictation.whole else "part"),
         )
 
     # Counting
@@ -661,7 +670,8 @@ class _Run:
         has no current message: its instruction takes the place of block 8, uncut."""
         if self._request.current is None:
             return self._request.instruction, False
-        text = self._request.current.content
+        dictation = self._request.dictation
+        text = self._request.current.content if dictation is None else dictation.text
         tokens = await self._tokens(text)
         truncated = False
         while tokens > CURRENT_MAX_TOKENS and text:

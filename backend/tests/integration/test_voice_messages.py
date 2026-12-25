@@ -21,6 +21,7 @@ from integration.test_reply_streaming import (
     FakeRuntime,
     Leases,
     connected,
+    current_message,
     events,
     new_chat,
     opened,
@@ -221,7 +222,8 @@ async def test_a_note_is_saved_first_then_transcribed_then_answered(chat_with: M
         ("user", "complete", "Ciao, come stai?"),
         ("character", "complete", "Risposta a Ciao, come stai?"),
     ]
-    assert len(chat.runtime.requests) == 1
+    [request] = chat.runtime.requests
+    assert "\n[Messaggio vocale di Utente, trascritto in automatico: " in request.prompt
     assert chat.published() == [("message.updated", note.id), ("message.completed", sent.reply.id)]
     # Nothing is left to do: neither job runs again.
     assert await chat.speech.run_once() is None
@@ -239,8 +241,11 @@ async def test_a_burst_of_notes_and_messages_gets_one_reply_in_the_order_of_the_
     assert await chat.main.run_once() is None
     assert await chat.speech.run_once() is not None
     assert await chat.main.run_once() is not None
-    assert [entry[2] for entry in texts(chat.shown())] == ["Uno", "Due", "Tre", "Risposta a Uno\nDue\nTre"]
-    assert len(chat.runtime.requests) == 1
+    assert [entry[2] for entry in texts(chat.shown())] == ["Uno", "Due", "Tre", "Risposta a (vocale) Uno\nDue\nTre"]
+    # The character knows which words a model wrote.
+    [request] = chat.runtime.requests
+    assert "\n[Messaggio di Utente. Dopo (vocale) la trascrizione è automatica: " in request.prompt
+    assert current_message(request.prompt) == "(vocale) Uno\nDue\n(vocale) Tre"
 
 
 @pytest.mark.anyio
@@ -269,6 +274,7 @@ async def test_a_note_that_joins_a_reply_already_begun_gets_its_job_back(chat_wi
     assert await chat.speech.run_once() is not None
     assert await chat.main.run_once() is not None
     assert [entry[2] for entry in texts(chat.shown())] == ["Ciao", "Anche questo", "Risposta a Ciao\nAnche questo"]
+    assert current_message(chat.runtime.requests[-1].prompt) == "Ciao\n(vocale) Anche questo"
 
 
 @pytest.mark.anyio

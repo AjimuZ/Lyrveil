@@ -4,9 +4,9 @@ same surface form whatever profile wrote it.
 The rules are deterministic, read only the card's names, `narration` and `emoji`, and only remove or reshape text: the
 one text they add is the `…` of N4. The normalizer runs on the streamed text. `feed` returns at once what no later
 character can change, and holds back only a possible speaker label or wrapping quote at the start, the start of a line
-that may still be Markdown or a day marker, an asterisk span that may be removed, and whitespace that may turn out to be
-trailing. Every stage reads its input one character at a time, or decides only on facts that more text cannot change, so
-the delivered text is the same however the reply is split into chunks (T-CON-09).
+that may still be Markdown or a mark of the history, an asterisk span that may be removed, and whitespace that may turn
+out to be trailing. Every stage reads its input one character at a time, or decides only on facts that more text cannot
+change, so the delivered text is the same however the reply is split into chunks (T-CON-09).
 
 The stages run in this order: N6, N1, N2, N3, the emoji half of N5, then the spacing half of N5, which also closes the
 gap that removed text leaves. N4 needs the whole text, so it runs last, in `finish`.
@@ -18,6 +18,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Literal
 
+from lyrveil.context.dictation import VOICE_MARK
 from lyrveil.context.time_context import MONTHS, WEEKDAYS
 from lyrveil.domain.card import CharacterCard, EmojiUse, Narration
 from lyrveil.ports.text_runtime import FinishReason
@@ -107,7 +108,7 @@ class NormalizedReply:
     delivered text does not extend it, because N4 cut it. `fired` counts the changes of each rule that made one: N1
     the label and the wrapping quotes; N2 each heading, rule, table row, fence line and `**` marker; N3 each removed
     span; N4 the cut or the ellipsis; N5 each removed run of emoji and each run of blank lines it shortened; N6 each
-    removed day marker.
+    removed day marker and mark of a dictated message.
     """
 
     text: str
@@ -199,9 +200,10 @@ def _may_be_day_marker(text: str) -> bool:
     return any(word.startswith(last) for word in known[len(whole)])
 
 
-class _DayMarkers(_Stage):
-    """N6: removes a day marker that the reply copied from the history, at the start of a line. The start of a line is
-    held only while it may still be one, so any other text in brackets goes on after the first letter that differs."""
+class _HistoryMarks(_Stage):
+    """N6: removes a day marker, or the mark of a dictated message (lyrveil.context.dictation), that the reply copied
+    from the history, at the start of a line. The start of a line is held only while it may still be one, so any other
+    text in brackets goes on after the first letter that differs."""
 
     def __init__(self, fired: Counter[str]) -> None:
         self._fired = fired
@@ -227,10 +229,11 @@ class _DayMarkers(_Stage):
     def _decide(self, line: str) -> str:
         """Returns what the start of the line releases now: "" while it may still be a marker."""
         lead = line.lstrip(_SPACES)
-        if not lead or _may_be_day_marker(lead):
+        dictated = lead.casefold() == VOICE_MARK
+        if not lead or _may_be_day_marker(lead) or (not dictated and VOICE_MARK.startswith(lead.casefold())):
             return ""
         self._held = None
-        if _DAY_MARKER.fullmatch(lead) is None:
+        if not dictated and _DAY_MARKER.fullmatch(lead) is None:
             self._started = True
             return line
         self._fired["N6"] += 1
@@ -590,7 +593,7 @@ class ReplyNormalizer:
     def __init__(self, rules: NormalizerRules) -> None:
         self._fired: Counter[str] = Counter()
         stages: list[_Stage] = [
-            _DayMarkers(self._fired),
+            _HistoryMarks(self._fired),
             _Opening(rules.names, self._fired),
             _Markdown(self._fired),
             _Narration(rules.narration, self._fired),

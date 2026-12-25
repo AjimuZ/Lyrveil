@@ -55,8 +55,15 @@ LANGUAGE_MIN_WORDS = 8
 
 # Stands for a character inside quotation marks in Sentence.masked.
 MASK = "\x01"
-# The two frame markers of the dynamic context (lyrveil.prompts.formatter), as a model may copy them.
-FRAME_MARKERS = ("[Contesto per", "[contesto per", "[Messaggio di", "[messaggio di")
+# The frame markers of the dynamic context (lyrveil.prompts.formatter), as a model may copy them.
+FRAME_MARKERS = (
+    "[Contesto per",
+    "[contesto per",
+    "[Messaggio di",
+    "[messaggio di",
+    "[Messaggio vocale di",
+    "[messaggio vocale di",
+)
 
 # Named escapes keep look-alike characters readable in the source.
 _APOSTROPHES = frozenset("'\N{RIGHT SINGLE QUOTATION MARK}\N{LEFT SINGLE QUOTATION MARK}")

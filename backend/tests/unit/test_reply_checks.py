@@ -58,6 +58,8 @@ def cutoff_for(family: TextTemplate) -> TurnCutoff:
         ("chatml", "A domani!<|im_end|>\n<|im_start|>user\nCiao", "A domani!", "V2"),
         ("mistral_v3_tekken", "Certo che sì.[/INST]Dopo", "Certo che sì.", "V2"),
         ("gemma4", "Ecco.\n[Messaggio di Utente]\nE poi?", "Ecco.\n", "V2"),
+        ("gemma4", "Ecco.\n[Messaggio vocale di Utente, trascritto in automatico]\nE poi?", "Ecco.\n", "V2"),
+        ("gemma4", "Ho il tuo [Messaggio vocale] qui.", "Ho il tuo [Messaggio vocale] qui.", None),
         ("gemma4", "Ci vediamo al porto.\nUtente: va bene, a domani", "Ci vediamo al porto.", "V3"),
         # An empty remainder is V1 for the reply service.
         ("gemma4", "Utente: e allora?", "", "V3"),

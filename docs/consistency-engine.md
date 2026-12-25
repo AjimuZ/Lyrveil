@@ -187,7 +187,7 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
 | N3 | Applies `narration`. `nessuna` removes asterisk spans of three or more words, `leggera` keeps the first such span, `libera` keeps all. Shorter spans stay as emphasis | Holds back a span that may be removed until it closes |
 | N4 | When `finish_reason` is `length`, cuts after the last sentence end if at least half of the text remains, otherwise appends `…` | At the end |
 | N5 | Removes emoji when `emoji` is `mai`, then collapses blank lines and trailing spaces | Holds only whitespace that may turn out trailing |
-| N6 | Removes a day marker copied from the history at the start of a line, such as `[Sabato 7 novembre 2026]` ([Day markers](prompting.md#day-markers)) | Holds a line start while it may still be one |
+| N6 | Removes a day marker copied from the history at the start of a line, such as `[Sabato 7 novembre 2026]` ([Day markers](prompting.md#day-markers)), and since P24.5 the `(vocale)` of a [dictated message](prompting.md#dictated-messages) | Holds a line start while it may still be one |
 
 `message_variants.checks_json` records the rules that fired, with counts.
 
@@ -224,10 +224,10 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
   text with it.
 - **N6.** Added in P25.10, written and not yet run. Any day counts, in any case, with or without the year, and the
   text after the marker on its line stays. It runs first, so a speaker label after a marker is still found. Other text
-  in brackets, or a date inside a line, stays.
+  in brackets, or a date inside a line, stays. Since P24.5 it removes `(vocale)` the same way.
 - **Record.** `checks_json` holds `{"normalizer": {"N1": 1, ...}}`, with a count for each rule that fired: N1 the label
   and the quotes; N2 each heading, rule, table row, fence line and `**` marker; N3 each removed span; N4 its cut or
-  ellipsis; N5 each removed run of emoji and each shortened run of blank lines; N6 each removed day marker. Since
+  ellipsis; N5 each removed run of emoji and each shortened run of blank lines; N6 each removed day marker or `(vocale)`. Since
   P04.8b the record also holds the reply checks and the regenerations ([Delivered in P04.8b](#delivered-in-p048b)).
 
 `tests/unit/test_reply_normalizer.py` holds T-CON-09 and the single rules. `tests/integration/test_reply_streaming.py`
@@ -304,7 +304,7 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
   prompt. It shows no text, so no `message.restarted` is sent. A second empty reply ends `failed` with empty text and
   the job error `REPLY_EMPTY`.
 - **V2 and V3.** `TurnCutoff` ends the reply where one of these begins: control text of the template family, `[Contesto
-  per` or `[Messaggio di` (V2), or a line that opens with the user's name and `:` (V3). It holds back only an end of the
+  per`, `[Messaggio di` or `[Messaggio vocale di` (V2), or a line that opens with the user's name and `:` (V3). It holds back only an end of the
   text that may still start one. The control texts are the stop sequences plus `<|channel>` and `<channel|>` for
   `gemma4` (since ADR 0045 only custom profiles use that family), and `[/INST]` for `mistral_v3_tekken`. Everything after the cut is dropped, the runtime is asked to abort,
   and the reply ends as if the runtime had stopped there, so N4 does not run. This drops what follows the control text

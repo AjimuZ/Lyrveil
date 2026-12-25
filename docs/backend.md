@@ -426,8 +426,8 @@ Since P02.5c `ChatInferenceService` renders replies with it; since P04.5 `Contex
 - `structured(system_text, user_text)` returns one system text and one user turn, with no frame.
 - `stop_sequences(user_display_name)` returns the family's stop sequences. Since P11.2 the name is the conversation's
   persona's.
-- `neutralize_frame_markers` replaces the `[` of a line that starts with `[Contesto per` or `[Messaggio di`,
-  in any case and after optional spaces, with `(`. Every text the formatter receives passes through it, so only the
+- `neutralize_frame_markers` replaces the `[` of a line that starts with `[Contesto per`, `[Messaggio di` or
+  `[Messaggio vocale di`, in any case and after optional spaces, with `(`. Every text the formatter receives passes through it, so only the
   formatter writes the markers.
 
 Choices the docs did not fix, kept until the GPU suite (T-GPU-03, T-GPU-04) checks them:

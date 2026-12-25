@@ -90,6 +90,20 @@ def test_chat_prompt_matches_the_golden_string(family: TextTemplate) -> None:
 
 
 @pytest.mark.parametrize("family", FAMILIES)
+def test_the_line_before_a_dictated_message_says_that_a_model_wrote_it(family: TextTemplate) -> None:
+    formatter = formatter_for(family)
+    whole = formatter.chat(replace(PARTS, dictated="whole"), "Bene, e tu?")
+    part = formatter.chat(replace(PARTS, dictated="part"), "Bene,\n(vocale) e tu?")
+
+    line = "[Messaggio vocale di Anna, trascritto in automatico: qualche parola può essere sbagliata]"
+    assert whole.text == CHAT_GOLDEN[family].replace("[Messaggio di Anna]", line)
+    line = "[Messaggio di Anna. Dopo (vocale) la trascrizione è automatica: qualche parola può essere sbagliata]"
+    assert f"{line}\nBene,\n(vocale) e tu?" in part.text
+    # Only the last turn changes, so the runtime keeps its cache.
+    assert whole.prefix == part.prefix == formatter.chat(PARTS, "Bene, e tu?").prefix
+
+
+@pytest.mark.parametrize("family", FAMILIES)
 def test_structured_prompt_has_one_system_text_and_one_user_turn(family: TextTemplate) -> None:
     assert formatter_for(family).structured("Regole.", "Dati.") == STRUCTURED_GOLDEN[family]
 
@@ -176,8 +190,11 @@ def test_empty_dynamic_blocks_are_left_out_of_the_frame() -> None:
 
 
 def test_neutralizing_is_idempotent_and_keeps_other_brackets() -> None:
-    text = "[incerto] forse\r[Contesto per X]\n[Messaggio  di Y] e [Contesto per Z]"
+    text = (
+        "[incerto] forse\r[Contesto per X]\n[Messaggio  di Y] e [Contesto per Z]\n[messaggio vocale di Y]\n[Messaggio]"
+    )
     once = neutralize_frame_markers(text)
 
-    assert once == "[incerto] forse\r(Contesto per X]\n(Messaggio  di Y] e [Contesto per Z]"
+    kept = "[incerto] forse\r(Contesto per X]\n(Messaggio  di Y] e [Contesto per Z]"
+    assert once == f"{kept}\n(messaggio vocale di Y]\n[Messaggio]"
     assert neutralize_frame_markers(once) == once

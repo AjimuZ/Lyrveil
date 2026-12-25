@@ -12,6 +12,7 @@ loop, the loop of the job worker, so every wait has a deadline instead of blocki
 
 import io
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
@@ -60,11 +61,13 @@ TOKEN = "ab" * 32
 MARKER = "MARKER-7f3a9c"
 DEADLINE_S = 10.0
 CURRENT_MESSAGE = "[Messaggio di Utente]\n"
+# The line before any current message, also a dictated one (lyrveil.prompts.formatter).
+MESSAGE_LINE = re.compile(r"^\[Messaggio (?:vocale )?di Utente\b.*\]\n", re.MULTILINE)
 
 
 def current_message(prompt: str) -> str:
     """Returns the user message a `mistral_v3_tekken` reply prompt ends with: the text after its last message marker."""
-    return prompt.rsplit(CURRENT_MESSAGE, 1)[1].split("[/INST]", 1)[0]
+    return MESSAGE_LINE.split(prompt)[1:][-1].split("[/INST]", 1)[0]
 
 
 class FakeRuntime:

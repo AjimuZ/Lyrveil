@@ -27,8 +27,8 @@ Status: accepted (2026-12-24). Supersedes: none. Amends: [ADR 0010](0010-job-que
   mode, and never stops background work. The place in the queue counts the jobs of the same worker. A reply that waits for
   a note counts as activity of the user, so no memory work starts in that time.
 - **Marks in the prompt.** The current message has a line that says it was dictated and may hold a wrong word. An older
-  note starts with `(vocale) `. The marks are made with the prompt and never stored, and a reply that copies them is cut
-  as for the other frames.
+  note starts with `(vocale) `, and so does a dictated message among written ones. A transcript that the user corrected or
+  typed has none. The marks are made with the prompt and never stored, and none that a reply copies is ever shown.
 - **A photo asked by voice** is recognized on the transcript with the same detector, setting and safeguards. The photo
   comes after what is already in the chat, and takes the place of a reply that waits for that note alone. No photo is made
   when the user stopped the reply meanwhile. A request the safeguards refuse makes the note fail, and its text is not

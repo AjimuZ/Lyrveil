@@ -69,6 +69,7 @@ from lyrveil.context.builder import (
     SummaryText,
     split_messages,
 )
+from lyrveil.context.dictation import Dictation, dictation_of
 from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines
@@ -427,12 +428,14 @@ def load_context_request(
     stored_messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES + 1)
     messages = stored_messages[-MAX_HISTORY_MESSAGES:]
     current: Message | None = None
+    dictation: Dictation | None = None
     if instruction is None:
         answered_seq = repository.last_character_seq(connection, conversation_id, before_seq) if burst else None
         split = split_messages(messages, answered_seq)
         if split is None:
             return None
         history, current = split
+        dictation = dictation_of(messages, current)
     else:
         history = [message for message in messages if message.author is not Author.SYSTEM]
     persona = persona_repository.chat_persona(connection, conversation_id)
@@ -503,6 +506,7 @@ def load_context_request(
             persona=persona,
             now=now,
         ),
+        dictation=dictation,
     )
 
 
