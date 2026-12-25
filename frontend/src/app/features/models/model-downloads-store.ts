@@ -53,6 +53,13 @@ export class ModelDownloadsStore {
   readonly missing = computed(() =>
     (this.profilesState() ?? []).filter((one) => one.needed && one.runs_here && one.state !== 'verified'),
   );
+  /** The ids of the missing models of the voice messages. A change of it can change what the voice can do. */
+  readonly missingSpeech = computed(() =>
+    (this.profilesState() ?? [])
+      .filter((one) => one.kind === 'speech' && one.state !== 'verified')
+      .map((one) => one.id)
+      .join(' '),
+  );
   /** The bytes a download may use, or null when they are not known. */
   readonly available = this.availableState.asReadonly();
   /** The failure of the last read, or null. The values before it stay. */

@@ -81,7 +81,8 @@ an entry says "not yet run", the test was written and has not run.
 - **Modelli AI** lists the two optional models of the voice messages (P24.9), says what each is for and downloads it.
   Before, only a PowerShell command could. Written, not yet run.
 - **Impostazioni** has **Messaggi vocali** (P24.9): a switch, and when the characters answer with their voice: never, after
-  a voice message of yours, or now and then too. Written, not yet run.
+  a voice message of yours, or now and then too. A line says whether the two models are ready, which one is missing, or
+  that the voice service does not answer. Written, not yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
   cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start

@@ -1,6 +1,16 @@
 // Screen 8 of docs/frontend.md: the settings hub. The default persona, the settings the backend has, and the links to
 // the other settings screens.
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
@@ -14,12 +24,15 @@ import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObPill } from '../../shared/ui/pill';
 import { GrammaticalGender } from '../chats/chats.model';
+import { VoiceAbilitiesStore } from '../conversation/voice-abilities';
+import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { ModelSettingsStore } from '../models/model-settings-store';
 import { Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { ResourcesStore } from '../resources/resources-store';
 import { AppSettingsStore } from './app-settings-store';
 import { VOICE_REPLIES, VoiceReplies, isVoiceReplies } from './app-settings.model';
+import { speechStatus } from './speech-status';
 
 const GENDER_TEXT = {
   femminile: 'settings.persona.gender.femminile',
@@ -58,7 +71,8 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
  * `PATCH /settings` accepts. The link to **Microfono dal telefono** (ADR 0093) reads its own state.
  * **Messaggi vocali** has the switch of the voice messages (`voice.enabled`, ADR 0094) and **Risposte vocali dei
- * personaggi** (`voice.replies`), with a line that says what the chosen one does.
+ * personaggi** (`voice.replies`), with a line that says what the chosen one does. Under them the link to **Modelli AI**
+ * says whether the two speech models can work, or what is in the way; it is read again when one of them arrives.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to the backups page. The settings of docs/frontend.md that have no API yet (time zone, the characters'
@@ -77,6 +91,8 @@ export class SettingsScreen implements OnInit, OnDestroy {
   private readonly personas = inject(PersonasStore);
   private readonly models = inject(ModelSettingsStore);
   private readonly resources = inject(ResourcesStore);
+  private readonly downloads = inject(ModelDownloadsStore);
+  private readonly voice = inject(VoiceAbilitiesStore);
   private readonly translator = inject(Translator);
   private readonly languageSwitch = inject(LanguageSwitch);
   protected readonly textSize = inject(TextSize);
@@ -102,6 +118,9 @@ export class SettingsScreen implements OnInit, OnDestroy {
   /** The card's memory in use and in total, in GB, or null while it is unknown. */
   protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram, this.translator.locale()));
 
+  /** How the two models of the voice messages are. */
+  protected readonly speech = computed(() => speechStatus(this.voice.abilities(), this.downloads.profiles()));
+
   protected readonly proactiveCaps = PROACTIVE_CAPS;
   /** The group of the last change. */
   private readonly changedGroup = signal<'general' | 'voice'>('general');
@@ -118,15 +137,25 @@ export class SettingsScreen implements OnInit, OnDestroy {
   /** True after the browser refused to store the size of the messages, which lasts until a reload. */
   protected readonly textSizeRefused = signal(false);
 
+  constructor() {
+    // No event tells what the speech service can do: it is asked at the start, and when a model of it comes or goes.
+    effect(() => {
+      this.downloads.missingSpeech();
+      untracked(() => void this.voice.refresh());
+    });
+  }
+
   ngOnInit(): void {
     void this.settings.load();
     void this.models.load();
     void this.loadPersona();
     this.resources.acquire();
+    this.downloads.acquire();
   }
 
   ngOnDestroy(): void {
     this.resources.release();
+    this.downloads.release();
   }
 
   /** Reads the default persona. A read that a newer one overtook is dropped. */

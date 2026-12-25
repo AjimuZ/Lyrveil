@@ -1113,7 +1113,10 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
 - Since P24.1 **Generali** ends with **Microfono dal telefono**, the link to `/settings/phone`.
 - **Messaggi vocali** (P24.9): the switch of the voice messages, `voice.enabled`, on by default, and **Risposte vocali dei
   personaggi**, `voice.replies`: **Mai**, **Dopo un vocale** (the default) or **Ogni tanto**, with a line that says what
-  the chosen one does. A refused change shows its reason in the group it belongs to.
+  the chosen one does. A refused change shows its reason in the group it belongs to. Under them **Modelli per i vocali**
+  leads to **Modelli AI** and says how the two speech models are (`speech-status.ts`): ready, the one that is missing,
+  or that the files are there and the speech service does not answer. It joins `GET /voice` with the catalog of
+  `ModelDownloadsStore`, which the hub holds while it is open, and asks again when one of the two models arrives.
 - **Intelligenza artificiale**: **Modelli AI** (`/settings/models`) with the display names of the active text and image
   profiles from `GET /settings/models`, and **Risorse AI** (`/settings/resources`) with "Tutto in locale · scheda video
   5,2 di 12 GB", the card's memory in GB from `ResourcesStore`, which the hub holds while it is open.

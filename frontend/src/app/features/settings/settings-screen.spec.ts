@@ -6,6 +6,8 @@ import { provideApi } from '../../core/api/providers';
 import { LanguageSwitch } from '../../core/i18n/language-switch';
 import { TextSize } from '../../core/shell/text-size';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
+import { downloadable, overview } from '../models/model-downloads.testing';
+import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { ModelProfile, ModelSettings } from '../models/model-settings.model';
 import { Persona } from '../personas/persona.model';
 import { Resources } from '../resources/resources.model';
@@ -111,7 +113,13 @@ describe('SettingsScreen', () => {
   };
   const photoSwitch = (): HTMLInputElement => switchNamed('settings-photo-requests');
 
-  /** Starts the screen and answers its four reads; `answers` replaces the default answer of a read. */
+  const VOICE = { enabled: true, replies: 'mirror', transcription_ready: false, speech_ready: false };
+  const SPEECH = [
+    downloadable('ascolta', { kind: 'speech', task: 'transcription' }),
+    downloadable('parla', { kind: 'speech', task: 'speech' }),
+  ];
+
+  /** Starts the screen and answers its six reads; `answers` replaces the default answer of a read. */
   async function open(answers: { settings?: (request: TestRequest) => void; personas?: (request: TestRequest) => void } = {}) {
     fixture = TestBed.createComponent(SettingsScreen);
     root = fixture.nativeElement as HTMLElement;
@@ -127,6 +135,8 @@ describe('SettingsScreen', () => {
         request.flush({ items: [persona('a', { name: 'Ben', is_default: true, grammatical_gender: 'maschile' }), persona('b')] }))
     )(personas);
     backend.expectOne(at('/system/resources')).flush(RESOURCES);
+    backend.expectOne(at('/settings/models/download')).flush(overview({ profiles: [] }));
+    backend.expectOne(at('/voice')).flush(VOICE);
     await settle();
   }
 
@@ -167,8 +177,10 @@ describe('SettingsScreen', () => {
 
   it('links to Modelli AI with the active models, to Risorse AI with the card memory, and to Dati e backup', async () => {
     await open();
-    expect(link('/settings/models')?.textContent).toContain('Modelli AI');
-    expect(link('/settings/models')?.textContent).toContain('Testo B · Immagini A');
+    // **Messaggi vocali** has a link to the same page.
+    const models = root.querySelector('section[aria-labelledby="settings-ai"] a[href="/settings/models"]');
+    expect(models?.textContent).toContain('Modelli AI');
+    expect(models?.textContent).toContain('Testo B · Immagini A');
     expect(link('/settings/resources')?.textContent).toContain('Risorse AI');
     expect(link('/settings/resources')?.textContent).toContain('Tutto in locale · scheda video');
     expect(link('/settings/resources')?.querySelector('.nowrap')?.textContent).toBe('5,2 di 12 GB');
@@ -372,6 +384,31 @@ describe('SettingsScreen', () => {
     expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
   });
 
+  it('says how the two speech models are, and asks again when one of them comes (P24.9)', async () => {
+    await open();
+    const row = (): HTMLAnchorElement | null => root.querySelector('section[aria-labelledby="settings-voice"] a');
+    const line = (): string | undefined => row()?.querySelector('.ob-list-row__sublabel')?.textContent?.trim();
+    expect(row()?.getAttribute('href')).toBe('/settings/models');
+    expect(line()).toBe("Uno trascrive i tuoi vocali, l'altro dà la voce ai personaggi.");
+
+    const downloads = TestBed.inject(ModelDownloadsStore);
+    const read = async (profiles: typeof SPEECH, can: object): Promise<void> => {
+      void downloads.refresh();
+      backend.expectOne(at('/settings/models/download')).flush(overview({ profiles }));
+      await settle();
+      backend.expectOne(at('/voice')).flush({ ...VOICE, ...can });
+      await settle();
+    };
+    await read(SPEECH, {});
+    expect(line()).toBe('Da scaricare. Senza, qui non ci sono messaggi vocali.');
+    const here = (task: 'transcription' | 'speech' | null): typeof SPEECH =>
+      SPEECH.map((model) => (task === null || model.task === task ? { ...model, state: 'verified' } : model));
+    await read(here('transcription'), { transcription_ready: true });
+    expect(line()).toBe('Manca quello che dà la voce ai personaggi.');
+    await read(here(null), { transcription_ready: true, speech_ready: true });
+    expect(line()).toBe('Pronti tutti e due.');
+  });
+
   it('puts the photo switch back when the change fails', async () => {
     await open();
     const toggle = photoSwitch();
@@ -468,10 +505,10 @@ describe('SettingsScreen', () => {
     expect(card?.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('holds the resources store while it is open', async () => {
-    const resources = TestBed.inject(ResourcesStore);
-    const acquire = vi.spyOn(resources, 'acquire');
-    const release = vi.spyOn(resources, 'release');
+  it.each([ResourcesStore, ModelDownloadsStore])('holds the store of what changes while it is open', async (type) => {
+    const store = TestBed.inject<ResourcesStore | ModelDownloadsStore>(type);
+    const acquire = vi.spyOn(store, 'acquire');
+    const release = vi.spyOn(store, 'release');
     await open();
     expect(acquire).toHaveBeenCalledTimes(1);
     expect(release).not.toHaveBeenCalled();

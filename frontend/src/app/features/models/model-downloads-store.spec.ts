@@ -189,6 +189,22 @@ describe('ModelDownloadsStore', () => {
     expect(store.missing().map((one) => one.id)).toEqual(['piccolo']);
   });
 
+  it('names the models of the voice messages that are not there', async () => {
+    store.acquire();
+    expect(store.missingSpeech()).toBe('');
+    backend.expectOne(URL).flush(
+      overview({
+        profiles: [
+          downloadable('piccolo'),
+          downloadable('ascolta', { kind: 'speech', task: 'transcription', state: 'size_mismatch' }),
+          downloadable('parla', { kind: 'speech', task: 'speech', state: 'verified' }),
+        ],
+      }),
+    );
+    await settle();
+    expect(store.missingSpeech()).toBe('ascolta');
+  });
+
   it('keeps the values of before when a read fails', async () => {
     await start(overview({ download: download() }));
     const read = store.refresh();

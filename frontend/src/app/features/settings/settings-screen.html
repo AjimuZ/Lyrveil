@@ -279,6 +279,16 @@
               </span>
             </div>
           </li>
+          <li>
+            <a class="ob-list-row" routerLink="/settings/models">
+              <span class="ob-icon-tile"><ob-icon name="volume-2" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label">{{ 'models.speech.title' | t }}</span>
+                <span class="ob-list-row__sublabel">{{ speech() | t }}</span>
+              </span>
+              <span class="ob-list-row__trail"><ob-icon name="chevron-right" /></span>
+            </a>
+          </li>
         </ul>
         @if (failureIn('voice'); as failure) {
           <p class="error action-error" role="alert">{{ failure.textKey | t }}</p>

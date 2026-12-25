@@ -325,14 +325,6 @@ export class ConversationScreen {
     () => (this.downloads.profiles() ?? []).find((model) => model.task === 'transcription' && model.state !== 'verified') ?? null,
   );
 
-  /** The ids of the speech models that are not here: a change of it can change what the voice messages can do. */
-  private readonly speechMissing = computed(() =>
-    (this.downloads.profiles() ?? [])
-      .filter((model) => model.kind === 'speech' && model.state !== 'verified')
-      .map((model) => model.id)
-      .join(' '),
-  );
-
   /** Day separators and messages in display order. */
   protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {
     const messages = this.store.messages();
@@ -668,7 +660,7 @@ export class ConversationScreen {
     // The microphone and **Ascolta** are there or not in the chat that opens, and once a speech model has arrived.
     effect(() => {
       this.conversationId();
-      this.speechMissing();
+      this.downloads.missingSpeech();
       untracked(() => void this.abilities.refresh());
     });
     const destroy = inject(DestroyRef);

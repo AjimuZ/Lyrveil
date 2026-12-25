@@ -30,7 +30,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written, not yet run |
 | P22 | Backend functions that no screen offers | In progress: P22.1 to P22.8 written, not yet run |
 | P23 | Group conversations | In progress: the proposed decision and its measurement written, not yet run; no product code before the result |
-| P24 | Voice messages | In progress: P24.1 to P24.8 written, not yet run; the rest of the screens of the voices (P24.9) is next |
+| P24 | Voice messages | In progress: P24.1 to P24.9 written, not yet run |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
 | P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
 | P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written, not yet run; smaller files (rest of P27.5) wait for a measurement |
@@ -782,8 +782,8 @@ The user records, also from the phone, and the character can answer with its own
   speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters
   answer with their voice; **Sta registrando un vocale…** in the chat and in the list; **Risposte vocali** in the
   details of a chat; **Ascolta** on a message of the character; **Voce** in the profile of a character, where the voices
-  are heard and one is chosen. Planned: the state of the two models in the settings. Only the static checks ran;
-  waiting on T-VOC-12.
+  are heard and one is chosen; how the two speech models are, in the settings. Only the static checks ran; waiting on
+  T-VOC-12.
 
 Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app, from an iPhone and an
 Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is

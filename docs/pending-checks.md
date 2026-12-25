@@ -717,7 +717,9 @@ a model that is whole.
   ([P27.4](roadmap.md#p27-models-inside-the-app)).
 - [ ] **The two speech models from the app**, instead of the command: **Impostazioni > Modelli AI > Modelli per i vocali**.
   Each row says what the model is for, 503 MB and 139 MB, and **Scarica** gets it. The speech service uses it without a
-  restart ([P24.9](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
+  restart. **Impostazioni > Messaggi vocali** says which one is missing, then that both are ready, and with
+  `docker stop lyrveil-speech` that the service does not answer ([P24.9](roadmap.md#p24-voice-messages),
+  [T-VOC-12](testing.md#voice-messages)).
 
 ### Voice
 
