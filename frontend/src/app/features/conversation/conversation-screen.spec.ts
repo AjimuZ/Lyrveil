@@ -724,6 +724,20 @@ describe('ConversationScreen', () => {
       expect(row().querySelector('.text')?.textContent).toBe('Arrivo!');
     });
 
+    it('says that the character is recording, in the header and in the bubble, and shows no word before the end', async () => {
+      await open([message('n1', 1, now, { status: 'streaming', content: '' })]);
+      const status = (): string | undefined => root().querySelector('lyr-conversation-header [role="status"]')?.textContent?.trim();
+      receive('typing.started', { conversation_id: 'c1', recording: true });
+      await settle();
+      expect(status()).toBe('Sta registrando un vocale…');
+      expect(row().querySelector('.typing')?.getAttribute('aria-label')).toBe('Alba sta registrando un vocale');
+
+      receive('typing.started', { conversation_id: 'c1' });
+      await settle();
+      expect(status()).toBe('Sta scrivendo…');
+      expect(row().querySelector('.typing')?.getAttribute('aria-label')).toBe('Alba sta scrivendo');
+    });
+
     it('shows a recording on its way with its sound and its progress, and what to do when it does not arrive', async () => {
       await open([message('m1', 1, now)]);
       const pending = (): Element | null => root().querySelector('li.pending');

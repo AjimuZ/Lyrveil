@@ -276,7 +276,8 @@ Delivered in P07.6 (T-MSG-10, `chat-list-screen.*`, `chats-store.ts`): each row 
 (accessible name such as **3 messaggi non letti**), a one-line preview of the newest finished message (the user's own
 prefixed with **Tu:**, an image without a caption named **Immagine**, a message with a sound named **Messaggio vocale**,
 followed by its text once it is there) and, while the character has a reply in progress,
-**Sta scrivendo…**, **Sta disegnando…** or **In coda** in its place. `ChatsStore.follow` (called by the screen, undone on
+**Sta scrivendo…**, **Sta registrando un vocale…** (P24.9, when the reply is a voice message), **Sta disegnando…** or
+**In coda** in its place. `ChatsStore.follow` (called by the screen, undone on
 destroy) keeps the rows live: `message.*`, `typing.*` and `image.completed` events and a resync reload the list once
 after 300 ms. The queue hint is the server's `activity`, so it does not say whether a reply waits behind an image (the
 conversation screen does).
@@ -635,7 +636,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
     recording can be heard, and to the composer in the end. Esc withdraws the question or stops the recording, and never
     throws it away. A key held down presses nothing more.
   - **A generated voice** always says **Voce generata dall'IA**. While it is made the text is there with **Preparo la
-    voce…**, and when it fails the text stays with the reason. Which replies are spoken is P24.7.
+    voce…**, and when it fails the text stays with the reason.
+  - **The character that records** (P24.9, `ConversationStore.recording`). When the reply is a voice message from the
+    start, the header, the bubble and the chat list say **Sta registrando un vocale…** instead of **Sta scrivendo…**. No
+    word of it shows before the whole text is there, and its sound follows. `typing.started` says which of the two it is,
+    each time: when the voice cannot be had, the same reply starts again as a written one.
   - **One copy in the list.** A recording that moved is shown once, also when a page or the history read earlier still
     holds its old place, and the reply that waited for a recording without a text goes even when no event says so
     (`mergeNewest`, `loadHistory`).

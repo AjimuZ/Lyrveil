@@ -1123,7 +1123,7 @@ export class ConversationScreen {
   }
 
   protected typingLabel(): string {
-    return this.translator.t('conv.typing', { name: this.name() });
+    return this.translator.t(this.store.recording() ? 'conv.recording' : 'conv.typing', { name: this.name() });
   }
 
   /**

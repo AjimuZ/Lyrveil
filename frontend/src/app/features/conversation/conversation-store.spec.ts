@@ -657,6 +657,29 @@ describe('ConversationStore', () => {
       expect(list()).toEqual([['n1', 1]]);
     });
 
+    it('tells a voice message of the character that is on its way from a reply that is being written', async () => {
+      await openWith([message('u1', 1, { author: 'user' })]);
+      const typing = (type: string, data: object): void => socket.receive(event(type, { conversation_id: 'c1', ...data }));
+      typing('typing.started', { recording: true });
+      expect([store.typing(), store.recording()]).toEqual([true, true]);
+      // The voice went away in the meantime, and the same reply starts again as a written one.
+      typing('typing.started', {});
+      expect([store.typing(), store.recording()]).toEqual([true, false]);
+      typing('typing.started', { recording: true });
+      typing('typing.stopped', {});
+      expect([store.typing(), store.recording()]).toEqual([false, false]);
+      typing('typing.started', { conversation_id: 'c2', recording: true });
+      expect([store.typing(), store.recording()]).toEqual([false, false]);
+    });
+
+    it('knows from the chat that the character was recording before it was opened', async () => {
+      const opened = store.open('c1');
+      backend.expectOne(isChat).flush({ ...chat, activity: 'typing', recording: true });
+      backend.expectOne(isNewest).flush(page([message('r1', 1, { status: 'streaming', content: '' })]));
+      await opened;
+      expect(store.recording()).toBe(true);
+    });
+
     it('does not say that a reply is queued while only a recording waits', async () => {
       await openWith([waiting(1)]);
       expect(store.queued()).toBe(false);

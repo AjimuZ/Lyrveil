@@ -44,6 +44,8 @@ export interface Conversation {
   /** The finished messages of the character after the read mark; the user's own messages never count. */
   readonly last_message?: LastMessage | null;
   readonly activity?: ConversationActivity | null;
+  /** Whether the reply that `activity` calls `typing` is a voice message; absent means no. */
+  readonly recording?: boolean;
   /** The persona the chat started with, which never changes; null (or absent) only for a row older than P11. */
   readonly persona_id?: string | null;
   readonly persona_name?: string | null;

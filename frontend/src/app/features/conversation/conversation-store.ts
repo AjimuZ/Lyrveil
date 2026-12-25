@@ -141,6 +141,8 @@ export class ConversationStore {
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly streamsState = signal<Readonly<Record<string, string>>>({});
   private readonly typingState = signal(false);
+  /** Whether the reply that is being written, or the last one that was, is a voice message. */
+  private readonly recordingState = signal(false);
   private readonly pendingState = signal<readonly PendingSend[]>([]);
   private readonly variantsState = signal<{ readonly messageId: string; readonly items: readonly Variant[] } | null>(null);
   private readonly imageProgressState = signal<Readonly<Record<string, ImageProgress>>>({});
@@ -199,6 +201,8 @@ export class ConversationStore {
   );
   /** True while the character is generating: a `typing` event, or a reply the server marks streaming. */
   readonly typing = computed(() => this.typingState() || this.messagesState().some((m) => m.status === 'streaming'));
+  /** True while the reply that the character is generating is a voice message: no word of it is shown before its end. */
+  readonly recording = computed(() => this.recordingState() && this.typing());
   /** True while the newest reply waits in the queue. A recording of the user is queued too, until it is transcribed. */
   readonly queued = computed(() => this.messagesState().some((m) => m.status === 'queued' && m.author !== 'user'));
   /** The proactive settings of the open chat, or null until `loadProactive` has read them. */
@@ -275,6 +279,10 @@ export class ConversationStore {
       this.conversationState.set(conversation);
       this.mergeNewest(page);
       this.typingState.set(false);
+      // Without a reply in progress the answer says nothing about one that has started since it left the server.
+      if (conversation.activity === 'typing') {
+        this.recordingState.set(conversation.recording === true);
+      }
       this.afterChange();
     } catch (failure) {
       if (ticket === this.generation) {
@@ -807,6 +815,7 @@ export class ConversationStore {
     this.actionErrorState.set(null);
     this.streamsState.set({});
     this.typingState.set(false);
+    this.recordingState.set(false);
     this.pendingState.set([]);
     this.variantsState.set(null);
     this.imageProgressState.set({});
@@ -897,6 +906,10 @@ export class ConversationStore {
   private setTyping(data: Readonly<Record<string, unknown>>, typing: boolean): void {
     if (data['conversation_id'] === this.conversationId) {
       this.typingState.set(typing);
+      // The start says it each time: a voice message can turn into a written reply, and the other way round.
+      if (typing) {
+        this.recordingState.set(data['recording'] === true);
+      }
     }
   }
 

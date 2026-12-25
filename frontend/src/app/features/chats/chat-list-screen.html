@@ -92,7 +92,7 @@
                 </span>
                 <span class="line">
                   @if (conversation.activity; as activity) {
-                    <span class="preview live" data-testid="chat-activity">{{ activityText(activity) }}</span>
+                    <span class="preview live" data-testid="chat-activity">{{ activityText(activity, conversation.recording === true) }}</span>
                   } @else if (preview(conversation); as line) {
                     <span class="preview" data-testid="chat-preview">{{ line }}</span>
                   }

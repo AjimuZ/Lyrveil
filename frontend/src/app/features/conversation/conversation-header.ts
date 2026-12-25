@@ -46,9 +46,9 @@ export type SelectionAction = keyof SelectionTools;
  * The header of the open chat, after the prototype's (`partials/conversation.html`, ADR 0057):
  * - **Torna alle conversazioni** (`arrow-left`) only below 900 px, where the list is not beside the chat;
  * - the avatar and the name (the screen's `h1`), and under them a status line that says **Sta scrivendo…**, **Sta
- *   disegnando…** or **In coda** during activity only. The line stays mounted as a `role="status"` region and takes
- *   no room while it is empty, so the name stands alone, centered. While the chat's debug mode is on, a small
- *   **Debug** pill ("Modalità debug attiva" for assistive technology) follows the name;
+ *   registrando un vocale…**, **Sta disegnando…** or **In coda** during activity only. The line stays mounted as a
+ *   `role="status"` region and takes no room while it is empty, so the name stands alone, centered. While the chat's
+ *   debug mode is on, a small **Debug** pill ("Modalità debug attiva" for assistive technology) follows the name;
  * - on phones the avatar and the name form one link, **Dettagli di ‹nome›**, to `/chats/:id/details`;
  * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
  *   reports `panelShown` as `aria-expanded`;
@@ -109,7 +109,7 @@ export class ConversationHeader {
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
   protected readonly status = computed<TextKey | null>(() => {
     if (this.store.typing()) {
-      return 'conv.status.typing';
+      return this.store.recording() ? 'conv.status.recording' : 'conv.status.typing';
     }
     if (this.store.drawing()) {
       return 'conv.status.drawing';

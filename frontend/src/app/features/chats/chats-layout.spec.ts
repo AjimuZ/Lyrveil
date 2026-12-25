@@ -186,6 +186,20 @@ describe('ChatsLayout', () => {
     ]);
   });
 
+  it('says in a row that the character is recording a voice message, and not that it is writing (T-VOC-12)', async () => {
+    void TestBed.inject(ChatsStore).reload();
+    backend.expectOne((request) => request.url === '/api/v1/conversations').flush({
+      items: [
+        { ...chat('a', 'Aiko'), activity: 'typing', recording: true },
+        { ...chat('b', 'Rin'), activity: 'typing', recording: false },
+        { ...chat('c', 'Mio'), activity: 'queued' },
+      ],
+    });
+    await settle();
+    const lines = Array.from(root().querySelectorAll('[data-testid="chat-activity"]')).map((line) => line.textContent);
+    expect(lines).toEqual(['Sta registrando un vocale…', 'Sta scrivendo…', 'In coda']);
+  });
+
   it('keeps the list while chats open and close, so it does not load again', async () => {
     const list = root().querySelector('lyr-chat-list-screen');
     await harness.navigateByUrl('/chats/a');

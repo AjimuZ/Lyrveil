@@ -276,8 +276,8 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     return last.author === 'user' && text !== '' ? this.translator.t('chats.preview.you', { text }) : text;
   }
 
-  protected activityText(activity: ConversationActivity): string {
-    return this.translator.t(ACTIVITY_TEXT[activity]);
+  protected activityText(activity: ConversationActivity, recording: boolean): string {
+    return this.translator.t(recording && activity === 'typing' ? 'chats.activity.recording' : ACTIVITY_TEXT[activity]);
   }
 
   protected unreadLabel(conversation: Conversation): string {
