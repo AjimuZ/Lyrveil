@@ -142,7 +142,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-03](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
+[T-VOC-07](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
 [T-MOD-07](testing.md#models), [T-MOD-09](testing.md#models), [T-MOD-10](testing.md#models) and
@@ -358,8 +358,8 @@ changed.
 
 ### Speech
 
-The app does not use the speech service yet, and the service has no port on Windows. The first script
-[at the end](#the-voices-script) does the work. It needs `.\start.cmd` and the two speech models. The numbers go to
+The app sends no recording yet, because the recorder of [P24.8](roadmap.md#p24-voice-messages) is not built, and the
+service has no port on Windows. The first script [at the end](#the-voices-script) does the work. It needs `.\start.cmd` and the two speech models. The numbers go to
 `docs/verification/`; no target exists unless a line gives one ([contract](runtime-contracts.md#speech-service),
 [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
 
@@ -684,6 +684,33 @@ a model that is whole.
 
 ### Voice
 
+These need the recorder of [P24.8](roadmap.md#p24-voice-messages), except the first and the last two. The rules are in
+[ADR 0094](decisions/0094-voice-notes-in-the-chat.md).
+
+- [ ] **The update keeps the old chats.** After the update open an old chat and send a written message. It answers as
+  before ([P24.4](roadmap.md#p24-voice-messages), [T-VOC-07](testing.md#voice-messages)).
+- [ ] **A short note and one of 3 minutes.** The text is right, nothing is missing at the end, and the reply starts only
+  after the text. Write down the seconds, with the chat model at work and without
+  ([P24.5](roadmap.md#p24-voice-messages), [T-VOC-05](testing.md#voice-messages)).
+- [ ] **A note while a photo is drawn.** The text arrives before the photo is ready
+  ([P24.4](roadmap.md#p24-voice-messages), [T-VOC-06](testing.md#voice-messages)).
+- [ ] **Three notes in a row, with a written message among them.** One reply answers them all, in their order
+  ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **Silence, and only noise.** The note says that it got no text, and the character does not answer. If the text
+  holds words that nobody said, the limit of the speech service must change
+  ([limits](runtime-contracts.md#speech-limits)).
+- [ ] **A restart in the middle.** Send a long note, then `.\stop.cmd` and `.\start.cmd`. The text and one reply arrive
+  by themselves ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **Without the speech service.** `docker stop lyrveil-speech`, send a note: after about 3 seconds it says why it
+  failed. `docker start lyrveil-speech`, transcribe it again: it moves to the end of the chat and gets its reply
+  ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **"Mandami una foto al mare", by voice.** A photo comes, and no written reply beside it
+  ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **A word that is heard wrong**, such as a rare name. The character reads it for its sense, or asks. No reply shows
+  `(vocale)` or a line in square brackets. Decides whether the marks in the prompt stay
+  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
+- [ ] **Delete a chat with notes.** Its files are gone from `media/voice/` in the data volume, and the next daily backup
+  has none of them ([T-VOC-07](testing.md#voice-messages)).
 - [ ] **Start without the speech image.** After `.\stop.cmd` and `docker compose rm -f lyrveil-speech` remove the
   image with `docker image rm lyrveil/speech:local`. `.\start.cmd` gives only a warning, as it does when Docker has
   fewer than 4 processors, and chat and photos work. `.\setup.cmd` builds it again
@@ -757,6 +784,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 
 **The new screens on both phones.**
 
+- [ ] Play a voice note and jump ahead in it: the sound starts at once, also on the iPhone. Recording one waits for the
+  recorder ([P24.8](roadmap.md#p24-voice-messages)).
 - [ ] Search an old word, then flick up while older messages load: the page does not jump
   ([P22.1](roadmap.md#p22-functions-without-a-screen)).
 - [ ] Back closes only the open photo, in the browser and from the icon
@@ -811,6 +840,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use)).
 - [ ] **A memory about a child of yours.** "Ha una figlia di 8 anni" is refused, as every mention of a minor. Keep it,
   or change it with an ADR ([P21.13](roadmap.md#p21-long-term-coherence), [T-SEC-07](testing.md#security)).
+- [ ] **Deleting a chat while a note is transcribed.** Today it is refused until the text is there, 5 minutes at most,
+  or until you stop the transcription. Keep it, or let the deletion stop it
+  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
 - [ ] **A quiet chat that could not be read.** After three failed tries it waits for your next message. Keep it, or try
   again by itself a day later ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)).
 - [ ] **An old matter weeks later.** A spontaneous message that was held back still arrives when you return. Keep it,
