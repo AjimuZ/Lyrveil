@@ -314,7 +314,7 @@ def test_a_draft_over_a_card_keeps_its_style_locks_seed_and_english_tags_and_nam
 
 
 def test_only_the_prompt_over_a_card_asks_to_copy_what_the_request_does_not_name() -> None:
-    copy_the_rest = "Ricopia tutti gli altri campi parola per parola."
+    copy_the_rest = "Ricopia tutti gli altri campi parola per parola, senza inventare e senza togliere nulla"
     shown = card_as_draft(CURRENT).model_dump(mode="json")
     new = render_prompt("mistral_v3_tekken", "Falla più ironica.", None, None)
     change = render_prompt("mistral_v3_tekken", "Falla più ironica.", shown, None)

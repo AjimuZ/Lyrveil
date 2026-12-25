@@ -277,7 +277,8 @@ Delivered in P03.3, with these limits and choices:
   does not name; what the card locks stays, and so do the tags of the texts that did not change. A model of this size
   still rewrites a field now and then, and no rule tells such a rewrite from a change the user meant: "più vecchia"
   names no age. So nothing is put back by itself. `proposed_fields` then lists only the fields that changed, tags
-  included, and the Creator shows them and offers the previous card.
+  included, and the Creator shows them and offers the previous card. The answer holds the whole card again within the
+  1500 tokens of a new draft, so a card with very long texts does not fit: the job fails and the form stays as it was.
 - The prompt is Python (`lyrveil.prompts.character_draft`), not a Jinja file, because the backend has no template
   engine yet. It has the shared shape of [Structured tasks](prompting.md#structured-tasks) and an original worked
   example, which a unit test validates as a draft.

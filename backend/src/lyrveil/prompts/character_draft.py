@@ -89,9 +89,12 @@ EXAMPLE_DRAFT: dict[str, Any] = {
 }
 
 
-# Without it a model writes every field again in other words, and the user finds changes nobody asked for.
+# Without it a model writes every field again in other words, and the user finds changes nobody asked for. A card may
+# hold more traits, examples and outfits than rules 5 to 7 ask of a new one, so it says that those counts do not apply.
 _KEEP_THE_REST = (
-    "Cambia solo ciò che la descrizione chiede e ciò che ne dipende. Ricopia tutti gli altri campi parola per parola."
+    "Cambia solo ciò che la descrizione chiede e ciò che ne dipende. Ricopia tutti gli altri campi parola per parola, "
+    'senza inventare e senza togliere nulla, anche se "traits", "examples" o "outfits" hanno più o meno voci di quante '
+    "ne chiedono le regole."
 )
 
 
