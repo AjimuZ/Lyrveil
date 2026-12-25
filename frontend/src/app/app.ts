@@ -1,5 +1,5 @@
-// Root component: the brand with the notification bell, the main navigation, the status block and the outlet of the
-// routed screens.
+// Root component: the brand with the notification bell, the main navigation, the line of an open model download, the
+// status block and the outlet of the routed screens.
 import { ChangeDetectionStrategy, Component, DestroyRef, Injector, afterNextRender, computed, inject } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
@@ -10,6 +10,7 @@ import { LanPairingScreen } from './core/lan/lan-pairing-screen';
 import { Announcer } from './core/shell/announcer';
 import { AppMenu } from './core/shell/app-menu';
 import { BrandMark } from './core/shell/brand-mark';
+import { DownloadStatus } from './core/shell/download-status';
 import { focusMainHeading, pathOf } from './core/shell/focus';
 import { MainNav } from './core/shell/main-nav';
 import { StatusBlock } from './core/shell/status-block';
@@ -24,7 +25,8 @@ import { ShortcutService } from './features/shortcuts/shortcut-service';
  * navigation (`lyr-main-nav`) and the status block (`lyr-status-block`): a 72 px icon rail up to 1279 px, a 190 px
  * sidebar with labels from 1280 px. Under 640 px the navigation is a bottom bar; the chat list adds an app bar with the
  * brand, the bell and the menu `lyr-app-menu`, other screens bring their own header, and a conversation takes the whole
- * screen (`immersive`) with neither bar. The bell is one `lyr-notification-center`, placed by the stylesheet. The shell
+ * screen (`immersive`) with neither bar. While models are downloaded, `lyr-download-status` stands between the navigation
+ * and the status block, or above the bottom bar. The bell is one `lyr-notification-center`, placed by the stylesheet. The shell
  * is as tall as the visible viewport, so the screens scroll inside it and the composer stays above the on-screen
  * keyboard.
  *
@@ -40,6 +42,7 @@ import { ShortcutService } from './features/shortcuts/shortcut-service';
     TranslatePipe,
     AppMenu,
     BrandMark,
+    DownloadStatus,
     MainNav,
     NotificationCenter,
     StatusBlock,

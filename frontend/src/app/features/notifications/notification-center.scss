@@ -235,7 +235,7 @@
 @media (max-width: 639.98px) {
   .toasts {
     right: var(--ob-sp-3);
-    bottom: calc(var(--ob-bottomnav-h) + var(--ob-safe-bottom) + var(--ob-sp-3));
+    bottom: calc(var(--ob-bottomnav-h) + var(--ob-navline-h) + var(--ob-safe-bottom) + var(--ob-sp-3));
     left: var(--ob-sp-3);
     max-width: none;
   }

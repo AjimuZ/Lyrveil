@@ -31,7 +31,8 @@ frontend/
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
                               main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
-                              risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips)
+                              risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips),
+                              download-status.ts (the line of an open model download)
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
@@ -182,6 +183,13 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   tutto in locale. Testo: pronto; immagini: in pausa; scheda video: 5,2 di 12 GB."). The active text model's and the
   card's names are only `title` tooltips. The block holds `ResourcesStore` only while the viewport is at least 640 px
   wide. It reuses no region or meter name of the Risorse AI screen.
+- **Model download** (`lyr-download-status`, P27.4): nothing while no download is open. Otherwise a link to **Modelli
+  AI** from every screen, with **Scarico i modelli**, **Download in pausa**, **Download interrotto**, **Download non
+  riuscito** or **Annullo il download…**, the percent and a thin bar. In the sidebar it is a row above the status block;
+  in the rail the percent stands under an icon and the words are in a tooltip and in the link's name; on phones it is a
+  line above the bottom navigation, hidden with it in a conversation, and `--ob-navline-h` lifts the floating buttons and
+  the toasts over it. It keeps `ModelDownloadsStore` following the events, and it is the one place that announces, once,
+  that the download stopped or ended.
 - **App menu** (`lyr-app-menu`, phones, chat list): **Altre azioni** opens a menu with **Nuovo personaggio** (the
   Creator), **Importa un personaggio** (the file picker; a `.lyrveil-character.json` file or a `.lyrveil.png`
   character picture goes through `features/characters/character-import.ts` to `POST /characters/import`, the new
@@ -194,8 +202,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   conversation's phone app bar (see screen 2). Delivered in P13.9: the details docked, as a drawer and as a page (see
   screen 2). After a route change the focus goes to the first `main h1` that is not inside a `[hidden]` or `[inert]`
   part (`focusMainHeading`), so the details page's `h1` takes it and not the hidden chat's.
-- **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`, `unread-total.spec.ts`
-  and `character-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and link counts at
+- **Tests:** `viewport.spec.ts`, `main-nav.spec.ts`, `rail-tip.spec.ts`, `status-block.spec.ts`,
+  `download-status.spec.ts`, `unread-total.spec.ts` and `character-import.spec.ts` (unit); `responsive.spec.mjs` (the bar, rail and sidebar widths and link counts at
   eight sizes, and the rail tooltips' Escape and hover at 1024 px), `resources.spec.mjs` (the status block and the way
   through **Impostazioni**), `notifications.spec.mjs`, `personas.spec.mjs`, `accessibility.spec.mjs` and
   `smoke.spec.mjs` (e2e).

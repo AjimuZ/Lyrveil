@@ -5,8 +5,9 @@
 } @else {
   <a class="skip" href="#content" (click)="skipToContent($event)">{{ 'shell.skip' | t }}</a>
   <div class="shell" [class.immersive]="immersive()" [class.chat-list]="chatList()">
-    <!-- The left column from 640 px: brand row, navigation and status block. Under 640 px its parts are placed on
-         their own: the app bar on top (chat list only), the navigation at the bottom. -->
+    <!-- The left column from 640 px: brand row, navigation, the open download of models and status block. Under 640 px
+         its parts are placed on their own: the app bar on top (chat list only), the navigation at the bottom with the
+         download above it. -->
     <div class="side">
       <header class="bar">
         <p class="brand">
@@ -19,6 +20,7 @@
         </div>
       </header>
       <lyr-main-nav class="nav" [url]="url()" />
+      <lyr-download-status class="download" />
       <lyr-status-block class="status" />
     </div>
     <main class="content" id="content" tabindex="0">

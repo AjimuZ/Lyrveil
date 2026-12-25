@@ -1,6 +1,7 @@
 // Shell layout (ADR 0057, Breakpoints; docs/design-system.md, Layout).
 //   - under 640 px: the screen with the navigation as a bar at the bottom. The chat list adds the app bar on top
-//     (brand, bell, menu); other screens bring their own header; a conversation hides both bars.
+//     (brand, bell, menu); other screens bring their own header; a conversation hides both bars. An open download of
+//     models adds a line above the navigation, and the floating buttons and the toasts rise by `--ob-navline-h`.
 //   - 640 to 1279 px: a 72 px icon rail on the left: the butterfly, the bell, the navigation and the status cluster.
 //   - from 1280 px: a 190 px sidebar with the brand and the bell, the labelled navigation and the full status block.
 // The shell is fixed over the visible viewport: `--ob-viewport-height` follows the on-screen keyboard (100dvh is the
@@ -23,9 +24,10 @@
   grid-template-areas:
     "bar"
     "content"
+    "download"
     "nav";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   height: 100%;
   padding-inline: var(--ob-safe-left) var(--ob-safe-right);
   background: var(--ob-bg);
@@ -78,6 +80,11 @@
 
 .nav {
   grid-area: nav;
+  min-width: 0;
+}
+
+.download {
+  grid-area: download;
   min-width: 0;
 }
 
@@ -134,8 +141,13 @@
   }
 
   // The conversation brings its own header and composer: no shell bars around it.
-  .shell.immersive .nav {
+  .shell.immersive .nav,
+  .shell.immersive .download {
     display: none;
+  }
+
+  .shell:has(.download.shown) {
+    --ob-navline-h: var(--ob-target);
   }
 }
 
@@ -199,14 +211,19 @@
     display: none;
   }
 
+  // The free height goes under the navigation, so the download and the status block stand at the foot of the column.
   .nav {
+    flex: none;
+    margin-bottom: auto;
+  }
+
+  .download {
     flex: none;
   }
 
   .status {
     display: block;
     flex: none;
-    margin-top: auto;
     padding: var(--ob-sp-4) 0;
   }
 }

@@ -193,7 +193,7 @@
 .fab {
   position: fixed;
   right: calc(var(--ob-sp-4) + var(--ob-safe-right));
-  bottom: calc(var(--ob-bottomnav-h) + var(--ob-safe-bottom) + var(--ob-sp-4));
+  bottom: calc(var(--ob-bottomnav-h) + var(--ob-navline-h) + var(--ob-safe-bottom) + var(--ob-sp-4));
   z-index: var(--ob-z-fab);
 }
 

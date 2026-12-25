@@ -1,0 +1,9 @@
+@if (line(); as line) {
+  <a class="line" [class.stopped]="line.stopped" routerLink="/settings/models" lyrRailTip>
+    <ob-icon class="icon" [name]="line.stopped ? 'circle-alert' : 'download'" [size]="18" />
+    <span class="text">{{ line.text | t }}</span>
+    <span class="percent ob-tnum">&#32;{{ 'models.download.percent' | t: { percent: line.percent } }}</span>
+    <span class="ob-bar bar" aria-hidden="true"><span class="ob-bar__fill"></span></span>
+    <span class="tip" aria-hidden="true">{{ line.text | t }}</span>
+  </a>
+}

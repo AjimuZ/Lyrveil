@@ -130,7 +130,7 @@ an entry says "not yet run", the test was written and has not run.
 - **Modelli AI** downloads a missing model with one button, **Scarica**
   ([ADR 0107](docs/decisions/0107-download-models-from-the-app.md), P27.4). Before the first byte a dialog shows the size,
   the free space, the license with its link and what it forbids. A card then shows the percent, the speed and the time
-  left, with **Pausa**, **Riprendi** and **Annulla**. The states of a model are now **Pronto**, **Da scaricare** and
+  left, with **Pausa**, **Riprendi** and **Annulla**, and a line with the percent shows on every screen. The states of a model are now **Pronto**, **Da scaricare** and
   **File non valido**, and the default one is marked **Consigliato**. Written, not yet run.
 - The app can download the models itself ([ADR 0107](docs/decisions/0107-download-models-from-the-app.md), P27.3): one
   download at a time, of one or more models of the catalog, after their licenses are accepted. It can be paused, resumed

@@ -1,0 +1,186 @@
+// The line of the model download in its three places: above the bottom navigation on phones, in the icon rail from 640
+// px and in the sidebar from 1280 px. The shell places the host, which takes no room while nothing is shown.
+:host {
+  display: block;
+}
+
+.line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  height: var(--ob-target);
+  padding-inline: var(--ob-sp-4);
+  border-top: 1px solid var(--ob-divider);
+  background: var(--ob-bg-list);
+  color: var(--ob-text);
+  font-size: var(--ob-fs-ui);
+  text-decoration: none;
+
+  // The line reaches the edges of the screen, so the ring is drawn inside it.
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  &:active {
+    background-image: var(--ob-layer-press);
+  }
+}
+
+@media (hover: hover) {
+  .line:hover {
+    background-image: var(--ob-layer-hover);
+  }
+}
+
+.icon {
+  flex: none;
+  color: var(--ob-text-2);
+
+  .stopped & {
+    color: var(--ob-amber);
+  }
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.percent {
+  flex: none;
+  color: var(--ob-text-muted);
+}
+
+.bar {
+  --bar-h: 2px;
+  --value: var(--downloaded, 0%);
+
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 0;
+}
+
+.tip {
+  display: none;
+}
+
+// ---- Rail (640 to 1279 px): the percent under the icon, the words in a tooltip ----------------------------------
+@media (min-width: 640px) {
+  .line {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--ob-sp-1);
+    width: 52px;
+    height: auto;
+    margin: 0 auto;
+    padding: var(--ob-sp-2) var(--ob-sp-1);
+    border: 1px solid var(--ob-line);
+    border-radius: var(--ob-r-lg);
+    font-size: var(--ob-fs-meta);
+
+    &:focus-visible {
+      outline-offset: 2px;
+    }
+  }
+
+  .percent {
+    color: var(--ob-text);
+  }
+
+  .bar {
+    --bar-h: 4px;
+
+    position: relative;
+    width: 100%;
+    border-radius: var(--ob-r-full);
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1279.98px) {
+  // The words stay in the name of the link; the tooltip shows them.
+  .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  // `position: fixed` at the place RailTip writes, so the rail's scroll box does not clip it.
+  .tip {
+    position: fixed;
+    top: var(--tip-y, -100px);
+    left: var(--tip-x, -400px);
+    z-index: var(--ob-z-popover);
+    display: block;
+    width: max-content;
+    max-width: 240px;
+    padding: var(--ob-sp-1-5) var(--ob-sp-2-5);
+    border: 1px solid var(--ob-line);
+    border-radius: var(--ob-r-sm);
+    background: var(--ob-surface-3-strong);
+    box-shadow: var(--ob-shadow-md);
+    color: var(--ob-text);
+    font-weight: var(--ob-fw-medium);
+    line-height: var(--ob-lh-snug);
+    opacity: 0;
+    transform: translate(-4px, -50%);
+    pointer-events: none;
+    transition:
+      opacity var(--ob-dur-fast) var(--ob-ease-standard),
+      transform var(--ob-dur-fast) var(--ob-ease-standard);
+  }
+
+  // WCAG 1.4.13: the pointer crosses the gap onto the tooltip without losing it, since the tooltip is part of the link.
+  .tip::before {
+    content: "";
+    position: absolute;
+    top: -8px;
+    right: 100%;
+    bottom: -8px;
+    width: calc(var(--ob-sp-3) + 2px);
+  }
+
+  // `data-tip-off` is RailTip's Escape mark (WCAG 1.4.13, dismissible).
+  .line:focus-visible:not([data-tip-off]) .tip {
+    opacity: 1;
+    transform: translate(0, -50%);
+    pointer-events: auto;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1279.98px) and (hover: hover) {
+  .line:hover:not([data-tip-off]) .tip {
+    opacity: 1;
+    transform: translate(0, -50%);
+    pointer-events: auto;
+  }
+}
+
+// ---- Sidebar (from 1280 px): the words and the percent on one row, the bar below ----------------------------------
+@media (min-width: 1280px) {
+  .line {
+    flex-flow: row wrap;
+    justify-content: flex-start;
+    gap: var(--ob-sp-1-5);
+    width: auto;
+    margin: 0 var(--ob-sp-2-5);
+    padding: var(--ob-sp-2) var(--ob-sp-2-5);
+    font-size: var(--ob-fs-small);
+  }
+
+  .percent {
+    color: var(--ob-text-muted);
+    font-size: var(--ob-fs-meta);
+  }
+
+  .bar {
+    flex: 1 0 100%;
+  }
+}

@@ -215,6 +215,7 @@
   --ob-appbar-h: 56px; /* phone app bar, + var(--ob-safe-top) */
   --ob-appbar-chat-h: 60px; /* phone chat app bar, + var(--ob-safe-top) */
   --ob-bottomnav-h: 68px; /* phone bottom navigation, + var(--ob-safe-bottom) */
+  --ob-navline-h: 0px; /* the line above the phone navigation; the shell sets it while a model download is open */
   --ob-target: 44px; /* minimum touch target */
   --ob-content-max: 1100px; /* other screens' content width on wide layouts */
   --ob-gutter: 32px; /* padding around a routed screen on wide layouts (16 px on phones) */

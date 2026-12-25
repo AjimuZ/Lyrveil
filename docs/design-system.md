@@ -134,7 +134,7 @@ white on lavender is below 2:1. The divider cannot identify an input by itself, 
 | Type | `--ob-fs-*`, `--ob-fw-*`, `--ob-lh-*` | See Typography |
 | Icons | `--ob-icon-14` to `--ob-icon-28` | Icon sizes in pixels |
 | Motion | `--ob-dur-*`, `--ob-ease-*` | See Motion |
-| Layout | `--ob-sidebar-w` 190, `--ob-rail-w` 72, `--ob-list-w` 325 (320 under 1280 px), `--ob-panel-w` `clamp(360px, 26vw, 430px)`, `--ob-drawer-w` 430, `--ob-header-h` 72, `--ob-appbar-h` 56, `--ob-appbar-chat-h` 60, `--ob-bottomnav-h` 68, `--ob-content-max` 1100, `--ob-target` 44 | See Layout |
+| Layout | `--ob-sidebar-w` 190, `--ob-rail-w` 72, `--ob-list-w` 325 (320 under 1280 px), `--ob-panel-w` `clamp(360px, 26vw, 430px)`, `--ob-drawer-w` 430, `--ob-header-h` 72, `--ob-appbar-h` 56, `--ob-appbar-chat-h` 60, `--ob-bottomnav-h` 68, `--ob-navline-h` 0 (44 while a model download shows its line over the phone navigation), `--ob-content-max` 1100, `--ob-target` 44 | See Layout |
 | Safe area | `--ob-safe-top`, `-right`, `-bottom`, `-left` | `env(safe-area-inset-*)`, for phones with rounded corners and notches |
 | Shadows | `--ob-shadow-sm`, `-md`, `-lg`, `-drawer`, `-popover`, `-fab` | Floating layers only; depth elsewhere comes from surfaces and hairlines |
 | Stacking | `--ob-z-*` | Raised, sticky, FAB, navigation, scrim, drawer, popover, toast, skip link |
@@ -341,7 +341,8 @@ The heading keeps its P08.2 name, which other documents link to; the notes descr
   it (`--ob-viewport-height`) and as far down the page as iOS scrolled it for the keyboard (`--ob-viewport-top`), both
   set by `followVisualViewport` in `core/shell/viewport.ts` from `visualViewport`, with `100dvh` and `0px` from
   `styles/tokens.scss` as the fallbacks; each screen scrolls inside it (P14.4). The column holds the brand
-  row (butterfly, "Lyrveil", bell), `lyr-main-nav` and `lyr-status-block`; under 640 px its parts are placed on their
+  row (butterfly, "Lyrveil", bell), `lyr-main-nav`, `lyr-download-status` while models are downloaded, and
+  `lyr-status-block`; under 640 px its parts are placed on their
   own: the app bar on top of the chat list only, the navigation at the bottom. There is one bell at every size. See
   [Frontend](frontend.md#shell) and [Routes](frontend.md#routes).
 - **Chats** (`features/chats/chats-layout.*`): the list is the first column, headed **Chat** (an `h2` while a chat is
@@ -393,7 +394,8 @@ Implementation notes (P08.3, kept in P13):
   one of them. A closed dialog leaves the accessibility tree.
 - **Scrolling screen area:** `main` has `tabindex="0"`, so a keyboard user can scroll a screen whose content has no
   focusable control (`axe` rule `scrollable-region-focusable`).
-- **Live regions:** the shell has one `aria-live="polite"` region (`Announcer`) for a finished reply; toasts are
+- **Live regions:** the shell has one `aria-live="polite"` region (`Announcer`) for a finished reply and for a
+  model download that stops or ends; toasts are
   `aria-live="polite"`; the conversation's typing, drawing and queue status, image progress, loading placeholders and
   the other status lines are `role="status"`, and errors are `role="alert"`. The message list is a `role="log"` with
   `aria-live="off"`, which is what keeps streaming text from being read token by token.
