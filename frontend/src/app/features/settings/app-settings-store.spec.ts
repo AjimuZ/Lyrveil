@@ -91,6 +91,24 @@ describe('AppSettingsStore', () => {
     expect(store.photoRequests()).toBe(false);
   });
 
+  it('reads the voice messages as on and the voice replies as mirror until the settings say otherwise', async () => {
+    expect([store.voiceMessages(), store.voiceReplies()]).toEqual([true, 'mirror']);
+    const loaded = store.load();
+    backend
+      .expectOne(isSettings)
+      .flush({ 'app.diagnostic_mode': false, 'voice.enabled': false, 'voice.replies': 'sometimes' });
+    await loaded;
+    expect([store.voiceMessages(), store.voiceReplies()]).toEqual([false, 'sometimes']);
+
+    const changed = store.setVoiceReplies('never');
+    expect(store.voiceReplies()).toBe('never');
+    const patch = backend.expectOne(isSettings);
+    expect(patch.request.body).toEqual({ 'voice.replies': 'never' });
+    patch.flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    expect(await changed).toBe(false);
+    expect(store.voiceReplies()).toBe('sometimes');
+  });
+
   it('keeps the previous values and reports a failed read, which the next good read clears', async () => {
     let loaded = store.load();
     backend.expectOne(isSettings).flush({ 'app.diagnostic_mode': true });

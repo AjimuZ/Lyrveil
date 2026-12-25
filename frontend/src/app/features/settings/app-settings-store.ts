@@ -4,14 +4,14 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
-import { AppSettings, AppSettingsPatch } from './app-settings.model';
+import { AppSettings, AppSettingsPatch, VoiceReplies } from './app-settings.model';
 
 /** The documented default of `proactive.max_per_day_global`, shown until the settings are read. */
 const DEFAULT_PROACTIVE_DAILY_CAP = 6;
 
 /**
  * Holds the application settings the backend has so far (`app.diagnostic_mode`, `chat.real_time`, `proactive.enabled`,
- * `proactive.max_per_day_global` and `images.auto_detect_requests`). Reads are `Readonly` signals. The server is the
+ * `proactive.max_per_day_global`, `images.auto_detect_requests`, `voice.enabled` and `voice.replies`). Reads are `Readonly` signals. The server is the
  * source of truth (docs/frontend.md, State): a change shows at once as pending, the server's answer replaces it, and a
  * refusal or a failure drops it, so the control goes back to the stored value and `actionError` says why. A load that a
  * newer one overtook is dropped; a failed load keeps the previous values and sets `error`.
@@ -70,6 +70,16 @@ export class AppSettingsStore {
       true,
   );
 
+  /** Whether the user can send voice messages: the pending change, else the stored value, else on. */
+  readonly voiceMessages = computed(
+    () => this.pendingState()?.['voice.enabled'] ?? this.settingsState()?.['voice.enabled'] ?? true,
+  );
+
+  /** When characters answer with their voice: the pending change, else the stored value, else `mirror`. */
+  readonly voiceReplies = computed<VoiceReplies>(
+    () => this.pendingState()?.['voice.replies'] ?? this.settingsState()?.['voice.replies'] ?? 'mirror',
+  );
+
   /** Reads the settings. */
   async load(): Promise<void> {
     const ticket = ++this.latestLoad;
@@ -113,6 +123,16 @@ export class AppSettingsStore {
   /** Turns the recognition of photo requests on or off. Returns whether the server stored it. */
   setPhotoRequests(on: boolean): Promise<boolean> {
     return this.change({ 'images.auto_detect_requests': on });
+  }
+
+  /** Lets the user send voice messages or not. Returns whether the server stored it. */
+  setVoiceMessages(on: boolean): Promise<boolean> {
+    return this.change({ 'voice.enabled': on });
+  }
+
+  /** Chooses when characters answer with their voice. Returns whether the server stored it. */
+  setVoiceReplies(replies: VoiceReplies): Promise<boolean> {
+    return this.change({ 'voice.replies': replies });
   }
 
   private async change(patch: AppSettingsPatch): Promise<boolean> {

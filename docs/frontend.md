@@ -994,6 +994,9 @@ Delivered in P13.5 (`features/settings/`, [ADR 0057](decisions/0057-obsidian-blo
   refusal puts the switch back with the reason in an alert. While the settings cannot be read the switch is disabled
   and **Riprova** reads them again.
 - Since P24.1 **Generali** ends with **Microfono dal telefono**, the link to `/settings/phone`.
+- **Messaggi vocali** (P24.9): the switch of the voice messages, `voice.enabled`, on by default, and **Risposte vocali dei
+  personaggi**, `voice.replies`: **Mai**, **Dopo un vocale** (the default) or **Ogni tanto**, with a line that says what
+  the chosen one does. A refused change shows its reason in the group it belongs to.
 - **Intelligenza artificiale**: **Modelli AI** (`/settings/models`) with the display names of the active text and image
   profiles from `GET /settings/models`, and **Risorse AI** (`/settings/resources`) with "Tutto in locale · scheda video
   5,2 di 12 GB", the card's memory in GB from `ResourcesStore`, which the hub holds while it is open.

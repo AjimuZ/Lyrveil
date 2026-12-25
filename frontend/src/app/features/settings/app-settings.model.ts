@@ -2,6 +2,14 @@
 // committed OpenAPI document does not name these schemas; once it does, replace these interfaces with the generated
 // types.
 
+/** When a character answers with its voice: never, after a voice message of the user, or now and then too. */
+export const VOICE_REPLIES = ['never', 'mirror', 'sometimes'] as const;
+export type VoiceReplies = (typeof VOICE_REPLIES)[number];
+
+export function isVoiceReplies(value: string): value is VoiceReplies {
+  return VOICE_REPLIES.some((known) => known === value);
+}
+
 /** `GET /settings`: the application settings the backend has so far. */
 export interface AppSettings {
   readonly 'app.diagnostic_mode': boolean;
@@ -13,6 +21,10 @@ export interface AppSettings {
   readonly 'proactive.max_per_day_global': number;
   /** A chat message that asks for a photo gets one: on by default. */
   readonly 'images.auto_detect_requests': boolean;
+  /** The user can send voice messages, where the speech model is there (ADR 0094): on by default. */
+  readonly 'voice.enabled': boolean;
+  /** The rule of every chat without a choice of its own: `mirror` by default. */
+  readonly 'voice.replies': VoiceReplies;
 }
 
 /** The body of `PATCH /settings`: only the keys present change, and the server refuses any other key with 422. */

@@ -19,6 +19,7 @@ import { Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { ResourcesStore } from '../resources/resources-store';
 import { AppSettingsStore } from './app-settings-store';
+import { VOICE_REPLIES, VoiceReplies, isVoiceReplies } from './app-settings.model';
 
 const GENDER_TEXT = {
   femminile: 'settings.persona.gender.femminile',
@@ -39,6 +40,12 @@ const TEXT_SIZE_NAMES = {
   larger: 'settings.textSize.larger',
 } as const satisfies Record<TextSizeStep, TextKey>;
 
+const VOICE_REPLIES_TEXT = {
+  never: { name: 'settings.voiceReplies.never', hint: 'settings.voiceReplies.neverHint' },
+  mirror: { name: 'settings.voiceReplies.mirror', hint: 'settings.voiceReplies.mirrorHint' },
+  sometimes: { name: 'settings.voiceReplies.sometimes', hint: 'settings.voiceReplies.sometimesHint' },
+} as const satisfies Record<VoiceReplies, { readonly name: TextKey; readonly hint: TextKey }>;
+
 /** What the daily maximum of spontaneous messages can be: 1 to 24 (docs/scheduler.md, Per-conversation settings). */
 const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
 
@@ -50,6 +57,8 @@ const PROACTIVE_CAPS = Array.from({ length: 24 }, (_, index) => index + 1);
  * **Messaggi spontanei** switch (`proactive.enabled`, ADR 0086) with **Massimo al giorno** under it while it is on, the
  * **Foto su richiesta** switch (`images.auto_detect_requests`) and the **Modalità diagnostica** switch: the keys
  * `PATCH /settings` accepts. The link to **Microfono dal telefono** (ADR 0093) reads its own state.
+ * **Messaggi vocali** has the switch of the voice messages (`voice.enabled`, ADR 0094) and **Risposte vocali dei
+ * personaggi** (`voice.replies`), with a line that says what the chosen one does.
  * **Intelligenza artificiale** links to **Modelli AI**, with the active text and image models' names, and to
  * **Risorse AI**, with the card's memory in use; the hub holds the resources store while it is open. **Dati e backup**
  * links to the backups page. The settings of docs/frontend.md that have no API yet (time zone, the characters'
@@ -94,6 +103,10 @@ export class SettingsScreen implements OnInit, OnDestroy {
   protected readonly vram = computed(() => vramInGigabytes(this.resources.snapshot()?.vram, this.translator.locale()));
 
   protected readonly proactiveCaps = PROACTIVE_CAPS;
+  /** The group of the last change. */
+  private readonly changedGroup = signal<'general' | 'voice'>('general');
+  protected readonly voiceReplies = VOICE_REPLIES;
+  protected readonly voiceRepliesText = VOICE_REPLIES_TEXT;
   protected readonly languages = INTERFACE_LANGUAGES;
   protected readonly languageNames = LANGUAGE_NAMES;
   /** The interface language in use. */
@@ -174,7 +187,7 @@ export class SettingsScreen implements OnInit, OnDestroy {
    */
   protected async toggleRealTime(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    if (!(await this.settings.setRealTime(input.checked))) {
+    if (!(await this.change('general', () => this.settings.setRealTime(input.checked)))) {
       input.checked = this.settings.realTime();
     }
   }
@@ -182,7 +195,7 @@ export class SettingsScreen implements OnInit, OnDestroy {
   /** Sends the new state of **Messaggi spontanei**, like toggleRealTime. */
   protected async toggleProactive(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    if (!(await this.settings.setProactive(input.checked))) {
+    if (!(await this.change('general', () => this.settings.setProactive(input.checked)))) {
       input.checked = this.settings.proactive();
     }
   }
@@ -190,7 +203,7 @@ export class SettingsScreen implements OnInit, OnDestroy {
   /** Sends the chosen daily maximum; after a refusal the menu shows the value in force again. */
   protected async changeProactiveCap(event: Event): Promise<void> {
     const select = event.target as HTMLSelectElement;
-    if (!(await this.settings.setProactiveDailyCap(Number(select.value)))) {
+    if (!(await this.change('general', () => this.settings.setProactiveDailyCap(Number(select.value))))) {
       select.value = String(this.settings.proactiveDailyCap());
     }
   }
@@ -198,15 +211,45 @@ export class SettingsScreen implements OnInit, OnDestroy {
   /** Sends the photo switch's new state, like toggleRealTime. */
   protected async togglePhotoRequests(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    if (!(await this.settings.setPhotoRequests(input.checked))) {
+    if (!(await this.change('general', () => this.settings.setPhotoRequests(input.checked)))) {
       input.checked = this.settings.photoRequests();
+    }
+  }
+
+  /** Makes a change of the group's settings. A change that another one is saving is refused without a new failure. */
+  private change(group: 'general' | 'voice', send: () => Promise<boolean>): Promise<boolean> {
+    if (!this.settings.saving()) {
+      this.changedGroup.set(group);
+    }
+    return send();
+  }
+
+  /** The failure of the last change when that change was made in the group, so the reason stands beside the control. */
+  protected failureIn(group: 'general' | 'voice'): ApiError | null {
+    return this.changedGroup() === group ? this.settings.actionError() : null;
+  }
+
+  /** Sends the new state of **Messaggi vocali**, like toggleRealTime. */
+  protected async toggleVoiceMessages(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    if (!(await this.change('voice', () => this.settings.setVoiceMessages(input.checked)))) {
+      input.checked = this.settings.voiceMessages();
+    }
+  }
+
+  /** Sends when characters answer with their voice; after a refusal the menu shows the value in force again. */
+  protected async changeVoiceReplies(event: Event): Promise<void> {
+    const select = event.target as HTMLSelectElement;
+    const chosen = select.value;
+    if (isVoiceReplies(chosen) && !(await this.change('voice', () => this.settings.setVoiceReplies(chosen)))) {
+      select.value = this.settings.voiceReplies();
     }
   }
 
   /** Sends the diagnostic switch's new state, like toggleRealTime. */
   protected async toggleDiagnosticMode(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
-    if (!(await this.settings.setDiagnosticMode(input.checked))) {
+    if (!(await this.change('general', () => this.settings.setDiagnosticMode(input.checked)))) {
       input.checked = this.settings.diagnosticMode();
     }
   }

@@ -222,7 +222,65 @@
             </a>
           </li>
         </ul>
-        @if (settings.actionError(); as failure) {
+        @if (failureIn('general'); as failure) {
+          <p class="error action-error" role="alert">{{ failure.textKey | t }}</p>
+        }
+      </section>
+
+      <section class="group" aria-labelledby="settings-voice">
+        <h2 class="ob-list-group__title" id="settings-voice">{{ 'settings.group.voice' | t }}</h2>
+        <ul class="ob-list-group">
+          <li>
+            <label class="ob-list-row">
+              <span class="ob-icon-tile ob-icon-tile--teal"><ob-icon name="message-square-more" /></span>
+              <span class="ob-list-row__body">
+                <span class="ob-list-row__label" id="settings-voice-messages">{{ 'settings.voiceMessages.label' | t }}</span>
+                <span class="ob-list-row__sublabel" id="settings-voice-messages-hint">
+                  {{ 'settings.voiceMessages.hint' | t }}
+                </span>
+              </span>
+              <input
+                class="ob-switch"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="settings-voice-messages"
+                aria-describedby="settings-voice-messages-hint"
+                [checked]="settings.voiceMessages()"
+                [disabled]="settings.settings() === null"
+                [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                (change)="toggleVoiceMessages($event)"
+              />
+            </label>
+          </li>
+          <li>
+            <div class="ob-list-row">
+              <span class="ob-icon-tile"><ob-icon name="users-round" /></span>
+              <span class="ob-list-row__body">
+                <label class="ob-list-row__label" for="settings-voice-replies">{{ 'settings.voiceReplies.label' | t }}</label>
+                <span class="ob-list-row__sublabel" id="settings-voice-replies-hint">
+                  {{ voiceRepliesText[settings.voiceReplies()].hint | t }}
+                </span>
+              </span>
+              <span class="ob-select language">
+                <select
+                  id="settings-voice-replies"
+                  aria-describedby="settings-voice-replies-hint"
+                  [disabled]="settings.settings() === null"
+                  [attr.aria-disabled]="settings.saving() ? 'true' : null"
+                  (change)="changeVoiceReplies($event)"
+                >
+                  @for (option of voiceReplies; track option) {
+                    <option [value]="option" [selected]="option === settings.voiceReplies()">
+                      {{ voiceRepliesText[option].name | t }}
+                    </option>
+                  }
+                </select>
+                <ob-icon name="chevron-down" [size]="18" />
+              </span>
+            </div>
+          </li>
+        </ul>
+        @if (failureIn('voice'); as failure) {
           <p class="error action-error" role="alert">{{ failure.textKey | t }}</p>
         }
       </section>

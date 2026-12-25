@@ -117,8 +117,8 @@ P22.3 **Foto su richiesta** writes `images.auto_detect_requests`. The other keys
 | `voice.replies` | `mirror` | `never`, `mirror`, `sometimes`: when a character answers with its own voice. `mirror` answers so after a voice message of the user, `sometimes` also now and then |
 
 Since P24.4 `GET` and `PATCH /settings` read and write both
-([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Nothing reads `voice.replies` before P24.7, and no screen shows
-the two before P24.9. A chat can choose for itself with `conversations.voice_replies` ([Data
+([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Nothing reads `voice.replies` before P24.7. Since P24.9
+**Messaggi vocali** in **Impostazioni** changes both. A chat can choose for itself with `conversations.voice_replies` ([Data
 model](data-model.md#conversations)).
 
 ### Models

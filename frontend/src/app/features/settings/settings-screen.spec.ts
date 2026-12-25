@@ -186,7 +186,7 @@ describe('SettingsScreen', () => {
       ['en', 'en', 'English'],
     ]);
     expect(menu?.value).toBe('it');
-    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(6);
+    expect(root.querySelectorAll('input, select, textarea')).toHaveLength(8);
     for (const missing of ['Fuso orario', 'Lingua predefinita dei personaggi', 'Avviso iniziale', 'Info']) {
       expect(text()).not.toContain(missing);
     }
@@ -328,6 +328,48 @@ describe('SettingsScreen', () => {
     await settle();
     expect(toggle.checked).toBe(false);
     expect(realTimeSwitch().checked).toBe(true);
+  });
+
+  it('turns the voice messages off, and says what each choice of the voice replies does (P24.9)', async () => {
+    await open();
+    const toggle = switchNamed('settings-voice-messages');
+    expect(toggle.checked).toBe(true);
+    toggle.click();
+    const patch = backend.expectOne(at('/settings'));
+    expect(patch.request.body).toEqual({ 'voice.enabled': false });
+    patch.flush({ 'app.diagnostic_mode': false, 'voice.enabled': false, 'voice.replies': 'mirror' });
+    await settle();
+    expect(toggle.checked).toBe(false);
+
+    const menu = root.querySelector<HTMLSelectElement>('select#settings-voice-replies');
+    if (menu === null) {
+      throw new Error('no voice replies');
+    }
+    const hint = () => root.querySelector('#settings-voice-replies-hint')?.textContent?.trim();
+    expect(root.querySelector('label[for="settings-voice-replies"]')?.textContent).toBe('Risposte vocali dei personaggi');
+    expect([...menu.options].map((option) => [option.value, option.textContent?.trim()])).toEqual([
+      ['never', 'Mai'],
+      ['mirror', 'Dopo un vocale'],
+      ['sometimes', 'Ogni tanto'],
+    ]);
+    expect(menu.value).toBe('mirror');
+    expect(hint()).toBe('Quando mandi un vocale, il personaggio ti risponde con la sua voce.');
+
+    menu.value = 'never';
+    menu.dispatchEvent(new Event('change'));
+    const change = backend.expectOne(at('/settings'));
+    expect(change.request.body).toEqual({ 'voice.replies': 'never' });
+    change.flush({ 'app.diagnostic_mode': false, 'voice.enabled': false, 'voice.replies': 'never' });
+    await settle();
+    expect(hint()).toBe('I personaggi rispondono sempre per iscritto.');
+
+    menu.value = 'sometimes';
+    menu.dispatchEvent(new Event('change'));
+    backend.expectOne(at('/settings')).flush({ code: 'INTERNAL' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+    expect(menu.value).toBe('never');
+    expect(root.querySelector('section[aria-labelledby="settings-voice"] [role="alert"]')).not.toBeNull();
+    expect(root.querySelectorAll('[role="alert"]')).toHaveLength(1);
   });
 
   it('puts the photo switch back when the change fails', async () => {
