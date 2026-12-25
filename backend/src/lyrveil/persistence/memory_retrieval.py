@@ -1,5 +1,5 @@
 """SQL of memory retrieval: the candidates of one query under the hard scope filters, the ones that a choice of the
-user in another chat of the pool overrules, and the use counters.
+user in another chat of the pool overrules, the messages whose words may stand beside a memory, and the use counters.
 
 Every read applies the filters of docs/memory-engine.md (Candidates) in SQL, before any ranking: the character, the
 conversation or (when shared memory is on for it) its pool and the shared scope, the statuses a prompt may use, no
@@ -8,7 +8,7 @@ the pool ever reaches the ranking code.
 Functions work on a connection the caller owns and never commit.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -16,8 +16,10 @@ from sqlalchemy import BindParameter, Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE, USER_KINDS
+from lyrveil.memory.quotes import SourceMessage
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
 from lyrveil.memory.text import negated_stems
+from lyrveil.persistence.memory_extraction import VALID_SOURCE
 
 
 @dataclass(frozen=True)
@@ -150,6 +152,33 @@ _MATCHING_EPISODES = (
     f"WHERE episode_fts MATCH :match AND {_EPISODE_OWNER} AND e.status = 'active' "
     "ORDER BY bm25(episode_fts, 0.0, 2.0, 1.0), e.id LIMIT :limit"
 )
+# The messages of the user that may be quoted beside a memory (ADR 0098): of this chat alone, still as they were read,
+# and older than `:before`. A message says more than one thing, so it is left out when something else learned from it is
+# no longer true, no longer sure or part of a story, when the user rewrote or deleted a memory of it, or when the prompt
+# already holds one in the profile (`:known`). While other chats share their memories with this one, it must have given
+# no other memory: one of those chats may have replaced it.
+_QUOTABLE_MESSAGES = f"""
+SELECT src.memory_id, msg.id AS message_id, msg.content, msg.created_at
+FROM memory_sources AS src JOIN messages AS msg ON msg.id = src.message_id
+JOIN memories AS m ON m.id = src.memory_id
+WHERE src.memory_id IN :ids AND m.character_id = :character_id AND m.conversation_id = :conversation_id
+AND msg.conversation_id = :conversation_id AND msg.author = 'user' AND msg.seq < :before AND {VALID_SOURCE}
+AND NOT EXISTS (
+    SELECT 1 FROM memory_sources AS cited JOIN memories AS o ON o.id = cited.memory_id
+    WHERE cited.message_id = msg.id AND (
+        o.status <> 'active' OR o.needs_review = 1 OR o.kind = 'identity_candidate' OR o.provenance = 'fictional'
+        OR o.id IN :known
+        OR (o.expires_at IS NOT NULL AND o.expires_at <= :now)
+        OR EXISTS (SELECT 1 FROM memory_revisions AS r WHERE r.memory_id = o.id AND r.actor = 'user'
+            AND json_extract(r.snapshot_json, '$.content') <> o.content)
+        OR (o.id <> m.id AND :include_shared = 1
+            AND EXISTS (SELECT 1 FROM ({_POOL_CHATS}) AS pool WHERE pool.id <> :conversation_id))))
+AND NOT EXISTS (
+    SELECT 1 FROM memory_tombstones AS gone JOIN json_each(gone.source_hashes_json) AS hash
+    WHERE gone.character_id = :character_id AND gone.conversation_id = :conversation_id
+    AND hash.value = src.content_hash)
+ORDER BY msg.seq
+"""
 _RECORD_USE = "UPDATE memories SET last_used_at = :now, use_count = use_count + 1 WHERE id IN :ids"
 
 
@@ -312,6 +341,31 @@ def matching_episodes(connection: Connection, scope: Scope, match: str, limit: i
             conversation_id=row["conversation_id"],
         )
         for row in rows
+    ]
+
+
+def quotable_messages(
+    connection: Connection, scope: Scope, memory_ids: Sequence[str], known_ids: Iterable[str], before_seq: int
+) -> list[SourceMessage]:
+    """Returns the messages of the user, oldest first, that these memories of the conversation come from and whose words
+    a prompt may show, one row per memory and message; `known_ids` are the memories of the user's profile. Only messages
+    of the conversation itself with a seq lower than `before_seq` are read, whatever the scope shares. An empty
+    `memory_ids` reads nothing."""
+    if not memory_ids:
+        return []
+    statement = text(_QUOTABLE_MESSAGES).bindparams(
+        bindparam("ids", expanding=True), bindparam("known", expanding=True)
+    )
+    params = {
+        **_owner_params(scope),
+        "now": scope.now,
+        "ids": list(memory_ids),
+        "known": sorted(known_ids),
+        "before": before_seq,
+    }
+    return [
+        SourceMessage(row["memory_id"], row["message_id"], row["content"], from_utc_text(row["created_at"]))
+        for row in connection.execute(statement, params).mappings()
     ]
 
 

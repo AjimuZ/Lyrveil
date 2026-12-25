@@ -480,6 +480,8 @@ class RetrievalQuery:
     max_items: int = 24
     zone: tzinfo | None = None      # Dates the memories that need it; None while real time is off
     known_ids: frozenset[str] = frozenset()  # The memories of the user's profile, which are not returned
+    quotes_before: int = 0          # Only messages before this seq may be quoted; 0 asks for no words
+    user_name: str = ""             # Whose words they are
 
 
 class MemoryRetriever(Protocol):
@@ -563,6 +565,27 @@ Ricordi pertinenti:
 The last line is of P21.5 ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)). While real time is on, a
 text that holds a word of `prompts/it/relative_dates.txt`, such as `domani`, `sabato` or `appena`, shows the day of its
 newest source message, or of the episode, with the year when it is not the current one. Other lines show no day.
+
+Written in P25.5 and not yet run ([ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)): the best two
+memories at most also bring the user's own words, on a line of their own:
+
+```text
+- [sicuro] Ha litigato con sua sorella per la casa della nonna.
+  Parole di Anna, sabato 7 novembre: «Ieri ho litigato con mia sorella per la casa della nonna. Non ci parliamo più!»
+```
+
+- **Which memories.** `[sicuro]`, of kind `user_fact`, `user_preference` or `decision`, learned in this chat, contested by
+  nothing, with an `fts` part of at least 0.75. `_quoted` in `services/memory_retrieval.py` chooses them after the
+  selection, so the words use only the tokens that the lines leave of `token_budget`. `token_cost` of the item covers
+  both lines.
+- **Which messages.** `quotable_messages` (`persistence/memory_retrieval.py`): the user's own, in this chat, neither
+  deleted nor edited since, before `quotes_before`, which the builder sets to the first message after the newest
+  summary. A message is left out when another memory of it no longer holds, is not sure or is in the profile, when a
+  memory of it was deleted, and, while another chat shares with this one, when it gave any other memory.
+- **Which words.** `best_words` (`memory/quotes.py`): whole sentences, at most 160 characters, never a question or a
+  gesture, and only when they add something to the memory.
+- **Reduction.** The reduction `memories` removes the words first, then the memories.
+- **Record.** `memory_refs` says `quoted` for the memory, never the words.
 
 | Label | Applied to |
 | --- | --- |

@@ -599,7 +599,8 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   `reductions`, `gaps`, `history_count`, `current_truncated`, `memories` (`id`, `type`, `kind`, `status`, `label`, `score`,
   `token_cost`, `parts`, the memory's current `content`, null once it is deleted, and since P21.6 `origin_title`,
   the title of the other chat it was learned in, null for a memory of the reply's own chat, and since P25.4 `place`:
-  `recalled`, or `profile` for a fact of the user's profile, which has a null `score` and no `parts`), `summaries` and
+  `recalled`, or `profile` for a fact of the user's profile, which has a null `score` and no `parts`; since P25.5
+  `quoted` is true when the user's own words stood under the memory, and does not say which), `summaries` and
   `prompt_text` (null unless it was stored while the mode was on, and cleared when a chat whose memories it holds is
   deleted). It is the assembly of the message's active variant, or the newest
   one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly. Since
@@ -611,8 +612,8 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   Studio its choice list.
 - `GET /messages/{id}/memories` (P25.15) answers `{"recorded": true, "memories": []}` for **Perché questa risposta**:
   the memories that were in the prompt of the version of the message shown now, each with `id`, `type` (`memory` or
-  `episode`), `kind`, `place` as above, the current `content` (null once it is deleted), the chat it was learned in
-  (`conversation_id`) and `origin_title`, as above. It gives no prompt text, score or token count, and works with
+  `episode`), `kind`, `place` and `quoted` as above, the current `content` (null once it is deleted), the chat it was
+  learned in (`conversation_id`) and `origin_title`, as above. It gives no prompt text, score or token count, and works with
   diagnostic mode off, because
   the record itself is always stored. `recorded` is false when nothing is stored for that version: a text written by
   hand, a stopped reply, a photo, a message of the user, or a reply older than the newest 200 of the chat. Another

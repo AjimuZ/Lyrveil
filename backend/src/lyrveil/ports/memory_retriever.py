@@ -22,6 +22,9 @@ class RetrievalQuery:
     0078); None, the value while real time is off, shows no day.
     `known_ids` are the memories that the prompt already holds elsewhere, in the profile of the user (ADR 0097): none of
     them is returned.
+    `quotes_before` lets the best memories bring the words of the user they come from (ADR 0098), only from messages
+    whose seq is lower, because the history can hold the others; 0 asks for none, and so does a None `zone`.
+    `user_name` is the name those words are given to.
     """
 
     character_id: str
@@ -37,6 +40,8 @@ class RetrievalQuery:
     max_items: int = DEFAULT_MAX_ITEMS
     zone: tzinfo | None = None
     known_ids: frozenset[str] = frozenset()
+    quotes_before: int = 0
+    user_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,8 @@ class RetrievedMemory:
 
     `kind` is the memory kind, or `episode`. `status` is `active`, `uncertain` or `superseded` for a memory and
     `active` for an episode. `label` is the prompt label (`[sicuro]`, `[incerto]`, `[storia]`, `[per ora]`,
-    `[passato]`, `[episodio]`) and `line` the rendered prompt line, whose estimated cost is `token_cost`.
+    `[passato]`, `[episodio]`) and `line` the rendered prompt line. `quote`, "" for most items, is the line under it
+    with the user's own words, and `token_cost` the estimated cost of both.
     `conversation_id` is the chat the item was learned in, None for a memory of the shared scope.
     """
 
@@ -77,6 +83,7 @@ class RetrievedMemory:
     subject_key: str | None
     conflict_group_id: str | None
     conversation_id: str | None = None
+    quote: str = ""
 
 
 @dataclass(frozen=True)

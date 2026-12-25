@@ -11,6 +11,7 @@ is the fake of test_reply_streaming. The origin of the memories (ADR 0063) is ch
 import io
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -136,6 +137,7 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
     [used] = diagnostics["memories"]
     assert (used["content"], used["type"], used["kind"], used["label"]) == (CAT, "memory", "character_fact", "[sicuro]")
     assert used["place"] == "recalled"
+    assert used["quoted"] is False
     assert used["score"] > 0
     assert used["token_cost"] > 0
     assert set(used["parts"]) == {
@@ -339,6 +341,7 @@ async def test_the_chat_names_the_memories_behind_a_reply_without_diagnostic_mod
         "type": "memory",
         "kind": "character_fact",
         "place": "recalled",
+        "quoted": False,
         "content": CAT,
         "conversation_id": chat,
         "origin_title": None,
@@ -379,14 +382,16 @@ async def test_the_facts_of_the_profile_follow_the_recalled_memories_without_a_s
     service = DiagnosticsService(migrated)
     service.set_enabled(True)
     reply = await reply_to(migrated, chat, "Ciao")
-    kept = service.record(
-        assembly_with(
-            (cat, chat),
-            profile=(
-                ProfileFact(home, "user_fact", "Vive a Genova.", HOME, chat),
-                ProfileFact(work, "user_fact", "Lavora come cuoca.", WORK, other),
-            ),
+    assembly = assembly_with(
+        (cat, chat),
+        profile=(
+            ProfileFact(home, "user_fact", "Vive a Genova.", HOME, chat),
+            ProfileFact(work, "user_fact", "Lavora come cuoca.", WORK, other),
         ),
+    )
+    quoted = replace(assembly.memories[0], quote="  Parole di Utente, sabato 7 novembre: «Dorme sul termosifone.»")
+    kept = service.record(
+        replace(assembly, memories=(quoted,)),
         ContextSettings(),
         conversation_id=chat,
         message_id=reply,
@@ -406,6 +411,9 @@ async def test_the_facts_of_the_profile_follow_the_recalled_memories_without_a_s
     assert [(ref["score"], ref["parts"], ref["label"]) for ref in shown[1:]] == [(None, {}, "")] * 2
     assert all(ref["token_cost"] > 0 for ref in shown)
     behind = client.get(f"{API}/messages/{reply}/memories").json()["memories"]
+    for answer in (shown, behind):
+        assert [memory["quoted"] for memory in answer] == [True, False, False]
+        assert "termosifone" not in json.dumps(answer), "the record says that words were there, and not which ones"
     assert [(memory["id"], memory["place"], memory["content"]) for memory in behind] == [
         (cat, "recalled", CAT),
         (work, "profile", "Lavora come cuoca."),
@@ -415,14 +423,15 @@ async def test_the_facts_of_the_profile_follow_the_recalled_memories_without_a_s
     def forget_places(connection: Connection) -> None:
         rows = connection.execute(text("SELECT id, memory_refs_json FROM prompt_assemblies")).all()
         for row in rows:
-            refs = [{k: v for k, v in ref.items() if k != "place"} for ref in json.loads(row.memory_refs_json)]
+            stored = json.loads(row.memory_refs_json)
+            refs = [{k: v for k, v in ref.items() if k not in ("place", "quoted")} for ref in stored]
             connection.execute(
                 text("UPDATE prompt_assemblies SET memory_refs_json = :refs WHERE id = :id"),
                 {"refs": json.dumps(refs), "id": row.id},
             )
 
     write(migrated, forget_places)
-    assert {ref["place"] for ref in service.reply(reply)["memories"]} == {"recalled"}
+    assert {(ref["place"], ref["quoted"]) for ref in service.reply(reply)["memories"]} == {("recalled", False)}
 
 
 @pytest.mark.anyio

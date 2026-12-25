@@ -249,6 +249,10 @@ an entry says "not yet run", the test was written and has not run.
   them draws with NoobAI-XL 1.1, the default. The files stay on disk: they can be registered as custom models, and
   [Operations](docs/operations.md#a-model-that-left-the-catalog) says how to delete them. The pictures already made stay.
   Written, not yet run.
+- When a memory comes back, the character can also read the words you wrote then, with their day (P25.5): at most two
+  short passages, only from messages that it no longer has in front of it, and never from one you edited or deleted.
+  **Perché questa risposta** marks those memories **Con le tue parole di allora**
+  ([ADR 0098](docs/decisions/0098-the-users-own-words-beside-a-memory.md)). Written, not yet run.
 - The character always knows the basic facts you told it (P25.4): work, home, family, animals, health and what you love,
   also when your message does not recall them. They are at most 150 tokens, chosen from the memories that are sure; a
   guess, a contradiction or a story never enters. **Perché questa risposta** marks them **Sempre presente**

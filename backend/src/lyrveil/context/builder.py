@@ -45,7 +45,7 @@ from lyrveil.domain.lore import ACTIVATED_BLOCK_MAX_TOKENS, CONSTANT_BLOCK_MAX_T
 from lyrveil.domain.messages import Author, Message
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.profile import ProfileFact
-from lyrveil.memory.retrieval import is_past_intent
+from lyrveil.memory.retrieval import estimate_tokens, is_past_intent
 from lyrveil.memory.summaries import ACTIVE, Checkpoint, choose_summaries, coverage_gaps
 from lyrveil.ports.memory_retriever import MemoryRetriever, RetrievalQuery, RetrievalResult, RetrievedMemory
 from lyrveil.ports.text_runtime import TextRuntime
@@ -409,6 +409,10 @@ class _Run:
         self._tokenizer = tokenizer_id
         self._turn_costs: dict[str, int] = {}
         self._overhead = 0
+        # Everything up to the newest active checkpoint is summarized; the history starts after it.
+        self._boundary = max(
+            (item.checkpoint.to_seq for item in request.summaries if item.checkpoint.status == ACTIVE), default=0
+        )
         self._global = global_instructions(request.card, request.persona, request.language)
         self._scenario = render_text(scenario_block(request.scenario), first_name, user_name)
         # docs/prompting.md (Placeholders): an entry's title and content are rendered as card texts, before the line
@@ -437,11 +441,9 @@ class _Run:
         retrieved = await self._retrieve(settings.memory_target_tokens)
         by_id = {summary.checkpoint.id: summary for summary in request.summaries}
         checkpoints = [summary.checkpoint for summary in request.summaries]
-        # Everything up to the newest active checkpoint is summarized; the history starts after it.
-        boundary = max((c.to_seq for c in checkpoints if c.status == ACTIVE), default=0)
-        candidates = [message for message in request.history if message.seq > boundary]
+        candidates = [message for message in request.history if message.seq > self._boundary]
         summary_budget = settings.summary_target_tokens
-        selection = choose_summaries(checkpoints, boundary + 1, summary_budget)
+        selection = choose_summaries(checkpoints, self._boundary + 1, summary_budget)
         lore = ordered(request.lore)
         draft = _Draft(
             current=current,
@@ -476,7 +478,7 @@ class _Run:
                 draft.memories = list(wider.items)
             if spare > 0 and 0 < summary_budget < SUMMARY_MAX_TOKENS:
                 summary_budget = min(SUMMARY_MAX_TOKENS, summary_budget + spare)
-        # Every checkpoint ends at or before `boundary`, so any later start of the history chooses the same ones.
+        # Every checkpoint ends at or before the boundary, so any later start of the history chooses the same ones.
         recent_from = draft.history[0].seq if draft.history else request.next_seq_floor
         selection = choose_summaries(checkpoints, recent_from, summary_budget)
         draft.summaries = [by_id[c.id] for c in selection.checkpoints]
@@ -713,6 +715,9 @@ class _Run:
             previous_ids=request.previous_memory_ids,
             zone=request.zone,
             known_ids=frozenset(fact.id for fact in request.profile),
+            # A later message can be in the history, which is filled after the memories are chosen.
+            quotes_before=min(self._boundary + 1, request.next_seq_floor),
+            user_name=request.persona.name,
         )
         # The retriever reads the database: off the event loop, like every other read of a reply.
         return await to_thread.run_sync(self._retriever.retrieve_relevant_memories, query)
@@ -775,6 +780,14 @@ class _Run:
             if not draft.memories:
                 return None
             before = await self._tokens(memory_block(draft.memories))
+            # The words of the user go before any memory, the ones of the lowest memory first.
+            quoted = next(
+                (place for place in reversed(range(len(draft.memories))) if draft.memories[place].quote), None
+            )
+            if quoted is not None:
+                plain = draft.memories[quoted]
+                draft.memories[quoted] = replace(plain, quote="", token_cost=estimate_tokens(plain.line))
+                return before - await self._tokens(memory_block(draft.memories))
             # Items are best first and a conflict group is adjacent: the lowest unit goes whole.
             group = draft.memories.pop().conflict_group_id
             while group is not None and draft.memories and draft.memories[-1].conflict_group_id == group:

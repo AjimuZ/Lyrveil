@@ -22,6 +22,9 @@
                 @if (memory.place === 'profile') {
                   <span class="origin">{{ 'conv.why.profile' | t }}</span>
                 }
+                @if (memory.quoted) {
+                  <span class="origin">{{ 'conv.why.quoted' | t }}</span>
+                }
                 @if (memory.origin_title !== null) {
                   <span class="origin">{{ 'memory.diag.memory.from' | t: { title: memory.origin_title } }}</span>
                 }

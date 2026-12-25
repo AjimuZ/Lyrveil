@@ -2,7 +2,8 @@
 anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with the full context (two replies share the
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
 budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17), the
-length and the line of a direction (T-MSG-20), and the place, the cut order and the cache of block 13 (T-MEM-31).
+length and the line of a direction (T-MSG-20), the place, the cut order and the cache of block 13 (T-MEM-31), and the
+user's words under a memory (T-MEM-32).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -846,3 +847,51 @@ async def test_under_pressure_the_profile_loses_its_last_facts_after_the_persona
     two = await build(character, chat(3), profile=PROFILE_FACTS, window=window(identity_parts + home + work))
     assert two.fits
     assert two.profile == PROFILE_FACTS[:1]
+
+
+QUOTED = "  Parole di Utente, giovedì 1 ottobre: «Ho paura dei cani da quando uno mi ha morso al parco.»"
+
+
+@pytest.mark.anyio
+async def test_the_words_of_the_user_stand_under_their_memory_and_come_only_from_before_the_history() -> None:
+    """T-MEM-32 (ADR 0098): block 5 shows the quotation right under its memory, and the retriever may quote only a
+    message that a summary covers, because the history can hold every later one."""
+    items = [replace(memory(1, "Ha paura dei cani."), quote=QUOTED), memory(2, "Suona il violoncello.")]
+    retriever = Retriever(items)
+    summaries = (SummaryText(Checkpoint("s1", 0, 1, 2, 1, ACTIVE, 5, "h"), "Si sono scritti del mare."),)
+    assembly = await build(card(), chat(5), retriever=retriever, summaries=summaries)
+    assert f"- [sicuro] Ha paura dei cani.\n{QUOTED}\n- [sicuro] Suona il violoncello." in assembly.prompt.text
+    assert min(assembly.history_seqs) == 3
+    assert {(query.quotes_before, query.user_name) for query in retriever.queries} == {(3, "Utente")}
+
+    fresh = Retriever()
+    await build(card(), chat(5), retriever=fresh)
+    assert {query.quotes_before for query in fresh.queries} == {1}, "with no summary, no message is old enough"
+    late = Retriever()
+    covered = (SummaryText(Checkpoint("s1", 0, 1, 40, 1, ACTIVE, 5, "h"), "Si sono scritti del mare."),)
+    await build(card(), chat(5), retriever=late, summaries=covered)
+    assert {query.quotes_before for query in late.queries} == {5}, "never the message to answer, nor a later one"
+
+
+@pytest.mark.anyio
+async def test_under_pressure_the_words_go_before_any_memory() -> None:
+    """T-MEM-32: the reduction of the memories removes the quotations first, the one of the lowest memory before the
+    others, and then the memories as before."""
+    items = [replace(memory(number, f"Ricordo numero {number}."), quote=QUOTED, token_cost=60) for number in (1, 2)]
+    character = card()
+    roomy = await build(character, chat(3), retriever=Retriever(items))
+    assert roomy.reductions == ()
+    cost = len(QUOTED.split())
+
+    async def squeezed(short: int) -> list[tuple[str, bool]]:
+        window = roomy.token_total - short + roomy.max_length + 64
+        assembly = await build(character, chat(3), retriever=Retriever(items), window=window)
+        assert assembly.fits
+        assert assembly.reductions == ("memories",)
+        for item in assembly.memories:
+            assert item.quote or item.token_cost == estimate_tokens(item.line), "the record counts what is left"
+        return [(item.id, bool(item.quote)) for item in assembly.memories]
+
+    assert await squeezed(1) == [("memory-1", True), ("memory-2", False)]
+    assert await squeezed(cost + 1) == [("memory-1", False), ("memory-2", False)]
+    assert await squeezed(2 * cost + 1) == [("memory-1", False)]

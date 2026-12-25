@@ -18,15 +18,19 @@ from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.memory.profile import ProfileFact, category_of, choose_profile
+from lyrveil.memory.quotes import MAX_QUOTES, MIN_MATCH, QUOTED_KINDS, best_words, render_quote
 from lyrveil.memory.retrieval import (
+    LABEL_SURE,
     MAX_EPISODE_CANDIDATES,
     MAX_FTS_CANDIDATES,
     MAX_STANDING_CANDIDATES,
     Candidate,
     RetrievalWeights,
+    doubted_subjects,
     estimate_tokens,
     has_relative_date,
     holds_single_value,
+    is_contested,
     render_line,
     score_all,
     select,
@@ -35,7 +39,7 @@ from lyrveil.memory.retrieval import (
 from lyrveil.memory.text import match_query, stems
 from lyrveil.persistence import memory_retrieval as repository
 from lyrveil.persistence.memory_retrieval import Scope
-from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult
+from lyrveil.ports.memory_retriever import RetrievalQuery, RetrievalResult, RetrievedMemory
 
 # The query is the last three turns; past this many distinct stems the rest adds little and slows the MATCH.
 MAX_QUERY_TERMS = 48
@@ -114,6 +118,7 @@ class FtsMemoryRetriever:
         the user settled otherwise in another chat does not come (lyrveil.memory.retrieval.settle_across_chats). Each
         item holds its score parts. With a `zone`, an item whose text counts from the day it was said shows that day.
         A memory of `known_ids` is compared like the others and then left out, so what it replaces does not come back.
+        With `quotes_before`, up to MAX_QUOTES items bring the user's own words, in the budget the lines leave.
         An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
         """
         scope = Scope(
@@ -181,9 +186,59 @@ class FtsMemoryRetriever:
             token_cost=self._token_cost,
             line_of=lambda candidate: _line(candidate, query),
         )
+        items = self._quoted(items, candidates, scope, query)
         return RetrievalResult(
             items=tuple(items), token_cost=sum(item.token_cost for item in items), candidate_count=len(candidates)
         )
+
+    def _quoted(
+        self, items: list[RetrievedMemory], candidates: Sequence[Candidate], scope: Scope, query: RetrievalQuery
+    ) -> list[RetrievedMemory]:
+        """Returns the selection with the user's own words under its best memories (ADR 0098), at most MAX_QUOTES, a
+        message quoted once, in the tokens that the lines leave of the budget, so that words never cost a memory.
+
+        Only a sure memory about the user (QUOTED_KINDS), of this very chat, that the message matches well and nothing
+        contests brings words, and only from the messages of lyrveil.persistence.memory_retrieval.quotable_messages.
+        Without a zone there is no day to give them, and old words with no day would read as words of now."""
+        if query.quotes_before <= 0 or query.zone is None:
+            return items
+        doubted = doubted_subjects(candidates)
+        settled = {candidate.id for candidate in candidates if not is_contested(candidate, doubted)}
+        wanted = [
+            item
+            for item in items
+            if item.label == LABEL_SURE
+            and item.kind in QUOTED_KINDS
+            and item.parts.fts >= MIN_MATCH
+            and item.conversation_id == query.conversation_id
+            and item.id in settled
+        ]
+        messages = read(
+            self._engine,
+            lambda connection: repository.quotable_messages(
+                connection, scope, [item.id for item in wanted], query.known_ids, query.quotes_before
+            ),
+        )
+        languages = {candidate.id: candidate.language for candidate in candidates}
+        left = query.token_budget - sum(item.token_cost for item in items)
+        quoted: dict[str, RetrievedMemory] = {}
+        used: set[str] = set()
+        for item in wanted:
+            sources = [m for m in messages if m.memory_id == item.id and m.message_id not in used]
+            found = best_words(item.content, sources, languages[item.id])
+            if found is None:
+                continue
+            source, words = found
+            quote = render_quote(query.user_name, day_in_words(source.said_at, query.now, query.zone), words)
+            cost = self._token_cost(quote)
+            if cost > left:
+                continue
+            left -= cost
+            used.add(source.message_id)
+            quoted[item.id] = replace(item, quote=quote, token_cost=item.token_cost + cost)
+            if len(quoted) == MAX_QUOTES:
+                break
+        return [quoted.get(item.id, item) for item in items]
 
     def record_use(self, memory_ids: Sequence[str], now: datetime) -> int:
         """Step 5 of Selection, to call once the reply that used the selection is committed: sets `last_used_at` and

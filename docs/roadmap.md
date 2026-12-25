@@ -768,7 +768,10 @@ Memory:
   memories, closes the stable text of every prompt, and its facts are not recalled a second time
   ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)). Only the static checks ran; waiting on T-MEM-31 and on
   `test quality LongMemory` before and after.
-- [ ] P25.5 Planned: the strongest recalled memory brings the user's own words with it, with their day.
+- [ ] P25.5 The best two recalled memories at most bring the user's own words of the old message, with their day, when a
+  summary already covers that message and nothing it said was replaced, refuted or deleted
+  ([ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)). Only the static checks ran; waiting on T-MEM-32
+  and on `test quality LongMemory` before and after.
 - [ ] P25.6 The topic that the last extraction run named scores the memories of a reply, while the messages it was read
   from are unchanged and recent, and the newest three goals and two changes of the story follow the open threads in
   [block 4](prompting.md#block-4-state-and-time). Only the static checks ran; waiting on T-MEM-33 and on

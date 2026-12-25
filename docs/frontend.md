@@ -525,7 +525,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
 - **Perché questa risposta (P25.15, T-MSG-21)** (`reply-memories.ts`). A finished text of the character has it among its
   actions, and in the selection bar of a phone. It opens a sheet with the memories that were in the prompt of the version on
   screen (`GET /messages/{id}/memories`): the kind, the text as it is now, and **Dalla chat «…»** for one learned in another
-  chat. A basic fact about the user, which every reply of the chat has, says **Sempre presente** (P25.4).
+  chat. A basic fact about the user, which every reply of the chat has, says **Sempre presente** (P25.4), and a memory
+  that brought the user's own words says **Con le tue parole di allora** (P25.5).
   **Apri nella memoria** opens that memory alone in the Memory Studio, whatever its state, or the **Eventi** tab
   for an event. It works without diagnostic mode, and shows no score and no prompt. The text says that the character had
   these memories at hand, not that each one made the reply. A reply without memories says so, and so does a text with
@@ -835,7 +836,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   targets for memories and summaries); the tokens of each block; the active corrective notes, the reductions applied
   and any uncovered message ranges; every memory in the prompt with its text now (or that it was deleted since), its
   label, score, **Dalla chat «…»** when it was learned in another chat (P21.6), and the nine parts of the score in a
-  `details`; a fact of the user's profile says **Nel profilo dell'utente** and has no score (P25.4);
+  `details`; a fact of the user's profile says **Nel profilo dell'utente** and has no score (P25.4), and a memory with
+  the user's own words says **Con le parole dell'utente** (P25.5);
   the summaries used; and **Testo completo del prompt**
   in a `details`, which says so when the text was not kept. The store is `memory-store.ts` (`diagnosticMode`,
   `replies`, `diagnostics`), the data comes from `GET /conversations/{id}/diagnostics` and

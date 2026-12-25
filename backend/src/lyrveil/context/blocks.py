@@ -393,8 +393,10 @@ def state_block(
 
 
 def memory_block(items: Sequence[RetrievedMemory]) -> str:
-    """Returns block 5, the header and one line per item in the given order, or "" with no item."""
-    return "\n".join([MEMORY_HEADER, *(item.line for item in items)]) if items else ""
+    """Returns block 5, the header and one line per item in the given order, each followed by its quotation if it has
+    one, or "" with no item."""
+    lines = [line for item in items for line in (item.line, item.quote) if line]
+    return "\n".join([MEMORY_HEADER, *lines]) if items else ""
 
 
 def summary_block(texts: Sequence[str]) -> str:

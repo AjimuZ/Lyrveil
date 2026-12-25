@@ -790,6 +790,9 @@
                       }
                       {{ 'memory.diag.memory.cost' | t: { tokens: item.token_cost } }}
                     </p>
+                    @if (item.quoted) {
+                      <p class="meta">{{ 'memory.diag.memory.quoted' | t }}</p>
+                    }
                     @if (item.origin_title !== null) {
                       <p class="meta">{{ 'memory.diag.memory.from' | t: { title: item.origin_title } }}</p>
                     }

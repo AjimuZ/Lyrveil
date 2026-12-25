@@ -24,7 +24,8 @@ router = APIRouter(tags=["diagnostics"], include_in_schema=False)
 class MemoryUsed(BaseModel):
     """A memory or episode that was in the prompt, with its score and the parts of the score (each 0 to 1, before
     weighting). `place` is `recalled` for one of the recalled memories, or `profile` for a fact of the short profile of
-    the user, which nothing scored: its `score` is null and its `parts` are empty. `content` is its text now, null once
+    the user, which nothing scored: its `score` is null and its `parts` are empty. `quoted` tells that the user's own
+    words stood under it. `content` is its text now, null once
     it was deleted. `origin_title` is the title of the chat it was learned in when that is not the reply's own, else
     null."""
 
@@ -34,6 +35,7 @@ class MemoryUsed(BaseModel):
     status: str
     label: str
     place: Literal["recalled", "profile"]
+    quoted: bool
     score: float | None
     token_cost: int
     parts: dict[str, float]
@@ -131,13 +133,14 @@ class DiagnosticReplies(BaseModel):
 class MemoryBehind(BaseModel):
     """A memory or episode that was in the prompt of a reply, in plain words. `content` is its text now, null once it
     was deleted. `place` is `profile` for a basic fact about the user that every reply of the chat has, and `recalled`
-    for a memory this reply recalled. `conversation_id` is the chat it was learned in, and `origin_title` that chat's
-    title when it is not the reply's own."""
+    for a memory this reply recalled; `quoted` tells that the user's own words stood under it. `conversation_id` is the
+    chat it was learned in, and `origin_title` that chat's title when it is not the reply's own."""
 
     id: str
     type: Literal["memory", "episode"]
     kind: str
     place: Literal["recalled", "profile"]
+    quoted: bool
     content: str | None
     conversation_id: str
     origin_title: str | None

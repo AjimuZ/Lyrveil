@@ -76,6 +76,7 @@ def assembly_record(
     its score and the parts of the score, but not its text, which is read from the memory when shown, and with the chat
     it was learned in (`conversation_id`), which the purge of that chat looks for. The recalled ones come first, then
     the facts of the profile, whose `place` is `profile` and whose `score` is null, because nothing scored them.
+    `quoted` tells that the user's own words stood under the memory (ADR 0098), and never which ones.
     `lore_refs` holds
     each lore entry that was active for the reply: the kept ones first (block 11's, then block 12's), then the cut ones,
     each with its id, book, `content_hash`, `matched_key`, `block` (`lore_constant` or `lore_activated`) and `status`
@@ -110,6 +111,7 @@ def assembly_record(
             "conversation_id": item.conversation_id,
             "parts": asdict(item.parts),
             "place": RECALLED,
+            "quoted": bool(item.quote),
         }
         for item in assembly.memories
     ]
@@ -125,6 +127,7 @@ def assembly_record(
             "conversation_id": fact.conversation_id,
             "parts": {},
             "place": IN_PROFILE,
+            "quoted": False,
         }
         for fact in shown_order(assembly.profile)
     ]
@@ -181,13 +184,13 @@ class DiagnosticsService:
     def reply(self, message_id: str) -> dict[str, Any]:
         """Returns the stored assembly of a reply: its ids, `token_total`, `context_limit`, the `blocks` token counts,
         the `budgets`, the `notes`, `reductions`, `gaps`, `example_count`, `history_count`, `current_truncated`, the
-        `memories` (id, type, kind, status, label, `place`, score, parts, token cost, the memory's current `content`,
-        null once it is deleted, and `origin_title`, the title of the other chat it was learned in, null for a memory of
-        this chat), the `lore_refs` (as stored, with the entry's current `title` and its book's `book_name`,
-        both null once the entry is deleted), the `summaries` it used, the `generation` record of its variant
-        (lyrveil.services.generation_record), null for a reply written before it existed, and the `prompt_text`, null
-        unless it was stored. Raises
-        NotFoundError while the mode is off and for a reply with no stored assembly."""
+        `memories` (id, type, kind, status, label, `place`, `quoted`, score, parts, token cost, the memory's current
+        `content`, null once it is deleted, and `origin_title`, the title of the other chat it was learned in, null for
+        a memory of this chat), the `lore_refs` (as stored, with the entry's current `title` and its book's
+        `book_name`, both null once the entry is deleted), the `summaries` it used, the `generation` record of its
+        variant (lyrveil.services.generation_record), null for a reply written before it existed, and the `prompt_text`,
+        null unless it was stored. Raises NotFoundError while the mode is off and for a reply with no stored
+        assembly."""
 
         def work(connection: Connection) -> dict[str, Any]:
             _require_enabled(connection)
@@ -228,8 +231,8 @@ class DiagnosticsService:
 
         `recorded` is false when nothing is stored for that version: it was written by hand or stopped, it is older
         than the assemblies a chat keeps, or the message is not a text reply. `memories` holds, the recalled ones first
-        and then the facts of the profile (`place`), each one's `id`, `type` (`memory` or `episode`), `kind`, the
-        current `content` (null once it is deleted), the chat it was learned in (`conversation_id`) and
+        and then the facts of the profile (`place`), each one's `id`, `type` (`memory` or `episode`), `kind`, `quoted`,
+        the current `content` (null once it is deleted), the chat it was learned in (`conversation_id`) and
         `origin_title`, that chat's title when it is not the reply's own. Raises NotFoundError for a message that does
         not exist or was deleted."""
 
@@ -283,9 +286,9 @@ class DiagnosticsService:
 
 
 def _memories_now(connection: Connection, refs: Sequence[dict[str, Any]], own: str) -> list[dict[str, Any]]:
-    """Returns the stored references of a reply of the chat `own` with their `place` and what is true now: the memory's
-    `content`, null once it is deleted, the chat it was learned in (`conversation_id`), and `origin_title`, the title of
-    that chat when it is another one and still exists."""
+    """Returns the stored references of a reply of the chat `own` with their `place`, whether the user's words stood
+    under them (`quoted`) and what is true now: the memory's `content`, null once it is deleted, the chat it was learned
+    in (`conversation_id`), and `origin_title`, the title of that chat when it is another one and still exists."""
     lines = repository.memory_lines(connection, [ref["id"] for ref in refs])
     # A row stored before P21.6 names no chat: its memories were all of the reply's own.
     origins = [ref.get("conversation_id") or own for ref in refs]
@@ -293,8 +296,9 @@ def _memories_now(connection: Connection, refs: Sequence[dict[str, Any]], own: s
     return [
         {
             **ref,
-            # A row stored before P25.4 names no place: there was no profile.
+            # A row stored before P25.4 names no place, and one before P25.5 no quotation: there was none.
             "place": ref.get("place") or RECALLED,
+            "quoted": ref.get("quoted", False),
             "content": lines.get(ref["id"]),
             "conversation_id": origin,
             "origin_title": titles.get(origin),

@@ -141,6 +141,23 @@ def holds_single_value(candidate: Candidate) -> bool:
     )
 
 
+def doubted_subjects(candidates: Iterable[Candidate]) -> frozenset[str]:
+    """Returns the subjects of the memories in doubt, for `is_contested`."""
+    return frozenset(c.subject_key for c in candidates if c.status == "uncertain" and c.subject_key is not None)
+
+
+def is_contested(candidate: Candidate, doubted: frozenset[str]) -> bool:
+    """Tells whether something speaks against the candidate, although it is in use: a contradiction, a review it waits
+    for, or a doubt on its subject (`doubted`) that a locked memory or a value of a single-valued subject can be the
+    target of. Guard 4 never writes on a locked memory, so a contested one is in no conflict group."""
+    subject = candidate.subject_key
+    return (
+        candidate.conflict_group_id is not None
+        or candidate.needs_review
+        or (subject in doubted and (candidate.locked or subject in SINGLE_VALUED_SUBJECTS))
+    )
+
+
 def _affirmed(candidate: Candidate) -> float:
     return (candidate.affirmed_at or candidate.said_at or candidate.updated_at).timestamp()
 

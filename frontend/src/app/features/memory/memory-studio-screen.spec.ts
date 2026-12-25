@@ -726,6 +726,7 @@ describe('MemoryStudioScreen', () => {
           status: 'active',
           label: '[sicuro]',
           place: 'recalled',
+          quoted: true,
           score: 0.8123,
           token_cost: 14,
           parts: { fts: 0.9, importance: 0.8, recency: 1, topic: 0, kind: 0.5, confidence: 1, status_factor: 1, locked_bonus: 0, previous_bonus: 0.05 },
@@ -739,6 +740,7 @@ describe('MemoryStudioScreen', () => {
           status: 'active',
           label: '[sicuro]',
           place: 'recalled',
+          quoted: false,
           score: 0.5,
           token_cost: 9,
           parts: { fts: 0.5, importance: 0.5, recency: 1, topic: 0, kind: 0.8, confidence: 1, status_factor: 1, locked_bonus: 0, previous_bonus: 0 },
@@ -752,6 +754,7 @@ describe('MemoryStudioScreen', () => {
           status: 'active',
           label: '',
           place: 'profile',
+          quoted: false,
           score: null,
           token_cost: 8,
           parts: {},
@@ -797,6 +800,8 @@ describe('MemoryStudioScreen', () => {
     expect(memoryCard?.textContent).toContain('Punteggio 0.81');
     expect(memoryCard?.textContent).toContain('Somiglianza col testo');
     expect(memoryCard?.textContent).not.toContain('Dalla chat');
+    expect(memoryCard?.textContent).toContain("Con le parole dell'utente");
+    expect(sharedCard?.textContent).not.toContain("Con le parole dell'utente");
     expect(sharedCard?.textContent).toContain('Vuole tornare a Genova.');
     expect(sharedCard?.textContent).toContain('Dalla chat «Vacanze»');
     // A fact of the profile was not scored, so its card shows no score and no parts of one.

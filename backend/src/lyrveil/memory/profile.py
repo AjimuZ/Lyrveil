@@ -8,7 +8,7 @@ from types import MappingProxyType
 
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.consistency import PROTECTED_PROVENANCES, SINGLE_VALUED_SUBJECTS, USER_KINDS
-from lyrveil.memory.retrieval import Candidate, estimate_tokens, has_relative_date
+from lyrveil.memory.retrieval import Candidate, doubted_subjects, estimate_tokens, has_relative_date, is_contested
 from lyrveil.memory.text import negated_stems, stems
 from lyrveil.memory.window import is_significant, phrase_patterns
 
@@ -107,16 +107,6 @@ def _words(text: str, language: str | None) -> frozenset[str]:
     return frozenset(stems(text, language)) | {f"-{stem}" for stem in negated_stems(text, language)}
 
 
-def _contested(candidate: Candidate, doubted: frozenset[str]) -> bool:
-    # Guard 4 never writes on a locked memory, so a locked fact can be the one that a doubt of its subject is about.
-    subject = candidate.subject_key
-    return (
-        candidate.conflict_group_id is not None
-        or candidate.needs_review
-        or (subject in doubted and (candidate.locked or subject in SINGLE_VALUED_SUBJECTS))
-    )
-
-
 def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header: str) -> tuple[ProfileFact, ...]:
     """Returns the facts of the profile, the most important to keep first.
 
@@ -132,7 +122,7 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
     about the message, the time or the use of a memory counts, so the profile changes only when a fact, or the persona,
     does.
     """
-    doubted = frozenset(c.subject_key for c in candidates if c.status == "uncertain" and c.subject_key is not None)
+    doubted = doubted_subjects(candidates)
     waiting: dict[str, list[Candidate]] = {category: [] for category in CATEGORIES}
     for candidate in candidates:
         category = category_of(candidate)
@@ -141,7 +131,7 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
             or candidate.status != "active"
             or candidate.durability != "lasting"
             or candidate.provenance not in PROTECTED_PROVENANCES
-            or _contested(candidate, doubted)
+            or is_contested(candidate, doubted)
             or (category == TASTES and candidate.importance < MIN_TASTE_IMPORTANCE and not candidate.locked)
             or len(candidate.content) > MAX_FACT_CHARS
             or has_relative_date(candidate)

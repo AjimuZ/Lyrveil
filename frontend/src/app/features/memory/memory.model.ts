@@ -274,7 +274,7 @@ export type PromptBudget = (typeof PROMPT_BUDGETS)[number];
  * A memory or episode that was in the prompt. `content` is its text now, null once it was deleted. `origin_title` is
  * the title of the other chat it was learned in, null for a memory of the reply's own chat. One whose `place` is
  * `profile` is a basic fact that every prompt of the chat holds: nothing scored it, so its `score` is null, its `parts`
- * are empty and its `label` is an empty text.
+ * are empty and its `label` is an empty text. `quoted` tells that the user's own words stood under it in the prompt.
  */
 export interface DiagnosticMemory {
   readonly id: string;
@@ -284,6 +284,7 @@ export interface DiagnosticMemory {
   /** The label the prompt put before it, such as `[sicuro]`. */
   readonly label: string;
   readonly place: 'recalled' | 'profile';
+  readonly quoted: boolean;
   readonly score: number | null;
   readonly token_cost: number;
   readonly parts: Readonly<Partial<Record<ScorePart, number>>>;

@@ -5,13 +5,16 @@ Checks the ranking and its score parts, the token budget, the maximum of items a
 conflict-group rules, the statuses each query may see, what a doubt the user settled leaves in the prompt (T-MEM-26),
 the episodes, the isolation of characters and conversations with shared memory only on opt-in, the pool of the chats
 that share theirs and the facts that several of them hold (ADR 0079), the profile of the user and what it takes away
-from the recalled memories (T-MEM-31, ADR 0097), the use counters, and recall at 8 on the synthetic set of
+from the recalled memories (T-MEM-31, ADR 0097), the user's own words under a memory (T-MEM-32, ADR 0098), the use
+counters, and recall at 8 on the synthetic set of
 `tests/fixtures/memory_retrieval/evaluation.json`.
 """
 
 import json
 import math
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -23,7 +26,7 @@ from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.memory.profile import ProfileFact
-from lyrveil.memory.retrieval import MAX_EPISODES, MAX_PER_KIND, is_past_intent
+from lyrveil.memory.retrieval import MAX_EPISODES, MAX_PER_KIND, estimate_tokens, is_past_intent
 from lyrveil.memory.text import fingerprint
 from lyrveil.persistence.memory_index import index_episode, index_memory
 from lyrveil.persistence.migrations import upgrade_to_head
@@ -199,6 +202,43 @@ def add_source(
         "VALUES (:memory, :message, :variant, 'h')",
     ):
         connection.execute(text(sql), params)
+
+
+def add_words(connection: Connection, conversation_id: str, seq: int, at: datetime, words: str, *cited_by: str) -> str:
+    """Stores a message that the user wrote at `at` as a source of each memory of `cited_by`, and returns its id."""
+    message_id, variant_id = new_id(), new_id()
+    params = {
+        "message": message_id,
+        "variant": variant_id,
+        "conversation": conversation_id,
+        "seq": seq,
+        "content": words,
+        "hash": f"hash of message {seq}",
+        "at": to_utc_text(at),
+    }
+    connection.execute(
+        text(
+            "INSERT INTO messages (id, conversation_id, seq, author, status, content, active_variant_id, created_at) "
+            "VALUES (:message, :conversation, :seq, 'user', 'complete', :content, :variant, :at)"
+        ),
+        params,
+    )
+    connection.execute(
+        text(
+            "INSERT INTO message_variants (id, message_id, variant_no, content, content_hash, source, status, "
+            "created_at) VALUES (:variant, :message, 1, :content, :hash, 'user', 'complete', :at)"
+        ),
+        params,
+    )
+    for memory_id in cited_by:
+        connection.execute(
+            text(
+                "INSERT INTO memory_sources (memory_id, message_id, variant_id, content_hash) "
+                "VALUES (:memory, :message, :variant, :hash)"
+            ),
+            {**params, "memory": memory_id},
+        )
+    return message_id
 
 
 def set_chat(connection: Connection, conversation_id: str, **columns: Any) -> None:
@@ -1320,6 +1360,222 @@ def test_what_the_profile_holds_is_not_recalled_and_brings_no_older_value_back(m
     result = retriever.retrieve_relevant_memories(query(character, first, words, include_shared=True, known_ids=known))
     assert ids(result) == [tram]
     assert result.candidate_count == 1
+
+
+QUARREL = "Ha litigato con sua sorella per la casa della nonna."
+QUARREL_WORDS = "Ieri ho litigato con mia sorella per la casa della nonna. Non ci parliamo più! E tu che fai?"
+QUARREL_QUOTE = (
+    "  Parole di Anna, mercoledì 28 ottobre: «Ieri ho litigato con mia sorella per la casa della nonna. "
+    "Non ci parliamo più!»"
+)
+
+
+def quarrel(connection: Connection, **memory: Any) -> dict[str, str]:
+    """A chat with a memory and the message of 28 October, seq 5, that it comes from."""
+    character = add_character(connection)
+    chat = add_chat(connection, character)
+    known = add_memory(connection, character, chat, QUARREL, **memory)
+    said = add_words(connection, chat, 5, NOW - timedelta(days=10), QUARREL_WORDS, known)
+    return {"character": character, "chat": chat, "memory": known, "message": said}
+
+
+def about_the_sister(engine: Engine, character_id: str, chat: str, **overrides: Any) -> RetrievalResult:
+    fields: dict[str, Any] = {"quotes_before": 40, "user_name": "Anna", "zone": ZoneInfo("Europe/Rome"), **overrides}
+    asked = query(character_id, chat, "Ho sentito mia sorella per la casa della nonna", **fields)
+    return FtsMemoryRetriever(engine).retrieve_relevant_memories(asked)
+
+
+def test_a_recalled_memory_brings_the_words_the_user_wrote_and_their_day(migrated: Engine) -> None:
+    """T-MEM-32: the words stand in the tokens that the memories leave, and never when the history can hold the message,
+    when the memory is not of this query, or when no day can be told."""
+    made = write(migrated, quarrel)
+    character, chat = made["character"], made["chat"]
+    result = about_the_sister(migrated, character, chat)
+    [item] = result.items
+    assert item.line == f"- [sicuro] {QUARREL}"
+    assert item.quote == QUARREL_QUOTE
+    assert result.token_cost == item.token_cost == estimate_tokens(item.line) + estimate_tokens(QUARREL_QUOTE)
+
+    exact = about_the_sister(migrated, character, chat, token_budget=item.token_cost)
+    assert exact.items[0].quote == QUARREL_QUOTE
+    tight = about_the_sister(migrated, character, chat, token_budget=item.token_cost - 1)
+    assert [(kept.id, kept.quote) for kept in tight.items] == [(made["memory"], "")], "words never cost a memory"
+    assert tight.token_cost == estimate_tokens(item.line)
+
+    for unquoted in ({"quotes_before": 5}, {"quotes_before": 0}, {"zone": None}):
+        [plain] = about_the_sister(migrated, character, chat, **unquoted).items
+        assert plain.quote == "", unquoted
+
+
+def test_two_memories_at_most_bring_words_and_a_message_is_quoted_once(migrated: Engine) -> None:
+    """T-MEM-32: the best memories come first; one that the message does not match brings no words although it is in
+    every prompt, and neither does a promise."""
+
+    def seed(connection: Connection) -> tuple[str, str, dict[str, str]]:
+        character = add_character(connection)
+        chat = add_chat(connection, character)
+        made = {
+            "first": add_memory(connection, character, chat, QUARREL, importance=5),
+            "same": add_memory(
+                connection, character, chat, "La casa della nonna è contesa con la sorella.", importance=4
+            ),
+            "promise": add_memory(
+                connection, character, chat, "Vuole la casa della nonna, non della sorella.", kind="promise"
+            ),
+            "standing": add_memory(connection, character, chat, "Ha paura dei cani.", locked=True),
+        }
+        said = NOW - timedelta(days=10)
+        add_words(connection, chat, 5, said, QUARREL_WORDS, made["first"], made["same"])
+        add_words(connection, chat, 7, said, "Voglio la casa della nonna e mia sorella no.", made["promise"])
+        add_words(connection, chat, 9, said, "Ho paura dei cani da quando uno mi ha morso al parco.", made["standing"])
+        return character, chat, made
+
+    character, chat, made = write(migrated, seed)
+    result = about_the_sister(migrated, character, chat)
+    assert set(ids(result)) == set(made.values())
+    assert [item.id for item in result.items if item.quote] == [made["first"]]
+
+    def more(connection: Connection) -> list[str]:
+        added = []
+        for number, place in enumerate(("al mare", "in montagna", "al lago")):
+            content = f"La casa della nonna {place} è della sorella."
+            added.append(add_memory(connection, character, chat, content, kind="user_preference", importance=5))
+            words = f"A mia sorella piace la casa della nonna {place}, ci andava ogni estate."
+            add_words(connection, chat, 11 + number, NOW - timedelta(days=5), words, added[-1])
+        return added
+
+    write(migrated, more)
+    assert sum(bool(item.quote) for item in about_the_sister(migrated, character, chat).items) == 2
+
+
+def _delete_message(engine: Engine, made: dict[str, str]) -> None:
+    _change(engine, "UPDATE messages SET deleted_at = created_at WHERE id = :message", made)
+
+
+def _edit_message(engine: Engine, made: dict[str, str]) -> None:
+    _change(
+        engine, "UPDATE messages SET active_variant_id = 'a newer one', content = 'Altro' WHERE id = :message", made
+    )
+
+
+def _rewrite_memory(engine: Engine, made: dict[str, str]) -> None:
+    changed = MemoryEdit(content="Ha litigato con sua sorella per la casa della zia.")
+    MemoryService(engine, lambda: NOW).edit(made["memory"], changed)
+
+
+def _sibling(**memory: Any) -> Callable[[Engine, dict[str, str]], None]:
+    """Another memory learned from the same message."""
+
+    def change(engine: Engine, made: dict[str, str]) -> None:
+        def work(connection: Connection) -> None:
+            made["other"] = add_memory(connection, made["character"], made["chat"], "Vive a Pisa.", **memory)
+            connection.execute(
+                text(
+                    "INSERT INTO memory_sources (memory_id, message_id, variant_id, content_hash) "
+                    "SELECT :other, message_id, variant_id, content_hash FROM memory_sources WHERE memory_id = :memory"
+                ),
+                made,
+            )
+
+        write(engine, work)
+
+    return change
+
+
+def _delete_sibling(engine: Engine, made: dict[str, str]) -> None:
+    _sibling()(engine, made)
+    MemoryService(engine, lambda: NOW).delete(made["other"])
+
+
+def _change(engine: Engine, sql: str, made: dict[str, str]) -> None:
+    write(engine, lambda connection: connection.execute(text(sql), made))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _delete_message,
+        _edit_message,
+        _rewrite_memory,
+        _delete_sibling,
+        _sibling(status="superseded"),
+        _sibling(status="contradicted"),
+        _sibling(status="uncertain"),
+        _sibling(kind="identity_candidate"),
+        _sibling(provenance="fictional"),
+        _sibling(durability="temporary", expires_at=NOW - timedelta(days=1)),
+    ],
+    ids=[
+        "deleted message",
+        "edited message",
+        "memory the user rewrote",
+        "a memory of the message was deleted",
+        "one was replaced",
+        "one was refuted",
+        "one is in doubt",
+        "one asks to change the character",
+        "one is of the story",
+        "one has expired",
+    ],
+)
+def test_words_that_no_longer_hold_are_not_quoted(
+    migrated: Engine, change: Callable[[Engine, dict[str, str]], None]
+) -> None:
+    """T-MEM-32: the memory is still recalled, alone."""
+    made = write(migrated, quarrel)
+    assert about_the_sister(migrated, made["character"], made["chat"]).items[0].quote
+    change(migrated, made)
+    found = {item.id: item.quote for item in about_the_sister(migrated, made["character"], made["chat"]).items}
+    assert found[made["memory"]] == ""
+
+
+def test_only_a_sure_memory_about_the_user_brings_words(migrated: Engine) -> None:
+    """T-MEM-32: not a guess, a memory in a contradiction, one that waits for a review, a limit or a scene of the
+    story."""
+    without: tuple[dict[str, Any], ...] = (
+        {"provenance": "inferred"},
+        {"conflict_group_id": "g"},
+        {"kind": "boundary"},
+        {"kind": "narrative_event"},
+    )
+    for memory in without:
+        made = write(migrated, partial(quarrel, **memory))
+        [item] = about_the_sister(migrated, made["character"], made["chat"]).items
+        assert item.quote == "", memory
+    made = write(migrated, lambda connection: quarrel(connection, locked=True))
+    assert about_the_sister(migrated, made["character"], made["chat"]).items[0].quote == QUARREL_QUOTE
+    _change(migrated, "UPDATE memories SET needs_review = 1 WHERE id = :memory", made)
+    assert about_the_sister(migrated, made["character"], made["chat"]).items[0].quote == ""
+
+
+def test_a_message_that_gave_a_fact_of_the_profile_is_not_quoted(migrated: Engine) -> None:
+    """T-MEM-32 with T-MEM-31: the prompt would say that fact twice."""
+    made = write(migrated, quarrel)
+    _sibling()(migrated, made)
+    assert about_the_sister(migrated, made["character"], made["chat"]).items[0].quote == QUARREL_QUOTE
+    [item] = about_the_sister(migrated, made["character"], made["chat"], known_ids=frozenset({made["other"]})).items
+    assert (item.id, item.quote) == (made["memory"], "")
+
+
+def test_the_words_of_another_chat_are_never_quoted(migrated: Engine) -> None:
+    """T-MEM-32 with ADR 0079: a chat that shares gives its memories and not its messages. While another chat shares
+    with this one, a message that gave two memories is not quoted, because that chat may have replaced the other."""
+    made = write(migrated, quarrel)
+    character, chat = made["character"], made["chat"]
+
+    def share(connection: Connection) -> str:
+        set_chat(connection, chat, shares_memory=1)
+        return add_chat(connection, character, shares_memory=True)
+
+    second = write(migrated, share)
+    [item] = about_the_sister(migrated, character, second, include_shared=True).items
+    assert (item.id, item.conversation_id, item.quote) == (made["memory"], chat, "")
+    assert about_the_sister(migrated, character, chat, include_shared=True).items[0].quote == QUARREL_QUOTE
+
+    _sibling()(migrated, made)
+    assert about_the_sister(migrated, character, chat, include_shared=True).items[0].quote == ""
+    write(migrated, lambda connection: set_chat(connection, second, shares_memory=0))
+    assert about_the_sister(migrated, character, chat, include_shared=True).items[0].quote == QUARREL_QUOTE
 
 
 def use_counters(connection: Connection) -> tuple[Any, ...]:

@@ -629,6 +629,7 @@ describe('ConversationScreen', () => {
         type: 'memory',
         kind: 'user_fact',
         place: 'recalled',
+        quoted: false,
         content: 'Ha un gatto.',
         conversation_id: 'c1',
         origin_title: null,
@@ -640,6 +641,7 @@ describe('ConversationScreen', () => {
           { ...cat, id: 'e1', type: 'episode', kind: 'episode', content: 'La gita al lago', conversation_id: 'c2', origin_title: 'Vacanze' },
           { ...cat, id: 'r2', kind: 'promise', content: null },
           { ...cat, id: 'r3', place: 'profile', content: 'Vive a Torino.' },
+          { ...cat, id: 'r4', quoted: true, content: 'Ha paura dei cani.' },
         ],
       });
       expect(sheet().open).toBe(true);
@@ -652,12 +654,14 @@ describe('ConversationScreen', () => {
         ['Evento della storia', 'Dalla chat «Vacanze»', 'La gita al lago', 'Apri nella memoria'],
         ['Promessa', 'Questo ricordo è stato eliminato.'],
         ["Fatto sull'utente", 'Sempre presente', 'Vive a Torino.', 'Apri nella memoria'],
+        ["Fatto sull'utente", 'Con le tue parole di allora', 'Ha paura dei cani.', 'Apri nella memoria'],
       ]);
       const links = Array.from(sheet().querySelectorAll('li a')).map((link) => link.getAttribute('href'));
       expect(links).toEqual([
         '/characters/ch1/memory?conversation=c1&memory=r1',
         '/characters/ch1/memory?conversation=c2&tab=events',
         '/characters/ch1/memory?conversation=c1&memory=r3',
+        '/characters/ch1/memory?conversation=c1&memory=r4',
       ]);
 
       Array.from(sheet().querySelectorAll<HTMLButtonElement>('button')).at(-1)?.click();
