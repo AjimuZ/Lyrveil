@@ -1,5 +1,5 @@
-"""Stand-in for the container that downloads models (ADR 0107), for compose.test.yaml: it answers the request file of the
-backend with sparse files of the catalog's sizes, and asks nothing of any network.
+"""Stand-in for the container that downloads models (ADR 0107), for compose.test.yaml: it answers the request file of
+the backend with sparse files of the catalog's sizes, and asks nothing of any network.
 
 The formats are those of docs/operations.md, Downloads from the app. The fake orchestrator starts no container, so this
 process runs as long as the test project and looks for a request every `tick_s`. A request without `paused` is one start

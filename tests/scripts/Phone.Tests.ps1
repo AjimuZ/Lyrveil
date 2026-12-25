@@ -47,7 +47,7 @@ BeforeAll {
         return @{ Problem = ''; State = $State; Fingerprint = $script:Fingerprint; ExpiresOn = '2029-03-24' }
     }
 
-    function Enable-FakeHttps {
+    function Enable-FakeSecurePage {
         # Makes HTTPS work at the address of $script:World, as a start or a restart of the real services does.
         $address = $script:World.Address
         $script:World.Containers = @{ 'lyrveil-backend' = $script:Running; 'lyrveil-https' = $script:Running }
@@ -234,8 +234,8 @@ Describe 'Invoke-LyrveilPhone' {
         Mock -ModuleName Phone Get-ServiceContainer { $script:World.Containers }
         Mock -ModuleName Phone Get-HomeNetworkAnswer { $script:World.Answer }
         Mock -ModuleName Phone Read-Confirmation { $true }
-        Mock -ModuleName Phone Invoke-LyrveilRestart { Enable-FakeHttps; 0 }
-        Mock -ModuleName Phone Invoke-LyrveilStart { Enable-FakeHttps; 0 }
+        Mock -ModuleName Phone Invoke-LyrveilRestart { Enable-FakeSecurePage; 0 }
+        Mock -ModuleName Phone Invoke-LyrveilStart { Enable-FakeSecurePage; 0 }
         Mock -ModuleName Phone Set-Clipboard { }
         $script:Phone = @{ Root = $script:Folder }
     }
@@ -278,7 +278,7 @@ Describe 'Invoke-LyrveilPhone' {
     It 'asks nothing and touches nothing when HTTPS already works' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
         $script:World.State = 'ready'
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters $script:Phone
         $run.Status | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match 'HTTPS for phones is on\.'
@@ -337,7 +337,7 @@ Describe 'Invoke-LyrveilPhone' {
     ) {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
         $script:World.State = $State
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         $script:Order = New-Object System.Collections.Generic.List[string]
         # The removed container is gone until the start.
         Mock -ModuleName Phone Invoke-NativeShown {
@@ -359,7 +359,7 @@ Describe 'Invoke-LyrveilPhone' {
     It 'starts the service again with the old certificate when the new one cannot be made, unless it was stopped' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
         $script:World.State = 'expiring'
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         Mock -ModuleName Phone Invoke-CertificateTool { Get-Report -Problem 'openssl req failed: x' } -ParameterFilter { $Command -eq 'make' }
         Mock -ModuleName Phone Invoke-HttpsStart { 'the certificate ends on 2029-03-24' }
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters $script:Phone
@@ -377,7 +377,7 @@ Describe 'Invoke-LyrveilPhone' {
 
     It 'keeps the old certificate when the container cannot be removed' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         Mock -ModuleName Phone Invoke-NativeShown { 9 }
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = @('-Renew') })
         $run.Status | Should -Be 1
@@ -399,7 +399,7 @@ Describe 'Invoke-LyrveilPhone' {
     It 'copies the pairing link without showing it' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
         $script:World.State = 'ready'
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = @('-CopyLink') })
         $run.Status | Should -Be 0 -Because $run.Text
         Should -Invoke -ModuleName Phone Set-Clipboard -Times 1 -Exactly -ParameterFilter {
@@ -446,7 +446,7 @@ Describe 'Invoke-LyrveilPhone' {
         $run.Text | Should -Match 'WARNING  A phone cannot open the address now'
 
         $script:World.State = 'ready'
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = @('-Status') })
         $run.Text | Should -Match 'PASS     Lyrveil answers at this address'
         $run.Text | Should -Not -Match $script:Key
@@ -459,7 +459,7 @@ Describe 'Invoke-LyrveilPhone' {
 
     It 'turns HTTPS off with -Off, keeps the access over HTTP, and restarts only a Lyrveil that runs' {
         Set-Content -LiteralPath $script:EnvPath -Encoding Ascii -Value $script:Complete
-        Enable-FakeHttps
+        Enable-FakeSecurePage
         $run = Invoke-Captured -Name 'Invoke-LyrveilPhone' -Parameters ($script:Phone + @{ Argument = @('-Off') })
         $run.Status | Should -Be 0 -Because $run.Text
         Get-Content -LiteralPath $script:EnvPath | Should -Be ($script:Complete[0..3] + 'LYRVEIL_HTTPS_PORT=')

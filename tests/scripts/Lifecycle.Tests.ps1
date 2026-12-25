@@ -42,7 +42,7 @@ BeforeAll {
     }
     $script:Core = 'lyrveil-backend lyrveil-orchestrator lyrveil-frontend'
 
-    function Get-ProjectWithHttps {
+    function Get-SecureProject {
         # Returns $script:Project with the HTTPS port that the .env gives the backend.
         $services = [ordered]@{}
         foreach ($service in $script:Project.services.PSObject.Properties) { $services[$service.Name] = $service.Value }
@@ -114,7 +114,7 @@ Describe 'Invoke-LyrveilStart' {
     }
 
     It 'starts the HTTPS service of the phones after the core services, and only warns when it cannot' {
-        Mock -ModuleName Lifecycle Get-ComposeProject { Get-ProjectWithHttps }
+        Mock -ModuleName Lifecycle Get-ComposeProject { Get-SecureProject }
         Mock -ModuleName Lifecycle Invoke-NativeShown { 0 }
         Mock -ModuleName Lifecycle Invoke-HttpsStart { 'not started: there is no certificate yet' }
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
@@ -345,7 +345,7 @@ Describe 'Get-LyrveilStatus and Invoke-LyrveilStatus' {
 
     It 'lists the HTTPS service only while it is on, as started by start.cmd, and is ready without it' {
         Mock -ModuleName Lifecycle Get-ServiceContainer { $script:Healthy }
-        Mock -ModuleName Lifecycle Get-ComposeProject { Get-ProjectWithHttps }
+        Mock -ModuleName Lifecycle Get-ComposeProject { Get-SecureProject }
         $report = Get-LyrveilStatus -Context $script:Context
         $report.ready | Should -BeTrue
         $https = @($report.services | Where-Object { $_.name -eq 'lyrveil-https' })

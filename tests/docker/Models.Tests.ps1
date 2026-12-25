@@ -86,7 +86,7 @@ BeforeAll {
                 '--volume', "${script:ModelsVolume}:/models", $script:BackendImage, '-c', $Command))
     }
 
-    function Set-AppRequest {
+    function Write-AppRequest {
         # Writes the request of the app for the profile Model as the backend does, in the folder that the container of
         # the downloads mounts. \042 is a double quote for printf (see Get-VolumeFile).
         param([string]$Id, [string]$Model, [string]$Action = 'download')
@@ -95,7 +95,7 @@ BeforeAll {
             '--volume', "${script:DataVolume}:/data", $script:BackendImage, '-c', "printf '$($json.Replace('"', '\042'))' > /data/downloads/request.json")
     }
 
-    function Start-AppDownload {
+    function Invoke-AppDownload {
         # Starts the container of the app's downloads, created on the first call, and returns its identifier.
         $null = Invoke-Docker ((Get-TestComposeArgument) + @('create', 'lyrveil-downloader'))
         $id = @(Invoke-Docker ((Get-TestComposeArgument) + @('ps', '--all', '--quiet', 'lyrveil-downloader')) | Where-Object { $_ })[0]
@@ -328,8 +328,8 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
     }
 
     It 'downloads in the container of the app what its request names, and says how far it is (T-MOD-09)' {
-        Set-AppRequest -Id '11111111-1111-4111-8111-111111111111' -Model 'redirect-model'
-        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        Write-AppRequest -Id '11111111-1111-4111-8111-111111111111' -Model 'redirect-model'
+        (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '0'
         $progress = Get-AppProgress
         "$($progress.request_id) $($progress.state)" | Should -Be '11111111-1111-4111-8111-111111111111 completed'
         "$($progress.profiles[0].id) $($progress.profiles[0].state)" | Should -Be 'redirect-model ready'
@@ -339,8 +339,8 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
     }
 
     It 'stops in the middle of a file, keeps the command out while it works, and goes on with the next request (T-MOD-09)' {
-        Set-AppRequest -Id '22222222-2222-4222-8222-222222222222' -Model 'slow-model'
-        $id = Start-AppDownload
+        Write-AppRequest -Id '22222222-2222-4222-8222-222222222222' -Model 'slow-model'
+        $id = Invoke-AppDownload
         $deadline = (Get-Date).AddSeconds(30)
         do {
             $size = [long]((Invoke-ModelsVolume -Command 'stat -c %s /models/llm/test-slow.gguf.part 2>/dev/null || echo 0') -join '')
@@ -356,8 +356,8 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
         (Get-AppProgress).state | Should -Be 'running'
         (Invoke-ModelsCommand -Arguments @('-List')).Text | Should -Match 'slow-model\s+text\s+[\d.]+ GB\s+missing\s+Test-License-1\.0 \([\d.]+ GB of an unfinished download\)'
 
-        Set-AppRequest -Id '33333333-3333-4333-8333-333333333333' -Model 'slow-model'
-        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        Write-AppRequest -Id '33333333-3333-4333-8333-333333333333' -Model 'slow-model'
+        (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '0'
         (Get-AppProgress).state | Should -Be 'completed'
         @(Get-ServerRequest | Where-Object { $_ -match '^REQUEST /files/slow\.gguf range=bytes=[1-9]\d*-$' }).Length | Should -Be 1
         Get-Sha256 -Path 'llm/test-slow.gguf' | Should -Be $script:Catalog['slow-model'].sha256
@@ -365,17 +365,17 @@ Describe 'The models command against a local HTTPS server (T-DCK-11)' {
     }
 
     It 'says why it failed, and deletes what a cancelled download left (T-MOD-09)' {
-        Set-AppRequest -Id '44444444-4444-4444-8444-444444444444' -Model 'no-such-model'
-        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '1'
+        Write-AppRequest -Id '44444444-4444-4444-8444-444444444444' -Model 'no-such-model'
+        (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '1'
         "$((Get-AppProgress).state) $((Get-AppProgress).error)" | Should -Be 'failed UNKNOWN_PROFILE'
 
-        Set-AppRequest -Id '55555555-5555-4555-8555-555555555555' -Model 'bad-hash-model'
-        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '4'
+        Write-AppRequest -Id '55555555-5555-4555-8555-555555555555' -Model 'bad-hash-model'
+        (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '4'
         "$((Get-AppProgress).state) $((Get-AppProgress).error)" | Should -Be 'failed WRONG_FILE'
 
         $null = Invoke-ModelsVolume -Command 'head -c 1000 /dev/zero > /models/llm/test-bad-hash.gguf.part'
-        Set-AppRequest -Id '66666666-6666-4666-8666-666666666666' -Model 'bad-hash-model' -Action 'discard'
-        (Invoke-Docker @('wait', (Start-AppDownload))) -join '' | Should -Be '0'
+        Write-AppRequest -Id '66666666-6666-4666-8666-666666666666' -Model 'bad-hash-model' -Action 'discard'
+        (Invoke-Docker @('wait', (Invoke-AppDownload))) -join '' | Should -Be '0'
         (Get-AppProgress).state | Should -Be 'discarded'
         Get-VolumeFile | Should -Not -Contain 'llm/test-bad-hash.gguf.part'
     }
