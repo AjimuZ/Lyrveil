@@ -27,7 +27,8 @@ receives generated messages and images.
 ### Non-goals for version 1.0
 
 - Multi-user accounts, remote access and LAN access.
-- Group conversations with several characters in one chat.
+- Group conversations with several characters in one chat. The owner asked for them on 2026-12-25 ([ADR
+  0090](decisions/0090-group-conversations.md), [section 24](#24-group-chats)).
 - Additional AI models for embeddings, summaries, translation or vision. Speech was here too, until the owner asked for voice messages on 2026-12-24 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [section 23](#23-voice-messages)).
 - Active LoRA, ControlNet or reference-image workflows (prepared).
 - User personas and lore. They are planned for version 1.1 ([section 22](#22-version-11)). Character Card import and export were planned for 1.1 too, then removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md).
@@ -415,3 +416,14 @@ Added on 2026-12-24 at the owner's request ([ADR 0092](decisions/0092-voice-mess
 | R-VOC-04 | Each character has one voice that suits its gender, age and temperament. Only the user changes it, and the messages already received keep the voice they had. |
 | R-VOC-05 | Speech uses only local models, on the CPU, and never delays or replaces the text: when it fails, the text remains. |
 | R-VOC-06 | No function accepts a sample of a person's voice. Every voice is adult, and the voice of a character is shown as generated. |
+
+## 24. Group chats
+
+Added on 2026-12-25 at the owner's request ([ADR 0090](decisions/0090-group-conversations.md)).
+
+| ID | Requirement |
+| --- | --- |
+| R-GRP-01 | The user can start a chat with two characters. Who is in it never changes, and everybody in it has a different first name, the user included. |
+| R-GRP-02 | Code decides who answers, never the model: the characters that a message calls by name, else each of them once. No reply starts another one, and nobody writes first. |
+| R-GRP-03 | Each reply is written by one character, with its own card, state, memories and voice, and none of them reads the memories of another. |
+| R-GRP-04 | The app always shows who wrote a message, sent a photo or is writing, and keeps the details, the memories and the relationship of each character apart. |

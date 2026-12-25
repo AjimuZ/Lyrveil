@@ -24,6 +24,21 @@
           <ob-icon name="chevron-down" [size]="18" />
         </span>
       </div>
+      @if (others().length > 0) {
+        <div class="ob-field">
+          <label class="ob-field__label" for="new-chat-other">{{ 'newChat.other' | t }}</label>
+          <span class="ob-select">
+            <select id="new-chat-other" aria-describedby="new-chat-other-hint" (change)="chooseOther(valueOf($event))">
+              <option value="" [selected]="otherId() === ''">{{ 'newChat.otherNone' | t }}</option>
+              @for (character of others(); track character.id) {
+                <option [value]="character.id" [selected]="character.id === otherId()">{{ character.full_name }}</option>
+              }
+            </select>
+            <ob-icon name="chevron-down" [size]="18" />
+          </span>
+          <p class="ob-field__hint" id="new-chat-other-hint">{{ 'newChat.otherHint' | t }}</p>
+        </div>
+      }
       @if (choices().length > 0) {
         <div class="ob-field">
           <label class="ob-field__label" for="new-chat-scenario">{{ 'newChat.scenario' | t }}</label>

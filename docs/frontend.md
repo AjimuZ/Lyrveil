@@ -1407,6 +1407,12 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 - Since P21.6 the picker ends with the switch **Memoria condivisa**, off each time it opens, sent as `shares_memory`
   ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Tests: `new-chat-dialog.spec.ts` and
   `chats-store.spec.ts`.
+- Since P23.10 the picker has **Insieme a** once two characters exist
+  ([ADR 0090](decisions/0090-group-conversations.md)): a second character makes a group of the chat, sent as
+  `other_character_ids`. It offers everybody but the first one, and starts from **Nessuno: siete in due**. A group has
+  no scenario, so **Scenario** leaves while one is chosen, with its choice. Two equal first names, the persona's
+  included, are refused by the server, and its reason shows in the dialog. Tests: `new-chat-dialog.spec.ts` and
+  `chats-store.spec.ts`. Written, not yet run.
 - The context panel (since P13.9 the **Chat** tab of the details) shows the chat's persona name as plain text, the
   only place it appears, so an existing conversation offers no way to change it, and a **Cosa sa di te** field with
   **Salva la nota** (`PATCH /conversations/{id}` with `persona_note`; a blank note clears it). The note applies from

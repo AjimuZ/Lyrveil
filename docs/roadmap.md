@@ -723,8 +723,8 @@ measurement, which still decides whether groups stay as they are.
   scratch database; waiting on the `integration` level.
 - [ ] P23.4 Memories, episodes, extraction runs and relationship state read and written for one member, never by chat
   alone; a changed message weighed for each of them; **Ricorda questo** for every member that read the message; a group
-  hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). No group can
-  be started yet. Only the static checks ran; waiting on T-GRP-01 to T-GRP-03 in the `integration` level.
+  hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). Only the
+  static checks ran; waiting on T-GRP-01 to T-GRP-03 in the `integration` level.
 - [ ] P23.5 The prompt of a member of a group ([Groups](prompting.md#groups)): who the others are, one transcript that
   is the same for every member, and the turn at the end; its own card, state, notes, books and last photo. A private
   chat keeps the same bytes, compared before and after with the demo characters. The probe of T-QLT-11 sends the
@@ -756,8 +756,8 @@ measurement, which still decides whether groups stay as they are.
   T-GRP-09 in the `unit` and `integration` levels.
 - [ ] P23.10 A group in the app ([frontend](frontend.md#2-conversation)). Written: the open chat takes
   every reply of a round and knows who writes, who draws and who waits; names and pictures in the chat, in its header
-  and in the list. Planned: starting a group. The linters and the strict build ran; waiting on T-GRP-10 in the `unit`
-  level.
+  and in the list; **Insieme a**, in **Nuova conversazione**, starts a group. The linters and the strict build ran;
+  waiting on T-GRP-10 in the `unit` level.
 - [ ] P23.11 The details, the memories and the state of each member in the app. Written: the Memory Studio
   reads the relationship of its own character in a group, and a memory added there is of that one alone; the details of
   the chat show one character at a time, chosen by name; **Perché questa risposta** and **Ricorda questo** are about the

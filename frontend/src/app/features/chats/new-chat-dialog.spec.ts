@@ -1,11 +1,12 @@
-// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, what a start sends, and the
-// style of the pictures of a character made in its short form.
+// The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, the second character of a
+// group, what a start sends, and the style of the pictures of a character made in its short form.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Persona } from '../personas/persona.model';
+import { Scenario } from '../scenarios/scenario.model';
 import { Character } from './chats.model';
 import { NewChatDialog } from './new-chat-dialog';
 
@@ -91,10 +92,27 @@ describe('NewChatDialog', () => {
   const textOf = (id: string | null): string | undefined =>
     dialog().querySelector(`#${id ?? 'none'}`)?.textContent?.trim();
 
-  async function open(): Promise<void> {
+  const select = (id: string): HTMLSelectElement | null => dialog().querySelector(`select#new-chat-${id}`);
+  const offered = (id: string): (string | undefined)[] =>
+    [...(select(id)?.options ?? [])].map((option) => option.textContent?.trim());
+  const choose = async (id: string, value: string): Promise<void> => {
+    const field = select(id) as HTMLSelectElement;
+    field.value = value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+  };
+  const pressStart = (): void =>
+    [...dialog().querySelectorAll<HTMLButtonElement>('button')]
+      .find((item) => item.textContent?.trim() === 'Inizia conversazione')
+      ?.click();
+
+  async function open(
+    characters: readonly Character[] = [CHARACTER],
+    scenarios: readonly Partial<Scenario>[] = [],
+  ): Promise<void> {
     const opening = fixture.componentInstance.open();
-    backend.expectOne(isRead('characters')).flush({ items: [CHARACTER] });
-    backend.expectOne(isRead('scenarios')).flush({ items: [] });
+    backend.expectOne(isRead('characters')).flush({ items: characters });
+    backend.expectOne(isRead('scenarios')).flush({ items: scenarios });
     backend.expectOne(isRead('personas')).flush({ items: [PERSONA] });
     await opening;
     await settle();
@@ -102,9 +120,7 @@ describe('NewChatDialog', () => {
 
   /** Presses **Inizia conversazione**, lets the server accept, and returns the body it received. */
   async function start(): Promise<unknown> {
-    [...dialog().querySelectorAll<HTMLButtonElement>('button')]
-      .find((item) => item.textContent?.trim() === 'Inizia conversazione')
-      ?.click();
+    pressStart();
     const request = backend.expectOne(isStart);
     request.flush({ id: 'k1' });
     await settle();
@@ -122,8 +138,10 @@ describe('NewChatDialog', () => {
     share().click();
     await settle();
     expect(share().checked).toBe(true);
+    expect(select('other')).toBeNull();
     expect(await start()).toEqual({
       character_id: 'c1',
+      other_character_ids: [],
       language: null,
       scenario_id: null,
       persona_id: 'p1',
@@ -135,6 +153,37 @@ describe('NewChatDialog', () => {
     await open();
     expect(share().checked).toBe(false);
     expect(await start()).toMatchObject({ character_id: 'c1', shares_memory: false });
+  });
+
+  it('makes a group with a second character, without a scenario, and shows why one is refused (T-GRP-10)', async () => {
+    const dario: Character = { ...CHARACTER, id: 'c2', first_name: 'Dario', full_name: 'Dario Conti' };
+    const rain: Partial<Scenario> = { id: 's1', title: 'Pioggia', character_id: null, persona_id: null };
+    await open([CHARACTER, dario], [rain]);
+    expect(offered('other')).toEqual(['Nessuno: siete in due', 'Dario Conti']);
+    await choose('scenario', 's1');
+
+    // A group has no scenario: the choice leaves, and it is empty when it comes back.
+    await choose('other', 'c2');
+    expect(select('scenario')).toBeNull();
+    await choose('other', '');
+    expect(select('scenario')?.value).toBe('');
+
+    // The same character is never offered twice: the first one, once it is the other, leaves that place empty.
+    await choose('other', 'c2');
+    await choose('character', 'c2');
+    expect(offered('other')).toEqual(['Nessuno: siete in due', 'Alba']);
+    expect(select('other')?.value).toBe('');
+    await choose('other', 'c1');
+
+    pressStart();
+    const refusal = { code: 'VALIDATION_ERROR', detail: 'In un gruppo ognuno deve avere un nome diverso.' };
+    backend.expectOne(isStart).flush(refusal, { status: 422, statusText: 'Unprocessable Content' });
+    await settle();
+    expect(dialog().open).toBe(true);
+    expect(dialog().querySelector('[role="alert"]')?.textContent?.trim()).toBe(refusal.detail);
+
+    expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c1'], scenario_id: null });
+    expect(dialog().open).toBe(false);
   });
 
   it('sends the style chosen for the pictures of a new character, anime unless the user picks the other', async () => {

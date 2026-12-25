@@ -11,6 +11,12 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Group chats (P23, [ADR 0090](docs/decisions/0090-group-conversations.md)): in **Nuova conversazione** choose a second
+  character under **Insieme a**. Both answer, one after the other, or only the one you call by name; a photo comes from
+  one of them. A name and a picture tell who writes. Each has its own memories, its own relationship
+  with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody writes to you
+  first and there is no scenario. How well the text models keep two characters apart has not been measured yet, so for
+  now a group has two at most. Written, not yet run.
 - Write "mandami un vocale", "rispondimi a voce" or "send me a voice note" and the character answers with a voice
   message (P24.10, [ADR 0114](docs/decisions/0114-a-voice-message-asked-for-in-words.md)). It is read by lists of words,
   in Italian and in English. Where **Risposte vocali** is **Mai**, every reply stays written. Written, not yet run.
@@ -227,10 +233,10 @@ an entry says "not yet run", the test was written and has not run.
   half the time and draws a smaller picture. The choice holds from the next image, avatars included, with nothing to
   reload. An image being drawn is not affected, and **Rigenera** keeps the model and the quality of its image. Written,
   not yet run.
-- A measurement for group chats ([ADR 0090](docs/decisions/0090-group-conversations.md), P23.2): a chat still has one
-  character. `scripts\lyrveil.cmd test quality GroupChat` measures, on each catalog text profile, whether one text model
+- A measurement for group chats ([ADR 0090](docs/decisions/0090-group-conversations.md), P23.2):
+  `scripts\lyrveil.cmd test quality GroupChat` measures, on each catalog text profile, whether one text model
   keeps two characters apart in the same chat and what a change of speaker costs. Its result decides whether group chats
-  are built. Written, not yet run.
+  stay as they are. Written, not yet run.
 - `scripts\lyrveil.cmd test quality LongMemory` measures long chats
   ([ADR 0085](docs/decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md), P21.12). An invented person
   writes 168 messages to a character, or 504 with `long`, and asks about old facts, changed facts, dates and things

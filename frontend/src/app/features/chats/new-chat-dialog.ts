@@ -56,6 +56,9 @@ type Step = 'pick' | 'create';
  * the default; until the user picks one by hand, choosing another scenario moves it again. The chat's persona is fixed
  * at the start, which is why this is the only place that chooses it. **Memoria condivisa** is a switch, off each time
  * the dialog opens, that the chat's details can change later (ADR 0079).
+ *
+ * **Insieme a** makes a group of the chat with a second character (ADR 0090), and is there once two characters exist. A
+ * group has no scenario, so that choice leaves meanwhile. The server says why it refuses two equal names.
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
@@ -82,12 +85,17 @@ export class NewChatDialog {
 
   protected readonly characterId = signal('');
   protected readonly language = signal('');
+  /** The second character of a group; empty for a chat with one. */
+  protected readonly otherId = signal('');
+  protected readonly others = computed(() => this.characters().filter(({ id }) => id !== this.characterId()));
   protected readonly scenarios = signal<readonly Scenario[]>([]);
   protected readonly scenarioId = signal('');
-  /** The scenarios the chosen character can use: those for it and those for any character. */
-  protected readonly choices = computed(() =>
-    this.scenarios().filter((scenario) => scenario.character_id === null || scenario.character_id === this.characterId()),
-  );
+  /** The scenarios the chosen character can use: those for it and those for any character. None for a group. */
+  protected readonly choices = computed(() => {
+    const first = this.characterId();
+    const alone = this.otherId() === '';
+    return alone ? this.scenarios().filter(({ character_id: only }) => only === null || only === first) : [];
+  });
 
   /** The active personas, the default first. Empty when they could not be loaded: the server then picks the default. */
   protected readonly personas = signal<readonly Persona[]>([]);
@@ -126,6 +134,7 @@ export class NewChatDialog {
   async open(scenarioId: string | null = null): Promise<void> {
     this.error.set(null);
     this.characterId.set('');
+    this.otherId.set('');
     this.language.set('');
     this.scenarioId.set('');
     this.scenarios.set([]);
@@ -195,6 +204,7 @@ export class NewChatDialog {
         this.personaId() || null,
         this.personaNote(),
         this.sharesMemory(),
+        this.otherId() === '' ? [] : [this.otherId()],
       );
       this.close();
     } catch (failure) {
@@ -231,9 +241,15 @@ export class NewChatDialog {
     }
   }
 
-  /** Chooses a character and drops the chosen scenario when that character cannot use it. */
+  /** Chooses a character, which then is not the other one too, and drops a chosen scenario that it cannot use. */
   protected chooseCharacter(id: string): void {
     this.characterId.set(id);
+    this.chooseOther(this.otherId() === id ? '' : this.otherId());
+  }
+
+  /** Chooses the second character (empty for none) and drops a chosen scenario that the chat can no longer use. */
+  protected chooseOther(id: string): void {
+    this.otherId.set(id);
     if (!this.choices().some((scenario) => scenario.id === this.scenarioId())) {
       this.scenarioId.set('');
     }

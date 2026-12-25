@@ -107,6 +107,7 @@ describe('ChatsStore', () => {
     const first = backend.expectOne(isStart);
     expect(first.request.body).toEqual({
       character_id: 'c1',
+      other_character_ids: [],
       language: null,
       scenario_id: null,
       persona_id: null,
@@ -122,6 +123,7 @@ describe('ChatsStore', () => {
     const second = backend.expectOne(isStart);
     expect(second.request.body).toEqual({
       character_id: 'c1',
+      other_character_ids: [],
       language: 'en',
       scenario_id: 's1',
       persona_id: 'p1',

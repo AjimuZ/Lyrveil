@@ -205,10 +205,12 @@ export class ChatsStore {
     personaId: string | null = null,
     personaNote = '',
     sharesMemory = false,
+    otherIds: readonly string[] = [],
   ): Promise<Conversation> {
     const created = await firstValueFrom(
       this.api.post<Conversation>('/conversations', {
         character_id: characterId,
+        other_character_ids: otherIds,
         language,
         scenario_id: scenarioId,
         persona_id: personaId,

@@ -89,6 +89,8 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-VOC-01 | Recording, HTTPS on the home network | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-01, T-VOC-12 |
 | R-VOC-02, R-VOC-05 | Transcription on this computer | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-02 to T-VOC-07 |
 | R-VOC-03, R-VOC-04, R-VOC-06 | The voice of a character | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md), [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md) | P24 | T-VOC-08 to T-VOC-11, T-VOC-13 |
+| R-GRP-01, R-GRP-02 | Who is in a group and who answers | [ADR 0090](decisions/0090-group-conversations.md), [API](api.md#conversations) | P23 | T-GRP-01, T-GRP-05, T-GRP-07 to T-GRP-09 |
+| R-GRP-03, R-GRP-04 | Each character apart | [ADR 0090](decisions/0090-group-conversations.md), [Prompting](prompting.md#groups), [Memory](memory-engine.md#delivered-in-p234), [Frontend](frontend.md#2-conversation) | P23 | T-GRP-02 to T-GRP-04, T-GRP-06, T-GRP-07, T-GRP-10, T-GRP-11, T-QLT-11 |
 
 ## Acceptance criteria
 

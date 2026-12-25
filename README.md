@@ -47,6 +47,8 @@ Each is built and tested against fake runtimes, except where [Limitations](#limi
 - **Voice notes.** Record one in the chat, on the computer or on the phone: with the optional speech service it is
   transcribed on the processor and the character answers it, also with a voice message. Each character has its own
   voice, and you can choose it. Written, not yet run.
+- **Group chats.** Two characters in the same chat: both answer, or only the one you call by name. Each keeps its own
+  memories and its own relationship with you. Written, not yet run.
 - **From the phone too.** A phone on the home network pairs with a code, and an optional HTTPS address gives its browser
   the microphone. The HTTPS part is written and has not run.
 - **Italian first.** Interface, characters and memories default to Italian. Each character or chat can use another language.

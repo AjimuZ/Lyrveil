@@ -283,6 +283,12 @@ changed.
   ([P23.7](roadmap.md#p23-group-conversations), [guard 7](memory-engine.md#delivered-in-p237), [ADR
   0090](decisions/0090-group-conversations.md)).
 
+- [ ] **Try a real group.** In **Nuova conversazione** choose two characters with **Insieme a**. Write to both, then to
+  one by name, then record a voice message, then ask for a photo. Each reply has the right name and picture and sounds
+  like its character, only the one you called answers, and each voice is its own. Reload the page: the names stay. In
+  the details and in the **Memory Studio** each one has its own memories and relationship. Then judge the wait for a
+  whole round ([P23.10](roadmap.md#p23-group-conversations), [T-GRP-10](testing.md#group-chats)).
+
 ### Text models
 
 - [ ] `test quality Consistency short rocinante-x-12b`, then `test quality Consistency`: 120 messages with each demo
