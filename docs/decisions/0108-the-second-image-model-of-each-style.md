@@ -42,6 +42,9 @@ Status: accepted (2026-12-25). Applies [ADR 0104](0104-the-style-of-a-character-
   ends with the refusal of a missing model, which names the one to download.
 - **They are choices.** The defaults, the recommended mark and what setup downloads do not change. The screen says what
   is known about each: that it was not tried on this computer yet, and of Juggernaut Moss that it is slower.
+- **The blind comparison draws with the app's code.** Its four models are the image profiles of the catalog, each with
+  the prompt, the graph and the values of the app. The folders of their files are mounted for the app too, and no
+  longer for those tests only, as ADR 0106 says.
 - A custom image model stays one SDXL checkpoint.
 
 ## Alternatives

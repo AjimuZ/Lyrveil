@@ -10,8 +10,6 @@ $script:ProjectName = 'lyrveil-gpu-test'
 $script:DataVolume = 'lyrveil-gpu-test-data'
 $script:ModelsVolume = 'lyrveil-models'
 $script:ComposeFiles = @('-f', 'compose.yaml', '-f', 'tests/gpu/compose.gpu-test.yaml')
-# The override that also mounts the folders of an image model in separate files (Start-GpuTestRuntime -WithModelFolder).
-$script:ModelFolderFile = 'tests/gpu/compose.image-models.yaml'
 $script:Services = @('lyrveil-llm', 'lyrveil-image')
 
 # The services that only the mode switch tests build and start (tests/gpu/ModeSwitch.Tests.ps1): the test-only
@@ -255,21 +253,19 @@ function Wait-GpuMemoryBelow {
 
 function Invoke-GpuCompose {
     <#
-    Runs "docker compose" for the test project in Root, with compose.yaml, tests/gpu/compose.gpu-test.yaml, the
-    override files of ExtraFile and the "ai" profile, and returns @{ Status; Output } as Invoke-GpuNative does, with
-    InputText, when given, on its standard input.
+    Runs "docker compose" for the test project in Root, with compose.yaml, tests/gpu/compose.gpu-test.yaml and the "ai"
+    profile, and returns @{ Status; Output } as Invoke-GpuNative does, with InputText, when given, on its standard input.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
         [string[]]$Argument = @(),
-        [string[]]$ExtraFile = @(),
         [string]$InputText = $null,
         [switch]$Capture
     )
 
-    $arguments = Get-GpuComposeArgument -Argument $Argument -ExtraFile $ExtraFile
+    $arguments = Get-GpuComposeArgument -Argument $Argument
     if ($PSBoundParameters.ContainsKey('InputText')) {
         return (Invoke-GpuNative -Directory $Root -Command 'docker' -Argument $arguments -InputText $InputText -Capture:$Capture)
     }
@@ -277,12 +273,10 @@ function Invoke-GpuCompose {
 }
 
 function Get-GpuComposeArgument {
-    # Returns the docker arguments of "docker compose" for the test project, with the override files ExtraFile after its
-    # own, and Argument appended. Not exported.
-    param([string[]]$Argument = @(), [string[]]$ExtraFile = @())
+    # Returns the docker arguments of "docker compose" for the test project, with Argument appended. Not exported.
+    param([string[]]$Argument = @())
 
-    $files = $script:ComposeFiles + @($ExtraFile | ForEach-Object { '-f'; $_ })
-    return [string[]](@('compose', '-p', $script:ProjectName) + $files + @('--profile', 'ai') + @($Argument))
+    return [string[]](@('compose', '-p', $script:ProjectName) + $script:ComposeFiles + @('--profile', 'ai') + @($Argument))
 }
 
 function Get-GpuTestProfile {
@@ -457,12 +451,11 @@ function Test-GpuTestConfiguration {
 }
 
 function Get-GpuConfigurationProblem {
-    # Resolves the test project's configuration, with the override files ExtraFile, and returns what
-    # Test-GpuTestConfiguration says against it, or the status of "docker compose config" when that failed. None means
-    # that it is safe to start. Not exported.
-    param([string]$Root, [string[]]$ExtraFile = @())
+    # Resolves the test project's configuration and returns what Test-GpuTestConfiguration says against it, or the status
+    # of "docker compose config" when that failed. None means that it is safe to start. Not exported.
+    param([string]$Root)
 
-    $config = Invoke-GpuCompose -Root $Root -Capture -ExtraFile $ExtraFile -Argument (@('config', '--format', 'json') + $script:Services + $script:StackServices)
+    $config = Invoke-GpuCompose -Root $Root -Capture -Argument (@('config', '--format', 'json') + $script:Services + $script:StackServices)
     if ($config.Status -ne 0) { return [string[]]@("docker compose config exited with status $($config.Status).") }
     return [string[]]@(Test-GpuTestConfiguration -Text ($config.Output -join "`n"))
 }
@@ -622,29 +615,18 @@ function Start-GpuTestRuntime {
     <#
     Starts Service of the test project from its built image, without dependencies, and waits up to TimeoutSecond, ten
     minutes by default, for its health check. Returns the exit status of "up --wait": 0 when the runtime is healthy. On
-    failure it prints the last 60 log lines, which hold no prompt because the runtimes run quiet. With WithModelFolder,
-    for lyrveil-image and an image model in separate files (T-QLT-12), it adds tests/gpu/compose.image-models.yaml,
-    which also mounts the model's folders read-only; it checks that configuration as the level checks its own, and
-    returns 1, starting nothing, when it could reach an installation.
+    failure it prints the last 60 log lines, which hold no prompt because the runtimes run quiet.
     #>
     [CmdletBinding(SupportsShouldProcess = $true)]
     [OutputType([int])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
         [Parameter(Mandatory = $true)] [string]$Service,
-        [ValidateRange(10, 600)] [int]$TimeoutSecond = 600,
-        [switch]$WithModelFolder
+        [ValidateRange(10, 600)] [int]$TimeoutSecond = 600
     )
 
     if (-not $PSCmdlet.ShouldProcess($Service, 'Start the test runtime')) { return 0 }
-    $extra = [string[]]@()
-    if ($WithModelFolder) {
-        $extra = [string[]]@($script:ModelFolderFile)
-        $problems = @(Get-GpuConfigurationProblem -Root $Root -ExtraFile $extra)
-        foreach ($problem in $problems) { Write-Host "  $problem" }
-        if ($problems.Length -gt 0) { return 1 }
-    }
-    $up = Invoke-GpuCompose -Root $Root -ExtraFile $extra -Argument @('up', '--detach', '--wait', '--wait-timeout', "$TimeoutSecond", '--no-deps', '--no-build', $Service)
+    $up = Invoke-GpuCompose -Root $Root -Argument @('up', '--detach', '--wait', '--wait-timeout', "$TimeoutSecond", '--no-deps', '--no-build', $Service)
     if ($up.Status -ne 0) {
         Write-Host "  $Service did not become healthy (exit $($up.Status)). Its last log lines:"
         $null = Invoke-GpuCompose -Root $Root -Argument @('logs', '--no-color', '--tail', '60', $Service)
@@ -1050,17 +1032,17 @@ function Get-GpuImageMemory {
 
 function Get-GpuModelFile {
     <#
-    Returns a hashtable from each file of Path that exists, such as image/vae/x.safetensors in the models volume, to
-    @{ Bytes; Sha256 }: its size and, with Hash, its SHA-256 in lower case ('' without). Hash reads the whole files,
-    which takes a while. It runs a one-off container of the built image runtime image as the user 10001, with no network
-    and the volume read-only. Returns $null when the volume does not exist or the container failed, so an unread
-    volume never looks like an empty one.
+    Returns a hashtable from each file of Path that exists, such as image/checkpoints/x.safetensors or
+    image/vae/<profile>/x.safetensors in the models volume, to @{ Bytes; Sha256 }: its size and, with Hash, its SHA-256
+    in lower case ('' without). Hash reads the whole files, which takes a while. It runs a one-off container of the built
+    image runtime image as the user 10001, with no network and the volume read-only. Returns $null when the volume does
+    not exist or the container failed, so an unread volume never looks like an empty one.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory = $true)] [string]$Root,
-        [Parameter(Mandatory = $true)] [ValidatePattern('^image/[a-z_]+/[A-Za-z0-9._-]{1,128}$')] [string[]]$Path,
+        [Parameter(Mandatory = $true)] [ValidatePattern('^image/[a-z_]+/([a-z0-9][a-z0-9.-]{1,47}/)?[A-Za-z0-9][A-Za-z0-9._-]{0,127}$')] [string[]]$Path,
         [switch]$Hash
     )
 

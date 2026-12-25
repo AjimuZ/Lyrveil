@@ -753,19 +753,6 @@ Describe 'The gpu level' {
         $run.ExitCode | Should -Not -Be 0
     }
 
-    It 'mounts the folders of an image model in separate files only when asked, and checks that configuration first' {
-        Open-GpuCommandLog
-        $plain = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image'
-        $folders = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image' -WithModelFolder
-        $env:FAKE_CONFIG = $script:WritableConfig
-        $refused = Start-GpuTestRuntime -Root $script:GpuRepository -Service 'lyrveil-image' -WithModelFolder 6>$null
-        $starts = @(Close-GpuCommandLog | Where-Object { $_ -match ' up --detach ' })
-        @($plain, $folders, $refused) | Should -Be @(0, 0, 1)
-        $starts.Length | Should -Be 2
-        $starts[0] | Should -Not -Match 'compose\.image-models\.yaml'
-        $starts[1] | Should -Match '-f tests/gpu/compose\.gpu-test\.yaml -f tests/gpu/compose\.image-models\.yaml --profile ai'
-    }
-
     It 'refuses to run, touching nothing, while a runtime of an installation is running' {
         $env:FAKE_RUNNING_RUNTIME = '1'
         $run = Invoke-EntryPoint $script:GpuRepository @('test', 'gpu')

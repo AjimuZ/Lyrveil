@@ -2,11 +2,11 @@
 #
 # "scripts\lyrveil.cmd test quality ImageModels" compares both styles, "anime" or "realistic" after it one of them, and
 # "short" is a smoke run with one person and one seed, which decides nothing. A plain "test quality" leaves this file
-# out, because a full run takes more than an hour and makes pages for the owner to fill in. The four models, with the
-# address, size and checksum of each file, are in backend/tests/fixtures/image_models/candidates.json. For a file that
-# is missing the run prints where it comes from and how to put it in place; nothing is ever downloaded.
-# The probe backend/tests/gpu_probe/image_models.py gives the graphs, with the app's own prompts and workflow for a
-# checkpoint, and the public graph with core nodes for a model in separate files, whose folders are mounted only for it.
+# out, because a full run takes more than an hour and makes pages for the owner to fill in. The four models are listed in
+# backend/tests/fixtures/image_models/candidates.json, and their files are those of the catalog. For a file that is
+# missing the run prints where it comes from and the command that downloads it; the run downloads nothing.
+# The probe backend/tests/gpu_probe/image_models.py gives the graphs: for every model the app's own prompt, workflow and
+# values, so the pictures are those that the app draws (ADR 0108).
 # Each model is started three times, so the first load is measured too. Every picture is saved at the same size.
 # ImageModels.psm1, which the unit level covers, shuffles the pictures, writes the page and its key, and later gives the
 # verdict.
@@ -25,7 +25,6 @@ BeforeAll {
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     Import-Module (Join-Path $script:Root 'scripts\lib\GpuLevel.psm1') -Force
     Import-Module (Join-Path $script:Root 'scripts\lib\ImageModels.psm1') -Force
-    Import-Module (Join-Path $script:Root 'scripts\lib\QualityLevel.psm1') -Force
     $script:Utf8 = New-Object System.Text.UTF8Encoding $false
     $script:Card = Get-GpuSample
     $script:BaselineMiB = $script:Card.UsedMiB
@@ -108,12 +107,11 @@ BeforeAll {
         param([string]$Id, [object[]]$Batch)
         $entry = [ordered]@{ released_before = (Wait-GpuMemoryBelow -LimitMiB $script:Workload.release_limit_mib -TimeoutSecond 90) }
         if (-not $entry.released_before) { $script:Problems.Add("The VRAM was not released before $Id.") }
-        $isSeparate = @((Get-CandidateById -Id $Id).files | Where-Object { $_.folder -ne 'checkpoints' }).Length -gt 0
         $sampler = $null
         try {
             $sampler = Start-GpuMemorySampler
             $clock = [System.Diagnostics.Stopwatch]::StartNew()
-            $entry.up_status = Start-GpuTestRuntime -Root $script:Root -Service 'lyrveil-image' -TimeoutSecond $script:Workload.start_timeout_s -WithModelFolder:$isSeparate
+            $entry.up_status = Start-GpuTestRuntime -Root $script:Root -Service 'lyrveil-image' -TimeoutSecond $script:Workload.start_timeout_s
             $entry.ready_seconds = [math]::Round($clock.Elapsed.TotalSeconds, 1)
             if ($entry.up_status -ne 0) { $script:Problems.Add("lyrveil-image did not become healthy for $Id (exit $($entry.up_status)).") }
             else {
@@ -183,9 +181,7 @@ BeforeAll {
         $script:Record.files_in_place = [string[]]@($sizes.Keys | Sort-Object)
         $ready = [string[]]@($script:Candidates | Where-Object { @(Get-ImageModelFileState -Candidate $_ -File $sizes | Where-Object { $_.State -ne 'ok' }).Length -eq 0 } | ForEach-Object { $_.id })
         $asked = @($script:Candidates | Where-Object { $script:Selection.Styles.Length -eq 0 -or $script:Selection.Styles -ccontains $_.style })
-        $catalog = [System.IO.File]::ReadAllText((Join-Path $script:Root 'config\model-catalog.json'), $script:Utf8) | ConvertFrom-Json
-        $catalogIds = Get-QualityImageProfileId -Catalog $catalog
-        foreach ($line in @(Get-ImageModelGuide -Candidate $asked -File $sizes -CatalogId $catalogIds)) { Write-Host "    $line" }
+        foreach ($line in @(Get-ImageModelGuide -Candidate $asked -File $sizes)) { Write-Host "    $line" }
         $choice = Get-ImageModelRun -Candidate $script:Candidates -Selection $script:Selection -Ready $ready
         $script:Record.notes = $choice.Notes
         foreach ($note in $choice.Notes) { Write-Host "    $note" }
@@ -199,8 +195,8 @@ BeforeAll {
         if ($null -eq $sums) { throw 'The model files could not be read.' }
         $wrong = @($chosen | ForEach-Object { Get-ImageModelFileState -Candidate $_ -File $sums } | Where-Object { $_.State -ne 'ok' } | ForEach-Object { "$($_.Path): $($_.State)" } | Select-Object -Unique)
         if ($wrong.Length -gt 0) {
-            foreach ($line in @(Get-ImageModelGuide -Candidate $chosen -File $sums -CatalogId $catalogIds)) { Write-Host "    $line" }
-            throw "Not the files of the study: $($wrong -join ', ')."
+            foreach ($line in @(Get-ImageModelGuide -Candidate $chosen -File $sums)) { Write-Host "    $line" }
+            throw "Not the files of the catalog: $($wrong -join ', ')."
         }
         if (-not (Initialize-GpuBackendProbe -Root $script:Root)) { throw 'The backend test stage did not build.' }
         $null = New-Item -ItemType Directory -Path $script:Staging

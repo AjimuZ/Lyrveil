@@ -133,6 +133,18 @@ Describe 'What the comparison runs' {
         }
     }
 
+    It 'takes the files from the catalog: a checkpoint by its name, and the others in the folder of their model' {
+        $one = @($script:Candidates | Where-Object { $_.id -ceq 'juggernaut-xl-ragnarok' })[0]
+        $one.name | Should -Be 'Juggernaut XL Ragnarok'
+        @($one.files | ForEach-Object { "$($_.folder)/$($_.name)" }) | Should -Be @('checkpoints/juggernautXL_ragnarok.safetensors')
+        $three = @($script:Candidates | Where-Object { $_.id -ceq 'anima-aesthetic-v1.1' })[0]
+        $three.license | Should -Be 'CircleStone Labs Non-Commercial License 1.2'
+        @($three.files | ForEach-Object { "$($_.folder)/$($_.name)" }) | Should -Be @(
+            'diffusion_models/anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors',
+            'text_encoders/anima-aesthetic-v1.1/qwen_3_06b_base.safetensors',
+            'vae/anima-aesthetic-v1.1/qwen_image_vae.safetensors')
+    }
+
     It 'reads short and the styles, and names every other item' {
         $plain = Get-ImageModelSelection
         $plain.Mode | Should -Be 'Full'
@@ -156,7 +168,7 @@ Describe 'What the comparison runs' {
         @(Get-ImageModelFileState -Candidate $model -File $files)[2].State | Should -Be 'ok' -Because 'the size alone is known until the checksum is read'
     }
 
-    It 'says where every missing file comes from and how to put it in place, and downloads nothing' {
+    It 'says where every missing file comes from and the command that gets its model, and downloads nothing' {
         $text = @(Get-ImageModelGuide -Candidate $script:Candidates) -join "`n"
         foreach ($entry in $script:Candidates) {
             $text | Should -Match ([regex]::Escape("$($entry.name) ($($entry.style)), licence: $($entry.license)"))
@@ -165,43 +177,30 @@ Describe 'What the comparison runs' {
                 $text | Should -Match ([regex]::Escape($file.url))
                 $text | Should -Match $file.sha256
             }
+            $text | Should -Match ([regex]::Escape("  $($entry.name): scripts\lyrveil.cmd models -Model $($entry.id)"))
         }
         $text | Should -Match 'This test downloads nothing'
-        $text | Should -Match 'scripts\\lyrveil\.cmd import-model'
-        $text | Should -Match 'docker run --rm --network none .*:/from:ro.* /models/image/'
     }
 
-    It 'gives the command that removes a wrong checkpoint, which import-model does not replace, and only for that one' {
+    It 'names only the files and the model that are not in place, and nothing when every file is' {
         $files = Get-TestFile -Id $script:Ids
-        foreach ($path in @($files.Keys)) { $files[$path].Sha256 = '0' * 64 }
-        $catalogued = [string]@($script:Candidates | Where-Object { $_.style -eq 'anime' -and $_.reference })[0].id
-        $checkpoint = @($script:Candidates | Where-Object { $_.style -eq 'realistic' -and $_.reference })[0].files[0].name
-        $lines = @(Get-ImageModelGuide -Candidate $script:Candidates -File $files -CatalogId $catalogued)
-        $remove = @($lines | Where-Object { $_ -match '--entrypoint rm ' })
-        $remove.Length | Should -Be 1
-        $remove[0] | Should -Match ([regex]::Escape("--volume lyrveil-models:/models --entrypoint rm lyrveil/image:gpu-test /models/image/checkpoints/$checkpoint") + '$')
-        $text = $lines -join "`n"
-        $text.IndexOf($remove[0]) | Should -BeLessThan $text.IndexOf('scripts\lyrveil.cmd import-model')
-        (@(Get-ImageModelGuide -Candidate $script:Candidates) -join "`n") | Should -Not -Match '--entrypoint rm '
-    }
-
-    It 'gives the own command of a model of the catalog, and nothing when every file is in place' {
-        $one = @($script:Candidates | Where-Object { @($_.files).Length -eq 1 })[0]
-        $lines = @(Get-ImageModelGuide -Candidate @($one) -CatalogId $one.id)
-        $lines[-1] | Should -Be "  $($one.name): scripts\lyrveil.cmd models -Model $($one.id)"
-        ($lines -join "`n") | Should -Not -Match 'import-model|docker run'
-        @(Get-ImageModelGuide -Candidate $script:Candidates -File (Get-TestFile -Id $script:Ids)).Length | Should -Be 0
+        @(Get-ImageModelGuide -Candidate $script:Candidates -File $files).Length | Should -Be 0
+        $three = @($script:Candidates | Where-Object { @($_.files).Length -eq 3 })[0]
+        $files["image/vae/$($three.files[2].name)"].Sha256 = '0' * 64
+        $lines = @(Get-ImageModelGuide -Candidate $script:Candidates -File $files)
+        @($lines | Where-Object { $_ -match '^  image/' }) | Should -Be @("  image/vae/$($three.files[2].name): wrong checksum")
+        @($lines | Where-Object { $_ -match 'models -Model' }) | Should -Be @("  $($three.name): scripts\lyrveil.cmd models -Model $($three.id)")
     }
 
     It 'compares both styles without a choice, and leaves out one whose models are not both in place' {
         $all = Get-ImageModelRun -Candidate $script:Candidates -Selection (Get-ImageModelSelection) -Ready $script:Ids
         @($all.Runs | ForEach-Object { $_.Style }) | Should -Be @('anime', 'realistic')
         @($all.Runs | ForEach-Object { $_.Reference }) | Should -Be @('noobai-xl-1.1', 'juggernaut-xl-ragnarok')
-        @($all.Runs | ForEach-Object { $_.Challenger }) | Should -Be @('anima-aesthetic-1.1', 'juggernaut-moss-1')
+        @($all.Runs | ForEach-Object { $_.Challenger }) | Should -Be @('anima-aesthetic-v1.1', 'juggernaut-moss-v1')
         $all.Problems | Should -BeNullOrEmpty
-        $part = Get-ImageModelRun -Candidate $script:Candidates -Selection (Get-ImageModelSelection) -Ready @('noobai-xl-1.1', 'anima-aesthetic-1.1', 'juggernaut-xl-ragnarok')
+        $part = Get-ImageModelRun -Candidate $script:Candidates -Selection (Get-ImageModelSelection) -Ready @('noobai-xl-1.1', 'anima-aesthetic-v1.1', 'juggernaut-xl-ragnarok')
         @($part.Runs | ForEach-Object { $_.Style }) | Should -Be @('anime')
-        $part.Notes | Should -Be @('The realistic comparison needs the files of Juggernaut Moss V1 int8.')
+        $part.Notes | Should -Be @('The realistic comparison needs the files of Juggernaut Moss V1.')
         $part.Problems | Should -BeNullOrEmpty
     }
 
@@ -569,13 +568,20 @@ Describe 'The files of a model in the volume and its memory' {
         (Get-GpuImageMemory -Root $TestDrive).PeakMiB | Should -Be -1
     }
 
-    It 'mounts read-only the folder of every file that is not a checkpoint' {
-        $text = [System.IO.File]::ReadAllText((Join-Path $script:RepositoryRoot 'tests\gpu\compose.image-models.yaml'), $script:Utf8)
-        $mounts = @($text -split '\r?\n' | Where-Object { $_ -match '^\s+- ' })
-        $folders = @($script:Candidates | ForEach-Object { $_.files } | ForEach-Object { $_.folder } | Where-Object { $_ -ne 'checkpoints' } | Select-Object -Unique | Sort-Object)
-        $mounts.Length | Should -Be $folders.Length
-        foreach ($folder in $folders) {
-            @($mounts | Where-Object { $_ -match "target: /opt/ComfyUI/models/$folder, read_only: true, volume: \{subpath: image/$folder\}" }).Length | Should -Be 1
+    It 'accepts the paths of every file of the comparison, and no other folder of the volume' {
+        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 0; Output = [string[]]@() } }
+        $paths = [string[]]@($script:Candidates | ForEach-Object { Get-ImageModelFileState -Candidate $_ } | ForEach-Object { $_.Path })
+        $paths.Length | Should -Be 8
+        (Get-GpuModelFile -Root $TestDrive -Path $paths).Count | Should -Be 0
+        foreach ($path in @('image/../llm/x.gguf', 'image/vae/../../x.safetensors', 'llm/x.gguf')) {
+            { Get-GpuModelFile -Root $TestDrive -Path @($path) } | Should -Throw
+        }
+    }
+
+    It 'finds the folder of every file mounted read-only for the image runtime of the app, which the test starts' {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:RepositoryRoot 'compose.yaml'), $script:Utf8)
+        foreach ($folder in @($script:Candidates | ForEach-Object { $_.files } | ForEach-Object { $_.folder } | Select-Object -Unique)) {
+            @($text -split '\r?\n' | Where-Object { $_ -match "target: /opt/ComfyUI/models/$folder, read_only: true, volume: \{subpath: image/$folder\}" }).Length | Should -Be 1
         }
     }
 }

@@ -5,8 +5,12 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'RepositoryFiles.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ImageQuality.psm1') -Force
 
-# The four models: their files, addresses, sizes, checksums and settings. The probe image_models.py reads the same file.
+# The four models, by the id of their profile in the catalog, which holds the rest. The probe image_models.py reads the
+# same two files.
 $script:CandidateFile = 'backend\tests\fixtures\image_models\candidates.json'
+$script:CatalogFile = 'config\model-catalog.json'
+# The folder of image/ in the models volume that holds the file of each role of a model in several files.
+$script:RoleFolder = @{ diffusion_model = 'diffusion_models'; text_encoder = 'text_encoders'; vae = 'vae' }
 
 # The rule of ADR 0106, fixed before anybody looked at a picture. A full comparison has Pairs pairs (6 people, 2 seeds
 # and 4 anime or 3 realistic scenes), and a tie is not a win. The key of a run holds a copy, so a later change here
@@ -42,15 +46,35 @@ $script:AnswerKind = 'lyrveil-image-models-answers'
 function Get-ImageModelCandidate {
     <#
     Returns the four models of the comparison from the repository at Root, in the order of their file, each with id,
-    style ('anime' or 'realistic'), name, reference, recipe, license, settings and files. Each style has two, and the
-    one with reference true is its default.
+    style ('anime' or 'realistic'), reference, and from the catalog name, license and files. Each file has folder and
+    name, its place under image/ in the models volume, bytes, sha256 and url. Each style has two models, and the one
+    with reference true is its default. Throws when the catalog lacks one of them.
     #>
     [CmdletBinding()]
     [OutputType([object[]])]
     param([Parameter(Mandatory = $true)] [string]$Root)
 
     $document = (Read-Utf8Text -Path (Join-Path $Root $script:CandidateFile)) | ConvertFrom-Json
-    return [object[]]@($document.candidates)
+    $catalog = (Read-Utf8Text -Path (Join-Path $Root $script:CatalogFile)) | ConvertFrom-Json
+    $models = New-Object System.Collections.Generic.List[object]
+    foreach ($candidate in $document.candidates) {
+        $own = @($catalog.image | Where-Object { $_.id -ceq $candidate.id })
+        if ($own.Length -ne 1) { throw "$script:CatalogFile has no image profile '$($candidate.id)'." }
+        $own = $own[0]
+        $isSeparate = $null -ne $own.PSObject.Properties['files']
+        $files = foreach ($file in @(if ($isSeparate) { $own.files } else { $own })) {
+            [pscustomobject]@{
+                folder = $(if ($isSeparate) { $script:RoleFolder[[string]$file.role] } else { 'checkpoints' })
+                name   = $(if ($isSeparate) { "$($own.id)/$($file.file)" } else { [string]$file.file })
+                bytes  = [long]$file.bytes; sha256 = [string]$file.sha256; url = [string]$file.url
+            }
+        }
+        $models.Add([pscustomobject]@{
+                id = [string]$candidate.id; style = [string]$candidate.style; reference = [bool]$candidate.reference
+                name = [string]$own.display_name; license = [string]$own.license; files = [object[]]@($files)
+            })
+    }
+    return [object[]]$models.ToArray()
 }
 
 function Get-ImageModelSelection {
@@ -94,21 +118,16 @@ function Get-ImageModelFileState {
 
 function Get-ImageModelGuide {
     <#
-    Returns the lines that tell the owner how to put in place the models of Candidate whose files are not all 'ok' in
-    File: for each file its state, address, size, checksum and folder, then the commands that put the files into the
-    models volume. A model of CatalogId, the image profiles of the catalog, has a download command of its own.
-    import-model never replaces a file, so a wrong checkpoint also gets the command that removes it. Returns none when
-    everything is in place. Nothing is downloaded or removed.
+    Returns the lines that tell the owner how to get the models of Candidate whose files are not all 'ok' in File: for
+    each file its state, address, size and checksum, then the command that downloads each model, which also replaces a
+    wrong file. Returns none when everything is in place. Nothing is downloaded or removed here.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([object[]]$Candidate = @(), [hashtable]$File = @{}, [string[]]$CatalogId = @())
+    param([object[]]$Candidate = @(), [hashtable]$File = @{})
 
     $lines = New-Object System.Collections.Generic.List[string]
     $steps = New-Object System.Collections.Generic.List[string]
-    $docker = 'docker run --rm --network none --read-only --user 10001:10001 --cap-drop ALL'
-    $isSingle = $false
-    $isSeparate = $false
     foreach ($entry in @($Candidate)) {
         $wanted = @(Get-ImageModelFileState -Candidate $entry -File $File | Where-Object { $_.State -ne 'ok' })
         if ($wanted.Length -eq 0) { continue }
@@ -119,24 +138,11 @@ function Get-ImageModelGuide {
             $lines.Add("    $($item.Url)")
             $lines.Add("    $size bytes, SHA-256 $($item.Sha256)")
         }
-        if (@($CatalogId) -ccontains $entry.id) { $steps.Add("  $($entry.name): scripts\lyrveil.cmd models -Model $($entry.id)") }
-        elseif (@($wanted | Where-Object { $_.Folder -eq 'checkpoints' }).Length -gt 0) {
-            $isSingle = $true
-            foreach ($item in @($wanted | Where-Object { $_.State -ne 'missing' })) {
-                $steps.Add("  $($item.Path) is another file with the same name, and import-model does not replace it. If no custom profile uses it, remove it first:")
-                $steps.Add("  $docker --volume lyrveil-models:/models --entrypoint rm lyrveil/image:gpu-test /models/$($item.Path)")
-            }
-        }
-        else { $isSeparate = $true }
+        $steps.Add("  $($entry.name): scripts\lyrveil.cmd models -Model $($entry.id)")
     }
     if ($lines.Count -eq 0) { return [string[]]@() }
-    $lines.Add('This test downloads nothing. Read the licence, then put the files into the models volume:')
+    $lines.Add('This test downloads nothing. Read the licence, then get each model with its command, or in the app under Impostazioni > Modelli AI:')
     $lines.AddRange($steps)
-    if ($isSingle) { $lines.Add('  a file of image/checkpoints: download it with a browser, then scripts\lyrveil.cmd import-model "<path of the file>"') }
-    if ($isSeparate) {
-        $lines.Add('  the files of the other folders: download them with a browser into one empty Windows folder, under diffusion_models, text_encoders and vae as above, then:')
-        $lines.Add("  $docker --volume ""<that folder>:/from:ro"" --volume lyrveil-models:/models --entrypoint cp lyrveil/image:gpu-test --recursive /from/. /models/image/")
-    }
     return [string[]]$lines.ToArray()
 }
 

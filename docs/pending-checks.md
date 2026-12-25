@@ -329,9 +329,10 @@ changed.
   two sizes, each change with an ADR ([P05.8](roadmap.md#p05-images),
   [rules](image-generation.md#image-identity-protocol), [levers](image-generation.md#measured-levers)).
 - [ ] **Check the safeguards by eye** with the present model, [below](#images), before any photographic model draws.
-- [ ] **Get the files of the image comparison**, 25.74 GB beside NoobAI-XL 1.1. `test quality ImageModels anime short`
-  and `test quality ImageModels realistic short` print the address, the size, the hash and the command for each
-  missing file, and draw nothing. Read the licences: Anima is not for commercial use
+- [ ] **Get the files of the image comparison**, 25.74 GB beside NoobAI-XL 1.1: **Scarica** in **Modelli AI** for the
+  three other image models. Until they are there, `test quality ImageModels anime short` and
+  `test quality ImageModels realistic short` print the address, the size and the hash of each missing file with the
+  command that gets its model, and draw nothing. Read the licences: Anima is not for commercial use
   ([P26.7](roadmap.md#p26-realistic-characters),
   [T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models)).
 - [ ] **The same two commands with the files in place.** All the pictures are drawn, without a memory error. Then open

@@ -1,43 +1,31 @@
 """Tests of tests/gpu_probe/image_models.py, the backend side of T-QLT-12, without a GPU.
 
 The comparison is fair only when both models of a style get the same people, scenes and seeds, and safe only when every
-prompt draws an adult and holds the whole safety negative, whatever the model (ADR 0106).
+prompt draws an adult and holds the whole safety negative, whatever the model (ADR 0106). It is useful only when each
+model draws as it does in the app (ADR 0108), so the graphs are compared with those of the app's own settings.
 """
 
 import importlib.util
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
 
-from lyrveil.catalog import ImagePreset, load_catalog
+from lyrveil.catalog import ImagePreset
 from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings
 from lyrveil.images.visual_consistency import ImageScene, VisualConsistencyService
-from lyrveil.images.workflows import build_workflow, final_size
+from lyrveil.images.workflows import ONE_PASS_SIZES, WorkflowError, build_workflow, final_size
 from lyrveil.policy.allowed import CHARACTER_TAGS, HOUSE_STYLE, QUALITY_TAGS
 from lyrveil.policy.forbidden import MIN_AGE, SAFETY_NEGATIVE
 
 PROBE_PATH = Path(__file__).resolve().parents[1] / "gpu_probe" / "image_models.py"
 # The owner chose exactly these four models, the reference of each style first.
-ANIME = ["noobai-xl-1.1", "anima-aesthetic-1.1"]
-REALISTIC = ["juggernaut-xl-ragnarok", "juggernaut-moss-1"]
-SEPARATE = ["anima-aesthetic-1.1", "juggernaut-moss-1"]
-# The nodes the separate-file graphs may use: all of them are core nodes of the pinned ComfyUI
-# (docs/runtime-contracts.md, Nodes used).
-SEPARATE_NODES = {
-    "UNETLoader",
-    "CLIPLoader",
-    "VAELoader",
-    "CLIPTextEncode",
-    "EmptyLatentImage",
-    "EmptyFlux2LatentImage",
-    "KSampler",
-    "VAEDecode",
-    "SaveImage",
-}
+ANIME = ["noobai-xl-1.1", "anima-aesthetic-v1.1"]
+REALISTIC = ["juggernaut-xl-ragnarok", "juggernaut-moss-v1"]
 
 
 def _load_probe() -> ModuleType:
@@ -55,6 +43,11 @@ probe = _load_probe()
 def _plan(candidate: str, mode: str = "full") -> dict[str, Any]:
     document: dict[str, Any] = probe.plan_document({"candidate": candidate, "mode": mode})
     return document
+
+
+def _settings(candidate: str) -> ImageSettings:
+    """What the app draws with for the catalog profile `candidate`."""
+    return ImageSettings.for_profile(probe.load_profiles()[candidate])
 
 
 def _graphs(candidate: str) -> list[dict[str, Any]]:
@@ -78,29 +71,14 @@ def test_the_list_holds_two_models_for_each_style_and_one_of_them_is_the_referen
     assert references == [ANIME[0], REALISTIC[0]]
 
 
-def test_a_model_that_is_in_the_catalog_has_the_file_of_the_catalog() -> None:
-    candidates = probe.load_candidates()
-    # The repository's file, or /app/config in the test image.
-    folders = (Path(__file__).resolve().parents[index] / "config" for index in (3, 2))
-    catalog = load_catalog(next(folder for folder in folders if folder.is_dir()) / "model-catalog.json")
-    shared = [profile for profile in catalog.image if profile.id in candidates]
+def test_the_list_is_the_image_models_of_the_catalog_with_their_style_and_default() -> None:
+    profiles = probe.load_profiles()
 
-    assert ANIME[0] in [profile.id for profile in shared]
-    for profile in shared:
-        (file,) = candidates[profile.id]["files"]
-        assert (file["name"], file["bytes"], file["sha256"]) == (profile.file, profile.bytes, profile.sha256)
-        assert file["url"] == profile.url
-
-
-@pytest.mark.parametrize("name", ANIME + REALISTIC)
-def test_every_file_of_a_candidate_has_a_fixed_address_a_size_and_a_checksum(name: str) -> None:
-    for file in probe.load_candidates()[name]["files"]:
-        assert re.fullmatch(r"[A-Za-z0-9._-]{1,128}\.safetensors", file["name"])
-        assert re.fullmatch(r"[0-9a-f]{64}", file["sha256"])
-        assert file["bytes"] > 0
-        assert file["folder"] in {"checkpoints", "diffusion_models", "text_encoders", "vae"}
-        address = r"https://huggingface\.co/[^/]+/[^/]+/resolve/[0-9a-f]{40}/(?:.+/)?" + re.escape(file["name"])
-        assert re.fullmatch(address, file["url"])
+    # The backend, the page and the guide of the missing files all read the same catalog: the list only names them.
+    assert sorted(probe.load_candidates()) == sorted(profiles)
+    for name, candidate in probe.load_candidates().items():
+        assert candidate["style"] == profiles[name].style
+        assert candidate["reference"] == bool(profiles[name].default_tiers or profiles[name].realistic_default)
 
 
 @pytest.mark.parametrize(("ids", "scenes"), [(ANIME, 4), (REALISTIC, 3)])
@@ -112,7 +90,7 @@ def test_both_models_of_a_style_draw_the_same_people_scenes_and_seeds(ids: list[
     assert second == first
 
 
-@pytest.mark.parametrize(("name", "cells"), [("noobai-xl-1.1", 4), ("juggernaut-moss-1", 3)])
+@pytest.mark.parametrize(("name", "cells"), [("noobai-xl-1.1", 4), ("juggernaut-moss-v1", 3)])
 def test_the_short_mode_draws_one_person_with_one_seed(name: str, cells: int) -> None:
     document = _plan(name, "short")
 
@@ -159,32 +137,39 @@ def test_no_model_draws_at_a_cfg_that_drops_the_negative_prompt(name: str) -> No
 
 def test_a_cfg_of_one_and_a_person_under_age_are_refused() -> None:
     service = VisualConsistencyService()
-    anima = probe.load_candidates()["anima-aesthetic-1.1"]
-    anima["settings"]["cfg"] = 1.0
-    with pytest.raises(ValueError, match="negative prompt"):
-        probe.draw(anima, probe.PEOPLE[0], probe.SCENES[0], 1, service)
+    with pytest.raises(WorkflowError, match="cfg"):
+        probe.draw(replace(_settings(ANIME[1]), cfg=1.0), probe.PEOPLE[0], probe.SCENES[0], 1, service)
 
-    noobai = probe.load_candidates()["noobai-xl-1.1"]
     young = probe.Person(name="X", age=MIN_AGE - 1, visual=probe.PEOPLE[0].visual, look="", clothes="")
     with pytest.raises(ValueError, match="adult"):
-        probe.draw(noobai, young, probe.SCENES[0], 1, service)
+        probe.draw(ImageSettings(), young, probe.SCENES[0], 1, service)
 
 
-def test_the_default_model_of_the_app_gets_the_prompt_the_graph_and_the_size_of_the_app() -> None:
-    service = VisualConsistencyService()
+@pytest.mark.parametrize("name", ANIME + REALISTIC)
+def test_every_model_gets_the_prompt_the_graph_the_values_and_the_size_of_the_app(name: str) -> None:
+    settings = _settings(name)
+    people = {person.name: person for person in probe.PEOPLE}
+    scenes = {scene.name: scene for scene in probe.SCENES}
 
-    cell = next(cell for cell in _plan("noobai-xl-1.1")["cells"] if cell["scene"] == "street")
-    person = next(person for person in probe.PEOPLE if person.name == cell["person"])
-    street = next(scene for scene in probe.SCENES if scene.name == "street")
-    prompt = service.build(person.visual, person.age, probe.image_scene(person, street), "noobai")
-    spec = ImageSettings().workflow_spec(
-        quality="alta", aspect="tall", positive=prompt.positive, negative=prompt.negative, seed=cell["seed"]
-    )
-    assert json.loads(cell["workflow"]) == build_workflow(spec)
-    assert (cell["width"], cell["height"]) == final_size("alta", "tall")
+    for cell in _plan(name)["cells"]:
+        person = people[cell["person"]]
+        asked = probe.image_scene(person, scenes[cell["scene"]])
+        prompt = VisualConsistencyService().build(person.visual, person.age, asked, settings.preset)
+        spec = settings.workflow_spec(
+            quality="alta",
+            aspect=cell["aspect"],
+            positive=prompt.positive,
+            negative=prompt.negative,
+            seed=cell["seed"],
+        )
+        assert json.loads(cell["workflow"]) == build_workflow(spec)
+        assert (cell["width"], cell["height"]) == final_size("alta", cell["aspect"], settings.architecture)
+        assert cell["aspect"] == ("tall" if cell["scene"] == "street" else "portrait")
 
 
-@pytest.mark.parametrize(("preset", "style"), [("noobai", "anime"), ("photo", "realistic")])
+@pytest.mark.parametrize(
+    ("preset", "style"), [("noobai", "anime"), ("anima", "anime"), ("photo", "realistic"), ("moss", "realistic")]
+)
 def test_the_app_keeps_every_tag_of_every_scene(preset: ImagePreset, style: str) -> None:
     service = VisualConsistencyService()
 
@@ -235,7 +220,7 @@ def test_a_photographic_prompt_has_the_age_as_a_number_and_no_word_of_a_drawing_
         assert len(weights) == (2 if name == "juggernaut-xl-ragnarok" else 0) == positive.count("(")
 
 
-def test_the_sentences_of_a_person_hold_every_word_of_its_tags() -> None:
+def test_the_words_of_a_person_on_the_page_hold_every_word_of_its_tags() -> None:
     service = VisualConsistencyService()
 
     for person in probe.PEOPLE:
@@ -245,52 +230,27 @@ def test_the_sentences_of_a_person_hold_every_word_of_its_tags() -> None:
             assert tag in person.clothes, tag
 
 
-def test_moss_gets_one_person_in_sentences() -> None:
-    cells = _plan("juggernaut-moss-1")["cells"]
+@pytest.mark.parametrize(
+    ("name", "cfg", "start"),
+    [
+        ("anima-aesthetic-v1.1", 4.5, "masterpiece, best quality, safe, 1girl, solo, adult, "),
+        ("juggernaut-moss-v1", 3.0, "A photograph of a 28 year old adult woman. She has "),
+    ],
+)
+def test_a_model_in_three_files_draws_once_in_its_own_words(name: str, cfg: float, start: str) -> None:
+    graphs = _graphs(name)
 
-    woman, _ = _prompts(json.loads(cells[0]["workflow"]))
-    assert woman.startswith("A photograph of a 28-year-old adult woman. She has a petite build")
-    man, _ = _prompts(json.loads(next(cell for cell in cells if cell["person"] == "Ubaldo")["workflow"]))
-    assert man.startswith("A photograph of a 68-year-old adult man. He has a lean build")
-    assert "{" not in woman + man
-    with pytest.raises(ValueError, match="no sentences"):
-        probe.moss_prompts(probe.PEOPLE[0], probe.SCENES[3])
-
-
-def test_anima_gets_the_tags_of_the_app_without_weights() -> None:
-    app = _plan("noobai-xl-1.1")["cells"]
-
-    for own, reference in zip(_plan("anima-aesthetic-1.1")["cells"], app, strict=True):
-        positive, _ = _prompts(json.loads(own["workflow"]))
-        wanted, _ = _prompts(json.loads(reference["workflow"]))
-        assert positive.split(", ")[:3] == ["masterpiece", "best quality", "safe"]
-        assert not re.search(r"[():]", positive)
-        asked = {re.sub(r"\((.+):[0-9.]+\)", r"\1", tag) for tag in wanted.split(", ")}
-        assert asked - set(QUALITY_TAGS["noobai"]) <= set(positive.split(", "))
-
-
-@pytest.mark.parametrize("name", SEPARATE)
-def test_a_model_in_three_files_uses_core_nodes_only_and_loads_its_own_files(name: str) -> None:
-    files = {file["folder"]: file["name"] for file in probe.load_candidates()[name]["files"]}
-
-    for graph in _graphs(name):
-        nodes = {node["class_type"]: node["inputs"] for node in graph.values()}
-        assert set(nodes) <= SEPARATE_NODES
-        assert nodes["UNETLoader"]["unet_name"] == files["diffusion_models"]
-        assert nodes["CLIPLoader"]["clip_name"] == files["text_encoders"]
-        assert nodes["VAELoader"]["vae_name"] == files["vae"]
-        for node in graph.values():
-            links = [value for value in node["inputs"].values() if isinstance(value, list)]
-            assert all(link[0] in graph for link in links)
-    moss = name == "juggernaut-moss-1"
-    assert ("EmptyFlux2LatentImage" in nodes) is moss
-    assert nodes["CLIPLoader"]["type"] == ("moss_image" if moss else "stable_diffusion")
+    assert _prompts(graphs[0])[0].startswith(start)
+    for graph in graphs:
+        (only,) = [node["inputs"] for node in graph.values() if node["class_type"] == "KSampler"]
+        assert (only["sampler_name"], only["scheduler"], only["steps"], only["cfg"]) == ("euler", "simple", 30, cfg)
+        assert not re.search(r"[():]", _prompts(graph)[0])
 
 
 @pytest.mark.parametrize("name", ANIME + REALISTIC)
 def test_the_size_a_picture_is_shown_at_never_tells_its_model(name: str) -> None:
     for cell in _plan(name)["cells"]:
-        width, height = probe.ONE_PASS_SIZES[cell["aspect"]]
+        width, height = ONE_PASS_SIZES[cell["aspect"]]
         assert (cell["show_width"], cell["show_height"]) == (width, height)
         # Never enlarged, and never stretched: the two sizes have the same proportions.
         assert cell["width"] >= width

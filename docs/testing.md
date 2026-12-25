@@ -700,10 +700,10 @@ It compares the two image models of each style. The first of each pair is the de
 | Style | Models | Files |
 | --- | --- | --- |
 | Anime | NoobAI-XL 1.1 and Anima Aesthetic v1.1 | 7.1 GB in one file, and 5.6 GB in three |
-| Realistic | Juggernaut XL Ragnarok and Juggernaut Moss V1 int8 | 7.1 GB in one file, and 13.0 GB in three |
+| Realistic | Juggernaut XL Ragnarok and Juggernaut Moss V1 | 7.1 GB in one file, and 13.0 GB in three |
 
-`backend/tests/fixtures/image_models/candidates.json` holds the name, address, size, SHA-256, licence and settings of
-each. Anima and Juggernaut Moss are not in the catalog yet, so nothing in the application names them.
+`backend/tests/fixtures/image_models/candidates.json` lists the four by their id in the catalog, which holds the name,
+address, size, SHA-256 and licence of each file.
 
 **The pictures.** The probe `backend/tests/gpu_probe/image_models.py` runs in the backend's test stage and gives the
 graph of every picture:
@@ -713,28 +713,24 @@ graph of every picture:
 - **Scenes.** A close portrait by a window, both hands around a mug, a whole figure in a street, and for anime also two
   people with different hair and clothes.
 - **Seeds.** Two, so a model draws 48 anime or 36 realistic pictures.
-- **Prompts.** Both models are asked for the same content, each in its own way:
+- **Prompts.** Both models are asked for the same content, each in the way of the app. The probe calls the code that
+  draws a photo in **Alta**, so a change of a prompt, a graph or a value reaches the comparison too:
 
   | Model | Prompt | Graph and settings |
   | --- | --- | --- |
-  | NoobAI-XL 1.1 | The app's own | The app's own **Alta** |
-  | Anima | The app's tags without weights, with the quality tags and the negative of its card | Its public graph with `euler`, `simple`, 30 steps and CFG 4.5, between the 4 and 5 of its card |
-  | Ragnarok | The app's own, in the words of a photograph ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)) | The app's **Alta** with the values of its card: `dpmpp_2m_sde`, `karras`, 30 steps, CFG 5, then 15 steps at `denoise` 0.33 with the sampler of **Alta**, `dpmpp_2m` |
-  | Juggernaut Moss | The same content in sentences | Its public graph: `euler`, `simple`, 30 steps, CFG 3 |
+  | NoobAI-XL 1.1 | The tags of the anime style | Two passes, with the default values |
+  | Anima | The same tags without weights, with the ages in words ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)) | One pass: `euler`, `simple`, 30 steps, CFG 4.5 |
+  | Ragnarok | The words of a photograph ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)) | Two passes: `dpmpp_2m_sde`, `karras`, 30 steps, CFG 5, then 15 steps at `denoise` 0.33 with the sampler of **Alta**, `dpmpp_2m` |
+  | Juggernaut Moss | The same words in sentences (ADR 0108) | One pass: `euler`, `simple`, 30 steps, CFG 3 |
 
-- **Sizes.** The two public graphs draw once, at 1040x1520, or 960x1680 for a whole figure. Every picture is shown at
-  those sizes, which have the proportions of **Alta**, so the shape of a picture does not tell which model drew it.
-
-The public graphs use only core nodes of the pinned ComfyUI
-([Runtime contracts](runtime-contracts.md#nodes-used)). The card of Juggernaut Moss also names a layer to skip for the
-negative prompt. The ComfyUI graph of its author has no node for it, and neither has this one.
+- **Sizes.** The models of one pass draw at 1040x1520, or 960x1680 for a whole figure. Every picture is shown at those
+  sizes, which have the proportions of the two passes, so the shape of a picture does not tell which model drew it.
 
 **The files.** The run downloads nothing. It looks for the files in the volume `lyrveil-models`, under
 `image/checkpoints`, `image/diffusion_models`, `image/text_encoders` and `image/vae`. For each missing or wrong one it
-prints the address, the exact size, the SHA-256 and the command that puts it in place. A style runs when both its models
-are there. Before the first picture the run reads the checksums of the files it uses, which takes some minutes, and
-stops when one is wrong. The models in three files need `tests/gpu/compose.image-models.yaml`, which mounts their
-folders read-only for this test alone.
+prints the address, the exact size and the SHA-256, and for each model the command that downloads it. **Scarica** in
+**Modelli AI** does the same. A style runs when both its models are there. Before the first picture the run reads the
+checksums of the files it uses, which takes some minutes, and stops when one is wrong.
 
 **The run.** Only `lyrveil-image` runs, without the text model. Each model is started three times, in turn with the
 other, and draws a third of its pictures after each start, so the first load is measured three times. The record
@@ -1637,7 +1633,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-MOD-05 | Prompt layout: two consecutive replies share the stable text and the history byte for byte for each family. Old turns never carry the frame. Frame markers in user text, memories and summaries are neutralized. Proactive and structured prompts follow their own layout | Unit | P02 |
 | T-MOD-06 | The chosen image profile and quality reach the next image, and a job keeps the ones it started with. In `backend/tests/integration/test_image_profile_choice.py`, with the image job on the fakes: the tags, the workflow's checkpoint and the stored row follow the choice, for a chat photo and an avatar; an explicit quality wins; a change after `prompt` or after `render` does not reach the running job; a regeneration keeps the profile of its image until the file is gone; a missing checkpoint is `MODEL_FILE_MISSING` with no model call. In `test_model_profiles.py`: the stored choice, the refusals, a custom checkpoint and damaged values. In `model-settings-store.spec.ts`, `model-settings-screen.spec.ts` and `models.spec.mjs`: **Usa** on an image profile and **Qualità immagini**, which also changes while a file is registered. Since P26.4 each style has its own choice: a profile of the other style is refused, and the screen has one list for each. Written, not yet run | Integration, unit, e2e | P22 |
 | T-MOD-07 | A profile with several files is ready only when each file is there and verified, and the old single-file profiles read as before. In `backend/tests/unit/test_catalog.py`: one checkpoint or one file for each role, never both nor half, the names, the pinned URLs with folders, the paths in the volume, and the same paths, sizes and hashes from the backend and from the download tool for every profile of the shipped catalog. In `test_models_tool.py`: three files, two of them with the same name, are downloaded, checked, repaired one by one and removed, and their folders stay. In `backend/tests/integration/test_model_profiles.py`: the state with a missing and a short file, a choice only when all the files are there, the names under which the image runtime reads them, and a link counts as missing. Since P27.2 the catalog refuses a profile whose files, prediction or preset no graph draws. Written, not yet run | Unit, integration | P27 |
-| T-MOD-08 | The graph and the prompt of each second image model ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). In `backend/tests/unit/test_workflows.py`: every node, link and input, the size of each aspect, the retry in tiles, the phases, the names of the three files, and a CFG that keeps the negative. In `test_anima_prompt.py`: the whole prompt, each age from 18 up, other people, nobody, clothes, names, a young look, no weight, and the safeguards of T-IMG-21. In `test_moss_prompt.py`: the same for the sentences, which say every phrase of a photograph and tell two people apart, and a stored prompt in sentences. In `test_image_settings.py`: the values of the cards. In `backend/tests/integration/test_image_profile_choice.py` and `test_image_oom.py`: a photo and an avatar, one queue with a checkpoint, several files and a checkpoint again, **Rigenera** after another choice and with the model gone, for both styles, and the three tries of an out of memory. Written, not yet run | Unit, integration | P27 |
+| T-MOD-08 | The graph and the prompt of each second image model ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). In `backend/tests/unit/test_workflows.py`: every node, link and input, the size of each aspect, the retry in tiles, the phases, the names of the three files, and a CFG that keeps the negative. In `test_anima_prompt.py`: the whole prompt, each age from 18 up, other people, nobody, clothes, names, a young look, no weight, and the safeguards of T-IMG-21. In `test_moss_prompt.py`: the same for the sentences, which say every phrase of a photograph and tell two people apart, and a stored prompt in sentences. In `test_image_settings.py`: the values of the cards. In `backend/tests/integration/test_image_profile_choice.py` and `test_image_oom.py`: a photo and an avatar, one queue with a checkpoint, several files and a checkpoint again, **Rigenera** after another choice and with the model gone, for both styles, and the three tries of an out of memory. In `test_gpu_image_models_probe.py`: the blind comparison draws the four models of the catalog with the prompt, the graph and the values of the app. Written, not yet run | Unit, integration | P27 |
 | T-MOD-09 | A download from the app ([ADR 0107](decisions/0107-download-models-from-the-app.md)). The tool, in `backend/tests/unit/test_models_tool.py`: a request that names something else than catalog identifiers is refused, the progress and the code of each failure, a failure of the network or of the site that keeps the part, a full disk, `discard`, and the lock between the app and the command. The two files, in `test_download_files.py`: each side reads what the other writes, and the backend ignores a progress file that is too long, of another form, a link or a pipe. The backend, in `backend/tests/integration/test_model_downloads.py`: the refusals, one download at a time, the accepted license, speed and time left, pause, resume, cancel, a container that stops alone, a restart of the backend, each failure in Italian, an installation without the container, an orchestrator that does not answer, the space, and the event. The orchestrator, in `orchestrator/tests/unit/test_downloader.py` and `orchestrator/tests/integration/test_downloader_routes.py`: start and stop without a lease, a missing container and a silent Docker. The real container against the local server, in `tests/docker/Models.Tests.ps1`, and its mounts and network, in `tests/docker/Security.Tests.ps1`. Written, not yet run | Unit, integration, Docker | P27 |
 | T-MOD-10 | **Modelli AI**, the chat list of a new installation, a reply and an avatar offer the missing models. The dialog shows size, space and license before the first byte, and nothing starts without its button. The download is seen on every screen, pauses, survives a reload, goes on, ends and can be cancelled. In `tests/e2e/specs/model-download.spec.mjs` over `fake_downloader` and in `models.spec.mjs`, with `download-dialog.spec.ts`, `model-download-card.spec.ts`, `model-downloads-store.spec.ts`, `first-start-card.spec.ts` and `download-status.spec.ts` for the parts. Written, not yet run | E2E, unit | P27 |
 
