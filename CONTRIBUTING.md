@@ -32,7 +32,8 @@ Complete it in order before committing:
 - [ ] 1. Run the real checks; note exact results (pass, fail, skipped)
 - [ ] 2. Update the roadmap item; check it only if its exit checks passed
 - [ ] 3. Update CHANGELOG.md for any user-visible change
-- [ ] 4. Update every affected document; keep "delivered" and "planned" distinct
+- [ ] 4. Update every affected document; keep "delivered" and "planned" distinct.
+         Add what cannot be tested yet to docs/pending-checks.md
 - [ ] 5. Review the diff: intended files only, no secrets, no unrelated edits
 - [ ] 6. Write a neutral imperative commit message
 - [ ] 7. Commit with your configured identity; never bypass hooks

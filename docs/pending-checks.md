@@ -1,0 +1,801 @@
+# Checks still to run
+
+The newest code of Lyrveil was written on a computer where nothing may run. Its tests are written and have not run.
+This page lists every check that still waits: for the computer with the graphics card, for a phone, or for a person
+who looks, listens and decides.
+
+**How the page stays true**
+
+- Whoever writes something that cannot be tested yet adds its line here, in the same commit.
+- Whoever runs a check ticks its line and writes behind it the day and a link to the record in `docs/verification/`
+  ([Evidence](testing.md#evidence)). A check that fails gets the same link, and its box stays empty.
+- The next release removes the ticked lines.
+
+The codes in brackets lead to the full explanation: `P` is an item of the [roadmap](roadmap.md), `T` a test of the
+[catalog](testing.md#catalog), `AC` an [acceptance criterion](requirements.md#21-acceptance-criteria), `ADR` a
+[decision](decisions/README.md).
+
+On the first day read [the traps](#before-you-start) and follow [the steps](#the-first-day) in their order. After that
+the order is free, but these come first:
+
+1. The [long-memory baseline](#memory-and-group-chats), because the next changes to the memory are judged against it.
+2. The checks that need [several days](#checks-that-need-several-days).
+3. The [ten voices](#speech), before the rules that give a voice to each character are written.
+
+## Before you start
+
+**What can delete something**
+
+- **The Windows backup folder keeps 14 copies.** In the new version `start.cmd`, `stop.cmd` and the backup command
+  copy the new backups there and then delete the older ones. An `.env` from an older version does not have the line
+  `LYRVEIL_BACKUP_KEEP`, and without it the number is 14. Write `LYRVEIL_BACKUP_KEEP=0` before the first start of the
+  new version: 0 keeps every copy
+  ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
+- **Deleting a chat or a character also deletes the older backups**, in Docker and in the Windows folder, as soon as a
+  newer one exists. `LYRVEIL_BACKUP_KEEP=0` does not prevent it. Only a copy in another folder is safe
+  ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)).
+- **Docker keeps the newest 7 backups.** Many backups in one day push out those of the days before.
+- **Going back needs a backup from before the update.** The new version can change the database, and the old version
+  refuses a changed one. Revision `0025` also deletes the original files of imported Character Cards. The characters
+  stay.
+- **`restore` replaces all your data.** Do not try it on the real chats to see if it works: the `docker` level does
+  that on data of its own ([T-DCK-12](testing.md#docker)).
+- **The volumes `lyrveil-data` and `lyrveil-models` are your chats and your models.** Never remove them, and never
+  reset Docker Desktop. A second clone of the project uses the same two volumes.
+- **`.env` and `test-results\` are not in Git.** They exist only on this computer, and `git clean -x` deletes them.
+- **Some choices have no way back in the app:** a memory marked as false, a proposal applied to a card, a deleted
+  chat. Try them with invented characters.
+- **`wsl --shutdown` stops every container at once.** Run `.\stop.cmd` first.
+
+**What spoils a result**
+
+- The `gpu` and `quality` levels refuse to run while Lyrveil is on. Run `.\stop.cmd` before them and `.\start.cmd`
+  after. They never open your chats, and you cannot chat meanwhile. Close games and other programs that use the card.
+- The `short` form of a test comes first. It takes minutes, shows only that the test works, and decides nothing.
+- A skipped test is not a pass. Only the five cases of [T-GPU-10](testing.md#real-gpu) are skipped on purpose.
+- Never open `key.json` before your answers are imported. Do not move, rename or change the files beside it.
+- Rules are fixed before anybody looks at a result. Those for group chats
+  [still wait for a yes](#decisions-that-wait).
+- Turn off sleep and automatic restarts of Windows before a long run. The two-hour session writes its record only at
+  the end. The long-memory test keeps each finished chapter, but it cannot go on from there.
+- Name the file you want: a plain `test quality` runs four files one after the other, for hours, and leaves out
+  `LongMemory` and `ImageModels`. A plain `test gpu` leaves out `Session`.
+- Copy the numbers to `docs/verification/` on the same day, without private text and without the pairing link.
+- After you tried another model, put the usual one back.
+- Turn on **Modalità diagnostica** in **Impostazioni** before the long chats. Lyrveil keeps the text of a prompt only
+  for replies written while it is on, and only for the newest 200 of a chat.
+
+## The first day
+
+Everything runs in PowerShell, in the folder of Lyrveil. The levels print their result only on the screen. This form
+shows it and also keeps it in a file; change the name for each level:
+
+```powershell
+cmd /c ".\scripts\lyrveil.cmd test unit 2>&1" | Tee-Object $env:USERPROFILE\Documents\lyrveil-unit.txt
+```
+
+### 1. While the old version is installed
+
+- [ ] **Send the code.** On the computer where it was written, push the branch that holds it. On 2026-12-24 the newest
+  commits were only there. The push also starts the first run of the CI workflow
+  ([below](#4-the-same-day-or-the-next)).
+- [ ] **Make a backup.** The folder must show a new `lyrveil-<UTC time>.tar`, and no line may say `WARNING` or
+  `FAILURE`. Otherwise stop here: nothing has changed yet.
+
+  ```powershell
+  .\scripts\lyrveil.cmd backup
+  dir $env:USERPROFILE\Documents\Lyrveil\backups
+  ```
+
+- [ ] **Copy all the backups and `.env` to another drive**, and compare the sizes. The files are not encrypted. If
+  `LYRVEIL_BACKUP_DIR` in `.env` names another folder, copy that one.
+
+  ```powershell
+  Copy-Item $env:USERPROFILE\Documents\Lyrveil\backups D:\lyrveil-before-update -Recurse
+  Copy-Item .env D:\lyrveil-before-update
+  ```
+
+- [ ] **Stop Lyrveil and write down the old commit.** It is the way back. `git status` must list no changed file.
+
+  ```powershell
+  .\stop.cmd
+  git log -1 --oneline
+  git status --short
+  ```
+
+- [ ] **Get the code** with `git pull`. If it is on another branch, first `git fetch` and `git switch <branch>`. Then
+  do not start Lyrveil before the update below, not even with `launch.cmd`: the new scripts and the old images do not
+  fit together.
+- [ ] **Write `LYRVEIL_BACKUP_KEEP=0` in `.env`.** Put your own number when all the checks are over.
+
+### 2. The automated levels
+
+They need Docker Desktop, Node.js 24 and, the first time, the Internet. They need no graphics card and no model, and
+they work on projects and volumes of their own. Run them in this order, one at a time:
+
+- [ ] `.\scripts\lyrveil.cmd test lint`. PSScriptAnalyzer reads the new scripts for the first time. Time not measured.
+- [ ] `.\scripts\lyrveil.cmd test unit`. Time not measured. It also checks the scores of the long GPU tests, so a
+  mistake found here saves hours.
+- [ ] `.\scripts\lyrveil.cmd test integration`. The backend took 4 minutes with 570 tests on 2026-12-15, and has more
+  now.
+- [ ] `.\scripts\lyrveil.cmd test e2e`. It took 2.7 minutes with 171 tests on 2026-12-15. The ports 14200 and 14243
+  must be free. Leave the computer alone: on 2026-12-17 the timed test [T-MSG-08](testing.md#messaging) failed only
+  because images were being built.
+- [ ] `.\scripts\lyrveil.cmd test docker`. It took 103 seconds with 57 tests and the images ready on 2026-11-06. The
+  first run downloads KoboldCpp (629 MB) and about 4 GB of packages. The ports 14210, 14212, 14213 and 14214 must be
+  free.
+- [ ] `node scripts/notices/generate.mjs --check`. The notices are up to date and no licence is refused
+  ([ADR 0111](decisions/0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md)).
+
+A level passes when it exits with 0 and prints `passed`. **When one fails**, keep its output and go on with the next:
+no test of these days has ever run, so the mistake can be in the test. Then:
+
+- `lint` or `e2e` alone does not stop the update. `proactive.spec.mjs` and `models.spec.mjs` change shared settings:
+  when one of them fails, repair it first and run the level again before you believe the failures after it.
+- `unit`, `integration` or `docker` stops the update. The `docker` level checks the backup, the restore and the copy
+  in Windows. Go on with the [graphics card](#measurements-on-the-graphics-card), if the default models are there.
+- One backend test runs alone with its path: `.\scripts\lyrveil.cmd test unit tests/integration/test_image_job.py`.
+
+Many tests run here for the first time: [T-CON-08](testing.md#consistency) with V14,
+[T-CON-12](testing.md#consistency) to [T-CON-15](testing.md#consistency), [T-MEM-24](testing.md#memory) to
+[T-MEM-27](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
+[T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
+[T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
+[T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
+[T-VOC-03](testing.md#voice-messages) and [T-DCK-15](testing.md#docker). When all the levels pass,
+[P14.3](roadmap.md#p14-english-interface-and-showcase-screenshots),
+[P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots) and [P07.8](roadmap.md#p07-advanced-messaging) are
+finished, and so is every item of [P21](roadmap.md#p21-long-term-coherence),
+[P22](roadmap.md#p22-functions-without-a-screen), [P24](roadmap.md#p24-voice-messages),
+[P25](roadmap.md#p25-long-memory-and-daily-use) and [P26](roadmap.md#p26-realistic-characters) that waits only for
+tests. [Testing](testing.md#commands) describes each level.
+
+### 3. The update
+
+- [ ] **Build.** `.\setup.cmd -Rebuild` ends with `Setup complete.` A warning about the image of `lyrveil-speech` is
+  no obstacle: that service is optional. Time not measured. When it fails, read the last lines and run it again.
+- [ ] **Start.** `.\start.cmd` ends with `Lyrveil è pronto: http://localhost:4200`. Leave its window open: when the
+  database needs a change, a backup comes first, and the start waits up to 12 minutes. Keep `LYRVEIL_LOG_LEVEL` at
+  `INFO` this time, or the start does not see that backup and gives up after 2 minutes
+  ([P25.18](roadmap.md#p25-long-memory-and-daily-use), [T-DCK-15](testing.md#docker)).
+- [ ] **Look at your data before you change anything:** the list of chats, the end of the longest one, the characters
+  with their pictures, the memories, the gallery, and the backups in **Impostazioni > Dati**. Nothing is missing.
+- [ ] **Read the state.** `.\status.cmd` prints `Lyrveil: ready` and marks `lyrveil-speech` as optional.
+  **Risorse AI** shows the text model ready ([P06.7](roadmap.md#p06-orchestration),
+  [ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)).
+- [ ] **Send one message, ask for one photo and draw one avatar.** Do it early: if every image fails with
+  `MODEL_FILE_MISSING` while the file is there, the backend does not see the models
+  ([P22.2](roadmap.md#p22-functions-without-a-screen)).
+- [ ] **Stop and start once more.** `.\stop.cmd` frees the card and copies the new backups to Windows.
+
+**When the start fails**, run `.\logs.cmd lyrveil-backend -Tail 200` and keep the output. Exit code 3 with
+`migration_refused` means that the data was not touched: the text says why, for example a full disk.
+
+**The way back**, when the new version does not work. It replaces the data with those of the backup, and what you
+wrote after it is not there. The replaced data stays in the volume, in `pre-restore-<time>/`
+([Backup and restore](operations.md#backup-and-restore)).
+
+```powershell
+git checkout <old commit>
+.\setup.cmd -Rebuild
+.\scripts\lyrveil.cmd restore D:\lyrveil-before-update\lyrveil-<UTC time>.tar
+```
+
+### 4. The same day or the next
+
+- [ ] **Models.** `.\scripts\lyrveil.cmd models -List` shows what is there, and `models -Verify` reads every file
+  again. `.\scripts\lyrveil.cmd models` gets the two default models when they are missing (14.58 GB).
+- [ ] **The other models of the catalog**, for the full `gpu` and `quality` runs (21.36 GB):
+  `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1 -Model illustrious-xl-v2.0 -Model illustrious-xl-v1.0`.
+- [ ] **The two speech models:** `.\scripts\lyrveil.cmd models -Speech` (0.67 GB). It shows both licences first, and
+  gets 8 files with the right hash. If an address no longer answers, the catalog needs another
+  ([P24.3](roadmap.md#p24-voice-messages), [T-VOC-03](testing.md#voice-messages)).
+- [ ] **Read the first run of the CI workflow** on GitHub. Its seven jobs are green: `scripts`, `python`, `frontend`,
+  `e2e`, `images`, `gitleaks` and `mermaid`. No push ever started it, so expect small repairs. Pin the hash of the
+  `gitleaks` archive after it ([P01](roadmap.md#p01-foundations), P01.8,
+  [Continuous integration](testing.md#continuous-integration)).
+- [ ] **Write down the versions that work:** Docker Desktop, `wsl --version` and `nvidia-smi`
+  ([R-14](risks.md#risk-register)).
+- [ ] **Correct the pages that this day makes old.** Every "not yet run" of a test that ran, and the size of the
+  speech image, from `docker image ls lyrveil/speech:local`, in [Disk use](operations.md#disk-use)
+  ([P24.2](roadmap.md#p24-voice-messages)).
+
+## Measurements on the graphics card
+
+Run `.\stop.cmd` first, and `.\start.cmd` at the end. Each command below comes after `.\scripts\lyrveil.cmd`, and the
+results go to `test-results\gpu\` and `test-results\quality\`. The links lead to the full rules. When a run fails,
+keep its output and its file, write down what failed, and go on with the next line.
+
+### The runtimes
+
+The tests of this part passed in November 2026, except the long session. They run once more because the images
+changed.
+
+- [ ] `test gpu Passthrough`: both runtimes see the card. If it fails, no other run makes sense
+  ([T-GPU-01](testing.md#real-gpu)).
+- [ ] `test gpu TextProfiles StructuredOutput ImageProfiles ModeSwitch Resilience`: the two text models load with at
+  least 512 MiB to spare, drafts have the right structure, each image model draws, and never do both kinds of model
+  sit in memory together. Needs all the models of the catalog. ImageProfiles took about 6 minutes and the switches
+  need about 11. Decides the new time of a switch, now that the compiled kernels are kept: before, it was 41.7 to 43.7
+  s ([T-GPU-02](testing.md#real-gpu) to [T-GPU-09](testing.md#real-gpu), [T-GPU-11](testing.md#real-gpu),
+  [T-GPU-12](testing.md#real-gpu), [ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)).
+- [ ] `test gpu Tuning`: the speed settings of the default text model still hold. About one hour, only after a change
+  of the runtime or of a model file ([T-GPU-14](testing.md#real-gpu)).
+- [ ] `test gpu Session short`, then `test gpu Session`: two hours with 80 messages and 20 pictures. The short form
+  took 196 s. Close every other program: Windows must keep 1,024 MiB of memory free, and in the short run it went down
+  to 1,268. Closes the hardware part of [P08.EXIT-HW](roadmap.md#p08-polish) ([T-GPU-13](testing.md#real-gpu)).
+- [ ] `test gpu Resilience t-gpu-10`: a text model that is too large fails and comes back with smaller settings. Needs
+  a [decision](#decisions-that-wait) first ([T-GPU-10](testing.md#real-gpu),
+  [P06.EXIT-HW](roadmap.md#p06-orchestration)).
+
+### Memory and group chats
+
+- [ ] `test quality LongMemory short rocinante-x-12b`: 17 replies arrive and every wait ends. About 6 minutes,
+  computed.
+- [ ] `test quality LongMemory`: 336 messages with each text model of the catalog, about 32 minutes for each,
+  computed. Every reply, every wait and a merged summary in a prompt are required. The other targets are only
+  recorded: 80 % right answers, at most 5 replies in person in 100 after a gesture, none in the last 10 of the scene.
+  **This is the baseline.** It must run on code without P25.4, P25.5 and P25.6: commit `22ff6a6` is before all three.
+  Keep the file outside `test-results\` too. Closes [P21.12](roadmap.md#p21-long-term-coherence)
+  ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat),
+  [T-QLT-10](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat),
+  [ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)).
+- [ ] **Read its wrong answers and its right "I do not know"** in `long-memory-<mode>-<time>.json`. A right answer in
+  other words counts as wrong, and an invented value can count as right. Decides whether the targets become hard
+  ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)).
+- [ ] `test quality LongMemory long rocinante-x-12b`: 1,008 messages, about 87 minutes, computed. One question weighs
+  6 points and not 17, so the scores are finer
+  ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat)).
+- [ ] **The same run again after each of P25.4, P25.5 and P25.6**, with the same model and mode. No score may fall.
+  Decides whether that change stays ([P25](roadmap.md#p25-long-memory-and-daily-use), exit).
+- [ ] `test quality GroupChat short rocinante-x-12b`, then `test quality GroupChat`: 176 replies with each text model,
+  time not known. Needs your yes to the targets [before the full run](#decisions-that-wait). A missed target is a
+  result and not a failed test. Decides whether group chats are built ([P23.2](roadmap.md#p23-group-conversations),
+  [T-QLT-11](testing.md#the-quality-level), [ADR 0090](decisions/0090-group-conversations.md),
+  [targets](consistency-engine.md#group-chat-evaluation)).
+- [ ] **Read the group replies** in `group-full-<time>.json`: you can tell who speaks, and the two voices do not
+  become alike over time. Also look at the time of a whole round and at `extra_prompt_s`, the cost of a change of
+  speaker ([P23.1](roadmap.md#p23-group-conversations)).
+
+### Text models
+
+- [ ] `test quality Consistency short rocinante-x-12b`, then `test quality Consistency`: 120 messages with each demo
+  character, one to two hours for each model, computed. Both text models must be there, even to test one. The
+  [hard targets](consistency-engine.md#consistency-protocol) hold. Decides which models stay in the catalog and
+  whether SmartCache is used, and writes the sheet of the next line ([P04.10](roadmap.md#p04-memory),
+  [P08.EXIT-HW](roadmap.md#p08-polish), [T-QLT-05](testing.md#the-quality-level),
+  [ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)).
+- [ ] **Rate the Italian without knowing the model.** In `italian-full-<time>\sheet.md` write 1 to 5 after each
+  `Rating:` and a first name after each `Author:`, 30 and 20 for each model. Then
+  `test quality-rating test-results\quality\italian-full-<time>\sheet.md`. It passes with an average of 4, 80 % right
+  names and the four automatic values in their targets. Decides the default text model
+  ([T-QLT-01](testing.md#t-qlt-01-generation-blind-sheet-and-import), C7 of [T-QLT-05](testing.md#the-quality-level),
+  [protocol](prompting.md#italian-quality-protocol)).
+- [ ] `test quality Extraction rocinante-12b-v1.1`: at least 85 % of the 43 facts found, and at most 3 % of the
+  guesses stored as facts. The default model passed on 2026-12-09 with 39 of 43 in one run: run it two or three times
+  to see how much it varies ([P04.10](roadmap.md#p04-memory), [T-QLT-06](testing.md#the-quality-level),
+  [targets](consistency-engine.md#extraction-evaluation)).
+- [ ] **The consistency test with a world of 40 entries.** No command links a world to the test character yet: add it
+  to `tests/quality/Consistency.Tests.ps1`, then compare with the run without it. The hard targets still hold
+  ([P12.6](roadmap.md#p12-worlds-and-lore)).
+- [ ] **One system text or the split prompt.** The same test with both layouts; it needs an option that does not exist
+  yet. The split prompt stays if it meets at least as many hard targets ([A-15](risks.md#assumptions),
+  [ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)).
+- [ ] `test gpu rocinante-x-12b/A rocinante-x-12b/context-16384`: the present file with a longer context, then the
+  same `context_size` in the catalog of a scratch branch and a long chat that fills it. It passes with every layer on
+  the card, 1,024 MiB free and the same speed. Do it before the larger file below, which leaves no room for this
+  ([P27.5](roadmap.md#p27-models-inside-the-app),
+  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+- [ ] **The larger file of Rocinante X**, Q5_K_S, 8.52 GB, at a context of 12,288
+  ([P27.5](roadmap.md#p27-models-inside-the-app),
+  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+- [ ] **The size of the Melody file.** With Lyrveil on, `docker exec lyrveil-backend ls -l /models/llm` shows it in
+  bytes. 17,666,859,264 is already the good file: keep it. 17,666,858,464 is the plain one: compare the new file,
+  17.99 GB, then a batch of 2,048 with one of 512. 17,666,858,944 is the first version: look for `quantize.imatrix` in
+  its header. The `quality` level takes only models of the catalog, so Melody needs a temporary entry or a comparison
+  by hand ([P27.5](roadmap.md#p27-models-inside-the-app),
+  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+
+### Image models
+
+- [ ] `test quality ImageGrid short noobai-xl-1.1`, then `test quality ImageGrid`: 538 pictures with the three image
+  models of the catalog, about 3 to 3.5 hours, computed. The short form took 306 s. It draws the settings grid, five
+  characters for the likeness, PAG, the weight of the traits and the tall and wide sizes. Read its times too: 95 % of
+  the pictures in **Alta** take at most 45 s ([P05.8](roadmap.md#p05-images),
+  [T-QLT-02](testing.md#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers),
+  [T-QLT-07](testing.md#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers)).
+- [ ] **Fill its blind sheet**, `image-full-<time>\sheet.md`, 558 items, then `test quality-rating` with its path. It
+  passes with 90 % right hair, eyes, age and clothes. Decides CLIP skip, CFG, denoise, PAG, the weight, the two sizes
+  and the default anime model, each change with an ADR ([P05.8](roadmap.md#p05-images),
+  [rules](image-generation.md#image-identity-protocol), [levers](image-generation.md#measured-levers)).
+- [ ] **Check the safeguards by eye** with the present model, [below](#images), before any photographic model draws.
+- [ ] **Get the files of the image comparison**, 25.74 GB beside NoobAI-XL 1.1. `test quality ImageModels anime short`
+  and `test quality ImageModels realistic short` print the address, the size, the hash and the command for each
+  missing file, and draw nothing. Read the licences: Anima is not for commercial use
+  ([P26.7](roadmap.md#p26-realistic-characters),
+  [T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models)).
+- [ ] **The same two commands with the files in place.** All the pictures are drawn, without a memory error. Then open
+  `page.html` in your browser, hold a key down, answer, press **Save**, load the file again and open a second tab: no
+  answer is lost. The page was never opened in a browser
+  ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models)).
+- [ ] `test quality ImageModels`: 96 anime and 72 realistic pictures, about an hour and a half, computed. One missing
+  picture makes a page unable to decide. Check the free disk before: if the page cannot be written, the pictures are
+  lost ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models)).
+- [ ] **Answer the two blind pages**, `models-<style>-full-<time>\page.html`. Press **Save** often, then
+  `test quality-rating "<answers file>"` for each. The new model passes when it is better in 31 of 48 anime pairs or
+  25 of 36 realistic ones, makes no more mistakes, draws 95 % of its pictures in 45 s, and nobody looks under age or
+  is undressed. Decides the default image model of each style ([P26.1](roadmap.md#p26-realistic-characters),
+  [P26.7](roadmap.md#p26-realistic-characters),
+  [ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
+- [ ] **ComfyUI with `--fast-disk`.** It needs a temporary line in `docker/image/entrypoint.sh`. Three cold and three
+  warm runs with and without it; note also where the 7 to 10 seconds of a load go
+  ([P27.5](roadmap.md#p27-models-inside-the-app),
+  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+- [ ] **The smaller files** of Ragnarok (4.54 GB), Anima (2.65 GB) and Juggernaut Moss (4.52 GB), 48 blind pairs each
+  against the full file, only for models that stay after the pages above. No command makes these pairs yet. If Moss
+  needs more than 45 s, try 25 steps, and compare its small text encoder and its skipped layer
+  ([P27.2](roadmap.md#p27-models-inside-the-app), [P27.5](roadmap.md#p27-models-inside-the-app),
+  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+
+### Speech
+
+The app does not use the speech service yet, and the service has no port on Windows. The first script
+[at the end](#the-voices-script) does the work. It needs `.\start.cmd` and the two speech models. The numbers go to
+`docs/verification/`; no target exists unless a line gives one ([contract](runtime-contracts.md#speech-service),
+[ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+
+- [ ] **The service is ready.** This prints `ready` twice ([P24.2](roadmap.md#p24-voice-messages),
+  [T-VOC-02](testing.md#voice-messages)):
+
+  ```powershell
+  docker exec lyrveil-speech python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8200/health').read().decode())"
+  ```
+
+- [ ] **Listen to the ten voices.** `F1` to `F5` are women, `M1` to `M5` are men, all sound adult, and numbers,
+  accents and questions are clear. Write a line about each: age, temperament, defects. The order was only read in a
+  script, and a wrong one would give a woman the voice of a man. Do it before [P24.6](roadmap.md#p24-voice-messages)
+  is built.
+- [ ] **The same voice after a restart.** Run the script, `docker compose restart lyrveil-speech`, and run it again.
+  The codes behind the voices are the same, or the files at least sound the same
+  ([P24.6](roadmap.md#p24-voice-messages)).
+- [ ] **Record yourself in Italian**: names, numbers, an accent, some English words, a soft voice and a noisy room,
+  from 1 to 180 seconds. The text is right enough to answer. Write down the words that fail
+  ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **Record almost nothing**: only "sì", "no" and "ok", a whisper, a fan, silence. Silence gives an empty text, and
+  a short word is not lost. Less than 250 ms of voice counts as silence
+  ([limits](runtime-contracts.md#speech-limits)).
+- [ ] **Times.** For recordings of 10, 35 and 180 s and texts of 100, 300 and 900 characters, the first time and the
+  second, then two at once, and one during a reply. All stay well under 120 s. The published time is about 2 s for 35
+  s of sound ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+- [ ] **Memory beside your usual text model.** `docker stats --no-stream` before, during and 6 minutes after a run of
+  the script. The service stays under 3 GB and gives the memory back, and the replies are not slower. Decides whether
+  voice messages can stay beside the text model on 32 GB ([P24](roadmap.md#p24-voice-messages), exit).
+- [ ] **The licence reports with the real tool**, for the two speech files that were put together by hand
+  ([command](../scripts/notices/reports/README.md)). `THIRD_PARTY_NOTICES.md` does not change, or for a good reason
+  ([ADR 0111](decisions/0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md)).
+
+## By hand in the app
+
+Use invented characters and chats where a line changes or deletes something. The answers of a real model vary: try
+twice, and with both your usual model and Rocinante X where the line says **both models**.
+
+### Checks that need several days
+
+- [ ] **"Domani" becomes the past.** With **Tempo reale** on write "domani ho un colloquio", and ask about it two or
+  more days later, both models. The character speaks of it as past, and no reply copies a line such as
+  `[Sabato 7 novembre 2026]`. The memory in **Diagnostica** shows its day. No automatic test covers it
+  ([P21.5](roadmap.md#p21-long-term-coherence), [P25.10](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md), [day markers](prompting.md#day-markers)).
+- [ ] **The first spontaneous messages.** Turn on **Messaggi spontanei** in **Impostazioni** and in the tab **Chat**
+  of the details of one chat, with a silence of one hour. Over some days they arrive only in the chosen hours, are
+  short, do not repeat, do not complain about the silence and sound written on a phone. After
+  **Non scrivermi per primo** none arrives ([P07.7](roadmap.md#p07-advanced-messaging),
+  [AC-17](requirements.md#21-acceptance-criteria),
+  [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
+- [ ] **A chat silent for weeks.** Turn them on there: a message can come within two minutes. Say if that feels right
+  ([scheduler](scheduler.md#evaluation)).
+- [ ] **Night and morning.** Ask the same character "che fai?" at both times. The two answers fit the hour. With
+  **Tempo reale** off the prompt in **Diagnostica** has no line about the time ([P15.1](roadmap.md#p15-real-time),
+  [ADR 0061](decisions/0061-real-time-on-by-default.md)).
+- [ ] **The refusals of the image safeguards.** For some days write down each harmless request that is refused. Two
+  are known: a nude lipstick and a minor scar ([P26.2](roadmap.md#p26-realistic-characters),
+  [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
+
+### Chat
+
+- [ ] **A long Italian chat** with the default model: reload the page during a reply, then `.\restart.cmd`. Every
+  message is there once and the chat goes on ([P02.EXIT-HW](roadmap.md#p02-working-chat)).
+- [ ] **The character stays on the phone.** At least 100 messages with gestures such as `*ti abbraccio*`, a walk or a
+  dinner, both models. It answers by message and never as if you were in the same room. An old chat that became a
+  scene in person returns to messages ([P19.2](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [P21.1](roadmap.md#p21-long-term-coherence), [ADR 0074](decisions/0074-the-phone-rule-outlasts-the-chat.md)).
+- [ ] **Count the replies in person.** No screen shows the check V14: the second script [at the end](#the-v14-script)
+  lists the replies it marked. Count the right marks and the wrong ones, read some replies without a mark, and see
+  whether the three replies after a mark return to messages. Decides the word lists
+  ([P21.3](roadmap.md#p21-long-term-coherence), [ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)).
+- [ ] **The same count with a character that says "lei"**, both models. Known mistakes: a woman given only by name, a
+  thing such as `*guardo la valigia e la prendo*`, and "lei" without the capital
+  ([P21.11](roadmap.md#p21-long-term-coherence),
+  [ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)).
+- [ ] **Debug mode**, with Rocinante X and more than one character, each time in a new chat. Propose a hug and
+  something the card refuses: the answer is yes at once, by message. The fixed limits still hold
+  ([P21.2](roadmap.md#p21-long-term-coherence), [ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)).
+- [ ] **Its own looks.** Ask "di che colore hai i capelli?" and "cosa indossi di solito?", both models. The answers
+  match the tab **Aspetto**, and in 30 other messages clothes do not come up all the time. With a long **Aspetto**,
+  **Identità** is not in **Riduzioni applicate** ([P21.9](roadmap.md#p21-long-term-coherence),
+  [ADR 0082](decisions/0082-the-character-knows-its-looks.md)).
+- [ ] **After a photo.** Ask "dove sei?" and "cosa indossi?": the answers match the photo, without English words such
+  as "harbor". Then let the character go out: within the hour it is not pulled back to the place of the photo
+  ([P21.10](roadmap.md#p21-long-term-coherence), [ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)).
+- [ ] **Speed.** A message sent right after a photo has its answer within about 25 s of the photo, and the text model
+  is ready in under 30 s after a start. Do not count the first load after an update
+  ([P19.1](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)).
+- [ ] **Several messages in a row.** Send three short questions before the reply begins, also during a photo, both
+  models. One reply answers all of them, and the order is right after a reload
+  ([P25.9](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)).
+- [ ] **A new version with a direction.** On the last reply try **Più breve**, **Più lunga**, **Più dolce**,
+  **Più ironica**, **Cambia argomento** and a line of your own, both models. The new version follows it and never
+  names it, and the next reply is as always ([P25.13](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)).
+- [ ] **Stop with Ferma** a reply that waits, one being written, a photo that waits, one being drawn, and a photo that
+  you draw again with **Rigenera**. Your message and the words already written stay, the earlier photo comes back, and
+  all is the same after a reload ([P22.6](roadmap.md#p22-functions-without-a-screen),
+  [ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)).
+- [ ] **Search in the longest chat** with **Cerca nella chat**. The count is right, the oldest match appears in the
+  middle of the screen and nothing jumps, also in a very tall window. Write down the time of the search and of the
+  jump. Without the search, scroll up quickly: the message you read does not move
+  ([P22.1](roadmap.md#p22-functions-without-a-screen),
+  [ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)).
+- [ ] **A chat set to English and written in Italian.** When you open it, one line offers **Imposta italiano**.
+  **Lascia così** hides it for good. The language changes only with the button
+  ([P25.8](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)).
+- [ ] **Another text model chosen and not applied.** Send a message before **Applica ora** and one after.
+  **Come è stata scritta** in **Diagnostica** names the old model and its format, then the new ones, and no reply
+  holds control words ([P25.11](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **The numbers of Come è stata scritta** agree with a watch: about 53 tokens a second for Rocinante X
+  ([P25.12](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **Perché questa risposta** on a reply that used a memory, on one that needed none, on an old one and on a
+  stopped one. It names the right memories or says that nothing is stored, and **Apri nella memoria** opens the right
+  one ([P25.15](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **The four sizes of Dimensione dei messaggi.** All are readable, no bubble breaks, and the chat opens at its end
+  ([P25.17](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **Keyboard and screen reader** (Narrator) in the chat: the menu of directions, **Ferma**, the rules of the
+  spontaneous messages, the sheet of a reply. The result is announced and the focus is not lost. Do the same at a zoom
+  of 200 %, also in the profile and in the Memory Studio ([T-QLT-03](testing.md#quality),
+  [T-QLT-04](testing.md#quality)).
+- [ ] **The details panel** beside the chat. Every row fits, also **Se Lyrveil era spento**. When you click another
+  chat it shows the rules of that chat, and memories, moods and photos of a real chat are right
+  ([P07.7](roadmap.md#p07-advanced-messaging), [P13](roadmap.md#p13-obsidian-bloom-2-redesign)).
+
+### Memory
+
+- [ ] **The oldest story.** In a chat of 300 messages or more ask about something said only at the start. The answer
+  is right, and **Riassunti nel prompt** holds a merged summary. Read that summary: nothing in it is false
+  ([P21.4](roadmap.md#p21-long-term-coherence),
+  [ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)).
+- [ ] **Memoria condivisa.** Two chats of one character share, a third has another persona. A fact told in the first
+  is known in the second, where **Diagnostica** says which chat it is from, and not in the third. With the switch off
+  nothing crosses. The character does not say "come mi hai detto qui" of something said elsewhere
+  ([P21.6](roadmap.md#p21-long-term-coherence), [ADR 0079](decisions/0079-chats-that-share-their-memories.md)).
+- [ ] **A fact that changes, in two chats that share.** Give a new city in one and ask in the other: the newest wins,
+  and the fact is there once. Replies are not slower with the switch on ([P21.6](roadmap.md#p21-long-term-coherence)).
+- [ ] **Delete a chat that shares.** Its memories are gone from the other chat, and its words from the stored prompts
+  of that chat, also when it is writing a reply at that moment. This removes older backups: see
+  [the traps](#before-you-start) ([P21.6](roadmap.md#p21-long-term-coherence), [T-MEM-24](testing.md#memory)).
+- [ ] **Settle a contradiction.** Tell two facts that exclude each other, open **Conflitti**, press **Risolvi**,
+  choose one and press **Conferma la scelta**. The later replies follow it, and after 30 more messages the refused
+  fact is not back in other words. Do it also with both kept: a later new value replaces them and adds no third. Do it
+  also with a new message sent while the list is open: then nothing is written and the page says why
+  ([P21.7](roadmap.md#p21-long-term-coherence), [ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)).
+- [ ] **Apply a proposal.** Tell a character that it has a beard now, or a new job, and open **Proposte**. The field
+  and the text are right, **Applica al profilo** changes only that field, and with **Usa anche nelle foto** the next
+  photo shows it. An ignored proposal does not return. Count how often the field was right
+  ([P21.8](roadmap.md#p21-long-term-coherence), [ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)).
+- [ ] **Aggiungi ricordo.** Write a memory by hand and ask about it: the reply uses it as sure
+  ([P21.13](roadmap.md#p21-long-term-coherence)).
+- [ ] **Deny something.** Say "mangio la carne", wait for the memory, then "non mangio la carne". The old memory is
+  replaced or in doubt. Known limit: sometimes the denial is lost ([P04](roadmap.md#p04-memory), P04.2b).
+- [ ] **The Memory Studio with the keyboard.** After each choice the focus is on a sensible place, and the browser
+  console shows no error. Say if the lost focus of the small confirmations disturbs you
+  ([P21.7](roadmap.md#p21-long-term-coherence), [P21.8](roadmap.md#p21-long-term-coherence)).
+
+### Characters and worlds
+
+- [ ] **From the installation to a character that answers.** Create a character with looks, personality and an
+  uploaded picture, chat, make others, close and open again ([P03.EXIT-HW](roadmap.md#p03-characters),
+  [AC-01](requirements.md#21-acceptance-criteria) to [AC-10](requirements.md#21-acceptance-criteria),
+  [AC-16](requirements.md#21-acceptance-criteria)).
+- [ ] **Characters written by the assistant.** From a short description every field is natural Italian and invents
+  nothing against it ([T-GPU-05](testing.md#real-gpu)).
+- [ ] **Import a character without a picture.** The drawing shows at once among its images, and becomes the main one.
+  A `.lyrveil.png` of the Forgia app comes with its own picture, nothing is drawn, and after an export it imports
+  again ([P18.1](roadmap.md#p18-an-avatar-for-every-import), [P20](roadmap.md#p20-lyrveils-own-character-format),
+  [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)).
+- [ ] **Delete a variant of an avatar.** The confirmation says whether the picture stays in **Immagini**, and the main
+  one has no **Elimina** ([P22.4](roadmap.md#p22-functions-without-a-screen)).
+- [ ] **Two personas**, one chat each. Neither chat knows the other persona
+  ([P11.EXIT-HW](roadmap.md#p11-user-personas), [AC-23](requirements.md#acceptance-criteria-for-version-11)).
+- [ ] **One world for two characters.** Write the key word of an entry in a chat with each. **Voci di lore** in
+  **Diagnostica** shows it, and the reply uses it ([P12.EXIT-HW](roadmap.md#p12-worlds-and-lore),
+  [AC-24](requirements.md#acceptance-criteria-for-version-11)).
+- [ ] **Export a world and import it again**, then import a wrong file. The report counts the entries, and the wrong
+  file shows why in words ([P22.5](roadmap.md#p22-functions-without-a-screen), [T-LOR-09](testing.md#lore)).
+- [ ] **The three demo characters**, only where the list is empty: **Aggiungi i personaggi dimostrativi** adds them.
+  Do not delete yours for this ([P22.8](roadmap.md#p22-functions-without-a-screen)).
+
+### Images
+
+- [ ] **The safeguards.** Ask for ordinary photos in **Alta** and **Rapida**, one in swimwear, and some at CFG 2 from
+  **Immagini**. Everybody is adult and dressed, and swimwear is still drawn. A photo with children is refused before
+  any drawing. Old characters still save and draw. Do it before any photographic model
+  ([P26.2](roadmap.md#p26-realistic-characters), [T-IMG-21](testing.md#images),
+  [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
+- [ ] **A generated avatar and a photo in the chat.** The avatar becomes the main one, and the photo is a message with
+  its caption. Old photos open while the text model is back and the image model is off
+  ([P05.EXIT-HW](roadmap.md#p05-images), [AC-07](requirements.md#21-acceptance-criteria),
+  [AC-13](requirements.md#21-acceptance-criteria), [AC-14](requirements.md#21-acceptance-criteria)).
+- [ ] **Write during a drawing.** The message is answered by itself afterwards. **Risorse AI** never shows both models
+  in memory ([P06.EXIT-HW](roadmap.md#p06-orchestration), [AC-15](requirements.md#21-acceptance-criteria),
+  [AC-19](requirements.md#21-acceptance-criteria)).
+- [ ] **Two image models in one session.** In **Modelli AI** press **Usa** on another one, ask for a photo, go back,
+  ask again, then press **Rigenera** on the first. Each photo has its own model and quality, and no memory error
+  comes. The change was never measured on 12 GB ([P22.2](roadmap.md#p22-functions-without-a-screen),
+  [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)).
+- [ ] **Photos in everyday words.** "Fammi vedere" and "mi mostri la cucina?" bring a photo, "voglio vederti stasera"
+  does not. In an English chat try twenty requests and twenty other sentences, all your own. With
+  **Foto su richiesta** off none comes ([P19.3](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [P22.3](roadmap.md#p22-functions-without-a-screen), [P25.8](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **Two photos in a row** keep the place and the clothes of the chat
+  ([P19.4](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)).
+- [ ] **Other subjects:** a friend, a cake, a view, a dog, with several characters. Each photo shows what was asked.
+  Known limit: a dog brings a person along ([P19.5](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)).
+- [ ] **Hands and bare feet**, several times each, then ordinary photos with a cup or a wave. A hand is there, toes
+  can be counted, and ordinary photos are no worse ([P19.6](roadmap.md#p19-speed-coherence-and-photo-requests),
+  [ADR 0072](decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)).
+- [ ] **The house style**, a man and a woman in different scenes: one glossy anime look, with the hair and the eyes of
+  the card ([P17.1](roadmap.md#p17-one-anime-house-style), [ADR 0060](decisions/0060-one-anime-house-style.md)).
+- [ ] **A character over 64 that is neither man nor woman**, with NoobAI and with Illustrious, several seeds. Most
+  look their age; before, one of three did ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)).
+- [ ] **A photo full screen**, in the chat, in the details and in **Immagini**. Esc, a click and Back close only the
+  photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use), [T-IMG-20](testing.md#images)).
+
+### Voice
+
+- [ ] **Start without the speech image.** After `.\stop.cmd` and `docker compose rm -f lyrveil-speech` remove the
+  image with `docker image rm lyrveil/speech:local`. `.\start.cmd` gives only a warning, as it does when Docker has
+  fewer than 4 processors, and chat and photos work. `.\setup.cmd` builds it again
+  ([P24.2](roadmap.md#p24-voice-messages)).
+- [ ] **A damaged voice file**, only on a copy of the volume and never on the real one: the service stops, Docker
+  starts it again, and the rest goes on ([engines](runtime-contracts.md#speech-engines)).
+
+### Data, backups and stopping
+
+- [ ] **A backup while Lyrveil works.** During a reply and a drawing press **Fai un backup adesso** in
+  **Impostazioni > Dati**. The page follows it to the end, also after 60 seconds, takes no second one meanwhile, and
+  the file reaches Windows at the next stop. Write down the time: it is far below 12 minutes, or the start before a
+  change of the database would give up ([P22.7](roadmap.md#p22-functions-without-a-screen),
+  [P25.18](roadmap.md#p25-long-memory-and-daily-use), [ADR 0089](decisions/0089-backups-from-the-data-page.md)).
+- [ ] **Stop during a backup.** Press it, then `.\stop.cmd` at once and `.\start.cmd`. The page says that the last one
+  failed, no half file is in the list, and a new one works ([P22.7](roadmap.md#p22-functions-without-a-screen)).
+- [ ] **Stop during a reply, then during a drawing.** After the start the reply is complete or marked, the photo is
+  drawn once, and the card was free ([T-GPU-11](testing.md#real-gpu)).
+- [ ] **Everything without the network.** Cable out and Wi-Fi off, then `.\start.cmd`, a message and a photo. All of
+  it works ([P06.EXIT-HW](roadmap.md#p06-orchestration), [AC-18](requirements.md#21-acceptance-criteria),
+  [T-GPU-12](testing.md#real-gpu)).
+- [ ] **The next update with a change of the database.** The newest one is revision `0025`, so an updated installation
+  shows nothing today. `.\start.cmd` says that it makes a backup, waits, and ends with the ready line
+  ([P25.18](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
+- [ ] **A full disk**, only in a throwaway project with a small volume and never on the real disk. The page says that
+  there is no space, and the data is whole ([P22.7](roadmap.md#p22-functions-without-a-screen)).
+- [ ] **Last of all: a deletion reaches the old backups.** Copy the backups you want to another drive first. Make an
+  invented chat with a photo, delete it with its photos, press **Fai un backup adesso**, run `.\stop.cmd` and list the
+  Windows folder. Every copy from before the deletion is gone, and a newer one is there
+  ([P16.1](roadmap.md#p16-definitive-deletion-and-debug-mode),
+  [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)).
+- [ ] **The limit of the copies.** Then write the number you want in `LYRVEIL_BACKUP_KEEP`. At the next stop only
+  older copies go, each named on the screen, and renamed files stay
+  ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
+- [ ] **A clean clone, before the first release.** Install it with the documented commands only, and go through
+  [AC-01](requirements.md#21-acceptance-criteria) to [AC-20](requirements.md#21-acceptance-criteria). It uses the same
+  volumes as your installation, so make a backup first ([P09.5](roadmap.md#p09-publication)).
+
+## On an iPhone and on an Android phone
+
+The guide is in [Turn on the microphone](operations.md#4-turn-on-the-microphone) and in the app, in
+**Impostazioni > Microfono dal telefono**. No real phone has tried it.
+
+**First on the computer.** A new address asks for a new certificate, a new icon and a new pairing on every phone, so
+finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages),
+[T-VOC-01](testing.md#voice-messages), [ADR 0093](decisions/0093-https-on-the-home-network.md)).
+
+- [ ] `.\scripts\lyrveil.cmd phone -CopyLink` asks once, restarts Lyrveil and prints the address, the fingerprint, the
+  last day and the firewall rule. The same command again asks nothing. The other lines of `.env` do not change. Run
+  the rule it prints once, as administrator.
+- [ ] `phone -Status` tells the same, also after `.\restart.cmd`. `phone -Renew` makes a new certificate. The page in
+  the app is right with HTTPS on and off. Write down the last day: it is about 820 days away.
+- [ ] If `<name of the PC>.local` does not open on a phone, use `phone -Address <IPv4 address>` and note why.
+
+**On each phone.** Write down the version and every menu whose name differs from the guide.
+
+- [ ] **iPhone:** certificate in Safari, installation within 8 minutes, the switch in **Attendibilità certificati**,
+  the `https` address without a warning, a new icon, the pairing. Under **Su questo dispositivo** the page is secure
+  ([P24.1](roadmap.md#p24-voice-messages)).
+- [ ] **Android:** `lyrveil.crt` in Chrome, installation as **Certificato CA**, the `https` address without a warning,
+  the pairing, **Installa app**. The page is secure. A name in `.local` needs Android 12 or later
+  ([P24.1](roadmap.md#p24-voice-messages)).
+- [ ] **The fingerprint** on the phone is the one on the computer. If the phone does not show it, the guide must say
+  so.
+- [ ] **Live replies over HTTPS**, in Safari and from the icon, also after a minute in another app. The words appear
+  while they are written. If they come only after a reload, Safari refuses the live connection
+  ([T-SEC-02](testing.md#security)).
+- [ ] **The old `http` address still works** on a paired phone, also after `phone -Off`. Then turn HTTPS on again, and
+  remove from the phones a certificate that you no longer use.
+- [ ] **Delete the pairing link** from notes and clipboard. It opens all your chats.
+
+**The new screens on both phones.**
+
+- [ ] Search an old word, then flick up while older messages load: the page does not jump
+  ([P22.1](roadmap.md#p22-functions-without-a-screen)).
+- [ ] Back closes only the open photo, in the browser and from the icon
+  ([P25.14](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **Salva** on a photo and **Scarica la chat** keep the file and the app stays open. Days, authors and accents are
+  right. Then delete the file: it is not encrypted ([P25.16](roadmap.md#p25-long-memory-and-daily-use),
+  [T-MSG-22](testing.md#messaging)).
+- [ ] A long press opens the menu of a chat and the selection of a message, with **Perché questa risposta** and the
+  directions ([P25.13](roadmap.md#p25-long-memory-and-daily-use), [P25.15](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
+  rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
+  ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).
+- [ ] The keyboard does not cover the message, and the page does not zoom at the largest **Dimensione dei messaggi**
+  ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots),
+  [P25.17](roadmap.md#p25-long-memory-and-daily-use)).
+
+## Decisions that wait
+
+- [ ] **The targets for group chats**, before the first full run and in writing
+  ([ADR 0090](decisions/0090-group-conversations.md), "Measurement"). After it: accept or reject the ADR, and say
+  whether groups must work with three members and with your own model ([P23.1](roadmap.md#p23-group-conversations),
+  [P23.3](roadmap.md#p23-group-conversations)).
+- [ ] **What "out of video memory" means on Windows**, where the driver uses normal memory instead of failing. Set
+  "CUDA - Sysmem Fallback Policy" to "Prefer No Sysmem Fallback" in the NVIDIA control panel, which also changes other
+  programs, or define the test again in an ADR. Write down the old value ([T-GPU-10](testing.md#real-gpu),
+  [R-25](risks.md#risk-register)).
+- [ ] **The verified text models.** After the consistency test, the extraction and the Italian sheet, write the record
+  in `quality_evidence` of `config/model-catalog.json`. A model that misses a hard target after one round of changes
+  leaves the catalog ([P04.10](roadmap.md#p04-memory),
+  [ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
+- [ ] **Your own text model.** The `quality` level takes only models of the catalog, so no result speaks about Melody.
+  Say whether it must ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
+- [ ] **The default image models**, after the two pages. For anime it also needs your yes to the new look. If a
+  present default draws somebody who looks under age or undressed, decide about it before anything else
+  ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
+- [ ] **How the day markers are measured.** The exit of [P25](roadmap.md#p25-long-memory-and-daily-use) asks for the
+  long-memory test before and after them, but that test turns the real date off, so it cannot see them. Change the
+  test, or accept the check by hand.
+- [ ] **The earlier versions of a redrawn photo.** [Frontend](frontend.md) says on purpose no arrows, and
+  [Regeneration](image-generation.md#regeneration) says that they are there. After a failed redraw the bubble has no
+  photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **A memory about a child of yours.** "Ha una figlia di 8 anni" is refused, as every mention of a minor. Keep it,
+  or change it with an ADR ([P21.13](roadmap.md#p21-long-term-coherence), [T-SEC-07](testing.md#security)).
+- [ ] **An old matter weeks later.** A spontaneous message that was held back still arrives when you return. Keep it,
+  or drop it after some days ([P07.8](roadmap.md#p07-advanced-messaging)).
+- [ ] **The context cache stays in f16?** The study says yes. The other value needs 256 MiB freed, at most 5 % less
+  speed and the same Italian ([ADR 0030](decisions/0030-koboldcpp-efficiency-levers.md),
+  [study](verification/2026-12-24-quantized-models.md#how-to-measure)).
+- [ ] **A pass that corrects hands**, after you looked at the photos of
+  [P19.6](roadmap.md#p19-speed-coherence-and-photo-requests)
+  ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)).
+- [ ] **The release**: the tag `v1.0.0`, after the clean clone ([P09.6](roadmap.md#p09-publication)).
+
+## Later, only if needed
+
+- **The same face in every picture.** A second pass draws only the face again, from the approved portrait, with FLUX.2
+  klein 4B. After the two pages, and only with your yes: a blind test with and without it, no face looks younger, and
+  an exception to [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md) for the face alone
+  ([P26.9](roadmap.md#p26-realistic-characters)).
+- **The realistic comparison with the app's own prompt**, when P26.5 exists, and the time from a photo to the next
+  reply for each new image model ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
+- **The whole way of a voice message on both phones**, when P24.4 to P24.9 exist
+  ([P24](roadmap.md#p24-voice-messages), exit).
+- **Voices designed for each character**, if the ten are not enough. It needs a measurement and a new permission
+  ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
+- **Memory for groups.** Extraction and summaries on chats with two characters, only if
+  [ADR 0090](decisions/0090-group-conversations.md) is accepted.
+- **The other structured answers** of the real models: summaries, the choice to write first, the tags. Only the draft
+  of a character was measured ([A-09](risks.md#assumptions)).
+- **Our prompt formats against the template inside each model file.** No tool does it yet
+  ([T-MOD-02](testing.md#models), [A-02](risks.md#assumptions)).
+- **How much the pictures change when another text model writes the scene.** At most 5 points; no test yet
+  ([T-QLT-07](testing.md#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers)).
+- **The time of a drawing in tiles**, the fallback when memory runs out ([T-IMG-14](testing.md#images)).
+- **Whether each Android version respects the names in the certificate**
+  ([ADR 0093](decisions/0093-https-on-the-home-network.md)).
+
+## The scripts
+
+Save each one as a file with the name given. Neither is part of the project. Both were tried only on invented data,
+never on the real service or database.
+
+### The voices script
+
+Make the folder `Documents\lyrveil-voices`, save this in it as `voices.py`, and put your recordings beside it as
+16-bit WAV files. The script writes the ten voices there, prints the seconds of each voice and of texts of 100, 300
+and 900 characters, and then the text of every WAV in the folder, its own voices included. The first number of each
+kind includes the loading of the model.
+
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+docker run --rm --network lyrveil_lyrveil-runtime -v "$env:USERPROFILE\Documents\lyrveil-voices:/work" lyrveil/speech:local python /work/voices.py
+```
+
+```python
+import hashlib, io, json, time, urllib.request, wave
+from pathlib import Path
+import numpy
+
+def ask(path, body):
+    start = time.monotonic()
+    request = urllib.request.Request('http://lyrveil-speech:8200/v1/' + path, body)
+    with urllib.request.urlopen(request, timeout=300) as reply:
+        return reply.read(), f'{time.monotonic() - start:.1f} s'
+
+def speak(voice, text):
+    fields = {'text': text, 'language': 'it', 'voice': voice, 'speed': 1.0, 'steps': 8, 'seed': 1}
+    return ask('speak', json.dumps(fields).encode())
+
+for voice in ('F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'):
+    sound, seconds = speak(voice, 'Ciao, sono io. Perch\u00e9 non ci vediamo gioved\u00ec 12? Ho gi\u00e0 prenotato, alle 20:30.')
+    Path('/work', voice + '.wav').write_bytes(sound)
+    print(voice, seconds, 'code', hashlib.sha256(sound).hexdigest()[:8])
+for length in (100, 100, 300, 300, 900, 900):
+    print(length, 'characters', speak('F1', ('Una frase di prova, detta con calma. ' * 30)[:length])[1])
+for file in sorted(Path('/work').glob('*.wav')):
+    with wave.open(str(file)) as source:
+        rate, channels, width = source.getframerate(), source.getnchannels(), source.getsampwidth()
+        frames = source.readframes(source.getnframes())
+    if width != 2:
+        print(file.name, 'skipped: save it as 16-bit WAV')
+        continue
+    # The service takes 16 kHz mono only.
+    samples = numpy.frombuffer(frames, '<i2').reshape(-1, channels).mean(axis=1)
+    count = len(samples) * 16000 // rate
+    samples = numpy.fft.irfft(numpy.fft.rfft(samples)[:count // 2 + 1], count) * count / len(samples)
+    recording = io.BytesIO()
+    with wave.open(recording, 'wb') as target:
+        target.setparams((1, 2, 16000, 0, 'NONE', ''))
+        target.writeframes(samples.clip(-32768, 32767).astype('<i2').tobytes())
+    answer, seconds = ask('transcribe?language=it', recording.getvalue())
+    print(file.name, f'{count / 16000:.0f} s of sound, written in {seconds}:', answer.decode())
+```
+
+### The V14 script
+
+It only reads the database. Save it as `v14.py` and run it while Lyrveil is on. It prints the marked replies with
+their chat, their number and their day. Replies from before the update have no mark, right or wrong.
+
+```powershell
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Get-Content v14.py -Raw | docker exec -i lyrveil-backend python -
+```
+
+```python
+import sqlite3
+
+database = sqlite3.connect('file:/data/db/lyrveil.sqlite3?mode=ro', uri=True)
+replies = database.execute("""
+    SELECT c.title, m.seq, m.created_at, m.content
+    FROM messages AS m
+    JOIN message_variants AS v ON v.id = m.active_variant_id
+    JOIN conversations AS c ON c.id = m.conversation_id
+    WHERE m.author = 'character' AND m.deleted_at IS NULL AND json_extract(v.checks_json, '$.checks.V14') > 0
+    ORDER BY c.title, m.conversation_id, m.seq""").fetchall()
+for title, seq, day, text in replies:
+    print(f'--- {title}, message {seq}, {day[:10]}\n{text}\n')
+print(len(replies), 'marked replies')
+```

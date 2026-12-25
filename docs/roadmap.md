@@ -2,6 +2,8 @@
 
 Each phase leaves the project coherent and startable. Check an item only after its exit checks pass, and link dated evidence from `docs/verification/`.
 
+The checks that still wait for the graphics card, a phone or a person are in [Checks still to run](pending-checks.md).
+
 | Phase | Result | State |
 | --- | --- | --- |
 | P00 | Complete design documentation | Done |
