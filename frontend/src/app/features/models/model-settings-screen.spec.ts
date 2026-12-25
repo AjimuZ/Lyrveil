@@ -10,6 +10,7 @@ import { ModelDownloadsStore } from './model-downloads-store';
 import { DownloadOverview } from './model-downloads.model';
 import { TestSocket, download, downloadable, item, overview } from './model-downloads.testing';
 import { ModelSettingsScreen } from './model-settings-screen';
+import { ModelSettingsStore } from './model-settings-store';
 import { ModelProfile, ModelSettings } from './model-settings.model';
 
 function profile(id: string, overrides: Partial<ModelProfile> = {}): ModelProfile {
@@ -199,6 +200,20 @@ describe('ModelSettingsScreen', () => {
     expect(root.querySelector('.apply')).toBeNull();
   });
 
+  it('says of a second image model what the size and the license do not say, and nothing of the others', async () => {
+    void TestBed.inject(ModelSettingsStore).load();
+    const second = profile('anima-aesthetic-v1.1', { display_name: 'Profilo Anima', file: null, style: 'anime' });
+    backend
+      .expectOne('/api/v1/settings/models')
+      .flush(settings('piccolo', { image: [...settings('piccolo').image, second] }));
+    await settle();
+
+    expect(card('Profilo Anima').textContent).toContain('Solo per uso privato, non commerciale.');
+    expect(card('Profilo Anima').textContent).toContain('Non è ancora stato provato su questo computer.');
+    expect(card('Profilo Anima').textContent).not.toContain('Consigliato');
+    expect(card('Profilo img').textContent).not.toContain('Non è ancora stato provato');
+  });
+
   it('shows the profile in use with the runtime state in words and the context of the loaded model', () => {
     const hero = root.querySelector<HTMLElement>('.hero');
     const text = (hero?.textContent ?? '').replace(/\s+/g, ' ');
@@ -369,7 +384,7 @@ describe('ModelSettingsScreen', () => {
     const hint = (): string => root.querySelector('#models-quality-hint')?.textContent ?? '';
     expect(root.querySelector('#models-quality-title')?.textContent).toBe('Qualità immagini');
     expect([high.getAttribute('aria-pressed'), fast.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
-    expect(hint()).toContain('Due passate');
+    expect(hint()).toContain('più grande e con più dettagli');
     expect(hint()).toContain('Rigenera tiene il modello e la qualità');
 
     high.click();
@@ -384,7 +399,7 @@ describe('ModelSettingsScreen', () => {
     await settle();
 
     expect([high.getAttribute('aria-pressed'), fast.getAttribute('aria-pressed')]).toEqual(['false', 'true']);
-    expect(hint()).toContain('Una passata');
+    expect(hint()).toContain('più piccola, in meno tempo');
     expect(root.querySelector('.apply')).toBeNull();
   });
 

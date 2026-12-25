@@ -23,7 +23,7 @@ from lyrveil.catalog import Catalog, ImageProfile, Tier, load_catalog
 from lyrveil.domain.card import RenderStyle
 from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import PROMPT_PRESETS
-from lyrveil.images.workflows import TEMPLATES, Aspect, QualityPreset, WorkflowSpec, build_workflow, final_size
+from lyrveil.images.workflows import TEMPLATES, Aspect, QualityPreset, build_workflow, final_size
 from lyrveil.policy.forbidden import SAFETY_NEGATIVE
 
 USAGE = "usage: image_presets.py workflow|rule < request.json"
@@ -75,32 +75,20 @@ def workflow_document(request: dict[str, Any]) -> dict[str, Any]:
     negative = ", ".join([*tags.base_negative, *SAFETY_NEGATIVE])
     graphs = []
     for seed in request["seeds"]:
-        spec = WorkflowSpec(
-            preset=quality,
-            aspect=aspect,
-            ckpt_name=settings.checkpoint_file,
-            positive=positive,
-            negative=negative,
-            seed=int(seed),
-            steps=settings.steps,
-            cfg=settings.cfg,
-            sampler=settings.sampler,
-            scheduler=settings.scheduler,
-            clip_skip=settings.clip_skip,
-            refine_steps=settings.refine_steps,
-            refine_denoise=settings.refine_denoise,
+        spec = settings.workflow_spec(
+            quality=quality, aspect=aspect, positive=positive, negative=negative, seed=int(seed)
         )
         graphs.append(json.dumps(build_workflow(spec), ensure_ascii=True, separators=(",", ":")))
-    width, height = final_size(quality, aspect)
+    width, height = final_size(quality, aspect, settings.architecture)
     return {
         "profile": settings.profile_id,
         "checkpoint": settings.checkpoint_file,
-        "template": TEMPLATES[(quality, False)],
+        "template": TEMPLATES[(settings.architecture, quality, False)],
         "prompt_preset": settings.preset,
         "quality": quality,
         "aspect": aspect,
         "steps": settings.steps,
-        "refine_steps": settings.refine_steps if quality == "alta" else 0,
+        "refine_steps": settings.refine_steps if quality == "alta" and settings.architecture == "sdxl" else 0,
         "sampler": settings.sampler,
         "width": width,
         "height": height,

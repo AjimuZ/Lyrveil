@@ -80,6 +80,17 @@ def test_a_photographic_profile_draws_the_same_scene_in_the_words_of_a_photograp
     assert graph["6"]["inputs"]["sampler_name"] == "dpmpp_2m_sde"
 
 
+def test_a_profile_with_several_files_is_drawn_in_one_pass_at_both_presets() -> None:
+    request = {"profile": "anima-aesthetic-v1.1", "aspect": "portrait", "seeds": [1]}
+    alta = probe.workflow_document({**request, "quality": "alta"})
+    rapida = probe.workflow_document({**request, "quality": "rapida"})
+
+    assert alta["template"] == rapida["template"] == "anima.v1.json"
+    assert alta["checkpoint"] == "anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors"
+    assert (alta["width"], alta["height"], alta["refine_steps"]) == (1040, 1520, 0)
+    assert (rapida["width"], rapida["height"], rapida["refine_steps"]) == (832, 1216, 0)
+
+
 def test_an_unknown_profile_is_refused() -> None:
     with pytest.raises(KeyError):
         probe.workflow_document({"profile": "missing", "quality": "rapida", "aspect": "square", "seeds": [1]})

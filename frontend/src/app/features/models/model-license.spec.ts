@@ -1,6 +1,7 @@
 import { itemText } from './model-download-text';
 import { download, item } from './model-downloads.testing';
 import { licenseTerms, statedLicense } from './model-license';
+import { modelNote } from './model-note';
 
 describe('licenseTerms', () => {
   it('says what each license of the catalog forbids', () => {
@@ -8,6 +9,9 @@ describe('licenseTerms', () => {
     expect(licenseTerms({ id: 'a', license: 'Not stated' })).toBe('models.terms.notStated');
     expect(licenseTerms({ id: 'a', license: 'CreativeML Open RAIL++-M' })).toBe('models.terms.openRail');
     expect(licenseTerms({ id: 'a', license: 'BigScience Open RAIL-M' })).toBe('models.terms.openRailVoice');
+    expect(licenseTerms({ id: 'a', license: 'CircleStone Labs Non-Commercial License 1.2' })).toBe(
+      'models.terms.nonCommercial',
+    );
   });
 
   it('puts the terms of the card of a model before those of its license', () => {
@@ -21,6 +25,13 @@ describe('licenseTerms', () => {
   it('gives no name to a license that nothing states', () => {
     expect(statedLicense('Not stated')).toBeNull();
     expect(statedLicense('Apache-2.0')).toBe('Apache-2.0');
+  });
+});
+
+describe('modelNote', () => {
+  it('says what to know of a second model, and nothing of the others', () => {
+    expect(modelNote({ id: 'anima-aesthetic-v1.1' })).toBe('models.note.anima');
+    expect(modelNote({ id: 'noobai-xl-1.1' })).toBeNull();
   });
 });
 

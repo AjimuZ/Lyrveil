@@ -83,7 +83,7 @@ test('an image profile and the quality are chosen and hold after a reload of the
   expect(settings.image_quality).toBe('alta');
 
   await page.goto('/settings/models');
-  // The catalog has one anime model (ADR 0104), so the second one is a registered checkpoint that says its style.
+  // The other anime model of the catalog has no files here, so the second one is a registered checkpoint.
   const form = page.getByRole('form', { name: 'Aggiungi file locale' });
   await form.getByLabel('Tipo di file').selectOption({ label: 'Modello per immagini (.safetensors)' });
   await expect(form.getByLabel('File', { exact: true })).toHaveValue(CUSTOM_CHECKPOINT);

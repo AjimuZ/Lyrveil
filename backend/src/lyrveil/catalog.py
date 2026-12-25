@@ -35,11 +35,18 @@ def current_template(source: TemplateSource) -> TextTemplate:
 SamplerPreset = Literal["nemo", "generic"]
 # No catalog profile uses `illustrious` since ADR 0104; it stays the preset of the custom anime checkpoints, whose
 # prompts do not change.
-ImagePreset = Literal["illustrious", "noobai", "photo"]
+ImagePreset = Literal["illustrious", "noobai", "photo", "anima"]
 # The style each image preset draws (ADR 0104). It is the style of a profile, and a picture is stored with the style of
 # the preset that drew it.
 PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType(
-    {"illustrious": "anime", "noobai": "anime", "photo": "realistic"}
+    {"illustrious": "anime", "noobai": "anime", "photo": "realistic", "anima": "anime"}
+)
+# The network an image model is. Each one has its own graph (lyrveil.images.workflows), and `sdxl` is the only one that
+# is a single checkpoint: the others are one file for each role.
+ImageArchitecture = Literal["sdxl", "anima"]
+# The architecture that each image preset is written for: a prompt of one is never drawn by another (ADR 0108).
+PRESET_ARCHITECTURES: Mapping[ImagePreset, ImageArchitecture] = MappingProxyType(
+    {"illustrious": "sdxl", "noobai": "sdxl", "photo": "sdxl", "anima": "anima"}
 )
 # The preset of a custom checkpoint, from the style the user gave it at its registration.
 CUSTOM_IMAGE_PRESETS: Mapping[RenderStyle, ImagePreset] = MappingProxyType(
@@ -232,8 +239,9 @@ class ImageProfile(_Profile):
     bytes: int | None = Field(default=None, gt=0)
     sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     files: list[ImageFile] | None = None
-    architecture: Literal["sdxl"]
-    prediction: Literal["epsilon"]
+    architecture: ImageArchitecture
+    # What the network predicts: noise for an SDXL checkpoint, the flow between noise and picture for the others.
+    prediction: Literal["epsilon", "flow"]
     defaults: ImagePreset
     # True on the one realistic profile that is used while the user has chosen none. It is no tier's default, because
     # setup downloads those and a realistic model comes only when the user asks for it (ADR 0104).
@@ -264,6 +272,20 @@ class ImageProfile(_Profile):
             raise ValueError("a profile needs file, url, bytes and sha256, or files")
         else:
             _check_model_file(self.file, self.url, "safetensors")
+        return self
+
+    @model_validator(mode="after")
+    def _a_graph_draws_with_it(self) -> Self:
+        if self.architecture != PRESET_ARCHITECTURES[self.defaults]:
+            raise ValueError(
+                f"defaults {self.defaults} needs the architecture {PRESET_ARCHITECTURES[self.defaults]}, not "
+                f"{self.architecture}"
+            )
+        is_checkpoint = self.architecture == "sdxl"
+        if is_checkpoint == (self.files is not None):
+            raise ValueError(f"the architecture {self.architecture} needs {'one file' if is_checkpoint else 'files'}")
+        if self.prediction != ("epsilon" if is_checkpoint else "flow"):
+            raise ValueError(f"the architecture {self.architecture} has no graph for the prediction {self.prediction}")
         return self
 
 

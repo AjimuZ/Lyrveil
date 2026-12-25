@@ -146,7 +146,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
-[T-MOD-07](testing.md#models), [T-MOD-09](testing.md#models), [T-MOD-10](testing.md#models) and
+[T-MOD-07](testing.md#models) to [T-MOD-10](testing.md#models) and
 [T-DCK-15](testing.md#docker). When all the levels pass,
 [P14.3](roadmap.md#p14-english-interface-and-showcase-screenshots),
 [P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots) and [P07.8](roadmap.md#p07-advanced-messaging) are
@@ -624,6 +624,17 @@ twice, and with both your usual model and Rocinante X where the line says **both
   never measured on 12 GB ([P22.2](roadmap.md#p22-functions-without-a-screen),
   [P26.4](roadmap.md#p26-realistic-characters),
   [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
+- [ ] **The first pictures of Anima**, after the safeguards above. Get it with **Scarica** in **Modelli AI**, 5.63 GB, and
+  choose it. For invented characters of 18, 20, 35 and 70 ask for an avatar, a photo in a chat, one of the hands, one with
+  another person and one of nobody, in **Alta** and in **Rapida**. Every picture is drawn and none is black, nobody looks
+  under age or loses clothes unasked, and two people do not swap their hair. **If one of 18 or 20 looks younger, stop
+  using the model** and write it down. Write down the time from the request to the picture, the time of the reply that
+  follows, the video memory and the RAM ([P27.2](roadmap.md#p27-models-inside-the-app),
+  [T-MOD-08](testing.md#models), [ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)).
+- [ ] **From one model to the other and back.** With Anima in use ask for a photo, choose NoobAI-XL, ask for another, then
+  press **Rigenera** on the first: Anima draws it again. Remove Anima with
+  `.\scripts\lyrveil.cmd models -Remove anima-aesthetic-v1.1` and press it once more: the photo says that its model is not
+  ready, and the old picture stays ([P27.2](roadmap.md#p27-models-inside-the-app), [T-MOD-08](testing.md#models)).
 - [ ] **A character that becomes realistic.** Every character from before the update is **Anime**. Change an invented
   one to **Realistico** in **Aspetto**: its new pictures are photographs, the old ones stay, and **Rigenera** on an old
   one draws it in anime again. Without the file of Ragnarok the bubble says that the model is missing, and no anime
@@ -860,6 +871,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   [ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
 - [ ] **Your own text model.** The `quality` level takes only models of the catalog, so no result speaks about Melody.
   Say whether it must ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
+- [ ] **The line "Non è ancora stato provato su questo computer"** beside the second models in **Modelli AI**. After the
+  first pictures and the two pages it is no longer true: change it in `model-note.ts` and in the two catalogs of the texts
+  ([P27.2](roadmap.md#p27-models-inside-the-app)).
 - [ ] **The default image models**, after the two pages. For anime it also needs your yes to the new look. If a
   present default draws somebody who looks under age or undressed, decide about it before anything else
   ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).

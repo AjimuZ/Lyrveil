@@ -12,8 +12,9 @@ prompts of `VisualConsistencyService.build` for fixed characters and scenes, so 
 the `render` stage would submit; only the lever cells differ from the stored workflow versions, and only in the way
 ADR 0036 asks:
 
-- `grid` cells (every profile): the default settings, and one changed setting at a time (CLIP skip 1, CFG 4.5 and 7,
-  second-pass denoise 0.35 and 0.55). On the default profile also the other sizes (landscape, tall and wide).
+- `grid` cells (every profile that is an SDXL checkpoint): the default settings, and one changed setting at a time (CLIP
+  skip 1, CFG 4.5 and 7, second-pass denoise 0.35 and 0.55). On the default profile also the other sizes (landscape,
+  tall and wide).
 - `identity` cells (the default profile only): the protocol's characters, scenes and seeds at the default settings, and
   the same renders with weight 1.1 on `hair_color` and `eye_color`.
 - `pag` cells (the default profile only): the protocol's renders at the first seed with PerturbedAttentionGuidance on
@@ -27,6 +28,7 @@ measures it against the same prompt without it. The `grid` cells keep the builde
 
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -34,7 +36,7 @@ from lyrveil.catalog import Catalog, ImageProfile, Tier, load_catalog
 from lyrveil.domain.card import VisualProfile
 from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import ImageScene, VisualConsistencyService, age_band
-from lyrveil.images.workflows import Aspect, WorkflowSpec, build_workflow, final_size, resolve_aspect
+from lyrveil.images.workflows import Aspect, build_workflow, final_size, resolve_aspect
 from lyrveil.services.demo_characters import DEMO_CARDS
 
 USAGE = "usage: image_quality.py plan < request.json"
@@ -230,7 +232,8 @@ def plan_document(request: dict[str, Any]) -> dict[str, Any]:
     cells: the attributes the owner checks) and `workflow`. A request with `section` gets only the cells of that
     section: the caller asks for one section at a time, so no answer is longer than Windows PowerShell 5.1 parses.
 
-    Raises KeyError for a missing field or an unknown profile and ValueError for an unknown mode or section.
+    Raises KeyError for a missing field or an unknown profile and ValueError for an unknown mode or section, and for a
+    profile that is no SDXL checkpoint (ADR 0108).
     """
     mode = str(request["mode"])
     if mode not in MODES:
@@ -244,6 +247,8 @@ def plan_document(request: dict[str, Any]) -> dict[str, Any]:
     tier: Tier = request["tier"]
     is_default = catalog.default_image(tier).id == profile.id
     settings = ImageSettings.for_profile(profile, "alta")
+    if settings.architecture != "sdxl":
+        raise ValueError(f"{profile.id} draws in one pass: it has no CLIP skip and no second pass to vary")
     service = VisualConsistencyService()
     people = characters()
     stages = scenes()
@@ -271,22 +276,16 @@ def plan_document(request: dict[str, Any]) -> dict[str, Any]:
         if section != "grid":
             positive = without_identity_weight(positive)
             positive = apply_identity_weight(positive, visual) if weighted else positive
-        spec = WorkflowSpec(
-            preset="alta",
-            aspect=aspect,
-            ckpt_name=settings.checkpoint_file,
-            positive=positive,
-            negative=prompt.negative,
-            seed=seed,
-            steps=settings.steps,
-            cfg=settings.cfg if cfg is None else cfg,
-            sampler=settings.sampler,
-            scheduler=settings.scheduler,
+        levers = replace(
+            settings,
             clip_skip=settings.clip_skip if clip_skip is None else clip_skip,
-            refine_steps=settings.refine_steps,
             refine_denoise=settings.refine_denoise if denoise is None else denoise,
         )
-        graph = build_workflow(spec)
+        graph = build_workflow(
+            levers.workflow_spec(
+                quality="alta", aspect=aspect, positive=positive, negative=prompt.negative, seed=seed, cfg=cfg
+            )
+        )
         if pag is not None:
             graph = insert_pag(graph, pag)
         width, height = final_size("alta", aspect)

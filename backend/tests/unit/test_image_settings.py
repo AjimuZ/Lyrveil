@@ -1,13 +1,17 @@
 """The image settings of each style (ADR 0104): a source that follows the user's choice is asked for the profile and the
 style of the picture, and a fixed value never draws the other style. And the sampler values of each prompt preset (ADR
-0105): the anime ones are those of before, and a photograph has its own in both passes."""
+0105): the anime ones are those of before, a photograph has its own in both passes, and a model that draws in one pass
+has the ones of its card (T-MOD-08)."""
 
+import json
+from dataclasses import asdict
 from typing import Any, get_args
 
-from lyrveil.catalog import ImagePreset
+from lyrveil.catalog import ImagePreset, load_catalog
 from lyrveil.domain.card import RenderStyle
 from lyrveil.images.settings import DEFAULT_SETTINGS, PRESET_SETTINGS, ImageSettings, current_image_settings
 from lyrveil.images.workflows import build_workflow
+from unit.test_catalog import CATALOG_NAME, find
 
 
 def sampler_values(settings: ImageSettings) -> dict[str, Any]:
@@ -55,6 +59,8 @@ def test_every_preset_has_its_documented_sampler_values() -> None:
         "refine_steps": 15,
         "refine_denoise": 0.33,
     }
+    anima = PRESET_SETTINGS["anima"]
+    assert (anima.steps, anima.cfg, anima.sampler, anima.scheduler) == (30, 4.5, "euler", "simple")
 
 
 def test_a_checkpoint_draws_both_passes_with_the_values_of_its_preset() -> None:
@@ -73,3 +79,26 @@ def test_a_checkpoint_draws_both_passes_with_the_values_of_its_preset() -> None:
     assert (first["steps"], first["cfg"]) == (30, 5.0)
     assert (first["sampler_name"], first["scheduler"]) == ("dpmpp_2m_sde", "karras")
     assert (second["steps"], second["cfg"], second["denoise"]) == (15, 5.0, 0.33)
+
+
+def test_a_profile_with_several_files_draws_in_one_pass_with_each_of_them() -> None:
+    catalog = load_catalog(find("config", CATALOG_NAME))
+    profile = next(profile for profile in catalog.image if profile.id == "anima-aesthetic-v1.1")
+    settings = ImageSettings.for_profile(profile, "rapida")
+    assert (settings.architecture, settings.render_style, settings.quality) == ("anima", "anime", "rapida")
+    spec = settings.workflow_spec(quality="alta", aspect="tall", positive="1girl", negative="child", seed=7)
+    graph = build_workflow(spec)
+    assert [graph["1"]["inputs"]["unet_name"], graph["2"]["inputs"]["clip_name"], graph["3"]["inputs"]["vae_name"]] == [
+        "anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors",
+        "anima-aesthetic-v1.1/qwen_3_06b_base.safetensors",
+        "anima-aesthetic-v1.1/qwen_image_vae.safetensors",
+    ]
+    assert [node["class_type"] for node in graph.values()].count("KSampler") == 1
+    # A job keeps the settings it started with in its payload, and reads them again at each stage.
+    assert ImageSettings(**json.loads(json.dumps(asdict(settings)))) == settings
+
+
+def test_the_settings_of_a_job_from_before_the_other_models_are_those_of_a_checkpoint() -> None:
+    stored = asdict(ImageSettings())
+    del stored["text_encoder_file"], stored["vae_file"]
+    assert ImageSettings(**stored) == ImageSettings()

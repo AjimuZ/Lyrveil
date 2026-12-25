@@ -1,5 +1,5 @@
 """Tests the workflow templates and builder (T-IMG-14, unit level): graphs, links, seed, sizes, ckpt_name, tiling, and
-the lowest CFG (T-IMG-21)."""
+the lowest CFG (T-IMG-21). And the graphs of the models in several files, which draw in one pass (T-MOD-08)."""
 
 import json
 from dataclasses import replace
@@ -18,6 +18,7 @@ from lyrveil.images.workflows import (
     build_workflow,
     final_size,
     load_template,
+    template_architecture,
     workflows_dir,
 )
 from lyrveil.model_files import check_name
@@ -42,6 +43,25 @@ BASE_CLASSES = {
     "8": "SaveImage",
 }
 TILE = {"tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8}
+# ADR 0108: the sizes of Alta for a model that draws in one pass.
+ONE_PASS_ALTA = {
+    "square": (1248, 1248),
+    "portrait": (1040, 1520),
+    "landscape": (1520, 1040),
+    "tall": (960, 1680),
+    "wide": (1680, 960),
+}
+ANIMA_CLASSES = {
+    "1": "UNETLoader",
+    "2": "CLIPLoader",
+    "3": "VAELoader",
+    "4": "CLIPTextEncode",
+    "5": "CLIPTextEncode",
+    "6": "EmptyLatentImage",
+    "7": "KSampler",
+    "8": "VAEDecode",
+    "9": "SaveImage",
+}
 
 
 def spec(**changes: Any) -> WorkflowSpec:
@@ -54,6 +74,22 @@ def spec(**changes: Any) -> WorkflowSpec:
         seed=1234567,
     )
     return replace(base, **changes)
+
+
+def anima_spec(**changes: Any) -> WorkflowSpec:
+    return spec(
+        **{
+            "architecture": "anima",
+            "ckpt_name": "some-anima/model.safetensors",
+            "text_encoder_name": "some-anima/encoder.safetensors",
+            "vae_name": "some-anima/vae.safetensors",
+            "steps": 30,
+            "cfg": 4.5,
+            "sampler": "euler",
+            "scheduler": "simple",
+            **changes,
+        }
+    )
 
 
 def classes(graph: dict[str, Any]) -> dict[str, str]:
@@ -220,3 +256,97 @@ def test_every_image_is_drawn_at_a_cfg_where_the_negative_prompt_works() -> None
     assert ImageSettings().cfg >= MIN_CFG
     graph = build_workflow(spec(cfg=MIN_CFG))
     assert graph["6"]["inputs"]["cfg"] == graph["11"]["inputs"]["cfg"] == MIN_CFG
+
+
+@pytest.mark.parametrize("preset", ["alta", "rapida"])
+def test_anima_loads_its_three_files_and_draws_in_one_pass(preset: Any) -> None:
+    graph = build_workflow(anima_spec(preset=preset, seed=99))
+    assert classes(graph) == ANIMA_CLASSES
+    assert graph["1"]["inputs"] == {"unet_name": "some-anima/model.safetensors", "weight_dtype": "default"}
+    assert graph["2"]["inputs"] == {
+        "clip_name": "some-anima/encoder.safetensors",
+        "type": "stable_diffusion",
+        "device": "default",
+    }
+    assert graph["3"]["inputs"] == {"vae_name": "some-anima/vae.safetensors"}
+    assert graph["4"]["inputs"] == {"clip": ["2", 0], "text": "1girl, red hair"}
+    assert graph["5"]["inputs"] == {"clip": ["2", 0], "text": "worst quality"}
+    assert graph["7"]["inputs"] == {
+        "model": ["1", 0],
+        "positive": ["4", 0],
+        "negative": ["5", 0],
+        "latent_image": ["6", 0],
+        "seed": 99,
+        "steps": 30,
+        "cfg": 4.5,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1.0,
+    }
+    assert graph["8"]["inputs"] == {"samples": ["7", 0], "vae": ["3", 0]}
+    assert graph["9"]["inputs"] == {"images": ["8", 0], "filename_prefix": "lyrveil"}
+
+
+@pytest.mark.parametrize("aspect", list(FIRST_PASS_SIZES))
+def test_a_model_of_one_pass_draws_at_the_size_of_the_saved_image(aspect: Any) -> None:
+    sizes = {"alta": ONE_PASS_ALTA[aspect], "rapida": FIRST_PASS_SIZES[aspect]}
+    for preset in ("alta", "rapida"):
+        latent = build_workflow(anima_spec(preset=preset, aspect=aspect))["6"]["inputs"]
+        width, height = final_size(preset, aspect, "anima")
+        assert (latent["width"], latent["height"], latent["batch_size"]) == (width, height, 1)
+        assert (width, height) == sizes[preset]
+        assert (width % 16, height % 16) == (0, 0)
+    alta, sdxl = sizes["alta"], ALTA_FINAL[aspect]
+    assert 1_500_000 < alta[0] * alta[1] < 1_700_000
+    assert alta[0] / alta[1] == pytest.approx(sdxl[0] / sdxl[1], rel=0.01)
+
+
+@pytest.mark.parametrize("preset", ["alta", "rapida"])
+def test_a_tiled_retry_of_one_pass_replaces_only_the_decode(preset: Any) -> None:
+    plain, tiled = build_workflow(anima_spec(preset=preset)), build_workflow(anima_spec(preset=preset, tiled=True))
+    assert classes(tiled) == {**ANIMA_CLASSES, "8": "VAEDecodeTiled"}
+    assert tiled["8"]["inputs"] == {"samples": ["7", 0], "vae": ["3", 0], **TILE}
+    assert {key: value for key, value in tiled.items() if key != "8"} == {
+        key: value for key, value in plain.items() if key != "8"
+    }
+
+
+@pytest.mark.parametrize("tiled", [False, True])
+@pytest.mark.parametrize("preset", ["alta", "rapida"])
+def test_the_only_pass_is_the_phase_of_the_drawing_and_each_file_one_of_loading(preset: Any, tiled: bool) -> None:
+    phases = ProgressMap.of(build_workflow(anima_spec(preset=preset, tiled=tiled)))
+    assert phases.loaders == {"1", "2", "3"}
+    assert phases.samplers == {"7": "sampling"}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"text_encoder_name": None},
+        {"vae_name": None},
+        {"ckpt_name": "model.safetensors"},
+        {"ckpt_name": "../some-anima/model.safetensors"},
+        {"ckpt_name": "some-anima/../model.safetensors"},
+        {"ckpt_name": "some-anima/deeper/model.safetensors"},
+        {"text_encoder_name": "some-anima/encoder.gguf"},
+        {"vae_name": "some-anima\\vae.safetensors"},
+        {"cfg": 1.0},  # ADR 0103 holds for every model: under MIN_CFG there is no safety negative.
+        {"scheduler": "exponential"},
+        {"architecture": "flux"},
+    ],
+)
+def test_a_model_in_several_files_needs_each_of_them_in_the_folder_of_its_profile(changes: dict[str, Any]) -> None:
+    with pytest.raises(WorkflowError):
+        build_workflow(anima_spec(**changes))
+
+
+def test_a_checkpoint_takes_no_other_file() -> None:
+    with pytest.raises(WorkflowError):
+        build_workflow(spec(vae_name="some-anima/vae.safetensors"))
+
+
+def test_a_stored_image_names_the_architecture_that_drew_it() -> None:
+    assert template_architecture("sdxl_hires_tiled.v1.json") == "sdxl"
+    assert template_architecture("anima.v1.json") == template_architecture("anima_tiled.v1.json") == "anima"
+    # A graph that is no longer registered comes from before the other models.
+    assert template_architecture("sdxl_base.v1.json") == "sdxl"

@@ -44,6 +44,7 @@ license gets its line there.
 | `rocinante-12b-v1.1` | TheDrummer with BeaverAI, GGUF by bartowski | Field `other`, **no terms given** | Mistral Nemo Base 2407, Apache 2.0 |
 | `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
 | `juggernaut-xl-ragnarok`, optional, for the realistic characters ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) | KandooAI | CreativeML OpenRAIL-M | SDXL 1.0, CreativeML Open RAIL++-M |
+| `anima-aesthetic-v1.1`, optional, the second choice for the anime characters ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)) | CircleStone Labs | **CircleStone Labs Non-Commercial License 1.2**: [private use only](#anima-aesthetic-v11) | NVIDIA Cosmos-Predict2, NVIDIA Open Model License |
 | `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
 | `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
 
@@ -87,6 +88,24 @@ Lyrveil uses the file unmodified and does not distribute it.
 The [model card](https://huggingface.co/Laxhar/noobai-XL-1.1) adds terms of its own, read again on 2026-12-24. They forbid
 every commercial use of the model, of models made from it and of the pictures it draws. They also ask who shares its work
 to share the prompts and the workflow too. Private use is allowed.
+
+### Anima Aesthetic v1.1
+
+The model may be used for private purposes only. The catalog links the
+[license](https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md) at a
+fixed commit, read on 2026-12-24. Read it yourself. Summary in our words:
+
+- **The model.** Personal use, research, private entertainment and hobbies are allowed. Every commercial or production use
+  of the model needs another license from its author.
+- **Output.** The licensor claims no rights in the pictures. They may be used for any purpose, also a commercial one, that
+  the license does not forbid.
+- **Use restrictions apply to every user.** Nothing unlawful, fraudulent, defamatory or abusive, no sexual content about
+  minors, no intimate picture of a person without consent, and nothing that violates the rights of others, the rights of a
+  person over their own likeness included.
+- **Distribution.** Whoever passes the model on must add a copy of the license and its attribution notice. Lyrveil
+  downloads the files unmodified and does not distribute them.
+- It is a derivative of NVIDIA Cosmos-Predict2, so the NVIDIA Open Model License holds for that part. Built on NVIDIA
+  Cosmos.
 
 ### Supertonic 3
 
@@ -181,8 +200,8 @@ Docker Desktop and the NVIDIA driver are prerequisites that the user installs. T
 
 ## Names
 
-KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Mistral, Cohere, Supertonic, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
+KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Anima, CircleStone Labs, Cosmos, Mistral, Cohere, Supertonic, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Anima by CircleStone Labs, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.

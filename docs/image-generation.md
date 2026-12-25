@@ -372,8 +372,9 @@ Every tag the builder adds on its own, outside the card and the scene, is in the
 ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)): the positive tags of the tables below in
 `backend/src/lyrveil/policy/allowed.py`, the negative tags in `backend/src/lyrveil/policy/forbidden.py`.
 
-The order, the examples and the tables are those of the anime characters. A picture of a realistic one fills the same
-slots with [the words of a photograph](#the-words-of-a-photograph).
+The order, the examples and the tables are those of the anime characters with an SDXL model. A picture of a realistic one
+fills the same slots with [the words of a photograph](#the-words-of-a-photograph), and one of Anima adds
+[a few of its own](#the-words-of-anima).
 
 Code assembles the prompt in a fixed order:
 
@@ -514,6 +515,34 @@ waist-up shot, harbor, sunset, warm lighting, old map, table, soft colors, brass
   is still there after these rules. As a place, an object or a pose it is left out.
 - No negative of a card or a scene may hold what the picture is (`photo`, `realistic`), a word of the ages, a tag with
   an age of its own, the age band of the character, or swimwear while the picture shows swimwear.
+
+#### The words of Anima
+
+P27.2, [ADR 0108](decisions/0108-the-second-image-model-of-each-style.md). The `anima` preset writes the tags of the anime
+style, in the same order and with the same house style, details and caps. **Nothing has been drawn with it yet**: its words
+come from the [card](https://huggingface.co/circlestone-labs/Anima) of the model.
+
+```text
+masterpiece, best quality, safe, 1girl, solo, adult, woman, 27 year old adult woman, official art, anime coloring,
+shiny hair, depth of field, blurry background, red hair, short hair, messy hair, green eyes, freckles, slim, ink stains,
+canvas jacket, many pockets, necklace, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table,
+soft colors, brass compass pendant
+```
+
+What differs from the other anime presets:
+
+| Part | Value for `anima` |
+| --- | --- |
+| Quality and rating tags | `masterpiece, best quality`, `safe`. The card advises against its score tags for this version |
+| People | The tags, then the phrase of a photograph with every age as a number |
+| Weights | None. The text encoder is a language model and reads them on another scale |
+| Clothes | `fully clothed` after the outfit, by the rule of a photograph |
+| Left out | A word for a young look, an age of its own and the name of a person, by the rules of a photograph |
+| Base negative | `worst quality, low quality, artist name, jpeg artifacts, chromatic aberration, bad hands, extra digits, border, white border` |
+| Never negated | What the picture is (`anime`, `illustration`, `drawing`), and the words of the ages |
+
+The house style negative and the safety negative are the same. The first chunk of 75 tokens has no meaning for this
+encoder.
 
 ### Caps and prompt chunks
 
@@ -721,7 +750,7 @@ the default is **not measured** yet. The smoke run of 2026-11-26 is no result
 
 ## Default parameters
 
-The active [image profile](models.md#image-profiles) selects the checkpoint and its preset
+The active [image profile](models.md#image-profiles) selects the model files and their preset
 ([ADR 0024](decisions/0024-selectable-model-profiles.md)). There is one for the anime characters and one for the realistic
 ones ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). The quality preset selects one or two
 passes
@@ -752,6 +781,8 @@ Euler ancestral, 20 to 28 steps, CFG from 3 to 7 and CLIP skip 2. They are not o
 
 The values of `photo` are those of the Juggernaut XL Ragnarok card, with its CFG for portraits. The card says nothing about
 CLIP skip. Every realistic profile has them, a custom one too (`PRESET_SETTINGS` in `lyrveil.images.settings`).
+
+A model in several files has [values and sizes of its own](#models-that-draw-in-one-pass).
 
 The lowest CFG is `MIN_CFG` of the content policy ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
 At 1 ComfyUI skips the negative prompt, and the safety negative with it. A stored request or image with a lower value is
@@ -798,6 +829,26 @@ settings, with the checkpoint loaded:
 
 The peaks are NVML's for the whole 12282 MiB card, the desktop's 856 MiB included. The rule, computed by
 `backend/tests/gpu_probe/image_presets.py` from three **Alta** renders per profile, keeps **Alta** as the default.
+
+### Models that draw in one pass
+
+A profile with [several files](models.md#image-profiles-with-several-files) draws once, at the size of the saved picture
+([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). **Alta** and **Rapida** differ in the size only:
+
+| Preset | Square, portrait, landscape, tall, wide |
+| --- | --- |
+| **Alta** | 1248 x 1248, 1040 x 1520, 1520 x 1040, 960 x 1680, 1680 x 960 |
+| **Rapida** | 1024 x 1024, 832 x 1216, 1216 x 832, 768 x 1344, 1344 x 768 |
+
+| Parameter | `anima` | Source |
+| --- | --- | --- |
+| Steps | 30 | Card: 30 to 50 |
+| CFG | 4.5 | Card: 4 to 5 |
+| Sampler, scheduler | `euler`, `simple` | The author's ComfyUI graph |
+| CLIP skip, second pass | None | The graph has no such node |
+
+No time was measured on this machine. One user drew with Anima Aesthetic v1.0 in 38.5 s on an RTX 4070, at 1024 x 1536
+([study](verification/2026-12-24-image-models.md)).
 
 ### Measured levers
 
@@ -860,6 +911,8 @@ text, so a prompt cannot change the graph.
 | `sdxl_hires.v1.json` | **Alta**. Two passes |
 | `sdxl_hires_tiled.v1.json` | **Alta** retry after out of memory. Tiled decode and encode |
 | `sdxl_base_tiled.v2.json` | **Rapida** retry after out of memory. Tiled decode |
+| `anima.v1.json` | **Alta** and **Rapida** of Anima. One pass |
+| `anima_tiled.v1.json` | The retry of both after out of memory. Tiled decode |
 
 `sdxl_hires.v1.json`:
 
@@ -889,6 +942,9 @@ text, so a prompt cannot change the graph.
 - `sdxl_base.v2.json` is nodes 1 to 8 of the same graph, with node 8 saving node 7. Version 1 had the same nodes with
   `ckpt_name` fixed to v1.0. Version 2 takes `ckpt_name` from the profile.
 - `ckpt_name` always comes from the catalog or from a registered custom profile, never from user text.
+- `anima.v1.json` loads its three files with `UNETLoader`, `CLIPLoader` (`type` `stable_diffusion`) and `VAELoader`, each
+  named `<profile>/<file>`, then has two `CLIPTextEncode`, an `EmptyLatentImage` at the final size, one `KSampler`,
+  `VAEDecode` and `SaveImage`. ComfyUI knows the shift of the model, so no sampling node is needed.
 - The tiled files replace `VAEDecode` with `VAEDecodeTiled` and `VAEEncode` with `VAEEncodeTiled` (`tile_size` 512,
   `overlap` 64, `temporal_size` 64, `temporal_overlap` 8).
 - Both passes share the seed. Final width and height are the first-pass size times 1.5, rounded to a multiple of 8.
@@ -906,9 +962,9 @@ text, so a prompt cannot change the graph.
 | --- | --- | --- |
 | `prompt` | Job stage | Sta preparando l'immagine… |
 | `waiting` | Lifecycle state | In attesa della scheda video… |
-| `loading` | `executing` with node `1` | Sta preparando i pennelli… |
-| `sampling` | `progress` of node `6`, with `value` and `max` | Sta disegnando… 12/28 |
-| `refining` | `progress` of node `11`, **Alta** only | Sta rifinendo i dettagli… 6/14 |
+| `loading` | `executing` with a node that loads a model file | Sta preparando i pennelli… |
+| `sampling` | `progress` of the `KSampler` that starts from the empty latent, with `value` and `max` | Sta disegnando… 12/28 |
+| `refining` | `progress` of the other `KSampler`, for **Alta** of an SDXL model only | Sta rifinendo i dettagli… 6/14 |
 | `saving` | Job stage | Quasi fatto… |
 
 Percentages come only from real `progress` values. Other phases show an indeterminate indicator.
@@ -975,7 +1031,10 @@ conversation that is not being produced, keeps the image's caption as the new va
 the `render` stage, so no text model is needed. An image outside a conversation cannot be regenerated yet. Since P22.2 it
 keeps the image profile of the image, whose tags are in the stored prompt, and uses the active one only when that file
 is gone. Since P26.4 the active one is that of the style of the image, also after its character changed style: an anime
-picture is never drawn again by a realistic model, nor the opposite.
+picture is never drawn again by a realistic model, nor the opposite. Since P27.2 another model takes the place of a
+missing one only when it has the same architecture, because the stored prompt is written for it: the active one, or else
+the default of the style. Otherwise the job fails with `MODEL_FILE_MISSING` and names the model of the image
+([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)).
 
 The gallery's advanced dialog can edit positive and negative prompts. The [sanitizer](#sanitizer) rules for user weights apply, the
 safety negative is always appended and the guard always runs.
@@ -1001,6 +1060,7 @@ Delivered in P06.4 for `IMAGE_OOM` (T-IMG-11, `backend/tests/integration/test_im
 - Each out of memory releases the image lease with `oom`, and the orchestrator restarts ComfyUI before the next try
   ([Load failures](gpu-orchestration.md#load-failures-and-launch-levels)).
 - The first retry, after 10 s, uses the tiled file of the same preset, with the same seed.
+- A model that draws in one pass gets the same tries. Its last one is smaller, with its own tiled file.
 - When the tiled **Alta** try runs out of memory too, `render_retry` in `services/image_generation.py` queues one last
   try 10 s later with `quality` `rapida` and `fallback_from` `alta` in the payload (`JobFailedError.fallback`, which
   restarts the stage's attempt count). It uses `sdxl_base_tiled.v2.json`, since the card has already run out twice, and
@@ -1020,7 +1080,7 @@ Not active in 1.0:
 | LoRA | `character_visual_profiles.loras_json` and a workflow template slot. The model card states that modules trained on Illustrious v0.1 work with v1.0 |
 | Reference images, IP-Adapter, ControlNet | `reference_asset_ids_json`, stored assets. They need extra models, so [R-MOD-06](requirements.md#4-models) and the non-goals must change first |
 | Face and hand detailer | Needs a detection model and custom nodes. See [ADR 0026](decisions/0026-two-pass-image-rendering.md) |
-| v-prediction checkpoints | `prediction` in the catalog. 1.0 accepts only `epsilon` |
+| v-prediction checkpoints | `prediction` in the catalog. An SDXL checkpoint accepts only `epsilon` |
 
 Other checkpoints are already selectable through [image profiles](models.md#image-profiles). Custom nodes needed for
 any extension would require an ADR, because `--disable-all-custom-nodes` is part of the security model.

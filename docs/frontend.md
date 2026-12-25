@@ -371,8 +371,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   focused, and keeps text already typed. The message is sent like any other, with `intent: auto`, and the backend's
   request detector turns a photo request into an image reply; the answer adds the user's message and the image
   placeholder (`kind: image`, `queued`) to the list. The image form of P05.5b is removed. The store keeps the latest `image.progress` of each placeholder: its bubble
-  shows the phase (**Preparo la scena…**, **Carico il modello per le immagini…**, **Disegno l'immagine (prima
-  passata)…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
+  shows the phase (**Preparo la scena…**, **Carico il modello per le immagini…**, **Disegno
+  l'immagine…**, **Rifinisco i dettagli (seconda passata)…**, **Salvo l'immagine…**), a bar and **14 di 28** while the
   phase counts steps, and the header says **Sta disegnando…**. `message.completed`, `image.completed`, `message.failed` or
   a deleted message drop the progress; a progress event for an image that is already final is ignored. A `message.failed`
   with `MODEL_FILE_MISSING` shows **L'immagine si è fermata: il suo modello non è pronto su questo computer.** with the
@@ -1188,7 +1188,8 @@ Since P27.4 ([ADR 0107](decisions/0107-download-models-from-the-app.md)) a model
 of a file are **Pronto**, **File non valido** and **Da scaricare**, and the command with **Copia il comando** is gone: it
 stays in [Operations](operations.md). A catalog profile whose files are not there has **Scarica** (named **Scarica** and
 the profile's name) in the place of **Usa**; one above the machine's tier keeps its disabled **Usa** and is not offered.
-The default of the tier, and that of the realistic style, are marked **Consigliato**.
+The default of the tier, and that of the realistic style, are marked **Consigliato**. A second choice has a line of its
+own instead, from `model-note.ts` (P27.2): what its license allows, and that it was not tried on this computer yet.
 
 - **Scarica** opens `lyr-download-dialog`: **Scaricare da Internet?**, then for each model its name, the bytes that are
   still missing, its license with the link of the catalog, and one line of what the license forbids. That line comes from

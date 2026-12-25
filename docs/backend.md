@@ -277,6 +277,11 @@ takes its own steps and `denoise`. Each node is checked for its class before it 
 documented range raises `WorkflowError`. `final_size` gives the saved size: the first-pass size, times 1.5 for **Alta**,
 a multiple of 8.
 
+Since P27.2 the file is also chosen by the architecture of the profile. For `anima` the builder sets the three file
+names instead of `ckpt_name`, no CLIP skip and one pass, and `final_size` gives the size it draws at
+([Models that draw in one pass](image-generation.md#models-that-draw-in-one-pass)). `template_architecture` tells the
+architecture of a stored image from its `workflow_id`.
+
 The sampler name is checked for shape only, not against ComfyUI's `KSAMPLER_NAMES`; ComfyUI refuses an unknown name
 at validation. The backend and test images copy `workflows/` to `/app/workflows/comfyui`. The `render` stage of
 `image_request` calls the builder ([Image job](#image-job)).

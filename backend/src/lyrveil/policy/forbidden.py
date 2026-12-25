@@ -158,6 +158,13 @@ BASE_NEGATIVE: Mapping[str, tuple[str, ...]] = MappingProxyType(
         # The optional negative of the Juggernaut XL Ragnarok card (ADR 0104), then the hands as for the other presets
         # (ADR 0052), in the words of a photograph model.
         "photo": word_list("bad eyes, cgi, airbrushed, plastic, deformed, watermark, bad hands, extra fingers"),
+        # The negative of the Anima card (ADR 0108) without its score tags, which the card advises against for the
+        # Aesthetic model, and without `blurry`, which would fight the house style's `blurry background`. Then the hands
+        # as for the other presets (ADR 0052), and the two tags against the white frames that model can draw.
+        "anima": word_list(
+            "worst quality, low quality, artist name, jpeg artifacts, chromatic aberration, bad hands, extra digits, "
+            "border, white border"
+        ),
     }
 )
 
@@ -207,6 +214,10 @@ PHOTO_AGE_TERMS = word_list("year old, years old, yo")
 PHOTO_MEDIUM_TERMS = frozenset(
     word_list("photo, photograph, photography, photorealistic, realistic, realism, real life")
 )
+
+# ADR 0108: what a picture of Anima is. Its negative cannot hold one of these, which the own negative of a character
+# that was realistic may well name.
+ANIME_MEDIUM_TERMS = frozenset(word_list("anime, anime style, illustration, drawing, 2d"))
 
 # ADR 0018: the safety negative, after the house style negative in every negative prompt, whatever the profile, the
 # card or the scene says. A scene tag holding one of its words is refused, as it would fight the negative, and so is a

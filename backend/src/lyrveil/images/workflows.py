@@ -1,7 +1,8 @@
 """Workflow builder: fills the versioned ComfyUI templates of `workflows/comfyui/` with typed values.
 
 Only typed values reach the graph. Text goes into the two `CLIPTextEncode` inputs as data, so a prompt cannot add a node
-or a link, and `ckpt_name` comes from the caller's image profile, never from a prompt.
+or a link, and the names of the model files come from the caller's image profile, never from a prompt. An SDXL
+checkpoint draws in two passes at **Alta**; a model in several files draws in one pass at both qualities (ADR 0108).
 """
 
 import copy
@@ -12,6 +13,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any, Final, Literal
 
+from lyrveil.catalog import ImageArchitecture
 from lyrveil.images.visual_consistency import Framing
 from lyrveil.policy.forbidden import MIN_CFG
 
@@ -25,13 +27,18 @@ class WorkflowError(Exception):
     """A template is missing or malformed, or a spec value is out of range. The first is a packaging fault."""
 
 
-# docs/image-generation.md (Workflow): the files, one per preset and per tiled variant. A new version of a graph is
-# a new file and a new row here; the old file stays valid for stored images.
-TEMPLATES: Final[dict[tuple[QualityPreset, bool], str]] = {
-    ("rapida", False): "sdxl_base.v2.json",
-    ("rapida", True): "sdxl_base_tiled.v2.json",
-    ("alta", False): "sdxl_hires.v1.json",
-    ("alta", True): "sdxl_hires_tiled.v1.json",
+# docs/image-generation.md (Workflow): the files, one per architecture, preset and tiled variant. A model that draws in
+# one pass has one file for both presets, since only the size changes. A new version of a graph is a new file and a new
+# row here; the old file stays valid for stored images.
+TEMPLATES: Final[dict[tuple[ImageArchitecture, QualityPreset, bool], str]] = {
+    ("sdxl", "rapida", False): "sdxl_base.v2.json",
+    ("sdxl", "rapida", True): "sdxl_base_tiled.v2.json",
+    ("sdxl", "alta", False): "sdxl_hires.v1.json",
+    ("sdxl", "alta", True): "sdxl_hires_tiled.v1.json",
+    ("anima", "rapida", False): "anima.v1.json",
+    ("anima", "rapida", True): "anima_tiled.v1.json",
+    ("anima", "alta", False): "anima.v1.json",
+    ("anima", "alta", True): "anima_tiled.v1.json",
 }
 TEMPLATE_NAME_PATTERN: Final = re.compile(r"^[a-z0-9_]+\.v[0-9]+\.json$")
 
@@ -42,6 +49,16 @@ FIRST_PASS_SIZES: Final[dict[Aspect, tuple[int, int]]] = {
     "landscape": (1216, 832),
     "tall": (768, 1344),
     "wide": (1344, 768),
+}
+# ADR 0108: the sizes of **Alta** for a model that draws in one pass, in multiples of 16 and near 1.6 megapixels, each
+# with the proportions of the Alta size of SDXL for its aspect. **Rapida** draws at FIRST_PASS_SIZES, which are
+# multiples of 16 too.
+ONE_PASS_SIZES: Final[dict[Aspect, tuple[int, int]]] = {
+    "square": (1248, 1248),
+    "portrait": (1040, 1520),
+    "landscape": (1520, 1040),
+    "tall": (960, 1680),
+    "wide": (1680, 960),
 }
 # ADR 0036 (Aspect `auto`): the aspect each framing of ImageScene gets. Close framings are portrait, a full figure is
 # tall so it is not drawn small, and a wide shot is wide.
@@ -62,16 +79,32 @@ CFG_RANGE: Final = (MIN_CFG, 12.0)
 REFINE_STEPS_RANGE: Final = (8, 30)
 REFINE_DENOISE_RANGE: Final = (0.3, 0.6)
 MAX_SEED: Final = 4294967295
-SCHEDULERS: Final = frozenset({"normal", "karras"})
+SCHEDULERS: Final = frozenset({"normal", "karras", "simple"})
 # The sampler's shape only. ComfyUI's own list (`KSAMPLER_NAMES`) is not copied here, so an unknown name that has this
 # shape is refused by ComfyUI at validation and surfaces as WorkflowRejectedError.
 _SAMPLER_SHAPE: Final = re.compile(r"^[a-z0-9_]{1,40}$")
 # The names lyrveil.model_files accepts for a checkpoint, so that every file that can be registered can be drawn with.
 _CKPT_SHAPE: Final = re.compile(r"^[A-Za-z0-9._-]{1,128}\.safetensors$")
+# A file of a model in several files as ComfyUI knows it: the folder of its profile, then its name (IMAGE_ROLE_FOLDERS
+# and ID_PATTERN of lyrveil.catalog).
+_ROLE_FILE_SHAPE: Final = re.compile(r"^[a-z0-9][a-z0-9.-]{1,47}/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.safetensors$")
 
-# Node identifiers shared by the four files. A test checks each file against these classes.
+# Node identifiers shared by the four SDXL files. A test checks each file against these classes.
 _LOADER, _CLIP_SKIP, _POSITIVE, _NEGATIVE, _LATENT, _FIRST_PASS, _SAVE = "1", "2", "3", "4", "5", "6", "8"
 _UPSCALE, _SECOND_PASS = "9", "11"
+# Those shared by the files of the models that draw in one pass.
+_MODEL, _TEXT_ENCODER, _VAE, _ONE_POSITIVE, _ONE_NEGATIVE, _ONE_LATENT, _ONE_PASS, _ONE_SAVE = (
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "9",
+)
+# The empty latent of each of those models: the channels and the scale that its sampler expects.
+_LATENT_CLASSES: Final[dict[ImageArchitecture, str]] = {"anima": "EmptyLatentImage"}
 
 
 @dataclass(frozen=True)
@@ -81,6 +114,10 @@ class WorkflowSpec:
     `ckpt_name` is the checkpoint file name of the active image profile. `seed` is shared by both passes. `steps`,
     `cfg`, `sampler` and `scheduler` are the first pass's; the second pass of **Alta** reuses `cfg` and `seed`, and
     takes its own steps and denoise.
+
+    For an `architecture` other than `sdxl`, `ckpt_name` is the diffusion model, `text_encoder_name` and `vae_name` are
+    the other two files, each as `<profile id>/<file>`, and there is one pass: `clip_skip` and the values of the second
+    pass are not used.
     """
 
     preset: QualityPreset
@@ -97,6 +134,9 @@ class WorkflowSpec:
     clip_skip: int = 2
     refine_steps: int = 14
     refine_denoise: float = 0.45
+    architecture: ImageArchitecture = "sdxl"
+    text_encoder_name: str | None = None
+    vae_name: str | None = None
 
 
 def workflows_dir() -> Path:
@@ -141,11 +181,20 @@ def resolve_aspect(requested: RequestedAspect, framing: Framing) -> Aspect:
     return fixed[requested]
 
 
-def final_size(preset: QualityPreset, aspect: Aspect) -> tuple[int, int]:
-    """Returns the (width, height) of the saved image: the first-pass size, times 1.5 for Alta, a multiple of 8."""
+def template_architecture(workflow_id: str) -> ImageArchitecture:
+    """Returns the architecture of the template a stored image names as its `workflow_id`. A file that is no longer
+    registered is an earlier version of an SDXL graph, the only ones there were."""
+    return next((architecture for (architecture, _, _), name in TEMPLATES.items() if name == workflow_id), "sdxl")
+
+
+def final_size(preset: QualityPreset, aspect: Aspect, architecture: ImageArchitecture = "sdxl") -> tuple[int, int]:
+    """Returns the (width, height) of the saved image: the first-pass size for Rapida; for Alta that size times 1.5, a
+    multiple of 8, or the size of ONE_PASS_SIZES for a model that draws in one pass."""
     width, height = FIRST_PASS_SIZES[aspect]
     if preset == "rapida":
         return width, height
+    if architecture != "sdxl":
+        return ONE_PASS_SIZES[aspect]
     return _round8(width * ALTA_SCALE), _round8(height * ALTA_SCALE)
 
 
@@ -155,7 +204,16 @@ def build_workflow(spec: WorkflowSpec) -> dict[str, Any]:
     Raises WorkflowError when a value is out of the documented range or a template no longer has the expected nodes.
     """
     _validate(spec)
-    graph = load_template(TEMPLATES[(spec.preset, spec.tiled)])
+    graph = load_template(TEMPLATES[(spec.architecture, spec.preset, spec.tiled)])
+    if spec.architecture == "sdxl":
+        _fill_two_passes(graph, spec)
+    else:
+        _fill_one_pass(graph, spec)
+    return copy.deepcopy(graph)
+
+
+def _fill_two_passes(graph: dict[str, Any], spec: WorkflowSpec) -> None:
+    """Writes `spec` into the graph of an SDXL checkpoint, whose second pass exists only at Alta."""
     width, height = FIRST_PASS_SIZES[spec.aspect]
     _inputs(graph, _LOADER, "CheckpointLoaderSimple")["ckpt_name"] = spec.ckpt_name
     _inputs(graph, _CLIP_SKIP, "CLIPSetLastLayer")["stop_at_clip_layer"] = -spec.clip_skip
@@ -171,7 +229,20 @@ def build_workflow(spec: WorkflowSpec) -> dict[str, Any]:
             raise WorkflowError("template scale_by differs from ALTA_SCALE")
         second = _inputs(graph, _SECOND_PASS, "KSampler")
         second.update(seed=spec.seed, cfg=spec.cfg, steps=spec.refine_steps, denoise=spec.refine_denoise)
-    return copy.deepcopy(graph)
+
+
+def _fill_one_pass(graph: dict[str, Any], spec: WorkflowSpec) -> None:
+    """Writes `spec` into the graph of a model in several files, which draws at the size of the saved image."""
+    _inputs(graph, _MODEL, "UNETLoader")["unet_name"] = spec.ckpt_name
+    _inputs(graph, _TEXT_ENCODER, "CLIPLoader")["clip_name"] = spec.text_encoder_name
+    _inputs(graph, _VAE, "VAELoader")["vae_name"] = spec.vae_name
+    _inputs(graph, _ONE_POSITIVE, "CLIPTextEncode")["text"] = spec.positive
+    _inputs(graph, _ONE_NEGATIVE, "CLIPTextEncode")["text"] = spec.negative
+    latent = _inputs(graph, _ONE_LATENT, _LATENT_CLASSES[spec.architecture])
+    latent["width"], latent["height"] = final_size(spec.preset, spec.aspect, spec.architecture)
+    only = _inputs(graph, _ONE_PASS, "KSampler")
+    only.update(seed=spec.seed, steps=spec.steps, cfg=spec.cfg, sampler_name=spec.sampler, scheduler=spec.scheduler)
+    _inputs(graph, _ONE_SAVE, "SaveImage")
 
 
 def _round8(value: float) -> int:
@@ -187,12 +258,18 @@ def _inputs(graph: dict[str, Any], node_id: str, class_type: str) -> dict[str, A
 
 
 def _validate(spec: WorkflowSpec) -> None:
-    if (spec.preset, spec.tiled) not in TEMPLATES:
-        raise WorkflowError("unknown quality preset")
+    if (spec.architecture, spec.preset, spec.tiled) not in TEMPLATES:
+        raise WorkflowError("unknown architecture or quality preset")
     if spec.aspect not in FIRST_PASS_SIZES:
         raise WorkflowError("unknown aspect")
-    if not _CKPT_SHAPE.fullmatch(spec.ckpt_name):
-        raise WorkflowError("ckpt_name must be a plain .safetensors file name")
+    others = (spec.text_encoder_name, spec.vae_name)
+    if spec.architecture == "sdxl":
+        if not _CKPT_SHAPE.fullmatch(spec.ckpt_name):
+            raise WorkflowError("ckpt_name must be a plain .safetensors file name")
+        if others != (None, None):
+            raise WorkflowError("a checkpoint has no text encoder and no VAE of its own")
+    elif not all(name is not None and _ROLE_FILE_SHAPE.fullmatch(name) for name in (spec.ckpt_name, *others)):
+        raise WorkflowError("each file of the model must be <profile id>/<file>.safetensors")
     if isinstance(spec.seed, bool) or not 0 <= spec.seed <= MAX_SEED:
         raise WorkflowError(f"seed must be 0 to {MAX_SEED}")
     _in_range("steps", spec.steps, STEPS_RANGE)
@@ -202,7 +279,7 @@ def _validate(spec: WorkflowSpec) -> None:
     if spec.clip_skip not in (1, 2):
         raise WorkflowError("clip_skip must be 1 or 2")
     if spec.scheduler not in SCHEDULERS:
-        raise WorkflowError("scheduler must be normal or karras")
+        raise WorkflowError(f"scheduler must be one of {', '.join(sorted(SCHEDULERS))}")
     if not _SAMPLER_SHAPE.fullmatch(spec.sampler):
         raise WorkflowError("sampler is not a sampler name")
 

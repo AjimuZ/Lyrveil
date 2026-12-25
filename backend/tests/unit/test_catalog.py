@@ -11,7 +11,7 @@ import pytest
 
 from lyrveil.catalog import CatalogError, Tier, custom_sampler_preset, load_catalog, parse_catalog, stored_files
 from lyrveil.domain.card import RenderStyle
-from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings, can_draw
+from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings
 from lyrveil.tools import models as models_tool
 
 CATALOG_NAME = "model-catalog.json"
@@ -64,9 +64,9 @@ def split_profile(document: dict[str, Any], **fields: Any) -> dict[str, Any]:
                 ("vae", "vae.safetensors", 100, "c"),
             )
         ],
-        "architecture": "sdxl",
-        "prediction": "epsilon",
-        "defaults": "noobai",
+        "architecture": "anima",
+        "prediction": "flow",
+        "defaults": "anima",
         **fields,
     }
     document["image"].append(entry)
@@ -79,6 +79,7 @@ def test_the_shipped_catalog_validates() -> None:
     assert [(profile.id, profile.style) for profile in catalog.image] == [
         ("noobai-xl-1.1", "anime"),
         ("juggernaut-xl-ragnarok", "realistic"),
+        ("anima-aesthetic-v1.1", "anime"),
     ]
     assert [(profile.id, profile.task) for profile in catalog.speech] == [
         ("cohere-transcribe-2.0-nano", "transcription"),
@@ -330,12 +331,43 @@ def test_an_image_profile_can_have_a_file_for_each_role(document: dict[str, Any]
     ]
 
 
-def test_no_graph_draws_with_a_split_image_profile_yet(document: dict[str, Any]) -> None:
+def test_the_settings_name_each_file_of_a_split_image_profile_as_the_image_runtime_does(
+    document: dict[str, Any],
+) -> None:
+    # The folder of the profile, under the folder of the role that compose.yaml mounts in the image runtime.
     split_profile(document)
-    catalog = parse_catalog(document)
-    assert [can_draw(profile) for profile in catalog.image] == [True] * (len(catalog.image) - 1) + [False]
-    with pytest.raises(ValueError, match="split-model"):
-        ImageSettings.for_profile(catalog.image[-1])
+    settings = ImageSettings.for_profile(parse_catalog(document).image[-1])
+    assert (settings.checkpoint_file, settings.text_encoder_file, settings.vae_file) == (
+        "split-model/model-fp8.safetensors",
+        "split-model/encoder.safetensors",
+        "split-model/vae.safetensors",
+    )
+    assert settings.checkpoint_sha256 == "a" * 64
+
+
+@pytest.mark.parametrize(
+    ("fields", "fragment"),
+    [
+        ({"defaults": "noobai"}, "defaults noobai needs the architecture sdxl, not anima"),
+        ({"architecture": "sdxl"}, "defaults anima needs the architecture anima, not sdxl"),
+        ({"architecture": "sdxl", "defaults": "noobai"}, "the architecture sdxl needs one file"),
+        ({"prediction": "epsilon"}, "the architecture anima has no graph for the prediction epsilon"),
+        ({"architecture": "flux"}, "architecture: Input should be"),
+    ],
+)
+def test_a_split_image_profile_that_no_graph_draws_is_refused(
+    document: dict[str, Any], fields: dict[str, Any], fragment: str
+) -> None:
+    split_profile(document, **fields)
+    refused(document, fragment)
+
+
+def test_a_checkpoint_that_no_graph_draws_is_refused(document: dict[str, Any]) -> None:
+    broken = copy.deepcopy(document)
+    broken["image"][0]["prediction"] = "flow"
+    refused(broken, "the architecture sdxl has no graph for the prediction flow")
+    document["image"][0].update(architecture="anima", prediction="flow", defaults="anima")
+    refused(document, "the architecture anima needs files")
 
 
 def test_an_image_profile_has_a_checkpoint_or_files_never_both_nor_half(document: dict[str, Any]) -> None:
@@ -426,7 +458,7 @@ def test_an_unknown_image_preset_is_refused(document: dict[str, Any]) -> None:
     refused(document, "image.0.defaults")
 
 
-def test_only_epsilon_prediction_and_sdxl_are_accepted(document: dict[str, Any]) -> None:
+def test_an_unknown_prediction_is_refused(document: dict[str, Any]) -> None:
     document["image"][0]["prediction"] = "v_prediction"
     refused(document, "image.0.prediction")
 

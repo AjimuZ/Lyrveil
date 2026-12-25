@@ -1,0 +1,20 @@
+{
+  "1": {"class_type": "UNETLoader", "inputs": {
+    "unet_name": "anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors", "weight_dtype": "default"
+  }},
+  "2": {"class_type": "CLIPLoader", "inputs": {
+    "clip_name": "anima-aesthetic-v1.1/qwen_3_06b_base.safetensors", "type": "stable_diffusion", "device": "default"
+  }},
+  "3": {"class_type": "VAELoader", "inputs": {"vae_name": "anima-aesthetic-v1.1/qwen_image_vae.safetensors"}},
+  "4": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ""}},
+  "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": ""}},
+  "6": {"class_type": "EmptyLatentImage", "inputs": {"width": 1040, "height": 1520, "batch_size": 1}},
+  "7": {"class_type": "KSampler", "inputs": {
+    "model": ["1", 0], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0],
+    "seed": 0, "steps": 30, "cfg": 4.5, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0
+  }},
+  "8": {"class_type": "VAEDecodeTiled", "inputs": {
+    "samples": ["7", 0], "vae": ["3", 0], "tile_size": 512, "overlap": 64, "temporal_size": 64, "temporal_overlap": 8
+  }},
+  "9": {"class_type": "SaveImage", "inputs": {"images": ["8", 0], "filename_prefix": "lyrveil"}}
+}

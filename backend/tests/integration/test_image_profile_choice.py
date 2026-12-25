@@ -1,6 +1,6 @@
-"""T-MOD-06, T-IMG-23 and T-IMG-25 on a migrated database: the image profile and the quality the user chose reach the
-next image, a job keeps the ones it started with (ADR 0088), and each style draws with its own profile, also when a
-picture is drawn again (ADR 0104).
+"""T-MOD-06, T-MOD-08, T-IMG-23 and T-IMG-25 on a migrated database: the image profile and the quality the user chose
+reach the next image, a job keeps the ones it started with (ADR 0088), each style draws with its own profile, also when
+a picture is drawn again (ADR 0104), and a model in several files is one of them (ADR 0108).
 
 The `image_request` job runs through the real scheduler and ImageGenerationService with a fake text runtime and a fake
 ComfyUI, and reads its settings from the real ModelProfiles, over a models folder with a small file for each image
@@ -16,8 +16,8 @@ from sqlalchemy import Connection, Engine, text
 
 from integration.test_image_caption import CARD
 from integration.test_image_job import REQUEST, STAMP, Harness, conversation_of, scalar
-from integration.test_model_profiles import OTHER_IMAGE as OTHER
 from integration.test_model_profiles import (
+    ANIMA,
     REALISTIC,
     models_folder,
     place,
@@ -25,6 +25,7 @@ from integration.test_model_profiles import (
     small_catalog,
     with_image_profiles,
 )
+from integration.test_model_profiles import OTHER_IMAGE as OTHER
 from lyrveil.catalog import ImageProfile, stored_files
 from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.policy import JobStatus, RequiredMode
@@ -72,6 +73,9 @@ class Choice:
 
     def expected(self, profile_id: str, quality: str) -> tuple[str, str, str, str]:
         profile = self.profile(profile_id)
+        if profile.files is not None:
+            model = next(item for item in profile.files if item.role == "diffusion_model")
+            return profile.id, f"{profile.id}/{model.file}", model.sha256, quality
         assert profile.file is not None
         assert profile.sha256 is not None
         return profile.id, profile.file, profile.sha256, quality
@@ -308,3 +312,97 @@ async def test_a_picture_is_drawn_again_in_its_own_style_only(choice: Choice) ->
     failed = await harness.run_stage(RequiredMode.IMAGE)
     assert (failed.status, failed.stage, failed.error_code) == (JobStatus.FAILED, "render", MODEL_FILE_MISSING)
     assert len(harness.comfy.workflows) == 2
+
+
+def loaded_by(workflow: dict[str, Any]) -> list[str]:
+    """Returns the model files that a submitted workflow loads, in the order of its nodes."""
+    inputs = ("ckpt_name", "unet_name", "clip_name", "vae_name")
+    return [node["inputs"][name] for node in workflow.values() for name in inputs if name in node["inputs"]]
+
+
+@pytest.mark.anyio
+async def test_a_model_in_several_files_draws_a_photo_and_an_avatar(choice: Choice) -> None:
+    """T-MOD-08: the prompt, the graph and the row are those of the model."""
+    harness = choice.harness
+    choice.profiles.change(image_id=ANIMA)
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    photo = await harness.run_all()
+    character_id = str(scalar(choice.engine, "SELECT character_id FROM conversations"))
+    harness.images.request_asset(character_id, "avatar")
+    avatar = await harness.run_all()
+
+    model, encoder, vae = (item.file for item in choice.profile(ANIMA).files or [])
+    for job in (photo, avatar):
+        assert choice.drawn(image_of(job.result)) == choice.expected(ANIMA, "alta")
+        stored = harness.images.get(image_of(job.result))
+        assert stored["workflow_id"] == "anima.v1.json"
+        # One pass: there is no second one to describe.
+        assert (stored["hires_denoise"], stored["hires_scale"], stored["hires_steps"]) == (None, None, None)
+        assert stored["prompt_positive"].startswith("masterpiece, best quality, safe, 1girl, solo, adult, woman, ")
+        assert "27 year old adult woman" in stored["prompt_positive"]
+    assert [loaded_by(workflow) for workflow in harness.comfy.workflows] == [
+        [f"{ANIMA}/{model}", f"{ANIMA}/{encoder}", f"{ANIMA}/{vae}"]
+    ] * 2
+    sizes = [
+        (workflow["6"]["inputs"]["width"], workflow["6"]["inputs"]["height"]) for workflow in harness.comfy.workflows
+    ]
+    assert sizes == [(1040, 1520), (1248, 1248)]
+
+
+@pytest.mark.anyio
+async def test_one_queue_draws_with_one_file_then_with_several_and_back(choice: Choice) -> None:
+    harness = choice.harness
+    waiting = []
+    for profile_id in (DEFAULT, ANIMA, OTHER):
+        choice.profiles.change(image_id=profile_id)
+        sent = harness.images.request(conversation_of(choice.engine), REQUEST)
+        await harness.run_stage(RequiredMode.LLM)
+        waiting.append((sent.job.id, profile_id))
+
+    ended = {job.id: job for job in await finish_all(harness)}
+
+    assert {job.status for job in ended.values()} == {JobStatus.COMPLETED}
+    for job_id, profile_id in waiting:
+        assert choice.drawn(image_of(ended[job_id].result)) == choice.expected(profile_id, "alta")
+    assert sorted(len(loaded_by(workflow)) for workflow in harness.comfy.workflows) == [1, 1, 3]
+
+
+@pytest.mark.anyio
+async def test_a_picture_of_anima_is_drawn_again_by_anima_or_by_nothing(choice: Choice) -> None:
+    """ADR 0108: its prompt is not one of an SDXL checkpoint, so none takes its place."""
+    harness = choice.harness
+    choice.profiles.change(image_id=ANIMA)
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    first = await harness.run_all()
+    choice.profiles.change(image_id=DEFAULT, quality="rapida")
+
+    harness.images.regenerate(image_of(first.result))
+    await harness.run_stage(RequiredMode.IMAGE)
+    second = await harness.run_stage(RequiredMode.NONE)
+    assert choice.drawn(image_of(second.result)) == choice.expected(ANIMA, "alta")
+    before, after = (harness.images.get(image_of(job.result)) for job in (first, second))
+    assert (after["prompt_positive"], after["workflow_id"]) == (before["prompt_positive"], "anima.v1.json")
+
+    choice.remove_file(ANIMA)
+    harness.images.regenerate(image_of(second.result))
+    failed = await harness.run_stage(RequiredMode.IMAGE)
+    assert (failed.status, failed.stage, failed.error_code) == (JobStatus.FAILED, "render", MODEL_FILE_MISSING)
+    assert failed.error_detail is not None
+    assert f".\\scripts\\lyrveil.cmd models -Model {ANIMA}" in failed.error_detail
+    assert len(harness.comfy.workflows) == 2
+
+
+@pytest.mark.anyio
+async def test_a_picture_of_a_checkpoint_never_goes_to_the_active_anima(choice: Choice) -> None:
+    harness = choice.harness
+    choice.profiles.change(image_id=OTHER)
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    first = await harness.run_all()
+    choice.profiles.change(image_id=ANIMA)
+    choice.remove_file(OTHER)
+
+    harness.images.regenerate(image_of(first.result))
+    await harness.run_stage(RequiredMode.IMAGE)
+    second = await harness.run_stage(RequiredMode.NONE)
+
+    assert choice.drawn(image_of(second.result)) == choice.expected(DEFAULT, "alta")

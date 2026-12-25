@@ -196,7 +196,8 @@ def store_image(
     image_id, file_path, thumb_path = image_location(job, moment)
     media.save(thumb_path, encoded.thumbnail)
     media.save(file_path, encoded.data)
-    alta = quality == "alta"
+    # A model in several files draws in one pass at Alta too (ADR 0108).
+    refined = quality == "alta" and settings.architecture == "sdxl"
     steps, cfg = _sampling(payload, settings)
     return NewImage(
         id=image_id,
@@ -230,9 +231,9 @@ def store_image(
         model_version=None,
         profile_id=settings.profile_id,
         quality_preset=quality,
-        hires_denoise=settings.refine_denoise if alta else None,
-        hires_scale=ALTA_SCALE if alta else None,
-        hires_steps=settings.refine_steps if alta else None,
+        hires_denoise=settings.refine_denoise if refined else None,
+        hires_scale=ALTA_SCALE if refined else None,
+        hires_steps=settings.refine_steps if refined else None,
         workflow_id=payload["workflow_id"],
         workflow=payload["workflow"],
         comfyui_version=payload.get("comfyui_version"),
@@ -588,7 +589,7 @@ class ImageGenerationService:
                 **payload,
                 "image_settings": asdict(settings),
                 "workflow": workflow,
-                "workflow_id": TEMPLATES[(quality, tiled)],
+                "workflow_id": TEMPLATES[(settings.architecture, quality, tiled)],
                 "comfyui_version": version,
             },
         )

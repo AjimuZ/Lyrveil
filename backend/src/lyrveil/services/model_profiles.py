@@ -34,6 +34,7 @@ from lyrveil.catalog import (
     TIERS,
     Catalog,
     CatalogProfile,
+    ImageArchitecture,
     ImageProfile,
     TextProfile,
     TextTemplate,
@@ -43,7 +44,7 @@ from lyrveil.catalog import (
 from lyrveil.domain.card import RenderStyle
 from lyrveil.domain.errors import ConflictError, DomainError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
-from lyrveil.images.settings import ImageSettings, can_draw
+from lyrveil.images.settings import ImageSettings
 from lyrveil.images.workflows import QualityPreset
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue
@@ -393,8 +394,7 @@ class ModelProfiles:
         }
 
     def _image_entry(self, profile: ImageProfile) -> dict[str, Any]:
-        entry = self._catalog_entry(profile)
-        return entry | {"style": profile.style, "selectable": entry["selectable"] and can_draw(profile)}
+        return {**self._catalog_entry(profile), "style": profile.style}
 
     def _catalog_entry(self, profile: TextProfile | ImageProfile) -> dict[str, Any]:
         state = self._catalog_state(profile)
@@ -466,8 +466,6 @@ class ModelProfiles:
                 raise ProfileUnavailableError(
                     f"Il profilo {profile_id} richiede una macchina con almeno 20 GiB di memoria per Docker."
                 )
-            if isinstance(profile, ImageProfile) and not can_draw(profile):
-                raise ProfileUnavailableError(f"Questa versione non sa ancora disegnare con il profilo {profile_id}.")
             state = self._catalog_state(profile)
             if state == "missing":
                 raise ProfileUnavailableError(
@@ -543,21 +541,17 @@ class ModelProfiles:
                 logger.info("model_profile_selected", state=chosen)
 
     def image_settings(self, profile_id: str | None = None, style: RenderStyle = "anime") -> ImageSettings:
-        """Returns the settings an image job in `style` draws with (ImageSettingsSource): the checkpoint and the preset
-        of the profile `profile_id` when it still exists with its file and draws that style, and otherwise of the
-        active profile of the style, with the chosen quality. A custom checkpoint gets the preset of its style in
-        CUSTOM_IMAGE_PRESETS, with its sampler values (docs/image-generation.md, Visual PromptBuilder).
+        """Returns the settings an image job in `style` draws with (ImageSettingsSource): the model files and the preset
+        of the profile `profile_id` when it still exists with its files and draws that style, and otherwise of the
+        profile that takes its place (_drawing_id), with the chosen quality. A custom checkpoint gets the preset of its
+        style in CUSTOM_IMAGE_PRESETS, with its sampler values (docs/image-generation.md, Visual PromptBuilder).
 
-        Raises ProfileUnavailableError when the active profile is needed and its file is missing or of another size:
-        a profile of the other style never takes its place (ADR 0104).
+        Raises ProfileUnavailableError when the profile that has to draw misses a file or has one of another size: a
+        profile of the other style never takes its place (ADR 0104).
         """
 
         def work(connection: Connection) -> ImageSettings:
-            chosen = self.active_image_id(connection, style)
-            if profile_id is not None and self._draws(connection, profile_id, style):
-                chosen = profile_id
-            else:
-                self._check_image(connection, chosen, style)
+            chosen = self._drawing_id(connection, profile_id, style)
             quality = self.image_quality(connection)
             profile = self._image.get(chosen)
             if profile is not None:
@@ -569,8 +563,31 @@ class ModelProfiles:
 
         return read(self._engine, work)
 
+    def _drawing_id(self, connection: Connection, profile_id: str | None, style: RenderStyle) -> str:
+        """Returns the image profile that draws for a job in `style`: the active one when the job names none, the one it
+        names while _draws accepts it, and otherwise one that can draw a prompt written for it, which is one of the same
+        architecture (ADR 0108): the active one, or else the default of the style. When neither is, the named profile
+        itself is the one that is missing. Raises ProfileUnavailableError as _check_image does."""
+        active = self.active_image_id(connection, style)
+        if profile_id is None:
+            chosen = active
+        elif self._draws(connection, profile_id, style):
+            return profile_id
+        else:
+            wanted = self._architecture(profile_id)
+            others = (active, self._catalog.default_image(self._tier, style).id)
+            chosen = next((other for other in others if self._architecture(other) == wanted), profile_id)
+        self._check_image(connection, chosen, style)
+        return chosen
+
+    def _architecture(self, profile_id: str) -> ImageArchitecture:
+        """The architecture of an image profile. A custom checkpoint is SDXL, and so was every profile that has left
+        the catalog."""
+        profile = self._image.get(profile_id)
+        return "sdxl" if profile is None else profile.architecture
+
     def _draws(self, connection: Connection, profile_id: str, style: RenderStyle) -> bool:
-        """Whether `profile_id` is an image profile of `style` with its file in place."""
+        """Whether `profile_id` is an image profile of `style` with its files in place."""
         try:
             self._check_image(connection, profile_id, style)
         except ProfileUnavailableError:

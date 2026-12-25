@@ -19,7 +19,9 @@ from sqlalchemy import Engine
 from integration.test_image_caption import ImageRuntime as FakeText
 from integration.test_image_job import CAPTION, REQUEST, Events, FakeComfy, conversation_of
 from integration.test_job_cancellation import QueueClock
+from integration.test_launch_levels import find_catalog
 from integration.test_reply_streaming import Leases
+from lyrveil.catalog import load_catalog
 from lyrveil.domain.messages import MessageStatus
 from lyrveil.images.settings import ImageSettings
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
@@ -67,7 +69,7 @@ class RecordingLeases(Leases):
 class Harness:
     """The image service and the scheduler over one queue whose clock the test moves."""
 
-    def __init__(self, engine: Engine, media: MediaStore, failures: int) -> None:
+    def __init__(self, engine: Engine, media: MediaStore, failures: int, settings: ImageSettings | None = None) -> None:
         self.engine = engine
         self.clock = QueueClock()
         self.queue = JobQueue(self.clock)
@@ -76,7 +78,7 @@ class Harness:
         self.leases = RecordingLeases()
         self.mode = RequiredMode.LLM
         service = ImageGenerationService(
-            engine, FakeText(CAPTION), self.comfy, media, self.events, seed_source=lambda: 111
+            engine, FakeText(CAPTION), self.comfy, media, self.events, settings, seed_source=lambda: 111
         )
         self.scheduler = JobScheduler(
             engine, self.queue, {JobKind.IMAGE_REQUEST: service}, self.leases, lambda: self.mode
@@ -115,9 +117,9 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-def make(engine: Engine, tmp_path: Path, failures: int) -> Harness:
+def make(engine: Engine, tmp_path: Path, failures: int, settings: ImageSettings | None = None) -> Harness:
     upgrade_to_head(engine)
-    return Harness(engine, MediaStore(tmp_path / "data" / "media"), failures)
+    return Harness(engine, MediaStore(tmp_path / "data" / "media"), failures, settings)
 
 
 @pytest.mark.anyio
@@ -154,6 +156,32 @@ async def test_alta_out_of_memory_twice_ends_with_one_rapida_try_that_is_stored_
     assert (metadata["quality_preset"], metadata["workflow_id"]) == ("rapida", "sdxl_base_tiled.v2.json")
     assert (metadata["hires_denoise"], metadata["hires_scale"], metadata["hires_steps"]) == (None, None, None)
     assert harness.failed_events() == []
+
+
+@pytest.mark.anyio
+async def test_a_model_of_one_pass_gets_the_tiled_retry_then_the_smaller_size(engine: Engine, tmp_path: Path) -> None:
+    """T-MOD-08: the same three tries as an SDXL checkpoint; only the size of the picture tells Alta from Rapida."""
+    profile = next(item for item in load_catalog(find_catalog()).image if item.id == "anima-aesthetic-v1.1")
+    settings = ImageSettings.for_profile(profile)
+    harness = make(engine, tmp_path, failures=2, settings=settings)
+    conversation_id = conversation_of(engine)
+    harness.images.request(conversation_id, REQUEST)
+    await harness.run(RequiredMode.LLM)
+    await harness.run(RequiredMode.IMAGE)
+    second = await harness.render_after_backoff()
+    assert second.payload["image_settings"] == asdict(settings)
+    await harness.render_after_backoff()
+    assert (await harness.run(RequiredMode.NONE)).status is JobStatus.COMPLETED
+
+    tries = [
+        (workflow["6"]["inputs"]["width"], workflow["6"]["inputs"]["height"], workflow["8"]["class_type"])
+        for workflow in harness.comfy.workflows
+    ]
+    assert tries == [(1040, 1520, "VAEDecode"), (1040, 1520, "VAEDecodeTiled"), (832, 1216, "VAEDecodeTiled")]
+    reply = MessageService(engine).history(conversation_id).items[1]
+    assert reply.image_id is not None
+    metadata = harness.images.get(reply.image_id)
+    assert (metadata["quality_preset"], metadata["workflow_id"]) == ("rapida", "anima_tiled.v1.json")
 
 
 @pytest.mark.anyio

@@ -74,6 +74,11 @@ def test_the_full_grid_of_a_profile_is_three_characters_two_scenes_three_seeds_a
     assert _cells(document, "pag") == []
 
 
+def test_a_model_that_draws_in_one_pass_has_no_grid() -> None:
+    with pytest.raises(ValueError, match="draws in one pass"):
+        _plan("anima-aesthetic-v1.1", "short")
+
+
 def test_the_default_profile_adds_the_sizes_the_identity_protocol_and_the_levers() -> None:
     document = _plan("noobai-xl-1.1", "full")
 

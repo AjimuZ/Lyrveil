@@ -1,6 +1,7 @@
 # T-QLT-02 and T-QLT-07: the image default grid for each image profile and the image identity protocol with its measured levers (PAG, identity weight, tall and wide sizes), rendered for real and written as a blind review sheet for the owner, in the project lyrveil-gpu-test.
 #
-# "scripts\lyrveil.cmd test quality ImageGrid" runs it on every catalog image profile, "... test quality ImageGrid
+# "scripts\lyrveil.cmd test quality ImageGrid" runs it on every SDXL checkpoint of the catalog (a model that draws in one
+# pass has none of the settings the grid changes, ADR 0108), "... test quality ImageGrid
 # noobai-xl-1.1" on that one, and "short" adds the smoke mode (one character, one scene and one seed, so every
 # kind of render runs in minutes; it is no evidence for the catalog). Only the default image profile of the target
 # tier also gets the identity protocol, the levers and the other sizes, so name it, or none, to run them.
@@ -32,7 +33,7 @@ BeforeAll {
 
     $script:Catalog = [System.IO.File]::ReadAllText((Join-Path $script:Root 'config\model-catalog.json'), $script:Utf8) | ConvertFrom-Json
     $script:TextIds = [string[]]@(Get-QualityTextProfileId -Catalog $script:Catalog)
-    $script:ImageIds = [string[]]@(Get-QualityImageProfileId -Catalog $script:Catalog)
+    $script:ImageIds = [string[]]@($script:Catalog.image | Where-Object { $_.architecture -eq 'sdxl' } | ForEach-Object { [string]$_.id })
     # The text profile ids that "test quality" passes to every file are accepted and ignored here.
     $script:Selection = Get-QualitySelection -Select $Select -TextProfileId $script:TextIds -ImageProfileId $script:ImageIds
     $script:Mode = $script:Selection.Mode.ToLowerInvariant()
@@ -202,7 +203,7 @@ AfterAll {
 
 Describe 'T-QLT-02 and T-QLT-07: the image grid and the identity protocol' {
     It 'takes only short and catalog profiles' {
-        $script:Selection.Unknown | Should -BeNullOrEmpty -Because 'ImageGrid takes short and catalog profile ids'
+        $script:Selection.Unknown | Should -BeNullOrEmpty -Because 'ImageGrid takes short and the ids of the SDXL checkpoints of the catalog'
     }
 
     It 'builds the backend test stage that gives the graphs' {

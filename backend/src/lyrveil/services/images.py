@@ -35,7 +35,7 @@ from lyrveil.domain.messages import (
 )
 from lyrveil.images.request_detector import detect_image_request_any
 from lyrveil.images.safeguards import check_stored_prompt
-from lyrveil.images.workflows import CFG_RANGE, MAX_SEED, RequestedAspect, final_size
+from lyrveil.images.workflows import CFG_RANGE, MAX_SEED, RequestedAspect, final_size, template_architecture
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
@@ -339,7 +339,7 @@ class ImageService:
             repository.update_message(
                 connection, message.id, content="", active_variant_id=variant_id, status=MessageStatus.QUEUED.value
             )
-            width, height = final_size(row["quality_preset"], row["aspect"])
+            width, height = final_size(row["quality_preset"], row["aspect"], template_architecture(row["workflow_id"]))
             payload: dict[str, Any] = {
                 "reply_message_id": message.id,
                 "variant_id": variant_id,

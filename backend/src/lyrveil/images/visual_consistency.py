@@ -9,19 +9,20 @@ other people of the chat, only those people, or no people. Every tag it adds on 
 draws and no negative holds is judged by lyrveil.images.safeguards (ADR 0103). It is pure and deterministic: the same
 visual profile, age, scene and preset always give the same prompts, byte for byte. No text model writes identity tags,
 weights or prompt syntax, and every tag from a model or a user passes the sanitizer. A preset of the realistic style
-fills the same slots with the words of a photograph (ADR 0105); the anime ones do not depend on it.
+fills the same slots with the words of a photograph (ADR 0105), and one of a model that reads sentences says the ages in
+words and writes no weight (ADR 0108); the other anime ones do not depend on either.
 Prompts are private: the caller stores them but never logs them.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lyrveil.catalog import PRESET_STYLES, ImagePreset
+from lyrveil.catalog import ImagePreset
 from lyrveil.consistency.likeness import names_a_person
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
@@ -62,6 +63,7 @@ from lyrveil.policy.allowed import (
     STATED_ADULT,
 )
 from lyrveil.policy.forbidden import (
+    ANIME_MEDIUM_TERMS,
     BASE_NEGATIVE,
     HOUSE_STYLE_NEGATIVE,
     MIN_AGE,
@@ -129,14 +131,17 @@ _BLOCKED = "La scena dell'immagine contiene un termine non consentito."
 
 @dataclass(frozen=True)
 class StyleWording:
-    """How the presets of one style write the parts of a prompt that neither the card nor the scene writes
-    (docs/image-generation.md, Final prompt): the house style, for a person, for a detail and for a photo without
-    people, with its negative and the tags it leaves out, by themselves, by a word they hold and, with
+    """How a preset writes the parts of a prompt that neither the card nor the scene writes (docs/image-generation.md,
+    Final prompt): `people`, whether Danbooru tags, a phrase with the ages (stated_people) or both say who the photo
+    shows; whether the hair and eye colour are `weighted`; the house style, for a person, for a detail and for a photo
+    without people, with its negative and the tags it leaves out, by themselves, by a word they hold and, with
     `leaves_out_names`, for naming a person; the tags of a detail and of a photo without people, with what the second
     adds to the negative; what says that a person is dressed when no tag names a garment; the words that replace a tag;
     and what the negative of a card or a scene may not hold: the words that name the medium, and a tag with the words of
     an age."""
 
+    people: Literal["tags", "phrase", "tags and phrase"]
+    weights: bool
     house: tuple[str, ...]
     house_of_a_detail: tuple[str, ...]
     house_without_people: tuple[str, ...]
@@ -160,14 +165,16 @@ class StyleWording:
 
     def may_negate(self, tag: str, positive: Collection[str]) -> bool:
         """Whether the negative of a prompt of this style may hold a tag of a card or a scene, beside the tags of the
-        positive (lyrveil.images.safeguards.may_negate). A photograph, which always says clothes, does not negate the
-        swimwear it shows either."""
+        positive (lyrveil.images.safeguards.may_negate). A style that always says clothes does not negate the swimwear
+        it shows either."""
         if self.clothed and is_swimwear(tag) and any(is_swimwear(shown) for shown in positive):
             return False
         return may_negate(tag, positive) and not holds(tag, self.age_words)
 
 
 ANIME_WORDING = StyleWording(
+    people="tags",
+    weights=True,
     house=HOUSE_STYLE,
     house_of_a_detail=HOUSE_STYLE_WITHOUT_HAIR,
     house_without_people=HOUSE_STYLE_WITHOUT_HAIR,
@@ -183,7 +190,22 @@ ANIME_WORDING = StyleWording(
     medium=frozenset(),
     age_words=(),
 )
+# Anima reads the same tags and plain English beside them (ADR 0108): each person has an age as a number too and is
+# always dressed, no name and no word for a young look passes, and no tag has a weight, which its text encoder reads on
+# another scale.
+ANIMA_WORDING = replace(
+    ANIME_WORDING,
+    people="tags and phrase",
+    weights=False,
+    left_out_words=(*PHOTO_YOUTH_TERMS, *PHOTO_AGE_TERMS),
+    leaves_out_names=True,
+    clothed=PHOTO_CLOTHED,
+    medium=ANIME_MEDIUM_TERMS,
+    age_words=PHOTO_AGE_TERMS,
+)
 PHOTO_WORDING = StyleWording(
+    people="phrase",
+    weights=True,
     house=PHOTO_HOUSE_STYLE,
     house_of_a_detail=PHOTO_HOUSE_STYLE,
     house_without_people=PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
@@ -203,7 +225,7 @@ PHOTO_WORDING = StyleWording(
 
 @dataclass(frozen=True)
 class PromptPreset:
-    """The tags of an image profile's preset, and the wording of its style (docs/image-generation.md, Final prompt)."""
+    """The tags of an image profile's preset, and its wording (docs/image-generation.md, Final prompt)."""
 
     quality: tuple[str, ...]
     rating: str
@@ -211,6 +233,14 @@ class PromptPreset:
     wording: StyleWording
 
 
+_WORDINGS: Mapping[ImagePreset, StyleWording] = MappingProxyType(
+    {
+        "illustrious": ANIME_WORDING,
+        "noobai": ANIME_WORDING,
+        "photo": PHOTO_WORDING,
+        "anima": ANIMA_WORDING,
+    }
+)
 # The policy's tags of each preset, keyed by lyrveil.catalog.ImagePreset; a preset the policy lacks fails at import.
 PROMPT_PRESETS: Mapping[ImagePreset, PromptPreset] = MappingProxyType(
     {
@@ -218,7 +248,7 @@ PROMPT_PRESETS: Mapping[ImagePreset, PromptPreset] = MappingProxyType(
             quality=QUALITY_TAGS[preset],
             rating=RATING_TAGS[preset],
             base_negative=BASE_NEGATIVE[preset],
-            wording=PHOTO_WORDING if PRESET_STYLES[preset] == "realistic" else ANIME_WORDING,
+            wording=_WORDINGS[preset],
         )
         for preset in get_args(ImagePreset)
     }
@@ -270,8 +300,8 @@ class Removal(StrEnum):
     IDENTITY_CATEGORY = "identity_category"  # Step 4: hair, eyes, skin, face, body or marks.
     LOCKED = "locked"  # Step 5: the category of a locked `accessories` or `distinctive_marks` field.
     HOUSE_STYLE = "house_style"  # Step 6: a tag against the style's house style (ADR 0060, ADR 0105).
-    # What would take away the adult look or the clothes: a negative (ADR 0103), or underwear that a photograph shows
-    # outside an outfit (ADR 0105).
+    # What would take away the adult look or the clothes: a negative (ADR 0103), or underwear outside an outfit in a
+    # style that always says clothes (ADR 0105).
     SAFEGUARD = "safeguard"
 
 
@@ -368,16 +398,16 @@ def stated_people(people: Sequence[tuple[SubjectTag, int]]) -> str:
 
 
 def _shown_people(
-    preset: ImagePreset, character: tuple[SubjectTag, int] | None, others: Sequence[SubjectTag]
+    wording: StyleWording, character: tuple[SubjectTag, int] | None, others: Sequence[SubjectTag]
 ) -> list[str]:
     """Returns the tags that say who a photo shows: the character with its age, when the photo shows it, and the other
     people of the chat, who have no card and no age.
 
-    Anime: the subject tag, `solo`, `adult` and the age band of one person; for more, the count of everyone, `adult`,
-    the character's band and OTHER_PERSON_BAND for each subject tag that the character's does not cover. Realistic: one
-    phrase (stated_people), the others at OTHER_PERSON_AGE."""
+    Tags: the subject tag, `solo`, `adult` and the age band of one person; for more, the count of everyone, `adult`,
+    the character's band and OTHER_PERSON_BAND for each subject tag that the character's does not cover. Phrase: one
+    phrase (stated_people), the others at OTHER_PERSON_AGE. With both, the phrase follows the tags."""
     shown = [*([character] if character else []), *((person, OTHER_PERSON_AGE) for person in others)]
-    if PRESET_STYLES[preset] == "realistic":
+    if wording.people == "phrase":
         return [stated_people(shown)]
     own = character[0] if character else None
     band = age_band(character[1], character[0]) if character else ()
@@ -386,6 +416,7 @@ def _shown_people(
         *(CHARACTER_TAGS if len(shown) == 1 else GROUP_TAGS),
         *band,
         *(tag for person in dict.fromkeys(others) if person != own for tag in OTHER_PERSON_BAND[person]),
+        *([stated_people(shown)] if wording.people == "tags and phrase" else []),
     ]
 
 
@@ -406,7 +437,8 @@ def _house(tags: Iterable[str], wording: StyleWording) -> list[str]:
 
 def _worn(tags: Iterable[str], wording: StyleWording, cap: int) -> list[str]:
     """Returns the first `cap` tags of a description that may name clothes, without those against the house style. A
-    photograph judges what is left once more, because a tag it leaves out may be the garment worn over the underwear."""
+    style that always says clothes judges what is left once more, because a tag it leaves out may be the garment worn
+    over the underwear."""
     kept = _house(tags, wording)[:cap]
     return drawable(kept) if wording.clothed else kept
 
@@ -465,23 +497,26 @@ class VisualConsistencyService:
         the hair colour and eye colour `weighted`. Every image shows one character, and `solo` keeps the model from
         drawing it twice (ADR 0050); the house style keeps every image in one drawing style, and the weights keep it
         from washing the colours out (ADR 0060). A photograph says the character in one phrase, with its age as a
-        number, in the place of the four after the rating (ADR 0105)."""
+        number, in the place of the four after the rating (ADR 0105); Anima gets both, and no weight (ADR 0108)."""
         tags = PROMPT_PRESETS[preset]
         return tuple(
             _worded(
                 [
                     *tags.quality,
                     tags.rating,
-                    *_shown_people(preset, (visual.subject_tag, age), ()),
+                    *_shown_people(tags.wording, (visual.subject_tag, age), ()),
                     *tags.wording.house,
-                    *self._weighted_identity(visual),
+                    *self._written_identity(visual, tags.wording),
                 ],
                 tags.wording,
             )
         )
 
-    def _weighted_identity(self, visual: VisualProfile) -> list[str]:
-        """The identity slots as the prompt writes them: identity_tags, the hair and eye colour `weighted`."""
+    def _written_identity(self, visual: VisualProfile, wording: StyleWording) -> list[str]:
+        """The identity slots as the prompt writes them: identity_tags, the hair and eye colour `weighted` for a model
+        that reads weights."""
+        if not wording.weights:
+            return list(self.identity_tags(visual))
         slots = visual.identity_en
         colours = set(_clean([slots.hair_color, slots.eye_color]))
         return [weighted(tag) if tag in colours else tag for tag in self.identity_tags(visual)]
@@ -693,7 +728,7 @@ class VisualConsistencyService:
         if subject == "other people":
             people: list[SubjectTag] = list(others) or ["1other"]
             look = _worn(filtered.others_look, wording, IDENTITY_CAP)
-            identity = _unique([*quality, *_shown_people(preset, None, people), *wording.house, *look])
+            identity = _unique([*quality, *_shown_people(wording, None, people), *wording.house, *look])
             full = [*filtered.expression, *filtered.pose, scene.framing, *place]
             return identity, NO_OUTFIT, _clothed(wording, look), _unique(full)[:SCENE_CAP], []
         outfit_key, outfit = self._outfit(visual, scene, filtered)
@@ -701,8 +736,8 @@ class VisualConsistencyService:
         full = [*filtered.expression, *filtered.pose, scene.framing, *place]
         character = (visual.subject_tag, age)
         if subject == "self with people":
-            shown = _shown_people(preset, character, others)
-            identity = _unique([*quality, *shown, *wording.house, *self._weighted_identity(visual)])
+            shown = _shown_people(wording, character, others)
+            identity = _unique([*quality, *shown, *wording.house, *self._written_identity(visual, wording)])
             # The others' look follows the character's outfit, so that the other people do not take its hair.
             look = _worn(filtered.others_look, wording, OUTFIT_CAP)
             worn = [*dressed, *look, *_clothed(wording, dressed, look)]
@@ -711,7 +746,7 @@ class VisualConsistencyService:
             identity = list(self.identity_segment(visual, age, preset))
             worn = [*dressed, *_clothed(wording, dressed)]
             return identity, outfit_key, worn, _unique(full)[:SCENE_CAP], extra
-        opening = [*quality, *_shown_people(preset, character, ())]
+        opening = [*quality, *_shown_people(wording, character, ())]
         focus = wording.focus[scene.focus]
         if scene.focus in _HEADLESS_FOCUS:
             identity = _unique([*opening, *wording.house_of_a_detail, *focus, *_clean([visual.identity_en.skin])])
@@ -719,7 +754,7 @@ class VisualConsistencyService:
             worn = _worn(kept, wording, OUTFIT_CAP)
             key = "scene" if worn else NO_OUTFIT
             return identity, key, [*worn, *_clothed(wording, worn)], _unique(place)[:SCENE_CAP], []
-        identity = _unique([*opening, *wording.house, *focus, *self._weighted_identity(visual)])
+        identity = _unique([*opening, *wording.house, *focus, *self._written_identity(visual, wording)])
         close = [*filtered.expression, *place]
         worn = _worn(accessories, wording, OUTFIT_CAP)
         return identity, NO_OUTFIT, [*worn, *_clothed(wording, worn)], _unique(close)[:SCENE_CAP], extra
@@ -769,6 +804,9 @@ class VisualConsistencyService:
         without people also names people, and no negative may name the medium, the words of an age or the age band of
         the character.
 
+        ADR 0108: the `anima` preset keeps the tags above, with the phrase of stated_people after the age band and no
+        weight, and the rules of a photograph on clothes, names, a young look and the negative.
+
         Raises ContentPolicyBlockedError when the scene holds a tag that no picture draws. The same arguments always
         give the same prompts.
         """
@@ -786,7 +824,7 @@ class VisualConsistencyService:
                 plain.add(_bare(tag))
                 positive.append(tag)
         # Neither the scene nor the card can negate what the positive holds, such as the age band, or its safeguards.
-        if PRESET_STYLES[preset] == "realistic":
+        if wording.people != "tags":
             stated = {word for tag in positive if STATED_ADULT in tag for word in tag.split()}
             plain |= wording.medium | stated | set(age_band(age, visual.subject_tag))
         removed = list(filtered.removed)

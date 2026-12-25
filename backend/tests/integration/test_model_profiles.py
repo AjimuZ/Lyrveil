@@ -24,7 +24,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine
 
 from integration.test_launch_levels import find_catalog, values
-from lyrveil.catalog import IMAGE_ROLES, Catalog, Tier, parse_catalog, stored_files
+from lyrveil.catalog import Catalog, Tier, parse_catalog, stored_files
 from lyrveil.jobs.handlers import JobDone, JobOutcome, RunContext
 from lyrveil.jobs.policy import JobKind, JobStatus, RequiredMode
 from lyrveil.jobs.queue import Job, JobQueue
@@ -66,8 +66,8 @@ OTHER_IMAGE = "other-xl-2.0"
 OLDER_IMAGE = "other-xl-1.0"
 # The realistic default of the shipped catalog (ADR 0104).
 REALISTIC = "juggernaut-xl-ragnarok"
-# The test-only profile of with_split_image.
-SPLIT_IMAGE = "split-image"
+# The second anime model of the shipped catalog, which is in several files (ADR 0108).
+ANIMA = "anima-aesthetic-v1.1"
 
 
 @pytest.fixture
@@ -156,26 +156,6 @@ def with_image_profiles(catalog: Catalog, *profile_ids: str) -> Catalog:
                 "default_tiers": [],
             }
         )
-    return parse_catalog(document)
-
-
-def with_split_image(catalog: Catalog) -> Catalog:
-    """Returns `catalog` with one more image profile, SPLIT_IMAGE, that has a file for each role and no checkpoint."""
-    document = catalog.model_dump(mode="json")
-    extra = dict(document["image"][0])
-    extra |= {"id": SPLIT_IMAGE, "display_name": "Split", "default_tiers": []}
-    extra |= {"file": None, "url": None, "bytes": None, "sha256": None}
-    extra["files"] = [
-        {
-            "role": role,
-            "file": f"{role}.safetensors",
-            "url": f"https://huggingface.co/owner/repo/resolve/{'0' * 40}/{role}.safetensors",
-            "bytes": 100 * (index + 1),
-            "sha256": "a" * 64,
-        }
-        for index, role in enumerate(IMAGE_ROLES)
-    ]
-    document["image"].append(extra)
     return parse_catalog(document)
 
 
@@ -676,6 +656,7 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
     assert {item["id"]: item["selectable"] for item in listed["image"]} == {
         "noobai-xl-1.1": True,
         REALISTIC: False,
+        ANIMA: False,
         OTHER_IMAGE: True,
         OLDER_IMAGE: False,
     }
@@ -721,6 +702,7 @@ def test_each_style_has_its_own_image_profile(
     assert {item["id"]: item["style"] for item in listed["image"]} == {
         "noobai-xl-1.1": "anime",
         REALISTIC: "realistic",
+        ANIMA: "anime",
     }
     changed = client.patch(url, json={"images_realistic_profile_id": REALISTIC})
     assert changed.status_code == 200, changed.text
@@ -802,38 +784,72 @@ def test_a_refused_choice_changes_nothing_not_even_the_good_part_of_the_request(
     assert chosen_images(engine) == (None, None)
 
 
-def test_an_image_profile_with_several_files_is_ready_with_all_of_them_and_cannot_be_chosen_yet(
+def test_an_image_profile_with_several_files_is_ready_and_chosen_with_all_of_them(
     engine: Engine, settings: Settings, catalog: Catalog, models: Path, launch_file: Path
 ) -> None:
-    catalog = with_split_image(catalog)
-    place(models, catalog, "noobai-xl-1.1", SPLIT_IMAGE)
+    place(models, catalog, "noobai-xl-1.1", ANIMA)
     profiles = profiles_for(engine, catalog, models, launch_file, "target")
     client = client_for(settings, engine, profiles)
     url = f"{API}/settings/models"
 
     def entry() -> dict[str, Any]:
-        found: dict[str, Any] = next(item for item in client.get(url).json()["image"] if item["id"] == SPLIT_IMAGE)
+        found: dict[str, Any] = next(item for item in client.get(url).json()["image"] if item["id"] == ANIMA)
         return found
 
     listed = entry()
-    assert (listed["file"], listed["bytes"], listed["state"]) == (None, 600, "verified")
-    # No graph of this version draws with it, so it is refused where a choice is made, not in the middle of a job.
-    assert (listed["selectable"], listed["download_command"]) == (False, None)
-    refused = client.patch(url, json={"images_profile_id": SPLIT_IMAGE})
-    assert (refused.status_code, refused.json()["code"]) == (409, "MODEL_PROFILE_UNAVAILABLE")
-    assert "non sa ancora disegnare" in refused.json()["detail"]
-    assert profiles.image_settings(SPLIT_IMAGE).profile_id == "noobai-xl-1.1"
+    size = sum(item.bytes for profile in catalog.image if profile.id == ANIMA for item in stored_files(profile))
+    assert (listed["file"], listed["bytes"], listed["state"]) == (None, size, "verified")
+    assert (listed["selectable"], listed["download_command"]) == (True, None)
     # Its files are in folders of their own, so none is offered as a file to register.
     assert client.get(url).json()["local_files"] == []
 
-    encoder = models / "image" / "text_encoders" / SPLIT_IMAGE / "text_encoder.safetensors"
+    chosen = client.patch(url, json={"images_profile_id": ANIMA})
+    assert chosen.status_code == 200, chosen.text
+    drawn = profiles.image_settings()
+    assert (drawn.profile_id, drawn.preset, drawn.architecture) == (ANIMA, "anima", "anima")
+    # The names the image runtime reads them by: the folder of the role holds one folder for each profile.
+    for folder, name in (
+        ("diffusion_models", drawn.checkpoint_file),
+        ("text_encoders", drawn.text_encoder_file),
+        ("vae", drawn.vae_file),
+    ):
+        assert name is not None
+        assert (models / "image" / folder / name).is_file()
+
+    encoder = models / "image" / "text_encoders" / str(drawn.text_encoder_file)
     encoder.write_bytes(b"\0")
     assert entry()["state"] == "size_mismatch"
     encoder.unlink()
-    assert (entry()["state"], entry()["download_command"]) == (
-        "missing",
-        f".\\scripts\\lyrveil.cmd models -Model {SPLIT_IMAGE}",
-    )
+    command = f".\\scripts\\lyrveil.cmd models -Model {ANIMA}"
+    assert (entry()["state"], entry()["selectable"], entry()["download_command"]) == ("missing", False, command)
+    # One file of three is missing: the active profile does not draw, and no other one takes its place.
+    with pytest.raises(ProfileUnavailableError) as raised:
+        profiles.image_settings()
+    assert command in raised.value.detail
+
+
+def test_a_picture_is_drawn_again_by_a_model_that_its_prompt_was_written_for(
+    engine: Engine, catalog: Catalog, models: Path, launch_file: Path
+) -> None:
+    """ADR 0108: the profile a picture names draws it while its files are there. Without them another one does when it
+    has the same architecture, the active one first, and otherwise the refusal names the profile that is gone."""
+    catalog = with_image_profiles(catalog, OTHER_IMAGE)
+    place(models, catalog, "noobai-xl-1.1", OTHER_IMAGE, ANIMA)
+    profiles = profiles_for(engine, catalog, models, launch_file, "target")
+    assert profiles.image_settings(ANIMA).profile_id == ANIMA
+
+    profiles.change(image_id=ANIMA)
+    assert profiles.image_settings(OTHER_IMAGE).profile_id == OTHER_IMAGE
+    # A profile that left the catalog was SDXL: the default draws in its place, not the active Anima.
+    assert profiles.image_settings("illustrious-xl-v2.0").profile_id == "noobai-xl-1.1"
+    profiles.change(image_id=OTHER_IMAGE)
+    assert profiles.image_settings("illustrious-xl-v2.0").profile_id == OTHER_IMAGE
+
+    (models / "image" / "vae" / ANIMA / "qwen_image_vae.safetensors").unlink()
+    with pytest.raises(ProfileUnavailableError) as raised:
+        profiles.image_settings(ANIMA)
+    assert f".\\scripts\\lyrveil.cmd models -Model {ANIMA}" in raised.value.detail
+    assert profiles.image_settings().profile_id == OTHER_IMAGE
 
 
 def test_a_catalog_file_reached_through_a_link_counts_as_missing(models: Path, tmp_path: Path) -> None:

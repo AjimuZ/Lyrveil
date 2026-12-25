@@ -17,6 +17,7 @@ const BY_LICENSE: Readonly<Record<string, TextKey>> = {
   'CreativeML OpenRAIL-M': 'models.terms.openRail',
   'CreativeML Open RAIL++-M': 'models.terms.openRail',
   'BigScience Open RAIL-M': 'models.terms.openRailVoice',
+  'CircleStone Labs Non-Commercial License 1.2': 'models.terms.nonCommercial',
   'Apache-2.0': 'models.terms.apache',
 };
 

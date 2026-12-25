@@ -80,7 +80,7 @@ MAX_IMAGE_BYTES = 64 * 1024 * 1024
 
 # docs/runtime-contracts.md: text matching `OutOfMemoryError` in `execution_error` maps to IMAGE_OOM.
 _OOM_MARKER = "OutOfMemoryError"
-_LOADER_CLASS = "CheckpointLoaderSimple"
+_LOADER_CLASSES = frozenset({"CheckpointLoaderSimple", "UNETLoader", "CLIPLoader", "VAELoader"})
 _SAMPLER_CLASS = "KSampler"
 _EMPTY_LATENT_CLASS = "EmptyLatentImage"
 _OUTPUT_TYPE = "output"
@@ -90,9 +90,9 @@ _OUTPUT_TYPE = "output"
 class ProgressMap:
     """Maps the ComfyUI messages of one workflow to ImageProgress, following docs/image-generation.md (Progress).
 
-    `executing` of a checkpoint loader is `loading`. `progress` of a KSampler is `sampling` when the sampler starts
-    from an EmptyLatentImage, the first pass, and `refining` otherwise, the second pass of **Alta**. Deriving the
-    phases from the graph keeps them right for every workflow file, whatever its node numbers.
+    `executing` of a node that loads a model file is `loading`. `progress` of a KSampler is `sampling` when the sampler
+    starts from an EmptyLatentImage, the first pass or the only one, and `refining` otherwise, the second pass of
+    **Alta**. Deriving the phases from the graph keeps them right for every workflow file, whatever its node numbers.
     """
 
     loaders: frozenset[str]
@@ -104,7 +104,7 @@ class ProgressMap:
         samplers: dict[str, ImagePhase] = {}
         for node_id, node in workflow.items():
             kind = node.get("class_type") if isinstance(node, dict) else None
-            if kind == _LOADER_CLASS:
+            if kind in _LOADER_CLASSES:
                 loaders.add(node_id)
             elif kind == _SAMPLER_CLASS:
                 first_pass = _input_class(workflow, node, "latent_image") == _EMPTY_LATENT_CLASS

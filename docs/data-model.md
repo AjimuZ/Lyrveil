@@ -579,12 +579,12 @@ Retention: the newest 200 per conversation.
 | `cfg` | REAL | |
 | `sampler`, `scheduler` | TEXT | |
 | `clip_skip` | INTEGER | |
-| `checkpoint_file`, `checkpoint_sha256`, `model_version` | TEXT | |
+| `checkpoint_file`, `checkpoint_sha256`, `model_version` | TEXT | For a model in several files, those of its diffusion model, with the folder of the profile: `anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors` |
 | `profile_id` | TEXT | Image profile used, for example `noobai-xl-1.1`, or `custom-<12 hex>` |
 | `quality_preset` | TEXT | `alta` or `rapida`, the preset that produced the file after any fallback |
-| `hires_denoise`, `hires_scale` | REAL | NULL for **Rapida** |
-| `hires_steps` | INTEGER | NULL for **Rapida** |
-| `workflow_id` | TEXT | Template name and version |
+| `hires_denoise`, `hires_scale` | REAL | NULL for **Rapida**, and for a model that draws in one pass |
+| `hires_steps` | INTEGER | The same |
+| `workflow_id` | TEXT | Template name and version. It also tells which architecture drew the picture |
 | `workflow_json` | TEXT | Exact submitted workflow |
 | `comfyui_version` | TEXT | |
 | `created_at`, `deleted_at` | TEXT | |

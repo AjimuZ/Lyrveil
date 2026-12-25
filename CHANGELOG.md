@@ -26,6 +26,11 @@ an entry says "not yet run", the test was written and has not run.
   waveform to jump in, three speeds, and always the text below. Nothing plays by itself, and two are never heard
   together. A recording that got no text says why: ask for it again, or type it. A character's voice says that it is
   generated. Written, not yet run.
+- A second model for the anime characters, **Anima Aesthetic v1.1**, in **Modelli AI** (P27.2,
+  [ADR 0108](docs/decisions/0108-the-second-image-model-of-each-style.md)). NoobAI-XL 1.1 stays the default. Anima is 5.63 GB,
+  comes only when you download it, and its license allows private use only. It draws once at both qualities, so **Alta**
+  gives a larger picture and not a second pass. **Rigenera** on a picture of Anima uses Anima again, or says that it is
+  missing. It has not been tried on a computer yet, and its row says so. Written, not yet run.
 - **Ricorda questo** (P25.7), among the actions of a message, makes a memory of it at once. You see the text first and can
   correct it. The memory is certain, stays even if you later edit or delete the message, and asking twice does not
   store it twice. The sheet also shows what the character already remembers from that message. A message of the

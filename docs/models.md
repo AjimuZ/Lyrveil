@@ -24,7 +24,8 @@ The finetune cards do not list Italian by name. Italian quality is measured with
 
 ## Image profiles
 
-All are SDXL checkpoints with epsilon prediction and an embedded VAE. Each one draws one style, and a picture uses the
+These are SDXL checkpoints with epsilon prediction and an embedded VAE. The second choice of each style comes in
+[several files](#image-profiles-with-several-files). Each profile draws one style, and a picture uses the
 profile in use for the style of its character ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
 
 | Profile | File | Source, pinned revision | Bytes | SHA-256 | License | Style |
@@ -52,14 +53,29 @@ Three things to know about Juggernaut XL Ragnarok ([study](verification/2026-12-
 
 Illustrious XL v2.0 and v1.0 left the catalog on 2026-12-24 by an owner decision ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). Their files can still be registered as [custom profiles](#custom-profiles), and [Operations](operations.md#a-model-that-left-the-catalog) says how to delete them.
 
-Generation defaults per profile are in [Image generation](image-generation.md#default-parameters). The render flow is the same for all of them ([ADR 0026](decisions/0026-two-pass-image-rendering.md)).
+Generation defaults per profile are in [Image generation](image-generation.md#default-parameters). The checkpoints share one render flow ([ADR 0026](decisions/0026-two-pass-image-rendering.md)); a profile with several files has [its own](image-generation.md#models-that-draw-in-one-pass).
 
 ### Image profiles with several files
 
 Some image models are published as a diffusion model, a text encoder and a VAE instead of one checkpoint. Since P27.1 an
-image profile can hold these three files. No profile of the catalog does yet (P27.2), and none can be chosen until the
-image job has a graph for it: until then the backend answers `MODEL_PROFILE_UNAVAILABLE`, although the files can be
-downloaded, checked and removed. The code and its tests are written and have not run.
+image profile can hold these three files, and since P27.2 the app draws with them
+([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). The code and its tests are written and have not
+run, and **Lyrveil has not drawn anything with these models yet**.
+
+| Profile | Role | File in the repository | Source, pinned revision | Bytes | SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| `anima-aesthetic-v1.1` | `diffusion_model` | `split_files/diffusion_models/anima-aesthetic-v1.1.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 4,182,230,656 | `3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082` |
+| `anima-aesthetic-v1.1` | `text_encoder` | `split_files/text_encoders/qwen_3_06b_base.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 1,192,135,096 | `cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba` |
+| `anima-aesthetic-v1.1` | `vae` | `split_files/vae/qwen_image_vae.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 253,806,246 | `a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f` |
+
+| Profile | What it is for |
+| --- | --- |
+| `anima-aesthetic-v1.1` | **The second choice for anime**, 5.63 GB. A newer and smaller network that reads tags and plain English, and by the study keeps two people apart better ([study](verification/2026-12-24-image-models.md)). **Private use only**: [CircleStone Labs Non-Commercial License 1.2](licensing.md#anima-aesthetic-v11) |
+
+It is downloaded only when the user asks, from **Modelli AI** or with
+`.\scripts\lyrveil.cmd models -Model anima-aesthetic-v1.1`. It is no default, so it has no recommended mark, and its row
+says that it was not tried on this computer yet. The note goes away with the comparison of
+[T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models).
 
 The entry has `files` in the place of `file`, `url`, `bytes` and `sha256`, and never both. Each file has a `role`, and
 each role appears once:
@@ -138,7 +154,7 @@ Lyrveil never changes the active profile by itself, not even after a failure. A 
 
 `config/model-catalog.json` is part of the repository and is reviewed like code. The backend validates it at startup with a Pydantic model and refuses to start on an error. `scripts\lyrveil.cmd models` reads it with the Python standard library. Delivered in P02.1a: the file and the validator `lyrveil.catalog` in the backend (`load_catalog`, `parse_catalog`).
 Since [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) the file holds the two text
-profiles, the two image profiles and the two speech profiles. The backend's startup
+profiles, the image profiles and the two speech profiles. The backend's startup
 loads the catalog through the validator (`main.py`) and refuses to start on an error. One text entry, one image entry and one speech entry:
 
 ```json
@@ -211,9 +227,10 @@ Rules checked by the validator:
 - Identifiers are unique and match `^[a-z0-9][a-z0-9.-]{1,47}$`. File names match `^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$`.
 - Every URL is `https://huggingface.co/<repo>/resolve/<40-hex revision>/<file>`, and the file can be in folders of the
   repository. Moving branches are refused.
-- `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles. `prediction` is `epsilon` in 1.0.
+- `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles.
 - `sampler` and `defaults` name presets defined in code, so the catalog cannot carry arbitrary parameters.
-- `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai` or `photo`. It also gives the style of the profile: `photo` is realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
+- `architecture` is `sdxl`, with one checkpoint and `prediction` `epsilon`, or `anima`, with `files` and `prediction` `flow`. Each is the one that `defaults` is written for, so a profile that no graph draws is refused.
+- `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai`, `photo` or `anima`. It also gives the style of the profile: `photo` is realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
 - `swa_padding` is 0, 1024 or 2048, and above 0 only for a `gemma4` profile, so 0 for every shipped profile. `smart_cache` is 0 or 2, and 2 only for a target-tier profile.
 - `quality_evidence` is null or a path under `docs/verification/`. The P08 release check fails while a default profile has none.
 - Exactly one default text profile and one default anime image profile exist for each tier. `default_tiers` lists the

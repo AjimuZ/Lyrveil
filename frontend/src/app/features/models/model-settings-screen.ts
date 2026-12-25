@@ -32,6 +32,7 @@ import { ModelDownloadCard } from './model-download-card';
 import { itemText } from './model-download-text';
 import { ModelDownloadsStore } from './model-downloads-store';
 import { DownloadableProfile, percentOf } from './model-downloads.model';
+import { modelNote } from './model-note';
 import { FollowedJob, ModelSettingsStore } from './model-settings-store';
 import {
   CUSTOM_TEMPLATES,
@@ -100,9 +101,9 @@ const GIGABYTE = 1024 ** 3;
  * from the shared resources store (**Pronto**, **Si avvia…**, **In pausa**), its size and, for text, the context the
  * launch file gives it. While its file is not in place the card says **Scelto** and the state of the file, since nothing
  * can use it. Below it the list holds every profile of the catalog and every registered custom file with its size,
- * licence, tier and local state. A missing or wrong-size file has **Scarica** in the place of **Usa**: it opens the
- * license dialog, and once accepted the download shows in a card above the lists and as the state of its rows (ADR
- * 0107). One download is open at a time, so the other **Scarica** wait and say why. A profile above the machine's tier
+ * licence, tier and local state, and what else to know of a second image model (model-note.ts). A missing or wrong-size
+ * file has **Scarica** in the place of **Usa**: it opens the license dialog, and once accepted the download shows in a
+ * card above the lists and as the state of its rows (ADR 0107). One download is open at a time, so the other **Scarica** wait and say why. A profile above the machine's tier
  * is listed but cannot be chosen or downloaded. **Usa** (named **Usa questo modello**, described by the profile's name)
  * makes a profile the active one of its list through `PATCH /settings/models`. For text that writes the launch file and
  * shows **Applica ora**, which reloads the model once the running reply ends; the job is followed until it ends. An
@@ -272,6 +273,9 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected tierText(tier: Tier): TextKey {
     return TIER_TEXT[tier];
   }
+
+  /** What to know of the profile before choosing it, or null. */
+  protected readonly noteOf = modelNote;
 
   protected templateText(profile: ModelProfile): TextKey | null {
     const known = CUSTOM_TEMPLATES.find((value) => value === profile.template);

@@ -157,6 +157,9 @@
                       <span class="sep" aria-hidden="true">·</span>
                       <span>{{ 'models.tier.min' | t: { tier: (tierText(profile.min_tier) | t) } }}</span>
                     </p>
+                    @if (noteOf(profile); as note) {
+                      <p class="profile-hint">{{ note | t }}</p>
+                    }
                     @if (aboveTier(profile)) {
                       <p class="profile-hint">{{ 'models.tier.above' | t }}</p>
                     }

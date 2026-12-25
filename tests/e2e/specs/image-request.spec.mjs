@@ -142,7 +142,7 @@ test('a photo asked for in words shows the progress of both passes and then the 
   await expect(page.getByRole('status').filter({ hasText: 'Sta disegnando…' })).toBeVisible();
 
   await send('sampling', 14, 28);
-  await expect(progress.getByTestId('image-phase')).toHaveText("Disegno l'immagine (prima passata)…");
+  await expect(progress.getByTestId('image-phase')).toHaveText("Disegno l'immagine…");
   await expect(progress.getByTestId('image-step')).toHaveText('14 di 28');
   await expect(progress.getByRole('progressbar')).toHaveAttribute('value', '50');
 

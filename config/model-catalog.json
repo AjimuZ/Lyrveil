@@ -79,6 +79,39 @@
       "defaults": "photo",
       "default_tiers": [],
       "realistic_default": true
+    },
+    {
+      "id": "anima-aesthetic-v1.1",
+      "display_name": "Anima Aesthetic v1.1",
+      "license": "CircleStone Labs Non-Commercial License 1.2",
+      "license_url": "https://huggingface.co/circlestone-labs/Anima/blob/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/LICENSE.md",
+      "files": [
+        {
+          "role": "diffusion_model",
+          "file": "anima-aesthetic-v1.1.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/diffusion_models/anima-aesthetic-v1.1.safetensors",
+          "bytes": 4182230656,
+          "sha256": "3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082"
+        },
+        {
+          "role": "text_encoder",
+          "file": "qwen_3_06b_base.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/text_encoders/qwen_3_06b_base.safetensors",
+          "bytes": 1192135096,
+          "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+        },
+        {
+          "role": "vae",
+          "file": "qwen_image_vae.safetensors",
+          "url": "https://huggingface.co/circlestone-labs/Anima/resolve/1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101/split_files/vae/qwen_image_vae.safetensors",
+          "bytes": 253806246,
+          "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+        }
+      ],
+      "architecture": "anima",
+      "prediction": "flow",
+      "defaults": "anima",
+      "default_tiers": []
     }
   ],
   "speech": [

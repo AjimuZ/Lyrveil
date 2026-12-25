@@ -141,12 +141,12 @@ image. The full catalog, with licenses and memory estimates, is in the [model ca
 | Use | Default | Size | Other profiles | Runtime |
 | --- | --- | --- | --- | --- |
 | Text, 32 GB and 16 GB | [Rocinante-X 12B](https://huggingface.co/bartowski/TheDrummer_Rocinante-X-12B-v1-GGUF), Q4_K_M | 7.48 GB | Rocinante 12B v1.1 | [KoboldCpp](https://github.com/LostRuins/koboldcpp) |
-| Anime images | [NoobAI-XL 1.1](https://huggingface.co/Laxhar/noobai-XL-1.1) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
+| Anime images | [NoobAI-XL 1.1](https://huggingface.co/Laxhar/noobai-XL-1.1) | 7.11 GB | Anima Aesthetic v1.1, 5.63 GB, for private use only | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
 | Realistic images, only on request | [Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
 
 Images render in two passes by default (**Alta**): a first pass near one megapixel, then a refinement pass at 1.5 times
 the size, up to 1248 x 1824. **Rapida** renders one pass in less than half the time (9 s
-against 21 s for a square image on the reference machine).
+against 21 s for a square image on the reference machine). Anima renders one pass at both, up to 1040 x 1520.
 
 ## How memory works
 
@@ -189,6 +189,7 @@ Lyrveil's original code and documentation are under the [Apache License 2.0](LIC
 | ComfyUI | GNU GPL v3.0 |
 | Rocinante-X, the default text model, and Rocinante, optional | No terms stated on their cards. Base models under Apache 2.0 |
 | NoobAI-XL 1.1, the default image model | Fair AI Public License 1.0-SD, including use restrictions |
+| Anima Aesthetic v1.1, optional, for anime images | CircleStone Labs Non-Commercial License 1.2: private use only |
 | Cohere Transcribe 2 Nano, optional, for speech | Apache License 2.0 |
 | Supertonic 3, optional, for speech | BigScience Open RAIL-M, including use restrictions |
 
@@ -200,4 +201,4 @@ See [CONTRIBUTING](CONTRIBUTING.md) and [SECURITY](SECURITY.md). All documentati
 
 ## Acknowledgements
 
-Lyrveil builds on the work of these projects: [KoboldCpp](https://github.com/LostRuins/koboldcpp) and KoboldAI Lite, [llama.cpp](https://github.com/ggml-org/llama.cpp) and GGML, [ComfyUI](https://github.com/Comfy-Org/ComfyUI), Rocinante-X and [Rocinante](https://huggingface.co/TheDrummer/Rocinante-12B-v1.1) by TheDrummer, the GGUF quantizations by bartowski, [Mistral Nemo](https://huggingface.co/mistralai/Mistral-Nemo-Base-2407) by Mistral AI, [Illustrious XL](https://huggingface.co/OnomaAIResearch) by OnomaAI Research, the base of [NoobAI-XL](https://huggingface.co/Laxhar/noobai-XL-1.1) by Laxhar Dream Lab, Stable Diffusion XL by Stability AI, [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by Cohere, [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone, the Inter and JetBrains Mono typefaces, and the [Lucide](https://lucide.dev) icons, which include icons from Feather.
+Lyrveil builds on the work of these projects: [KoboldCpp](https://github.com/LostRuins/koboldcpp) and KoboldAI Lite, [llama.cpp](https://github.com/ggml-org/llama.cpp) and GGML, [ComfyUI](https://github.com/Comfy-Org/ComfyUI), Rocinante-X and [Rocinante](https://huggingface.co/TheDrummer/Rocinante-12B-v1.1) by TheDrummer, the GGUF quantizations by bartowski, [Mistral Nemo](https://huggingface.co/mistralai/Mistral-Nemo-Base-2407) by Mistral AI, [Illustrious XL](https://huggingface.co/OnomaAIResearch) by OnomaAI Research, the base of [NoobAI-XL](https://huggingface.co/Laxhar/noobai-XL-1.1) by Laxhar Dream Lab, [Anima](https://huggingface.co/circlestone-labs/Anima) by CircleStone Labs, Stable Diffusion XL by Stability AI, [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) by Cohere, [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone, the Inter and JetBrains Mono typefaces, and the [Lucide](https://lucide.dev) icons, which include icons from Feather.

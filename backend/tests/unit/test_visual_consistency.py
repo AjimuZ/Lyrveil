@@ -6,7 +6,7 @@ from typing import Any, get_args
 
 import pytest
 
-from lyrveil.catalog import ImagePreset, TextTemplate
+from lyrveil.catalog import PRESET_ARCHITECTURES, ImagePreset, TextTemplate
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.images.visual_consistency import (
@@ -243,10 +243,12 @@ def test_the_identity_segment_is_byte_identical_for_every_template_family(preset
     (identity,) = identities
     assert all(prompt.positive.startswith(identity + ", ") for prompt in prompts)
     assert identity == ", ".join(SERVICE.identity_segment(visual, 52, preset))
-    person = "52 year old adult woman" if preset == "photo" else "1girl, solo, adult, mature female, middle-aged"
+    wording = PROMPT_PRESETS[preset].wording
+    tags, phrase = "1girl, solo, adult, mature female, middle-aged", "52 year old adult woman"
+    person = {"tags": tags, "phrase": phrase, "tags and phrase": f"{tags}, {phrase}"}[wording.people]
+    hair, eyes = ("(red hair:1.1)", "(green eyes:1.1)") if wording.weights else ("red hair", "green eyes")
     assert identity.endswith(
-        f"{person}, {', '.join(PROMPT_PRESETS[preset].wording.house)}, "
-        "(red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains"
+        f"{person}, {', '.join(wording.house)}, {hair}, short hair, messy hair, {eyes}, freckles, slim, ink stains"
     )
     assert len({prompt.identity_tokens for prompt in prompts}) == 1
 
@@ -322,15 +324,17 @@ def test_the_outfit_follows_the_scene_unless_clothing_is_locked(
 def test_every_image_has_the_house_style_in_the_first_chunk(preset: ImagePreset, subject: SubjectTag) -> None:
     # ADR 0060: one style for every character, before the identity, with its negative after the base one. ADR 0105: the
     # presets of the realistic style have their own.
-    house, house_negative = PROMPT_PRESETS[preset].wording.house, PROMPT_PRESETS[preset].wording.house_negative
+    wording = PROMPT_PRESETS[preset].wording
+    house, house_negative = wording.house, wording.house_negative
     prompt = SERVICE.build(nerea(subject_tag=subject), 27, scene(), preset)
     positive = prompt.positive.split(", ")
     start = positive.index(house[0])
     assert positive[start : start + len(house)] == list(house)
-    person = stated_people([(subject, 27)]) if preset == "photo" else age_band(27, subject)[-1]
+    person = age_band(27, subject)[-1] if wording.people == "tags" else stated_people([(subject, 27)])
     assert positive[start - 1] == person
-    assert positive[start + len(house)] == "(red hair:1.1)"
-    assert prompt.identity_in_first_chunk
+    assert positive[start + len(house)] == ("(red hair:1.1)" if wording.weights else "red hair")
+    # The chunk is of CLIP, the text encoder of SDXL.
+    assert prompt.identity_in_first_chunk or PRESET_ARCHITECTURES[preset] != "sdxl"
     negative = prompt.negative.split(", ")
     base = PROMPT_PRESETS[preset].base_negative
     assert negative[len(base) : len(base) + len(house_negative)] == list(house_negative)

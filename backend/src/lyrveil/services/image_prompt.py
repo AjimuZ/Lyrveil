@@ -18,7 +18,7 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from lyrveil.catalog import ImagePreset, TextTemplate
+from lyrveil.catalog import PRESET_ARCHITECTURES, ImagePreset, TextTemplate
 from lyrveil.consistency.checks import (
     PREVIOUS_REPLIES,
     STOPPING,
@@ -174,7 +174,7 @@ class ImagePromptStage:
         )
         prompt = self._visual.build(image.card.visual, image.card.identity.age, scene.scene, image.preset)
         aspect = resolve_aspect(image.aspect, scene.scene.framing)
-        width, height = final_size(image.quality, aspect)
+        width, height = final_size(image.quality, aspect, PRESET_ARCHITECTURES[image.preset])
         return PreparedImage(caption=caption, scene=scene, prompt=prompt, aspect=aspect, width=width, height=height)
 
     async def write_caption(self, chat: ContextRequest, request: str, genkey: str) -> Caption:
