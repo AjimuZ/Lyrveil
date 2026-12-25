@@ -1,19 +1,30 @@
-// The local draft of a new character: the Creator's model kept in the browser until the character is saved.
+// The local draft of a new character: the Creator's form, its portraits and the job that writes its card, kept in the
+// browser until the character is saved.
 import { CreatorModel } from './card-form';
+import { DraftPortraits, NO_PORTRAITS } from './portrait-draft';
 
-/** The key holds one draft: the form of a new character. Editing a stored character never writes a draft. */
+/** The key holds one draft: a new character. Editing a stored character never writes a draft. */
 export const DRAFT_KEY = 'lyrveil.character-draft';
 const DRAFT_VERSION = 1;
 
-/** The form of a new character, and the assisted draft its tags come from (`draft_job_id` of the create), if any. */
+/** A new character as far as it was made. */
 export interface LocalDraft {
   readonly model: CreatorModel;
+  /** The draft or the portrait that the tags of the form come from (`draft_job_id` of the create), if any. */
   readonly draftJobId: string | null;
+  /** True while the user is still at the question that opens the screen, before the form. */
+  readonly opening: boolean;
+  /** The description written there. */
+  readonly description: string;
+  /** The job that writes the card from the description, while it runs. */
+  readonly cardJobId: string | null;
+  readonly portraits: DraftPortraits;
 }
 
 /**
  * Returns the stored draft, or null when there is none, it is unreadable, or another version of the form wrote it. A
- * draft from before the choice of the style has none and is anime, as the stored characters are.
+ * draft from before the choice of the style has none and is anime, as the stored characters are. One from before the
+ * opening question opens on its form.
  */
 export function readDraft(): LocalDraft | null {
   try {
@@ -21,18 +32,26 @@ export function readDraft(): LocalDraft | null {
     if (raw === null) {
       return null;
     }
-    const stored = JSON.parse(raw) as { version?: unknown; model?: unknown; draftJobId?: unknown };
+    const stored = JSON.parse(raw) as { readonly version?: unknown } & Partial<Record<keyof LocalDraft, unknown>>;
     if (stored.version !== DRAFT_VERSION || typeof stored.model !== 'object' || stored.model === null) {
       return null;
     }
     const model = stored.model as CreatorModel;
     return {
       model: { ...model, visual: { ...model.visual, renderStyle: model.visual.renderStyle ?? 'anime' } },
-      draftJobId: typeof stored.draftJobId === 'string' ? stored.draftJobId : null,
+      draftJobId: textOrNull(stored.draftJobId),
+      opening: stored.opening === true,
+      description: textOrNull(stored.description) ?? '',
+      cardJobId: textOrNull(stored.cardJobId),
+      portraits: { ...NO_PORTRAITS, ...(stored.portraits as Partial<DraftPortraits> | undefined) },
     };
   } catch {
     return null;
   }
+}
+
+function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
 }
 
 /** Stores the draft. A browser that refuses storage (private mode, full quota) loses the draft, never the form. */

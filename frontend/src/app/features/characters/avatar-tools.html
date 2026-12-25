@@ -6,19 +6,9 @@
     <p class="banner error" role="alert">{{ failure.textKey | t }}</p>
   }
 
-  <label class="label" for="avatar-file">{{ 'avatar.choose' | t }}</label>
-  <input
-    id="avatar-file"
-    class="ob-input"
-    type="file"
-    accept="image/png,image/jpeg,image/webp"
-    [disabled]="busy()"
-    (change)="choose($event)"
-  />
-
   <div class="generate">
     <button type="button" class="ob-btn ob-btn--secondary" [disabled]="busy() || generation() !== null" (click)="generate()">
-      {{ 'avatar.generate' | t }}
+      {{ (avatars().length === 0 ? 'avatar.generate' : 'avatar.generate.another') | t }}
     </button>
     <p class="note">{{ 'avatar.generate.note' | t }}</p>
     @if (generation() !== null) {
@@ -32,6 +22,16 @@
       <p class="banner error" role="alert">{{ 'avatar.generate.failed' | t }}</p>
     }
   </div>
+
+  <label class="label" for="avatar-file">{{ 'avatar.choose' | t }}</label>
+  <input
+    id="avatar-file"
+    class="ob-input"
+    type="file"
+    accept="image/png,image/jpeg,image/webp"
+    [disabled]="busy()"
+    (change)="choose($event)"
+  />
 
   @if (pending(); as chosen) {
     <div class="panel" role="group" aria-labelledby="avatar-preview-title">

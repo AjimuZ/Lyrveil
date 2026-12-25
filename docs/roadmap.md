@@ -914,10 +914,10 @@ memory written down, and a download survives a restart of the computer.
 **Depends on:** P26.3. **Areas:** characters, images, prompts, backend, frontend.
 
 The owner asked on 2026-12-24 for an editor that makes a character inside the app: from a few words, which the text model
-turns into the right fields, with a profile picture that can be drawn again until it is right. The Creator already writes
-a draft from a description (P03.3). Two things are missing. The draft leaves the English look empty, because the tag
-translation of P05.3 was never connected, so a picture does not follow the description. And no picture can be drawn before
-the character is saved.
+turns into the right fields, with a profile picture that can be drawn again until it is right. The Creator already wrote
+a draft from a description (P03.3). Two things were missing. The draft left the English look empty, because the tag
+translation of P05.3 was never connected, so a picture did not follow the description. And no picture could be drawn
+before the character was saved.
 
 - [ ] P28.1 The look that a draft describes, or that the user writes, becomes the English tags the pictures need
   ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft brings them, or says that they are missing
@@ -929,8 +929,10 @@ the character is saved.
   fixed scene, so another portrait needs no text model. The one that is chosen becomes the avatar when the character is
   saved, and the others go after a day. Its screen is P28.3. Only the static checks ran; waiting on the tests of T-CHR-18
   and on a real model.
-- [ ] P28.3 Planned: **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to
-  check. Writing everything by hand stays possible.
+- [ ] P28.3 **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to check.
+  **Un altro ritratto** draws another, the last six stay to choose from, and an image of the user's own can take their
+  place. **Compila a mano** opens the empty form, whose portrait can be drawn too. The browser keeps it all until the save.
+  Only the static checks ran; waiting on the tests of T-CHR-19 and on a real model.
 - [ ] P28.4 A second request changes the draft instead of writing it again from nothing. **Cambia questa scheda** sends
   the card on show with the request, the Creator lists the fields that changed, and **Torna alla scheda di prima** puts
   the previous card back. Only the static checks ran; waiting on the tests of T-CHR-20 and on a real model, which must

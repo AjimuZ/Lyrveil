@@ -1,0 +1,110 @@
+:host {
+  display: block;
+}
+
+// One column on a phone; the picture stands beside the words where both fit.
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-4);
+  margin: 0 0 var(--ob-sp-4);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
+}
+
+.picture {
+  flex: 0 1 240px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--ob-surface-2);
+  border-radius: var(--ob-r-lg);
+}
+
+.shown {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--ob-text-muted);
+}
+
+.side {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+}
+
+.failure {
+  margin: 0 0 var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  color: var(--ob-danger);
+  border: 1px solid var(--ob-danger);
+  border-radius: var(--ob-r-lg);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+
+  p + p {
+    margin-top: var(--ob-sp-2);
+    color: var(--ob-text);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-2);
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-2);
+  margin: var(--ob-sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice {
+  display: block;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ob-surface-2);
+  border: 2px solid var(--ob-divider);
+  border-radius: var(--ob-r-sm);
+  cursor: pointer;
+
+  &[aria-pressed="true"] {
+    border-color: var(--ob-primary);
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}

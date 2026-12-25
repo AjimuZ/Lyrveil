@@ -84,6 +84,13 @@ for (const size of sizes) {
       });
     }
 
+    test('the form of a new character has no sideways scroll and no clipped control', async ({ page }) => {
+      await page.goto('/characters/new');
+      await page.getByRole('button', { name: 'Compila a mano' }).click();
+      await expect(page.getByLabel('Nome', { exact: true })).toBeVisible();
+      await expectNoSidewaysOverflow(page);
+    });
+
     test('the shell has the layout of its breakpoint', async ({ page }) => {
       await page.goto('/chats');
       const nav = page.getByRole('navigation');

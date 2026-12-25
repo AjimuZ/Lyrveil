@@ -19,6 +19,10 @@ export interface CharacterAsset {
   readonly thumbnail_url: string;
 }
 
+/** What the server takes as an upload: the media types, and the size of the file. */
+export const UPLOAD_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+
 export interface AssetList {
   readonly items: readonly CharacterAsset[];
 }

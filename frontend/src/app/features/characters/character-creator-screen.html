@@ -22,6 +22,21 @@
       }
       <a class="ob-btn ob-btn--secondary" routerLink="/chats">{{ 'creator.toChats' | t }}</a>
     </div>
+  } @else if (opening()) {
+    <lyr-describe-character
+      [(description)]="description"
+      [renderStyle]="model().visual.renderStyle"
+      (renderStyleChange)="setStyle($event)"
+      [limit]="assistLimit"
+      [waiting]="assistState() === 'waiting'"
+      [job]="assistJob()"
+      [failure]="openingError()"
+      [hasCard]="written()"
+      (createAsked)="requestCard()"
+      (cancelAsked)="cancelAssist()"
+      (formAsked)="showForm()"
+    />
+    <lyr-card-actions class="after-question" [characterId]="undefined" />
   } @else {
     <lyr-card-actions [characterId]="id()" />
 
@@ -41,6 +56,12 @@
           <button type="button" class="ob-btn ob-btn--secondary" (click)="discardDraft()">{{ 'creator.discardDraft' | t }}</button>
         </div>
       }
+    }
+    @if (withoutPicture()) {
+      <div class="banner" role="status">
+        <span>{{ 'creator.withoutPicture' | t }}</span>
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="showAvatar()">{{ 'creator.restyled.avatar' | t }}</button>
+      </div>
     }
     @if (restyled()) {
       <div class="banner" role="status">
@@ -63,90 +84,95 @@
       }
     }
 
-    <section class="group" aria-labelledby="creator-assist-title">
-      <h2 id="creator-assist-title" class="persistent-title">{{ 'creator.assist.title' | t }}</h2>
-      <label class="note" for="creator-assist">{{
-        (id() === undefined ? 'creator.assist.hint' : 'creator.assist.hintEdit') | t
-      }}</label>
-      <textarea
-        id="creator-assist"
-        class="ob-textarea"
-        rows="3"
-        [attr.maxlength]="assistLimit"
-        [value]="assistText()"
-        [disabled]="assistState() === 'waiting'"
-        (input)="assistInput($event)"
-      ></textarea>
-      <div class="row">
-        @if (id() === undefined) {
+    @if (id() === undefined) {
+      <lyr-portrait-panel
+        [name]="portraitName()"
+        [age]="model().identity.age"
+        [look]="look()"
+        [ready]="portraitReady()"
+        (drawAsked)="drawPortrait()"
+      />
+    }
+
+    @if (canChange()) {
+      <section class="group" aria-labelledby="creator-assist-title">
+        <h2 id="creator-assist-title" class="persistent-title">{{ 'creator.assist.title' | t }}</h2>
+        <label class="note" for="creator-assist">{{ 'creator.assist.hint' | t }}</label>
+        <textarea
+          id="creator-assist"
+          class="ob-textarea"
+          rows="3"
+          [attr.maxlength]="assistLimit"
+          [value]="assistText()"
+          [disabled]="assistState() === 'waiting'"
+          (input)="assistInput($event)"
+        ></textarea>
+        <div class="row">
           <button
             type="button"
             class="ob-btn ob-btn--secondary"
             [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
-            (click)="requestDraft(false)"
-          >
-            {{ 'creator.assist.start' | t }}
-          </button>
-        }
-        @if (canChange()) {
-          <button
-            type="button"
-            class="ob-btn ob-btn--secondary"
-            [disabled]="assistState() === 'waiting' || assistText().trim() === ''"
-            (click)="requestDraft(true)"
+            (click)="requestChange()"
           >
             {{ 'creator.assist.change' | t }}
           </button>
+          @if (assistState() === 'waiting') {
+            <span class="note" role="status">
+              @if (assistJob()?.status === 'running') {
+                {{ (assistTask() === 'tags' ? 'creator.assist.runningTags' : 'creator.assist.running') | t }}
+              } @else {
+                {{ 'creator.assist.queued' | t: { position: assistJob()?.queue_position ?? 1 } }}
+              }
+            </span>
+          }
+        </div>
+        @if (assistState() === 'failed') {
+          <p class="banner error" role="alert">{{ assistError() }}</p>
         }
-        @if (assistState() === 'waiting') {
-          <span class="note" role="status">
-            @if (assistJob()?.status === 'running') {
-              {{ (assistTask() === 'tags' ? 'creator.assist.runningTags' : 'creator.assist.running') | t }}
-            } @else {
-              {{ 'creator.assist.queued' | t: { position: assistJob()?.queue_position ?? 1 } }}
-            }
-          </span>
+        @if (assistState() === 'ready') {
+          @if (assistTask() !== 'change') {
+            <p class="banner" role="status">{{ 'creator.assist.ready' | t: { fields: proposedLabels() } }}</p>
+          } @else if (proposed().length > 0) {
+            <p class="banner" role="status">{{ 'creator.assist.changed' | t: { fields: proposedLabels() } }}</p>
+          } @else {
+            <p class="banner" role="status">{{ 'creator.assist.unchanged' | t }}</p>
+          }
         }
-      </div>
-      @if (assistState() === 'failed') {
-        <p class="banner error" role="alert">{{ assistError() }}</p>
-      }
-      @if (id() === undefined && canChange()) {
-        <p class="note">{{ 'creator.assist.changeHint' | t }}</p>
-      }
-      @if (assistState() === 'ready') {
-        @if (assistTask() !== 'change') {
-          <p class="banner" role="status">{{ 'creator.assist.ready' | t: { fields: proposedLabels() } }}</p>
-        } @else if (proposed().length > 0) {
-          <p class="banner" role="status">{{ 'creator.assist.changed' | t: { fields: proposedLabels() } }}</p>
-        } @else {
-          <p class="banner" role="status">{{ 'creator.assist.unchanged' | t }}</p>
-        }
-      }
-      @if (previous() !== null) {
-        <button
-          type="button"
-          class="ob-btn ob-btn--secondary"
-          [disabled]="assistState() === 'waiting'"
-          (click)="restorePrevious()"
-        >
-          {{ 'creator.assist.restore' | t }}
-        </button>
-      }
-      @if (tagsMissing()) {
-        <div class="banner" role="status">
-          <span>{{ 'creator.assist.tagsMissing' | t }}</span>
+        @if (previous() !== null) {
           <button
             type="button"
             class="ob-btn ob-btn--secondary"
             [disabled]="assistState() === 'waiting'"
-            (click)="requestTags()"
+            (click)="restorePrevious()"
           >
-            {{ 'creator.assist.retryTags' | t }}
+            {{ 'creator.assist.restore' | t }}
           </button>
-        </div>
-      }
-    </section>
+        }
+        @if (tagsMissing()) {
+          <div class="banner" role="status">
+            <span>{{ 'creator.assist.tagsMissing' | t }}</span>
+            <button
+              type="button"
+              class="ob-btn ob-btn--secondary"
+              [disabled]="assistState() === 'waiting'"
+              (click)="requestTags()"
+            >
+              {{ 'creator.assist.retryTags' | t }}
+            </button>
+          </div>
+        }
+      </section>
+    }
+    @if (id() === undefined) {
+      <button
+        type="button"
+        class="ob-btn ob-btn--secondary restart"
+        [disabled]="assistState() === 'waiting'"
+        (click)="startOver()"
+      >
+        {{ 'creator.assist.restart' | t }}
+      </button>
+    }
 
     <form class="form" novalidate (submit)="save($event)">
       <div class="ob-chip-row tabs" role="group" [attr.aria-label]="'creator.tabs.label' | t">
@@ -716,8 +742,6 @@
 
         @if (id(); as characterId) {
           <lyr-avatar-tools [characterId]="characterId" />
-        } @else {
-          <p class="note">{{ 'avatar.afterSave' | t }}</p>
         }
 
         <h2 class="section">{{ 'creator.images' | t }}</h2>

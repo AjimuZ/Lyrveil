@@ -1,0 +1,72 @@
+:host {
+  display: block;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: 1.25rem;
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+}
+
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-3);
+
+  .note {
+    margin: 0;
+  }
+
+  // A long example wraps inside its chip on a narrow phone instead of leaving the screen.
+  .ob-chip {
+    flex: 0 1 auto;
+    height: auto;
+    min-height: 32px;
+    padding-block: var(--ob-sp-1);
+    white-space: normal;
+  }
+}
+
+.style {
+  margin-top: var(--ob-sp-4);
+}
+
+.failure,
+.steps {
+  margin: 0 0 var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
+}
+
+.failure {
+  color: var(--ob-danger);
+  border-color: var(--ob-danger);
+}
+
+.step {
+  margin: 0;
+}
+
+.later {
+  margin-top: var(--ob-sp-1);
+  color: var(--ob-text-muted);
+}
+
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3) 0;
+  background: var(--ob-bg);
+}

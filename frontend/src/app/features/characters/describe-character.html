@@ -1,0 +1,56 @@
+<section aria-labelledby="describe-title">
+  <h2 class="title" id="describe-title">
+    <label for="describe-text">{{ 'describe.title' | t }}</label>
+  </h2>
+  <p class="note" id="describe-hint">{{ 'describe.hint' | t }}</p>
+  <textarea
+    #field
+    id="describe-text"
+    class="ob-textarea"
+    rows="6"
+    aria-describedby="describe-hint"
+    [attr.maxlength]="limit()"
+    [value]="description()"
+    [disabled]="waiting()"
+    (input)="write($event)"
+  ></textarea>
+
+  @if (showsExamples()) {
+    <div class="examples" role="group" aria-labelledby="describe-examples">
+      <span class="note" id="describe-examples">{{ 'describe.examples' | t }}</span>
+      @for (example of examples; track example.label) {
+        <button type="button" class="ob-chip" (click)="use(example.text)">{{ example.label | t }}</button>
+      }
+    </div>
+  }
+
+  <lyr-style-choice class="style" idPrefix="describe-style" [(value)]="renderStyle" />
+
+  @if (failure() !== '') {
+    <p class="failure" role="alert">{{ failure() }}</p>
+  }
+  @if (waiting()) {
+    <div class="steps" role="status" data-testid="card-progress">
+      <p class="step">
+        <strong>{{ 'describe.step.card' | t }}</strong>
+        @if (job()?.status !== 'running') {
+          {{ 'describe.step.queued' | t: { position: job()?.queue_position ?? 1 } }}
+        }
+      </p>
+      <p class="step later">{{ 'describe.step.portrait' | t }}</p>
+    </div>
+  }
+
+  <div class="bar">
+    @if (waiting()) {
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="cancelAsked.emit()">{{ 'describe.cancel' | t }}</button>
+    } @else {
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="formAsked.emit()">
+        {{ (hasCard() ? 'describe.back' : 'describe.byHand') | t }}
+      </button>
+    }
+    <button type="button" class="ob-btn ob-btn--primary" [disabled]="waiting() || blank()" (click)="createAsked.emit()">
+      {{ 'describe.create' | t }}
+    </button>
+  </div>
+</section>

@@ -536,11 +536,24 @@ twice, and with both your usual model and Rocinante X where the line says **both
   [AC-16](requirements.md#21-acceptance-criteria)).
 - [ ] **Characters written by the assistant.** From a short description every field is natural Italian and invents
   nothing against it ([T-GPU-05](testing.md#real-gpu)).
-- [ ] **The looks of a draft reach the picture.** Write "una bibliotecaria di 34 anni, capelli rossi mossi, occhi verdi,
-  maglione blu" in **Bozza assistita**, save and draw the avatar, five characters of your own in Italian and in
-  English. Hair, eyes and clothes are those of the card. Write down each one that is not, and how often the page says
-  that the English tags are missing ([P28.1](roadmap.md#p28-a-character-from-a-few-words),
+- [ ] **A character from a few words.** In **Nuovo personaggio** write "una bibliotecaria di 34 anni, capelli rossi
+  mossi, occhi verdi, maglione blu", then five characters of your own, in Italian and in English, in both styles. The
+  card comes first and the portrait after it, with the hair, the eyes and the clothes of the card. Write down each one
+  that is not, how long the two steps take, and how often the page says that the English tags are missing
+  ([P28.1](roadmap.md#p28-a-character-from-a-few-words), [P28.3](roadmap.md#p28-a-character-from-a-few-words),
   [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)).
+- [ ] **Another portrait.** **Un altro ritratto** three times: each is another picture of the same look and costs only the
+  drawing, since **Risorse AI** does not load the text model again. Go back to an earlier one, change the hair, and the
+  page says that the portrait is older. Save: the avatar is the one on show, with its seed and prompt in **Immagini**,
+  and no other portrait is there ([P28.2](roadmap.md#p28-a-character-from-a-few-words),
+  [T-CHR-18](testing.md#character-creator)).
+- [ ] **A character interrupted.** On the phone, lock the screen while the card is written and again while the portrait is
+  drawn, then reload the page. It goes on by itself, with nothing lost. **Annulla** stops the drawing, and
+  **Scarta la bozza** starts again from the question ([P28.3](roadmap.md#p28-a-character-from-a-few-words),
+  [T-CHR-19](testing.md#character-creator)).
+- [ ] **A picture of your own, and no picture.** **Carica un'immagine** and save: it is the avatar. Save another character
+  while its portrait is still being drawn: its page draws an avatar by itself. With no image model on the PC the card
+  still saves, and the page says what is missing ([P28.3](roadmap.md#p28-a-character-from-a-few-words)).
 - [ ] **A look changed by hand.** Change the hair in **Aspetto** and save, with nobody chatting. After a few minutes a
   new picture has the new hair, and a tag you chose by hand is still there
   ([P28.1](roadmap.md#p28-a-character-from-a-few-words)).

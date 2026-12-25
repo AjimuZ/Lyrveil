@@ -1,7 +1,7 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
-// character's card, create and save, the assisted draft, its tags and its job, versions with diff and restore,
-// duplicate, archive and purge, the import and export of a character file, and the avatar drawings and the translations
-// of a look still running.
+// character's card, create and save, the draft of a card, its tags, its portraits and its job, versions with diff and
+// restore, duplicate, archive and purge, the import and export of a character file, and the avatar drawings and the
+// translations of a look still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -61,6 +61,8 @@ export class CharactersStore {
   private readonly avatarJobs = new Map<string, string>();
   /** The translation of each character's look into tags, by character id, from its queueing until a Creator sees it end. */
   private readonly tagsJobs = new Map<string, string>();
+  /** The characters saved without the picture chosen for them, until the edit screen says so. */
+  private readonly missingPictures = new Set<string>();
 
   /** The id of the character the Creator just created, until the edit screen shows its notice. */
   readonly justCreated = this.createdState.asReadonly();
@@ -93,12 +95,16 @@ export class CharactersStore {
   /**
    * Creates the character from a card body and remembers its id in `justCreated`. `draftJobId` is the draft the card was
    * edited from: a text the user rewrote after it needs new English tags. When a text needs them the server has queued
-   * the translation, which `tagsJob` then returns.
+   * the translation, which `tagsJob` then returns. `portraitJobId` is the portrait to make the avatar: `avatar_url` is
+   * null when the server no longer has it.
    */
-  async create(card: Record<string, unknown>, draftJobId: string | null): Promise<Character> {
-    const created = await firstValueFrom(
-      this.api.post<Character & WithTagsJob>('/characters', card, { draft_job_id: draftJobId }),
-    );
+  async create(
+    card: Record<string, unknown>,
+    draftJobId: string | null,
+    portraitJobId: string | null = null,
+  ): Promise<Character> {
+    const query = { draft_job_id: draftJobId, portrait_job_id: portraitJobId };
+    const created = await firstValueFrom(this.api.post<Character & WithTagsJob>('/characters', card, query));
     this.createdState.set(created.id);
     this.rememberTagsJob(created.id, created.tags_job);
     return created;
@@ -162,6 +168,36 @@ export class CharactersStore {
   /** Reads the state, and once it completed the result, of the draft job `jobId`. */
   draftJob(jobId: string): Promise<JobDetail<DraftResult>> {
     return firstValueFrom(this.api.get<JobDetail<DraftResult>>(`/jobs/${encodeURIComponent(jobId)}`));
+  }
+
+  /** Asks the server to stop the job `jobId`. One that already ended stays as it is, and a refusal changes nothing. */
+  cancelJob(jobId: string): void {
+    this.api.post<unknown>(`/jobs/${encodeURIComponent(jobId)}/cancel`).subscribe({ error: () => undefined });
+  }
+
+  /**
+   * Queues the drawing of a portrait of `card`, a card not saved yet, with a new seed (`POST /characters/portraits`).
+   * `draftJobId` is the draft or the earlier portrait that the card was edited from. `job` reads its state.
+   */
+  startPortrait(card: Record<string, unknown>, draftJobId: string | null): Promise<QueuedJob> {
+    return firstValueFrom(
+      this.api.post<QueuedJob>('/characters/portraits', { card, draft_job_id: draftJobId }),
+    );
+  }
+
+  /** Asks the server to remove a portrait nobody saved, or to stop its drawing. A refusal is ignored: it goes in a day. */
+  discardPortrait(jobId: string): void {
+    this.api.delete<null>(`/characters/portraits/${encodeURIComponent(jobId)}`).subscribe({ error: () => undefined });
+  }
+
+  /** Remembers that character `id` was saved without the picture chosen for it. */
+  rememberMissingPicture(id: string): void {
+    this.missingPictures.add(id);
+  }
+
+  /** Returns whether character `id` was saved without its picture, and forgets it. */
+  takeMissingPicture(id: string): boolean {
+    return this.missingPictures.delete(id);
   }
 
   /** Lists the versions of a character, newest first. */

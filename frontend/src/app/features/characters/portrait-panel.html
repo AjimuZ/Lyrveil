@@ -1,0 +1,73 @@
+<section class="panel" aria-labelledby="portrait-title">
+  <div class="picture">
+    @if (shownUrl(); as url) {
+      <img class="shown" [src]="url" [alt]="'portrait.alt' | t: { name: name() }" data-testid="portrait" />
+    } @else {
+      <span class="empty"><ob-icon name="user-round" [size]="64" /></span>
+    }
+  </div>
+
+  <div class="side">
+    <h2 #title class="title" id="portrait-title" tabindex="-1">
+      @if (name() === '') {
+        {{ 'portrait.title' | t }}
+      } @else if (age() === '') {
+        {{ name() }}
+      } @else {
+        {{ 'portrait.nameAge' | t: { name: name(), age: age() } }}
+      }
+    </h2>
+
+    @if (portraits.busy()) {
+      <p class="note" role="status" data-testid="portrait-progress">
+        {{ progress().key | t: { position: progress().position } }}
+      </p>
+    }
+    @if (portraits.failure() !== null) {
+      <div class="failure" role="alert">
+        <p>{{ 'portrait.failed' | t }} {{ portraits.failure() }}</p>
+        <p>
+          {{ 'portrait.failed.next' | t }}
+          <a routerLink="/settings/models">{{ 'portrait.failed.models' | t }}</a>
+        </p>
+      </div>
+    }
+    @if (outdated()) {
+      <p class="note">{{ 'portrait.outdated' | t }}</p>
+    } @else if (!ready()) {
+      <p class="note">{{ 'portrait.notReady' | t }}</p>
+    } @else if (choices().length === 0 && !portraits.busy()) {
+      <p class="note">{{ 'portrait.hint' | t }}</p>
+    }
+
+    <div class="actions">
+      @if (portraits.busy()) {
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="portraits.cancel()">{{ 'portrait.cancel' | t }}</button>
+      } @else {
+        <button type="button" class="ob-btn ob-btn--secondary" [disabled]="!ready()" (click)="drawAsked.emit()">
+          {{ (choices().length === 0 ? 'portrait.draw' : 'portrait.another') | t }}
+        </button>
+      }
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="file.click()">{{ 'portrait.upload' | t }}</button>
+      <input #file type="file" [accept]="accept" hidden (change)="pickFile($event)" />
+    </div>
+
+    @if (choices().length > 1) {
+      <ul class="strip" [attr.aria-label]="'portrait.earlier' | t">
+        @for (choice of choices(); track choice.id) {
+          <li>
+            <button
+              type="button"
+              class="choice"
+              [attr.aria-pressed]="choice.id === chosen()"
+              [attr.aria-label]="choice.n === null ? ('portrait.own' | t) : ('portrait.choose' | t: { n: choice.n })"
+              (click)="portraits.choose(choice.id)"
+            >
+              <img [src]="choice.url" alt="" />
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+</section>

@@ -285,8 +285,8 @@ Delivered in P03.3, with these limits and choices:
 
 ## A portrait before the save
 
-Delivered in P28.2 ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)), backend only: no screen asks
-for a portrait yet. `PortraitService` (`lyrveil.services.portraits`) draws a card that is only in a form.
+Written in P28.2 ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)), and asked for by the Creator
+since P28.3. `PortraitService` (`lyrveil.services.portraits`) draws a card that is only in a form.
 
 1. `POST /characters/portraits` checks the card as a save would and queues an `image_request` job without a character. The
    job holds the look, the age and the tag record, and neither the name nor the character's story.

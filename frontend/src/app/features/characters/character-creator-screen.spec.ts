@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -8,8 +8,10 @@ import { provideApi } from '../../core/api/providers';
 import { Translator } from '../../core/i18n/translator';
 import { emptyModel } from './card-form';
 import { CharacterCard } from './card.model';
+import { CharactersStore } from './characters-store';
 import { CharacterCreatorScreen, DRAFT_POLL_MS } from './character-creator-screen';
 import { DRAFT_KEY, readDraft } from './draft-storage';
+import { NO_PORTRAITS } from './portrait-draft';
 
 @Component({ selector: 'lyr-edit-stub', template: '' })
 class EditStub {}
@@ -106,6 +108,17 @@ function stored(id: string, name: string, versionNo = 1, visual: Partial<Charact
 
 const RED_HAIR = { hair: 'Capelli rossi.', identity_en: { ...DRAFT_CARD.visual.identity_en, hair_color: 'red hair' } };
 
+/** A job as the request that queued it answers. */
+function queued(id: string, kind: string, position = 1) {
+  return { id, kind, status: 'queued', queue_position: position };
+}
+
+/** The result of a job that wrote the card of Dario. */
+function written(overrides: object = {}) {
+  const proposed_fields = ['identity.first_name', 'identity.age', 'traits'];
+  return { card: DRAFT_CARD, proposed_fields, character_id: null, attempts: 1, tags_error: null, ...overrides };
+}
+
 /** The job `id` as `GET /jobs/{id}` answers it once it has ended. */
 function ended(id: string, kind: string, status: 'completed' | 'failed', result: unknown) {
   return {
@@ -181,6 +194,50 @@ describe('CharacterCreatorScreen', () => {
     await settle();
   }
 
+  /** Opens the screen of a new character again, as a reload does. */
+  async function openNew(): Promise<void> {
+    fixture.destroy();
+    fixture = TestBed.createComponent(CharacterCreatorScreen);
+    root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await arrive();
+  }
+
+  /** Lets an answer reach the screen. */
+  async function arrive(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+  }
+
+  /** Answers the opening question with `text`, whose card the job `id` writes. */
+  async function describeWith(text: string, id: string): Promise<void> {
+    await type('#describe-text', text);
+    press('Crea personaggio');
+    await settle();
+    const start = backend.expectOne('/api/v1/characters/drafts');
+    expect(start.request.body).toEqual({ description: text });
+    start.flush(queued(id, 'character_draft', 2));
+    await arrive();
+  }
+
+  const portraitAsked = (): TestRequest => backend.expectOne('/api/v1/characters/portraits');
+  const removed = (id: string): TestRequest =>
+    backend.expectOne((r) => r.method === 'DELETE' && r.url === `/api/v1/characters/portraits/${id}`);
+
+  /** Refuses the portrait that a new card asks for. */
+  async function refusePortrait(): Promise<void> {
+    const problem = { code: 'CONFLICT', detail: 'Troppe richieste in coda: riprova tra poco.' };
+    portraitAsked().flush(problem, { status: 409, statusText: 'Conflict' });
+    await arrive();
+  }
+
+  /** Queues the portrait the screen has just asked for as `id`, and draws it. */
+  async function drawPortrait(id: string): Promise<void> {
+    portraitAsked().flush(queued(id, 'image_request'));
+    await arrive();
+    await endJob(id, ended(id, 'image_request', 'completed', { width: 1024, height: 1024, seed: 7 }));
+  }
+
   /** Opens the edit screen of the character `c1`, which has no avatar. */
   async function openCharacter(character: object): Promise<void> {
     fixture.destroy();
@@ -225,6 +282,9 @@ describe('CharacterCreatorScreen', () => {
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     backend.expectOne('/api/v1/characters/vocabulary').flush(VOCABULARY);
+    await settle();
+    // The tests of the form start from an empty one; those of the opening question call openNew.
+    press('Compila a mano');
     await settle();
   });
 
@@ -294,6 +354,8 @@ describe('CharacterCreatorScreen', () => {
     // The vocabulary may come from the first screen's load: flush a second request only when one is made.
     backend.match('/api/v1/characters/vocabulary').forEach((request) => request.flush(VOCABULARY));
     await settle();
+    press('Fill it in by hand');
+    await settle();
 
     expect(input('#creator-language').value).toBe('en');
     await TestBed.inject(Translator).use('it');
@@ -308,63 +370,184 @@ describe('CharacterCreatorScreen', () => {
     expect(root.textContent).toContain('La chiave di un abito non può essere «usual» né «scene».');
   });
 
-  it('fills the form with an assisted draft, lists what the model proposed and saves nothing by itself', async () => {
+  it('opens on one question, and shows the card as soon as it is written', async () => {
+    await openNew();
+    expect(root.querySelector('#creator-first-name')).toBeNull();
+    expect(button('Crea personaggio').disabled).toBe(true);
+    press('Una fotografa sempre in viaggio');
+    await settle();
+    expect(input('#describe-text').value).toContain('Una fotografa di 31 anni');
     await chooseRealistic();
-    await type('#creator-assist', 'Un barista di 34 anni, calmo.');
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Crea la bozza')?.click();
-    await settle();
-    const start = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters/drafts');
-    expect(start.request.body).toEqual({ description: 'Un barista di 34 anni, calmo.' });
-    start.flush({ id: 'j1', kind: 'character_draft', status: 'queued', queue_position: 2 });
-    await new Promise((resolve) => setTimeout(resolve));
-    await settle();
-    expect(root.textContent).toContain('In coda: posizione 2.');
 
-    await new Promise((resolve) => setTimeout(resolve, DRAFT_POLL_MS + 50));
-    backend.expectOne('/api/v1/jobs/j1').flush({
-      id: 'j1',
-      kind: 'character_draft',
-      status: 'completed',
-      stage: 'run',
-      attempt: 1,
-      max_attempts: 2,
-      queue_position: 0,
-      error_code: null,
-      error_detail: null,
-      result: {
-        card: DRAFT_CARD,
-        proposed_fields: ['identity.first_name', 'identity.age', 'traits'],
-        character_id: null,
-        attempts: 1,
-        tags_error: null,
-      },
-    });
-    await new Promise((resolve) => setTimeout(resolve));
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    // The examples would replace what the user wrote.
+    expect(root.textContent).not.toContain('Una fotografa sempre in viaggio');
+    expect(root.textContent).toContain('Scrivo la scheda…');
+    expect(root.textContent).toContain('In coda: posizione 2.');
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written()));
+    // The choice of the style in **Aspetto** reads the models too.
+    backend.expectOne('/api/v1/settings/models').flush({ active: { realistic_image: 'foto' }, image: [] });
     await settle();
 
     expect(input('#creator-first-name').value).toBe('Dario');
     expect(input('#creator-age').value).toBe('34');
-    expect(root.textContent).toContain('Campi proposti dal modello: Nome, Età, Personalità.');
+    expect(root.textContent).toContain('Campi scritti dal modello: Nome, Età, Personalità.');
     // Each field the model filled is marked beside its label; the others are not.
     expect(input('#creator-first-name').closest('lyr-field')?.textContent).toContain('proposto');
     expect(input('#creator-occupation').closest('lyr-field')?.textContent).not.toContain('proposto');
-    // The draft answers with the default style; the one the user chose in the form stays.
+    // The card answers with the default style; the one the user chose stays, and the portrait is drawn in it.
     expect(button('Realistico').getAttribute('aria-pressed')).toBe('true');
     expect(root.textContent).toContain('Modifiche non salvate');
     expect(root.textContent).not.toContain('Mancano i tag inglesi');
+    const portrait = portraitAsked();
+    expect(portrait.request.body).toMatchObject({
+      card: { identity: { first_name: 'Dario' }, visual: { render_style: 'realistic' } },
+      draft_job_id: 'j1',
+    });
+    portrait.flush(queued('p1', 'image_request', 3));
+    await arrive();
+    expect(root.textContent).toContain('Dario, 34 anni');
+    expect(root.textContent).toContain('Disegno il ritratto. In coda: posizione 3.');
     backend.expectNone((r) => r.url === '/api/v1/characters');
   });
 
-  it('says that a draft came without its tags, and adds them alone when the user asks again', async () => {
-    await type('#creator-assist', 'Un barista dai capelli rossi.');
-    press('Crea la bozza');
+  it('draws another portrait, goes back to the first and saves the character with it', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written()));
+    await drawPortrait('p1');
+    const shown = (): string | null | undefined => root.querySelector('[data-testid="portrait"]')?.getAttribute('src');
+    expect(shown()).toBe('/media/portraits/p1/original');
+
+    press('Un altro ritratto');
     await settle();
-    const queued = { kind: 'character_draft', status: 'queued', queue_position: 1 };
-    backend.expectOne('/api/v1/characters/drafts').flush({ id: 'j3', ...queued });
-    const drafted = { character_id: null, attempts: 1, tags_error: 'STRUCTURED_OUTPUT_INVALID' };
+    await drawPortrait('p2');
+    expect(shown()).toBe('/media/portraits/p2/original');
+    root.querySelector<HTMLButtonElement>('button[aria-label="Ritratto 1"]')?.click();
+    await settle();
+    expect(shown()).toBe('/media/portraits/p1/original');
+    expect(root.textContent).not.toContain('questo ritratto mostra quello di prima');
+    await type('#creator-hair', 'Capelli neri.');
+    expect(root.textContent).toContain('questo ritratto mostra quello di prima');
+
+    await save();
+    const created = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(created.request.params.get('portrait_job_id')).toBe('p1');
+    // The newest portrait holds the tags of the look, whichever of them the user kept.
+    expect(created.request.params.get('draft_job_id')).toBe('p2');
+    created.flush({ id: 'c1', avatar_url: '/media/assets/a1/thumbnail', tags_job: null });
+    await arrive();
+    removed('p2').flush(null);
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('keeps the card when its portrait cannot be drawn, says why and saves without it', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written()));
+    portraitAsked().flush(queued('p1', 'image_request'));
+    await arrive();
+    const reason = 'Il modello per le immagini non è installato.';
+    await endJob('p1', { ...ended('p1', 'image_request', 'failed', null), error_detail: reason });
+
+    expect(root.querySelector('lyr-portrait-panel [role="alert"]')?.textContent).toContain(reason);
+    expect(input('#creator-first-name').value).toBe('Dario');
+    expect(button('Disegna il ritratto').disabled).toBe(false);
+    await save();
+    const created = backend.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/characters');
+    expect(created.request.params.has('portrait_job_id')).toBe(false);
+    created.flush({ id: 'c1', avatar_url: null, tags_job: null });
+    await arrive();
+  });
+
+  it('draws the portrait of a card written by hand once it has a name, an adult age and a valid look', async () => {
+    expect(button('Disegna il ritratto').disabled).toBe(true);
+    await type('#creator-first-name', 'Alba');
+    await type('#creator-age', '17');
+    expect(button('Disegna il ritratto').disabled).toBe(true);
+    expect(root.textContent).toContain("un'età da 18 anni in su");
+    await type('#creator-age', '27');
+    press('Disegna il ritratto');
+    await settle();
+    const portrait = portraitAsked();
+    expect(portrait.request.body).toMatchObject({ card: { identity: { age: 27 } }, draft_job_id: null });
+    portrait.flush(queued('p1', 'image_request'));
+    await arrive();
+
+    press('Annulla il ritratto');
+    await settle();
+    removed('p1').flush(null);
+    expect(button('Disegna il ritratto').disabled).toBe(false);
+  });
+
+  it('goes on after a reload with the card that was being written', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    // Leaving asks nothing: the browser keeps the description and the job.
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+
+    await openNew();
+    expect(input('#describe-text').value).toBe('Un barista di 34 anni, calmo.');
+    backend.expectOne('/api/v1/jobs/j1').flush(ended('j1', 'character_draft', 'completed', written()));
+    await arrive();
+    expect(input('#creator-first-name').value).toBe('Dario');
+    await refusePortrait();
+    expect(root.textContent).toContain('Troppe richieste in coda');
+  });
+
+  it('goes on after a reload with its portraits, without those the server no longer has', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    await endJob('j1', ended('j1', 'character_draft', 'completed', written()));
+    await drawPortrait('p1');
+    press('Un altro ritratto');
+    await settle();
+    await drawPortrait('p2');
+    press('Un altro ritratto');
+    await settle();
+    portraitAsked().flush(queued('p3', 'image_request'));
+    await arrive();
+
+    await openNew();
+    backend.expectOne('/api/v1/jobs/p1').flush(ended('p1', 'image_request', 'completed', {}));
+    const gone = { code: 'NOT_FOUND', detail: 'Operazione non trovata.' };
+    backend.expectOne('/api/v1/jobs/p2').flush(gone, { status: 404, statusText: 'Not Found' });
+    await arrive();
+    expect(root.textContent).toContain("l'ho ripreso da dove l'avevi lasciato");
+    expect(root.querySelector('[data-testid="portrait"]')?.getAttribute('src')).toBe('/media/portraits/p1/original');
+    expect(root.querySelector('lyr-portrait-panel [role="alert"]')).toBeNull();
+
+    // The one that was being drawn is followed again.
+    backend.expectOne('/api/v1/jobs/p3').flush(ended('p3', 'image_request', 'completed', {}));
+    await arrive();
+    expect(root.querySelector('[data-testid="portrait"]')?.getAttribute('src')).toBe('/media/portraits/p3/original');
+
+    press('Scarta la bozza');
+    await settle();
+    removed('p1').flush(null);
+    removed('p3').flush(null);
+    expect(input('#describe-text').value).toBe('');
+    expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
+  });
+
+  it('stops the card that is being written, and keeps the description', async () => {
+    await openNew();
+    await describeWith('Un barista di 34 anni, calmo.', 'j1');
+    press('Annulla');
+    await settle();
+    backend.expectOne('/api/v1/jobs/j1/cancel').flush({ id: 'j1', status: 'cancelled' });
+    expect(input('#describe-text').value).toBe('Un barista di 34 anni, calmo.');
+    expect(button('Crea personaggio').disabled).toBe(false);
+  });
+
+  it('says that a draft came without its tags, and adds them alone when the user asks again', async () => {
+    await openNew();
+    await describeWith('Un barista dai capelli rossi.', 'j3');
     const untagged = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, hair: RED_HAIR.hair } };
-    const first = { ...drafted, card: untagged, proposed_fields: ['identity.first_name', 'visual.hair'] };
+    const proposed_fields = ['identity.first_name', 'visual.hair'];
+    const first = written({ card: untagged, proposed_fields, tags_error: 'STRUCTURED_OUTPUT_INVALID' });
     await endJob('j3', ended('j3', 'character_draft', 'completed', first));
+    await refusePortrait();
     expect(root.textContent).toContain("Mancano i tag inglesi dell'aspetto");
 
     await type('#creator-occupation', 'Barman');
@@ -375,14 +558,14 @@ describe('CharacterCreatorScreen', () => {
       card: { identity: { occupation: 'Barman' }, visual: { hair: 'Capelli rossi.' } },
       draft_job_id: 'j3',
     });
-    retry.flush({ id: 'j4', ...queued });
+    retry.flush(queued('j4', 'character_draft'));
     const tagged = { ...DRAFT_CARD, visual: { ...DRAFT_CARD.visual, ...RED_HAIR } };
-    const second = { card: tagged, proposed_fields: ['visual.identity_en.hair_color'], character_id: null, attempts: 0 };
-    await endJob('j4', ended('j4', 'character_draft', 'completed', { ...second, tags_error: null }));
+    const second = written({ card: tagged, proposed_fields: ['visual.identity_en.hair_color'], attempts: 0 });
+    await endJob('j4', ended('j4', 'character_draft', 'completed', second));
 
     expect(input('#creator-hair-color').value).toBe('red hair');
     expect(input('#creator-occupation').value).toBe('Barman');
-    expect(root.textContent).toContain('Campi proposti dal modello: Nome, Capelli, Colore dei capelli.');
+    expect(root.textContent).toContain('Campi scritti dal modello: Nome, Capelli, Colore dei capelli.');
     expect(root.textContent).not.toContain('Mancano i tag inglesi');
 
     // The create names the job that wrote the tags, so a text rewritten after it gets new ones.
@@ -428,14 +611,14 @@ describe('CharacterCreatorScreen', () => {
 
   it('starts a change from the stored card, and from the form once it holds another unsaved change', async () => {
     await openCharacter(stored('c1', 'Dario'));
-    expect(root.textContent).not.toContain('Crea la bozza');
+    expect(root.textContent).not.toContain('Parti da una descrizione');
+    expect(root.querySelector('lyr-portrait-panel')).toBeNull();
     await type('#creator-assist', 'Fallo più ironico.');
     press('Cambia questa scheda');
     await settle();
     const first = backend.expectOne('/api/v1/characters/drafts');
     expect(first.request.body).toEqual({ description: 'Fallo più ironico.', character_id: 'c1' });
-    const queued = { kind: 'character_draft', status: 'queued', queue_position: 1 };
-    first.flush({ id: 'j6', ...queued });
+    first.flush(queued('j6', 'character_draft'));
     const card = { ...DRAFT_CARD, identity: { ...DRAFT_CARD.identity, occupation: 'Comico' } };
     const result = { character_id: 'c1', attempts: 1, tags_error: null, card };
     await endJob('j6', ended('j6', 'character_draft', 'completed', { ...result, proposed_fields: ['identity.occupation'] }));
@@ -445,7 +628,7 @@ describe('CharacterCreatorScreen', () => {
     const second = backend.expectOne('/api/v1/characters/drafts');
     expect(second.request.body).toMatchObject({ card: { identity: { occupation: 'Comico' } }, draft_job_id: 'j6' });
     expect(second.request.body).not.toHaveProperty('character_id');
-    second.flush({ id: 'j7', ...queued });
+    second.flush(queued('j7', 'character_draft'));
     await endJob('j7', ended('j7', 'character_draft', 'completed', { ...result, proposed_fields: [] }));
 
     expect(root.textContent).toContain('Il modello non ha cambiato nulla.');
@@ -543,31 +726,26 @@ describe('CharacterCreatorScreen', () => {
     expect(input('#creator-hair').value).toBe('Capelli rossi.');
   });
 
-  it('shows why a draft failed', async () => {
-    await type('#creator-assist', 'Un personaggio.');
-    [...root.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Crea la bozza')?.click();
-    await settle();
-    backend
-      .expectOne('/api/v1/characters/drafts')
-      .flush({ id: 'j2', kind: 'character_draft', status: 'queued', queue_position: 1 });
-    await new Promise((resolve) => setTimeout(resolve, DRAFT_POLL_MS + 50));
-    backend.expectOne('/api/v1/jobs/j2').flush({
-      id: 'j2',
-      kind: 'character_draft',
-      status: 'failed',
-      stage: 'run',
-      attempt: 1,
-      max_attempts: 2,
-      queue_position: 0,
-      error_code: 'STRUCTURED_OUTPUT_INVALID',
-      error_detail: "L'età deve essere almeno 18.",
-      result: null,
-    });
-    await new Promise((resolve) => setTimeout(resolve));
-    await settle();
+  it('says why a card was not written, and keeps the description', async () => {
+    await openNew();
+    await describeWith('Un personaggio.', 'j2');
+    const reason = "L'età deve essere almeno 18.";
+    await endJob('j2', { ...ended('j2', 'character_draft', 'failed', null), error_detail: reason });
 
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain("L'età deve essere almeno 18.");
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(reason);
+    expect(input('#describe-text').value).toBe('Un personaggio.');
+    press('Compila a mano');
+    await settle();
     expect(input('#creator-first-name').value).toBe('');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('says that the character was saved without the picture chosen for it', async () => {
+    TestBed.inject(CharactersStore).rememberMissingPicture('c1');
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).toContain('la sua immagine non è stata aggiunta');
+    await openCharacter(stored('c1', 'Dario'));
+    expect(root.textContent).not.toContain('la sua immagine non è stata aggiunta');
   });
 
   it('suggests a new avatar after a save that changed the style, and only after that one', async () => {
@@ -621,10 +799,17 @@ describe('CharacterCreatorScreen', () => {
     });
   });
 
-  it('reads a draft from before the choice of the style as anime', () => {
+  it('reads a draft from before the choice of the style and the opening question as an anime form', () => {
     const { renderStyle, ...before } = emptyModel().visual;
     expect(renderStyle).toBe('anime');
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, model: { ...emptyModel(), visual: before } }));
-    expect(readDraft()).toEqual(emptyModel());
+    expect(readDraft()).toEqual({
+      model: emptyModel(),
+      draftJobId: null,
+      opening: false,
+      description: '',
+      cardJobId: null,
+      portraits: NO_PORTRAITS,
+    });
   });
 });

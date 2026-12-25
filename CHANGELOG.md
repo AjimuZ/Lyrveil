@@ -83,13 +83,21 @@ an entry says "not yet run", the test was written and has not run.
   of **Aspetto** and when a new character is made from a chat. Characters made before are anime. The pictures already
   made stay as they are, and a change of style suggests a new avatar. Files exported from now on need this version of
   Lyrveil to be imported; older files are still read. Written, not yet run.
-- **Bozza assistita** can change a card instead of writing it again (P28.4). With **Cambia questa scheda** a request such
+- **Nuovo personaggio** starts from a few words (P28.2, P28.3,
+  [ADR 0109](docs/decisions/0109-a-portrait-before-the-character-is-saved.md)). Describe the character, choose **Anime**
+  or **Realistico** and press **Crea personaggio**: the model writes the card, then its portrait is drawn while you read.
+  **Un altro ritratto** draws another without loading the text model again, the last six stay to choose from, and
+  **Carica un'immagine** takes a picture of yours instead. The one on show becomes the avatar with
+  **Salva personaggio**; the others go. **Compila a mano** opens the empty form as before, and its portrait can be drawn
+  too. A page that is closed or a phone that is locked goes on where it was. The words **Bozza assistita** are gone, and
+  the drawing comes first in the avatar tools, where it is **Un altro avatar** once there is one. Written, not yet run.
+- A description can change a card instead of writing it again (P28.4). With **Cambia questa scheda** a request such
   as "falla più ironica, con i capelli corti" starts from what the form shows, saved or not. The Creator lists the fields
   that changed, and **Torna alla scheda di prima** puts the previous card back. Written, not yet run.
 - The pictures of a character follow the look written in its card
   ([ADR 0110](docs/decisions/0110-tags-that-follow-the-written-look.md), P28.1). The image model reads English tags, which
-  until now stayed empty unless the user chose them one by one in **Aspetto**. **Bozza assistita** now fills them too, and
-  **Riprova i tag** asks again when the model could not write them. After a save the model writes the tags of the texts
+  until now stayed empty unless the user chose them one by one in **Aspetto**. A card from a description now has them
+  too, and **Riprova i tag** asks again when the model could not write them. After a save the model writes the tags of the texts
   that changed, when nobody is chatting; the history shows it as a version of its own. A character that lacks some gets
   them before its first picture. Locked fields and tags chosen by hand stay as they are. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with

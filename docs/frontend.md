@@ -356,7 +356,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   (`ConversationStore.waitingForImage`). Tests: the "image requests" block of `conversation-store.spec.ts` and the
   T-ORC-13 test of `tests/e2e/specs/image-request.spec.mjs`, both written in P06.3 and not run there.
 - **Avatar generation (P05.5b)** (`avatar-tools.ts`, in the profile and in the Creator's Images tab). **Genera un
-  avatar** sends `POST /characters/{id}/assets/generate` with `purpose: avatar`, then reads `GET /jobs/{id}` every second
+  avatar**, which is **Un altro avatar** once there is one (P28.3), sends `POST /characters/{id}/assets/generate` with `purpose: avatar`, then reads `GET /jobs/{id}` every second
   (the backend publishes no `job.updated` yet) and shows **In coda: posizione N**, then the stage (**Preparo la scena
   dell'avatar…**, **Disegno l'avatar…**, **Salvo l'avatar…**). When the job completes the list is read again; a generated
   variant has a **Generato** mark. The server makes the new avatar primary only when the character had none; otherwise
@@ -603,7 +603,7 @@ main navigation opens it.
 
 ### 3. Character Creator
 
-Tabs **Identità**, **Personalità**, **Comunicazione**, **Aspetto**. An assist panel at the top takes a natural-language description and shows queue state. A draft fills all the fields and marks them "proposto". Inline validation covers the required fields, including the age rule. Import and export actions are in the header. The primary action is **Salva personaggio**, and leaving with unsaved changes asks for confirmation.
+A new character opens on one question, **Descrivi il personaggio**, and shows queue state while the card is written (P28.3). The form follows, with the portrait at the top and the tabs **Identità**, **Personalità**, **Comunicazione**, **Aspetto**. The card fills all the fields and marks them "proposto". Inline validation covers the required fields, including the age rule. Import and export actions are in the header. The primary action is **Salva personaggio**, and leaving with unsaved changes asks for confirmation.
 
 Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip`, `ob-card`), with its layout and behavior unchanged: its tabs still wrap onto more lines, so every tab stays in view on a phone.
 
@@ -642,26 +642,40 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   indicato** proposes the subject tag, and a formal register proposes *Lei*, until the user chooses either by hand.
 - **Vocabulary.** `GET /characters/vocabulary` supplies the tags; `Vocabulary.search` matches the English tag or an
   Italian alias, ignoring case and accents. The chip control (`tag-picker.ts`) is a Signal Forms custom control.
-- **Draft and leaving.** A new character keeps a local draft in `localStorage` (`lyrveil.character-draft`) until it is
-  saved; reopening `/characters/new` restores it and offers **Scarta la bozza**. Leaving with unsaved changes asks for
-  confirmation (`leave-guard.ts`). After a first save the screen moves to the character's edit address.
-- **Assist panel** (P03.3). **Bozza assistita** above the tabs takes a description of up to 2000 characters and sends
-  `POST /characters/drafts`. The screen then reads `GET /jobs/{id}` every second and shows
-  **In coda: posizione N** or **Il modello sta scrivendo la bozza…**. A completed draft fills every field, but
-  the form stays unsaved (**Modifiche non salvate**, the leave guard, the local draft): only **Salva personaggio**
-  creates or saves the character, through the normal routes. A note lists, by their labels, the fields the model
-  proposed (`proposed_fields`), instead of a "proposto" mark on each field. On the edit screen the server has already
-  kept the locked traits and fields. A failed draft shows the server's Italian reason, such as "L'età deve essere almeno
-  18.", and leaves the form as it was. The draft replaces what the form held, and since P28.4
-  **Torna alla scheda di prima** puts that back until the next save. The job is followed by polling, because the backend
-  does not publish `job.updated` yet.
-- **A change to the card on show** (P28.4). **Cambia questa scheda** sends the description as a change to the form
-  (`card`), or to the stored character while the form shows it unchanged (`character_id`). A note lists the fields that
-  changed, by their labels; an answer that changed none leaves the form as it is and says so. The button is there when
-  the form holds something. On the edit screen it takes the place of **Crea la bozza**.
+- **The opening question** (P28.3, `describe-character.ts`). `/characters/new` opens on **Descrivi il personaggio**: a
+  field of up to 2000 characters, three examples that fill it until the user has written something, the choice **Anime**
+  or **Realistico**, **Crea personaggio** and the quieter **Compila a mano**. `POST /characters/drafts` queues the card,
+  and the screen reads `GET /jobs/{id}` every second and shows the two steps, **Scrivo la scheda** with the place in the
+  queue, then the portrait. **Annulla** stops the job and keeps the description. A refusal shows the server's Italian
+  reason, such as "L'età deve essere almeno 18.". **Parti da una descrizione** leads back from the form, which stays
+  until another card takes its place.
+- **The card.** It fills every field and gets its portrait. Nothing is saved: only **Salva personaggio** creates the
+  character. A note lists the fields the model wrote (`proposed_fields`), and each has the mark **proposto**.
+- **The portrait** (P28.3, `portrait-draft.ts` and `portrait-panel.ts`, the routes of
+  [ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). The panel at the top of the form shows the
+  picture, the name and the age. The portrait of a card from a description is asked for at once. For a card filled in by
+  hand **Disegna il ritratto** works as soon as the name, the age and the look are valid. **Un altro ritratto** draws one
+  with a new seed, and the last six stay as small pictures to go back to. A line says when the look changed after the
+  portrait on show. **Carica un'immagine** puts a file of the user in its place, which is sent after the create, because
+  an avatar needs a stored character. A portrait that fails says why, and the card goes on without it.
+- **The save of a new character** sends `portrait_job_id`, then removes the portraits it did not take. When the only
+  portrait is still being drawn, it stops and an avatar is asked for in its place, which the edit screen follows. A
+  character saved without the picture chosen for it says so, with **Vai all'avatar**. The screen then moves to the
+  character's edit address.
+- **Draft and leaving.** The browser keeps one new character in `localStorage` (`lyrveil.character-draft`): the form, the
+  description, the job that writes the card, the ids of the portraits and the one being drawn. Reopening
+  `/characters/new`, also after a reload or a locked phone, goes on from there. A portrait the server no longer has is
+  dropped without a word, and a file the user chose is gone. **Scarta la bozza** removes the portraits too. Leaving a form
+  with unsaved changes asks for confirmation (`leave-guard.ts`); leaving the question does not. Up to four reads in a row
+  without an answer do not end a wait.
+- **A change to the card on show** (P28.4). **Cambia con le parole** is there when the form holds something.
+  **Cambia questa scheda** sends the text as a change to the form (`card`), or to the stored character while the form
+  shows it unchanged (`character_id`). The server keeps the locked traits and fields. A note lists the fields that
+  changed, by their labels; an answer that changed none leaves the form as it is and says so.
+  **Torna alla scheda di prima** puts back what the last card replaced, with its portrait, until the next save.
 - **Style of the pictures** (P26.3, [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
   `style-choice.ts` is a Signal Forms custom control with two chips and the line that says what the choice changes, used
-  at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
+  in the opening question, at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
   says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar tools. A local draft
   from before the choice is read as anime. Written, not yet run.
 - **Tags of the look** (P28.1, [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft fills the tags of
@@ -671,14 +685,14 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   answer every second and says that the model is working, then that the tags are in (**versione N**) or that the model
   could not write them. New tags fill the form when it has no unsaved change. Otherwise the form stays as it is, and the
   next save keeps them, because it sends the version the form was filled from (`base_version`). The create and the save
-  send the job that wrote the tags in the form (`draft_job_id`), which the local draft remembers too.
+  send the job that wrote the tags in the form (`draft_job_id`), which the local draft remembers too. A portrait writes
+  the tags that are missing, so its job takes that place when it ends.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags). The
   new-chat dialog and, since P13.10, the characters list link to the Creator.
-- **Tests:** `card-rules.spec.ts`, `card-form.spec.ts` and `character-creator-screen.spec.ts` (unit, with the assist panel
-  since P03.3), and
-  `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13); see [Testing](testing.md#character-creator). The E2E spec
-  was written but not run in this change.
+- **Tests:** `card-rules.spec.ts`, `card-form.spec.ts`, `character-creator-screen.spec.ts` and `portrait-draft.spec.ts`
+  (unit), and `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13, T-CHR-19); see
+  [Testing](testing.md#character-creator). What P28 changed in them was written and has not run.
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by
@@ -734,8 +748,8 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
   Duplicazione, Importazione, Proposta), the summary and the time. Every version but the current one has **Confronta**,
   which shows a table of the fields that differ from the current version (Italian field names from the Creator's
   labels, `version-diff.ts`), and **Ripristina**, which adds a new version and reads the character again.
-- **Avatar tools** (`avatar-tools.ts`, also in the Creator's Images tab for a saved character): file choice with a
-  preview before sending, crop of a variant by size and position sliders (a new 512 x 512 variant; the original stays),
+- **Avatar tools** (`avatar-tools.ts`, also in the Creator's **Aspetto** tab for a saved character): the drawing of an
+  avatar first, then file choice with a preview before sending, crop of a variant by size and position sliders (a new 512 x 512 variant; the original stays),
   variant list and **Rendi principale**. Errors show the catalog text of the code. The conversation list shows the
   primary avatar. Since P22.4 every variant but the primary one has **Elimina**, with a confirmation under it: an
   uploaded image or a crop goes for good, an image that Lyrveil drew stays in **Immagini**. The server refuses to delete

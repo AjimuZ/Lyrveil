@@ -201,6 +201,15 @@
   }
 }
 
+.after-question {
+  display: block;
+  margin-top: var(--ob-sp-6);
+}
+
+.restart {
+  margin-bottom: var(--ob-sp-4);
+}
+
 // The tabs are a row of global chips: room for their focus ring inside its sideways scroller, and space below.
 // The seven sections wrap onto more lines, as before P13.11, instead of the chip row's sideways scroll: every tab
 // stays in view on a phone (responsive.spec.mjs fails a control outside the viewport). The padding keeps room for the
