@@ -41,6 +41,7 @@ Errors use `application/problem+json`:
 | `PAYLOAD_TOO_LARGE` | 413 | Upload or message over the limit. |
 | `UNSUPPORTED_MEDIA` | 415 | Upload is not PNG, JPEG or WebP, or its bytes disagree. |
 | `CONTENT_POLICY_BLOCKED` | 422 | A safeguard refused the data ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)). |
+| `REAL_PERSON_REFUSED` | 422 | Since P26.6: a card, a draft description or an image request asks for the likeness of a real person ([Real people](security.md#real-people)). The browser shows its own text for this code, in the language of the interface. |
 | `IMPORT_INVALID` | 422 | Character file invalid or of an unsupported version. |
 | `PROMPT_SYNTAX_REFUSED` | 422 | An edited image prompt holds `embedding:` or a weight outside 0.5 to 1.5 ([Image generation](image-generation.md#sanitizer)). |
 | `FORBIDDEN_ORIGIN` | 403 | Host or Origin not allowed. |
@@ -212,6 +213,8 @@ that contain it, ignoring case; newest update first), `POST /characters` and `GE
   «identity.biography» parla di un minore. La scheda descrive solo adulti.", never the text, and nothing is written.
   `PUT`, duplicate, restore and import answer the same. Since P26.2 the same error, naming the field, for an outfit or
   extra tag that [no picture draws](image-generation.md#what-no-picture-draws); restore does not refuse it.
+- Since P26.6, `422 REAL_PERSON_REFUSED`, naming the field, when the looks, an outfit or a free tag ask for the likeness
+  of a [real person](security.md#real-people). `PUT`, duplicate and import answer the same; restore does not.
 - `GET /characters/{id}` answers the summary fields plus `card`, the whole card as stored, or `404 NOT_FOUND`. A character
   made before the card existed reads with the default sections.
 - The summary of a character, as `GET /characters` lists it and as create, duplicate, archive, unarchive, the native
@@ -253,8 +256,9 @@ Delivered in P03.3: `POST /characters/drafts` ([Assisted creation](character-sys
 - The body is `{"description": "...", "character_id": null}`; unknown fields are refused. It answers `202` with
   `{"id", "kind": "character_draft", "status": "queued", "queue_position"}` and writes nothing but the job. `422
   VALIDATION_ERROR` for a blank description or one over 2000 characters, `422 CONTENT_POLICY_BLOCKED` (since P03.6a)
-  for a description that describes a minor, with no job queued, `404 NOT_FOUND` for an unknown `character_id`, `409
-  CONFLICT` when the queue is full.
+  for a description that describes a minor and `422 REAL_PERSON_REFUSED` (since P26.6) for one that asks for the likeness
+  of a real person, with no job queued, `404 NOT_FOUND` for an unknown `character_id`, `409 CONFLICT` when the queue is
+  full.
 - The job's result, read with `GET /jobs/{id}`, is `{"card", "proposed_fields", "character_id", "attempts",
   "tags_error", "tag_record"}`. Since P28.1 the card holds the English tags of its look, and `tags_error` is null, or
   `STRUCTURED_OUTPUT_INVALID` when the model could not write them: the job is still `completed`, without those tags.
@@ -677,11 +681,13 @@ Delivered in P05.5a ([Delivered in P05.5a](image-generation.md#delivered-in-p055
   no field beyond the documented ones (`422`). `steps` is 10 to 50 and `cfg` 2 to 12. It answers `404` for a missing
   chat, `409` for an archived chat or a full queue, and `422` for a blank request, an unknown aspect or quality, a value
   out of range or an outfit the character does not have. Since P26.2 a request that describes a minor answers
-  `422 CONTENT_POLICY_BLOCKED` and saves nothing, also as a chat message read as an image request.
+  `422 CONTENT_POLICY_BLOCKED` and saves nothing, also as a chat message read as an image request. Since P26.6 one that
+  asks for the likeness of a [real person](security.md#real-people) answers `422 REAL_PERSON_REFUSED` in the same way.
 - `POST /characters/{id}/assets/generate` answers `202` with `{"job": {...}}` and takes `purpose` (`avatar`, `profile`,
   `scene` or `variant`), `scene`, `aspect`, `outfit`, `quality` and `seed`. It answers `404` for an unknown character,
   `409` for a full queue and `422` for another purpose, a blank `scene` with the `scene` purpose, or the values above.
-  Since P26.2 a `scene` that describes a minor answers `422 CONTENT_POLICY_BLOCKED`.
+  Since P26.2 a `scene` that describes a minor answers `422 CONTENT_POLICY_BLOCKED`, and since P26.6 one that asks for
+  the likeness of a real person `422 REAL_PERSON_REFUSED`.
 - `POST /image-proposals/{id}/accept` answers `202` like a send (`message` and `reply` are the image placeholder), and
   `/reject` answers `200` with the proposal. Both answer `404` for an unknown proposal and `409` for one already
   answered or older than 24 hours. The `image.proposed` event carries `proposal` (`id`, `conversation_id`,

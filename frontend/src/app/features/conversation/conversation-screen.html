@@ -257,6 +257,8 @@
                         {{ 'conv.sendFailed' | t }}
                         @if (entry.error?.detail; as detail) {
                           {{ detail }}
+                        } @else if (entry.error?.code === 'REAL_PERSON_REFUSED') {
+                          {{ 'error.realPersonRefused' | t }}
                         }
                       </p>
                     }

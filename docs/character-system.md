@@ -141,6 +141,8 @@ Rules:
   sognava il mare", passes. An outfit or extra tag that
   [no picture draws](image-generation.md#what-no-picture-draws), such as `topless`, is refused in the same way. A
   character saved before this rule still works, and its pictures leave the tag out.
+- Looks, outfits and free tags that ask for the likeness of a [real person](security.md#real-people), such as "sosia di
+  Anna Rossi", are refused on save with `422 REAL_PERSON_REFUSED`. The biography and the rest may name anybody.
 - **Identità** asks how the character speaks of itself: **Al femminile**, **Al maschile** or **Non indicato**. While
   `subject_tag` is still the default, the choice also proposes the matching tag.
 - Each personality category accepts several descriptive entries.
@@ -247,7 +249,9 @@ Delivered in P03.3, with these limits and choices:
 - `POST /characters/drafts` takes `{"description": "...", "character_id": null}` and answers `202` with the job. The
   description is trimmed, must not be blank and has at most 2000 characters. Since P03.6a the content guard then checks
   it, and a description of a minor, such as "Crea una sedicenne", answers `422 CONTENT_POLICY_BLOCKED` and queues
-  nothing, so the model never reads it. The handler checks a queued description again before it generates, and fails
+  nothing, so the model never reads it. Since P26.6 a description that asks for the likeness of a
+  [real person](security.md#real-people), such as "Crea una sosia di Anna Rossi", answers `422 REAL_PERSON_REFUSED` in the
+  same way. The handler checks a queued description again before it generates, and fails
   the job with `CONTENT_POLICY_BLOCKED` when the guard refuses it. The grammar still keeps the age between 18 and 120.
 - The draft's text passes the content guard as part of its validation. A refused draft is repaired once with the
   guard's reason, like any invalid output; when the repair is refused by the guard too, the job fails with
@@ -510,7 +514,8 @@ in `lyrveil.services.character_exchange`.
   rules that need the tag vocabulary or the sanitizer (slot tags, free tags of at most four words) are applied by the
   import only.
 - Since P03.6a the content guard checks the imported card after the card rules; a text that describes a minor answers
-  `422 CONTENT_POLICY_BLOCKED` rather than `IMPORT_INVALID`, and nothing is imported.
+  `422 CONTENT_POLICY_BLOCKED` rather than `IMPORT_INVALID`, and nothing is imported. Looks that ask for the likeness of a
+  real person answer `422 REAL_PERSON_REFUSED`.
 
 ### The character picture
 

@@ -878,7 +878,11 @@ the container and the memory that are measured already; newer models may draw be
   house style, negative and sampler values. The anime prompts do not change. The Creator says how odd hair and eye
   colours look in a photo. Only the static checks ran; waiting on the tests of T-IMG-22 and T-IMG-24 and on the owner's
   first pictures, since nothing has been drawn.
-- [ ] P26.6 Planned: a request for the likeness of a real person is refused.
+- [ ] P26.6 A request for the likeness of a real person is refused
+  ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)), in the looks and tags of a card, in a draft and in an image
+  request, with its reason in Italian and in English. A photograph leaves out a tag that names a person. It is best
+  effort ([Real people](security.md#real-people)). Open: no picture carries a visible mark that says it is generated.
+  Only the static checks ran; waiting on the tests of T-IMG-26.
 - [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil
   ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)):
   `scripts\lyrveil.cmd test quality ImageModels` ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models))

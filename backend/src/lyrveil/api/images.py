@@ -74,8 +74,8 @@ def request_image(
 ) -> SendResult:
     """Saves the request as the user's message and queues the `image_request` job that answers it, in one
     transaction. 404 for a missing or deleted chat, 409 for an archived chat or a full queue, and 422 for a blank
-    request, one that describes a minor, an unknown aspect or quality, a value out of range or an outfit the character
-    does not have."""
+    request, one that describes a minor, one that asks for the likeness of a real person (`REAL_PERSON_REFUSED`), an
+    unknown aspect or quality, a value out of range or an outfit the character does not have."""
     sent = service.request(
         conversation_id,
         body.request,

@@ -294,8 +294,9 @@ def create_character(
     "communication": {...}, "visual": {...}}` or the flat form with the identity fields at the top level; only the first
     name and the age are required. Answers 422 `VALIDATION_ERROR` with an Italian detail for an age under 18 or over
     120, an empty name, a value outside the closed lists, an unknown field, a slot tag the vocabulary lacks or an outfit
-    with a reserved key, and 422 `CONTENT_POLICY_BLOCKED`, naming the field, when a text describes a minor. A look
-    that waits for English tags queues its translation, answered as `tags_job`. `draft_job_id` is the draft or the
+    with a reserved key, 422 `CONTENT_POLICY_BLOCKED`, naming the field, when a text describes a minor, and 422
+    `REAL_PERSON_REFUSED`, naming the field, when the looks or the free tags ask for the likeness of a real person. A
+    look that waits for English tags queues its translation, answered as `tags_job`. `draft_job_id` is the draft or the
     portrait the card was edited from: a text the user rewrote after it waits for new tags too. `portrait_job_id` is the
     portrait that becomes the avatar: `avatar_url` stays null when it is gone. An unknown job is ignored."""
     drafted = CharacterCreatorService(_engine(request)).drafted_look(draft_job_id)
@@ -311,11 +312,10 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
     (`GET /jobs/{id}`) holds the card to review; no character is written until the user saves it. With `character_id`
     the description changes that character's stored card, and with `card`, in the forms of the create route, a card not
     saved yet; locked traits and visual fields stay. `draft_job_id` is the draft or the portrait that `card` was edited
-    from. Answers
-    422 `VALIDATION_ERROR` for a blank description or one over 2000 characters and for a `card` beside a `character_id`,
-    422 `CONTENT_POLICY_BLOCKED` when the description describes a minor, 422 as the create route does for a card it
-    refuses (no job is queued in any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the
-    queue is full."""
+    from. Answers 422 `VALIDATION_ERROR` for a blank description or one over 2000 characters and for a `card` beside a
+    `character_id`, 422 `CONTENT_POLICY_BLOCKED` when the description describes a minor, 422 `REAL_PERSON_REFUSED` when
+    it asks for the likeness of a real person, 422 as the create route does for a card it refuses (no job is queued in
+    any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the queue is full."""
     card = None if body.card is None else _as_card(body.card)
     service = CharacterCreatorService(_engine(request))
     return _job_out(request, service.start_draft(body.description, body.character_id, card, body.draft_job_id))
@@ -364,8 +364,8 @@ async def import_character(
     over 64 MB and 422 `IMPORT_INVALID`, with an Italian detail, for a file that is not valid JSON or a valid picture,
     a picture with no character or with two, or whose document flags a primary avatar, a file of another or a newer
     format, one that breaks the card rules (an age under 18 among them), holds an unknown field or has an image whose
-    hash or bytes are wrong, and 422 `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor. Nothing is
-    written then."""
+    hash or bytes are wrong, 422 `CONTENT_POLICY_BLOCKED` when a text of the card describes a minor, and 422
+    `REAL_PERSON_REFUSED` when its looks ask for the likeness of a real person. Nothing is written then."""
     # One byte over the limit is enough to refuse, so a larger file is never read whole into memory.
     data = await file.read(MAX_IMPORT_BYTES + 1)
     result = await run_in_threadpool(exchange.import_file, data)
@@ -428,8 +428,8 @@ def save_character(
     `base_version` is the version the user was editing: the English tags that the body still holds as that version had
     them take their stored value, so tags translated meanwhile are not undone. `draft_job_id` is as in the create route.
     A look that waits for English tags after the save queues its translation, answered as `tags_job`. Answers 404
-    `NOT_FOUND` for an unknown character or base version and 422 `VALIDATION_ERROR` or `CONTENT_POLICY_BLOCKED` as the
-    create route does."""
+    `NOT_FOUND` for an unknown character or base version and 422 `VALIDATION_ERROR`, `CONTENT_POLICY_BLOCKED` or
+    `REAL_PERSON_REFUSED` as the create route does."""
     drafted = CharacterCreatorService(_engine(request)).drafted_look(draft_job_id)
     saved = _detail(service.update(character_id, _as_card(body), base_version, drafted))
     return SavedOut(**dict(saved), tags_job=_queue_tags(request, character_id))
@@ -466,7 +466,8 @@ def export_character(
 def duplicate_character(character_id: str, service: CharacterService = Service) -> CharacterOut:
     """Creates an active character with a copy of the card, named "<first name> (copia)", at version 1 with actor
     `duplicate`. No conversation, memory or older version is copied. Answers 404 `NOT_FOUND` for an unknown
-    character and 422 `CONTENT_POLICY_BLOCKED` when the stored card holds text the content guard refuses today."""
+    character and 422 `CONTENT_POLICY_BLOCKED` or `REAL_PERSON_REFUSED` when a save would refuse the stored card
+    today."""
     return _out(service.duplicate(character_id))
 
 

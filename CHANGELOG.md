@@ -89,6 +89,11 @@ an entry says "not yet run", the test was written and has not run.
   the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides
   it for that chat. The language never changes alone. A photo can also be asked for in English ("send me a pic", "show me
   your outfit"), as in Italian. Written, not yet run.
+- Lyrveil refuses the likeness of a real person
+  ([ADR 0105](docs/decisions/0105-the-words-of-a-photograph.md), P26.6): "sosia di", "identica a" or "looks like" before a
+  full name, and the name of somebody famous, in the looks and tags of a character, in the description of a new one and in
+  the request of a picture. The message says why, in Italian or in English. A comparison without a name, such as "simile a
+  sua madre", still passes. No list of names is complete, so this is best effort. Written, not yet run.
 - A realistic character is drawn with the words of a photograph
   ([ADR 0105](docs/decisions/0105-the-words-of-a-photograph.md), P26.5): the prompt says the age of everybody as a number,
   that they are adults and dressed, and asks for natural skin and light. A tag that makes somebody look younger is left

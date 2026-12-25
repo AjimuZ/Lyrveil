@@ -110,3 +110,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0098](0098-the-users-own-words-beside-a-memory.md) | The best recalled memories bring the user's own words, with their day, from messages that the history no longer holds | Accepted |
 | [0096](0096-no-message-is-forgotten-in-silence.md) | A chat that goes quiet is read after 15 minutes; a message that the last prompt left out gets a summary at once | Accepted |
 | [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values | Accepted |
+| [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values; the likeness of a real person is refused | Accepted |

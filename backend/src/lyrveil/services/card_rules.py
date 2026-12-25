@@ -1,5 +1,5 @@
 """Validates a character card: the domain model's shape, the tag rules that need the vocabulary and sanitizer, the
-tags that no picture draws, and the content guard."""
+tags that no picture draws, the likeness of a real person, and the content guard."""
 
 from collections.abc import Mapping
 from typing import Any
@@ -7,6 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from lyrveil.consistency.content_guard import check_card
+from lyrveil.consistency.likeness import check_looks
 from lyrveil.domain.card import CharacterCard, VisualIdentityEn, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
 from lyrveil.images.safeguards import undrawable
@@ -131,15 +132,19 @@ def validate_card(raw: Mapping[str, Any]) -> CharacterCard:
     4 words and de-duplicated. Raises ValidationFailedError with an Italian detail for an unknown field, a value out of
     its bounds (an age under 18 among them), a slot value the vocabulary lacks or a reserved outfit key. Then, on the
     valid card, raises ContentPolicyBlockedError when a text describes a minor (lyrveil.consistency.content_guard) and
-    when a free tag is one that no picture draws (lyrveil.images.safeguards). Create, save, proposal, duplicate, import
-    and the draft all validate here; restore checks its old card for minors only, and until the next save the prompt
-    builder leaves an undrawable tag of an old card out (ADR 0103).
+    when a free tag is one that no picture draws (lyrveil.images.safeguards), and its RealPersonRefusedError when the
+    looks or the free tags ask for the likeness of a real person (lyrveil.consistency.likeness). Create, save, proposal,
+    duplicate, import and the draft all validate here; restore checks its old card for minors only, and until the next
+    save the prompt builder leaves an undrawable tag of an old card out (ADR 0103).
     """
     try:
         card = CharacterCard.model_validate(raw)
     except ValidationError as error:
         raise ValidationFailedError(describe_error(error)) from error
-    card = card.model_copy(update={"visual": _visual(card.visual, load_vocabulary())})
+    written = card.visual
+    card = card.model_copy(update={"visual": _visual(written, load_vocabulary())})
     check_card(card)
     _check_drawable(card.visual)
+    # The tags as written: the sanitizer takes away the capital letters that tell a name.
+    check_looks(written)
     return card

@@ -46,6 +46,7 @@
   "error.payloadTooLarge": "Il contenuto supera la dimensione consentita.",
   "error.unsupportedMedia": "Il file non è un'immagine PNG, JPEG o WebP valida.",
   "error.contentPolicyBlocked": "Questo contenuto non è consentito.",
+  "error.realPersonRefused": "Qui si chiede la somiglianza con una persona reale o famosa. Lyrveil disegna solo persone inventate: togli il nome dall'aspetto, dai tag o dalla richiesta e descrivi i tratti.",
   "error.importInvalid": "Il file del personaggio non è valido o ha una versione non supportata.",
   "error.promptSyntaxRefused": "Il prompt contiene «embedding:» o un peso fuori dall'intervallo da 0,5 a 1,5.",
   "error.forbiddenOrigin": "Richiesta rifiutata: l'indirizzo di origine non è consentito.",

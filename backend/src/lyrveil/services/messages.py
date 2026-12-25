@@ -116,7 +116,8 @@ class MessageService:
         Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, for the
         unavailable `image` intent, and when the queue is full (a text message stays saved and the retry queues it; an
         image request saves nothing), ValidationFailedError for blank text, PayloadTooLargeError over MAX_MESSAGE_CHARS
-        and ContentPolicyBlockedError, saving nothing, for an image request that describes a minor.
+        and ContentPolicyBlockedError, saving nothing, for an image request that describes a minor or, as
+        RealPersonRefusedError, that asks for the likeness of a real person.
         """
         _check_text(content)
         if intent == "image" and self._images is None:

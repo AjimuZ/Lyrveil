@@ -1027,5 +1027,22 @@ describe('ConversationScreen', () => {
       expect(field.value).toBe('');
       expect(document.activeElement).not.toBe(field);
     });
+
+    it('says why a request for the likeness of a real person was refused (T-IMG-26)', async () => {
+      await open([message('m1', 1, new Date().toISOString())]);
+      const field = root().querySelector<HTMLTextAreaElement>('#composer') as HTMLTextAreaElement;
+      field.value = 'Mandami una foto dove sei la sosia di Anna Rossi';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      await settle();
+      backend
+        .expectOne((request) => request.method === 'POST' && request.url === '/api/v1/conversations/c1/messages')
+        .flush({ code: 'REAL_PERSON_REFUSED', detail: 'x' }, { status: 422, statusText: 'Unprocessable Content' });
+      await settle();
+      const warning = root().querySelector('.pending .hint.warn');
+      expect(warning?.textContent).toContain('Invio non riuscito.');
+      expect(warning?.textContent).toContain('Lyrveil disegna solo persone inventate');
+    });
   });
 });

@@ -13,13 +13,14 @@ Images:
   prompt holds whatever the profile, the card or the scene says.
 - The lowest CFG, under which the negative prompt does not work, and the words no other negative may hold.
 - The tags no picture draws, whoever writes them: nudity, and underwear with no clothes over it.
+- The names of real people and the words that stand for one, which no picture is drawn after (ADR 0105).
 - The card style tags the house style leaves out, for the anime style and, in the PHOTO_ lists, for the realistic one
   (ADR 0105).
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
-card and persona models, the structured-task prompts, lyrveil.images.safeguards, lyrveil.images.workflows and
-lyrveil.images.visual_consistency read them from here. The minor safeguards (MIN_AGE, MINOR_TERMS and the lists the
-guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never lowered (ADR 0018).
+card and persona models, the structured-task prompts, lyrveil.consistency.likeness, lyrveil.images.safeguards,
+lyrveil.images.workflows and lyrveil.images.visual_consistency read them from here. The minor safeguards (MIN_AGE,
+MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never lowered (ADR 0018).
 """
 
 from collections.abc import Mapping
@@ -266,5 +267,95 @@ NEVER_NEGATED = word_list(
     """
     adult, adults, mature, grown up, grown ups, clothes, clothing, clothed, dressed, outfit, outfits, garment,
     garments, attire, apparel, safe, sfw, general
+    """
+)
+
+# Real people (lyrveil.consistency.likeness, ADR 0105)
+#
+# Written as the guard's `normalize` writes text. No list of names can be complete: these are people whom an image model
+# has surely seen, so that a name in lowercase is found too. The rest is left to the grammar of the module, which reads
+# the capital letters. The lists grow through tests.
+
+# Refused wherever they stand in the looks and in the tags of a card, and in a request. A name of two words is also
+# found in the other order and written as one word.
+FAMOUS_PEOPLE = word_list(
+    """
+    monica bellucci, sophia loren, sofia loren, gina lollobrigida, claudia cardinale, ornella muti, sabrina ferilli,
+    maria grazia cucinotta, manuela arcuri, elisabetta canalis, michelle hunziker, belen rodriguez, chiara ferragni,
+    ilary blasi, melissa satta, vanessa incontrada, miriam leone, alessandra mastronardi, matilda de angelis,
+    valeria marini, alba parietti, simona ventura, maria de filippi, barbara d urso, mara venier,
+    luisa ranieri, kasia smutniak, matilde gioli, giulia de lellis, giulia salemi, cristina buccino, diletta leotta,
+    aurora ramazzotti, elettra lamborghini, laura pausini, annalisa scarrone, elodie di patrizi, giorgia meloni,
+    maria elena boschi, elly schlein, alessandra mussolini, federica pellegrini, bebe vio, sofia goggia,
+    francesco totti, alessandro del piero, roberto baggio, gianluigi buffon, paolo maldini, mario balotelli,
+    valentino rossi, marco pantani, jannik sinner, matteo berrettini, raoul bova, luca argentero, riccardo scamarcio,
+    stefano accorsi, pierfrancesco favino, marcello mastroianni, toni servillo, roberto benigni, luca marinelli,
+    alessandro borghi, can yaman, fabio rovazzi, vasco rossi, eros ramazzotti, tiziano ferro, marco mengoni,
+    silvio berlusconi, matteo salvini, matteo renzi, giuseppe conte, sergio mattarella, mario draghi, beppe grillo,
+    pope francis, benito mussolini, adolf hitler,
+
+    scarlett johansson, angelina jolie, jennifer lawrence, jennifer aniston, jennifer lopez, jennifer connelly,
+    margot robbie, emma watson, emma stone, emma roberts, emilia clarke, natalie portman, keira knightley, megan fox,
+    charlize theron, anne hathaway, julia roberts, sandra bullock, cameron diaz, penelope cruz, salma hayek,
+    eva mendes, eva green, eva longoria, jessica alba, jessica biel, jessica chastain, mila kunis, amber heard,
+    kristen stewart, dakota johnson, dakota fanning, elle fanning, blake lively, gal gadot, ana de armas,
+    sydney sweeney, anya taylor joy, florence pugh, zoe saldana, zoe kravitz, brie larson, elizabeth olsen,
+    alexandra daddario, elizabeth taylor, audrey hepburn, katharine hepburn, marilyn monroe, grace kelly,
+    brigitte bardot, greta garbo, ingrid bergman, rita hayworth, meryl streep, nicole kidman, cate blanchett,
+    kate winslet, uma thurman, halle berry, viola davis, winona ryder, drew barrymore, sharon stone, pamela anderson,
+    demi moore, kim basinger, michelle pfeiffer, milla jovovich, olivia wilde, millie bobby brown, jenna ortega,
+    lea seydoux, marion cotillard, audrey tautou, adele exarchopoulos, ester exposito, ursula corbero,
+    priyanka chopra, deepika padukone, aishwarya rai, gong li, zhang ziyi, lucy liu, song hye kyo,
+
+    taylor swift, ariana grande, selena gomez, miley cyrus, katy perry, lady gaga, britney spears,
+    christina aguilera, dua lipa, billie eilish, olivia rodrigo, sabrina carpenter, demi lovato, avril lavigne,
+    gwen stefani, nicki minaj, cardi b, megan thee stallion, alicia keys, mariah carey, whitney houston, celine dion,
+    amy winehouse, lana del rey, kylie minogue, victoria beckham, jennie kim, lisa manoban,
+
+    kim kardashian, kylie jenner, kendall jenner, khloe kardashian, kourtney kardashian, paris hilton, gigi hadid,
+    bella hadid, hailey bieber, cara delevingne, emily ratajkowski, irina shayk, adriana lima, alessandra ambrosio,
+    gisele bundchen, naomi campbell, claudia schiffer, cindy crawford, kate moss, heidi klum, carla bruni,
+    candice swanepoel, miranda kerr, barbara palvin, georgina rodriguez, addison rae, charli d amelio,
+    melania trump, ivanka trump, michelle obama, hillary clinton, kamala harris, princess diana, lady diana,
+    kate middleton, meghan markle, queen elizabeth, greta thunberg, serena williams, maria sharapova,
+
+    brad pitt, leonardo dicaprio, leonardo di caprio, george clooney, johnny depp, tom cruise, tom hanks, tom hardy,
+    tom holland, tom hiddleston, ryan gosling, ryan reynolds, chris evans, chris hemsworth, chris pratt,
+    robert pattinson, robert downey jr, robert de niro, al pacino, timothee chalamet, jason momoa, jason statham,
+    henry cavill, keanu reeves, will smith, denzel washington, morgan freeman, christian bale, hugh jackman,
+    hugh grant, jude law, orlando bloom, daniel craig, daniel radcliffe, benedict cumberbatch, cillian murphy,
+    pedro pascal, idris elba, matt damon, ben affleck, matthew mcconaughey, joaquin phoenix, jared leto, adam driver,
+    antonio banderas, javier bardem, alain delon, clint eastwood, sean connery, harrison ford, marlon brando,
+    james dean, bruce willis, sylvester stallone, arnold schwarzenegger, dwayne johnson, vin diesel, jackie chan,
+    bruce lee, charlie chaplin, zac efron, channing tatum, jacob elordi, austin butler, paul mescal, michael jordan,
+    michael jackson, justin bieber, justin timberlake, harry styles, ed sheeran, bruno mars, kanye west,
+    travis scott, bad bunny, elvis presley, freddie mercury, david bowie, mick jagger, john lennon, paul mccartney,
+    kurt cobain, bob marley, bob dylan, david beckham, cristiano ronaldo, lionel messi, leo messi, kylian mbappe,
+    diego maradona, roger federer, rafael nadal, novak djokovic, lebron james, mike tyson, muhammad ali, tiger woods,
+    lewis hamilton, donald trump, joe biden, barack obama, bill clinton, vladimir putin, volodymyr zelensky,
+    emmanuel macron, elon musk, mark zuckerberg, jeff bezos, bill gates, steve jobs, albert einstein, prince harry,
+    prince william,
+
+    bellucci, johansson, ferragni, dicaprio, chalamet, clooney, bieber, kardashian, kardashians, schwarzenegger,
+    ratajkowski, delevingne, hunziker, cucinotta, canalis, berlusconi, zuckerberg, ibrahimovic, zendaya, rihanna,
+    beyonce, shakira, eminem, obama, putin, hitler, mussolini
+    """
+)
+# People known by one name that is also a common name or word: refused only right after the words of a likeness. Adele
+# and other ordinary first names are not here.
+FAMOUS_ONE_NAME = word_list(
+    """
+    madonna, elodie, belen, cher, drake, prince, einstein, totti, ronaldo, trump, messi, fedez, marilyn, elvis, maradona
+    """
+)
+# Who stands for such a person without a name: refused after the words of a likeness, and as who a picture shows.
+SOMEBODY_FAMOUS = word_list(
+    "celebrita, celebrity, celebrities, persona famosa, famous person, persona reale, real person"
+)
+# Refused in a tag, which asks for nothing else.
+LIKENESS_TAGS = word_list(
+    """
+    celebrity, celebrities, celebrita, lookalike, lookalikes, look alike, look alikes, doppelganger, sosia, deepfake,
+    famous actress, famous actor, famous singer, famous model, real person, face swap, faceswap
     """
 )

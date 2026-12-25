@@ -22,6 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
+from lyrveil.consistency import likeness
 from lyrveil.consistency.content_guard import check_draft_description
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_draft import CharacterDraft, card_as_draft, draft_to_raw_card, proposed_fields
@@ -156,9 +157,10 @@ class CharacterCreatorService:
         text the user rewrote since gets new tags in the same job.
 
         Raises ValidationFailedError for a blank description, one over MAX_DESCRIPTION_CHARS and a character given
-        with a card, ContentPolicyBlockedError when the description describes a minor (checked before anything is
-        queued, so the model never reads it), both for a card that validate_card refuses, NotFoundError for an unknown
-        character, and ConflictError when the queue is full.
+        with a card, ContentPolicyBlockedError when the description describes a minor, and its RealPersonRefusedError
+        when it asks for the likeness of a real person (both checked before anything is queued, so the model never
+        reads it), all three for a card that validate_card refuses, NotFoundError for an unknown character, and
+        ConflictError when the queue is full.
         """
         text_value = description.strip()
         if not text_value:
@@ -166,6 +168,7 @@ class CharacterCreatorService:
         if len(text_value) > MAX_DESCRIPTION_CHARS:
             raise ValidationFailedError(_TOO_LONG)
         check_draft_description(text_value)
+        likeness.check_description(text_value)
         if raw_card is None:
             return self._enqueue({"description": text_value}, character_id)
         if character_id is not None:
@@ -262,6 +265,7 @@ class CharacterCreatorService:
             raise JobFailedError(INTERNAL, None, retryable=False)
         try:
             check_draft_description(description)
+            likeness.check_description(description)
         except ContentPolicyBlockedError as error:
             raise self._refused(job, error) from None
         if job.character_id is not None:

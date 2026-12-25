@@ -40,6 +40,16 @@ describe('toApiError', () => {
     expect(translator.t(error.textKey)).toBe('I dati inseriti non sono validi.');
   });
 
+  it('says the refusal of a real person in the interface language, and not with the Italian text of the server', async () => {
+    const error = toApiError(
+      problem(422, { code: 'REAL_PERSON_REFUSED', detail: 'Il campo «visual.face» chiede la somiglianza.' }),
+    );
+    expect([error.code, error.status, error.detail]).toEqual(['REAL_PERSON_REFUSED', 422, null]);
+    expect(translator.t(error.textKey)).toContain('Lyrveil disegna solo persone inventate');
+    await translator.use('en');
+    expect(translator.t(error.textKey)).toContain('Lyrveil only draws invented people');
+  });
+
   it('keeps the code of the body over the status', () => {
     const error = toApiError(problem(503, { code: 'ORCHESTRATOR_UNAVAILABLE', detail: 'x' }));
     expect(error.code).toBe('ORCHESTRATOR_UNAVAILABLE');

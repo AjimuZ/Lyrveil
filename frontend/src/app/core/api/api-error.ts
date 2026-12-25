@@ -11,6 +11,7 @@ const SERVER_ERROR_TEXT = {
   PAYLOAD_TOO_LARGE: 'error.payloadTooLarge',
   UNSUPPORTED_MEDIA: 'error.unsupportedMedia',
   CONTENT_POLICY_BLOCKED: 'error.contentPolicyBlocked',
+  REAL_PERSON_REFUSED: 'error.realPersonRefused',
   IMPORT_INVALID: 'error.importInvalid',
   PROMPT_SYNTAX_REFUSED: 'error.promptSyntaxRefused',
   FORBIDDEN_ORIGIN: 'error.forbiddenOrigin',
@@ -31,6 +32,9 @@ export const API_ERROR_TEXT: Readonly<Record<ApiErrorCode, TextKey>> = {
   NETWORK: 'error.network',
   UNKNOWN: 'error.unknown',
 };
+
+/** The refusals that the catalog explains as well as the server does: the user reads them in the interface language. */
+const SAID_BY_THE_CATALOG: ReadonlySet<ServerErrorCode> = new Set(['REAL_PERSON_REFUSED']);
 
 /** One invalid field of a `VALIDATION_ERROR`, as the backend reports it. */
 export interface FieldError {
@@ -53,8 +57,9 @@ const CODE_BY_STATUS: Readonly<Record<number, ApiErrorCode>> = {
 
 /**
  * A failed API call. `textKey` names the catalog message to show (`Translator.t(error.textKey)`), `detail` is the
- * server's own explanation when it sent one (for example the download command of `MODEL_PROFILE_UNAVAILABLE`), and
- * `status` is 0 when no response arrived. The `message` never holds server text, so logging it leaks nothing.
+ * server's own explanation when it sent one (for example the download command of `MODEL_PROFILE_UNAVAILABLE`), null for
+ * a code of SAID_BY_THE_CATALOG, and `status` is 0 when no response arrived. The `message` never holds server text, so
+ * logging it leaks nothing.
  */
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
@@ -115,7 +120,7 @@ export function toApiError(error: unknown): ApiError {
   const fieldErrors = readFieldErrors(problem['errors']);
   const serverCode = problem['code'];
   if (isServerCode(serverCode)) {
-    return new ApiError(serverCode, error.status, detail, fieldErrors);
+    return new ApiError(serverCode, error.status, SAID_BY_THE_CATALOG.has(serverCode) ? null : detail, fieldErrors);
   }
   if (error.status === 0) {
     return new ApiError('NETWORK', 0);

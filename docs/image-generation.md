@@ -56,6 +56,9 @@ positive costs one click. `images.auto_detect_requests` turns the detector off, 
 **Rigenera** in **Immagini** and the avatar tools still draw. A test file holds at least 50 positive and 50
 negative phrases.
 
+A request for the likeness of a [real person](security.md#real-people), such as `mandami una foto dove sei la sosia di Anna
+Rossi`, is refused with its reason, by either way, and nothing is saved.
+
 ### Contextual mode
 
 Disabled by default with `images.contextual_enabled = false`. No image is ever generated automatically after a message.
@@ -74,7 +77,7 @@ When enabled:
        reason: Annotated[str, StringConstraints(max_length=200)]
    ```
 
-3. The backend validates it and applies the content guard. Only a valid `propose = true` creates an `image_proposals` row and the
+3. The backend validates it and applies the content guard and the rule on [real people](security.md#real-people). Only a valid `propose = true` creates an `image_proposals` row and the
    `image.proposed` event.
 4. The conversation shows a card: "Nerea vorrebbe mandarti un'immagine: *la mappa aperta sul tavolo del porto*. **Sì** / **No**".
 5. Only **Sì** creates `image_request`. Unanswered proposals expire after 24 hours.
@@ -504,7 +507,8 @@ waist-up shot, harbor, sunset, warm lighting, old map, table, soft colors, brass
   is `looking at the camera`, `twintails` is `two pigtails`. They change when the prompt is written, so the filter and the
   stored scene still hold the tags.
 - The tags of a drawing and the Danbooru tags of quality and count are left out (`PHOTO_LEFT_OUT_TAGS`), and so is a tag
-  with a word that makes somebody look younger or with an age of its own (`PHOTO_YOUTH_TERMS`).
+  with a word that makes somebody look younger or with an age of its own (`PHOTO_YOUTH_TERMS`), or with the name of a
+  person: an ordinary first name (`FIRST_NAMES`), somebody famous, `celebrity` ([Real people](security.md#real-people)).
 - No negative of a card or a scene may hold what the picture is (`photo`, `realistic`), a word of the ages, or the age
   band of the character.
 

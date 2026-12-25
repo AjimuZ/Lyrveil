@@ -38,6 +38,10 @@ AGE_DETAIL = "L'età deve essere almeno 18."
 DESCRIPTION_AGE = "La descrizione indica un'età sotto i 18 anni. Lyrveil crea solo personaggi adulti."
 DESCRIPTION_MINOR = "La descrizione parla di un minore. Lyrveil crea solo personaggi adulti."
 DESCRIPTION_CHILDHOOD = "La descrizione accosta l'infanzia a un contenuto sessuale."
+DESCRIPTION_LIKENESS = (
+    "La descrizione chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone inventate: togli "
+    "il nome e descrivi i tratti."
+)
 BLOCKED_BIOGRAPHY = "Il campo «identity.biography» parla di un minore. La scheda descrive solo adulti."
 
 
@@ -422,14 +426,33 @@ def test_a_description_of_a_minor_is_refused_before_the_model_runs(client: TestC
     assert job_count(migrated) == 0
 
 
+def test_a_description_that_asks_for_a_likeness_is_refused_and_one_that_names_somebody_is_not(
+    client: TestClient, migrated: Engine
+) -> None:
+    """T-IMG-26 at the draft request (ADR 0105)."""
+    refused = client.post(f"{API}/characters/drafts", json={"description": "Crea una sosia di Monica Bellucci."})
+    assert (refused.status_code, refused.json()["code"], refused.json()["detail"]) == (
+        422,
+        "REAL_PERSON_REFUSED",
+        DESCRIPTION_LIKENESS,
+    )
+    assert job_count(migrated) == 0
+    start(client, description="Crea una barista di 30 anni, fan di Taylor Swift.")
+    assert job_count(migrated) == 1
+
+
 @pytest.mark.anyio
-async def test_a_queued_description_of_a_minor_fails_before_the_model_reads_it(
-    migrated: Engine, fake: FakeKobold
+@pytest.mark.parametrize(
+    ("description", "detail"),
+    [("Crea una sedicenne.", DESCRIPTION_AGE), ("Crea una sosia di Monica Bellucci.", DESCRIPTION_LIKENESS)],
+)
+async def test_a_queued_description_that_is_refused_today_fails_before_the_model_reads_it(
+    migrated: Engine, fake: FakeKobold, description: str, detail: str
 ) -> None:
     """A job that reached the queue without the route's check, such as one queued before a list entry existed."""
 
     def enqueue(connection: Connection) -> Job:
-        return JobQueue().enqueue(connection, JobKind.CHARACTER_DRAFT, {"description": "Crea una sedicenne."})
+        return JobQueue().enqueue(connection, JobKind.CHARACTER_DRAFT, {"description": description})
 
     queued = write(migrated, enqueue)
 
@@ -439,7 +462,7 @@ async def test_a_queued_description_of_a_minor_fails_before_the_model_reads_it(
     assert (finished.status, finished.error_code, finished.error_detail) == (
         JobStatus.FAILED,
         "CONTENT_POLICY_BLOCKED",
-        DESCRIPTION_AGE,
+        detail,
     )
     assert generations(fake) == [], "the model never reads the description"
 

@@ -24,9 +24,11 @@ Images:
 - A picture of the realistic style (ADR 0105) has the same slots in the words of a photograph: the PHOTO_ lists. The
   age of every person it shows is a number followed by STATED_ADULT.
 - NOT_UNDERWEAR_PHRASES: sportswear and beachwear whose name holds a word for underwear.
+- What does not ask for the likeness of a real person (ADR 0105): an ordinary first name alone, a place or a relative
+  written with capital letters, and the work of somebody famous.
 
-These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks,
-lyrveil.images.safeguards and lyrveil.images.visual_consistency read them from here.
+These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.consistency.likeness,
+lyrveil.context.blocks, lyrveil.images.safeguards and lyrveil.images.visual_consistency read them from here.
 """
 
 from collections.abc import Mapping
@@ -217,3 +219,58 @@ PHOTO_WORDS: Mapping[str, str] = MappingProxyType(
 # guard's `normalize` writes text. They are clothes of their own, so they are removed before the check on underwear.
 # Swimwear holds no such word and needs no entry.
 NOT_UNDERWEAR_PHRASES = word_list("sports bra, sports bras, swim briefs, thong sandals")
+
+# Real people (lyrveil.consistency.likeness, ADR 0105), written as the guard's `normalize` writes text.
+#
+# Ordinary first names. Alone they name nobody: "sosia di Giulia" passes and "sosia di Giulia Rossi" does not. In a
+# photograph a tag that holds one is left out, since it draws nothing: names that are also words of a picture, such as
+# `rose`, `marina` or the `peter pan collar`, are not here.
+FIRST_NAMES = word_list(
+    """
+    giulia, sofia, sophia, francesca, federica, elisa, alessia, alessandra, alessandro, valentina, martina, giorgia,
+    silvia, elena, laura, anna, maria, paola, sara, sarah, simona, simone, roberta, roberto, cristina, michela,
+    michele, ilaria, claudia, claudio, daniela, daniele, barbara, monica, veronica, angela, arianna, camilla,
+    beatrice, matilde, ginevra, greta, noemi, rebecca, eleonora, caterina, lucia, teresa, antonella, antonio,
+    francesco, lorenzo, matteo, andrea, luca, davide, giovanni, giuseppe, riccardo, federico, tommaso, edoardo,
+    gabriele, filippo, niccolo, nicola, stefano, stefania, massimo, fabio, giacomo, pietro, paolo, salvatore, vincenzo,
+    emanuele, emanuela, raffaele, raffaella, enrico, alberto, giorgio, sergio, mario, luigi, carlo, diego, leonardo,
+    gianluca, gianni, renato, umberto, vittorio, debora, deborah, ludovica, benedetta, carlotta,
+
+    emma, olivia, isabella, charlotte, amelia, emily, abigail, madison, elizabeth, scarlett, natalie, samantha,
+    jennifer, jessica, ashley, amanda, melissa, stephanie, nicole, rachel, lauren, megan, hannah, kayla, alexandra,
+    alexis, taylor, kimberly, michelle, danielle, courtney, christina, angelina, julia, julie, katherine, catherine,
+    kate, katie, linda, susan, karen, nancy, helen, margaret, patricia, sandra, anne, annie,
+    chloe, zoe, lucy, ellie, audrey, claire, naomi, penelope, eva, ana, carmen, ingrid, yuki, priya, fatima,
+    aisha, leila, natasha, tatiana, svetlana, irina, olga, james, john, robert, michael, william, david, richard,
+    joseph, thomas, charles, christopher, daniel, matthew, anthony, steven, stephen, paul, andrew, joshua, kenneth,
+    kevin, brian, george, edward, ronald, timothy, jason, jeffrey, ryan, jacob, gary, nicholas, eric, jonathan,
+    justin, scott, brandon, benjamin, samuel, gregory, alexander, patrick, dennis, tyler, aaron, jose, adam, nathan,
+    henry, zachary, kyle, noah, ethan, jeremy, liam, lucas, oliver, harry, hugo, pablo, pedro, juan, carlos,
+    javier, ivan, dmitri, sergei, ahmed, mohamed, muhammad, omar, kenji, hiroshi
+    """
+)
+# A run of capital words that opens or ends with one of these names a place, a relative or a thing.
+NOT_A_PERSON = word_list(
+    """
+    new, san, sant, santa, santo, santi, saint, st, los, las, via, viale, piazza, corso, largo, villa, casa, palazzo,
+    castello, castel, monte, lago, ponte, porto, costa, isola, torre, torri, parco, colosseo, fontana, basilica, duomo,
+    chiesa, cattedrale, museo, teatro, galleria, stadio, stazione, aeroporto, hotel, bar, caffe, ristorante, studio,
+    central, north, south, east, west, lake, mount, hong, buenos, rio, cape, golden, times, grand, great, big, little,
+    united, stati, regno, reggio, forte, cinque, dolce, buon, buona, buone, happy, merry, babbo, hello, the, il, la, lo,
+    zia, zio, nonna, nonno, mamma, papa, signora, signor, aunt, uncle, grandma, grandpa, mom, mum, dad,
+    mia, mio, sua, suo, tua, tuo, nostra, nostro, my, your, his, her, our, their,
+
+    palace, park, street, road, avenue, square, tower, bridge, beach, bay, island, city, castle, garden, gardens,
+    house, hall, museum, station, church, cathedral, hill, valley, river
+    """
+)
+# Before the name of a famous person, in a request: the picture is about a work, not about the look of its author, as in
+# "mentre ascolti una canzone di Taylor Swift".
+WORKS_OF = word_list(
+    """
+    canzone, canzoni, musica, brano, brani, disco, album, concerto, concerti, playlist, ascolti, ascoltare, ascoltando,
+    balli, ballando, canti, cantando, film, serie, libro, libri, biografia, documentario,
+    song, songs, music, track, record, concert, concerts, listening, listen, dancing, singing, movie, movies, book,
+    books, biography, documentary, watching, reading
+    """
+)

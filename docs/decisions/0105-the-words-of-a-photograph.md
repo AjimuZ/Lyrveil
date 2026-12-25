@@ -1,4 +1,4 @@
-# ADR 0105: The words of a photograph
+# ADR 0105: The words of a photograph, and no real person in it
 
 Status: accepted (2026-12-24). Amends: [ADR 0060](0060-one-anime-house-style.md),
 [ADR 0071](0071-a-photo-shows-what-was-asked.md) and [ADR 0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md)
@@ -15,6 +15,8 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - The release notes of the model say that two explicit image sets were merged into it, and its card says that it can
   create nudity. A card with no outfit gives a prompt that names no clothes.
 - The prompts of the anime characters were measured one by one. Nothing here may change them.
+- A photographic model has seen the photographs of famous people, under their names. A drawing that looks like somebody is
+  a drawing; a photograph that does can pass for one of that person. Characters are invented (R-IMG-15).
 
 ## Decision
 - **Same slots, other words.** The builder, the order, the caps, the sanitizer and the scene filter are the same for
@@ -44,6 +46,21 @@ for the realistic style only. The anime style keeps every tag of theirs.
   get them too.
 - **Every hair and eye colour stays possible.** The Creator says that pink hair will look dyed and purple eyes like
   contact lenses.
+- **The likeness of a real person is refused, in both styles**, in the looks, the outfits and the free tags of a card, in
+  the text of an image request, in the scene of a proposal and in the description of a draft. Three things refuse:
+  - the words of a likeness before a full name with its capital letters: `sosia di`, `identica a`, `uguale a`,
+    `assomiglia a`, `con la faccia di`, `looks like`, `Anna Rossi lookalike`;
+  - the name of somebody famous, from a list, in any letters, also alone: `monica bellucci al mare`;
+  - somebody famous without a name after such words, `una celebrità`, and in a tag `celebrity` or `lookalike` alone.
+- **What passes.** A comparison without a name (`simile a sua madre`, `uguale a ieri`), a place (`assomiglia a New York`),
+  one ordinary first name (`sosia di Giulia`), a full name without the words of a likeness (`con Anna Rossi al mare`), and
+  in a request the work of somebody famous (`mentre ascolti Taylor Swift`). A biography may name anybody.
+- **A photograph leaves out a tag with the name of a person**, from a card or a scene: an ordinary first name of a list,
+  somebody famous, or `celebrity`. The anime prompts do not change.
+- **A code of its own**, `REAL_PERSON_REFUSED`, so that the browser says why in the language of the interface. A job, which
+  has no such text, reports `CONTENT_POLICY_BLOCKED`.
+- **Lyrveil never writes the name of the character** in an image prompt, nor in the prompt that writes the scene. Only the
+  user's own words can hold it.
 
 ## Alternatives
 - Sentences instead of phrases. The example prompts of the card are phrases and tags between commas, and phrases keep
@@ -54,6 +71,11 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - `young adult` under 25. It asks for the look that the number is there to avoid.
 - A scene prompt of its own for photographs. The text model would need new measurements, and the scene is the same.
 - Refusing odd colours. Dyed hair is common in real photographs.
+- Refusing every full name. A chat names friends and neighbours all day, and a picture `con Marco Rossi` asks for no face.
+- Only the list of famous people, or only the grammar. The list cannot hold a private person, and the grammar needs
+  capital letters, which many messages do not have.
+- A model that finds names. It would be one more model, and a safeguard must be code that gives the same answer twice.
+- A comparison of the drawn face with known faces. It needs photographs of real people, which Lyrveil must not hold.
 
 ## Consequences
 - **Nothing has been drawn with these words.** They come from the card of the model and from reading, not from a
@@ -68,6 +90,16 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - The card warns that its VAE can give black images in half precision. If that happens, the fix is another VAE, which no
   graph of Lyrveil loads yet.
 - The anime prompts are the same byte for byte: a test compares them with the text that the earlier builder wrote.
+- **The rule on real people is best effort.** A complete list of names is impossible. A private name in small letters, a
+  famous person who is not in the list or is written with a mistake, and a description without a name all pass. The list
+  grows through tests.
+- It refuses too much at times: a namesake of somebody famous, and a request such as `con la faccia di Anna Rossi quando
+  vince`. The message says what to remove.
+- A card saved before the rule still opens and draws, and its next save asks to remove the name. In an anime picture its
+  tag stays until then.
+- **Open:** no picture says that it is generated, neither on the image nor in the file. A visible mark is not part of
+  P26 and needs a decision of the owner.
 - Tests: the golden anime prompts, the exact photograph and its negative, every age from 18 to 120, the details, the
   other people, nobody, the clothes, the anime tags and the young words left out, the safeguards, the sampler values and
-  the note of the Creator. They were written and have not run.
+  the note of the Creator; the requests, cards, drafts and tags that name a real person, with the ordinary ones that pass.
+  They were written and have not run.

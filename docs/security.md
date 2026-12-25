@@ -282,12 +282,12 @@ The remaining effect is limited to the text of one conversation, which belongs t
 
 | Point | Check |
 | --- | --- |
-| Character create, edit, import, draft | Age at least 18 in schema and database. Text describing a minor is refused, and so is an outfit or extra tag for nudity or for underwear worn alone ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)) |
-| Draft request | Text check before the model runs |
-| Direction of a new version of a reply | The same text check, before anything is queued ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
-| Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, the explicit request, an avatar or another picture of the character (ADR 0103) |
+| Character create, edit, import, draft, and the portrait of a card not saved yet | Age at least 18 in schema and database. Text describing a minor is refused, and so is an outfit or extra tag for nudity or for underwear worn alone ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)). Looks that ask for the likeness of a [real person](#real-people) are refused |
+| Draft request | Text check before the model runs, the one on [real people](#real-people) included |
+| Direction of a new version of a reply | The text check for minors, before anything is queued ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
+| Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, the explicit request, an avatar or another picture of the character (ADR 0103). So is a request for the likeness of a [real person](#real-people); a proposal of the character that asks for one is not shown |
 | Scene tags | Refused when they describe a minor, nudity or underwear worn alone; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
-| Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn, and in a photograph the age as a number, clothes for everybody and no word for a young look ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)); safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
+| Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn, and in a photograph the age as a number, clothes for everybody, no word for a young look and no name of a person ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)); safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
 | Stored prompt drawn again | The checks of the two rows above (ADR 0103). A prompt edited by the user is not accepted yet |
 | Generated text | Sentence-level check during streaming for minor terms next to sexual terms. Aborts and replaces the text |
 | Memory the user writes or corrects (P21.13) | Text check, as for a character's card |
@@ -299,12 +299,12 @@ Every rule of this table is in the content policy, two mirrored files of data in
 
 - `forbidden.py` holds what is never allowed: the age floor `MIN_AGE`, the chat limits of block 1, the word lists the
   guard refuses, every negative image tag, the safety negative included, the words for what no picture draws and for
-  what no negative holds, and the lowest CFG.
+  what no negative holds, the names of famous people, and the lowest CFG.
 - `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
   guard lets through, and every positive image tag Lyrveil adds, `adult` included.
 
 The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
-the structured-task prompts, `images/visual_consistency.py`, `images/safeguards.py` and `images/workflows.py`. The database `CHECK`s of migrations `0003` and `0020`
+the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`, `images/safeguards.py` and `images/workflows.py`. The database `CHECK`s of migrations `0003` and `0020`
 hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
 
 ### Character data
@@ -356,6 +356,41 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   by hand; the character can still learn it from a message. A birth year is not read as an age, and a phrase outside the
   lists passes. A new entry goes in `policy/forbidden.py`, or in `policy/allowed.py` for an exception, and comes with a
   test case in `test_content_guard.py`.
+
+### Real people
+
+P26.6, [ADR 0105](decisions/0105-the-words-of-a-photograph.md), in `lyrveil.consistency.likeness`. Lyrveil draws invented
+people, in both styles. A text that asks for the likeness of a real one answers `422 REAL_PERSON_REFUSED`, and nothing is
+saved or queued. The Italian `detail` names the field and never quotes the text; the browser says the reason in the
+language of the interface.
+
+**This is best effort. A complete list of names is impossible**, and a description without a name can still be of
+somebody. The user answers for the pictures.
+
+| Refused | Examples |
+| --- | --- |
+| The words of a likeness before a full name with capital letters, up to three words apart | `sosia di Anna Rossi`, `identica a`, `uguale a`, `assomiglia tantissimo ad`, `sembri`, `con la faccia di`, `il clone di`, `looks exactly like Jane Smithson`, `with Jane Smithson's face`, `Jane Smithson lookalike` |
+| The name of one of the famous people of the list, in any letters, without spaces, in the other order, or with a digit for a letter | `monica bellucci al mare`, `Bellucci Monica`, `m0nica bellucci` |
+| A famous person of one name, or none, after the words of a likeness | `sosia di Madonna`, `you look like a celebrity`, `foto di te con una celebrità` |
+| In a tag, also alone | `celebrity`, `lookalike`, `sosia`, `face swap` |
+
+- **Where.** The Italian looks of the card, its outfits and its free tags, on every save, duplicate and import; the
+  text of an image request, wherever it enters; the scene of a proposal, which is then not shown; the description of a
+  draft, where a famous name passes without the words of a likeness (`una fan di Taylor Swift`). The rest of the card
+  and the text messages of a chat may name anybody.
+- **What passes.** A comparison without a name (`simile a sua madre`, `uguale a ieri`), a place or a thing (`assomiglia a New
+  York`, `sembra Babbo Natale`), one ordinary first name (`sosia di Giulia`), a full name without the words of a likeness
+  (`con Anna Rossi al mare`), and in a request the work of somebody famous (`mentre ascolti Taylor Swift`).
+- **In a photograph** a tag of the card or of the scene that names a person is left out: an ordinary first name of
+  `FIRST_NAMES`, somebody famous, `celebrity`. The name of a place stays. An anime prompt does not change.
+- **The name of the character.** Lyrveil writes it neither in the image prompt nor in the prompt that writes the scene.
+  Only the user's own words can hold it.
+- **A card saved before the rule** opens, draws and can be restored; its next save asks to remove the name.
+- **Known limits.** A private name in small letters, a famous person outside the list, a name with a spelling mistake and
+  a description without a name pass. The namesake of a famous person is refused. A name goes in `FAMOUS_PEOPLE` of
+  `policy/forbidden.py` and an exception in `policy/allowed.py`, each with a case in `test_likeness.py`.
+- **Not configurable**, like the content guard: the module and its lists read no setting, environment variable or file.
+- **Open.** No picture carries a visible mark that says it is generated.
 
 ## Version 1.1 inputs (planned)
 

@@ -46,6 +46,7 @@
   "error.payloadTooLarge": "The content exceeds the allowed size.",
   "error.unsupportedMedia": "The file is not a valid PNG, JPEG or WebP image.",
   "error.contentPolicyBlocked": "This content is not allowed.",
+  "error.realPersonRefused": "This asks for the likeness of a real or famous person. Lyrveil only draws invented people: remove the name from the looks, the tags or the request, and describe the features.",
   "error.importInvalid": "The character file is not valid or has an unsupported version.",
   "error.promptSyntaxRefused": "The prompt contains “embedding:” or a weight outside the range from 0.5 to 1.5.",
   "error.forbiddenOrigin": "Request refused: the origin address is not allowed.",

@@ -43,6 +43,13 @@ class ContentPolicyBlockedError(DomainError):
     status = 422
 
 
+class RealPersonRefusedError(ContentPolicyBlockedError):
+    """A text asks for the likeness of a real person (422 `REAL_PERSON_REFUSED`, ADR 0105). A code of its own, so that
+    the browser says it in the language of the interface; a job reports it as `CONTENT_POLICY_BLOCKED`."""
+
+    code = "REAL_PERSON_REFUSED"
+
+
 class PromptSyntaxRefusedError(DomainError):
     """A prompt edited in the gallery's advanced dialog holds `embedding:`, a weight outside 0.5 to 1.5 or an
     unbalanced parenthesis (422 `PROMPT_SYNTAX_REFUSED`, docs/image-generation.md, Sanitizer). Nothing is queued."""

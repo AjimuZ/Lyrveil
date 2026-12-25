@@ -150,7 +150,8 @@ def generate_asset(
     the primary one only if the character has none. Answers 404 `NOT_FOUND` for an unknown character, 409 `CONFLICT`
     for a full queue, 422 `VALIDATION_ERROR` for an unknown purpose, a blank scene of the `scene` purpose, an unknown
     aspect or quality, a seed out of range or an outfit the character does not have, and 422 `CONTENT_POLICY_BLOCKED`
-    for a scene that describes a minor."""
+    for a scene that describes a minor or 422 `REAL_PERSON_REFUSED` for one that asks for the likeness of a real
+    person."""
     job = service.request_asset(
         character_id,
         body.purpose,

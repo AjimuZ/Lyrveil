@@ -3,9 +3,10 @@ anything without an answer (docs/image-generation.md, Contextual mode).
 
 `queue_if_due` decides, from the settings and the chat, whether an `image_proposal` job may be queued. `propose` stores
 the job's validated decision as a `pending` proposal and announces it with `image.proposed`; only a decision that says
-`propose`, whose text passes the content guard and whose conversation and message still exist is stored. `accept`
-queues the `image_request` job together with the status change, and `reject` closes the proposal; an answer to a
-proposal that is not pending, or that sat unanswered for PROPOSAL_TTL_HOURS, changes nothing and raises ConflictError.
+`propose`, whose text passes the content guard and asks for no real person, and whose conversation and message still
+exist, is stored. `accept` queues the `image_request` job together with the status change, and `reject` closes the
+proposal; an answer to a proposal that is not pending, or that sat unanswered for PROPOSAL_TTL_HOURS, changes nothing
+and raises ConflictError.
 
 Delivered here: the gate, the storage and the two answers. The model step that writes the decision (the
 `image_proposal` job handler) is not part of this module.
@@ -20,6 +21,7 @@ from anyio import to_thread
 from sqlalchemy import Connection, Engine
 
 from lyrveil.consistency.content_guard import find_violation
+from lyrveil.consistency.likeness import wants_a_real_person
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
@@ -143,8 +145,9 @@ class ImageProposalService:
         """Stores `result` as a `pending` proposal and returns its document, or returns None and stores nothing.
 
         Nothing is stored when contextual mode was switched off meanwhile, `result.propose` is false or its scene is
-        blank, the content guard refuses the scene or the reason, the conversation is not active, the message is not a
-        live message of it, or a proposal already waits for an answer. The refusal never logs the text.
+        blank, the content guard refuses the scene or the reason, the scene asks for the likeness of a real person, the
+        conversation is not active, the message is not a live message of it, or a proposal already waits for an answer.
+        The refusal never logs the text.
         """
         now = to_utc_text(self._clock())
 
@@ -153,7 +156,8 @@ class ImageProposalService:
                 return None
             if not result.propose or not result.scene:
                 return None
-            if find_violation(result.scene) is not None or find_violation(result.reason) is not None:
+            blocked = any(find_violation(text) is not None for text in (result.scene, result.reason))
+            if blocked or wants_a_real_person(result.scene):
                 logger.info("image_proposal_blocked")
                 return None
             conversation = conversation_repository.get(connection, conversation_id)

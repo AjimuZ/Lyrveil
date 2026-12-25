@@ -271,6 +271,7 @@ async def domain_error_handler(_request: Request, error: Exception) -> JSONRespo
         "UNSUPPORTED_MEDIA": "Formato non supportato",
         "IMPORT_INVALID": "File del personaggio non valido",
         "CONTENT_POLICY_BLOCKED": "Contenuto non consentito",
+        "REAL_PERSON_REFUSED": "Somiglianza non consentita",
     }
     return problem_response(error.status, error.code, titles.get(error.code, "Richiesta rifiutata"), error.detail)
 

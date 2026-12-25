@@ -15,6 +15,7 @@ from typing import Any, get_args
 
 from sqlalchemy import Connection, Engine, RowMapping, text
 
+from lyrveil.consistency import likeness
 from lyrveil.consistency.content_guard import check_image_request
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.conversations import Conversation, ConversationStatus
@@ -123,13 +124,15 @@ class ImageService:
         Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, when the queue
         is full and when the id already names a message that is not an image request, and ValidationFailedError for
         a blank or long request, an unknown aspect or quality, a value out of range, or an outfit the card does not
-        offer. Raises ContentPolicyBlockedError when the request describes a minor.
+        offer. Raises ContentPolicyBlockedError when the request describes a minor, and its RealPersonRefusedError when
+        it asks for the likeness of a real person.
         """
         if not request.strip():
             raise ValidationFailedError("La richiesta è vuota.")
         if len(request) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
         check_image_request(request)
+        likeness.check_request(request)
         _check_options(aspect, quality, seed, steps, cfg)
         now = to_utc_text(self._clock())
 
@@ -190,7 +193,8 @@ class ImageService:
         image has no caption, and the job runs under the same stages as a chat image. Raises NotFoundError for an
         unknown character, ConflictError when the queue is full, and ValidationFailedError for an unknown purpose, a
         blank scene of the `scene` purpose, a scene over MAX_REQUEST_CHARS, or the errors of `request` for the other
-        values. Raises ContentPolicyBlockedError when the scene describes a minor.
+        values. Raises ContentPolicyBlockedError when the scene describes a minor, and its RealPersonRefusedError when
+        it asks for the likeness of a real person.
         """
         if purpose not in GENERATED_KINDS:
             raise ValidationFailedError("Il tipo di immagine non è valido.")
@@ -200,6 +204,7 @@ class ImageService:
         if len(drawn) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
         check_image_request(drawn)
+        likeness.check_request(drawn)
         _check_options(aspect, quality, seed, None, None)
 
         def save(connection: Connection) -> JobRef:

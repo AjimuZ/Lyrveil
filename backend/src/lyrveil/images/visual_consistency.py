@@ -22,6 +22,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from lyrveil.catalog import PRESET_STYLES, ImagePreset
+from lyrveil.consistency.likeness import names_a_person
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.images.safeguards import drawable, holds, is_blocked, is_swimwear, may_negate, names_clothes, undrawable
@@ -120,10 +121,10 @@ _BLOCKED = "La scena dell'immagine contiene un termine non consentito."
 class StyleWording:
     """How the presets of one style write the parts of a prompt that neither the card nor the scene writes
     (docs/image-generation.md, Final prompt): the house style, for a person, for a detail and for a photo without
-    people, with its negative and the tags it leaves out, by themselves and by a word they hold; the tags of a detail
-    and of a photo without people, with what the second adds to the negative; what says that a person is dressed when no
-    tag names a garment; the words that replace a tag; and the words that name the medium, which the negative of a card
-    or a scene may not hold."""
+    people, with its negative and the tags it leaves out, by themselves, by a word they hold and, with
+    `leaves_out_names`, for naming a person; the tags of a detail and of a photo without people, with what the second
+    adds to the negative; what says that a person is dressed when no tag names a garment; the words that replace a tag;
+    and the words that name the medium, which the negative of a card or a scene may not hold."""
 
     house: tuple[str, ...]
     house_of_a_detail: tuple[str, ...]
@@ -131,6 +132,7 @@ class StyleWording:
     house_negative: tuple[str, ...]
     left_out: frozenset[str]
     left_out_words: tuple[str, ...]
+    leaves_out_names: bool
     focus: Mapping[str, tuple[str, ...]]
     no_people: tuple[str, ...]
     no_people_negative: tuple[str, ...]
@@ -140,7 +142,9 @@ class StyleWording:
 
     def leaves_out(self, tag: str) -> bool:
         """Whether a prompt of this style leaves out a tag of a card or a scene (scene filter, step 6)."""
-        return tag in self.left_out or holds(tag, self.left_out_words)
+        if tag in self.left_out or holds(tag, self.left_out_words):
+            return True
+        return self.leaves_out_names and names_a_person(tag)
 
 
 ANIME_WORDING = StyleWording(
@@ -150,6 +154,7 @@ ANIME_WORDING = StyleWording(
     house_negative=HOUSE_STYLE_NEGATIVE,
     left_out=_AGAINST_HOUSE_STYLE,
     left_out_words=(),
+    leaves_out_names=False,
     focus=FOCUS_TAGS,
     no_people=NO_PEOPLE_TAGS,
     no_people_negative=(),
@@ -164,6 +169,7 @@ PHOTO_WORDING = StyleWording(
     house_negative=PHOTO_STYLE_NEGATIVE,
     left_out=_AGAINST_PHOTO,
     left_out_words=PHOTO_YOUTH_TERMS,
+    leaves_out_names=True,
     focus=PHOTO_FOCUS_TAGS,
     no_people=PHOTO_NO_PEOPLE_TAGS,
     no_people_negative=PHOTO_NO_PEOPLE_NEGATIVE,
@@ -473,7 +479,7 @@ class VisualConsistencyService:
            (trailing digits and periods ignored);
         5. with `accessories` or `distinctive_marks` locked, a tag of that category is dropped;
         6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060); a
-           photograph drops the Danbooru tags and the words for a young look too (ADR 0105).
+           photograph drops the Danbooru tags, the words for a young look and the names of people too (ADR 0105).
 
         `extra_negative` goes through steps 1 and 2 only, as the negative may name what an image must avoid; a tag
         that would negate the identity (step 2's identity tags, the house style included, or an identity category) is
@@ -725,9 +731,10 @@ class VisualConsistencyService:
         ADR 0105: a preset of the realistic style fills the same slots in the same order. The people are one phrase with
         their ages as numbers (stated_people) in the place of the count, `solo`, `adult` and the bands; the house
         style, its negative, the details and the photo without people are those of PHOTO_WORDING; a tag that only a
-        Danbooru model reads is written in its words or left out, and a tag for a young look is left out. When no tag
-        names a garment, PHOTO_CLOTHED follows the outfit. The negative of a photo without people also names people, and
-        no negative may name the medium, the words of an age or the character's own age band.
+        Danbooru model reads is written in its words or left out, and a tag for a young look or with the name of a
+        person is left out. When no tag names a garment, PHOTO_CLOTHED follows the outfit. The negative of a photo
+        without people also names people, and no negative may name the medium, the words of an age or the age band of
+        the character.
 
         Raises ContentPolicyBlockedError when the scene holds a tag that no picture draws. The same arguments always
         give the same prompts.

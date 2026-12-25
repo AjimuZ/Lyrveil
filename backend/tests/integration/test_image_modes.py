@@ -506,6 +506,7 @@ async def test_only_a_valid_decision_makes_a_proposal_and_it_is_announced(propos
     assert await service.propose(chat, message_id, decision(propose=False)) is None
     assert await service.propose(chat, message_id, decision(scene="  ")) is None
     assert await service.propose(chat, message_id, decision(scene="una ragazzina timida sul molo")) is None
+    assert await service.propose(chat, message_id, decision(scene="un selfie identico a Monica Bellucci")) is None
     assert await service.propose("missing", message_id, decision()) is None
     assert await service.propose(chat, "missing", decision()) is None
     assert scalar(engine, "SELECT count(*) FROM image_proposals") == 0

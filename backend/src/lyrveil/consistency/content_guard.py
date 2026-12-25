@@ -210,6 +210,12 @@ def _readings(sentence: str) -> tuple[str, str, str]:
     return words, joined, _spaced(sentence.translate(_DIGIT_SWAPS), _NOT_WORD)
 
 
+def readings(text: str) -> tuple[str, str, str]:
+    """Returns `text` as `normalize` writes it, then with spaced single letters joined and with digit swaps undone, the
+    three readings of the term checks."""
+    return _readings(_fold(text))
+
+
 def _sentence_rule(sentence: str) -> GuardRule | None:
     words, joined, swapped = _readings(sentence)
     for reading in (words, joined, swapped):
