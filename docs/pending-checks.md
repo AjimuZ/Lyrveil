@@ -142,12 +142,15 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-03](testing.md#voice-messages) and [T-DCK-15](testing.md#docker). When all the levels pass,
+[T-VOC-03](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
+[T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator), [T-IMG-23](testing.md#images), [T-IMG-25](testing.md#images),
+[T-MOD-07](testing.md#models) and [T-DCK-15](testing.md#docker). When all the levels pass,
 [P14.3](roadmap.md#p14-english-interface-and-showcase-screenshots),
 [P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots) and [P07.8](roadmap.md#p07-advanced-messaging) are
 finished, and so is every item of [P21](roadmap.md#p21-long-term-coherence),
 [P22](roadmap.md#p22-functions-without-a-screen), [P24](roadmap.md#p24-voice-messages),
-[P25](roadmap.md#p25-long-memory-and-daily-use) and [P26](roadmap.md#p26-realistic-characters) that waits only for
+[P25](roadmap.md#p25-long-memory-and-daily-use), [P26](roadmap.md#p26-realistic-characters),
+[P27](roadmap.md#p27-models-inside-the-app) and [P28](roadmap.md#p28-a-character-from-a-few-words) that waits only for
 tests. [Testing](testing.md#commands) describes each level.
 
 ### 3. The update
@@ -155,9 +158,10 @@ tests. [Testing](testing.md#commands) describes each level.
 - [ ] **Build.** `.\setup.cmd -Rebuild` ends with `Setup complete.` A warning about the image of `lyrveil-speech` is
   no obstacle: that service is optional. Time not measured. When it fails, read the last lines and run it again.
 - [ ] **Start.** `.\start.cmd` ends with `Lyrveil è pronto: http://localhost:4200`. Leave its window open: when the
-  database needs a change, a backup comes first, and the start waits up to 12 minutes. Keep `LYRVEIL_LOG_LEVEL` at
-  `INFO` this time, or the start does not see that backup and gives up after 2 minutes
-  ([P25.18](roadmap.md#p25-long-memory-and-daily-use), [T-DCK-15](testing.md#docker)).
+  database needs a change, as this time, a backup comes first, and the start waits up to 12 minutes. Write down how
+  long it took. Keep `LYRVEIL_LOG_LEVEL` at `INFO`, or the start does not see that backup and gives up after 2 minutes
+  ([P25.18](roadmap.md#p25-long-memory-and-daily-use), [T-DCK-15](testing.md#docker),
+  [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
 - [ ] **Look at your data before you change anything:** the list of chats, the end of the longest one, the characters
   with their pictures, the memories, the gallery, and the backups in **Impostazioni > Dati**. Nothing is missing.
 - [ ] **Read the state.** `.\status.cmd` prints `Lyrveil: ready` and marks `lyrveil-speech` as optional.
@@ -185,8 +189,11 @@ git checkout <old commit>
 
 - [ ] **Models.** `.\scripts\lyrveil.cmd models -List` shows what is there, and `models -Verify` reads every file
   again. `.\scripts\lyrveil.cmd models` gets the two default models when they are missing (14.58 GB).
-- [ ] **The other models of the catalog**, for the full `gpu` and `quality` runs (21.36 GB):
-  `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1 -Model illustrious-xl-v2.0 -Model illustrious-xl-v1.0`.
+- [ ] **The other models of the catalog**, for the full `gpu` and `quality` runs and for the realistic characters
+  (14.58 GB): `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1 -Model juggernaut-xl-ragnarok`.
+- [ ] **The two Illustrious files**, if they are there. They left the catalog, take 13.87 GB and are no longer used.
+  [Operations](operations.md#a-model-that-left-the-catalog) has the command that removes them; it was never run
+  ([P26.4](roadmap.md#p26-realistic-characters)).
 - [ ] **The two speech models:** `.\scripts\lyrveil.cmd models -Speech` (0.67 GB). It shows both licences first, and
   gets 8 files with the right hash. If an address no longer answers, the catalog needs another
   ([P24.3](roadmap.md#p24-voice-messages), [T-VOC-03](testing.md#voice-messages)).
@@ -299,15 +306,15 @@ changed.
 
 ### Image models
 
-- [ ] `test quality ImageGrid short noobai-xl-1.1`, then `test quality ImageGrid`: 538 pictures with the three image
-  models of the catalog, about 3 to 3.5 hours, computed. The short form took 306 s. It draws the settings grid, five
+- [ ] `test quality ImageGrid short noobai-xl-1.1`, then `test quality ImageGrid`: 430 pictures with the two image
+  models of the catalog, about 2.5 to 3 hours, computed. The short form took 306 s. It draws the settings grid, five
   characters for the likeness, PAG, the weight of the traits and the tall and wide sizes. Read its times too: 95 % of
   the pictures in **Alta** take at most 45 s ([P05.8](roadmap.md#p05-images),
   [T-QLT-02](testing.md#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers),
   [T-QLT-07](testing.md#t-qlt-02-and-t-qlt-07-image-grid-identity-protocol-and-levers)).
-- [ ] **Fill its blind sheet**, `image-full-<time>\sheet.md`, 558 items, then `test quality-rating` with its path. It
-  passes with 90 % right hair, eyes, age and clothes. Decides CLIP skip, CFG, denoise, PAG, the weight, the two sizes
-  and the default anime model, each change with an ADR ([P05.8](roadmap.md#p05-images),
+- [ ] **Fill its blind sheet**, `image-full-<time>\sheet.md`, 450 items, then `test quality-rating` with its path. It
+  passes with 90 % right hair, eyes, age and clothes. Decides CLIP skip, CFG, denoise, PAG, the weight and the
+  two sizes, each change with an ADR ([P05.8](roadmap.md#p05-images),
   [rules](image-generation.md#image-identity-protocol), [levers](image-generation.md#measured-levers)).
 - [ ] **Check the safeguards by eye** with the present model, [below](#images), before any photographic model draws.
 - [ ] **Get the files of the image comparison**, 25.74 GB beside NoobAI-XL 1.1. `test quality ImageModels anime short`
@@ -512,6 +519,18 @@ twice, and with both your usual model and Rocinante X where the line says **both
   [AC-16](requirements.md#21-acceptance-criteria)).
 - [ ] **Characters written by the assistant.** From a short description every field is natural Italian and invents
   nothing against it ([T-GPU-05](testing.md#real-gpu)).
+- [ ] **The looks of a draft reach the picture.** Write "una bibliotecaria di 34 anni, capelli rossi mossi, occhi verdi,
+  maglione blu" in **Bozza assistita**, save and draw the avatar, five characters of your own in Italian and in
+  English. Hair, eyes and clothes are those of the card. Write down each one that is not, and how often the page says
+  that the English tags are missing ([P28.1](roadmap.md#p28-a-character-from-a-few-words),
+  [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)).
+- [ ] **A look changed by hand.** Change the hair in **Aspetto** and save, with nobody chatting. After a few minutes a
+  new picture has the new hair, and a tag you chose by hand is still there
+  ([P28.1](roadmap.md#p28-a-character-from-a-few-words)).
+- [ ] **Cambia questa scheda**, both text models, ten requests such as "rendila più timida" or "fa la pasticciera". The
+  requested fields change and the others stay as they were, word for word. Count the fields that changed and should not
+  have. **Torna alla scheda di prima** puts everything back ([P28.4](roadmap.md#p28-a-character-from-a-few-words),
+  [T-CHR-20](testing.md#character-creator)).
 - [ ] **Import a character without a picture.** The drawing shows at once among its images, and becomes the main one.
   A `.lyrveil.png` of the Forgia app comes with its own picture, nothing is drawn, and after an export it imports
   again ([P18.1](roadmap.md#p18-an-avatar-for-every-import), [P20](roadmap.md#p20-lyrveils-own-character-format),
@@ -550,10 +569,15 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **Write during a drawing.** The message is answered by itself afterwards. **Risorse AI** never shows both models
   in memory ([P06.EXIT-HW](roadmap.md#p06-orchestration), [AC-15](requirements.md#21-acceptance-criteria),
   [AC-19](requirements.md#21-acceptance-criteria)).
-- [ ] **Two image models in one session.** In **Modelli AI** press **Usa** on another one, ask for a photo, go back,
-  ask again, then press **Rigenera** on the first. Each photo has its own model and quality, and no memory error
-  comes. The change was never measured on 12 GB ([P22.2](roadmap.md#p22-functions-without-a-screen),
-  [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)).
+- [ ] **Two image models in one session.** Ask an anime character for a photo, then a realistic one, then press
+  **Rigenera** on the first. Each photo has the model of its style, and no memory error comes. The change of model was
+  never measured on 12 GB ([P22.2](roadmap.md#p22-functions-without-a-screen),
+  [P26.4](roadmap.md#p26-realistic-characters),
+  [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)).
+- [ ] **A character that becomes realistic.** Every character from before the update is **Anime**. Change an invented
+  one to **Realistico** in **Aspetto**: its new pictures are photographs, the old ones stay, and **Rigenera** on an old
+  one draws it in anime again. Without the file of Ragnarok the bubble says that the model is missing, and no anime
+  picture comes in its place ([P26.3](roadmap.md#p26-realistic-characters), [T-IMG-25](testing.md#images)).
 - [ ] **Photos in everyday words.** "Fammi vedere" and "mi mostri la cucina?" bring a photo, "voglio vederti stasera"
   does not. In an English chat try twenty requests and twenty other sentences, all your own. With
   **Foto su richiesta** off none comes ([P19.3](roadmap.md#p19-speed-coherence-and-photo-requests),
@@ -569,8 +593,8 @@ twice, and with both your usual model and Rocinante X where the line says **both
   [ADR 0072](decisions/0072-hands-seen-by-the-character-and-toes-in-the-feet.md)).
 - [ ] **The house style**, a man and a woman in different scenes: one glossy anime look, with the hair and the eyes of
   the card ([P17.1](roadmap.md#p17-one-anime-house-style), [ADR 0060](decisions/0060-one-anime-house-style.md)).
-- [ ] **A character over 64 that is neither man nor woman**, with NoobAI and with Illustrious, several seeds. Most
-  look their age; before, one of three did ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)).
+- [ ] **A character over 64 that is neither man nor woman**, in both styles, several seeds. Most look their age;
+  before, one of three did ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)).
 - [ ] **A photo full screen**, in the chat, in the details and in **Immagini**. Esc, a click and Back close only the
   photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use), [T-IMG-20](testing.md#images)).
 
@@ -600,10 +624,6 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **Everything without the network.** Cable out and Wi-Fi off, then `.\start.cmd`, a message and a photo. All of
   it works ([P06.EXIT-HW](roadmap.md#p06-orchestration), [AC-18](requirements.md#21-acceptance-criteria),
   [T-GPU-12](testing.md#real-gpu)).
-- [ ] **The next update with a change of the database.** The newest one is revision `0025`, so an updated installation
-  shows nothing today. `.\start.cmd` says that it makes a backup, waits, and ends with the ready line
-  ([P25.18](roadmap.md#p25-long-memory-and-daily-use),
-  [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
 - [ ] **A full disk**, only in a throwaway project with a small volume and never on the real disk. The page says that
   there is no space, and the data is whole ([P22.7](roadmap.md#p22-functions-without-a-screen)).
 - [ ] **Last of all: a deletion reaches the old backups.** Copy the backups you want to another drive first. Make an
