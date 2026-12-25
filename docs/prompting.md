@@ -222,7 +222,7 @@ Structured tasks use a low temperature because the grammar already fixes the for
 should be stable. The `generic` preset has the `nemo` values and serves every custom profile, whatever
 its template family ([ADR 0034](decisions/0034-character-consistency-protocol-and-verified-profiles.md)).
 
-Chat values can be changed in **Impostazioni > Modelli**. A changed value belongs to the profile that
+Chat values can be changed in **Impostazioni > Modelli AI**. A changed value belongs to the profile that
 was active, so switching profiles restores that profile's values.
 
 ### Length bands

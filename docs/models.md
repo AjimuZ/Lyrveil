@@ -234,7 +234,7 @@ reads `task` and `files` as well, and of an image profile `files` with the `role
 
 ## Selecting a profile
 
-**Impostazioni > Modelli** lists each profile with its state: present and verified, present with a size mismatch, or missing. A missing file shows its size and the exact command, for example `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1`. Profiles above the machine's tier are listed but cannot be selected. A text profile whose `quality_evidence` is set shows **Qualità verificata**, with a link to the summary of its results.
+**Impostazioni > Modelli AI** lists each profile with its state: present and verified, present with a size mismatch, or missing. A missing file shows its size, **Scarica** since P27.4, and the exact command, for example `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1`. Profiles above the machine's tier are listed but cannot be selected. A text profile whose `quality_evidence` is set shows **Qualità verificata**, with a link to the summary of its results.
 
 | Change | Effect |
 | --- | --- |

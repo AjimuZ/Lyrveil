@@ -124,8 +124,8 @@ model. The tests start a fake orchestrator themselves. See [Operations](docs/ope
 
 ## Supported models
 
-You choose the active text and image models in **Impostazioni > Modelli**, from a catalog of verified profiles: one text
-model, and one image model for each style of character, anime or realistic. Files are downloaded on your machine from
+You choose the active text and image models in **Impostazioni > Modelli AI**, from a catalog of verified profiles: one
+text model, and one image model for each style of character, anime or realistic. Files are downloaded on your machine from
 their upstream repositories, pinned by revision and hash, and they are never included in this repository or in a Docker
 image. The full catalog, with licenses and memory estimates, is in the [model catalog](docs/models.md).
 

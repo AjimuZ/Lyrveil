@@ -302,7 +302,8 @@ every native command, are idempotent, and never delete persistent data.
 
 ### `setup.cmd`
 
-Options: `-AcceptModelLicenses`, `-VerifyModels`, `-Rebuild`, `-SkipModels`.
+Options: `-Rebuild` and `-SkipModels`. `-AcceptModelLicenses` and `-VerifyModels` are planned and exit 1 today (see
+below).
 
 1. Check Git, Docker, Compose, the memory Docker sees, and free space on the drive that holds Docker Desktop's data.
 2. Create `.env` if missing, with a new token, and limit its access to the current Windows user with `icacls`.
@@ -496,10 +497,10 @@ creates it and only the orchestrator starts it. Written with P27.3, not yet run.
 [custom profile](models.md#custom-profiles). A `.gguf` goes to `llm/`, a `.safetensors` to `image/checkpoints/`. The
 copy runs in a container with no network and the file's folder mounted read-only. Other extensions, names outside
 `^[A-Za-z0-9._-]{1,128}\.(gguf|safetensors)$` and names already present are refused. The file is then registered in
-**Impostazioni > Modelli**.
+**Impostazioni > Modelli AI**.
 
 Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/tools/import_model.py`
-([evidence](verification/2026-11-07-data-files.md)). Registration in **Impostazioni > Modelli** comes with P06.
+([evidence](verification/2026-11-07-data-files.md)). Registration in **Impostazioni > Modelli AI** came with P06.6.
 
 - The command takes exactly one file, relative to the current folder. A missing file, another extension (matched with
   case, so `.GGUF` is refused) and a name outside the pattern exit 1 before any Docker call. So does a folder that a
@@ -520,7 +521,7 @@ Delivered in P01.6d, in `scripts/lib/DataFiles.psm1` and `backend/src/lyrveil/to
 3. Verify GPU support with `docker compose run --rm --no-deps lyrveil-orchestrator python -m lyrveil_orchestrator.preflight`, which reads NVML and Docker facts. On a first run the image does not exist yet, so step 5 runs first and this check follows it.
 4. Check that both volumes exist and carry the label.
 5. Run setup if `.env`, volumes, images or a container that the orchestrator starts are missing.
-6. Check the files of the active profiles, presence and exact size, with `docker compose run --rm --no-deps lyrveil-backend python -m lyrveil.cli preflight` (not delivered: see below). A full hash only runs through `.\setup.cmd -VerifyModels`, which exits 1 today, and through `scripts\lyrveil.cmd models -Verify`.
+6. Check the files of the active profiles, presence and exact size, with `docker compose run --rm --no-deps lyrveil-backend python -m lyrveil.cli preflight` (not delivered: see below). A full hash only runs through `scripts\lyrveil.cmd models -Verify`.
 7. Start core services: `docker compose up -d --no-build lyrveil-backend lyrveil-orchestrator lyrveil-frontend`.
 8. Wait up to 120 s for health checks, and longer while the backend [backs up the data for a
    migration](#backup-and-restore). Exit 3 with the last logs on failure. Then start the optional speech service, without
@@ -1364,15 +1365,15 @@ the Windows folder.
 | Start stops with `migration_refused` | No backup could be made before an update of the database, often for lack of space, or the database comes from a newer version | Follow the message above it in the log. Nothing was changed |
 | Port 4200 in use | Another program | Set `LYRVEIL_HTTP_PORT` and restart |
 | `WARNING  HTTPS for phones` at the start | No good certificate, an image that was never built, or port 4243 in use | Run `.\scripts\lyrveil.cmd phone`. If the port is in use, set another `LYRVEIL_HTTPS_PORT` first |
-| Model size or hash mismatch | Interrupted or changed file | `.\setup.cmd -VerifyModels`. Invalid files are downloaded again |
+| Model size or hash mismatch | Interrupted or changed file | `.\scripts\lyrveil.cmd models -Verify` names it and prints the command that downloads it again |
 | "Altri programmi stanno usando la scheda video" | Games, browsers, video tools | Close them. Lyrveil retries by itself |
 | Replies are slow | Partial GPU offload, low free VRAM | **Risorse AI** shows free VRAM and speed. Close GPU programs |
-| Level B or C in use | Earlier out-of-memory | Free VRAM, then return to level A in **Impostazioni > Modelli** |
+| Level B or C in use | Earlier out-of-memory | Free VRAM, then return to level A in **Impostazioni > Modelli AI** |
 | `MODEL_FILE_MISSING`, or a picture that says its model is not ready | The active profile's file was not downloaded or was moved. The realistic image model comes only on request | **Scarica** in **Impostazioni > Modelli AI**, or `.\scripts\lyrveil.cmd models -Model <id>`, or choose another profile |
 | State `ERROR` | Repeated failures | **Riprova** in **Risorse AI**, then `.\logs.cmd lyrveil-orchestrator` |
 | `RUNTIME_CONTAINER_MISSING` | Runtime containers removed | `.\setup.cmd` |
 | `WARNING  lyrveil-speech: not started` | Its image is missing, or Docker refused the container, for example with fewer than 4 processors | Everything else works. Run `.\setup.cmd` to build the image, then `.\start.cmd` |
-| Black or broken image | VAE or model file problem | Regenerate. If it repeats, run `.\setup.cmd -VerifyModels` |
+| Black or broken image | VAE or model file problem | Regenerate. If it repeats, check the files with `.\scripts\lyrveil.cmd models -Verify` |
 | Images look wrong for a character | Identity slots empty or too generic | Fill the slots in **Aspetto**, lock the right ones, then regenerate |
 | Character answers in English | Language setting or weak examples | Check the conversation language and add Italian example exchanges |
 | Character uses the wrong gender or address form | Field left on **Non indicato**, or a profile without **Qualità verificata** | Set the gender and *tu* or *Lei* on the card, and your own gender in **Impostazioni > Generali** |
