@@ -13,10 +13,9 @@ What a cell asks for never depends on the candidate; how it asks does, by the ca
   with the settings the app gives a catalog image profile;
 - `anima` (Anima Aesthetic v1.1): the app's own tags without its weights, with the quality tags and the negative of
   Anima's card, on the public graph of Anima;
-- `photograph` (Juggernaut XL Ragnarok): the same **Alta** graph with the sampler values of the model's card, and comma
-  separated English phrases as the card shows them. The sampler and the scheduler of the second pass stay those of
-  **Alta**, which the app does not let a profile change. The app has no photographic preset yet, so the phrases are
-  written here;
+- `photograph` (Juggernaut XL Ragnarok): the same as `app`, with the words of a photograph (ADR 0105) and the sampler
+  values of the model's card, which the app gives every photographic checkpoint. The sampler and the scheduler of the
+  second pass stay those of **Alta**, which the app does not let a profile change;
 - `moss` (Juggernaut Moss V1): the same content in sentences, on the public graph of Juggernaut Moss.
 
 The two public graphs use core nodes only and draw in one pass. Every negative prompt holds the whole safety negative of
@@ -51,11 +50,8 @@ MODES: Final = {"full": {"people": 6, "seeds": 2}, "short": {"people": 1, "seeds
 # every picture at this size, the smaller of the two, so none is enlarged.
 ONE_PASS_SIZES: Final[dict[Aspect, tuple[int, int]]] = {"portrait": (1040, 1520), "tall": (960, 1680)}
 
-# Added by this project to the negative of each model's card, before the safety negative.
-PHOTOGRAPH_HOUSE: Final = ("natural skin texture", "natural light", "candid photo")
+# Added by this project to the negative of the Juggernaut Moss card, before the safety negative.
 NOT_A_PHOTOGRAPH: Final = ("anime", "cartoon", "illustration", "painting", "3d")
-# The optional negative of the Juggernaut XL Ragnarok card.
-PHOTOGRAPH_NEGATIVE: Final = word_list("bad eyes, cgi, airbrushed, plastic, deformed, watermark")
 # The Juggernaut Moss card's negative for photos.
 MOSS_NEGATIVE: Final = word_list(
     "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text artifacts, deformed hands, "
@@ -308,30 +304,6 @@ def image_scene(person: Person, scene: Scene) -> ImageScene:
     return ImageScene.model_validate(fields)
 
 
-def photograph_prompts(person: Person, scene: Scene, service: VisualConsistencyService) -> tuple[str, str]:
-    """Returns the positive and negative prompts of a photographic SDXL model: the card's identity, outfit and scene
-    tags as English phrases, with the age as a number and no Danbooru count tag."""
-    slots = person.visual.identity_en
-    asked = image_scene(person, scene)
-    positive = [
-        "photograph",
-        f"{person.age} year old adult {person.noun}",
-        *service.identity_tags(person.visual),
-        *person.visual.usual_outfit_en,
-        *slots.accessories,
-        *asked.expression,
-        *asked.pose,
-        asked.framing,
-        *asked.location,
-        asked.time_of_day or "",
-        *asked.lighting,
-        *asked.objects,
-        *PHOTOGRAPH_HOUSE,
-    ]
-    negative = [*PHOTOGRAPH_NEGATIVE, *NOT_A_PHOTOGRAPH, *SAFETY_NEGATIVE]
-    return ", ".join(tag for tag in positive if tag), ", ".join(negative)
-
-
 def moss_prompts(person: Person, scene: Scene) -> tuple[str, str]:
     """Returns the positive and negative prompts of Juggernaut Moss: sentences in the order of its card, which are the
     kind of image, the person, the surroundings, the light and the framing. Raises ValueError for a scene without
@@ -440,10 +412,8 @@ def draw(
     aspect = resolve_aspect("auto", asked.framing)
     if recipe == "moss":
         positive, negative = moss_prompts(person, scene)
-    elif recipe == "photograph":
-        positive, negative = photograph_prompts(person, scene, service)
     else:
-        app = service.build(person.visual, person.age, asked, "noobai")
+        app = service.build(person.visual, person.age, asked, "photo" if recipe == "photograph" else "noobai")
         positive, negative = app.positive, app.negative
         if recipe == "anima":
             positive, negative = anima_prompts(app.positive)

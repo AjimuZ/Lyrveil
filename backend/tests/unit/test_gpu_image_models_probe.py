@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from lyrveil.catalog import load_catalog
-from lyrveil.images.settings import ImageSettings
+from lyrveil.catalog import ImagePreset, load_catalog
+from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings
 from lyrveil.images.visual_consistency import ImageScene, VisualConsistencyService
 from lyrveil.images.workflows import build_workflow, final_size
 from lyrveil.policy.allowed import CHARACTER_TAGS, HOUSE_STYLE, QUALITY_TAGS
@@ -184,17 +184,28 @@ def test_the_default_model_of_the_app_gets_the_prompt_the_graph_and_the_size_of_
     assert (cell["width"], cell["height"]) == final_size("alta", "tall")
 
 
-def test_the_app_keeps_every_tag_of_every_scene() -> None:
+@pytest.mark.parametrize(("preset", "style"), [("noobai", "anime"), ("photo", "realistic")])
+def test_the_app_keeps_every_tag_of_every_scene(preset: ImagePreset, style: str) -> None:
     service = VisualConsistencyService()
 
     for person in probe.PEOPLE:
-        for scene in probe.SCENES:
+        for scene in probe.scenes_of(style):
             asked: ImageScene = probe.image_scene(person, scene)
-            assert service.filter_scene(asked, person.visual).removed == ()
+            assert service.build(person.visual, person.age, asked, preset).removed == ()
 
 
-def test_a_photographic_checkpoint_gets_its_own_sampler_and_phrases_without_tags_of_a_drawing() -> None:
-    graph = json.loads(_plan("juggernaut-xl-ragnarok")["cells"][0]["workflow"])
+def test_the_photographic_reference_draws_with_the_settings_and_the_words_of_the_app() -> None:
+    cell = _plan("juggernaut-xl-ragnarok")["cells"][0]
+    graph = json.loads(cell["workflow"])
+
+    person = probe.PEOPLE[0]
+    prompt = VisualConsistencyService().build(
+        person.visual, person.age, probe.image_scene(person, probe.SCENES[0]), "photo"
+    )
+    spec = DEFAULT_SETTINGS["realistic"].workflow_spec(
+        quality="alta", aspect="portrait", positive=prompt.positive, negative=prompt.negative, seed=cell["seed"]
+    )
+    assert graph == build_workflow(spec)
 
     first, second = [node["inputs"] for node in graph.values() if node["class_type"] == "KSampler"]
     assert (first["sampler_name"], first["scheduler"]) == ("dpmpp_2m_sde", "karras")
@@ -205,7 +216,7 @@ def test_a_photographic_checkpoint_gets_its_own_sampler_and_phrases_without_tags
     positive, negative = _prompts(graph)
     phrases = positive.split(", ")
     assert phrases[:2] == ["photograph", "28 year old adult woman"]
-    assert {"black hair", "petite", "green sweater", "earrings", "light smile", "window"} <= set(phrases)
+    assert {"(black hair:1.1)", "petite", "green sweater", "earrings", "light smile", "window"} <= set(phrases)
     assert {"anime", "plastic", "cgi"} <= set(negative.split(", "))
 
 
@@ -219,8 +230,9 @@ def test_a_photographic_prompt_has_the_age_as_a_number_and_no_word_of_a_drawing_
         assert not re.search(r"\b[0-9](girl|boy|other)s?\b", positive)
         assert not drawing & set(positive.split(", "))
         assert not re.search(r"\b(young|youthful|teen|girl|boy|cute)\b", positive)
-        # Plain text: no weight of the tag syntax.
-        assert "(" not in positive
+        # No weight, besides those of the hair and the eyes that the app writes for its own model.
+        weights = re.findall(r"\([^()]+:[0-9.]+\)", positive)
+        assert len(weights) == (2 if name == "juggernaut-xl-ragnarok" else 0) == positive.count("(")
 
 
 def test_the_sentences_of_a_person_hold_every_word_of_its_tags() -> None:

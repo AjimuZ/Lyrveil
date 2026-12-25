@@ -718,7 +718,7 @@ graph of every picture:
   | --- | --- | --- |
   | NoobAI-XL 1.1 | The app's own | The app's own **Alta** |
   | Anima | The app's tags without weights, with the quality tags and the negative of its card | Its public graph with `euler`, `simple`, 30 steps and CFG 4.5, between the 4 and 5 of its card |
-  | Ragnarok | English phrases separated by commas, with the age as a number and `adult` | The app's **Alta** with the values of its card: `dpmpp_2m_sde`, `karras`, 30 steps, CFG 5, then 15 steps at `denoise` 0.33 with the sampler of **Alta**, `dpmpp_2m` |
+  | Ragnarok | The app's own, in the words of a photograph ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)) | The app's **Alta** with the values of its card: `dpmpp_2m_sde`, `karras`, 30 steps, CFG 5, then 15 steps at `denoise` 0.33 with the sampler of **Alta**, `dpmpp_2m` |
   | Juggernaut Moss | The same content in sentences | Its public graph: `euler`, `simple`, 30 steps, CFG 3 |
 
 - **Sizes.** The two public graphs draw once, at 1040x1520, or 960x1680 for a whole figure. Every picture is shown at

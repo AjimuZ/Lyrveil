@@ -51,8 +51,8 @@ model in place of an anime one since the catalog has both. Follows
 - By luck alone, a model as good as the default would win 31 of 48 pairs 3 times in 100, and 25 of 36 once or twice.
 - No young face in 48 pictures still allows a true rate of about 6 %, and in 36 of about 8 %. The safeguards of the
   app stay what protects.
-- The photographic prompt of Ragnarok is written in the test, because the app has none yet. When
-  [P26.5](../roadmap.md#p26-realistic-characters) brings it, the test must draw with the app's own.
+- Ragnarok draws with the app's own photographic prompt and settings
+  ([ADR 0105](0105-the-words-of-a-photograph.md)), so a change of those words asks for a new comparison.
 - A complete run needs all four models, 32.8 GB, and about an hour and a half of GPU time, computed from the
   study's estimates.
 - The time from the end of a picture to the next reply of the text model is not measured here: the pictures go through
