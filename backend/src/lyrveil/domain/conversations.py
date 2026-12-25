@@ -1,9 +1,14 @@
 """Conversation values and rules that hold without a database (docs/data-model.md, conversations)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from lyrveil.domain.voice import ChatVoiceReplies
+
+# The most characters of one chat. The code works with three: the limit goes up only after a run with three passes the
+# measurement of ADR 0090.
+MAX_MEMBERS = 2
 
 
 class ConversationStatus(StrEnum):
@@ -17,10 +22,11 @@ class ConversationStatus(StrEnum):
 
 @dataclass(frozen=True)
 class CharacterRef:
-    """What a conversation needs from its character: the display name, the language it inherits and whether new chats
-    may start (an archived character accepts none)."""
+    """What a conversation needs from its character: the first name, the display name, the language it inherits and
+    whether new chats may start (an archived character accepts none)."""
 
     id: str
+    first_name: str
     name: str
     primary_language: str
     active: bool
@@ -44,6 +50,12 @@ class Member:
     first_name: str
     name: str
     avatar_asset_id: str | None = None
+
+
+def names_as_title(members: Sequence[CharacterRef | Member]) -> str:
+    """Returns the title of a chat of `members`, one at least, to which the user gave none: the name of its character,
+    or the first names of a group."""
+    return members[0].name if len(members) == 1 else ", ".join(member.first_name for member in members)
 
 
 class Activity(StrEnum):
@@ -135,8 +147,8 @@ class Conversation:
 
     @property
     def default_title(self) -> str:
-        """The title of a chat that the user gave none: the name of its character, or the first names of a group."""
-        return ", ".join(member.first_name for member in self.members) if self.is_group else self.character_name
+        """The title that a chat has until the user gives it one (names_as_title)."""
+        return names_as_title(self.members)
 
     @property
     def member_ids(self) -> tuple[str, ...]:

@@ -110,6 +110,7 @@ class CreateConversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     character_id: str = Field(min_length=1)
+    other_character_ids: list[str] = []
     scenario_id: str | None = None
     title: str | None = Field(default=None, max_length=200)
     language: str | None = Field(default=None, min_length=2, max_length=16)
@@ -272,11 +273,14 @@ def list_conversations(
 def create_conversation(body: CreateConversation, service: ConversationService = Service) -> ConversationOut:
     """Starts a conversation with a character, optionally from a scenario and with a persona and a note. Without
     `persona_id` it takes the scenario's persona, else the default one, and the persona never changes afterwards.
-    404 when the character, the scenario or the persona does not exist, 409 when the character, the scenario or the
-    persona is archived or the scenario is for another character, 422 for a note over 600 characters."""
+    `other_character_ids` makes a group of it (ADR 0090), whose characters never change either. 404 when a character,
+    the scenario or the persona does not exist, 409 when a character, the scenario or the persona is archived or the
+    scenario is for another character, 422 for a note over 600 characters, and for a group that is too large, that has
+    somebody twice, a scenario, or two of the same first name, the user included."""
     return _out(
         service.create(
             body.character_id,
+            others=body.other_character_ids,
             scenario_id=body.scenario_id,
             title=body.title,
             language=body.language,

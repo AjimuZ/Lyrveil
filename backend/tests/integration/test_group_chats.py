@@ -1,14 +1,15 @@
-"""A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: who is in it, who wrote last and who writes
-now, and what nobody does in it without being asked."""
+"""A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: how it starts, who is in it, who wrote last
+and who writes now, and what nobody does in it without being asked."""
 
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine
+from sqlalchemy import Engine, text
 
 from integration.chats import SECOND, Group, add_second_member
+from integration.test_conversations import add_character, listed
 from integration.test_image_job import Harness, conversation_of
 from integration.test_image_modes import Proposals, set_flag
 from integration.test_proactive_settings import API, DEFAULTS, change_global
@@ -28,6 +29,55 @@ NOW = "2026-11-07T10:00:00.000Z"
 def client(settings: Settings, engine: Engine) -> TestClient:
     upgrade_to_head(engine)
     return TestClient(create_app(settings, engine), base_url="http://localhost:4200")
+
+
+def test_a_group_starts_with_its_characters_in_order(client: TestClient, engine: Engine) -> None:
+    alba, bruno = add_character(engine, "Alba", last_name="Rossi"), add_character(engine, "Bruno")
+    answer = client.post(f"{API}/conversations", json={"character_id": bruno, "other_character_ids": [alba]})
+    assert answer.status_code == 201, answer.text
+    group = answer.json()
+    assert (group["title"], group["character_id"]) == ("Bruno, Alba", bruno)
+    assert [member["name"] for member in group["members"]] == ["Bruno", "Alba Rossi"]
+    # It is a chat of each of them, and both answer a message that names nobody.
+    assert listed(client, character_id=alba) == listed(client, character_id=bruno) == [group["id"]]
+    sent = client.post(f"{API}/conversations/{group['id']}/messages", json={"content": "Come va?"}).json()
+    assert [reply["character_id"] for reply in (sent["reply"], *sent["others"])] == [bruno, alba]
+    # The same two can also talk alone with the user, and in another group.
+    assert client.post(f"{API}/conversations", json={"character_id": alba}).json()["title"] == "Alba Rossi"
+    assert client.post(f"{API}/conversations", json={"character_id": alba, "title": "Noi"}).json()["title"] == "Noi"
+
+
+@pytest.mark.parametrize(
+    ("others", "extra", "refusal"),
+    [
+        (["alba"], {}, (422, "VALIDATION_ERROR")),
+        (["bruno", "carla"], {}, (422, "VALIDATION_ERROR")),
+        (["bruno"], {"scenario_id": "any"}, (422, "VALIDATION_ERROR")),
+        # The first name is what tells who speaks, whatever its accents and case and whatever follows it.
+        (["namesake"], {}, (422, "VALIDATION_ERROR")),
+        (["yours"], {}, (422, "VALIDATION_ERROR")),
+        (["archived"], {}, (409, "CONFLICT")),
+        (["nobody"], {}, (404, "NOT_FOUND")),
+    ],
+)
+def test_a_group_that_cannot_start_leaves_no_chat(
+    client: TestClient, engine: Engine, others: list[str], extra: dict[str, str], refusal: tuple[int, str]
+) -> None:
+    ids = {
+        "alba": add_character(engine, "Alba", last_name="Rossi"),
+        "bruno": add_character(engine, "Bruno"),
+        "carla": add_character(engine, "Carla"),
+        "namesake": add_character(engine, "ÀLBA", last_name="Bianchi"),
+        "yours": add_character(engine, "Marco"),
+        "archived": add_character(engine, "Dora", status="archived"),
+    }
+    write(engine, lambda connection: connection.execute(text("UPDATE user_personas SET name = 'Marco Neri'")))
+    wanted = [ids.get(name, name) for name in others]
+    answer = client.post(
+        f"{API}/conversations", json={"character_id": ids["alba"], "other_character_ids": wanted, **extra}
+    )
+    assert (answer.status_code, answer.json()["code"]) == refusal
+    assert listed(client) == []
 
 
 def row(client: TestClient) -> dict[str, Any]:

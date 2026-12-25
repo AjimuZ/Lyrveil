@@ -426,7 +426,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | Method and path | Purpose |
 | --- | --- |
 | `GET /conversations?q=&status=&character_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. |
-| `POST /conversations` | Body `{"character_id": "...", "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
+| `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
@@ -490,11 +490,16 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - A row holds `last_message`, `{"author", "kind", "text", "voice", "character_id"}` of the newest finished message that
   is not deleted (the text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while
   a reply of the character waits, `typing` while a text reply is produced, `drawing` while an image is, else null.
+- Since P23.9 `other_character_ids` starts a group: the characters after `character_id`, in their order, at most one for
+  now (`MAX_MEMBERS` is 2, [ADR 0090](decisions/0090-group-conversations.md)). `404 NOT_FOUND` for an unknown character,
+  `409 CONFLICT` for an archived one, and `422 VALIDATION_ERROR` for too many, for somebody twice, for a group with a
+  `scenario_id`, and when two in the chat have the same first name, the user's persona included. The characters of a
+  chat never change.
 - Since P23.9 a conversation holds `members`, the characters in it in their order, each `{"character_id", "first_name",
-  "name", "avatar_url"}`: one, or more in a group ([ADR 0090](decisions/0090-group-conversations.md)), where the first
-  is also `character_id`. `last_message.character_id` is the member that wrote it, null for the user, and
-  `activity_character_id` the one that `activity` is about: who writes or draws now, else the next one that will, null
-  with no activity. A group without a title has the first names of its members, as "Dario, Chiara".
+  "name", "avatar_url"}`: one, or more in a group, where the first is also `character_id`. `last_message.character_id`
+  is the member that wrote it, null for the user, and `activity_character_id` the one that `activity` is about: who
+  writes or draws now, else the next one that will, null with no activity. A group without a title has the first names
+  of its members, as "Dario, Chiara".
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
 - Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,

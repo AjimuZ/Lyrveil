@@ -748,11 +748,12 @@ measurement, which still decides whether groups stay as they are.
   prompt, byte by byte. The static checks ran, the new queries of the voice notes ran on a small scratch database, and
   the unit test of the scene prompt was called by hand; waiting on T-GRP-07 and T-GRP-08 in the `unit` and
   `integration` levels.
-- [ ] P23.9 A group from the API. Written: nobody writes first in a group
+- [ ] P23.9 A group from the API ([API](api.md#conversations)): `POST /conversations` starts one with
+  `other_character_ids`, two characters at most until a run with three; nobody writes first in it
   ([scheduler](scheduler.md#per-conversation-settings)) and nobody proposes a photo; the list tells who is in a chat,
-  who wrote last and who writes now ([API](api.md#conversations)), and the downloaded file who wrote each message. Only
-  the static checks ran, and the functions without a database were called by hand; waiting on T-GRP-09 in the `unit` and
-  `integration` levels. Planned: starting one.
+  who wrote last and who writes now, and the downloaded file who wrote each message. The static checks ran, the query of
+  the list ran on a small scratch database, and the functions without a database were called by hand; waiting on
+  T-GRP-09 in the `unit` and `integration` levels.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 

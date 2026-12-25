@@ -169,6 +169,7 @@ def find_character(connection: Connection, character_id: str) -> CharacterRef | 
         return None
     return CharacterRef(
         id=row["id"],
+        first_name=row["first_name"],
         name=_display_name(row["first_name"], row["last_name"]),
         primary_language=row["primary_language"],
         active=row["status"] == "active",
@@ -244,6 +245,16 @@ def insert(
             "now": now,
         },
     )
+
+
+def add_members(connection: Connection, conversation_id: str, character_ids: Sequence[str]) -> None:
+    """Puts the characters in the conversation after its first one, which `insert` adds, in this order (ADR 0090). They
+    never change afterwards."""
+    for position, character_id in enumerate(character_ids, start=1):
+        connection.execute(
+            text("INSERT INTO conversation_members (conversation_id, character_id, position) VALUES (:id, :who, :at)"),
+            {"id": conversation_id, "who": character_id, "at": position},
+        )
 
 
 def get(connection: Connection, conversation_id: str) -> Conversation | None:
