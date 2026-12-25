@@ -296,6 +296,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- Documentation matched to what has run: the README, the documentation index, the roadmap and the status lines no longer
+  say that no real model has run or that `start.cmd` does not start the orchestrator. The roadmap table lists phases P14
+  to P19 and says which phases are written and not yet run, the index lists every verification record, and the API page says why the OpenAPI document holds two routes and
+  what publishing the others takes.
 - **Seed delle foto**, in the **Aspetto** tab of a character, now does what it says (P28.5): a new seed for each photo,
   always the same one, or a series that starts from your value. Before, the choice was saved and never used. A line
   explains each choice. Avatars, portraits and **Rigenera** always take a new seed. Written, not yet run.

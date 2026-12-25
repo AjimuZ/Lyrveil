@@ -103,10 +103,11 @@ Version 1.1 (P11, [ADR 0048](decisions/0048-user-personas.md)): the former keys 
 Delivered so far: `app.diagnostic_mode`, since ADR 0061 `chat.real_time`, and since ADR 0086 the two
 [proactive](#proactive) keys, through `GET` and `PATCH /settings`
 ([API](api.md#messages)), read from `application_settings` on every use and applied at once. A missing row means the
-default. Since P13.5 the settings hub writes `app.diagnostic_mode` with its **Modalità diagnostica** switch and shows
-`ui.language` as "Italiano", read-only; since P15.1 its **Tempo reale** switch writes `chat.real_time`, since P07.7
-**Messaggi spontanei** and **Massimo al giorno** write the two proactive keys, and since P22.3 **Foto su richiesta**
-writes `images.auto_detect_requests`. The other keys are planned with their screens.
+default. Nothing uses `ui.language`: each browser stores the language of its interface since P14.1
+([ADR 0059](decisions/0059-italian-and-english-interface.md)). Since P13.5 the settings hub writes
+`app.diagnostic_mode` with its **Modalità diagnostica** switch; since P15.1 its **Tempo reale** switch writes
+`chat.real_time`, since P07.7 **Messaggi spontanei** and **Massimo al giorno** write the two proactive keys, and since
+P22.3 **Foto su richiesta** writes `images.auto_detect_requests`. The other keys are planned with their screens.
 
 ### Voice
 

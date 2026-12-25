@@ -1,6 +1,6 @@
 # Architecture
 
-Status: accepted (2026-11-01), reconciled with the delivered code on 2026-11-09. Implementation: the five services, the flows and the failure handling below are delivered through phase P07 and checked by the automated tests of each phase exit ([roadmap](roadmap.md)). What no run has shown yet is the behavior on the real GPU: the hardware parts of P02, P03, P05 and P06 are pending, so the timings and recoveries described here are not measured. The sixth service, `lyrveil-speech` (P24.2), is written and has not run.
+Status: accepted (2026-11-01), reconciled with the delivered code on 2026-11-09. Implementation: the five services, the flows and the failure handling below are delivered through phase P07 and checked by the automated tests of each phase exit ([roadmap](roadmap.md)). The switches, the VRAM hold, the stop and the offline stack were measured on the real GPU on 2026-11-25 and 2026-11-26 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the recovery from a real out of memory (T-GPU-10) is not. The sixth service, `lyrveil-speech` (P24.2), is written and has not run.
 
 Lyrveil has six Docker services. Three are always on and hold no model. Two are AI
 runtimes that take turns on the GPU. The last one, optional, runs two small speech

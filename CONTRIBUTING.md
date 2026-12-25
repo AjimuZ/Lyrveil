@@ -4,8 +4,8 @@ Lyrveil keeps private data on one machine and controls a GPU through Docker. The
 rules keep it trustworthy. A change is finished only when it is verified,
 documented and committed cleanly.
 
-Implementation is under way (phases P01 to P07 are built and P08 is in progress): see
-[docs/roadmap.md](docs/roadmap.md) for the state of each phase.
+The application is built through phase P20 and is not released: see
+[docs/roadmap.md](docs/roadmap.md) for the state of each phase and for what is written and not yet run.
 
 ## Engineering rules
 
@@ -66,7 +66,8 @@ or the image pipeline and the hardware is available. See
 ## Code
 
 - Write identifiers, comments and documentation in English. Product text is in
-  Italian and lives in the template and translation catalogs.
+  Italian and English and lives in the translation catalogs, `frontend/src/i18n/it.json` and `en.json`; the text the
+  models read lives in `backend/src/lyrveil/prompts/`.
 - Start every module with a one-line statement of its responsibility.
 - Comments state contracts and reasons: what a function promises and requires, what
   always holds, how it fails, and why a non-obvious decision was made. Do not narrate

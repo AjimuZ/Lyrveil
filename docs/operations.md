@@ -1,7 +1,7 @@
 # Operations
 
 Status: accepted (2026-11-01), revised 2026-11-05 for model profiles, the 32 GB reference machine and operation from
-Windows ([ADR 0029](decisions/0029-windows-operation-with-docker-volumes.md)). Reconciled with the delivered code on 2026-11-09: `setup.cmd`, `start.cmd`, `stop.cmd`, `restart.cmd`, `status.cmd`, `logs.cmd`, `scripts\lyrveil.cmd` with `models`, `import-model`, `backup`, `restore` and `test`, and `compose.yaml` with its five services and the one-shot download tool exist, and the `docker` level exercised them against test projects in the phase exits. They have not been run on the real project with the real models and GPU: the hardware parts of P02 to P06 are pending. Sections that describe later behavior say so where they do.
+Windows ([ADR 0029](decisions/0029-windows-operation-with-docker-volumes.md)). Reconciled with the delivered code on 2026-11-09: `setup.cmd`, `start.cmd`, `stop.cmd`, `restart.cmd`, `status.cmd`, `logs.cmd`, `scripts\lyrveil.cmd` with `models`, `import-model`, `backup`, `restore` and `test`, and `compose.yaml` with its five services and the one-shot download tool exist, and the `docker` level exercised them against test projects in the phase exits. The services have since run with the real models and GPU, in the `gpu` level and in the app; `setup.cmd` and `start.cmd` on a clean real installation are not recorded yet (P09.5). Sections that describe later behavior say so where they do.
 
 ## Requirements
 
@@ -765,15 +765,15 @@ The memory failure can be overridden with `LYRVEIL_ALLOW_LOW_MEMORY=true`. That 
 `compose.yaml` holds the three core services, the four networks of [ADR 0003](decisions/0003-service-topology-and-networks.md)
 that they use, and the two external volumes (P01.2), and, since P01.6c, the `lyrveil-models` service of the `tools`
 profile with the network `lyrveil-download`, as below, and, since P27.3, `lyrveil-downloader`, as below and not yet run, and, since P02.1, the text runtime `lyrveil-llm` of the `ai`
-profile, exactly as below. `lyrveil-image` is still the specification for P05 and is not in `compose.yaml` yet. The
-`lyrveil-llm` image builds and its launcher runs without a GPU ([Runtime images](#runtime-images)); no container of
-the service has started with a GPU and a model yet. Images are built locally, and
+profile, exactly as below. Since P05.1 the same profile holds the image runtime `lyrveil-image`. Both have
+run with the GPU and their models ([evidence](verification/2026-11-25-gpu-mode-switches.md)). Images are built locally, and
 `pull_policy: never` keeps runtime fully offline. `lyrveil-models` has run only in the T-DCK-11 test project, against
 a local HTTPS server. Since P24.2 it also holds the optional speech service, `lyrveil-speech`, exactly as below; no
 container of it has started yet.
 
-`docker compose config --quiet` and `docker compose build` pass for the three core services. No container has been
-started from them yet, and the health checks, the GPU reservation and the Docker socket mount have not run.
+`docker compose config --quiet` and `docker compose build` pass for the three core services. Their containers and health
+checks run in the `docker` level, and with the GPU and the Docker socket in the real app
+([evidence](verification/2026-12-16-p16-1-real-app.md)).
 
 `lyrveil-https`, of the profile `https`, was written with P24.1 and has not run yet.
 

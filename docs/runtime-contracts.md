@@ -4,8 +4,8 @@ Status: verified at the pinned upstream tags on 2026-11-01 by reading the offici
 source and API documents. KoboldCpp was verified again at `v1.124.2` on 2026-11-05, with
 the facts for the model catalog. KoboldCpp's cache flags, ComfyUI's text encoding and its
 perturbed-attention node were read on 2026-11-06. The speech service was added on 2026-12-24.
-Nothing here has run against a loaded
-model yet. Exit checks in P02, P05 and P06 confirm these contracts at runtime.
+Both runtimes ran with loaded
+models in the `gpu` level on 2026-11-25 and 2026-11-26; what a line below calls an assumption is still one.
 
 Lyrveil calls only what this page lists. To use anything else, verify it at the
 pinned tag and add it here in the same commit.

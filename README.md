@@ -2,11 +2,11 @@
 
 **A private messaging app where the contacts are AI characters you create. It runs entirely on your own computer.**
 
-> **Project status (2026-11-20): software delivered, hardware acceptance pending, not released as 1.0.** The screenshots below were added after the release-audit steps P09.1 to P09.3.
+> **Project status (2026-12-25): runs with the real models on the reference machine, not released as 1.0.** Real replies, real images and the GPU hand-over have run on an RTX 4070 with 12 GB since 2026-11-25, and the app was tried with the real models in December 2026 ([records](docs/README.md#records)). Still open before 1.0: the Italian and consistency protocols, a two-hour session, the acceptance run on a clean installation and the release itself ([roadmap](docs/roadmap.md)). Phases P21 to P28 and the last two steps of P07 were written on a computer without the graphics card: only the static checks ran on them, and [the checks still to run](docs/pending-checks.md) are listed.
 >
-> **Earlier status note (2026-11-09): in development, not released.** The application code exists: the backend, the GPU orchestrator, the Angular interface, the Docker images and the Windows scripts. Phases P01 to P07 of the [roadmap](docs/roadmap.md) are built and passed their automated tests with fake text and image runtimes. **No real model has run yet**: the hardware checks of phases P02 to P06 (a real reply, a real image, the GPU hand-over) and the quality measurements are pending, so the speed, memory and quality claims below are targets, not results. `start.cmd` does not yet start the orchestrator, so a conversation on a real installation does not yet get a model reply (see [Starting](#starting)). The release audit (P09) has not run.
+> **Earlier status note (2026-11-09), kept as history and no longer true:** phases P01 to P07 had passed their automated tests with fake runtimes, no real model had run, and `start.cmd` did not start the orchestrator. Both gaps are closed: see the [GPU tests](docs/verification/2026-11-25-gpu-text-profiles.md) and [`start.cmd`](docs/verification/2026-12-15-start-orchestrator-and-image-launch.md).
 
-**In italiano.** Lyrveil è un'applicazione di messaggistica simulata e completamente locale. Crei personaggi con una propria identità, memoria e stile, chatti con loro in italiano e ricevi anche immagini generate. Nessun dato lascia il tuo computer. Il progetto è in sviluppo e non è ancora stato rilasciato: nessun modello reale è stato ancora provato.
+**In italiano.** Lyrveil è un'applicazione di messaggistica simulata e completamente locale. Crei personaggi con una propria identità, memoria e stile, chatti con loro in italiano e ricevi anche immagini generate. Nessun dato lascia il tuo computer. Il progetto è in sviluppo e non è ancora stato rilasciato. Funziona con i modelli reali sul computer di riferimento; le misure di qualità dell'italiano e la prova di accettazione finale devono ancora essere fatte.
 
 ## Screenshots
 
@@ -30,7 +30,7 @@ Regenerate them with `npm run screenshots:showcase` from `tests/e2e` (it needs t
 
 ## Features
 
-These describe version 1.0. Each is built and tested against fake runtimes, except where [Limitations](#limitations) says otherwise; none has been seen with a real model.
+Each is built and tested against fake runtimes, except where [Limitations](#limitations) says otherwise. Replies, images, model switching, deletion and the debug mode were also seen with the real models on the reference machine; the [roadmap](docs/roadmap.md) says what has not.
 
 - **A familiar messenger.** Contacts, unread counts, typing indicators, streaming replies, day separators, images in chat, alternatives, editing and search.
 - **Characters with depth.** Identity, personality, communication style and visual profile, described in words rather than sliders. Example lines show how each character writes, and a wardrobe holds their outfits. Create them by hand, or from a natural-language description. Versioned, and exported or imported as a file or as a picture that carries the whole character.
@@ -40,6 +40,14 @@ These describe version 1.0. Each is built and tested against fake runtimes, exce
 - **Images as messages.** Ask in Italian and get an image in the chat. Images stay available when the image runtime is off.
 - **Automatic GPU handling.** The text and image models take turns on a single 12 GB card. Messages sent meanwhile are saved and answered afterwards.
 - **Optional proactive messages.** Off by default, and switched on in the settings and then in each chat, with quiet hours and limits. No such message from a real model has been read yet.
+- **Anime or realistic.** Each character is drawn as an anime illustration or as a photograph of an invented person, each
+  style with its own image model. The likeness of a real person is refused. Written, not yet run.
+- **Models from the app.** The app says which model file is missing, how large it is and under which license, and
+  downloads it with a pause and a resume. Written, not yet run.
+- **Voice notes.** With the optional speech service, a voice note is transcribed on the processor and the character
+  answers it. The recorder in the chat and the character's own voice are being built. Written, not yet run.
+- **From the phone too.** A phone on the home network pairs with a code, and an optional HTTPS address gives its browser
+  the microphone. The HTTPS part is written and has not run.
 - **Italian first.** Interface, characters and memories default to Italian. Each character or chat can use another language.
 - **Offline and private.** No account, no cloud, no telemetry.
 
@@ -57,7 +65,7 @@ flowchart LR
   O -.->|"start, stop"| I
 ```
 
-Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the processor and is not used by the app yet. Details are in the [architecture document](docs/architecture.md).
+Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the processor and transcribes the voice notes. Details are in the [architecture document](docs/architecture.md).
 
 ## Hardware requirements
 
@@ -74,8 +82,8 @@ See the [full requirements](docs/operations.md#requirements).
 ## Installation
 
 Everything runs from Windows, in PowerShell or with a double click. Docker Desktop runs the containers
-in its own virtual machine, which you never open. The steps below were run against test projects with fake runtimes,
-not yet against the real models and GPU.
+in its own virtual machine, which you never open. The steps below were run against test projects with fake runtimes;
+a first installation from a clean clone on the real machine is not recorded yet (roadmap P09.5).
 
 ```powershell
 git clone https://github.com/AjimuZ/Lyrveil.git $env:USERPROFILE\Desktop\projects\lyrveil
@@ -118,9 +126,9 @@ network, by hand in `.env` or with `.\scripts\lyrveil.cmd phone`, which also tur
 [Use from a phone](docs/operations.md#use-from-a-phone). It stays local: nothing goes through the internet, and away from
 home the app does not open.
 
-As of 2026-11-09, `start.cmd` starts the backend and the frontend only. It does not start the orchestrator, which
-controls the text and image runtimes, so the app opens for reading and editing, but a message gets no reply from a real
-model. The tests start a fake orchestrator themselves. See [Operations](docs/operations.md#startcmd).
+`start.cmd` starts the backend, the orchestrator and the frontend and waits until they are healthy. The orchestrator
+then loads the text model in the background, so the first reply waits until the model is ready; **Impostazioni >
+Risorse AI** shows its state. See [Operations](docs/operations.md#startcmd).
 
 ## Supported models
 
@@ -136,7 +144,8 @@ image. The full catalog, with licenses and memory estimates, is in the [model ca
 | Realistic images, only on request | [Juggernaut XL Ragnarok](https://huggingface.co/Kandoo/Juggernaut-XL-Ragnarok) | 7.11 GB | None | [ComfyUI](https://github.com/Comfy-Org/ComfyUI) |
 
 Images render in two passes by default (**Alta**): a first pass near one megapixel, then a refinement pass at 1.5 times
-the size, up to 1248 x 1824. **Rapida** renders one pass in about a third of the time.
+the size, up to 1248 x 1824. **Rapida** renders one pass in less than half the time (9 s
+against 21 s for a square image on the reference machine).
 
 ## How memory works
 
@@ -155,10 +164,10 @@ These are expected in version 1.0:
 - One user on one machine. Other devices on the home network can use it once paired; there is no remote access from
   outside the home.
 - NVIDIA GPUs on Windows with WSL2 are the only tested target.
-- Switching between text and image models is expected to take up to a couple of minutes.
+- Switching from text to images and back takes time: about 42 to 44 seconds of stops and loads on the reference machine ([measured](docs/verification/2026-11-25-gpu-mode-switches.md)), longer from a cold disk.
 - Other programs using the GPU can delay or block loading a model. Lyrveil tells you, and never closes them.
 - Keeping a character's look consistent across images is best-effort. The same structured identity is used every time, but without reference images the model can still vary the face and small details.
-- No model card names Italian among its supported languages. Quality is measured, and known limits will be recorded here.
+- No model card names Italian among its supported languages. The Italian quality protocol has not run in full yet; known limits will be recorded here.
 - Custom text models can be used, but only catalog profiles are checked for consistency.
 - Characters must be adults, and the safeguards are best-effort filters.
 - Data is not encrypted by Lyrveil. Use disk encryption.

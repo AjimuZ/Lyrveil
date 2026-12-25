@@ -1,6 +1,6 @@
 # APIs
 
-Status: accepted (2026-11-01). Implementation: partial. Delivered: the backend's health routes, the committed OpenAPI document, the frontend's client of the event WebSocket ([evidence](verification/2026-11-06-api-types-and-socket.md)), the token check, health and preflight routes of the [control API](#control-api), the Host and Origin checks with the `FORBIDDEN_ORIGIN` answer and the generic `INTERNAL` answer, and the handshake of `/ws` with its `connected` frame, the conversation routes listed under [Conversations](#conversations), the message routes listed under [Messages](#messages), the asset routes and the asset media routes delivered under [Assets](#assets) and [Images](#images), with `PAYLOAD_TOO_LARGE` and `UNSUPPORTED_MEDIA`, and on `/ws` the `hello` with replay or `resync.required` and the reply events listed under [Event WebSocket](#event-websocket). Reconciled on 2026-11-09: the routes, events and error codes of phases P02 to P07 are delivered too, but the other routers are declared with `include_in_schema=False`, so neither the committed `backend/openapi.json` nor the document the application serves holds more than the two health routes on 2026-11-09. The frontend's generated types and the Schemathesis contract test therefore cover only those two. Putting the routes in the schema means turning that flag off, regenerating the file with `docker build -f backend/Dockerfile --target openapi --output type=local,dest=backend .` and the types with `npm run api:generate --prefix frontend`; it is not done. The sections below mark the routes they still describe as planned, such as the job list and retry routes and the recover route of the resources screen.
+Status: accepted (2026-11-01). Implementation: partial. Delivered: the backend's health routes, the committed OpenAPI document, the frontend's client of the event WebSocket ([evidence](verification/2026-11-06-api-types-and-socket.md)), the token check, health and preflight routes of the [control API](#control-api), the Host and Origin checks with the `FORBIDDEN_ORIGIN` answer and the generic `INTERNAL` answer, and the handshake of `/ws` with its `connected` frame, the conversation routes listed under [Conversations](#conversations), the message routes listed under [Messages](#messages), the asset routes and the asset media routes delivered under [Assets](#assets) and [Images](#images), with `PAYLOAD_TOO_LARGE` and `UNSUPPORTED_MEDIA`, and on `/ws` the `hello` with replay or `resync.required` and the reply events listed under [Event WebSocket](#event-websocket). Reconciled on 2026-11-09: the routes, events and error codes of phases P02 to P07 are delivered too, but the other routers are declared with `include_in_schema=False`, so the committed `backend/openapi.json` holds only the two health routes ([The OpenAPI document](#the-openapi-document)). The sections below mark the routes they still describe as planned, such as the job list and retry routes and the recover route of the resources screen.
 
 Lyrveil has three interfaces: the REST API, the event WebSocket and the internal
 control API. The first two pass through `lyrveil-frontend`. The third is reachable
@@ -84,6 +84,27 @@ Operational codes, reported in logs, in `last_error` of the state document and i
 | `RUNTIME_CONFIG_INVALID` | A runtime exited with status 78 because of its launch file. |
 | `DOCKER_UNAVAILABLE` | The Docker Engine does not answer. |
 | `GPU_RELEASE_UNVERIFIED` | After a stop, the runtime container did not end, or the GPU memory did not settle or could not be read. |
+
+### The OpenAPI document
+
+`backend/openapi.json` holds the two health routes only. The other REST routes are in 19 routers declared with
+`include_in_schema=False`, set in P02.5a so that the committed file stayed equal to the application's without a Docker
+run. Regenerating the file alone does not add them, because the generator reads the same flag. `/ws` is a WebSocket,
+which OpenAPI does not describe.
+
+So the generated frontend types and the Schemathesis contract test cover the health routes only. The other routes are
+covered by their integration tests, and the frontend types them by hand in its `*.model.ts` files.
+
+Publishing them is work of its own, one router at a time, on a machine that can run the tests:
+
+1. give a response model to the routes that answer a plain dictionary, a file or a raw response, and distinct names to
+   the two `JobOut` and the two `LinkOut` models;
+2. declare the `application/problem+json` answers of each route, and put in the schemas the limits that only the
+   services check today, or narrow the checks of the contract test;
+3. give the contract test the services that the model settings and resources routes need;
+4. turn the flag off, run `docker build -f backend/Dockerfile --target openapi --output type=local,dest=backend .` and
+   `npm run api:generate --prefix frontend`, replace the hand-written interfaces, and run `lint`, `unit` and
+   `integration`.
 
 ## REST endpoints
 
@@ -423,7 +444,7 @@ message, written by the character. A row also holds `scenario_id` (null once the
 `scenario_title` (from the copy). A character can have any number of conversations; `GET /conversations?character_id=`
 lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary avatar (null while it has none),
 and lacked the last message and the activity flag until P07.6. These routes are not
-in `backend/openapi.json` until it is next regenerated with Docker.
+in `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
 debug mode.
@@ -649,7 +670,7 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 
-These routes are not in `backend/openapi.json` until it is next regenerated with Docker.
+These routes are not in `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
 
 ### Voice messages
 
@@ -819,7 +840,7 @@ Delivered in P05.6:
   files. `404` for an unknown or deleted image, `409` while a live asset of the image is its character's primary
   image. A message that showed the image keeps its text and its `image_id` becomes null.
 
-None of the image routes is in `backend/openapi.json` until it is next regenerated with Docker.
+None of the image routes is in `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
 
 ### Memory
 
@@ -828,7 +849,7 @@ Delivered in P04.9a: `GET` and `POST /memories`, `GET`, `PATCH` and `DELETE /mem
 `/relationship/history`. Built in P21.7: `GET /memories/conflicts` and `resolve`. Built in P21.8:
 `GET /memories/proposals` and `apply-to-profile`. Not routed yet: `share`, `unshare`, `PATCH` and
 `DELETE /episodes/{id}`, `PATCH /conversations/{id}/relationship` and `memory/reprocess`. Like the conversation routes,
-the delivered ones stay out of `backend/openapi.json` until it is next regenerated with Docker.
+the delivered ones stay out of `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
 
 | Method and path | Purpose |
 | --- | --- |

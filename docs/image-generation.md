@@ -1,7 +1,7 @@
 # Image generation
 
 Status: accepted (2026-11-01), revised 2026-11-05 for image profiles and two-pass rendering, and 2026-11-06 for the
-structured identity, scenes and captions. Implementation (2026-11-09): delivered in P05 and P06 and passed by their automated exits, which use the fake text model and the fake ComfyUI. A real image has not been rendered by the stack yet: the hardware part (P05.EXIT-HW) and the measurements of P05.8 are pending. ComfyUI itself rendered the backend's graphs on the GPU in GPU.5 (T-GPU-06, the render times and peaks of T-IMG-14), driven by a test client rather than the backend. The "Not delivered" notes below name what is still missing, such as the `image_proposal` job handler, the lightbox in the conversation and the regeneration route.
+structured identity, scenes and captions. Implementation (2026-11-09): delivered in P05 and P06 and passed by their automated exits, which use the fake text model and the fake ComfyUI. The whole stack has rendered real images since GPU.6 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the manual acceptance (P05.EXIT-HW) and the grid of P05.8 are pending. ComfyUI itself rendered the backend's graphs on the GPU in GPU.5 (T-GPU-06, the render times and peaks of T-IMG-14), driven by a test client rather than the backend. The "Not delivered" notes below name what is still missing, such as the `image_proposal` job handler, the lightbox in the conversation and the regeneration route.
 
 Images are normal messages. The text model writes a structured scene and a caption, code builds the prompt, ComfyUI
 renders it, and the backend stores the result independently of the runtime. The GPU hand-over is described in

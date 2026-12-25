@@ -866,8 +866,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   klein 4B. After the two pages, and only with your yes: a blind test with and without it, no face looks younger, and
   an exception to [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md) for the face alone
   ([P26.9](roadmap.md#p26-realistic-characters)).
-- **The time from a photo to the next reply** for each new image model ([ADR
-  0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
+- **The time from a photo to the next reply** for each new image model
+  ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
 - **The whole way of a voice message on both phones**, when P24.4 to P24.9 exist
   ([P24](roadmap.md#p24-voice-messages), exit).
 - **Voices designed for each character**, if the ten are not enough. It needs a measurement and a new permission

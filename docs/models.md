@@ -1,6 +1,6 @@
 # Model catalog
 
-Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). The image profile and the quality are chosen on the same screen since [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md) (P22.2), with one image profile for each style of character since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md) (P26.4). Not delivered: a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); the measurements of P04.10 and P05.8 have not run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
+Status: accepted (2026-11-05), revised 2026-11-06 for verified-profile evidence and cache levers, and 2026-11-25 to drop the Gemma 4 profiles and make `rocinante-x-12b` the default ([ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md)). Implementation: the catalog file and its validator are delivered (P02.1a), and so are the backend's text profile change and custom registration (P06.6a, [Delivered in P06.6a](#delivered-in-p066a)); the **Modelli** screen and the `models` command are delivered too (P06.6b, P01.6c). The prompt template follows the loaded text profile since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). The image profile and the quality are chosen on the same screen since [ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md) (P22.2), with one image profile for each style of character since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md) (P26.4). Not delivered: a sampler preset of its own per profile (see the "Not delivered" note under [Delivered in P06.6a](#delivered-in-p066a)). The P02.7 tuning procedure ran on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-p02-7-vram-tuning.md)); of P04.10, only the extraction evaluation has run in full, on `rocinante-x-12b` on 2026-12-09 ([evidence](verification/2026-12-09-extraction-rocinante.md)); of P05.8, the render times and peaks were measured on 2026-11-25 ([evidence](verification/2026-11-25-gpu-image-profiles.md)), and the grid and the identity protocol have run only as a smoke run. Facts were read from the Hugging Face API, the model cards and the official chat templates on 2026-11-05. GPU.2 and GPU.3 loaded the text profiles on the reference machine on 2026-11-25; figures marked as measured come from them, the others are estimates.
 
 The user chooses the active text and image models from verified profiles ([ADR 0024](decisions/0024-selectable-model-profiles.md)). One text model serves every text task, and it never shares the GPU with the image model ([ADR 0005](decisions/0005-exclusive-gpu-by-container-lifecycle.md)).
 
@@ -309,13 +309,13 @@ The backend side of the two sections above, in `backend/src/lyrveil/services/mod
   and on the target tier `SMART_CACHE` 2, measured with a gemma4 model of 26B
   ([ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)). Launch levels never change a custom
   profile's file.
-- **Not delivered.** Replies, drafts, memories and summaries use the `mistral_v3_tekken` template and the `nemo`
-  sampler preset of the default profile whatever the active profile (ADR 0045), so a `chatml` profile, or a custom
-  profile of another family, is not yet prompted in its own format. A hash runs in the job worker, so other jobs wait for it. Cached token counts are keyed by the
+- **Not delivered.** Replies, drafts, memories and summaries use the `nemo` sampler preset of the default profile
+  whatever the active profile (ADR 0045); their template follows the loaded profile since
+  [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md). A hash runs in the job worker, so other jobs wait for it. Cached token counts are keyed by the
   loaded model's name, so they follow a change by themselves.
 - **Tests.** T-MOD-03 and T-MOD-04 in `backend/tests/integration/test_model_profiles.py`, with the orchestrator's side
-  of T-MOD-03 in `orchestrator/tests/integration/test_profile_change.py`. Nothing has run against the real runtime or
-  GPU.
+  of T-MOD-03 in `orchestrator/tests/integration/test_profile_change.py`. A profile change and **Applica ora** ran on the
+  real runtime on 2026-12-16 ([evidence](verification/2026-12-16-p16-1-real-app.md)).
 
 ### Delivered in P22.2
 

@@ -8,27 +8,33 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | --- | --- | --- |
 | P00 | Complete design documentation | Done |
 | P01 | Foundations: empty app starts, stops and restarts cleanly | Done |
-| P02 | A real streaming chat with the default text profile | In progress: automated exit passed; hardware part (P02.7, P02.EXIT-HW) pending |
-| P03 | Characters: Creator, profiles, avatars by upload, import and export | In progress: automated exit passed; hardware and manual part (P03.EXIT-HW) pending |
-| P04 | Memory and consistency | In progress: automated exit passed; quality part (P04.10) pending |
-| P05 | Images in messages | In progress: automated exit passed; hardware part (P05.EXIT-HW) and measurement part (P05.8) pending |
-| P06 | Automatic GPU orchestration and recovery | In progress: automated exit passed; hardware part (P06.EXIT-HW) pending |
-| P07 | Proactive messages and messaging details | In progress: automated exit passed; the settings routes and screens (P07.7, P07.8) are planned |
+| P02 | A real streaming chat with the default text profile | In progress: automated exit, P02.7 and the GPU tests passed; the long Italian chat across a reload and a restart (P02.EXIT-HW) pending |
+| P03 | Characters: Creator, profiles, avatars by upload, import and export | In progress: automated exit and T-GPU-05 passed; the manual run (P03.EXIT-HW) pending |
+| P04 | Memory and consistency | In progress: automated exit passed; of the quality part (P04.10), the extraction evaluation passed on the default profile, the rest pending |
+| P05 | Images in messages | In progress: automated exit and T-GPU-06 passed; the manual acceptance (P05.EXIT-HW) and the grid and identity protocol (P05.8) pending |
+| P06 | Automatic GPU orchestration and recovery | In progress: automated exit, T-GPU-07 to T-GPU-09, T-GPU-11 and T-GPU-12 passed; T-GPU-10 and the manual acceptance (P06.EXIT-HW) pending |
+| P07 | Proactive messages and messaging details | In progress: automated exit passed; the settings routes and screens (P07.7) and the stale message (P07.8) written, not yet run |
 | P08 | Obsidian Bloom polish, responsive layout, accessibility | In progress: automated exit passed; hardware and quality part (P08.EXIT-HW) pending |
-| P09 | Audit and public release | Planned |
+| P09 | Audit and public release | In progress: P09.1 to P09.4 done; the clean-clone acceptance run (P09.5) and the release (P09.6) pending |
 | P10 | Version 1.1: Character Card import and export | Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); replaced by P20 |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
+| P14 | English interface and showcase screenshots | In progress: P14.1 and P14.2 done; P14.3 and P14.4 built and confirmed by the owner on their phone |
+| P15 | Characters that live in real time | In progress: built; a night chat and a morning chat with a real model pending |
+| P16 | Definitive deletion and debug mode | In progress: built and tried in the real app; the removal of the older Windows backup copies pending |
+| P17 | One anime house style | In progress: built; new images in the real app pending |
+| P18 | An avatar for every import | In progress: built; an import in the real app pending |
+| P19 | Speed, coherence and photo requests | In progress: P19.1 to P19.6 built and measured; the owner's own chats and photos pending |
 | P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
-| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.5 written, not yet run; P21.6 to P21.13 planned |
-| P22 | Backend functions that no screen offers | Planned |
-| P23 | Group conversations | Planned: a proposed decision and its measurement, no product code before the result |
-| P24 | Voice messages | Planned: the decision and the two models are accepted, no code yet |
-| P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | Planned |
-| P26 | Realistic characters beside the anime ones | Planned |
-| P27 | Models chosen and downloaded inside the app | Planned |
-| P28 | A character from a few words, with its portrait | Planned |
+| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written, not yet run |
+| P22 | Backend functions that no screen offers | In progress: P22.1 to P22.8 written, not yet run |
+| P23 | Group conversations | In progress: the proposed decision and its measurement written, not yet run; no product code before the result |
+| P24 | Voice messages | In progress: P24.1 to P24.5 written, not yet run; the character's voice, the recorder and the settings are next |
+| P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
+| P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
+| P27 | Models chosen and downloaded inside the app | In progress: P27.1, P27.3 and P27.4 written, not yet run; the second models (P27.2) and the smaller files (P27.5) are next |
+| P28 | A character from a few words, with its portrait | In progress: P28.1 to P28.5 written, not yet run |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -109,6 +115,7 @@ Exit: T-MSG-01 to T-MSG-09, T-MSG-11 to T-MSG-13, T-ORC-03, T-SEC-03, T-SEC-06, 
 Evidence:
 
 - [P02 automated exit: the `unit`, `integration`, `e2e` and `lint` levels, with the tests named by the exit](verification/2026-11-07-p02-exit.md). The `docker` level was not run there, and the hardware part (T-GPU-01 to T-GPU-04, T-GPU-14, the long Italian chat across a reload and a restart) is pending with P02.7 and P02.EXIT-HW, so the phase is not done.
+- [GPU level](verification/2026-11-25-gpu-level.md), [Rocinante profiles](verification/2026-11-25-rocinante-default-gpu.md) and [VRAM tuning](verification/2026-11-25-p02-7-vram-tuning.md), 2026-11-25: T-GPU-01 to T-GPU-04 and T-GPU-14 passed. Only the long Italian chat of P02.EXIT-HW is left.
 
 ## P03: Characters
 
@@ -129,6 +136,7 @@ Exit: T-CHR-01 to T-CHR-11, T-CHR-13, T-CHR-14, T-SEC-04, T-SEC-05, T-SEC-07, T-
 Evidence:
 
 - [P03 automated exit: the `unit`, `integration`, `e2e`, `docker` and `lint` levels, with the tests named by the exit, T-DCK-12 included](verification/2026-11-07-p03-exit.md). The hardware and manual part (T-GPU-05, and AC-01 to AC-06, AC-08 to AC-10 and AC-16 in a manual run with an uploaded avatar) is pending with P03.EXIT-HW, so the phase is not done.
+- [Structured output on the GPU](verification/2026-11-25-gpu-structured-output.md), 2026-11-25: T-GPU-05 passed.
 
 ## P04: Memory
 
@@ -152,6 +160,7 @@ Exit: T-MEM-01 to T-MEM-23, T-CON-01 to T-CON-06, T-CON-08 to T-CON-11 pass. T-Q
 Evidence:
 
 - [P04 automated exit: the `unit`, `integration`, `e2e` and `lint` levels, with T-MEM-01 to T-MEM-23, T-CON-01 to T-CON-06 and T-CON-08 to T-CON-11, and AC-11 and AC-12 through their tests](verification/2026-11-07-p04-exit.md). The `docker` level was not run there. The quality part (T-QLT-01, T-QLT-05, T-QLT-06 on the catalog profiles) is pending with P04.10, so the phase is not done.
+- [Extraction on Rocinante X](verification/2026-12-09-extraction-rocinante.md), 2026-12-09: T-QLT-06 met its targets on `rocinante-x-12b`; `rocinante-12b-v1.1`, T-QLT-01 and the full T-QLT-05 have not run.
 
 ## P05: Images
 
@@ -172,6 +181,7 @@ Evidence:
 
 - [P05 automated exit: the `unit`, `integration`, `e2e`, `docker` and `lint` levels, with T-CHR-12, T-CON-07, T-IMG-01 to T-IMG-03, T-IMG-05 to T-IMG-09 and T-IMG-13 to T-IMG-18 (the unit part of T-IMG-14)](verification/2026-11-07-p05-exit.md). The hardware part (T-GPU-01, T-GPU-06, AC-07, AC-13, AC-14) is pending with P05.EXIT-HW, and the measurement and quality part (the real-GPU part of T-IMG-14, T-QLT-02, T-QLT-07) is pending with P05.8, so the phase is not done.
 - [Image settings, NoobAI and `solo`, 2026-12-09](verification/2026-12-09-image-quality-tags.md): side-by-side checks by the agent, not the grid. The owner then made `noobai-xl-1.1` the default image profile without the grid ([ADR 0051](decisions/0051-noobai-default-image-profile.md)), so P05.8 no longer decides the default. Its grid, T-QLT-02 and T-QLT-07 have not run.
+- [Image profiles on the GPU](verification/2026-11-25-gpu-image-profiles.md), 2026-11-25: T-GPU-06 passed, with the time and peak VRAM of each preset.
 
 ## P06: Orchestration
 
@@ -190,6 +200,7 @@ Exit: T-IMG-04, T-IMG-10 to T-IMG-12, T-MOD-03, T-MOD-04, T-DCK-14, T-ORC-02, T-
 Evidence:
 
 - [P06 automated exit: the `unit`, `integration`, `e2e`, `docker` and `lint` levels, with T-IMG-04, T-IMG-10 to T-IMG-12, T-MOD-03, T-MOD-04, T-DCK-14, T-ORC-02, T-ORC-04 to T-ORC-06, T-ORC-08, T-ORC-09 and T-ORC-11 to T-ORC-13](verification/2026-11-08-p06-exit.md). The hardware part (T-GPU-07 to T-GPU-12, AC-15, AC-18, AC-19 and the measured switch times) is pending with P06.EXIT-HW, so the phase is not done.
+- [Mode switches](verification/2026-11-25-gpu-mode-switches.md) and [stop and offline stack](verification/2026-11-26-gpu-resilience.md) on the GPU: T-GPU-07 to T-GPU-09, T-GPU-11 and T-GPU-12 passed, with the switch times. T-GPU-10 is pending GPU.7b.
 
 ## P07: Advanced messaging
 
@@ -992,7 +1003,8 @@ Candidates, not commitments, in this order for images:
 3. A face detailer.
 
 Other candidates: semantic memory search behind `MemoryRetriever`, SillyTavern world-info files,
-an interface in other languages. Personas and lore are planned as P11 and P12 above. The Character Card import and
+an interface in languages other than Italian and English, the REST routes in the OpenAPI document
+([APIs](api.md#the-openapi-document)). Personas and lore were built in P11 and P12 above. The Character Card import and
 export of P10 were removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), so CHARX cards are no
 longer a candidate.
 

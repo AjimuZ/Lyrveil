@@ -1,6 +1,6 @@
 # Documentation
 
-**Status (2026-11-09): the design is complete and the application is built through phase P07, with phase P08 in progress. No real model has run yet.** These documents describe the target system and record what each phase delivered. "Planned" and "not delivered" mean not yet built. Measured facts are marked as such, and a result that needs the real GPU is marked as not run. The [roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of 2026-11-09](verification/2026-11-09-documentation-reconciliation.md) records which statements were corrected.
+**Status (2026-12-25): the design is complete, and the application is built through phase P20 and runs with the real models on the reference machine. P07.7, P07.8 and most of phases P21 to P28 are written and have not run: [the checks still to run](pending-checks.md) are listed. Version 1.0 is not released.** These documents describe the target system and record what each phase delivered. "Planned" and "not delivered" mean not yet built. Measured facts are marked as such, and a result that needs the real GPU says whether it has run. The [roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of 2026-11-09](verification/2026-11-09-documentation-reconciliation.md) records an earlier correction of these documents.
 
 ## Start here
 
@@ -61,6 +61,7 @@
 | [Environment and upstream, 2026-11-05](verification/2026-11-05-environment.md) | RAM upgrade, model catalog sources and the Windows-only setup |
 | [Consistency and images, 2026-11-06](verification/2026-11-06-consistency-and-images.md) | Upstream facts behind ADRs 0031 to 0036, and the documentation checks |
 | [Test command and lint, 2026-11-06](verification/2026-11-06-lint.md) | First runs of `scripts\lyrveil.cmd test lint` and `test unit` |
+| [WSL2 memory, 2026-11-06](verification/2026-11-06-wsl-memory.md) | The memory Docker sees with the 32 GB `.wslconfig`: 23.47 GiB |
 | [Backend skeleton, 2026-11-06](verification/2026-11-06-backend-skeleton.md) | Backend lock, images, lint gates and unit tests |
 | [Backend persistence, 2026-11-06](verification/2026-11-06-backend-persistence.md) | SQLite WAL and FTS5 check, Alembic baseline, health routes and the integration level |
 | [Orchestrator state machine, 2026-11-06](verification/2026-11-06-orchestrator-state-machine.md) | Orchestrator lock, test stage, gates and the T-ORC-01 tests of the transition table |
@@ -107,3 +108,12 @@
 | [Obsidian Bloom 2 port, 2026-12-15](verification/2026-12-15-p13-obsidian-bloom-2-port.md) | P13, one section per step with result counts: from P13.1, the style check rules, to P13.12, the old token names removed, the phone spec, the final documents, every test level, the notices check and the screenshots |
 | [Image models, 2026-12-24](verification/2026-12-24-image-models.md) | P26.1: public sources on image models for anime and realistic characters on a 12 GB card, the two verdicts, what is measured and what is only opinion, and the claims that did not hold. No model was run |
 | [Quantized model files, 2026-12-24](verification/2026-12-24-quantized-models.md) | P27.5: public sources on smaller files for the image and text models, which file to use for each, the candidates with their sizes and hashes, and the rules of the measurement that each must pass. No model was run |
+| [One anime house style, 2026-12-16](verification/2026-12-16-house-style.md) | P17: the style drift of stored images, the candidate styles on fixed seeds, and the style that was chosen |
+| [The `elderly` age band, 2026-12-16](verification/2026-12-16-elderly-age-band.md) | Six renders on NoobAI-XL 1.1 before and after the change of the age tag, read by eye |
+| [Deletion and debug mode in the real app, 2026-12-16](verification/2026-12-16-p16-1-real-app.md) | P16.1: the debug mode on two text models, a deleted chat and character with no trace left, and what was not verified |
+| [The character writes from the phone, 2026-12-17](verification/2026-12-17-p19-2-phone-chat.md) | P19.2: in-person replies from 18 of 20 to 0 of 20 on Melody 26B-A4B |
+| [Asking to see, 2026-12-17](verification/2026-12-17-p19-3-asking-to-see.md) | P19.3: the photo request detector on two phrase sets, and requests in the real app |
+| [Scene coherence, 2026-12-17](verification/2026-12-17-p19-4-scene-coherence.md) | P19.4: place and clothes kept between photos, on a design set and a held-out set |
+| [What a photo shows, 2026-12-17](verification/2026-12-17-p19-5-photo-subject.md) | P19.5: prompts that match the request, and nine photos through the real job |
+| [Hands and bare feet, 2026-12-17](verification/2026-12-17-p19-6-hands-and-feet.md) | P19.6: prompt variants on fixed seeds, and how they were judged |
+| [The character picture, 2026-12-17](verification/2026-12-17-p20-character-picture.md) | P20: the backend suite, the `lint` and `e2e` levels, and imports in the real app on the demo volume |

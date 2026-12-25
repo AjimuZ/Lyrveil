@@ -1,10 +1,10 @@
 # Character Consistency Engine
 
 Status: accepted (2026-11-01), revised 2026-11-06 for consistency across text profiles. Implementation (2026-11-09): delivered in
-phase P04 and passed by its automated exit; the Italian quality and consistency protocols (T-QLT-05, T-QLT-06) have not
-run in full on any real profile, so P04.10 is pending. Since QLT.1 the `quality` level runs both
-([The `quality` level](testing.md#the-quality-level)); only its short smoke mode has run, on `rocinante-x-12b`
-([evidence](verification/2026-11-26-quality-level.md)). Delivered in P04.2b: extraction never writes canonical data, and an item the model labels `identity_candidate` is
+phase P04 and passed by its automated exit; the consistency protocol (T-QLT-05) has run only in its short mode
+([evidence](verification/2026-11-26-quality-level.md)), and the extraction evaluation (T-QLT-06) in full on
+`rocinante-x-12b`, where it passed ([evidence](verification/2026-12-09-extraction-rocinante.md)), so P04.10 is pending. The
+`quality` level runs both ([The `quality` level](testing.md#the-quality-level)). Delivered in P04.2b: extraction never writes canonical data, and an item the model labels `identity_candidate` is
 stored as a memory that no prompt shows and that changes nothing else
 ([Delivered in P04.2b](memory-engine.md#delivered-in-p042b)); since P21.8 the user applies it to one field of the card
 or refuses it ([Character evolution](#character-evolution)). Code does not yet detect a card change the model did not

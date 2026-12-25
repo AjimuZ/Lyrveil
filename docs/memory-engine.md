@@ -1,8 +1,9 @@
 # Lyrveil Memory Engine
 
 Status: accepted (2026-11-01), revised 2026-11-06 for the prompt layout. Implementation (2026-11-09): delivered in
-phase P04 and passed by its automated exit, which used scripted runtimes. No real model has written memories yet: the
-extraction evaluation (T-QLT-06) is pending with P04.10. Not delivered: "Condividi" in the interface. Delivered in
+phase P04 and passed by its automated exit, which used scripted runtimes. On a real model, the
+extraction evaluation (T-QLT-06) met its targets on `rocinante-x-12b` on 2026-12-09
+([evidence](verification/2026-12-09-extraction-rocinante.md)); the other profile is pending with P04.10. Not delivered: "Condividi" in the interface. Delivered in
 P04.1: the memory tables of layers B to E, the `memory_fts` and `episode_fts` indexes, and the text preparation of
 [Stemming](#stemming). Delivered in P04.2a: the extraction pipeline without the consistency rules
 ([Delivered in P04.2a](#delivered-in-p042a)). Delivered in P04.2b: the consistency rules without tombstones
