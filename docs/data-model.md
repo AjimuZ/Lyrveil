@@ -321,7 +321,7 @@ The sound of a voice message ([ADR 0094](decisions/0094-voice-notes-in-the-chat.
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | TEXT | PK. The sound is at `/media/voice/{id}` |
-| `job_id` | TEXT | FK, SET NULL. The job of a spoken clip. A recorded one has none: its message names the job |
+| `job_id` | TEXT | FK, SET NULL. The newest job made for the clip. An older one that ends late changes nothing |
 | `message_id`, `variant_id` | TEXT | FKs, RESTRICT. A recorded clip shows with every version of its message, a spoken one only with the version it speaks |
 | `conversation_id`, `character_id` | TEXT | FKs, RESTRICT |
 | `source` | TEXT | `recorded` by the user, or `synthesized` (P24.7) |

@@ -72,6 +72,7 @@ Job errors, reported through `job.updated`:
 | `JOB_CANCELLED` | The user cancelled. Since P06.3, set by `POST /jobs/{id}/cancel` on a queued job, or by the worker once it has stopped a running one. |
 | `JOB_INTERRUPTED` | A restart found the job running. It is queued again, or fails when that was its last attempt. |
 | `INTERNAL` | A job handler failed unexpectedly. The job is not retried. Details stay in the logs. |
+| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED`, `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE` | A voice note got no transcript (P24.5). See [Voice messages](#voice-messages). |
 
 Operational codes, reported in logs, in `last_error` of the state document and in **Risorse AI**:
 
@@ -526,7 +527,7 @@ Written in P25.16, not yet run: the chats as files for reading
 | `GET /conversations/{id}/messages?before_seq=&limit=` | History, newest page first. |
 | `POST /conversations/{id}/messages` | Send. See the example below. |
 | `PATCH /messages/{id}` | Edit. Adds a variant, invalidates derived data and triggers re-evaluation. |
-| `DELETE /messages/{id}` | Soft delete. Invalidates derived data and triggers re-evaluation. |
+| `DELETE /messages/{id}` | Soft delete. Invalidates derived data and triggers re-evaluation. A [voice note](#voice-messages) can go while it is transcribed. |
 | `POST /messages/{id}/regenerate` | Last character message only. Adds a variant, with a direction when the body gives one. |
 | `GET /messages/{id}/variants` | All versions. |
 | `POST /messages/{id}/variants/{variant_id}/activate` | Last character message only. |
@@ -669,6 +670,7 @@ These routes are not in `backend/openapi.json` until it is next regenerated with
 
 | Method and path | Purpose |
 | --- | --- |
+| `POST /conversations/{id}/voice-messages` | Send a voice note. |
 | `GET /voice` | What works now: `{"enabled": true, "replies": "mirror", "transcription_ready": true, "speech_ready": false}`. |
 | `GET /media/voice/{id}` | The sound, `audio/wav`, outside `/api/v1` like the images. `Range` gives a part of it with `206`. |
 
@@ -679,6 +681,57 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 
 `{id}` is the `id` of the `voice`. `404` for a clip that does not exist, is deleted, or has no sound yet. The answer has
 `Cache-Control: no-store`, like the photos. Delivered in P24.4 (`api/media.py`, `services/voice_clips.py`).
+
+**Sending.** The body is `multipart/form-data` with exactly two parts: `client_message_id`, 1 to 100 characters, and
+`audio`, a file of type `audio/wav`: uncompressed, mono, 16 bit, 16 kHz, 1 to 180 seconds. The answer is `202`:
+
+```json
+{
+  "message": {"id": "...", "status": "queued", "content": "", "job_id": "...", "voice": {"status": "queued"}},
+  "reply": {"id": "...", "author": "character", "status": "queued"},
+  "job": {"id": "...", "kind": "voice_transcription", "status": "queued", "queue_position": 1}
+}
+```
+
+- `message` and `reply` are whole messages, as in a send. The note joins a reply that has shown nothing
+  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)), so `reply` can be one the client already has,
+  with a new `seq`. The reply starts only when every note of the chat has its transcript.
+- Sending the same `client_message_id` again saves nothing and answers the note as it is now. `reply` is then the message
+  that answered it, a photo included, or null when there is none any more. `job` is the job that works on the two now,
+  or null. A `client_message_id` belongs to a note or to a written message: the other route answers `409`.
+- `404` for a missing chat, or for a repeated note that was deleted; `409` for an archived chat, a full queue, or while
+  `voice.enabled` is off; `413` over the size of 180 seconds; `415` for any other type or sound format; `422` for a
+  damaged, short or long recording and for a form without the two parts. Nothing is saved then.
+
+**Afterwards.** These events tell what becomes of the note:
+
+| What happened | Events | The note |
+| --- | --- | --- |
+| It has its transcript | `message.updated` with the note | `complete`, `content` is the transcript |
+| It asked for a photo, as [a written message](image-generation.md#manual-mode) would | The same, then `message.deleted` for the reply that waited for this note alone, then `message.updated` with the message of the photo, which is **new** to the client | `complete` |
+| It got no transcript, or the user stopped it with `POST /jobs/{id}/cancel` | `message.updated` with the note, then `message.deleted` for that same reply | `failed`, `content` empty, `voice.error_code` says why, the sound plays |
+| The user deleted it, also while it was transcribed | `message.deleted` for that same reply | gone, with its sound |
+
+A reply that has another message to answer stays in every case. A failed note never enters a prompt, a memory, a summary
+or a search, and `PATCH /messages/{id}` answers `409` for it, because an edit asks for no reply.
+
+`voice.error_code` of a failed note:
+
+| Code | Meaning | Tried again by itself |
+| --- | --- | --- |
+| `TRANSCRIPT_EMPTY` | Nobody spoke | No |
+| `SPEECH_UNAVAILABLE` | The speech service is not there | Once, after 3 s |
+| `SPEECH_FAILED` | The engine failed, or refused the recording | Once, unless it was refused |
+| `SPEECH_MODEL_MISSING` | The model was not downloaded | No |
+| `SPEECH_TIMEOUT` | No answer in 5 minutes | No |
+| `AUDIO_UNREADABLE` | The file of the sound is gone or damaged | No |
+| `CONTENT_POLICY_BLOCKED` | It asked for a photo that the safeguards refuse. The text is not stored | No |
+| `JOB_CANCELLED` | The user stopped it | No |
+| `JOB_INTERRUPTED` | Lyrveil stopped twice while it was transcribed | No |
+| `INTERNAL` | A defect | No |
+
+Delivered in P24.5 (`api/voice.py`, `services/voice_messages.py`, `services/voice_transcription.py`,
+`services/voice_notes.py`). Written, not yet run.
 
 ### Images
 
@@ -1107,6 +1160,9 @@ with the same body as `GET /jobs/{id}`:
   ends `interrupted` with the text shown so far (`typing.stopped`, `message.completed`), an image loses its placeholder
   (`message.deleted`), or shows its earlier version again (`message.updated`). `GET /jobs/{id}` then reads `cancelled`.
 
+Since P24.5 a `voice_transcription` is stopped in both states, and its message stays, `failed` with its sound
+([Voice messages](#voice-messages)).
+
 It answers `404 NOT_FOUND` for an unknown job, and `409 CONFLICT` for a job that ended or runs a stage without a GPU,
 such as an image's `persist`. The list and retry routes are planned. Not in `backend/openapi.json` until it is next
 regenerated with Docker.
@@ -1194,7 +1250,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `message.restarted` | `message_id`, `variant_id`, `check` | A [corrected check](consistency-engine.md#corrected) stopped the reply. The client clears the streamed text, and new deltas start again from offset 0. |
 | `message.completed` | `message` | Reply finished. |
 | `message.failed` | `message_id`, `error_code` | Reply failed. |
-| `message.updated`, `message.deleted` | `message` or `message_id` | Edit, variant change, deletion. Since P06.3 the backend publishes `message.deleted` with `message_id` for the placeholder of a cancelled job, and `message.updated` for a cancelled regeneration. |
+| `message.updated`, `message.deleted` | `message` or `message_id` | Edit, variant change, deletion. Since P06.3 the backend publishes `message.deleted` with `message_id` for the placeholder of a cancelled job, and `message.updated` for a cancelled regeneration. Since P24.5 both also tell what became of a [voice note](#voice-messages), and `message.updated` can carry a message that the client does not have yet. |
 | `message.read` | `conversation_id`, `up_to_seq` | Simulated read state. |
 | `conversation.updated` | Chat list row | Any list-visible change. |
 | `image.progress` | `job_id`, `message_id`, `phase`, `value`, `max` | Prompt, waiting, loading, sampling, saving. |

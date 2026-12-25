@@ -96,6 +96,7 @@ from lyrveil.services.conversations import ConversationService
 from lyrveil.services.daily_backup import DailyBackup
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_generation import ImageGenerationService
+from lyrveil.services.images import ImageService
 from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.migration_backup import MigrationRefusedError, back_up_before_migration
 from lyrveil.services.model_downloads import ModelDownloads, ModelDownloadWatcher
@@ -106,6 +107,8 @@ from lyrveil.services.proactive_messages import ProactiveMessageService
 from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 from lyrveil.services.voice_clips import VoiceClipService
+from lyrveil.services.voice_notes import recover_notes
+from lyrveil.services.voice_transcription import VoiceTranscriptionService
 from lyrveil.settings import Settings, SettingsError, load_settings
 
 API_PREFIX = "/api/v1"
@@ -138,6 +141,11 @@ def _llm_mode() -> RequiredMode:
     return RequiredMode.LLM
 
 
+def _no_mode() -> RequiredMode:
+    # The speech needs no GPU (ADR 0094), so its worker follows no mode and takes no lease.
+    return RequiredMode.NONE
+
+
 @dataclass(frozen=True)
 class Worker:
     """What the job worker takes from outside the application: a factory of the text runtime, opened for the
@@ -152,9 +160,9 @@ class Worker:
     of memory lower the launch level. With `gpu_states` and `lifecycle_events`, LifecycleEventRecorder copies the
     orchestrator's events into `model_lifecycle_events` at each new state. With `maintenance`, the worker runs
     `maintenance` jobs with it: the model reload and the custom file hash of ModelMaintenance. `speech_runtime` is a
-    factory of the optional speech service (ADR 0092); without it no voice model is ready. `main` passes
-    ComfyUiRuntime, SpeechServiceRuntime, the OrchestratorClient for the four orchestrator ports, the LaunchLevels of
-    the data volume and ModelMaintenance; tests pass fakes.
+    factory of the optional speech service (ADR 0092); without it no voice model is ready, and the voice notes wait in
+    the queue. `main` passes ComfyUiRuntime, SpeechServiceRuntime, the OrchestratorClient for the four orchestrator
+    ports, the LaunchLevels of the data volume and ModelMaintenance; tests pass fakes.
     """
 
     text_runtime: Callable[[], AbstractAsyncContextManager[TextRuntime]]
@@ -210,8 +218,10 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     VisualProfileTranslationService, `memory_extraction` and
     `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
-    speech runtime, when the Worker has one, is in `app.state.speech` for the same time. The
-    scheduler aborts a stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
+    speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and a second JobScheduler on
+    the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService),
+    beside the first (ADR 0094). The first scheduler aborts a stopped run's work through the same runtimes
+    (preemption and cancellation). When the Worker has
     `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
     `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody
     saved are removed beside it (PortraitService.run_forever). On shutdown the running
@@ -300,9 +310,26 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             launch_levels=worker.launch_levels,
             before_text=before_text,
         )
+        speech_scheduler: JobScheduler | None = None
+        if speech_runtime is not None:
+            media = app.state.media
+            transcriptions = VoiceTranscriptionService(
+                engine, speech_runtime, media, app.state.events, queue, ImageService(engine, media, queue)
+            )
+            speech_scheduler = JobScheduler(
+                engine,
+                queue,
+                {JobKind.VOICE_TRANSCRIPTION: transcriptions},
+                worker.leases,
+                _no_mode,
+                # The reply that waited for the transcript can run now.
+                after_run=scheduler.notify,
+            )
         async with anyio.create_task_group() as group:
             group.start_soon(scheduler.run_forever)
             group.start_soon(PortraitService(engine, app.state.media).run_forever)
+            if speech_scheduler is not None:
+                group.start_soon(speech_scheduler.run_forever)
             if worker.gpu_states is not None:
                 observers: list[Callable[[GpuStatus], object]] = []
                 if worker.launch_levels is not None:
@@ -317,11 +344,13 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 )
                 group.start_soon(follower.run_forever)
             app.state.scheduler = scheduler
+            app.state.speech_scheduler = speech_scheduler
             app.state.speech = speech_runtime
             try:
                 yield
             finally:
                 app.state.scheduler = None
+                app.state.speech_scheduler = None
                 app.state.speech = None
                 replies.close()
                 group.cancel_scope.cancel()
@@ -395,6 +424,7 @@ def create_app(
     app.state.daily_backup = daily_backup
     app.state.backups = backups
     app.state.scheduler = None
+    app.state.speech_scheduler = None
     app.state.speech = None
     app.state.proactive = proactive
     if proactive is not None:
@@ -445,7 +475,8 @@ def main() -> int:
     Returns 78 with a message on stderr naming each invalid setting, before logging or the server starts. Then opens
     the database, verifies WAL and FTS5, makes a backup when a migration is pending (ADR 0102), applies the migrations,
     marks the replies a restart cut `interrupted` (recover_interrupted_replies), requeues or fails the other jobs it
-    interrupted (JobQueue.recover_interrupted), and resumes a queue that a drain paused before the last stop; if that
+    interrupted (JobQueue.recover_interrupted), marks failed the voice notes that no job transcribes any more
+    (recover_notes), and resumes a queue that a drain paused before the last stop; if that
     fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on stderr that says what to do) or
     `database_unavailable`, and returns 69, so the backend never becomes ready on a database it cannot trust. Otherwise
     empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073) and
@@ -477,6 +508,7 @@ def main() -> int:
         queue = JobQueue()
         recover_interrupted_replies(engine, queue)
         recover_interrupted_jobs(engine, queue)
+        recover_notes(engine, queue)
         # A drain before the last stop paused the queue (docs/gpu-orchestration.md, Safe shutdown): a start resumes it.
         if read(engine, queue.paused):
             resume_queue(engine, queue)

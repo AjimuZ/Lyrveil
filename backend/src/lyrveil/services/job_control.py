@@ -10,7 +10,6 @@ finish and is not cancelled. No message text is ever logged.
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
-from typing import Any
 
 from sqlalchemy import Connection, Engine
 
@@ -23,17 +22,15 @@ from lyrveil.jobs.scheduler import write
 from lyrveil.logs import get_logger
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import messages as repository
-from lyrveil.ports.events import MESSAGE_DELETED, MESSAGE_UPDATED
+from lyrveil.ports.events import MESSAGE_DELETED, MESSAGE_UPDATED, Announcement
 from lyrveil.services.invalidation import InvalidationService
+from lyrveil.services.voice_notes import note_cancelled
 
 _NO_JOB = "Operazione non trovata."
 _ENDED = "L'operazione è già terminata."
 _FINISHING = "L'operazione sta finendo e non si può più annullare."
 # The kinds whose job fills a message: a new one, or a new variant of one.
 _MESSAGE_KINDS = frozenset({JobKind.CHAT_REPLY, JobKind.CHAT_REGENERATE, JobKind.IMAGE_REQUEST})
-
-# One event to publish after the commit: its type and its data.
-Announcement = tuple[str, dict[str, Any]]
 
 logger = get_logger(__name__)
 
@@ -124,7 +121,8 @@ class JobControlService:
         """Cancels the job, in one transaction, and returns what changed.
 
         A queued job ends `cancelled` at once with JOB_CANCELLED and its placeholder is removed (remove_placeholder);
-        an image's staged file is deleted after the commit. A running job whose stage keeps a model at work
+        an image's staged file is deleted after the commit. A voice note whose transcription is stopped stays, `failed`
+        with its sound (lyrveil.services.voice_notes). A running job whose stage keeps a model at work
         (KindPolicy.stoppable) keeps running with its cancellation recorded: its worker, which the caller must wake,
         stops it. A repeated request for it changes nothing. Raises NotFoundError for an unknown job, and ConflictError
         for a job that already ended or runs a stage without a model, which finishes on its own in a moment.
@@ -138,6 +136,8 @@ class JobControlService:
             if job.status is JobStatus.QUEUED:
                 cancelled = self._queue.cancel_queued(connection, job_id)
                 assert cancelled is not None
+                if cancelled.kind is JobKind.VOICE_TRANSCRIPTION:
+                    return Cancellation(cancelled, tuple(note_cancelled(connection, self._queue, cancelled, moment)))
                 removed = remove_placeholder(connection, cancelled, moment, self._invalidation)
                 return Cancellation(cancelled, tuple(removed))
             if job.status is JobStatus.RUNNING:

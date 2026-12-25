@@ -33,6 +33,7 @@ from lyrveil.domain.messages import (
     VariantStatus,
     content_hash,
 )
+from lyrveil.images.request_detector import detect_image_request_any
 from lyrveil.images.safeguards import check_stored_prompt
 from lyrveil.images.workflows import CFG_RANGE, MAX_SEED, RequestedAspect, final_size
 from lyrveil.jobs.policy import JobKind
@@ -44,7 +45,10 @@ from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import images as image_repository
 from lyrveil.persistence import messages as repository
+from lyrveil.persistence import settings as settings_repository
+from lyrveil.persistence import voice as voice_repository
 from lyrveil.prompts.image_scene import outfit_choices
+from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.image_generation import STAGE_RENDER, random_seed
 
 MAX_REQUEST_CHARS = 1000
@@ -64,6 +68,7 @@ _QUALITIES = frozenset({"alta", "rapida"})
 _NO_CHARACTER = "Il personaggio non esiste."
 _NO_OUTFIT = "Il personaggio non ha questo abito."
 _ALREADY_SENT = "Questo messaggio è già stato inviato come testo."
+ALREADY_SENT_AS_VOICE = "Questo messaggio è già stato inviato come vocale."
 _NO_CHAT = "Conversazione non trovata."
 _NO_IMAGE = "Immagine non trovata."
 _BAD_CURSOR = "Il cursore non è valido."
@@ -78,6 +83,24 @@ logger = get_logger(__name__)
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def asks_for_photo(engine: Engine, conversation_id: str, content: str) -> bool:
+    """Tells whether `content`, which the user wrote or dictated without choosing an image, asks for one: the setting
+    `images.auto_detect_requests` is on, the text fits an image request and the detector reads it as one in the
+    conversation's language. False for a missing conversation. Blocks."""
+    if len(content) > MAX_REQUEST_CHARS:
+        return False
+
+    def load(connection: Connection) -> str | None:
+        conversation = conversation_repository.get(connection, conversation_id)
+        enabled = settings_repository.get_flag(
+            connection, settings_repository.IMAGES_AUTO_DETECT_REQUESTS, PHOTO_REQUESTS_DEFAULT
+        )
+        return conversation.effective_language if conversation is not None and enabled else None
+
+    language = read(engine, load)
+    return language is not None and detect_image_request_any(content, language)
 
 
 class ImageService:
@@ -236,7 +259,8 @@ class ImageService:
         return self._run(save)
 
     def queue_proposed(self, connection: Connection, conversation_id: str, scene: str, *, key: str) -> SentMessage:
-        """Adds the image message of an accepted proposal and queues its job, in the caller's transaction.
+        """Adds the image message of an accepted proposal, or of a photo asked in a voice note, and queues its job, in
+        the caller's transaction.
 
         Nothing of the user is saved: the character sends the image, so the returned `message` is the placeholder
         itself (status `queued`, one `streaming` variant), and `reply` is the same message. `scene` is drawn as the
@@ -431,7 +455,9 @@ class ImageService:
         """Returns the result of the earlier request that saved `user`: its image message and its job, which the
         idempotency key finds (the first attempt saved the messages and the job in one transaction, so the job exists
         and the empty payload is never stored). Raises ConflictError when `user` has no image message after it,
-        because it was sent as text."""
+        because it was sent as text, or as a voice note."""
+        if voice_repository.is_note(connection, user.id):
+            raise ConflictError(ALREADY_SENT_AS_VOICE)
         reply = repository.find_by_seq(connection, conversation.id, user.seq + 1)
         if reply is None or reply.kind not in ("image", "mixed"):
             raise ConflictError(_ALREADY_SENT)

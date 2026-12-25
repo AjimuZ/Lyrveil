@@ -742,8 +742,10 @@ The user records, also from the phone, and the character can answer with its own
   the length and the waveform; the `voice` of a message and `GET /media/voice/{id}` with parts of the sound; the sounds in
   the purges, in the deletion of a message and in the backups; a start that removes the files no message names. Only the
   static checks ran; waiting on T-VOC-04 and T-VOC-07.
-- [ ] P24.5 Planned: the recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
-  repeated or typed.
+- [ ] P24.5 The recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
+  repeated or typed ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: the second worker, the settings and
+  `GET /voice`; the upload, the transcription and the reply that waits for it; the photo asked by voice; what a failure, a
+  stop, a deletion and a restart leave. Only the static checks ran; waiting on T-VOC-05 and T-VOC-06.
 - [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.
 - [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
 - [ ] P24.8 Planned: the recorder, the voice bubble and the player, on the computer and on the phone.

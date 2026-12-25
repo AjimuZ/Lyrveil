@@ -74,7 +74,14 @@ from lyrveil.persistence import images as image_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence.images import NewImage
 from lyrveil.policy.forbidden import MIN_CFG
-from lyrveil.ports.events import IMAGE_COMPLETED, IMAGE_PROGRESS, MESSAGE_COMPLETED, MESSAGE_FAILED, EventPublisher
+from lyrveil.ports.events import (
+    IMAGE_COMPLETED,
+    IMAGE_PROGRESS,
+    MESSAGE_COMPLETED,
+    MESSAGE_FAILED,
+    Announcement,
+    EventPublisher,
+)
 from lyrveil.ports.image_runtime import (
     ImageOutOfMemoryError,
     ImageProgress,
@@ -92,7 +99,7 @@ from lyrveil.prompts.image_scene import PreviousPhoto
 from lyrveil.prompts.structured import STRUCTURED_OUTPUT_INVALID, StructuredOutputInvalidError
 from lyrveil.services.chat_inference import ReplySource, current_settings, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
-from lyrveil.services.job_control import Announcement, remove_placeholder
+from lyrveil.services.job_control import remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING, ProfileUnavailableError
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService, translate_visual_profile

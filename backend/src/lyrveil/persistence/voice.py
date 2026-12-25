@@ -7,8 +7,9 @@ its row and removes it after the commit that ends the row, so a crash leaves at 
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Row, text
 
 from lyrveil.domain.voice import Voice, VoiceSource, VoiceStatus
 
@@ -38,13 +39,37 @@ class NewRecording:
 
 @dataclass(frozen=True)
 class StoredClip:
-    """What the services need of a live clip beside what a message shows."""
+    """What the services need of a live clip beside what a message shows. `job_id` is the newest job made for it."""
 
     id: str
     message_id: str
+    variant_id: str
+    conversation_id: str
     source: VoiceSource
     status: VoiceStatus
     file_path: str | None
+    sha256: str | None
+    job_id: str | None
+
+
+_CLIP_SELECT = (
+    "SELECT id, message_id, variant_id, conversation_id, source, status, file_path, sha256, job_id FROM voice_clips "
+    "WHERE deleted_at IS NULL"
+)
+
+
+def _clip(row: Row[Any]) -> StoredClip:
+    return StoredClip(
+        id=row.id,
+        message_id=row.message_id,
+        variant_id=row.variant_id,
+        conversation_id=row.conversation_id,
+        source=VoiceSource(row.source),
+        status=VoiceStatus(row.status),
+        file_path=row.file_path,
+        sha256=row.sha256,
+        job_id=row.job_id,
+    )
 
 
 def voice_of(document: str | None) -> Voice | None:
@@ -89,13 +114,37 @@ def insert_recording(connection: Connection, clip: NewRecording, now: str) -> No
 
 def get(connection: Connection, clip_id: str) -> StoredClip | None:
     """Returns the clip, or None when no live clip has that id."""
+    row = connection.execute(text(f"{_CLIP_SELECT} AND id = :id"), {"id": clip_id}).first()
+    return None if row is None else _clip(row)
+
+
+def recording_of(connection: Connection, message_id: str) -> StoredClip | None:
+    """Returns the recording of the voice note, or None for any other message and for a deleted note."""
     row = connection.execute(
-        text("SELECT id, message_id, source, status, file_path FROM voice_clips WHERE id = :id AND deleted_at IS NULL"),
-        {"id": clip_id},
+        text(f"{_CLIP_SELECT} AND source = 'recorded' AND message_id = :id"), {"id": message_id}
     ).first()
-    if row is None:
-        return None
-    return StoredClip(row[0], row[1], VoiceSource(row[2]), VoiceStatus(row[3]), row[4])
+    return None if row is None else _clip(row)
+
+
+def is_note(connection: Connection, message_id: str) -> bool:
+    """Tells whether the message was sent as a voice note, also once it is deleted."""
+    found = connection.execute(
+        text("SELECT 1 FROM voice_clips WHERE source = 'recorded' AND message_id = :id"), {"id": message_id}
+    ).first()
+    return found is not None
+
+
+def waiting_recordings(connection: Connection) -> list[StoredClip]:
+    """Returns every recording that still waits for its transcript, oldest first."""
+    rows = connection.execute(text(f"{_CLIP_SELECT} AND source = 'recorded' AND status = 'queued' ORDER BY id"))
+    return [_clip(row) for row in rows]
+
+
+def set_job(connection: Connection, clip_id: str, job_id: str) -> None:
+    """Names the job that now works on the clip, so an earlier one that ends late does not touch it."""
+    connection.execute(
+        text("UPDATE voice_clips SET job_id = :job_id WHERE id = :id"), {"id": clip_id, "job_id": job_id}
+    )
 
 
 def set_state(

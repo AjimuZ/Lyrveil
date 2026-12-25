@@ -19,7 +19,8 @@ text, prompt or token is ever logged: the assembly is logged as counts, and the 
 
 A reply answers every message the user wrote since the character's last one (ADR 0100). A message sent before the reply
 shows any text joins it (lyrveil.services.messages.MessageService.send), and the run then generates again from a prompt
-that holds it.
+that holds it. When a voice note joined it that has no text yet, the run gives its job back at no cost, and the job
+waits for the transcript (ADR 0094).
 
 A new version asked with a direction (ADR 0101) reads it from its own variant and closes the anchor with it
 (lyrveil.context.direction), in every generation of the run. No other prompt reads it.
@@ -95,6 +96,7 @@ from lyrveil.jobs.handlers import (
     RunContext,
     StopReason,
 )
+from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JOB_INTERRUPTED, Job, JobQueue
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
@@ -118,6 +120,7 @@ from lyrveil.ports.events import (
     MESSAGE_UPDATED,
     TYPING_STARTED,
     TYPING_STOPPED,
+    Announcement,
     EventPublisher,
 )
 from lyrveil.ports.text_runtime import (
@@ -131,7 +134,7 @@ from lyrveil.prompts.formatter import PromptFormatter, formatter_for
 from lyrveil.services.diagnostics import DiagnosticsService
 from lyrveil.services.generation_record import generation_record, recorded_direction
 from lyrveil.services.invalidation import InvalidationService
-from lyrveil.services.job_control import Announcement, remove_placeholder
+from lyrveil.services.job_control import remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
@@ -620,7 +623,8 @@ class ChatInferenceService:
         A job whose variant is no longer waiting (finished by a run whose job state a restart lost, replaced,
         or deleted) is done at once with `skipped`, without touching the runtime; one whose chat was deleted
         is marked failed first. Raises what the scheduler retries or records, a TextRuntimeError, or
-        JobFailedError when no user message is left to answer, after storing the state described on the class.
+        JobFailedError when no user message is left to answer, or JobPreemptedError when a voice note of the chat has no
+        transcript yet, after storing the state described on the class.
         """
         reply = await to_thread.run_sync(self._claim, job)
         if reply is None:
@@ -795,7 +799,8 @@ class ChatInferenceService:
         `start` is when the run began. `restarts` collects the checks that discarded a generation of this run, and
         `streamed` the text the current generation released, so a failure handler sees what is shown.
         """
-        wanted = await to_thread.run_sync(self._load_context, reply)
+        # A new version answers what the first one answered, so it waits for no note.
+        wanted = await to_thread.run_sync(self._load_context, reply, job.kind is JobKind.CHAT_REPLY)
         if wanted is None:
             raise JobFailedError(INTERNAL, _NOTHING_TO_ANSWER, retryable=False)
         template = self._settings.template
@@ -983,13 +988,16 @@ class ChatInferenceService:
         self._events.publish(MESSAGE_DELTA, {**delta, "text": text})
         return offset + _utf16_length(text)
 
-    def _load_context(self, reply: _Reply) -> ContextRequest | None:
+    def _load_context(self, reply: _Reply, waits: bool) -> ContextRequest | None:
         """Returns what the reply's prompt is built from (load_context_request), in one read transaction, with the line
-        and the length of its direction when it has one. Blocks: run it in a thread."""
+        and the length of its direction when it has one. With `waits`, raises JobPreemptedError instead while a voice
+        note of the chat has no transcript yet: it came after the job was chosen to run. Blocks: run it in a thread."""
         previous = self._previous_memories.get(reply.conversation_id, frozenset())
-        wanted = read(
-            self._engine,
-            lambda connection: load_context_request(
+
+        def load(connection: Connection) -> ContextRequest | None:
+            if waits and self._queue.transcribing(connection, reply.conversation_id):
+                raise JobPreemptedError
+            return load_context_request(
                 connection,
                 reply.conversation_id,
                 reply.seq,
@@ -997,8 +1005,9 @@ class ChatInferenceService:
                 previous_memory_ids=previous,
                 zone=self._zone,
                 burst=True,
-            ),
-        )
+            )
+
+        wanted = read(self._engine, load)
         direction = reply.direction
         if wanted is None or direction is None:
             return wanted

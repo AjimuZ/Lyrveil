@@ -203,6 +203,10 @@ class JobQueue:
         ).scalar_one()
         return active
 
+    def has_room(self, connection: Connection) -> bool:
+        """Tells whether `enqueue` would take one more job now."""
+        return self.depth(connection) < self._max_active
+
     def has_queued(
         self, connection: Connection, kind: JobKind, conversation_id: str, payload: Mapping[str, Any]
     ) -> bool:

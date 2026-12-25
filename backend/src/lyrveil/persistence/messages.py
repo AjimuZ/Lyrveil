@@ -228,6 +228,37 @@ def last_character_seq(connection: Connection, conversation_id: str, before_seq:
     return seq
 
 
+def answers_others(connection: Connection, conversation_id: str, reply_seq: int, message_id: str) -> bool:
+    """Tells whether the reply numbered `reply_seq` has another message of the user to answer beside `message_id`: one
+    sent after the character's message before it, deleted or not, that is neither deleted nor failed."""
+    found = connection.execute(
+        text(
+            "SELECT 1 FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' AND m.deleted_at IS NULL "
+            "AND m.status != 'failed' AND m.id != :message_id AND m.seq < :seq AND m.seq > (SELECT "
+            "coalesce(max(c.seq), 0) FROM messages AS c WHERE c.conversation_id = :id AND c.author = 'character' "
+            "AND c.seq < :seq) LIMIT 1"
+        ),
+        {"id": conversation_id, "seq": reply_seq, "message_id": message_id},
+    ).first()
+    return found is not None
+
+
+def message_of_job(connection: Connection, idempotency_key: str) -> Message | None:
+    """Returns the message, deleted included, of the job stored under `idempotency_key`, or None."""
+    row = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.id = (SELECT k.message_id FROM generation_jobs AS k "
+                "WHERE k.idempotency_key = :key)"
+            ),
+            {"key": idempotency_key},
+        )
+        .mappings()
+        .first()
+    )
+    return None if row is None else _message(row)
+
+
 def last_visible(connection: Connection, conversation_id: str) -> Message | None:
     """Returns the newest message that is not deleted, or None when the conversation has none."""
     row = (

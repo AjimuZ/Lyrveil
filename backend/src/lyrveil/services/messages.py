@@ -46,27 +46,28 @@ from lyrveil.domain.messages import (
     VariantStatus,
     content_hash,
 )
-from lyrveil.images.request_detector import detect_image_request_any
+from lyrveil.domain.voice import VoiceSource
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
-from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import messages_containing
-from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
+from lyrveil.ports.events import Announcement
 from lyrveil.services.generation_record import direction_record
-from lyrveil.services.images import MAX_REQUEST_CHARS, ImageService
+from lyrveil.services.images import ALREADY_SENT_AS_VOICE, ImageService, asks_for_photo
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.voice_clips import remove_files
+from lyrveil.services.voice_notes import forget_note
 
 _NO_CHAT = "Conversazione non trovata."
 _NO_MESSAGE = "Messaggio non trovato."
 _QUEUE_FULL = "Troppe richieste in coda: riprova tra poco."
 _ONLY_LAST_REPLY = "Solo l'ultima risposta del personaggio può essere rigenerata o cambiata."
 _BUSY = "Il messaggio è ancora in elaborazione."
+_NOTE_WITHOUT_TEXT = "Il vocale non è stato trascritto. Riprova, oppure scrivi tu il testo."
 
 
 def _utc_now() -> datetime:
@@ -137,18 +138,16 @@ class MessageService:
             if client_message_id is not None:
                 stored = repository.find_by_client_id(connection, conversation_id, client_message_id)
                 if stored is not None:
+                    if voice_repository.is_note(connection, stored.id):
+                        raise ConflictError(ALREADY_SENT_AS_VOICE)
                     # Between a message and its reply stand only the messages that joined the same reply later.
                     reply = repository.next_character_message(connection, conversation_id, stored.seq)
                     assert reply is not None
                     assert reply.active_variant_id is not None
                     return stored, reply, conversation.character_id
             _require_active(conversation)
-            joined = _open_reply(connection, conversation_id)
-            if joined is not None:
-                # The reply moves first: two messages never hold one number.
-                seq = repository.take_seq(connection, conversation_id, now)
-                repository.update_message(connection, joined.id, seq=seq, created_at=now)
-            user = _insert(
+            seq, joined = take_place(connection, conversation_id, now)
+            user = insert_with_variant(
                 connection,
                 conversation_id,
                 Author.USER,
@@ -158,21 +157,9 @@ class MessageService:
                 VariantStatus.COMPLETE,
                 now,
                 client_message_id=client_message_id,
-                seq=None if joined is None else joined.seq,
+                seq=seq,
             )
-            if joined is not None:
-                return user, _reload(connection, joined.id), conversation.character_id
-            reply = _insert(
-                connection,
-                conversation_id,
-                Author.CHARACTER,
-                MessageStatus.QUEUED,
-                "",
-                VariantSource.GENERATED,
-                VariantStatus.STREAMING,
-                now,
-            )
-            return user, reply, conversation.character_id
+            return user, joined or insert_reply(connection, conversation_id, now), conversation.character_id
 
         user, reply, character_id = write(self._engine, save)
         assert reply.active_variant_id is not None
@@ -193,22 +180,11 @@ class MessageService:
 
     def _wants_image(self, conversation_id: str, content: str, intent: str) -> bool:
         """Tells whether the message becomes an image request: always for the `image` intent, never for `text`, and for
-        `auto` when the detector is on, the text fits an image request and the detector reads it as one. A missing
-        conversation answers False, so the text path raises its NotFoundError."""
+        `auto` when it reads as one (asks_for_photo). A missing conversation answers False, so the text path raises its
+        NotFoundError."""
         if intent == "image":
             return True
-        if intent != "auto" or len(content) > MAX_REQUEST_CHARS:
-            return False
-
-        def load(connection: Connection) -> str | None:
-            conversation = conversation_repository.get(connection, conversation_id)
-            enabled = settings_repository.get_flag(
-                connection, settings_repository.IMAGES_AUTO_DETECT_REQUESTS, PHOTO_REQUESTS_DEFAULT
-            )
-            return conversation.effective_language if conversation is not None and enabled else None
-
-        language = read(self._engine, load)
-        return language is not None and detect_image_request_any(content, language)
+        return intent == "auto" and asks_for_photo(self._engine, conversation_id, content)
 
     def history(self, conversation_id: str, before_seq: int | None = None, limit: int = DEFAULT_PAGE_SIZE) -> Page:
         """Returns the newest `limit` messages that are not deleted and have `seq` below `before_seq` (the newest of
@@ -246,7 +222,8 @@ class MessageService:
         Editing to the text already shown changes nothing. An edited failed or interrupted reply becomes complete. In
         the same transaction, what was derived from the old text is invalidated and its rebuilding queued
         (InvalidationService.message_changed). Raises NotFoundError, ValidationFailedError and PayloadTooLargeError as
-        `send` does, and ConflictError for a system message or one still being produced.
+        `send` does, and ConflictError for a system message, one still being produced, or a voice note without a
+        transcript: an edit asks for no reply, so VoiceMessageService takes its text instead.
         """
         _check_text(content)
         moment = self._clock()
@@ -257,6 +234,8 @@ class MessageService:
             if message.author is Author.SYSTEM:
                 raise ConflictError("I messaggi di sistema non si modificano.")
             _require_settled(message)
+            if _is_note(message) and message.status is MessageStatus.FAILED:
+                raise ConflictError(_NOTE_WITHOUT_TEXT)
             if content == message.content:
                 return message
             variant_id = new_id()
@@ -284,27 +263,36 @@ class MessageService:
 
         return write(self._engine, work)
 
-    def delete(self, message_id: str) -> None:
+    def delete(self, message_id: str) -> list[Announcement]:
         """Soft-deletes the message: it leaves the history and every read, and its row and variants stay stored. In
         the same transaction, what was derived from it is invalidated and its rebuilding queued. The sound of a voice
         message does not stay: its file is removed after the commit.
 
-        Raises NotFoundError when it does not exist or is already deleted, and ConflictError while it is queued or
-        streaming.
+        A voice note can go at any time: its transcription ends, and so does the reply that waits for that note alone
+        (lyrveil.services.voice_notes.forget_note). Returns the events to publish, which tell of that reply.
+
+        Raises NotFoundError when it does not exist or is already deleted, and ConflictError while any other message
+        is queued or streaming.
         """
         moment = self._clock()
         now = to_utc_text(moment)
 
-        def work(connection: Connection) -> list[str]:
+        def work(connection: Connection) -> tuple[list[str], list[Announcement]]:
             message, _ = _visible_message(connection, message_id)
-            _require_settled(message)
+            note = _is_note(message)
+            if not note:
+                _require_settled(message)
             repository.update_message(connection, message.id, deleted_at=now)
-            self._invalidation.message_changed(connection, _reload(connection, message.id), moment)
-            return voice_repository.delete_of_message(connection, message.id, now)
+            # A note that never got a text supports nothing.
+            if message.content or not note:
+                self._invalidation.message_changed(connection, _reload(connection, message.id), moment)
+            sounds = voice_repository.delete_of_message(connection, message.id, now)
+            return sounds, forget_note(connection, self._queue, message, now) if note else []
 
-        sounds = write(self._engine, work)
+        sounds, events = write(self._engine, work)
         if self._media is not None:
             remove_files(self._media, sounds)
+        return events
 
     def regenerate(
         self, message_id: str, *, choice: DirectionChoice | None = None, text: str | None = None
@@ -520,6 +508,10 @@ def _require_settled(message: Message) -> None:
         raise ConflictError(_BUSY)
 
 
+def _is_note(message: Message) -> bool:
+    return message.voice is not None and message.voice.source is VoiceSource.RECORDED
+
+
 def _require_last_reply(connection: Connection, message: Message) -> None:
     last = repository.last_visible(connection, message.conversation_id)
     if message.author is not Author.CHARACTER or last is None or last.id != message.id:
@@ -548,13 +540,39 @@ def _open_reply(connection: Connection, conversation_id: str) -> Message | None:
     return last
 
 
+def take_place(connection: Connection, conversation_id: str, now: str) -> tuple[int, Message | None]:
+    """Returns the number of a message that the user sends now, and the reply it joins (`_open_reply`), which has moved
+    after it; None for a message that needs a reply of its own (insert_reply)."""
+    joined = _open_reply(connection, conversation_id)
+    seq = repository.take_seq(connection, conversation_id, now)
+    if joined is None:
+        return seq, None
+    # The reply takes the new number and leaves its own: two messages never hold one.
+    repository.update_message(connection, joined.id, seq=seq, created_at=now)
+    return joined.seq, _reload(connection, joined.id)
+
+
+def insert_reply(connection: Connection, conversation_id: str, now: str) -> Message:
+    """Adds the empty reply that a `chat_reply` job fills, after every other message, and returns it."""
+    return insert_with_variant(
+        connection,
+        conversation_id,
+        Author.CHARACTER,
+        MessageStatus.QUEUED,
+        "",
+        VariantSource.GENERATED,
+        VariantStatus.STREAMING,
+        now,
+    )
+
+
 def _reload(connection: Connection, message_id: str) -> Message:
     message = repository.get_message(connection, message_id)
     assert message is not None
     return message
 
 
-def _insert(
+def insert_with_variant(
     connection: Connection,
     conversation_id: str,
     author: Author,

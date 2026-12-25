@@ -30,7 +30,8 @@ Status: accepted (2026-12-24). Supersedes: none. Amends: [ADR 0010](0010-job-que
   note starts with `(vocale) `. The marks are made with the prompt and never stored, and a reply that copies them is cut
   as for the other frames.
 - **A photo asked by voice** is recognized on the transcript with the same detector, setting and safeguards. The photo
-  comes after what is already in the chat. A request the safeguards refuse makes the note fail, and its text is not
+  comes after what is already in the chat, and takes the place of a reply that waits for that note alone. No photo is made
+  when the user stopped the reply meanwhile. A request the safeguards refuse makes the note fail, and its text is not
   stored.
 
 What happens when things cross:

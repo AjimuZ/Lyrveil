@@ -89,6 +89,7 @@ speech/
 | `CharacterAssetService` | `services` | Character assets: upload, crop, list, primary avatar, delete, and the files of the media routes. Delivered in P03.4a, without generated avatars (P05). |
 | `ConversationService` | `services` | Chat list, creation, pinning, archive, deletion, read state, unread counts. Since P07.6 `mark_read` moves the read mark forward, and a listed chat carries its unread count (finished character messages after the mark), a preview of the newest finished message and its activity. |
 | `MessageService` | `services` | Sending, variants, edits, deletion, search. Notifies derived data on changes. Delivered in P02.5b: send, edit, delete, regenerate, variants and history paging; search with P02.5d, over every message of the chat since P22.1 ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)); the notification with P04.7, through `InvalidationService` (`services/invalidation.py`) in the transaction of each change ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). |
+| `VoiceMessageService`, `VoiceTranscriptionService` | `services` | Delivered in P24.5 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The first saves a voice note with its reply and their two jobs, the second is the handler of `voice_transcription`. What a note without a transcript does to its reply is in `services/voice_notes.py`, and the files are `VoiceClipService`'s. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |
@@ -575,7 +576,9 @@ cleanup of the other orphan media, step 6 and the proactive evaluator of step 7 
 `GET /v1/state` on each pass, except when nothing queued needs the GPU and it has already seen or asked for `llm`, and
 it asks for the mode its queue needs. A lease the orchestrator refuses
 (`NOT_READY`) keeps a job queued. In step 5 the replies are recovered before the other jobs,
-because they end their own jobs. A failure of either recovery stops startup like a migration failure. `main()` stops with exit status 69 and the log event
+because they end their own jobs. Since P24.5 the voice notes come after both (`recover_notes`): one that waits for a
+transcript and has no job left becomes `failed`, so nothing stays `queued` for ever. A failure of any of the three stops
+startup like a migration failure. `main()` stops with exit status 69 and the log event
 `database_capability_missing` (error code `DB_CAPABILITY_MISSING`) when WAL or FTS5 is missing, and with
 `database_unavailable` when the file cannot be opened or migrated, so the server never starts on a database it cannot trust.
 It stops the same way with `migration_refused`, and a message on standard error, when the backup of step 3 fails or the
@@ -679,6 +682,7 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 | `summary_checkpoint` | Lease, structured generation, store a checkpoint. |
 | `memory_extraction`, `memory_reevaluation` | Lease, structured generation, consistency rules, commit with cursor. |
 | `maintenance` | `required_mode = none`. Retention, orphan cleanup, expiry of memories. Since P06.6a the model reload and the custom file hash, told apart by `payload.operation`. |
+| `voice_transcription` | `required_mode = none`, no lease. Read the sound and compare its SHA-256, transcribe, then in one transaction the text and, when it asks for one, the photo. |
 
 Delivered in P06.6a: `maintenance` jobs run with `ModelMaintenance` (`services/model_maintenance.py`), passed to the
 worker as `Worker.maintenance`. `operation` `model_reload`, queued by `POST /settings/models/apply` at priority 5,
@@ -741,6 +745,12 @@ as `blocked_items` and writes nothing), and `MemoryService` (`services/memories.
 with `edit` and `delete` as single write transactions. No HTTP route calls them yet (`PATCH` and `DELETE
 /memories/{id}` come with P04.9). See [Delivered in P04.2c](memory-engine.md#delivered-in-p042c).
 
+Delivered in P24.5: `voice_transcription`, run by `VoiceTranscriptionService` in the worker of the speech. The clip names
+the newest job made for it, so a job that ends late, or runs again after a restart, writes nothing on a note that has its
+text, was deleted or was sent again. A failure that ends the job is stored on the note first. `ChatInferenceService` gives
+a `chat_reply` back (`JobPreemptedError`) when it finds a transcription of its chat as it reads the prompt.
+`tests/integration/test_voice_messages.py` (T-VOC-05) covers them. Written, not yet run.
+
 Delivered in P04.7: `memory_reevaluation`, run by `MemoryExtractionService` and registered in the lifespan beside
 `memory_extraction`. Its payload `{"from_seq", "to_seq"}` names the range; the run reads it up to the cursor, never
 moves the cursor, and its `result_json` adds `state_skipped` and `state_update_skipped`. `MessageService` invalidates
@@ -773,7 +783,8 @@ loaded, and the prompts of the stage use its format ([Sampler presets](prompting
 logged and the handler still runs, because only the handler can end the reply that the chat shows. Written, not yet run.
 Since P24.4 the kinds of the speech have a worker of their own on the same queue
 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)): a second `JobScheduler` with only their handlers, no mode switch and
-no lease.
+no lease. `main` starts it when the Worker has a speech runtime, and keeps it in `app.state.speech_scheduler`. A route that
+queues or stops a job wakes both, and the end of a transcription wakes the first.
 
 | Module | Responsibility |
 | --- | --- |

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from lyrveil.api.jobs import wake_worker
 from lyrveil.domain.messages import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -157,11 +158,8 @@ def _variant(variant: Variant) -> VariantOut:
 
 
 def _wake_worker(request: Request) -> None:
-    """Lets the job worker pick the job just queued at once instead of at its next poll. Needs the route's worker
-    thread, which FastAPI gives every plain `def` route. Does nothing while no worker runs."""
-    scheduler = request.app.state.scheduler
-    if scheduler is not None:
-        anyio.from_thread.run_sync(scheduler.notify)
+    """Lets the workers see the job just queued at once (lyrveil.api.jobs.wake_worker)."""
+    wake_worker(request)
 
 
 def get_service(request: Request) -> MessageService:
@@ -227,8 +225,10 @@ def edit_message(message_id: str, body: EditMessage, request: Request, service: 
 @router.delete("/messages/{message_id}", status_code=204)
 def delete_message(message_id: str, request: Request, service: MessageService = Service) -> Response:
     """Soft-deletes a message and invalidates what was derived from it; 404 when it does not exist or is already
-    deleted, 409 while it is being produced."""
-    service.delete(message_id)
+    deleted, 409 while it is being produced. A voice note goes at any time: its transcription ends, and
+    `message.deleted` tells of the reply that waited for that note alone."""
+    for event_type, data in service.delete(message_id):
+        anyio.from_thread.run_sync(request.app.state.events.publish, event_type, data)
     _wake_worker(request)
     return Response(status_code=204)
 

@@ -19,6 +19,9 @@ IMAGE_PROPOSED = "image.proposed"
 NOTIFICATION_CREATED = "notification.created"
 MODEL_DOWNLOAD = "model.download"
 
+# One event to publish after the commit of the change it announces: its type and its data.
+Announcement = tuple[str, dict[str, Any]]
+
 
 class EventPublisher(Protocol):
     """Publishes server events. Events are a hint for the interface: REST stays the source of truth, so a lost event

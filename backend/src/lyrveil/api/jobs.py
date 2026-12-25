@@ -8,7 +8,7 @@ in lyrveil.api.conversations.
 from typing import Any
 
 import anyio.from_thread
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, FastAPI, Request
 from pydantic import BaseModel
 from sqlalchemy import Connection, Engine
 
@@ -53,12 +53,18 @@ class JobDetail(BaseModel):
     finished_at: str | None
 
 
+def notify_workers(app: FastAPI) -> None:
+    """Lets the workers of `app`, that of the GPU and that of the speech, look at the queue at once instead of at their
+    next poll. Call it on the event loop. Does nothing while no worker runs."""
+    for scheduler in (app.state.scheduler, app.state.speech_scheduler):
+        if scheduler is not None:
+            scheduler.notify()
+
+
 def wake_worker(request: Request) -> None:
-    """Lets the job worker pick the job just queued at once instead of at its next poll. Needs the route's worker
-    thread, which FastAPI gives every plain `def` route. Does nothing while no worker runs."""
-    scheduler = request.app.state.scheduler
-    if scheduler is not None:
-        anyio.from_thread.run_sync(scheduler.notify)
+    """Calls notify_workers from the route's worker thread, which FastAPI gives every plain `def` route."""
+    if request.app.state.scheduler is not None:
+        anyio.from_thread.run_sync(notify_workers, request.app)
 
 
 def _engine(request: Request) -> Engine:
@@ -109,6 +115,7 @@ def cancel_job(job_id: str, request: Request) -> JobDetail:
     A queued job answers `cancelled`, and its placeholder is gone: `message.deleted`, or `message.updated` for a
     regeneration, is published. A running job whose stage needs the GPU answers `running` with `cancel_requested`;
     the worker, woken here, stops it: a reply keeps its text as `interrupted`, an image's placeholder is removed.
+    The transcription of a voice note stops in both states, and the note stays `failed` with its sound.
     Answers 404 `NOT_FOUND` for an unknown job and 409 `CONFLICT` for one that already ended or is saving its result.
     """
     engine = _engine(request)

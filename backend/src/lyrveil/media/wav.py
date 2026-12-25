@@ -27,11 +27,11 @@ _FORMAT_BYTES = 16
 # A recording whose loudest sample is below 5% of the full scale is drawn low, because it is nearly silent.
 _QUIETEST_PEAK = 1638
 
-_NOT_WAV = "Il vocale deve essere un file WAV non compresso, mono, a 16 bit e 16 kHz."
+NOT_WAV = "Il vocale deve essere un file WAV non compresso, mono, a 16 bit e 16 kHz."
 _DAMAGED = "Il vocale è incompleto o danneggiato. Registralo di nuovo."
 _TOO_SHORT = "Il vocale dura meno di un secondo."
 _TOO_LONG = f"Il vocale dura più di {MAX_RECORDING_S // 60} minuti."
-_TOO_LARGE = f"Il vocale supera i {MAX_RECORDING_BYTES // 1_000_000} MB."
+TOO_LARGE = f"Il vocale supera i {MAX_RECORDING_BYTES // 1_000_000} MB."
 
 
 @dataclass(frozen=True)
@@ -50,9 +50,9 @@ def read_recording(data: bytes) -> Recording:
     than MIN_RECORDING_S or more than MAX_RECORDING_S seconds. Blocks for up to some tenths of a second.
     """
     if len(data) > MAX_RECORDING_BYTES:
-        raise PayloadTooLargeError(_TOO_LARGE)
+        raise PayloadTooLargeError(TOO_LARGE)
     if len(data) < _RIFF_HEADER or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
-        raise UnsupportedMediaError(_NOT_WAV)
+        raise UnsupportedMediaError(NOT_WAV)
     if int.from_bytes(data[4:8], "little") + _CHUNK_HEADER != len(data):
         raise ValidationFailedError(_DAMAGED)
     samples = _samples(data)
@@ -101,10 +101,10 @@ def _samples(data: bytes) -> "array[int]":
 def _check_format(chunk: bytes) -> None:
     """Raises UnsupportedMediaError unless the `fmt ` chunk describes 16-bit mono PCM at 16 kHz."""
     if len(chunk) < _FORMAT_BYTES:
-        raise UnsupportedMediaError(_NOT_WAV)
+        raise UnsupportedMediaError(NOT_WAV)
     expected = (_PCM, 1, RECORDING_RATE, RECORDING_RATE * _SAMPLE_BYTES, _SAMPLE_BYTES, 8 * _SAMPLE_BYTES)
     if struct.unpack_from("<HHIIHH", chunk) != expected:
-        raise UnsupportedMediaError(_NOT_WAV)
+        raise UnsupportedMediaError(NOT_WAV)
 
 
 def _waveform(samples: "array[int]") -> tuple[int, ...]:
