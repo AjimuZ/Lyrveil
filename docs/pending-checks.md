@@ -76,9 +76,7 @@ cmd /c ".\scripts\lyrveil.cmd test unit 2>&1" | Tee-Object $env:USERPROFILE\Docu
 
 ### 1. While the old version is installed
 
-- [ ] **Send the code.** On the computer where it was written, push the branch that holds it. On 2026-12-24 the newest
-  commits were only there. The push also starts the first run of the CI workflow
-  ([below](#4-the-same-day-or-the-next)).
+- [x] **Send the code.** Done on 2026-12-25: everything is on `main`, the only branch.
 - [ ] **Make a backup.** The folder must show a new `lyrveil-<UTC time>.tar`, and no line may say `WARNING` or
   `FAILURE`. Otherwise stop here: nothing has changed yet.
 
@@ -203,9 +201,9 @@ git checkout <old commit>
 - [ ] **The two speech models:** `.\scripts\lyrveil.cmd models -Speech` (0.67 GB). It shows both licences first, and
   gets 8 files with the right hash. If an address no longer answers, the catalog needs another
   ([P24.3](roadmap.md#p24-voice-messages), [T-VOC-03](testing.md#voice-messages)).
-- [ ] **Read the first run of the CI workflow** on GitHub. Its seven jobs are green: `scripts`, `python`, `frontend`,
-  `e2e`, `images`, `gitleaks` and `mermaid`. No push ever started it, so expect small repairs. Pin the hash of the
-  `gitleaks` archive after it ([P01](roadmap.md#p01-foundations), P01.8,
+- [ ] **Read the newest run of the CI workflow** on GitHub. Its seven jobs are green: `scripts`, `python`, `frontend`,
+  `e2e`, `images`, `gitleaks` and `mermaid`. The run of 2026-12-25 was the first with the code of P21 to P28, and it was
+  red. Pin the hash of the `gitleaks` archive ([P01](roadmap.md#p01-foundations), P01.8,
   [Continuous integration](testing.md#continuous-integration)).
 - [ ] **Write down the versions that work:** Docker Desktop, `wsl --version` and `nvidia-smi`
   ([R-14](risks.md#risk-register)).

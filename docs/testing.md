@@ -1933,7 +1933,7 @@ P10 to P12 add [AC-21 to AC-24](requirements.md#acceptance-criteria-for-version-
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` (P01.8d) runs on every push. **It is written and has not run:** no push has triggered it, and the commands below have not been observed on a hosted runner. Hosted runners have no GPU, so CI never runs `gpu` or `quality` and never claims them passed. Linux containers need a Linux runner, so every job runs on `ubuntu-latest` except `scripts`, which runs PowerShell on `windows-latest` with Windows PowerShell 5.1, because a hosted Windows runner cannot start Linux containers. `scripts\lyrveil.cmd` itself is Windows-only and is not called in CI: each job runs the commands that the matching local level runs.
+`.github/workflows/ci.yml` (P01.8d) runs on every push, since 2026-11-07. When a job fails, the end of its output is on the page of the run, as notices ([`scripts/ci/show-failure.mjs`](../scripts/ci/show-failure.mjs)), and a check runs also when the one before it failed. Hosted runners have no GPU, so CI never runs `gpu` or `quality` and never claims them passed. Linux containers need a Linux runner, so every job runs on `ubuntu-latest` except `scripts`, which runs PowerShell on `windows-latest` with Windows PowerShell 5.1, because a hosted Windows runner cannot start Linux containers. `scripts\lyrveil.cmd` itself is Windows-only and is not called in CI: each job runs the commands that the matching local level runs.
 
 | Job | Local level it matches | Commands |
 | --- | --- | --- |

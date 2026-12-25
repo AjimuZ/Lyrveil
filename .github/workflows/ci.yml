@@ -11,6 +11,8 @@ on:
 permissions:
   contents: read
 
+# Every job keeps the output of its checks in job.log, and when one fails scripts/ci/show-failure.mjs puts the end of it
+# on the page of the run. A check runs also when the one before it failed, so one push tells everything that is wrong.
 jobs:
   # Local level: the documentation checks and PSScriptAnalyzer of "lint", and the Pester tests of the scripts in "unit".
   scripts:
@@ -22,13 +24,24 @@ jobs:
         shell: powershell
         run: |
           Import-Module .\scripts\lib\TestCommand.psm1 -Force
-          exit ([int](Invoke-ScriptLint -Root $PWD.Path))
+          Start-Transcript -LiteralPath "$env:RUNNER_TEMP\job.log" -Append | Out-Null
+          $code = [int](Invoke-ScriptLint -Root $PWD.Path)
+          Stop-Transcript | Out-Null
+          exit $code
       - name: Pester tests of the scripts
+        if: ${{ !cancelled() }}
         shell: powershell
         run: |
           Import-Module .\scripts\lib\TestCommand.psm1 -Force
           $files = @(Get-ChildItem -LiteralPath tests\scripts -Filter '*.Tests.ps1' | ForEach-Object { "tests/scripts/$($_.Name)" })
-          exit ([int](Invoke-PesterUnitTest -Root $PWD.Path -File $files))
+          Start-Transcript -LiteralPath "$env:RUNNER_TEMP\job.log" -Append | Out-Null
+          $code = [int](Invoke-PesterUnitTest -Root $PWD.Path -File $files)
+          Stop-Transcript | Out-Null
+          exit $code
+      - name: Show the end of a failed run
+        if: failure()
+        shell: bash
+        run: node scripts/ci/show-failure.mjs "Scripts" "$RUNNER_TEMP/job.log"
 
   # Local levels: the Python part of "lint", "unit" and "integration", in the test stage of each component's image,
   # without network access, as scripts/lib/PythonComponents.psm1 runs them.
@@ -41,21 +54,37 @@ jobs:
         component: [backend, orchestrator, speech]
     env:
       IMAGE: lyrveil/${{ matrix.component }}-test:local
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - name: Build the test stage
-        run: docker build --quiet --file ${{ matrix.component }}/Dockerfile --target test --tag "$IMAGE" .
+        id: build
+        run: >
+          docker build --progress plain --file ${{ matrix.component }}/Dockerfile --target test --tag "$IMAGE" .
+          2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: ruff check
-        run: docker run --rm --network none "$IMAGE" ruff check .
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: docker run --rm --network none "$IMAGE" ruff check . 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: ruff format --check
-        run: docker run --rm --network none "$IMAGE" ruff format --check .
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: docker run --rm --network none "$IMAGE" ruff format --check . 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: mypy --strict
-        run: docker run --rm --network none "$IMAGE" mypy --strict src tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: docker run --rm --network none "$IMAGE" mypy --strict src tests 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: Unit tests
-        run: docker run --rm --network none "$IMAGE" pytest tests/unit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: docker run --rm --network none "$IMAGE" pytest --tb=short tests/unit 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       # The backend's Schemathesis contract tests on its OpenAPI document join tests/integration, so this step runs them.
       - name: Integration tests
-        run: docker run --rm --network none "$IMAGE" pytest tests/integration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          docker run --rm --network none "$IMAGE" pytest --tb=short tests/integration
+          2>&1 | tee -a "$RUNNER_TEMP/job.log"
+      - name: Show the end of a failed run
+        if: failure()
+        run: node scripts/ci/show-failure.mjs "Python ${{ matrix.component }}" "$RUNNER_TEMP/job.log"
 
   # Local levels: the frontend part of "lint" and "unit", with Node.js as on the host.
   frontend:
@@ -63,16 +92,23 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
+        shell: bash
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run lint
-      - run: npm run build
-      - run: npm run test
+      - id: install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run lint 2>&1 | tee -a "$RUNNER_TEMP/job.log"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run build 2>&1 | tee -a "$RUNNER_TEMP/job.log"
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test 2>&1 | tee -a "$RUNNER_TEMP/job.log"
+      - name: Show the end of a failed run
+        if: failure()
+        run: node ../scripts/ci/show-failure.mjs "Frontend" "$RUNNER_TEMP/job.log"
 
   # Local level: "e2e", Playwright against compose.test.yaml and the fake runtimes, as scripts/lib/EndToEnd.psm1 does.
   e2e:
@@ -89,15 +125,21 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
       - name: Start the test project
+        shell: bash
         run: >
-          docker compose -p lyrveil-test -f compose.test.yaml up --build --detach --wait
+          docker compose --progress plain -p lyrveil-test -f compose.test.yaml up --build --detach --wait
           lyrveil-frontend lyrveil-https lyrveil-orchestrator lyrveil-llm lyrveil-image lyrveil-speech lyrveil-downloader
+          2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: Playwright
+        shell: bash
         working-directory: tests/e2e
-        run: npx playwright test
+        run: npx playwright test 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: Show the logs of a failed run
         if: failure()
         run: docker compose -p lyrveil-test -f compose.test.yaml logs --tail 80
+      - name: Show the end of a failed run
+        if: failure()
+        run: node scripts/ci/show-failure.mjs "End-to-end" "$RUNNER_TEMP/job.log"
       - name: Remove the test project
         if: always()
         run: docker compose -p lyrveil-test -f compose.test.yaml down --volumes --remove-orphans --timeout 10
