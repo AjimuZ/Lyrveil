@@ -94,10 +94,21 @@ POSITIVE = [
     "Fammi uno scatto in giardino",
     # A wish for a new image asks for it: until 2026-12-16 this was a negative case.
     "Vorrei una foto",
+    # To more than one character, in a group.
+    "Mandatemi una vostra foto",
+    "Ragazze, mi mandate un selfie?",
+    "Potete mandarmi una foto?",
+    "Mi fate vedere una foto del giardino?",
+    "Fatevi un selfie",
+    "Fatemi vedere un disegno",
 ]
 
 NEGATIVE = [
     "Non mandarmi foto",
+    "Non mandatemi foto",
+    "Voi mi mandate sempre foto",
+    "Mandatemi un messaggio",
+    "Domani mi fate vedere la foto?",
     "Non mandarmi più immagini",
     "Ti ho mandato una foto",
     "Che bella foto!",

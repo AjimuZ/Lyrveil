@@ -29,6 +29,13 @@ ITALIAN = [
     "Mi registri un messaggio vocale?",
     "Perché non mi mandi un vocale?",
     "Mi manca la tua voce, mandami un vocale",
+    "Mandatemi un vocale",
+    "Ragazzi, mi mandate dei vocali?",
+    "Perché non mi mandate un vocale?",
+    "Potete mandarmi un audio?",
+    "Rispondetemi a voce",
+    "Mi rispondete con un messaggio vocale?",
+    "Vorrei sentire le vostre voci",
 ]
 ENGLISH = [
     "send me a voice message",
@@ -43,6 +50,10 @@ ENGLISH = [
 ]
 ORDINARY = [
     "Non mandarmi vocali",
+    "Non mandatemi vocali",
+    "Mandatemi un messaggio, non un vocale",
+    "Avete sentito il mio vocale?",
+    "Rispondete al vocale di prima",
     "Hai sentito il mio vocale?",
     "Ti mando un vocale dopo",
     "Smettila di mandarmi vocali",

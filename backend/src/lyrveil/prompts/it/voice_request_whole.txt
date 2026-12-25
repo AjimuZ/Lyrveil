@@ -25,3 +25,13 @@ me lo dici a voce
 raccontamelo a voce
 raccontami tutto a voce
 me lo racconti a voce
+# To more than one character, in a group (ADR 0090).
+fatemi sentire la vostra voce
+fatemi sentire le vostre voci
+voglio sentire le vostre voci
+vorrei sentire le vostre voci
+rispondete a voce
+rispondetemi a voce
+mi rispondete a voce
+ditemelo a voce
+raccontatemi tutto a voce

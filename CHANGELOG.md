@@ -12,11 +12,11 @@ an entry says "not yet run", the test was written and has not run.
 ### Added
 
 - Group chats (P23, [ADR 0090](docs/decisions/0090-group-conversations.md)): in **Nuova conversazione** choose a second
-  character under **Insieme a**. Both answer, one after the other, or only the one you call by name; a photo comes from
-  one of them. A name and a picture tell who writes. Each has its own memories, its own relationship
-  with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody writes to you
-  first and there is no scenario. How well the text models keep two characters apart has not been measured yet, so for
-  now a group has two at most. Written, not yet run.
+  character under **Insieme a**. Both answer, one after the other, or only the one you call by name; "mandatemi una
+  foto" brings one photo, from one of them. A name and a picture tell who writes. Each has its own memories, its own
+  relationship with you and its own voice, and the details and the **Memory Studio** show them apart. In a group nobody
+  writes to you first and there is no scenario. How well the text models keep two characters apart has not been measured
+  yet, so for now a group has two at most. Written, not yet run.
 - Write "mandami un vocale", "rispondimi a voce" or "send me a voice note" and the character answers with a voice
   message (P24.10, [ADR 0114](docs/decisions/0114-a-voice-message-asked-for-in-words.md)). It is read by lists of words,
   in Italian and in English. Where **Risposte vocali** is **Mai**, every reply stays written. Written, not yet run.

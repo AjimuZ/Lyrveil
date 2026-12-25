@@ -89,3 +89,35 @@ vorrei che mi rispondessi con
 mi piacerebbe un
 mi piacerebbe sentire un
 che ne dici di un
+# To more than one character, in a group (ADR 0090): "mandatemi un vocale", "mi rispondete con un audio?".
+mandatemi
+inviatemi
+registratemi
+lasciatemi
+fatemi
+mandate
+inviate
+registrate
+fate un
+fate una
+mi mandate
+mi mandereste
+mi inviate
+mi registrate
+mi lasciate
+mi fate un
+mi fate una
+potete mandare
+potreste mandare
+potete registrare
+perche non mi mandate
+rispondete con
+rispondete in
+rispondetemi con
+rispondetemi in
+mi rispondete con
+mi rispondete in
+raccontatemi tutto con
+raccontatemi tutto in
+voglio che mi mandiate
+vorrei che mi mandaste

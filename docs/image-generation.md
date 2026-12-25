@@ -150,8 +150,9 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   English. On 2026-12-16 a chat in debug mode asked for a photo in words the lists did not hold, and the character
   agreed in a text reply with no image: the lists gained the plain forms, the forms of `fare` with an indefinite article
   (so `mi fai vedere la foto?` still speaks of an existing one), the wishes and the object pronouns, after a battery of
-  30 realistic requests found 14 (now 29, with no false match among 10 statements). The tests, with 85 positive and 70
-  negative phrases, are in `backend/tests/unit/test_image_request_detector.py`.
+  30 realistic requests found 14 (now 29, with no false match among 10 statements). Since P23.10 the lists also hold the
+  plural forms, for a group (`mandatemi una foto`): one character sends the photo, as for every request there. The
+  tests, with 91 positive and 74 negative phrases, are in `backend/tests/unit/test_image_request_detector.py`.
 - **Message send.** `MessageService.send` makes an `image_request` job, through `ImageService.request`, for `intent: image`
   and, under `auto`, for a message of at most 1000 characters that the detector reads as a request in the conversation's
   language, while `images.auto_detect_requests` is on (the default; the key lives in `application_settings`, and the

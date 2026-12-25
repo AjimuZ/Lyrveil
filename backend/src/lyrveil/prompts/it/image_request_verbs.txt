@@ -67,3 +67,31 @@ voglio che mi fai
 vorrei che mi facessi
 voglio che ti fai
 vorrei che ti facessi
+# To more than one character, in a group (ADR 0090): "mandatemi una foto", "mi fate vedere un selfie?".
+mandatemi
+inviatemi
+mostratemi
+disegnatemi
+fatemi vedere
+fatemi
+mandate
+inviate
+mi mandate
+mi mandereste
+mi inviate
+mi inviereste
+mi mostrate
+fate una
+fate un
+fate uno
+mi fate una
+mi fate un
+mi fate uno
+mi fate vedere una
+mi fate vedere un
+mi fate vedere uno
+fatevi una
+fatevi un
+fatevi uno
+voglio che mi mandiate
+vorrei che mi mandaste
