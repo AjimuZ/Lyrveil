@@ -759,7 +759,11 @@ The user records, also from the phone, and the character can answer with its own
   stop, a deletion and a restart leave; the failed note sent again, transcribed or typed; the marks that tell the
   character which words were dictated; the notes in the chat list and in the downloaded chat. Only the
   static checks ran; waiting on T-VOC-05 and T-VOC-06.
-- [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.
+- [ ] P24.6 Each character has a voice chosen by rules, that only the user changes
+  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the ten voices with how they
+  sound; the rules that put them in order for a card, with their reasons; the table `character_voices`, written once by
+  the rules and then only by the user; the routes that show the voices, choose one and play a sentence. The page comes with
+  P24.9. Only the static checks ran; waiting on T-VOC-08 and T-VOC-09, and on a person who listens to the ten voices.
 - [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
 - [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md),

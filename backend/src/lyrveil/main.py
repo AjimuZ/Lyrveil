@@ -110,6 +110,7 @@ from lyrveil.services.voice_clips import VoiceClipService
 from lyrveil.services.voice_notes import recover_notes
 from lyrveil.services.voice_transcription import VoiceTranscriptionService
 from lyrveil.settings import Settings, SettingsError, load_settings
+from lyrveil.voice.catalog import VoiceModel, voice_model
 
 API_PREFIX = "/api/v1"
 LISTEN_HOST = "0.0.0.0"  # Inside the container only; Compose publishes no backend port.
@@ -379,6 +380,7 @@ def create_app(
     proactive: SchedulerService | None = None,
     lan_certificate_folder: Path = DEFAULT_CERTIFICATE_FOLDER,
     model_downloads: ModelDownloads | None = None,
+    voice_model: VoiceModel | None = None,
 ) -> FastAPI:
     """Returns the FastAPI application for the given settings, which it keeps in `app.state.settings`.
 
@@ -392,7 +394,8 @@ def create_app(
     `app.state.model_downloads`, serves the /settings/models/download routes, and the lifespan publishes its
     `model.download` on the app's event hub. `lan_certificate_folder`, kept in
     `app.state.lan_certificate_folder`, is read on each request to the /lan routes, so a certificate made while the
-    app runs shows at once.
+    app runs shows at once. `voice_model`, kept in `app.state.voice_model`, names the speech model that the voices of
+    the characters belong to (ADR 0095); without it the choice of a voice answers 500 `INTERNAL`.
 
     `engine` is the verified and migrated database, kept in `app.state.engine`; without it `/health/ready` answers
     503. `media_store` holds the asset files, in `app.state.media`; by default it is the store at `/data/media`, which
@@ -433,6 +436,7 @@ def create_app(
     app.state.model_downloads = model_downloads
     app.state.ai_resources = ai_resources
     app.state.lan_certificate_folder = lan_certificate_folder
+    app.state.voice_model = voice_model
     app.state.media = media_store if media_store is not None else MediaStore(DEFAULT_MEDIA_ROOT)
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(characters.router, prefix=API_PREFIX)
@@ -554,6 +558,7 @@ def main() -> int:
     launch_levels: LaunchLevels | None = None
     model_profiles: ModelProfiles | None = None
     model_downloads: ModelDownloads | None = None
+    speaking_model: VoiceModel | None = None
     try:
         catalog = load_catalog(CATALOG_PATH)
     except CatalogError:
@@ -561,6 +566,7 @@ def main() -> int:
         # and the model settings routes answer 500.
         logger.error("launch_levels_unavailable", error_code="CATALOG_INVALID")
     else:
+        speaking_model = voice_model(catalog)
         launch_levels = LaunchLevels(catalog, LAUNCH_FILE)
         model_profiles = ModelProfiles(engine, catalog, machine_tier(), ModelFiles(DEFAULT_MODELS_ROOT), LAUNCH_FILE)
         model_downloads = ModelDownloads(
@@ -630,6 +636,7 @@ def main() -> int:
                 text_ready=lambda: text_model_ready(orchestrator),
             ),
             model_downloads=model_downloads,
+            voice_model=speaking_model,
         ),
         host=LISTEN_HOST,
         port=LISTEN_PORT,

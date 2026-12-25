@@ -51,6 +51,7 @@ Errors use `application/problem+json`:
 | `INSUFFICIENT_SPACE` | 409 | The disk of Docker has no room for what a model download still needs. `detail` has the numbers. |
 | `DOWNLOADER_MISSING` | 409 | The installation has no download container yet. `detail` names `setup.cmd`. |
 | `MODEL_PROFILE_UNAVAILABLE` | 409 | The profile does not exist, needs a larger hardware tier, or its file is missing. `detail` names the download command. |
+| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED` | 503 | The [preview of a voice](#the-voice-of-a-character) got no sound (P24.6). |
 | `INTERNAL` | 500 | Unexpected failure. Details stay in the logs. |
 
 Job errors, reported through `job.updated`:
@@ -772,6 +773,47 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
 
 Delivered in P24.5 (`api/voice.py`, `services/voice_messages.py`, `services/voice_transcription.py`,
 `services/voice_notes.py`). Written, not yet run.
+
+### The voice of a character
+
+[ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md). Each character has one voice of ten, and
+only the user changes it. Delivered in P24.6 (`api/voice.py`, `services/character_voices.py`). Written, not yet run.
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /characters/{id}/voice` | The voice of the character, and the ten that it can have. |
+| `PUT /characters/{id}/voice` | Choose a voice: `{"voice": "F2", "speed": 1.05}`. Answers like the read. |
+| `POST /characters/{id}/voice/preview` | One sentence in that voice, with the same body. Answers a sound, `audio/wav`. |
+
+```json
+{
+  "current": {"voice": "F5", "speed": 0.98, "chosen_by": "rules", "created_at": "2026-12-25T10:00:00.000Z"},
+  "suggested": {"voice": "F2", "speed": 1.05},
+  "voices": [
+    {
+      "voice": "F2", "gender": "female", "energy": "lively", "warmth": "warm", "tone": "bright", "age": "young",
+      "fits": true, "reasons": ["energy_lively", "tone_bright", "age_young"],
+      "used_by": [{"id": "...", "name": "Alba"}]
+    }
+  ]
+}
+```
+
+- `current` is null until the character speaks for the first time or the user chooses. Reading gives it no voice.
+- `voices` has always all ten, `F1` to `F5` and `M1` to `M5`, in the order of the rules for the card as it is now, and
+  `suggested` is the first of them. A character that has a voice keeps it, whatever is suggested later.
+- `gender` is `female` or `male`, `energy` is `calm`, `steady` or `lively`, `warmth` is `cool`, `neutral` or `warm`,
+  `tone` is `low`, `medium` or `bright`, and `age` is `young`, `adult` or `mature`.
+- `fits` is false only for a voice of the other gender than the card says. It can still be chosen.
+- `reasons` says what the voice and the card have in common, and can be empty: `energy_calm`, `energy_lively`,
+  `warmth_warm`, `warmth_cool`, `tone_low`, `tone_bright`, `age_young`, `age_adult`, `age_mature`.
+- `used_by` names the other characters that speak with the voice, archived ones included.
+- `speed` goes from 0.8 to 1.2 and can be left out: the character then keeps its own, or gets the one of the rules. In
+  `PUT` the choice counts from the next spoken message, and the messages already spoken keep their sound.
+- `404` for an unknown character; `422` for another voice, another speed or another field.
+- The preview says the first name of the character, in its language, and is not stored. It works also when `voice.enabled`
+  is off. It waits while another sound is made, at most 60 seconds. When there is no sound it answers `503` with a
+  `detail` to show and the `code` `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT` or `SPEECH_FAILED`.
 
 ### Images
 

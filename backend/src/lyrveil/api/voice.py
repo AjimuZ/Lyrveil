@@ -1,5 +1,6 @@
-"""Voice routes of docs/api.md (Voice messages): `GET /voice`, what the voice messages can do now, the upload of a
-voice note, and the second chance of one that got no transcript.
+"""Voice routes of docs/api.md (Voice messages, The voice of a character): `GET /voice`, what the voice messages can do
+now, the upload of a voice note, the second chance of one that got no transcript, and the voice that a character speaks
+with, with a preview of it.
 
 Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.conversations. The sounds are served by
 lyrveil.api.media, outside `/api/v1`.
@@ -8,8 +9,8 @@ lyrveil.api.media, outside `/api/v1`.
 from functools import partial
 
 import anyio
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from python_multipart.exceptions import FormParserError
 from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
@@ -24,9 +25,12 @@ from lyrveil.api.messages import JobOut, MessageOut, _job, _message
 from lyrveil.domain.errors import PayloadTooLargeError, UnsupportedMediaError, ValidationFailedError
 from lyrveil.domain.voice import MAX_RECORDING_BYTES, VoiceReplies
 from lyrveil.media.wav import MEDIA_TYPE, NOT_WAV, TOO_LARGE
-from lyrveil.ports.speech_runtime import SpeechRuntime, SpeechRuntimeError, SpeechState
+from lyrveil.ports.speech_runtime import SpeechRuntime, SpeechRuntimeError, SpeechState, SpeechVoice
 from lyrveil.services.app_settings import AppSettingsService
+from lyrveil.services.character_voices import CharacterVoiceService, VoiceView, preview_sound
 from lyrveil.services.voice_messages import SentNote, VoiceMessageService
+from lyrveil.voice.catalog import USER_SPEED, Energy, Tone, VoiceAge, VoiceChoice, VoiceGender, VoiceModel, Warmth
+from lyrveil.voice.matching import Reason
 
 router = APIRouter(tags=["voice"], include_in_schema=False)
 
@@ -140,6 +144,127 @@ def repeat_transcript(
         note = service.write_text(message_id, body.content)
     wake_worker(request)
     return _sent(note)
+
+
+class VoiceUserOut(BaseModel):
+    """Another character that speaks with the voice, archived ones included."""
+
+    id: str
+    name: str
+
+
+class OfferedVoiceOut(BaseModel):
+    """One of the ten voices: how it sounds, in closed values that the page writes in words, and how it suits the
+    character. `fits` is false only for a voice of the other gender than the card says. `reasons` can be empty."""
+
+    voice: SpeechVoice
+    gender: VoiceGender
+    energy: Energy
+    warmth: Warmth
+    tone: Tone
+    age: VoiceAge
+    fits: bool
+    reasons: list[Reason]
+    used_by: list[VoiceUserOut]
+
+
+class CurrentVoiceOut(BaseModel):
+    """The voice the character speaks with. `chosen_by` is `rules` or `user`."""
+
+    voice: SpeechVoice
+    speed: float
+    chosen_by: VoiceChoice
+    created_at: str
+
+
+class SuggestedVoiceOut(BaseModel):
+    voice: SpeechVoice
+    speed: float
+
+
+class CharacterVoicesOut(BaseModel):
+    """`current` is null until the character speaks for the first time or the user chooses. `suggested` is what the
+    rules would choose now, and `voices` has all ten, that one first."""
+
+    current: CurrentVoiceOut | None
+    suggested: SuggestedVoiceOut
+    voices: list[OfferedVoiceOut]
+
+
+class VoiceBody(BaseModel):
+    """Without a `speed` the character keeps its own, or gets that of the rules."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    voice: SpeechVoice
+    speed: float | None = Field(default=None, ge=USER_SPEED[0], le=USER_SPEED[1], allow_inf_nan=False)
+
+
+def get_character_voices(request: Request) -> CharacterVoiceService:
+    """Returns the service on the application's engine."""
+    engine: Engine | None = request.app.state.engine
+    if engine is None:
+        raise RuntimeError("the voice routes need a database")
+    return CharacterVoiceService(engine)
+
+
+CharacterVoices = Depends(get_character_voices)
+
+
+def _voices(view: VoiceView) -> CharacterVoicesOut:
+    current = view.current
+    return CharacterVoicesOut(
+        current=None
+        if current is None
+        else CurrentVoiceOut(
+            voice=current.voice, speed=current.speed, chosen_by=current.chosen_by, created_at=current.created_at
+        ),
+        suggested=SuggestedVoiceOut(voice=view.voices[0].ranked.voice.id, speed=view.suggested_speed),
+        voices=[
+            OfferedVoiceOut(
+                voice=offered.ranked.voice.id,
+                gender=offered.ranked.voice.gender,
+                energy=offered.ranked.voice.energy,
+                warmth=offered.ranked.voice.warmth,
+                tone=offered.ranked.voice.tone,
+                age=offered.ranked.voice.age,
+                fits=offered.ranked.fits,
+                reasons=list(offered.ranked.reasons),
+                used_by=[VoiceUserOut(id=user.character_id, name=user.name) for user in offered.used_by],
+            )
+            for offered in view.voices
+        ],
+    )
+
+
+@router.get("/characters/{character_id}/voice", response_model=CharacterVoicesOut)
+def read_character_voice(character_id: str, service: CharacterVoiceService = CharacterVoices) -> CharacterVoicesOut:
+    """Returns the voice of the character and the ten it can have, the best first. Reading gives it none. 404 for an
+    unknown character."""
+    return _voices(service.view(character_id))
+
+
+@router.put("/characters/{character_id}/voice", response_model=CharacterVoicesOut)
+def choose_character_voice(
+    character_id: str, body: VoiceBody, request: Request, service: CharacterVoiceService = CharacterVoices
+) -> CharacterVoicesOut:
+    """Gives the character a voice, for the messages it speaks from now on, and answers as the read. 404 for an unknown
+    character, 422 for a voice that is not one of the ten or a speed outside 0.8 to 1.2."""
+    model: VoiceModel | None = request.app.state.voice_model
+    if model is None:
+        raise RuntimeError("the choice of a voice needs the model catalog")
+    return _voices(service.choose(character_id, body.voice, body.speed, model))
+
+
+@router.post("/characters/{character_id}/voice/preview")
+async def preview_character_voice(
+    character_id: str, body: VoiceBody, request: Request, service: CharacterVoiceService = CharacterVoices
+) -> Response:
+    """Returns one fixed sentence in that voice as a WAV, and stores nothing. It waits while another sound is made. 404
+    and 422 as the choice, and 503 with the code of the speech service when it gives no sound."""
+    wanted = await run_in_threadpool(service.preview_request, character_id, body.voice, body.speed)
+    sound = await preview_sound(request.app.state.speech, wanted)
+    return Response(sound, media_type=MEDIA_TYPE, headers={"Cache-Control": "no-store"})
 
 
 async def _upload(request: Request) -> tuple[bytes, str]:

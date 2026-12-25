@@ -20,7 +20,7 @@ the order is free, but these come first:
 
 1. The [long-memory baseline](#memory-and-group-chats), because the next changes to the memory are judged against it.
 2. The checks that need [several days](#checks-that-need-several-days).
-3. The [ten voices](#speech), before the rules that give a voice to each character are written.
+3. The [ten voices](#speech), before the characters speak: the first spoken message gives each one its voice for good.
 
 ## Before you start
 
@@ -142,7 +142,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-07](testing.md#voice-messages), [T-VOC-12](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
+[T-VOC-09](testing.md#voice-messages), [T-VOC-12](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
@@ -378,8 +378,11 @@ The service has no port on Windows. The first script [at the end](#the-voices-sc
 
 - [ ] **Listen to the ten voices.** `F1` to `F5` are women, `M1` to `M5` are men, all sound adult, and numbers,
   accents and questions are clear. Write a line about each: age, temperament, defects. The order was only read in a
-  script, and a wrong one would give a woman the voice of a man. Do it before [P24.6](roadmap.md#p24-voice-messages)
-  is built.
+  script, and a wrong one would give a woman the voice of a man. Then compare your lines with the table in
+  `backend/src/lyrveil/voice/catalog.py`, which was written from the maker's page: energy, warmth, tone and age of each
+  voice. A wrong value makes the rules choose badly. Correct it before the first character speaks, because a voice once
+  given stays ([P24.6](roadmap.md#p24-voice-messages),
+  [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)).
 - [ ] **The same voice after a restart.** Run the script, `docker compose restart lyrveil-speech`, and run it again.
   The codes behind the voices are the same, or the files at least sound the same
   ([P24.6](roadmap.md#p24-voice-messages)).
@@ -751,6 +754,10 @@ The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md) and
 - [ ] **A word that is heard wrong**, such as a rare name. The character reads it for its sense, or asks. No reply shows
   `(vocale)` or a line in square brackets. Decides whether the marks in the prompt stay
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
+- [ ] **The voices suit your characters.** Until the page of the voices is built ([P24.9](roadmap.md#p24-voice-messages)),
+  open `http://localhost:4200/api/v1/characters/<id>/voice` in the browser that uses the app, for three characters that
+  are very different. The first voice of the list suits each one, and women and men are right
+  ([P24.6](roadmap.md#p24-voice-messages), [T-VOC-08](testing.md#voice-messages)).
 - [ ] **Delete a chat with notes.** Its files are gone from `media/voice/` in the data volume, and the next daily backup
   has none of them ([T-VOC-07](testing.md#voice-messages)).
 - [ ] **Start without the speech image.** After `.\stop.cmd` and `docker compose rm -f lyrveil-speech` remove the

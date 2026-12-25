@@ -340,15 +340,18 @@ Unique: one recorded clip for each message, and one live spoken clip for each ve
 ### `character_voices`
 
 The voice a character speaks with. Append-only, like `character_versions`: the current voice is the row with the highest
-`version_no`, and a trigger refuses every update. Revision `0031` creates it; P24.6 writes it.
+`version_no`, and a trigger refuses every update. A character without a row has not spoken yet. The first row comes with
+its first spoken message or with the user's first choice, and later ones only with a choice of the user
+([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Revision `0031` creates the table, and
+since P24.6 `persistence/character_voices.py` writes it.
 
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | TEXT | PK |
 | `character_id` | TEXT | FK, RESTRICT |
 | `version_no` | INTEGER | Unique with `character_id`, from 1 |
-| `voice`, `engine`, `model_sha256` | TEXT | The voice and the model it belongs to |
-| `speed`, `steps`, `seed` | REAL, INTEGER, INTEGER | What the model is asked with |
+| `voice`, `engine`, `model_sha256` | TEXT | The voice, one of `F1` to `F5` and `M1` to `M5`, and the model it was chosen for: its id in the catalog and one hash over all its files |
+| `speed`, `steps`, `seed` | REAL, INTEGER, INTEGER | What the model is asked with. The seed comes from the id of the character |
 | `chosen_by` | TEXT | `rules` or `user` |
 | `created_at` | TEXT | |
 

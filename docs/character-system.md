@@ -339,6 +339,21 @@ of the primary avatar in a duplicate.
 Reference images are stored and shown. Version 1.0 workflows do not use them
 ([Image generation](image-generation.md#prepared-extensions)).
 
+## The voice of a character
+
+Each character speaks with one of ten fixed voices
+([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md), P24.6). The voice is not in the card. It
+is stored apart, so an edit, a restored version, a copy and an exported file neither change it nor carry it.
+
+- Rules propose it (`voice/matching.py`): first the gender of the card, then the voices that no other character uses, then
+  energy, warmth, tone and age. They read the traits of the categories `main_trait`, `temperament`, `relational_style`
+  and `humor`, the expressiveness, the formality, the length of the messages and the age.
+- The first proposal is stored when the character speaks for the first time. After that only the user changes it.
+- With the gender `non_indicato` all ten voices suit, and the rules start from those of the person in the pictures.
+- The pace goes from 0.92 to 1.08 by the rules, and from 0.8 to 1.2 by the user's choice.
+
+Built in the backend, with its [routes](api.md#the-voice-of-a-character). The page that chooses the voice comes with P24.9.
+
 ## Duplicate, archive, purge
 
 | Action | Result |
