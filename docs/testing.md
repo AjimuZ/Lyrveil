@@ -671,12 +671,14 @@ code in `Get-ImageVerdict` and are tested with synthetic answers:
 
 | Decision | Rule |
 | --- | --- |
-| Default image profile (T-QLT-02) | Each profile's share of default-setting images with a defect. The default changes (`change`, naming the candidate) only when another profile's share is strictly lower; a tie keeps it. A change needs an ADR, so the verdict is a proposal. Fewer than two profiles reviewed: `undecided` |
 | CLIP skip, CFG, `denoise` (T-QLT-02) | The default setting stays unless another value has a defect share at least 10 points lower (this module's reading of "unless the grid shows a visible defect": the document gives no number); the lowest such value wins |
 | Tall and wide (T-QLT-07) | Tall is kept when its defect share is at most portrait's, wide when it is at most landscape's, else removed |
 | Attribute accuracy (T-QLT-07) | Correct checks over all checks of the baseline identity images, at least 0.90 |
 | Identity weight 1.1 (T-QLT-07) | `adopt` when the weighted images' accuracy is at least 5 points higher and no pair shows a style change |
 | PAG scale (T-QLT-07) | A scale is adoptable when its image wins at least 60 % of the pairs (a `same` is no win) and the nearest-rank 95th percentile of its render seconds is at most 45 s; the one with more wins is adopted, the smaller on a tie, else scale 0 |
+
+The grid compares no profile with another. The catalog has models of two styles, and T-QLT-12 decides the default of each
+style ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
 
 The render seconds of the PAG cells are the client-side seconds of an **Alta** render with the checkpoint already loaded
 (the grid renders first, so the first render after the start, which loads it, is never a PAG cell). The verdict's `status` is `met` when every decision is made and the accuracy
@@ -700,7 +702,7 @@ It compares the two image models of each style. The first of each pair is the de
 | Realistic | Juggernaut XL Ragnarok and Juggernaut Moss V1 int8 | 7.1 GB in one file, and 13.0 GB in three |
 
 `backend/tests/fixtures/image_models/candidates.json` holds the name, address, size, SHA-256, licence and settings of
-each. The realistic models and Anima are not in the catalog yet, so nothing in the application names them.
+each. Anima and Juggernaut Moss are not in the catalog yet, so nothing in the application names them.
 
 **The pictures.** The probe `backend/tests/gpu_probe/image_models.py` runs in the backend's test stage and gives the
 graph of every picture:

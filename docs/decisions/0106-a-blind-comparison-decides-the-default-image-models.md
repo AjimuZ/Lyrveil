@@ -1,7 +1,8 @@
 # ADR 0106: A blind comparison decides the default image model of each style
 
-Status: accepted (2026-12-24). Adds a rule beside the image grid's to
-[Defaults and how they can change](../models.md#defaults-and-how-they-can-change). Follows
+Status: accepted (2026-12-24). Its rule takes the place of the image grid's in
+[Defaults and how they can change](../models.md#defaults-and-how-they-can-change). The grid would propose a realistic
+model in place of an anime one since the catalog has both. Follows
 [ADR 0051](0051-noobai-default-image-profile.md) and [ADR 0060](0060-one-anime-house-style.md).
 
 ## Context

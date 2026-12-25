@@ -328,7 +328,7 @@ function Invoke-QualityRatingLevel {
     Runs the quality-rating level: imports the owner's filled blind sheet of T-QLT-01 (Italian quality protocol) with
     Invoke-ItalianRating of ItalianQuality.psm1 and prints the verdict per profile, or, when the sheet is the image
     review sheet of T-QLT-02 and T-QLT-07 (Test-ImageReviewSheet), with Invoke-ImageReview of ImageQuality.psm1 and
-    prints the verdicts and the default rule, or, when the file holds the answers of an image model page of T-QLT-12
+    prints the verdicts, or, when the file holds the answers of an image model page of T-QLT-12
     (Test-ImageModelAnswer), with Invoke-ImageModelRating of ImageModels.psm1 and prints the verdict on the challenger.
     Argument is the path of the sheet, sheet.md of a test-results/quality/italian-<mode>-<time> or image-<mode>-<time>
     folder, or of the answers file, and optionally the folder that holds its key.json (and metrics.json, for the Italian

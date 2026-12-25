@@ -753,16 +753,16 @@ cells take it out of their baseline, so a later run still measures it.
 ### Grid
 
 P05 renders a fixed grid for each image profile: 3 characters, 2 scenes and 3 seeds, with CLIP skip 1 and 2, CFG 4.5,
-5.5 and 7, and second-pass `denoise` 0.35, 0.45 and 0.55. The defaults stay unless the grid shows a visible defect. The
-owner reviews the profiles blind for the [default rule](models.md#defaults-and-how-they-can-change). The result goes to
+5.5 and 7, and second-pass `denoise` 0.35, 0.45 and 0.55. The defaults stay unless the grid shows a visible defect in the
+owner's blind review. The grid decides the settings of each model and not which model is the default: the
+[comparison of the models](testing.md#t-qlt-12-blind-comparison-of-the-image-models) does. The result goes to
 `docs/verification/`.
 
 Delivered with QLT.3: `scripts\lyrveil.cmd test quality ImageGrid` renders the grid with one setting changed at a time
 (6 renders for each of the 18 combinations, 108 per profile; the full product would be 324), plus the landscape, tall and
 wide sizes on the default profile, and the owner marks each image `Defect: yes` or `no` on the blind sheet. A default
 setting is replaced only by a value with at least 10 points fewer defective images (the document gives no number, so
-this is that module's reading), and the default profile changes only to a profile with strictly fewer defective images.
-No full run has been made, so the defaults stand
+this is that module's reading). No full run has been made, so the defaults stand
 ([evidence](verification/2026-11-26-image-quality.md)).
 
 On 2026-12-09 the agent compared six changes to **Alta** side by side on the default profile. The characters were

@@ -256,26 +256,12 @@ Describe 'Read-ImageReview' {
     }
 }
 
-Describe 'Get-ImageVerdict: the grid and the default rule (T-QLT-02)' {
-    It 'keeps the default image profile when no other profile has fewer defects, also on a tie' {
-        $tie = (Get-TestVerdict @{ DefectCount = @{ 'big|default' = 3; 'small|default' = 3 } }).Verdict
-        $tie.default_rule.decision | Should -Be 'keep'
-        $tie.grid['big'].defect_rate | Should -Be 0.3
-        $worse = (Get-TestVerdict @{ DefectCount = @{ 'big|default' = 3; 'small|default' = 5 } }).Verdict
-        $worse.default_rule.decision | Should -Be 'keep'
-    }
-
-    It 'proposes the profile with strictly fewer defects, naming it, and says a change needs an ADR' {
+Describe 'Get-ImageVerdict: the grid (T-QLT-02)' {
+    It 'gives the defect rate of each profile and never proposes one in place of another' {
         $verdict = (Get-TestVerdict @{ DefectCount = @{ 'big|default' = 3; 'small|default' = 2 } }).Verdict
-        $verdict.default_rule.decision | Should -Be 'change'
-        $verdict.default_rule.candidate | Should -Be 'small'
-        $verdict.default_rule.rule | Should -Match 'ADR'
-    }
-
-    It 'compares nothing when only one profile was reviewed' {
-        $only = @(Get-TestCell | Where-Object { $_.Profile -eq 'big' })
-        $verdict = (Get-TestVerdict @{ DefectCount = @{ 'big|default' = 3 } } $only).Verdict
-        $verdict.default_rule.decision | Should -Be 'undecided'
+        $verdict.grid['big'].defect_rate | Should -Be 0.3
+        $verdict.grid['small'].defect_rate | Should -Be 0.2
+        $verdict.Contains('default_rule') | Should -BeFalse
     }
 
     It 'replaces a default setting only when an alternative has at least 10 points fewer defective images' {
@@ -308,7 +294,6 @@ Describe 'Get-ImageVerdict: the grid and the default rule (T-QLT-02)' {
         $review = Read-ImageReview -SheetText $filled -Key $blind.Key
         $verdict = Get-ImageVerdict -Key $blind.Key -Review $review
         $verdict.status | Should -Be 'incomplete'
-        $verdict.default_rule.decision | Should -Be 'incomplete'
         $verdict.reasons | Should -Contain 'T-QLT-02: a grid image has no answer, or a profile has no image at its default settings.'
         $verdict.passed | Should -BeFalse
     }
@@ -439,10 +424,9 @@ Describe 'Write-ImageArtifact, Test-ImageReviewSheet and Invoke-ImageReview' {
         $result = Invoke-ImageReview -SheetPath $script:Paths.Sheet 6>$null
         $result.Problems | Should -BeNullOrEmpty
         $result.Status | Should -Be 0
-        $result.Verdict.default_rule.decision | Should -Be 'keep'
         $written = [System.IO.File]::ReadAllText($result.VerdictPath, $script:Utf8) | ConvertFrom-Json
         $written.status | Should -Be 'met'
-        $written.default_rule.default_profile | Should -Be 'big'
+        $written.default_profile | Should -Be 'big'
     }
 
     It 'exits 1 and lists every blank id when the sheet is not filled in, and writes no guess' {

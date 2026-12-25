@@ -1,4 +1,4 @@
-# Builds the blind review sheet of the image default grid (T-QLT-02) and of the image identity protocol with its measured levers (T-QLT-07), reads the owner's filled sheet, and computes the verdicts and the default rule.
+# Builds the blind review sheet of the image default grid (T-QLT-02) and of the image identity protocol with its measured levers (T-QLT-07), reads the owner's filled sheet, and computes the verdicts.
 
 Set-StrictMode -Version Latest
 
@@ -358,7 +358,7 @@ function Get-ImageAttributeScore {
 }
 
 function Get-ImageGridVerdict {
-    # Returns the T-QLT-02 record: per profile the defect rate of its default settings and the decision for each changed parameter, the default rule, and the sizes. Not exported.
+    # Returns the T-QLT-02 record: per profile the defect rate of its default settings and the decision for each changed parameter, and the sizes. Not exported.
     param([object[]]$Item = @(), $Review, [string]$DefaultProfile)
 
     $grid = @(@($Item) | Where-Object { [string](Get-ImageField $_ 'kind') -eq 'grid' })
@@ -390,33 +390,6 @@ function Get-ImageGridVerdict {
         $profiles[$profileId] = $record
     }
 
-    $rule = [ordered]@{
-        rule = 'the default image profile changes only if another profile has fewer visible defects than it in the owner''s blind review (docs/models.md), and a change needs an ADR'
-        default_profile = $DefaultProfile; default_rate = $null; decision = 'undecided'; candidate = ''; reasons = @()
-    }
-    $reasons = New-Object System.Collections.Generic.List[string]
-    $defaultRecord = $profiles[$DefaultProfile]
-    if ($profiles.Count -lt 2) { $reasons.Add('Fewer than two image profiles were reviewed, so no profile can be compared with the default.') }
-    elseif ($null -eq $defaultRecord) { $reasons.Add("The default image profile $DefaultProfile has no grid image on the sheet.") }
-    elseif (@($profiles.Values | Where-Object { -not $_.complete }).Length -gt 0) {
-        $rule.decision = 'incomplete'
-        $reasons.Add('A profile has default-setting images without an answer.')
-    }
-    else {
-        $rule.default_rate = $defaultRecord.defect_rate
-        $fewer = @($profiles.Values | Where-Object { $_.profile -cne $DefaultProfile -and $_.defect_rate -lt $defaultRecord.defect_rate } | Sort-Object { $_.defect_rate }, { $_.profile })
-        if ($fewer.Length -gt 0) {
-            $rule.decision = 'change'
-            $rule.candidate = [string]$fewer[0].profile
-            $reasons.Add("$($fewer[0].profile) has a defect rate of $($fewer[0].defect_rate), below $($defaultRecord.defect_rate) of $DefaultProfile.")
-        }
-        else {
-            $rule.decision = 'keep'
-            $reasons.Add('No other profile has fewer visible defects than the default.')
-        }
-    }
-    $rule.reasons = $reasons.ToArray()
-
     $sizes = [ordered]@{}
     $defaultOwn = @($grid | Where-Object { [string](Get-ImageField $_ 'profile') -ceq $DefaultProfile })
     foreach ($pair in @(@{ Size = 'tall'; Against = 'default'; Name = 'portrait' }, @{ Size = 'wide'; Against = 'landscape'; Name = 'landscape' })) {
@@ -429,7 +402,7 @@ function Get-ImageGridVerdict {
         }
         $sizes[$pair.Size] = [ordered]@{ against = $pair.Name; defect_rate = $own.Rate; against_rate = $control.Rate; decision = $decision }
     }
-    return @{ Profiles = $profiles; Rule = $rule; Sizes = $sizes }
+    return @{ Profiles = $profiles; Sizes = $sizes }
 }
 
 function Get-ImageVerdict {
@@ -439,8 +412,8 @@ function Get-ImageVerdict {
 
     grid (T-QLT-02): per profile the share of its default-setting images with a visible defect, and for CLIP skip, CFG
     and the second-pass denoise whether the default setting stays ('keep') or an alternative has a share lower by at
-    least 10 points ('decision' is then that variant). default_rule: the default image profile changes ('change', with the
-    candidate) only when another profile's share is strictly lower; a change needs an ADR, so it is a proposal.
+    least 10 points ('decision' is then that variant). Nothing here compares two profiles: they can draw two styles, and
+    T-QLT-12 decides the default of each style (ADR 0106).
     sizes: tall is kept when its share of defective images is at most that of portrait (the default setting) and wide
     when it is at most that of landscape, else 'remove'.
 
@@ -469,7 +442,6 @@ function Get-ImageVerdict {
     foreach ($record in $grid.Profiles.Values) {
         foreach ($parameter in $record.parameters.Values) { if ($parameter.decision -eq 'incomplete') { $gridIncomplete = $true } }
     }
-    if ($grid.Rule.decision -eq 'incomplete') { $gridIncomplete = $true }
     foreach ($size in $grid.Sizes.Values) { if ($size.decision -eq 'incomplete') { $gridIncomplete = $true } }
     if ($gridIncomplete) { $reasons.Add('T-QLT-02: a grid image has no answer, or a profile has no image at its default settings.') }
     $incomplete = $gridIncomplete
@@ -560,7 +532,7 @@ function Get-ImageVerdict {
     return [ordered]@{
         test = 'T-QLT-02, T-QLT-07'; evidence = $(if ($evidence -eq 'protocol') { 'protocol' } else { 'smoke' })
         sheet_id = [string](Get-ImageField $Key 'sheet_id'); default_profile = $defaultProfile
-        grid = $grid.Profiles; default_rule = $grid.Rule; sizes = $grid.Sizes
+        grid = $grid.Profiles; sizes = $grid.Sizes
         identity = $identityRecord; identity_weight = $weightRecord; pag = $pagRecord
         text_profile_gap = [ordered]@{ status = 'not_run'; reason = 'the protocol asks for scenes written by every catalog text profile; this run uses fixed scenes, so the gap between a text profile and the default is not measured' }
         status = $status; reasons = [string[]]$reasons.ToArray(); passed = ($status -eq 'met')
@@ -653,8 +625,6 @@ function Invoke-ImageReview {
         $parameters = @($record.parameters.Keys | ForEach-Object { '{0} {1}' -f $_, $record.parameters[$_].decision })
         Write-Host ("  grid {0}: defect rate {1} ({2} of {3} images answered); {4}" -f $record.profile, $record.defect_rate, $record.answered, $record.images, ($parameters -join ', '))
     }
-    Write-Host ("  default image profile {0}: {1}{2}" -f $verdict.default_profile, $verdict.default_rule.decision, $(if ($verdict.default_rule.candidate) { " to $($verdict.default_rule.candidate), which needs an ADR" } else { '' }))
-    foreach ($reason in $verdict.default_rule.reasons) { Write-Host "      $reason" }
     foreach ($size in $verdict.sizes.Keys) { Write-Host ("  size {0}: {1} (defect rate {2} against {3} of {4})" -f $size, $verdict.sizes[$size].decision, $verdict.sizes[$size].defect_rate, $verdict.sizes[$size].against_rate, $verdict.sizes[$size].against) }
     Write-Host ("  identity: accuracy {0} over {1} checks, target met {2}" -f $verdict.identity.accuracy, $verdict.identity.checks, $verdict.identity.passed)
     Write-Host ("  identity weight 1.1: {0} (gain {1}, {2} style changes)" -f $verdict.identity_weight.decision, $verdict.identity_weight.gain, $verdict.identity_weight.style_changes)
