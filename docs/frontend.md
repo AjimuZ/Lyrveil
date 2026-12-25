@@ -183,6 +183,9 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   bell), the labelled links and the full status block. The left column scrolls on short windows (the rail at 200 %
   zoom), so every destination stays reachable. Safe-area insets pad the app bar, the bottom bar and the sides
   (`viewport-fit=cover` in `index.html`, which also has the theme color and the SVG favicon).
+- **Loaded when needed** (`@defer` in `app.html`): the pairing screen, the first time a call is refused, and the shortcut
+  help with `ob-dialog`, the first time it is opened. The initial bundle has to stay under the 500 kB of `angular.json`,
+  and the strict build fails above them, so a part of the shell that few visits use belongs here.
 - **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
   **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
   **Scenari**, **Mondi**, **Immagini**, **Impostazioni**. **Storie** opens the scenarios and stays current on the
@@ -1395,7 +1398,7 @@ Delivered in P08.3. `ShortcutService` (`features/shortcuts/`) listens once on th
 - `Enter` sends and `Shift+Enter` adds a line. `↑` in an empty composer opens the editor of the user's latest message, with the caret at its end.
 - `Esc` closes a native dialog (the browser does it), leaves the find bar, the message editor and a delete confirmation of the conversation, closes a row menu of the list (the popover's own light dismiss since P13.7), and in the search field of the list clears it and moves focus to the first conversation.
 - `←` and `→` move between the loaded photos in the photo viewer of the gallery and of a chat, with two buttons for a pointer, and stop at the ends.
-- `?` opens the help dialog (`ShortcutHelp`) unless focus is in a text field. No shortcut acts while a modal dialog is open.
+- `?` opens the help dialog (`ShortcutHelp`) unless focus is in a text field. No shortcut acts while a modal dialog is open. The root component loads the help the first time it is opened (see [Shell](#shell)).
 
 Focus and announcements (P08.3), also in [Design system](design-system.md#accessibility): the first Tab stop is a skip link, **Vai al contenuto**; after a navigation to another path focus moves to the screen's `h1` (to `main` when it has none yet), but not on the first load, on a change of query string, or when `Ctrl+K` or `Ctrl+N` is about to place focus itself. The messages of a conversation are a `role="log"` with `aria-live="off"`, so a streaming reply is not read piece by piece; when a reply reaches `complete`, `Announcer` writes "‹nome› ha risposto: ‹testo›" once into the polite region of the shell. The history shown when a chat opens is not announced, and neither is an earlier reply when the last one is deleted or written again: the new version is read when it is done. The header status line (typing, drawing, queued), the typing indicator and the image progress are `role="status"`.
 

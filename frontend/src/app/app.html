@@ -1,7 +1,10 @@
 <!-- A device on the home network that is not paired sees only the pairing screen (ADR 0053): every API call would
-     be refused, so the shell would only show errors. -->
+     be refused, so the shell would only show errors. Its code is fetched only then: the server that has just refused a
+     call gives the app's own files to any device. -->
 @if (lanPairing.needed()) {
-  <lyr-lan-pairing-screen />
+  @defer (on immediate) {
+    <lyr-lan-pairing-screen />
+  }
 } @else {
   <a class="skip" href="#content" (click)="skipToContent($event)">{{ 'shell.skip' | t }}</a>
   <div class="shell" [class.immersive]="immersive()" [class.chat-list]="chatList()">
@@ -31,6 +34,9 @@
 
 <div class="ob-sr-only" role="status" aria-live="polite" aria-atomic="true" data-testid="announcer">{{ announcer.message() }}</div>
 
+<!-- Few visits open the help, so its code and the dialog's are fetched the first time it is asked for. -->
 @if (!lanPairing.needed()) {
-  <lyr-shortcut-help />
+  @defer (when shortcuts.helpOpen()) {
+    <lyr-shortcut-help />
+  }
 }
