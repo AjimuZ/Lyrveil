@@ -473,7 +473,8 @@ def test_custom_registration_accepts_only_file_names_of_the_two_folders_with_the
     assert register("image", CUSTOM_IMAGE, "gemma4", "anime") == (422, "VALIDATION_ERROR")
     # A checkpoint says what it draws, and a text model has no style.
     assert register("image", CUSTOM_IMAGE, None) == (422, "VALIDATION_ERROR")
-    assert register("image", CUSTOM_IMAGE, None, "foto") == (422, "VALIDATION_ERROR")
+    # Not a style at all: the schema refuses it, with the framework's own body, which has no code.
+    assert register("image", CUSTOM_IMAGE, None, "foto") == (422, "")
     assert register("text", CUSTOM_TEXT, "chatml", "anime") == (422, "VALIDATION_ERROR")
     assert register("text", "absent.gguf") == (404, "NOT_FOUND")
     small = next(profile for profile in catalog.text if profile.id == "rocinante-x-12b")

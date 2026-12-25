@@ -22,6 +22,7 @@ from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
 from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.prompts.visual_profile import EXAMPLE_RESULT
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.messages import MessageService
 from lyrveil.settings import Settings
@@ -126,12 +127,19 @@ def test_a_card_that_asks_for_a_likeness_is_refused_on_create_and_on_import(clie
 async def test_a_card_older_than_the_rule_draws_and_is_corrected_at_the_next_save(
     client: TestClient, harness: Harness
 ) -> None:
+    """The face waits for its English tags, so the job writes them first (ADR 0110). An answer that repeats the name is
+    refused, and the picture is drawn with the tags of the next one."""
+    named, plain = ({**EXAMPLE_RESULT, "outfits": [], "extra": extra} for extra in (["monica bellucci"], ["dimples"]))
+    harness.text.looks = [json.dumps(named), json.dumps(plain)]
     character_id = stored(harness.engine, OLD_CARD)
     chat = ConversationService(harness.engine).create(character_id).id
     harness.images.request(chat, REQUEST)
     done = await harness.run_all()
     assert done.result is not None
-    assert "bellucci" not in harness.images.get(done.result["image_id"])["prompt_positive"]
+    assert harness.text.looks == []
+    drawn = harness.images.get(done.result["image_id"])["prompt_positive"]
+    assert "bellucci" not in drawn
+    assert "dimples" in drawn
 
     url = f"{CHARACTERS}/{character_id}"
     card = client.get(url).json()["card"]
