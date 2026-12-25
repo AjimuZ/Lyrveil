@@ -2,6 +2,7 @@
 // style of the pictures of a character made in its short form.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { Persona } from '../personas/persona.model';
@@ -65,7 +66,7 @@ describe('NewChatDialog', () => {
   });
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideRouter([])] });
     backend = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(NewChatDialog);
     root = fixture.nativeElement as HTMLElement;

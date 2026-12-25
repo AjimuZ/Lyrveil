@@ -376,6 +376,9 @@ describe('ModelSettingsScreen', () => {
     expect(patch.request.body).toEqual({ images_realistic_profile_id: 'ritratti' });
     patch.flush(settings('piccolo', { active: { text: 'piccolo', image: 'img', realistic_image: 'ritratti' } }));
     await settle();
+    // Another model is needed now, so what is offered for download is read again.
+    backend.expectOne(DOWNLOAD).flush(files());
+    await settle();
     expect(card('Profilo ritratti').textContent).toContain('In uso');
     expect(card('Profilo img').textContent).toContain('In uso');
     expect(card('Profilo foto').textContent).not.toContain('Scelto');
