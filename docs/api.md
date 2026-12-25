@@ -604,8 +604,8 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
 
 - `GET /messages/{id}/diagnostics` answers the prompt assembly stored for the reply: `message_id`, `conversation_id`,
   `variant_id`, `created_at`, `token_total`, `context_limit`, `blocks` (tokens per prompt block: `global`, `identity`,
-  `communication`, `persona` since P11.2, `scenario`, `summary`, `profile` since P25.4, `history`, `state`, `memories`,
-  `anchor`, `current`; an assembly stored before a block existed does not name it), `budgets`
+  `communication`, `persona` since P11.2, `lore_constant` since P12.2, `scenario`, `summary`, `profile` since P25.4,
+  `history`, `state`, `memories`, `lore_activated` since P12.2, `anchor`, `current`; an assembly stored before a block existed does not name it), `budgets`
   (`context_limit`, `reply_reserve`, `safety_margin`, `available`, `memory_target`, `summary_target`), `notes`,
   `reductions`, `gaps`, `history_count`, `current_truncated`, `memories` (`id`, `type`, `kind`, `status`, `label`, `score`,
   `token_cost`, `parts`, the memory's current `content`, null once it is deleted, and since P21.6 `origin_title`,

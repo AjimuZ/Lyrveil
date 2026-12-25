@@ -677,6 +677,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- **Diagnostica** in the Memory Studio shows how many tokens your persona and the lore take in a prompt, and names them in
+  Italian when they were shortened. Before, those rows were missing and the reductions showed an internal code. Written,
+  not yet run.
 - A photo with a caption that is drawn again shows the progress of the drawing in its chat, instead of the typing dots of
   a reply, and when it fails the chat says so of the photo, not of a reply. Written, not yet run.
 - A restore no longer deletes the backup it is about to read. It stops Lyrveil first, and that stop could remove the

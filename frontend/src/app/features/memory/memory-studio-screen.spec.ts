@@ -723,10 +723,10 @@ describe('MemoryStudioScreen', () => {
       message_id: 'm2',
       token_total: 410,
       context_limit: 8192,
-      blocks: { global: 261, identity: 5, communication: 36, scenario: 0, summary: 20, profile: 33, history: 30, state: 0, memories: 14, anchor: 37, current: 7 },
+      blocks: { global: 261, identity: 5, communication: 36, persona: 21, lore_constant: 18, scenario: 0, summary: 20, profile: 33, history: 30, state: 0, memories: 14, lore_activated: 12, anchor: 37, current: 7 },
       budgets: { context_limit: 8192, reply_reserve: 120, safety_margin: 64, available: 8008, memory_target: 900, summary_target: 600 },
       notes: ['Evita le ripetizioni.'],
-      reductions: ['quotes', 'examples', 'profile'],
+      reductions: ['quotes', 'examples', 'lore_activated', 'persona', 'profile', 'lore_constant'],
       gaps: [[3, 7]],
       history_count: 4,
       current_truncated: false,
@@ -806,7 +806,12 @@ describe('MemoryStudioScreen', () => {
     expect(blocks).toContain('Promemoria finale');
     expect(blocks).toContain('261');
     expect(blocks).toContain("Profilo dell'utente33");
+    expect(blocks).toContain('La tua persona21');
+    expect(blocks).toContain('Lore sempre attiva18');
+    expect(blocks).toContain('Lore attivata dalla conversazione12');
     expect(root.textContent).toContain("Parole dell'utente");
+    // Every reduction of the backend has a label: none is drawn by its code.
+    expect(root.textContent).not.toMatch(/lore_activated|lore_constant/);
     const [memoryCard, sharedCard, profileCard] = root.querySelectorAll('[data-testid="diagnostics-memory"]');
     expect(memoryCard?.textContent).toContain('Ha un gatto di nome Briciola.');
     expect(memoryCard?.textContent).toContain('[sicuro]');
