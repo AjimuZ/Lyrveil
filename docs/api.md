@@ -593,8 +593,8 @@ Content-Type: application/json
 
 ```json
 {
-  "message": {"id": "...", "seq": 57, "author": "user", "status": "complete", "read_state": "sent"},
-  "reply": {"id": "...", "seq": 58, "author": "character", "kind": "text", "status": "queued"},
+  "message": {"id": "...", "seq": 57, "author": "user", "character_id": null, "status": "complete"},
+  "reply": {"id": "...", "seq": 58, "author": "character", "character_id": "...", "status": "queued"},
   "job": {"id": "...", "kind": "chat_reply", "status": "queued", "queue_position": 1}
 }
 ```
@@ -619,6 +619,8 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   request (while `images.auto_detect_requests` is on), save the user's message and an image message (`kind` `image`) and
   queue an `image_request` job instead, in one transaction: a full queue answers `409` and saves nothing, and an `image`
   intent over 1000 characters answers `422`. `text` and every other message produce a text reply.
+- **A message** has the same fields here and in the `message.*` events. `character_id` is the character that wrote it,
+  null for the user.
 - **History** returns the newest `limit` messages below `before_seq` (default: the newest), oldest first inside the page,
   as `{"items": [], "next_before_seq": null}`. `next_before_seq` is the `before_seq` of the next older page and null at
   the start. Deleted messages are left out and their `seq` is not reused. Queued, streaming, failed and interrupted

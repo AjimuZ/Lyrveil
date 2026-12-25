@@ -10,11 +10,11 @@ from sqlalchemy import Connection, Engine, text
 
 from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.identifiers import new_id
-from lyrveil.domain.messages import Author, MessageStatus
+from lyrveil.domain.messages import Author, MessageStatus, message_document
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
-from lyrveil.persistence.messages import insert_message, take_seq
+from lyrveil.persistence.messages import get_message, insert_message, take_seq
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.messages import MessageService
@@ -99,6 +99,18 @@ def test_a_send_saves_the_message_and_queues_one_reply_job(client: TestClient, e
     with engine.connect() as connection:
         job = connection.execute(text("SELECT message_id, conversation_id FROM generation_jobs")).one()
     assert tuple(job) == (sent["reply"]["id"], chat)
+
+
+def test_the_history_holds_every_field_of_a_message_that_its_events_have(
+    client: TestClient, engine: Engine, chat: str
+) -> None:
+    """A field of the events alone would be lost at the next reload of the page."""
+    sent = send(client, chat, "Com'è andata?")
+    with engine.connect() as connection:
+        stored = [get_message(connection, sent[name]["id"]) for name in ("message", "reply")]
+    documents = [message_document(message) for message in stored if message is not None]
+    assert client.get(f"{API}/conversations/{chat}/messages").json()["items"] == documents
+    assert [sent["message"], sent["reply"]] == documents
 
 
 def test_sending_twice_with_one_client_id_returns_the_first_result_and_writes_nothing(

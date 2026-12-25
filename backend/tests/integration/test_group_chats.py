@@ -42,6 +42,9 @@ def test_a_group_starts_with_its_characters_in_order(client: TestClient, engine:
     assert listed(client, character_id=alba) == listed(client, character_id=bruno) == [group["id"]]
     sent = client.post(f"{API}/conversations/{group['id']}/messages", json={"content": "Come va?"}).json()
     assert [reply["character_id"] for reply in (sent["reply"], *sent["others"])] == [bruno, alba]
+    # A page that loads the chat again knows who wrote each message too.
+    history = client.get(f"{API}/conversations/{group['id']}/messages").json()["items"]
+    assert [message["character_id"] for message in history] == [None, bruno, alba]
     # The same two can also talk alone with the user, and in another group.
     assert client.post(f"{API}/conversations", json={"character_id": alba}).json()["title"] == "Alba Rossi"
     assert client.post(f"{API}/conversations", json={"character_id": alba, "title": "Noi"}).json()["title"] == "Noi"

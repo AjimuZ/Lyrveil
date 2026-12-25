@@ -42,14 +42,16 @@ class VoiceOut(BaseModel):
 
 
 class MessageOut(BaseModel):
-    """A message as the chat shows it. `content` is the active variant's text, empty while a reply is queued. `job_id`
-    names the job that still produces it, which `POST /jobs/{id}/cancel` stops; null once the message is final. `voice`
-    is the sound of a voice message (lyrveil.domain.voice), whose `content` is the transcript."""
+    """A message as the chat shows it. `character_id` is the character that wrote it, null for the user (ADR 0090).
+    `content` is the active variant's text, empty while a reply is queued. `job_id` names the job that still produces
+    it, which `POST /jobs/{id}/cancel` stops; null once the message is final. `voice` is the sound of a voice message
+    (lyrveil.domain.voice), whose `content` is the transcript."""
 
     id: str
     conversation_id: str
     seq: int
     author: str
+    character_id: str | None
     kind: str
     status: str
     read_state: str | None
