@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, tzinfo
 from typing import Any
 
+from lyrveil.context.chat_words import words_for
 from lyrveil.context.time_context import elapsed_human
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_placeholders import render_text
@@ -25,7 +26,8 @@ PHOTO_PLACE_MINUTES = 60
 # The Italian description of an outfit has no maximum in the card, and these lines are never reduced.
 MAX_CLOTHES_CHARS = 200
 
-PHOTO_LINE = "Nella foto che hai mandato a {user}{when} ti si vede così. {shown}"
+# It follows the words that say where the photo was sent (lyrveil.context.chat_words).
+PHOTO_LINE = "{photo}{when} ti si vede così. {shown}"
 # The place and the clothes the photo model drew are English tags, hence the last sentence.
 UNTIL_LINE = "Vale finché {source} non dicono che {changes}. Se ne parli, usa parole tue."
 
@@ -69,7 +71,12 @@ def _clothes(photo: SentPhoto, card: CharacterCard, user_name: str) -> str:
 
 
 def photo_lines(
-    photo: SentPhoto, card: CharacterCard, user_name: str, now: datetime, zone: tzinfo | None
+    photo: SentPhoto,
+    card: CharacterCard,
+    user_name: str,
+    now: datetime,
+    zone: tzinfo | None,
+    company: Sequence[CharacterCard] = (),
 ) -> tuple[str, ...]:
     """Returns the photo lines of block 4 for a reply written at `now`, or () when the photo has nothing to tell.
 
@@ -77,7 +84,8 @@ def photo_lines(
     clothes up to PREVIOUS_PHOTO_MAX_MINUTES; the second says until when they hold. `card` is the stored card, whose
     placeholders are rendered here with `user_name`. `zone` is LYRVEIL_TZ while `chat.real_time` is on, and the lines
     then say how long ago the photo was sent and let the hour count as a change; with None they do neither. The age is
-    the clock's in both cases. No word depends on the character's gender.
+    the clock's in both cases. No word depends on the character's gender. With `company`, the cards of the other members
+    of a group, the photo was sent to the group.
     """
     minutes = int((now - photo.sent_at).total_seconds() // 60)
     if not 0 <= minutes <= PREVIOUS_PHOTO_MAX_MINUTES:
@@ -92,7 +100,11 @@ def photo_lines(
     changes = [*(["sei altrove"] if place else []), *(["hai cambiato abiti"] if clothes else [])]
     elapsed = "" if zone is None else elapsed_human(now, photo.sent_at, zone)
     return (
-        PHOTO_LINE.format(user=user_name, when=f" {elapsed}" if elapsed else "", shown=" ".join(shown)),
+        PHOTO_LINE.format(
+            photo=words_for(company).photo.format(user=user_name),
+            when=f" {elapsed}" if elapsed else "",
+            shown=" ".join(shown),
+        ),
         UNTIL_LINE.format(
             source="i messaggi" if zone is None else "i messaggi o l'ora", changes=" o che ".join(changes)
         ),

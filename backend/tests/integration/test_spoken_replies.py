@@ -35,7 +35,8 @@ from integration.test_reply_streaming import (
 from integration.test_spoken_messages import SpokenChat, Voices
 from integration.test_voice_abilities import opened_speech
 from integration.test_voice_messages import reply_id
-from lyrveil.context.blocks import SPOKEN_PHONE_LINE, SPOKEN_TEXT
+from lyrveil.context.blocks import SPOKEN_TEXT
+from lyrveil.context.chat_words import SPOKEN_PHONE_LINE
 from lyrveil.context.direction import direction_line
 from lyrveil.domain.conversations import Activity
 from lyrveil.domain.messages import Direction, Message, MessageStatus

@@ -474,10 +474,11 @@ not run.
 
 ## Group chat evaluation
 
-T-QLT-11 measures the group chats proposed by [ADR 0090](decisions/0090-group-conversations.md). The product has none.
-The test is `tests/quality/GroupChat.Tests.ps1`, and the probe `backend/tests/gpu_probe/group_chat.py` holds the group's
-texts. They replace listed lines of block 1 and of the anchor. When the product changes one of those lines, the probe
-stops and its unit tests fail: the group's line must then be written again.
+T-QLT-11 measures the group chats of [ADR 0090](decisions/0090-group-conversations.md). The test is
+`tests/quality/GroupChat.Tests.ps1`. Since P23.5 the probe `backend/tests/gpu_probe/group_chat.py` sends the product's
+own [group texts](prompting.md#groups), so what is measured is what the product does. Only the layout `roles`, which the
+product does not have, changes one sentence of block 1. When the product changes that sentence, the probe stops and its
+unit tests fail: the other layout's must then be written again.
 
 Two pairs of demo characters, Ilario with Tessa and Nerea with Tessa, get the messages and questions of
 `backend/tests/fixtures/group_chat/script.json` in two prompt layouts:

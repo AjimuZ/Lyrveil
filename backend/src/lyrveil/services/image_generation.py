@@ -521,7 +521,12 @@ class ImageGenerationService:
                 return None
             if message is not None:
                 chat = load_context_request(
-                    connection, message.conversation_id, message.seq, now=self._clock(), zone=self._zone
+                    connection,
+                    message.conversation_id,
+                    message.seq,
+                    now=self._clock(),
+                    zone=self._zone,
+                    character_id=message.character_id,
                 )
                 if chat is not None:
                     previous = image_repository.previous_chat_image(connection, message.conversation_id, message.seq)

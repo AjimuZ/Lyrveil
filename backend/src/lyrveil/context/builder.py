@@ -7,6 +7,9 @@ and the current message (block 8). The user every block names is the conversatio
 decides is the runtime's (TokenCounter): blocks and messages are counted one by one to choose what to try, and the whole
 prompt is counted with `special` before it is sent. The retriever's estimate only packs block 5. Nothing is written: the
 caller records the memory use after the reply is committed.
+
+A reply of a group (ADR 0090; docs/prompting.md, Groups) has no block 8: the whole transcript is the history, with who
+wrote each message, and the frame ends with the turn of the member.
 """
 
 from collections.abc import Mapping, Sequence
@@ -33,8 +36,9 @@ from lyrveil.context.blocks import (
     state_block,
     summary_block,
 )
+from lyrveil.context.chat_words import Companion, labelled, your_turn
 from lyrveil.context.debug_mode import debug_line, debug_note
-from lyrveil.context.dictation import Dictation, marked
+from lyrveil.context.dictation import Dictation, is_dictated, marked
 from lyrveil.context.lore import LoreItem, ordered, select
 from lyrveil.context.minimal import scenario_block
 from lyrveil.context.time_context import history_start_line
@@ -211,6 +215,12 @@ class ContextRequest:
     longest first. They are in the stable text, so none of them is asked to the retriever again.
 
     `debug_mode` adds the debug line (lyrveil.context.debug_mode) to the anchor, after the notes (ADR 0063).
+
+    `company` holds the other members of a group, in the order of the chat (ADR 0090), and is empty in a private chat.
+    Their cards are stored texts too. A reply of a group has no `current` and no `dictation`: `history` holds every
+    readable message before it, the ones it answers and those that other members wrote after them included, and
+    `answered_from` is the number of the first message of the user that it answers. The budget never takes the user's
+    messages from that number on.
     """
 
     character_id: str
@@ -241,6 +251,8 @@ class ContextRequest:
     profile: Sequence[ProfileFact] = ()
     dictation: Dictation | None = None
     spoken: bool = False
+    company: Sequence[Companion] = ()
+    answered_from: int | None = None
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -248,9 +260,20 @@ class ContextRequest:
         return (*self.history, *([] if self.current is None else [self.current]))
 
     @property
+    def asked(self) -> tuple[Message, ...]:
+        """The messages of the user that a reply of a group answers, which are in its history; none otherwise."""
+        first = self.answered_from
+        if first is None:
+            return ()
+        return tuple(item for item in self.history if item.author is Author.USER and item.seq >= first)
+
+    @property
     def current_text(self) -> str:
-        """The text of the current message, or "" for a proactive message."""
-        return "" if self.current is None else self.current.content
+        """What the user wrote that the reply answers: the text of the current message, or in a group the texts of
+        `asked`, one under the other. It is "" for a proactive message."""
+        if self.current is not None:
+            return self.current.content
+        return "\n".join(message.content for message in self.asked)
 
     @property
     def next_seq_floor(self) -> int:
@@ -333,14 +356,17 @@ def split_messages(
     return readable[:first], replace(burst[-1], seq=burst[0].seq, content=text)
 
 
-def _turns(message: Message, marker: str) -> tuple[Turn, ...]:
+def _turns(message: Message, marker: str, author: str = "") -> tuple[Turn, ...]:
     """Returns the turns of one message of the history. Its day `marker`, "" for most, stands at the start of the user's
     turn, and before a message of the character in a user turn of its own: the character never reads it as its own. A
-    dictated message has its mark after it (lyrveil.context.dictation)."""
+    dictated message has its mark after it (lyrveil.context.dictation). In a group `author` is the name of who wrote
+    it, which stands before the text; every member is a character here, whoever the reply is for."""
+    text = marked(message)
+    if author:
+        text = labelled(author, text)
     if message.author is Author.USER:
-        text = marked(message)
         return (Turn("user", f"{marker}\n{text}" if marker else text),)
-    reply = Turn("character", message.content)
+    reply = Turn("character", text)
     return (Turn("user", marker), reply) if marker else (reply,)
 
 
@@ -415,8 +441,23 @@ class _Run:
         # rendered with the first name and the name of the conversation's persona. Rendering is pure, so the stable
         # text stays the same bytes from one reply to the next (ADR 0031).
         user_name = request.persona.name
-        request = replace(request, card=render_card(request.card, user_name))
+        request = replace(
+            request,
+            card=render_card(request.card, user_name),
+            company=[replace(other, card=render_card(other.card, user_name)) for other in request.company],
+        )
         first_name = request.card.identity.first_name
+        company = [other.card for other in request.company]
+        # Who wrote each message of a group, by the id its messages name; the user's name no id.
+        self._authors: dict[str | None, str] = (
+            {
+                None: user_name,
+                request.character_id: first_name,
+                **{other.character_id: other.card.identity.first_name for other in request.company},
+            }
+            if company
+            else {}
+        )
         self._counter = counter
         self._retriever = retriever
         self._settings = settings
@@ -429,7 +470,7 @@ class _Run:
         self._boundary = max(
             (item.checkpoint.to_seq for item in request.summaries if item.checkpoint.status == ACTIVE), default=0
         )
-        self._global = global_instructions(request.card, request.persona, request.language)
+        self._global = global_instructions(request.card, request.persona, request.language, company)
         self._scenario = render_text(scenario_block(request.scenario), first_name, user_name)
         # docs/prompting.md (Placeholders): an entry's title and content are rendered as card texts, before the line
         # is counted, so its count and its bytes are the prompt's.
@@ -443,10 +484,17 @@ class _Run:
         # is the debug line, which follows the anchor's own lines (ADR 0063).
         extra = " ".join(request.extra_line.split())
         debug = debug_line(user_name) if request.debug_mode else ""
-        reminder = anchor(request.card, request.persona, request.notes, request.length, spoken=request.spoken)
+        reminder = anchor(request.card, request.persona, request.notes, request.length, company, spoken=request.spoken)
         self._anchor = "\n".join(part for part in (reminder, debug, extra) if part)
-        # The debug note follows the current message and is counted with the anchor (ADR 0063).
-        self._closing_note = debug_note(first_name, user_name) if request.debug_mode else ""
+        # The debug note follows the current message and is counted with the anchor (ADR 0063). In a group nothing
+        # follows the frame, so it closes the instruction.
+        note = debug_note(first_name, user_name) if request.debug_mode else ""
+        self._closing_note = "" if company else note
+        self._instruction = request.instruction
+        if company and not self._instruction:
+            dictated = any(is_dictated(message) for message in request.asked)
+            turn = your_turn(first_name, spoken=request.spoken, dictated=dictated)
+            self._instruction = f"{turn}\n{note}" if note else turn
 
     async def assemble(self, limit: int, llm_max_length: int) -> Assembly:
         request, settings = self._request, self._settings
@@ -457,7 +505,7 @@ class _Run:
         retrieved = await self._retrieve(settings.memory_target_tokens)
         by_id = {summary.checkpoint.id: summary for summary in request.summaries}
         checkpoints = [summary.checkpoint for summary in request.summaries]
-        candidates = [message for message in request.history if message.seq > self._boundary]
+        candidates = [message for message in request.history if message.seq > self._boundary or self._is_asked(message)]
         summary_budget = settings.summary_target_tokens
         selection = choose_summaries(checkpoints, self._boundary + 1, summary_budget)
         lore = ordered(request.lore)
@@ -575,7 +623,13 @@ class _Run:
         return state_block(state.lines, state.details if draft.state_details else (), time, request.photo)
 
     def _history_turns(self, message: Message) -> tuple[Turn, ...]:
-        return _turns(message, self._request.day_markers.get(message.id, ""))
+        author = self._authors.get(message.character_id, "")
+        return _turns(message, self._request.day_markers.get(message.id, ""), author)
+
+    def _is_asked(self, message: Message) -> bool:
+        """Tells whether `message` is one that a reply of a group answers: the budget never takes it."""
+        first = self._request.answered_from
+        return first is not None and message.author is Author.USER and message.seq >= first
 
     def _parts(self, draft: _Draft) -> ChatParts:
         request = self._request
@@ -671,9 +725,9 @@ class _Run:
     async def _current_text(self) -> tuple[str, bool]:
         """Returns the current message for the prompt and whether it was cut: a text over CURRENT_MAX_TOKENS keeps its
         start, cut a little under the proportional length and counted again until the count fits. A proactive message
-        has no current message: its instruction takes the place of block 8, uncut."""
+        and a reply of a group have no current message: an instruction takes the place of block 8, uncut."""
         if self._request.current is None:
-            return self._request.instruction, False
+            return self._instruction, False
         dictation = self._request.dictation
         text = self._request.current.content if dictation is None else dictation.text
         tokens = await self._tokens(text)
@@ -720,7 +774,8 @@ class _Run:
         if budget <= 0:
             return RetrievalResult(items=(), token_cost=0, candidate_count=0)
         request = self._request
-        recent = [message.content for message in request.history[-QUERY_TURNS:]]
+        before = [message for message in request.history if not self._is_asked(message)]
+        recent = [message.content for message in before[-QUERY_TURNS:]]
         query = RetrievalQuery(
             character_id=request.character_id,
             conversation_id=request.conversation_id,
@@ -743,14 +798,16 @@ class _Run:
 
     async def _fill(self, candidates: Sequence[Message], budget: int) -> tuple[list[Message], int]:
         """Returns the newest candidates whose turn costs fit `budget`, oldest first, and their total cost. Stops at the
-        first one that does not fit, so the history stays contiguous."""
+        first one that does not fit, so the history stays contiguous. In a group what follows the first message that the
+        reply answers is kept whatever it costs, that message included."""
         kept: list[Message] = []
         used = 0
-        for message in reversed(candidates):
-            cost = await self._turn_cost(message)
-            if used + cost > budget:
+        asked = next((index for index, message in enumerate(candidates) if self._is_asked(message)), len(candidates))
+        for index in reversed(range(len(candidates))):
+            cost = await self._turn_cost(candidates[index])
+            if used + cost > budget and index < asked:
                 break
-            kept.append(message)
+            kept.append(candidates[index])
             used += cost
         kept.reverse()
         return kept, used
@@ -814,7 +871,7 @@ class _Run:
                 draft.memories.pop()
             return before - await self._tokens(memory_block(draft.memories))
         if name in (HISTORY, HISTORY_BELOW_FLOOR):
-            if not draft.history:
+            if not draft.history or self._is_asked(draft.history[0]):
                 return None
             costs = [await self._turn_cost(message) for message in draft.history]
             floor = HISTORY_FLOOR_TOKENS if name == HISTORY else 0

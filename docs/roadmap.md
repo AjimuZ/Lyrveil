@@ -725,7 +725,11 @@ measurement, which still decides whether groups stay as they are.
   alone; a changed message weighed for each of them; **Ricorda questo** for every member that read the message; a group
   hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). No group can
   be started yet. Only the static checks ran; waiting on T-GRP-01 to T-GRP-03 in the `integration` level.
-- [ ] P23.5 Planned: the prompt of a member of a group, and the probe of T-QLT-11 on the product's own texts.
+- [ ] P23.5 The prompt of a member of a group ([Groups](prompting.md#groups)): who the others are, one transcript that
+  is the same for every member, and the turn at the end; its own card, state, notes, books and last photo. A private
+  chat keeps the same bytes, compared before and after with the demo characters. The probe of T-QLT-11 sends the
+  product's own texts, which are those it had. Only the static checks ran, and the functions without a database were
+  called by hand; waiting on T-GRP-04 in the `unit` and `integration` levels.
 - [ ] P23.6 Planned: who answers, one job for each reply, and messages that join the replies still waiting.
 - [ ] P23.7 Planned: extraction and summaries of a group.
 - [ ] P23.8 Planned: photos and voice messages of the right member.
@@ -733,8 +737,8 @@ measurement, which still decides whether groups stay as they are.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-GRP-01, T-GRP-02 and T-GRP-03 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on
-both catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
+Exit: T-GRP-01, T-GRP-02, T-GRP-03 and T-GRP-04 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11
+has run on both catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
 

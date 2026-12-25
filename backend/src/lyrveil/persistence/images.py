@@ -10,6 +10,8 @@ from typing import Any
 
 from sqlalchemy import Connection, RowMapping, text
 
+from lyrveil.domain.conversations import MemberKey
+
 
 @dataclass(frozen=True)
 class NewImage:
@@ -238,10 +240,10 @@ def previous_chat_image(connection: Connection, conversation_id: str, before_seq
     )
 
 
-def last_photo_of_character(connection: Connection, conversation_id: str, before_seq: int) -> RowMapping | None:
-    """Returns the scene, the outfit and the positive prompt of the live image, among those that show the character,
-    that the newest live message of the conversation before `before_seq` shows, or None (ADR 0083). `sent_at` is the
-    time of that message: a photo drawn again later is a new row, but the user got it then.
+def last_photo_of_character(connection: Connection, member: MemberKey, before_seq: int) -> RowMapping | None:
+    """Returns the scene, the outfit and the positive prompt of the live image, among those that show `member`, that
+    the newest live message of the conversation before `before_seq` shows, or None (ADR 0083). `sent_at` is the time of
+    that message: a photo drawn again later is a new row, but the user got it then.
 
     A photo of a detail (`focus`), of other people or of no people, whose `outfit_key` is `none`, is passed over: it
     does not tell where the character is or what it wears. Scenes stored before ADR 0071 have no `focus` and pass."""
@@ -251,11 +253,11 @@ def last_photo_of_character(connection: Connection, conversation_id: str, before
                 "SELECT g.scene_json, g.outfit_key, g.prompt_positive, m.created_at AS sent_at "
                 "FROM generated_images AS g JOIN messages AS m ON m.id = g.message_id "
                 "JOIN message_variants AS v ON v.id = m.active_variant_id AND v.image_id = g.id "
-                "WHERE g.conversation_id = :conversation AND g.deleted_at IS NULL AND g.outfit_key != 'none' "
-                "AND json_extract(g.scene_json, '$.focus') IS NULL AND m.seq < :seq AND m.deleted_at IS NULL "
-                "ORDER BY m.seq DESC LIMIT 1"
+                "WHERE g.conversation_id = :conversation AND g.character_id = :character AND g.deleted_at IS NULL "
+                "AND g.outfit_key != 'none' AND json_extract(g.scene_json, '$.focus') IS NULL AND m.seq < :seq "
+                "AND m.deleted_at IS NULL ORDER BY m.seq DESC LIMIT 1"
             ),
-            {"conversation": conversation_id, "seq": before_seq},
+            {"conversation": member.conversation_id, "character": member.character_id, "seq": before_seq},
         )
         .mappings()
         .first()

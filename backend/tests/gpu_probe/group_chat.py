@@ -3,10 +3,10 @@ writes, and the decision between the two layouts proposed by ADR 0090 (docs/cons
 evaluation).
 
 tests/quality/GroupChat.Tests.ps1 (repository root) runs this file in a container of the backend's test stage, with no
-network. The product has no group chat, so the group's texts live here until the measurement decides. They replace
-listed lines of the product's own block 1 and anchor, and a line that is no longer there raises ValueError, so an old
-text is never measured by mistake. Everything else is the product's: the cards of the demo characters, the other
-blocks, the formatter, the samplers, the cut at a name, the normalizer and the reply checks.
+network. What a group reads is the product's: its block 1 and anchor, the cards of the demo characters, the other
+blocks, the formatter, the samplers, the cut at a name, the normalizer and the reply checks. Only the layout `roles`,
+which the product does not have, changes one sentence of it, and a sentence that is no longer there raises ValueError,
+so an old text is never measured by mistake.
 
     python tests/gpu_probe/group_chat.py plan < {"family", "layout", "members", "history_tokens", "steps"}
     python tests/gpu_probe/group_chat.py prompt < {"family", "layout", "members", "messages", "outputs"}
@@ -47,6 +47,7 @@ from lyrveil.context.blocks import (
     reply_length,
     stable_text,
 )
+from lyrveil.context.chat_words import labelled, your_turn
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.retrieval import estimate_tokens
@@ -58,7 +59,7 @@ from lyrveil.services.demo_characters import DEMO_CARDS
 
 USAGE = "usage: group_chat.py plan|prompt|score < request.json"
 SCRIPT_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "group_chat" / "script.json"
-# The version of the group texts below. A new wording is a new measurement.
+# The version of the group's texts. A new wording in lyrveil.context.chat_words is a new measurement.
 PROMPT_VERSION: Final = "group_probe.v1"
 
 Layout = Literal["transcript", "roles", "alone"]
@@ -84,54 +85,10 @@ TARGETS: Final[dict[str, tuple[str, float]]] = {
     "extra_prompt_s": ("<=", 2.0),
 }
 
-# The lines of block 1 that speak of two people, as the product writes them, and what a group reads in their place.
-# `everyone` is the user and the other members joined by "e", `anyone` by "o", `others` the other members alone.
-BLOCK_1_LINES: Final[tuple[tuple[str, str], ...]] = (
-    (
-        "Stai interpretando {name} in una chat privata con {user}.",
-        "Stai interpretando {name} in una chat di gruppo con {everyone}.",
-    ),
-    (
-        "- Rispondi solo come {first}. Non scrivere mai le battute o le azioni di {user}.",
-        "- Rispondi solo come {first}, con un solo messaggio. Non scrivere mai le battute o le azioni di {anyone}.",
-    ),
-    (
-        "- Tu e {user} non siete nello stesso posto: vi scrivete dal telefono, ognuno da dove si trova.",
-        "- Tu, {everyone} non siete nello stesso posto: vi scrivete in un gruppo dal telefono, ognuno da dove si "
-        "trova.",
-    ),
-    (
-        "- Non puoi toccare o abbracciare {user}, né fare qualcosa insieme lì dove sei. Se {user} lo propone, o lo "
-        "scrive come se stesse succedendo, rispondi come si fa per messaggio: un abbraccio mandato a parole, la voglia "
-        "di vedervi.",
-        "- Non puoi toccare o abbracciare {anyone}, né fare qualcosa insieme lì dove sei. Se qualcuno lo propone, o lo "
-        "scrive come se stesse succedendo, rispondi come si fa per messaggio: un abbraccio mandato a parole, la voglia "
-        "di vedervi.",
-    ),
-    ("Come funziona questa chat:", "{members}\n\nCome funziona questa chat:"),
-    (
-        "- Prima di ogni messaggio di {user} trovi un contesto tra parentesi quadre. Non l'ha scritto {user}: usalo "
-        "per rispondere, ma non citarlo e non commentarlo.",
-        "{labels} Alla fine trovi un contesto tra parentesi quadre: non l'ha scritto nessuno del gruppo. Usalo per "
-        "rispondere, ma non citarlo e non commentarlo.",
-    ),
-)
-ANCHOR_LINES: Final[tuple[tuple[str, str], ...]] = (
-    (
-        "Stai scrivendo a {user} dal telefono: non siete nello stesso posto.",
-        "Stai scrivendo nel gruppo con {everyone}, dal telefono: non siete nello stesso posto.",
-    ),
-)
-# How the member reads who wrote what, by layout.
-LABELS: Final[dict[Layout, str]] = {
-    "transcript": "- Ogni messaggio comincia con il nome di chi l'ha scritto.",
-    "roles": "- I messaggi degli altri cominciano con il nome di chi li ha scritti, i tuoi no.",
-}
-MEMBERS_HEADER: Final = "Chi c'è nel gruppo:"
-# The instruction that ends the last user turn and gives the turn to the member.
-YOUR_TURN: Final = (
-    "Adesso tocca a te, {first}: scrivi il tuo prossimo messaggio nel gruppo, senza mettere il nome davanti."
-)
+# The sentence of the product's block 1 that tells the member how to read the transcript, and what the layout `roles`
+# says in its place. Every other text of a group is the product's (lyrveil.context.chat_words).
+TRANSCRIPT_SENTENCE: Final = "- Ogni messaggio comincia con il nome di chi l'ha scritto. "
+ROLES_SENTENCE: Final = "- I messaggi degli altri cominciano con il nome di chi li ha scritti, i tuoi no. "
 
 _WORD = re.compile(r"[^\W_]+")
 
@@ -225,58 +182,16 @@ def _script(text: str | None) -> Script:
 # The group's texts
 
 
-def _joined(names: Sequence[str], word: str) -> str:
-    """Returns `names` as an Italian list: "Marco e Tessa", or "Marco, Ilario e Tessa"."""
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
-
-
-def _replaced(text: str, lines: Sequence[tuple[str, str]], values: dict[str, str]) -> str:
-    """Returns `text` with each line of `lines` replaced. Raises ValueError when `text` does not hold a line exactly
-    once: the product's wording changed, and the group's text must be written again before it is measured."""
-    written = text.split("\n")
-    for product, group in lines:
-        line = product.format_map(values)
-        if written.count(line) != 1:
-            raise ValueError(f"the product's text no longer holds this line once: {line}")
-        written[written.index(line)] = group.format_map(values)
-    return "\n".join(written)
-
-
-def _values(card: CharacterCard, others: Sequence[CharacterCard], layout: Layout) -> dict[str, str]:
-    """Returns what the group's texts name, for the reply of `card` in a chat with the user and `others`."""
-    names = [other.identity.first_name for other in others]
-    them = _joined(names, "e")
-    members = [
-        MEMBERS_HEADER,
-        *(
-            f"- {_labels(other)[0]}, {other.identity.age} anni. {other.identity.narrative_identity}".rstrip()
-            for other in others
-        ),
-        f"- Di {them} sai solo questo e quello che {'scrive' if len(names) == 1 else 'scrivono'} qui.",
-        f"- Dai del {card.communication.address_form} anche a {them}.",
-    ]
-    return {
-        "name": _labels(card)[0],
-        "first": card.identity.first_name,
-        "user": PERSONA.name,
-        "everyone": _joined([PERSONA.name, *names], "e"),
-        "anyone": _joined([PERSONA.name, *names], "o"),
-        "members": "\n".join(members),
-        "labels": LABELS.get(layout, ""),
-    }
-
-
 def group_instructions(card: CharacterCard, others: Sequence[CharacterCard], layout: Layout) -> str:
-    """Returns block 1 for the reply of `card` in a group with `others`: the product's block with BLOCK_1_LINES
-    replaced. Raises ValueError when one of those lines changed in the product."""
-    block = global_instructions(card, PERSONA, LANGUAGE)
-    return _replaced(block, BLOCK_1_LINES, _values(card, others, layout))
-
-
-def group_anchor(card: CharacterCard, others: Sequence[CharacterCard], layout: Layout) -> str:
-    """Returns the anchor for the reply of `card` in a group with `others`, with ANCHOR_LINES replaced. Raises
-    ValueError when one of those lines changed in the product."""
-    return _replaced(anchor(card, PERSONA), ANCHOR_LINES, _values(card, others, layout))
+    """Returns block 1 for the reply of `card` in a group with `others`: the product's, where the layout `roles` changes
+    TRANSCRIPT_SENTENCE. Raises ValueError when the product no longer holds that sentence once: its wording changed, and
+    the other layout's must be written again before it is measured."""
+    block = global_instructions(card, PERSONA, LANGUAGE, others)
+    if layout != "roles":
+        return block
+    if block.count(TRANSCRIPT_SENTENCE) != 1:
+        raise ValueError(f"the product's text no longer holds this sentence once: {TRANSCRIPT_SENTENCE}")
+    return block.replace(TRANSCRIPT_SENTENCE, ROLES_SENTENCE)
 
 
 # The prompts
@@ -291,7 +206,7 @@ def _turn(said: Said, speaker: str, layout: Layout) -> Turn:
         return Turn("character", said.text)
     member = layout == "transcript" and said.author != PERSONA.name
     role: Role = "character" if member else "user"
-    return Turn(role, f"{said.author}: {said.text}")
+    return Turn(role, labelled(said.author, said.text))
 
 
 def reply_prompt(
@@ -300,7 +215,7 @@ def reply_prompt(
     """Returns the prompt of the next reply of `speaker`, after `said`, in a chat with the user and `others`.
 
     With layout `alone` it is the product's prompt for the last message of `said`, which must be the user's. In a group
-    the whole of `said` is history, and the last user turn holds the frame, the anchor and YOUR_TURN."""
+    the whole of `said` is history, and the last user turn holds the frame, the anchor and the turn of the member."""
     card, formatter = CARDS[speaker], formatter_for(family)
     company = [CARDS[other] for other in others]
     alone = layout == "alone"
@@ -314,13 +229,13 @@ def reply_prompt(
         history=tuple(_turn(message, speaker, layout) for message in (said[:-1] if alone else said)),
         state="",
         memories="",
-        anchor=anchor(card, PERSONA) if alone else group_anchor(card, company, layout),
+        anchor=anchor(card, PERSONA, company=company),
         character_first_name=speaker,
         user_display_name=PERSONA.name,
     )
     if alone:
         return formatter.chat(parts, said[-1].text)
-    return formatter.proactive(parts, YOUR_TURN.format(first=speaker))
+    return formatter.proactive(parts, your_turn(speaker))
 
 
 def reply_request(family: TextTemplate, speaker: str, prompt: str) -> dict[str, Any]:

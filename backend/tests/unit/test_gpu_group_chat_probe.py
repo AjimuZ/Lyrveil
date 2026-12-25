@@ -67,13 +67,11 @@ def _judged(speaker: str, text: str, *, topic: str | None = None, finish: str = 
 # The group's texts
 
 
-def test_block_1_of_a_group_changes_only_the_lines_about_two_people() -> None:
-    product = global_instructions(CARDS["Ilario"], probe.PERSONA, "it").split("\n")
-    group = probe.group_instructions(CARDS["Ilario"], [CARDS["Tessa"]], "transcript").split("\n")
-    # One replaced line is a heading, which stays after the section that enters before it.
-    assert len([line for line in product if line not in group]) == len(probe.BLOCK_1_LINES) - 1
+def test_block_1_of_a_group_is_the_one_of_the_product() -> None:
+    group = probe.group_instructions(CARDS["Ilario"], [CARDS["Tessa"]], "transcript")
+    assert group == global_instructions(CARDS["Ilario"], probe.PERSONA, "it", [CARDS["Tessa"]])
     assert "Stai interpretando Ilario Sant'Elmo in una chat di gruppo con Marco e Tessa." in group
-    assert not any("chat privata" in line for line in group)
+    assert "chat privata" not in group
     assert FICTION_FRAME.format(character="Ilario") in group
     assert all(f"- {limit.format(user='Marco')}" in group for limit in CHAT_LIMITS)
 
@@ -105,19 +103,14 @@ def test_only_the_transcript_says_that_every_message_has_a_name() -> None:
     assert "- I messaggi degli altri cominciano con il nome di chi li ha scritti, i tuoi no. Alla fine" in roles
 
 
-def test_a_changed_line_of_the_product_stops_the_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_changed_sentence_of_the_product_stops_the_layout_with_roles(monkeypatch: pytest.MonkeyPatch) -> None:
     def changed_block(*arguments: Any) -> str:
-        return global_instructions(*arguments).replace("in una chat privata", "in una chat a due")
-
-    def changed_anchor(*arguments: Any) -> str:
-        return anchor(*arguments).replace("dal telefono", "dal cellulare")
+        return global_instructions(*arguments).replace("Ogni messaggio comincia", "Ogni messaggio parte")
 
     monkeypatch.setattr(probe, "global_instructions", changed_block)
-    with pytest.raises(ValueError, match="chat privata"):
+    assert "Ogni messaggio parte" in probe.group_instructions(CARDS["Ilario"], [CARDS["Tessa"]], "transcript")
+    with pytest.raises(ValueError, match="Ogni messaggio comincia"):
         probe.group_instructions(CARDS["Ilario"], [CARDS["Tessa"]], "roles")
-    monkeypatch.setattr(probe, "anchor", changed_anchor)
-    with pytest.raises(ValueError, match="Stai scrivendo a Marco dal telefono"):
-        probe.group_anchor(CARDS["Ilario"], [CARDS["Tessa"]], "roles")
 
 
 # The prompts

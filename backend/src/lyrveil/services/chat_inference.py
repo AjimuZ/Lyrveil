@@ -73,12 +73,13 @@ from lyrveil.context.builder import (
     SummaryText,
     split_messages,
 )
+from lyrveil.context.chat_words import Companion
 from lyrveil.context.dictation import Dictation, dictation_of
 from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
 from lyrveil.context.photo_context import SentPhoto, photo_lines
 from lyrveil.context.time_context import day_markers, time_lines
-from lyrveil.domain.conversations import ConversationStatus, MemberKey
+from lyrveil.domain.conversations import Conversation, ConversationStatus, MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import from_utc_text
 from lyrveil.domain.messages import (
@@ -402,6 +403,7 @@ def load_context_request(
     hint: str = "",
     zone: tzinfo | None = None,
     burst: bool = False,
+    character_id: str | None = None,
 ) -> ContextRequest | None:
     """Reads what the reply at `before_seq` is built from: the character's whole card, the conversation's persona with
     its note as they are now (lyrveil.persistence.personas.chat_persona), the newest MAX_HISTORY_MESSAGES readable
@@ -416,6 +418,11 @@ def load_context_request(
 
     The current message is the newest one of the user. With `burst`, as for a reply, it holds every message the user
     wrote after the character's last one (split_messages, ADR 0100).
+
+    `character_id` is the member of a group that writes (ADR 0090), the first one of the chat when it is None. Its card,
+    state, notes, memories, books and last photo are read, and nothing that another member keeps; `company` holds the
+    others' cards. In a group the request has no current message: the history goes on to the newest message before
+    `before_seq`, replies of other members included, and `answered_from` tells where the messages it answers start.
 
     With an `instruction` the request is a proactive message's: it has no current message, every readable message
     before `before_seq` is history, and `hint` joins the memory query. It then never returns None.
@@ -446,14 +453,17 @@ def load_context_request(
     """
     conversation = conversation_repository.get(connection, conversation_id)
     assert conversation is not None
-    stored = character_repository.get_card(connection, conversation.character_id)
+    member = MemberKey(conversation_id, character_id or conversation.character_id)
+    stored = character_repository.get_card(connection, member.character_id)
     assert stored is not None, "a conversation's character cannot be removed while the chat exists"
+    company = _company(connection, conversation, member.character_id)
     # One more than the prompt reads: it only tells whether the first message of the history opens its day.
     stored_messages = repository.prompt_messages(connection, conversation_id, before_seq, MAX_HISTORY_MESSAGES + 1)
     messages = stored_messages[-MAX_HISTORY_MESSAGES:]
     current: Message | None = None
     dictation: Dictation | None = None
-    if instruction is None:
+    answered_from: int | None = None
+    if instruction is None and not company:
         answered_seq = repository.last_character_seq(connection, conversation_id, before_seq) if burst else None
         split = split_messages(messages, answered_seq)
         if split is None:
@@ -462,17 +472,29 @@ def load_context_request(
         dictation = dictation_of(messages, current)
     else:
         history = [message for message in messages if message.author is not Author.SYSTEM]
+    if instruction is None and company:
+        newest = next((message for message in reversed(history) if message.author is Author.USER), None)
+        if newest is None:
+            return None
+        # A round is the user's messages in a row: another member may have answered them before this one.
+        answered_seq = repository.last_character_seq(connection, conversation_id, newest.seq) if burst else None
+        split = split_messages([message for message in history if message.seq <= newest.seq], answered_seq)
+        assert split is not None
+        answered_from = split[1].seq
     persona = persona_repository.chat_persona(connection, conversation_id)
-    member = MemberKey(conversation_id, conversation.character_id)
+    others = [other.card for other in company]
     stored_state = state_repository.load_state(connection, member)
     language = conversation.effective_language
-    state = StateText() if stored_state is None else StateText(*state_lines(stored_state.state, persona, language))
+    state = (
+        StateText() if stored_state is None else StateText(*state_lines(stored_state.state, persona, language, others))
+    )
     # The newest NOTE_REPLIES replies start notes, and the one before them tells whether a V7 hit was the second.
-    recent = repository.reply_checks(connection, conversation_id, before_seq, NOTE_REPLIES + 1)
+    recent = repository.reply_checks(connection, member, before_seq, NOTE_REPLIES + 1)
     started = active_notes([recorded_checks(checks) for checks in recent])
     notes = tuple(note_text(check, stored.card, persona, language) for check in started)
     real_time = zone is not None and settings_repository.get_flag(connection, settings_repository.CHAT_REAL_TIME, True)
-    last = from_utc_text(history[-1].created_at) if history else None
+    before = [message for message in history if answered_from is None or message.seq < answered_from]
+    last = from_utc_text(before[-1].created_at) if before else None
     time: tuple[str, ...] = ()
     markers: dict[str, str] = {}
     if real_time and zone is not None:
@@ -480,7 +502,7 @@ def load_context_request(
         dated = [message for message in stored_messages if message.author is not Author.SYSTEM]
         lines = day_markers([from_utc_text(message.created_at) for message in dated], zone)
         markers = {message.id: line for message, line in zip(dated, lines, strict=True) if line}
-    sent = image_repository.last_photo_of_character(connection, conversation_id, before_seq)
+    sent = image_repository.last_photo_of_character(connection, member, before_seq)
     photo: tuple[str, ...] = ()
     if sent is not None:
         shown = SentPhoto(
@@ -489,15 +511,15 @@ def load_context_request(
             positive=sent["prompt_positive"],
             sent_at=from_utc_text(sent["sent_at"]),
         )
-        photo = photo_lines(shown, stored.card, persona.name, now, zone if real_time else None)
+        photo = photo_lines(shown, stored.card, persona.name, now, zone if real_time else None, others)
     sources = [
         LoreSource(book, tuple(lore_repository.list_entries(connection, book.id, enabled=True)))
-        for book in lore_repository.reply_books(connection, conversation.character_id, conversation_id)
+        for book in lore_repository.reply_books(connection, member.character_id, conversation_id)
     ]
     window = [message.content for message in (*history, *([] if current is None else [current]))]
     topic = topic_of_the_moment(connection, member, messages[-1].seq) if messages else None
     return ContextRequest(
-        character_id=conversation.character_id,
+        character_id=member.character_id,
         conversation_id=conversation_id,
         card=stored.card,
         persona=persona,
@@ -525,14 +547,29 @@ def load_context_request(
         day_markers=markers,
         profile=user_profile(
             connection,
-            character_id=conversation.character_id,
+            character_id=member.character_id,
             conversation_id=conversation_id,
             include_shared=conversation.shares_memory,
             persona=persona,
             now=now,
         ),
         dictation=dictation,
+        company=company,
+        answered_from=answered_from,
     )
+
+
+def _company(connection: Connection, conversation: Conversation, character_id: str) -> tuple[Companion, ...]:
+    """Returns the members of the chat other than `character_id` with their cards, in the order of the chat, or () in a
+    private one."""
+    company: list[Companion] = []
+    for member_id in conversation.member_ids:
+        if member_id == character_id:
+            continue
+        stored = character_repository.get_card(connection, member_id)
+        assert stored is not None, "a member of a group cannot be removed while the chat exists"
+        company.append(Companion(member_id, stored.card))
+    return tuple(company)
 
 
 def _log_assembly(job_id: str, conversation_id: str, assembly: Assembly) -> None:
@@ -833,7 +870,7 @@ class ChatInferenceService:
                 variant_id=variant_id,
                 seq=message.seq,
                 conversation_id=conversation.id,
-                character_id=conversation.character_id,
+                character_id=message.character_id or conversation.character_id,
                 direction=recorded_direction(params),
                 spoken=recorded_voice(params),
             )
@@ -1113,6 +1150,7 @@ class ChatInferenceService:
                 previous_memory_ids=previous,
                 zone=self._zone,
                 burst=True,
+                character_id=reply.character_id,
             )
 
         wanted = read(self._engine, load)

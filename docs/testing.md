@@ -1690,6 +1690,7 @@ chat on the real model is [T-QLT-11](#the-quality-level).
 | T-GRP-01 | Revision `0032` gives every stored chat its first member, its messages their author and its state and runs their member, and goes back only while no group exists (`test_migrations.py`) | Integration | P23 |
 | T-GRP-02 | Each member reads the same messages with its own cursor and keeps its own memories, episodes and relationship; a changed message is weighed for each; **Ricorda questo**; the shared pool of each member (`test_group_members.py`, `test_memory_retrieval.py`) | Integration | P23 |
 | T-GRP-03 | A group is listed with each of its characters, hidden when one is archived and deleted with any of them, and the other chats stay (`test_group_members.py`) | Integration | P23 |
+| T-GRP-04 | The prompt of a member: only the sentences about two people change, the transcript has the same bytes for every member, the messages that the reply answers survive every cut, and the card, the notes and the last photo are its own (`test_group_prompt.py`, `test_group_replies.py`) | Unit, integration | P23 |
 
 ### Proactive messages
 

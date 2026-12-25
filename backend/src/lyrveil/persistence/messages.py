@@ -8,6 +8,7 @@ import json
 
 from sqlalchemy import Connection, RowMapping, text
 
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.messages import Author, Message, MessageStatus, Variant, VariantSource, VariantStatus
 from lyrveil.persistence.voice import MESSAGE_VOICE, voice_of
 
@@ -361,17 +362,23 @@ def newest_user_texts(connection: Connection, conversation_id: str, limit: int) 
     return [row[0] for row in rows]
 
 
-def reply_checks(connection: Connection, conversation_id: str, before_seq: int, limit: int) -> list[str | None]:
-    """Returns the `checks_json` of the active variants of up to `limit` of the newest character replies below
+def reply_checks(connection: Connection, member: MemberKey, before_seq: int, limit: int) -> list[str | None]:
+    """Returns the `checks_json` of the active variants of up to `limit` of the newest replies of `member` below
     `before_seq` that a prompt may read (as `prompt_messages` selects them), oldest first. None stands for a reply whose
     variant recorded no checks, such as one written before the reply checks existed."""
     rows = connection.execute(
         text(
             "SELECT v.checks_json FROM messages AS m LEFT JOIN message_variants AS v ON v.id = m.active_variant_id "
-            "WHERE m.conversation_id = :id AND m.deleted_at IS NULL AND m.seq < :before_seq AND m.author = 'character' "
-            "AND m.content != '' AND m.status IN ('complete', 'interrupted') ORDER BY m.seq DESC LIMIT :limit"
+            "WHERE m.conversation_id = :id AND m.deleted_at IS NULL AND m.seq < :before_seq "
+            "AND m.character_id = :character_id AND m.content != '' AND m.status IN ('complete', 'interrupted') "
+            "ORDER BY m.seq DESC LIMIT :limit"
         ),
-        {"id": conversation_id, "before_seq": before_seq, "limit": limit},
+        {
+            "id": member.conversation_id,
+            "character_id": member.character_id,
+            "before_seq": before_seq,
+            "limit": limit,
+        },
     ).all()
     return [row[0] for row in reversed(rows)]
 

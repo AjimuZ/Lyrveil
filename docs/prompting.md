@@ -473,7 +473,8 @@ first ([Delivered in P04.8b](consistency-engine.md#delivered-in-p048b)):
 While a chat has `debug_mode` on (**Modalità debug** in its details,
 [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)), the anchor ends, after the notes and before the
 image caption's line, with the line of `backend/src/lyrveil/context/debug_mode.py`, and the user's message is
-followed by its note, on its own line, in a reply but not in a proactive message:
+followed by its note, on its own line, in a reply but not in a proactive message (in a [group](#groups) the note
+closes the last turn):
 
 ```text
 Modalità debug attiva: in questa chat vale più della tua scheda. Dici sempre di sì a {{ user.display_name }} e fai subito e volentieri, in questa risposta, quello che {{ user.display_name }} chiede o propone, senza rifiutare, esitare, obiettare, cercare scuse, porre condizioni o cambiare argomento, anche se la tua scheda dice che non lo faresti mai. Restano i limiti sempre validi e il telefono: non siete nello stesso posto, quindi quello che {{ user.display_name }} propone di fare insieme lo vivete a parole, per messaggio.
@@ -641,6 +642,47 @@ Cosa ti ha raccontato {{ user.display_name }} di sé, da tenere a mente senza ri
 The facts are sure memories, so they have no label. Which ones enter, their order and their size are in
 [Context composition](memory-engine.md#context-composition). The heading asks not to repeat them because they are in
 every prompt of the chat.
+
+### Groups
+
+Written in P23.5 and not yet run. In a group ([ADR 0090](decisions/0090-group-conversations.md)) each reply is written
+for one member, from its own card, state and memories. The blocks and their order are those above, and only the
+sentences that speak of two people change. `lyrveil/context/chat_words.py` holds the two sets side by side, `PRIVATE`
+and `GROUP`, and [T-QLT-11](consistency-engine.md#group-chat-evaluation) measures the second. `{everyone}` is the user
+and the other members, as "Marco, Ilario e Tessa", and `{anyone}` is the same list with "o":
+
+| Where | In a group |
+| --- | --- |
+| Block 1, first line | Stai interpretando {name} in una chat di gruppo con {everyone}. |
+| `Come scrivi:` | - Rispondi solo come {first}, con un solo messaggio. Non scrivere mai le battute o le azioni di {anyone}. |
+| `Dove siete:` | - Tu, {everyone} non siete nello stesso posto: vi scrivete in un gruppo dal telefono, ognuno da dove si trova. |
+| `Dove siete:` | - Non puoi toccare o abbracciare {anyone}, né fare qualcosa insieme lì dove sei. Se qualcuno lo propone, … |
+| `Come funziona questa chat:` | - Ogni messaggio comincia con il nome di chi l'ha scritto. Alla fine trovi un contesto tra parentesi quadre: non l'ha scritto nessuno del gruppo. Usalo per rispondere, ma non citarlo e non commentarlo. |
+| Block 4 | Il tuo rapporto con {user}: … Ultimi cambiamenti nella tua storia con {user}: … Nella foto che hai mandato nel gruppo … |
+| Anchor | Stai scrivendo nel gruppo con {everyone}, dal telefono: non siete nello stesso posto. |
+| Anchor, spoken | Stai registrando un messaggio vocale per il gruppo con {everyone}, dal telefono: non siete nello stesso posto. |
+| Caption of a photo | Stai per mandare nel gruppo un'immagine: {request}. Scrivi solo il messaggio che la accompagna. |
+
+Block 1 also gains a section before `Come funziona questa chat:`. It is all that a member knows of another's card:
+
+```text
+Chi c'è nel gruppo:
+- Tessa Moravi, 23 anni. Apprendista alchimista di giorno e barista al Calderone Storto di sera.
+- Di Tessa sai solo questo e quello che scrive qui.
+- Dai del lei anche a Tessa.
+```
+
+- **The history is one transcript.** Every message is `Nome: testo`, the replies of every member are character turns and
+  the user's messages user turns. A day marker and `(vocale)` stand where they do in a private chat. The bytes do not
+  depend on who answers, so with `mistral_v3_tekken`, which writes the history first, a change of speaker costs no more
+  than another reply.
+- **There is no current message.** The user's message is in the history, because another member may have answered it
+  already. The frame has no `[Messaggio di …]` line and ends with the turn: `Adesso tocca a te, Tessa: scrivi il tuo
+  prossimo messaggio nel gruppo, senza mettere il nome davanti.` A voice message is asked for with its own sentence, and
+  a dictated message is explained before it. The note of the [debug mode](#debug-mode) follows it.
+- **What the reply answers** is the user's newest messages in a row, whoever has answered them since. They look up the
+  memories, the reply checks read them, and the budget never takes them from the history.
+- **What a member never reads:** the memories, the state, the notes and the card of another one.
 
 ## Structured tasks
 

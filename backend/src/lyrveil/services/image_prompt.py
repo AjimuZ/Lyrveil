@@ -191,7 +191,8 @@ class ImagePromptStage:
         """
         settings = self._settings
         formatter = formatter_for(settings.template)
-        asked = replace(chat, extra_line=image_caption_line(chat.persona, request), photo=())
+        others = [other.card for other in chat.company]
+        asked = replace(chat, extra_line=image_caption_line(chat.persona, request, others), photo=())
         assembly = await self._builder.build(asked, formatter, min(settings.max_length, CAPTION_MAX_LENGTH))
         text_request = reply_request(assembly, formatter, settings, genkey, chat.persona.name)
         rules = CheckRules.for_chat(chat.card, chat.persona, chat.language)

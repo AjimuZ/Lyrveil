@@ -5,7 +5,9 @@ lines, block 13 from the facts of the user's profile, and the length bands.
 
 Pure and deterministic: the same card, persona and items give the same bytes, so the stable text stays identical
 between replies and KoboldCpp reuses it from its cache (ADR 0031). An empty line of a template is left out. The user is
-always the conversation's persona (ADR 0048). Token budgets are lyrveil.context.builder's; the scenario block is
+always the conversation's persona (ADR 0048). In a group (ADR 0090) the functions also take `company`, the cards of the
+other members, and the sentences that change are lyrveil.context.chat_words'; with an empty one the text is that of a
+private chat. Token budgets are lyrveil.context.builder's; the scenario block is
 lyrveil.context.minimal's. PromptTemplateService, with versioned Jinja2 files, is planned to replace the text here;
 until then it follows the templates of docs/prompting.md.
 """
@@ -15,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lyrveil.consistency.state import DIMENSIONS, RelationshipState, band
+from lyrveil.context.chat_words import anyone, everyone, full_name, members_section, words_for
 from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
 from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory, VisualProfile
 from lyrveil.domain.personas import ChatPersona
@@ -37,9 +40,7 @@ PROFILE_HEADER = "Cosa ti ha raccontato {name} di sé, da tenere a mente senza r
 # The anchor holds the first sentence of this many main traits and at most this many corrective notes (ADR 0031).
 ANCHOR_TRAITS = 2
 MAX_NOTES = 2
-# docs/image-generation.md (Caption): the extra line of a caption's dynamic context, and how much of the request it
-# quotes.
-CAPTION_LINE = "Stai per mandare a {user} un'immagine: {request}. Scrivi solo il messaggio che la accompagna."
+# docs/image-generation.md (Caption): how much of the request the line that asks for a caption quotes.
 CAPTION_REQUEST_CHARS = 300
 
 
@@ -65,25 +66,9 @@ NARRATION_TEXTS: dict[Narration, str] = {
     "libera": "Puoi descrivere tra asterischi quello che fai tu, lì dove sei.",
 }
 
-# ADR 0068: block 1's section on where the two are. The character and the user write to each other from their phones,
-# each in their own place. ADR 0074: this holds whatever the prompt itself tells, so the last line names every part that
-# may hold an in-person scene, the memories, the summary and the earlier messages included, and a gesture the user
-# writes as if it were happening is answered like one the user proposes. `{user}` is the persona.
-WHERE_YOU_ARE = (
-    "Dove siete:",
-    "- Tu e {user} non siete nello stesso posto: vi scrivete dal telefono, ognuno da dove si trova.",
-    "- Non puoi toccare o abbracciare {user}, né fare qualcosa insieme lì dove sei. Se {user} lo propone, o lo "
-    "scrive come se stesse succedendo, rispondi come si fa per messaggio: un abbraccio mandato a parole, la voglia di "
-    "vedervi.",
-    "- Se decidete di vedervi, l'incontro succede fuori da questa chat: qui vi scrivete prima o dopo.",
-    "- Vale anche se la tua scheda, lo scenario, gli esempi, i ricordi, il riassunto o i messaggi già scritti "
-    "raccontano scene di persona: da adesso vi scrivete dal telefono.",
-)
-# ADR 0068: the anchor's reminder of the same rule, right before the reply.
-PHONE_LINE = "Stai scrivendo a {user} dal telefono: non siete nello stesso posto."
 # ADR 0095: the anchor of a reply that the user will hear. A voice message is recorded from the phone too, so the rule
-# of ADR 0074 stays whole, and one line takes the place of those on the gestures and the emoji, which no voice can say.
-SPOKEN_PHONE_LINE = "Stai registrando un messaggio vocale per {user} dal telefono: non siete nello stesso posto."
+# of ADR 0074 stays whole (SPOKEN_PHONE_LINE), and one line takes the place of those on the gestures and the emoji,
+# which no voice can say.
 SPOKEN_TEXT = "Scrivi solo le parole che dici a voce, senza azioni o descrizioni tra asterischi, emoji, elenchi o link."
 # The longest band of a spoken reply, about a minute of voice.
 _SPOKEN_BAND: MessageLength = "medi"
@@ -187,12 +172,9 @@ def first_sentence(text: str) -> str:
     return _ended(match.group(0) if match else flat)
 
 
-def _full_name(card: CharacterCard) -> str:
-    identity = card.identity
-    return identity.first_name if not identity.last_name else f"{identity.first_name} {identity.last_name}"
-
-
-def global_instructions(card: CharacterCard, persona: ChatPersona, language: str) -> str:
+def global_instructions(
+    card: CharacterCard, persona: ChatPersona, language: str, company: Sequence[CharacterCard] = ()
+) -> str:
     """Returns block 1, version 4 of `system_global` (docs/prompting.md, Block 1), for a chat with `persona` in
     `language` (a code of LANGUAGE_NAMES, else Italian): the persona's name throughout, and its gender in the address
     line unless it is `non_indicato`. Never reduced.
@@ -202,8 +184,17 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
     never changes when a world is linked. Version 3 adds WHERE_YOU_ARE: the two write from their phones, each in their
     own place (ADR 0068). Version 4 extends it to the memories, the summary, the earlier messages and the gestures the
     user writes (ADR 0074). The fiction frame and the closing limits are the content policy's
-    (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062)."""
-    name, first, you = _full_name(card), card.identity.first_name, persona.name
+    (lyrveil.policy.allowed.FICTION_FRAME, lyrveil.policy.forbidden.CHAT_LIMITS; ADR 0062).
+
+    In a group with `company` it also says who the other members are (lyrveil.context.chat_words.members_section)."""
+    first, you, texts = card.identity.first_name, persona.name, words_for(company)
+    names = {
+        "name": full_name(card),
+        "first": first,
+        "user": you,
+        "everyone": everyone(you, company),
+        "anyone": anyone(you, company),
+    }
     language_name = LANGUAGE_NAMES.get(language, LANGUAGE_NAMES["it"])
     address = (
         f"- Quando ti rivolgi a {you}, usa il {persona.grammatical_gender}.\n"
@@ -211,21 +202,19 @@ def global_instructions(card: CharacterCard, persona: ChatPersona, language: str
         else ""
     )
     return (
-        f"Stai interpretando {name} in una chat privata con {you}.\n"
+        f"{texts.opening.format_map(names)}\n"
         f"{FICTION_FRAME.format(character=first)}\n"
         "\n"
         "Come scrivi:\n"
         f"- Scrivi in {language_name} naturale, come in una vera chat: frasi spontanee, niente tono da manuale.\n"
         "- Evita i calchi dall'inglese e le formule fatte. Non aprire i messaggi con "
         '"Certamente", "Ovviamente" o "Capisco".\n'
-        f"- Rispondi solo come {first}. Non scrivere mai le battute o le azioni di {you}.\n"
+        f"{texts.only_you.format_map(names)}\n"
         "- Non riassumere quello che ti è appena stato detto e non chiudere sempre con una domanda.\n"
         f"{address}"
-        "\n" + "\n".join(line.format(user=you) for line in WHERE_YOU_ARE) + "\n"
-        "\n"
-        "Come funziona questa chat:\n"
-        f"- Prima di ogni messaggio di {you} trovi un contesto tra parentesi quadre. Non l'ha scritto {you}: usalo "
-        "per rispondere, ma non citarlo e non commentarlo.\n"
+        "\n" + "\n".join(line.format_map(names) for line in texts.where_you_are) + "\n"
+        "\n" + (f"{members_section(card, company)}\n\n" if company else "") + "Come funziona questa chat:\n"
+        f"{texts.frame.format_map(names)}\n"
         "\n"
         "Cosa sai:\n"
         "- Conosci solo la tua scheda, le cose del tuo mondo, il vostro stato, i ricordi nel contesto e i messaggi di "
@@ -274,7 +263,7 @@ def canonical_identity(card: CharacterCard, dropped: frozenset[str] = frozenset(
     looks, clothing = _looks(card.visual), _one_line((card.visual.clothing,))
     head = [
         "Chi sei:",
-        f"{_full_name(card)}, {identity.age} anni. {identity.narrative_identity}".rstrip(),
+        f"{full_name(card)}, {identity.age} anni. {identity.narrative_identity}".rstrip(),
         f"Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else "",
         f"Lavoro: {_ended(identity.occupation)}" if identity.occupation and "occupation" not in dropped else "",
         f"Dove vivi: {_ended(identity.setting)}" if identity.setting and "setting" not in dropped else "",
@@ -366,10 +355,11 @@ def _listed(header: str, items: Sequence[str]) -> str:
 
 
 def state_lines(
-    state: RelationshipState, persona: ChatPersona, language: str | None
+    state: RelationshipState, persona: ChatPersona, language: str | None, company: Sequence[CharacterCard] = ()
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Returns block 4's lines and details for a conversation state (docs/prompting.md, Block 4), naming `persona`
-    where the bands name the user. `language` is the chat's, for comparing texts.
+    """Returns block 4's lines and details for the state of a character (docs/prompting.md, Block 4), naming `persona`
+    where the bands name the user. `language` is the chat's, for comparing texts. In a group with `company` the state
+    is still the one between the character and the user, and its lines say so.
 
     The lines, always kept, are the relationship (its narrative, or else the words of the four bands), the emotional
     state and the boundaries. The details, which the budget removes last, are the open threads, the newest GOALS_SHOWN
@@ -377,10 +367,11 @@ def state_lines(
     says is not said twice. A value never appears as a number, and an empty field leaves its line out. The topic has no
     line: the history already shows it, and an old one would pull the reply back to it. The time lines are P07.4's.
     """
+    texts = words_for(company)
     bands = ", ".join(STATE_BANDS[dimension][band(state.value(dimension))] for dimension in DIMENSIONS)
     relationship = state.narrative or bands.replace("{user}", persona.name)
     lines = (
-        f"Il vostro rapporto: {_ended(relationship)}",
+        f"{texts.relationship.format(user=persona.name)}: {_ended(relationship)}",
         f"Come ti senti ora: {_ended(state.emotional_state)}" if state.emotional_state else "",
         f"Limiti da rispettare: {_ended(state.boundaries)}" if state.boundaries else "",
     )
@@ -389,7 +380,7 @@ def state_lines(
     details = (
         _listed("Discorsi lasciati in sospeso", state.open_threads),
         _listed("Obiettivi di cui avete parlato", goals[-GOALS_SHOWN:]),
-        _listed("Ultimi cambiamenti nella vostra storia", state.narrative_changes[-CHANGES_SHOWN:]),
+        _listed(texts.changes.format(user=persona.name), state.narrative_changes[-CHANGES_SHOWN:]),
     )
     return tuple(line for line in lines if line), tuple(line for line in details if line)
 
@@ -425,6 +416,7 @@ def anchor(
     persona: ChatPersona,
     notes: Sequence[str] = (),
     length: MessageLength | None = None,
+    company: Sequence[CharacterCard] = (),
     *,
     spoken: bool = False,
 ) -> str:
@@ -433,15 +425,15 @@ def anchor(
     card's when it is None, the narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced.
 
     With `spoken` the reply is a voice message (ADR 0095): SPOKEN_PHONE_LINE stands for PHONE_LINE, and SPOKEN_TEXT for
-    the narration and emoji rules. Nothing else changes."""
-    identity, comm = card.identity, card.communication
+    the narration and emoji rules. Nothing else changes. In a group with `company` that line names everybody."""
+    identity, comm, texts = card.identity, card.communication, words_for(company)
     gender = f" Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else ""
     main = [trait.description for trait in card.traits if trait.category == "main_trait"][:ANCHOR_TRAITS]
-    phone = SPOKEN_PHONE_LINE if spoken else PHONE_LINE
+    phone = texts.spoken_phone if spoken else texts.phone
     form = SPOKEN_TEXT if spoken else f"{NARRATION_TEXTS[comm.narration]} {EMOJI_TEXTS[comm.emoji]}"
     lines = [
-        f"Ricorda: sei {_full_name(card)} e hai {identity.age} anni.{gender}",
-        phone.format(user=persona.name),
+        f"Ricorda: sei {full_name(card)} e hai {identity.age} anni.{gender}",
+        phone.format(user=persona.name, everyone=everyone(persona.name, company)),
         " ".join(first_sentence(description) for description in main),
         f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[length or comm.message_length].text} {form}",
         *notes[:MAX_NOTES],
@@ -449,12 +441,12 @@ def anchor(
     return "\n".join(line for line in lines if line)
 
 
-def image_caption_line(persona: ChatPersona, request: str) -> str:
+def image_caption_line(persona: ChatPersona, request: str, company: Sequence[CharacterCard] = ()) -> str:
     """Returns the extra line of the dynamic context that asks for an image's caption (docs/image-generation.md,
-    Caption), naming `persona`: the request on one line, cut at CAPTION_REQUEST_CHARS, without its final period, which
-    the line adds."""
+    Caption), naming `persona`, or the group when there is `company`: the request on one line, cut at
+    CAPTION_REQUEST_CHARS, without its final period, which the line adds."""
     flat = " ".join(request.split())[:CAPTION_REQUEST_CHARS].rstrip(" .")
-    return CAPTION_LINE.format(user=persona.name, request=flat)
+    return words_for(company).caption.format(user=persona.name, request=flat)
 
 
 def stable_text(*blocks: str) -> str:
