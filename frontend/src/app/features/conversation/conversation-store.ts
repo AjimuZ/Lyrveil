@@ -8,7 +8,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { ChatsStore } from '../chats/chats-store';
-import { ChatVoiceReplies, Conversation } from '../chats/chats.model';
+import { ChatMember, ChatVoiceReplies, Conversation, groupMembers } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
@@ -144,6 +144,8 @@ export class ConversationStore {
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly streamsState = signal<Readonly<Record<string, string>>>({});
   private readonly typingState = signal(false);
+  /** The character that the last `typing.started` was about. */
+  private readonly typistState = signal<string | null>(null);
   /** Whether the reply that is being written, or the last one that was, is a voice message. */
   private readonly recordingState = signal(false);
   private readonly pendingState = signal<readonly PendingSend[]>([]);
@@ -156,6 +158,8 @@ export class ConversationStore {
   private readonly gpuImageWorkState = signal(false);
 
   readonly conversation = this.conversationState.asReadonly();
+  /** The characters of a group, in their order; none in a chat with one character. */
+  readonly group = computed(() => groupMembers(this.conversationState()));
   /** The loaded messages, ascending by `seq`. Text of a reply still being produced is in `streams`. */
   readonly messages = this.messagesState.asReadonly();
   /** True until the first page arrives. */
@@ -207,7 +211,7 @@ export class ConversationStore {
   /** True while the reply that the character is generating is a voice message: no word of it is shown before its end. */
   readonly recording = computed(() => this.recordingState() && this.typing());
   /** True while the newest reply waits in the queue. A recording of the user is queued too, until it is transcribed. */
-  readonly queued = computed(() => this.messagesState().some((m) => m.status === 'queued' && m.author !== 'user'));
+  readonly queued = computed(() => this.nextQueued() !== undefined);
   /** The proactive settings of the open chat, or null until `loadProactive` has read them. */
   readonly proactive = this.proactiveState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
@@ -220,9 +224,17 @@ export class ConversationStore {
   /** The ids of the pending messages the user asked to stop, until each one ends or the server refuses. */
   readonly stopping = this.stoppingState.asReadonly();
   /** True while an image of this chat reports progress, so the header can say the character is drawing. */
-  readonly drawing = computed(() => {
-    const progress = this.imageProgressState();
-    return this.messagesState().some((m) => isDrawing(m) && progress[m.id] !== undefined);
+  readonly drawing = computed(() => this.drawn() !== undefined);
+  /** In a group, the character that `typing`, else `drawing`, else `queued` is about; null when none is true. */
+  readonly busyMember = computed<ChatMember | null>(() => {
+    if (this.group().length === 0) {
+      return null;
+    }
+    if (this.typing()) {
+      const writing = this.messagesState().find((m) => m.status === 'streaming');
+      return this.memberOf(writing?.character_id ?? this.typistState());
+    }
+    return this.memberOf((this.drawn() ?? this.nextQueued())?.character_id);
   });
   /**
    * The ids of queued text replies that wait for image work (T-ORC-13): a reply queued after an image of this chat
@@ -253,16 +265,26 @@ export class ConversationStore {
     return index < 0 ? null : { index, count: variants.items.length };
   });
 
+  /** The image of this chat that reports progress. */
+  private readonly drawn = computed(() => {
+    const progress = this.imageProgressState();
+    return this.messagesState().find((m) => isDrawing(m) && progress[m.id] !== undefined);
+  });
+  /** The first reply that waits in the queue. */
+  private readonly nextQueued = computed(() => this.messagesState().find((m) => m.status === 'queued' && m.author !== 'user'));
+
   constructor() {
-    const delivered = this.outbox.delivered.subscribe(({ result }) => {
-      // `receive` leaves out what belongs to another chat.
-      this.receive(result.message);
-      this.receive(result.reply);
-    });
+    // `receive` leaves out what belongs to another chat.
+    const delivered = this.outbox.delivered.subscribe(({ result }) => this.receiveRound(result));
     inject(DestroyRef).onDestroy(() => {
       delivered.unsubscribe();
       this.dispose();
     });
+  }
+
+  /** The character `id` of a group; null for no id, for one that is not in it, and in a chat with one character. */
+  memberOf(id: string | null | undefined): ChatMember | null {
+    return this.group().find((member) => member.character_id === id) ?? null;
   }
 
   /** Loads the chat and its newest page, connects the socket and starts following events. Safe to call again. */
@@ -715,8 +737,7 @@ export class ConversationStore {
         const result = await firstValueFrom(
           this.api.post<NoteResult>(`/messages/${message.id}/transcript`, content === undefined ? {} : { content }),
         );
-        this.receive(result.message);
-        this.receive(result.reply);
+        this.receiveRound(result);
       });
     } finally {
       this.transcribing.delete(message.id);
@@ -789,8 +810,7 @@ export class ConversationStore {
         return;
       }
       this.discard(entry.clientMessageId);
-      this.receive(result.message);
-      this.receive(result.reply);
+      this.receiveRound(result);
     } catch (failure) {
       if (ticket === this.generation) {
         this.replacePending({ ...entry, state: 'failed', error: toApiError(failure) });
@@ -858,6 +878,7 @@ export class ConversationStore {
     this.streamsState.set({});
     this.typingState.set(false);
     this.recordingState.set(false);
+    this.typistState.set(null);
     this.pendingState.set([]);
     this.variantsState.set(null);
     this.imageProgressState.set({});
@@ -950,8 +971,17 @@ export class ConversationStore {
       this.typingState.set(typing);
       // The start says it each time: a voice message can turn into a written reply, and the other way round.
       if (typing) {
+        const typist = data['character_id'];
         this.recordingState.set(data['recording'] === true);
+        this.typistState.set(typeof typist === 'string' ? typist : null);
       }
+    }
+  }
+
+  /** Puts what a request started into the list: the message of the user and every reply that it waits for. */
+  private receiveRound(result: NoteResult): void {
+    for (const message of [result.message, result.reply, ...(result.others ?? [])]) {
+      this.receive(message);
     }
   }
 

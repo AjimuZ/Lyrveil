@@ -32,6 +32,8 @@ export interface Message {
   readonly conversation_id: string;
   readonly seq: number;
   readonly author: MessageAuthor;
+  /** The character that writes or wrote it; null (or absent) for the user and the system. */
+  readonly character_id?: string | null;
   readonly kind: string;
   readonly status: MessageStatus;
   readonly read_state: string | null;
@@ -63,12 +65,16 @@ export interface MessageSearch {
 export interface SendResult {
   readonly message: Message;
   readonly reply: Message;
+  /** In a group, the replies after `reply`, in the order in which they are written; else empty (or absent). */
+  readonly others?: readonly Message[];
 }
 
 /** The answer of the routes that take a voice message, or its text. A message that gets no reply yet has a null one. */
 export interface NoteResult {
   readonly message: Message;
   readonly reply: Message | null;
+  /** As in `SendResult`. */
+  readonly others?: readonly Message[];
 }
 
 /** The answer of `POST /messages/{id}/voice`: the message, whose `voice` is being made or was there already. */

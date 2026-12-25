@@ -433,6 +433,10 @@ provides its own `ConversationStore` and opens the chat named by the route.
   character's name, the persona and its note, the worlds and the links **Apri il profilo** and **Apri la memoria**;
   docked from 1440 px, a drawer below, and on phones a drawer opened by `/chats/:id/details`, which built the screen
   again on each switch. The details below keep all of it.
+- **Groups (P23.10, [ADR 0090](decisions/0090-group-conversations.md)).** A chat with more than one character
+  (`groupMembers`, `ConversationStore.group`) shows every reply that a message, a recording or its transcript waits for:
+  `others` in the answer holds those after the first. `busyMember` is the character that writes, draws or waits first.
+  In a chat with one character `group` is empty and nothing changes. Written, not yet run.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile

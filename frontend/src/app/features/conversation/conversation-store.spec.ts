@@ -72,6 +72,16 @@ const chat: Conversation = {
   updated_at: '2026-11-07T10:00:00.000Z',
 };
 
+/** The same chat with two characters. */
+const group = {
+  ...chat,
+  title: 'Alba, Dario',
+  members: [
+    { character_id: 'ch1', first_name: 'Alba', name: 'Alba Neri', avatar_url: null },
+    { character_id: 'ch2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null },
+  ],
+} satisfies Conversation;
+
 const page = (items: Message[], next: number | null = null): MessagePage => ({ items, next_before_seq: next });
 const isChat = (request: { url: string }): boolean => request.url === '/api/v1/conversations/c1';
 const isNewest = (request: { url: string; params: { has(name: string): boolean } }): boolean =>
@@ -124,9 +134,9 @@ describe('ConversationStore', () => {
   });
 
   /** Opens the chat, answers both requests with `items`, and connects the fake socket. */
-  async function openWith(items: Message[], next: number | null = null): Promise<void> {
+  async function openWith(items: Message[], next: number | null = null, conversation: Conversation = chat): Promise<void> {
     const opened = store.open('c1');
-    backend.expectOne(isChat).flush(chat);
+    backend.expectOne(isChat).flush(conversation);
     backend.expectOne(isNewest).flush(page(items, next));
     await opened;
     // `open` connected the socket; the server now accepts it.
@@ -750,6 +760,73 @@ describe('ConversationStore', () => {
       await openWith([message('n1', 1, { author: 'user', voice: voice({ status: 'ready' }) })]);
       socket.receive(event('message.updated', { message: message('i1', 2, { kind: 'image', status: 'queued', content: '' }) }));
       expect(list()).toEqual([['n1', 1], ['i1', 2]]);
+    });
+  });
+
+  describe('a group (T-GRP-10)', () => {
+    const from = (character: string, id: string, seq: number, overrides: Partial<Message> = {}): Message =>
+      message(id, seq, { character_id: character, status: 'queued', content: '', ...overrides });
+    const ids = (): string[] => store.messages().map((item) => item.id);
+    const isPost = (path: string) => (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === `/api/v1/${path}`;
+
+    it('shows every reply that a message, a recording or its transcript waits for', async () => {
+      await openWith([], null, group);
+      const sending = store.send('Ciao a tutti');
+      backend.expectOne(isPost('conversations/c1/messages')).flush({
+        message: message('u1', 1, { author: 'user' }),
+        reply: from('ch1', 'r1', 2),
+        others: [from('ch2', 'r2', 3)],
+      });
+      await sending;
+      expect(ids()).toEqual(['u1', 'r1', 'r2']);
+
+      TestBed.inject(VoiceOutbox).send('c1', { wav: new Blob(['sound']), durationMs: 2000, waveform: [] });
+      backend.expectOne(isPost('conversations/c1/voice-messages')).flush({
+        message: message('n1', 4, { author: 'user', status: 'queued', content: '' }),
+        reply: from('ch2', 'r3', 5),
+        others: [from('ch1', 'r4', 6)],
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ids()).toEqual(['u1', 'r1', 'r2', 'n1', 'r3', 'r4']);
+
+      const again = store.transcribe(message('n1', 4, { author: 'user', status: 'failed', content: '' }), 'Ci siete?');
+      backend.expectOne(isPost('messages/n1/transcript')).flush({
+        message: message('n1', 7, { author: 'user', content: 'Ci siete?' }),
+        reply: from('ch1', 'r5', 8),
+        others: [from('ch2', 'r6', 9)],
+      });
+      expect(await again).toBe(true);
+      expect(ids()).toEqual(['u1', 'r1', 'r2', 'r3', 'r4', 'n1', 'r5', 'r6']);
+    });
+
+    it('tells who writes, who draws and who waits', async () => {
+      const busy = (): string | undefined => store.busyMember()?.first_name;
+      await openWith([message('u1', 1, { author: 'user' }), from('ch2', 'r1', 2), from('ch1', 'r2', 3)], null, group);
+      expect(store.group().map((member) => member.first_name)).toEqual(['Alba', 'Dario']);
+      expect([store.queued(), busy()]).toEqual([true, 'Dario']);
+
+      // Only the event says who writes, until the first word is in the message.
+      socket.receive(event('typing.started', { conversation_id: 'c1', character_id: 'ch2', recording: true }));
+      expect([store.recording(), busy()]).toEqual([true, 'Dario']);
+      socket.receive(event('message.completed', { message: from('ch2', 'r1', 2, { status: 'complete', content: 'Eccomi' }) }));
+      socket.receive(event('typing.stopped', { conversation_id: 'c1', character_id: 'ch2' }));
+      expect([store.typing(), busy()]).toEqual([false, 'Alba']);
+
+      socket.receive(event('message.updated', { message: from('ch1', 'r2', 3, { status: 'streaming' }) }));
+      expect([store.typing(), busy()]).toEqual([true, 'Alba']);
+      socket.receive(event('message.completed', { message: from('ch1', 'r2', 3, { status: 'complete', content: 'Ciao' }) }));
+      expect(store.busyMember()).toBeNull();
+
+      socket.receive(event('message.created', { message: from('ch2', 'i1', 4, { kind: 'image' }) }));
+      socket.receive(event('image.progress', { job_id: 'j1', message_id: 'i1', phase: 'loading', value: null, max: null }));
+      expect([store.drawing(), busy()]).toEqual([true, 'Dario']);
+    });
+
+    it('names nobody in a chat with one character', async () => {
+      await openWith([from('ch1', 'r1', 1)], null, { ...group, members: group.members.slice(0, 1) });
+      expect(store.group()).toEqual([]);
+      expect([store.queued(), store.busyMember(), store.memberOf('ch1')]).toEqual([true, null, null]);
     });
   });
 

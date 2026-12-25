@@ -13,6 +13,17 @@ export interface LastMessage {
   readonly text: string;
   /** Whether it has a sound to play. The text of a voice message is empty until its transcript is there. */
   readonly voice: boolean;
+  /** The character that wrote it; null (or absent) for the user. */
+  readonly character_id?: string | null;
+}
+
+/** One character of a chat. */
+export interface ChatMember {
+  readonly character_id: string;
+  readonly first_name: string;
+  /** First and last name. */
+  readonly name: string;
+  readonly avatar_url: string | null;
 }
 
 /** What the character is doing in a chat: producing text, drawing an image, or waiting in the queue. */
@@ -24,8 +35,11 @@ export type ChatVoiceReplies = 'default' | VoiceReplies;
 /** One row of `GET /conversations` (docs/api.md, Conversations). */
 export interface Conversation {
   readonly id: string;
+  /** The character of the chat, the first of a group. */
   readonly character_id: string;
   readonly character_name: string;
+  /** Every character of the chat, in their order. Read them through `groupMembers`. */
+  readonly members?: readonly ChatMember[];
   readonly title: string;
   readonly language: string | null;
   readonly effective_language: string;
@@ -49,6 +63,8 @@ export interface Conversation {
   /** The finished messages of the character after the read mark; the user's own messages never count. */
   readonly last_message?: LastMessage | null;
   readonly activity?: ConversationActivity | null;
+  /** The character that `activity` is about; null (or absent) with no activity. */
+  readonly activity_character_id?: string | null;
   /** Whether the reply that `activity` calls `typing` is a voice message; absent means no. */
   readonly recording?: boolean;
   /** Absent means `default`. */
@@ -63,6 +79,14 @@ export interface Conversation {
    * has it: the list always gives null.
    */
   readonly written_language?: string | null;
+}
+
+const NOBODY: readonly ChatMember[] = [];
+
+/** The characters of a group (ADR 0090); none for a chat with one, where `character_name` says who it is. */
+export function groupMembers(chat: Conversation | null): readonly ChatMember[] {
+  const members = chat?.members ?? NOBODY;
+  return members.length > 1 ? members : NOBODY;
 }
 
 export interface ConversationList {
