@@ -1099,7 +1099,7 @@ Since P27.4 ([ADR 0107](decisions/0107-download-models-from-the-app.md)) a model
 of a file are **Pronto**, **File non valido** and **Da scaricare**, and the command with **Copia il comando** is gone: it
 stays in [Operations](operations.md). A catalog profile whose files are not there has **Scarica** (named **Scarica** and
 the profile's name) in the place of **Usa**; one above the machine's tier keeps its disabled **Usa** and is not offered.
-The default of the tier is marked **Consigliato**.
+The default of the tier, and that of the realistic style, are marked **Consigliato**.
 
 - **Scarica** opens `lyr-download-dialog`: **Scaricare da Internet?**, then for each model its name, the bytes that are
   still missing, its license with the link of the catalog, and one line of what the license forbids. That line comes from

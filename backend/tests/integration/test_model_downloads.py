@@ -224,6 +224,9 @@ def test_the_overview_lists_every_catalog_profile_with_what_is_there(app: App) -
         True,
         None,
     )
+    # One text model, and one image model of each style.
+    defaults = [app.text, app.image, app.catalog.default_image("target", "realistic").id]
+    assert sorted(item["id"] for item in answer["profiles"] if item["default"]) == sorted(defaults)
     speech = [item for item in answer["profiles"] if item["kind"] == "speech"]
     assert [(item["default"], item["runs_here"]) for item in speech] == [(False, True)] * len(app.catalog.speech)
     # What a new chat uses, present or not. A chosen custom file is not of the catalog, so nothing stands for it.

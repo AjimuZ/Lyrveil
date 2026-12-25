@@ -199,6 +199,12 @@ class ModelDownloads:
     ) -> None:
         self._engine = engine
         self._profiles = {profile.id: profile for profile in catalog.profiles}
+        # The speech profiles are optional, so none is a default (ADR 0092).
+        self._defaults = {
+            catalog.default_text(tier).id,
+            catalog.default_image(tier, "anime").id,
+            catalog.default_image(tier, "realistic").id,
+        }
         self._tier = tier
         self._models_root = models_root
         self._files = ModelFiles(models_root)
@@ -264,8 +270,7 @@ class ModelDownloads:
             "license_accepted_on": next(
                 (item.get("accepted_on") for item in accepted if self._same_license(item, profile)), None
             ),
-            # The speech profiles are optional, so none is a default (ADR 0092).
-            "default": not isinstance(profile, SpeechProfile) and self._tier in profile.default_tiers,
+            "default": profile.id in self._defaults,
             "runs_here": self._runs_here(profile),
             "needed": profile.id in needed,
         }
