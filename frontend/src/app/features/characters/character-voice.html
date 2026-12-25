@@ -23,11 +23,12 @@
             [id]="'voice-' + row.id"
             [value]="row.id"
             [checked]="row.chosen"
+            [attr.aria-labelledby]="'voice-' + row.id + '-name'"
             [attr.aria-describedby]="'voice-' + row.id + '-about'"
             (change)="pick(row.id)"
           />
           <label class="words" [attr.for]="'voice-' + row.id">
-            <span class="name">
+            <span class="name" [id]="'voice-' + row.id + '-name'">
               {{ row.name }}
               @if (row.current) {
                 <span class="pill">{{ 'profile.voice.current' | t }}</span>

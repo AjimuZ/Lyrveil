@@ -102,6 +102,33 @@ test('a recording is heard, sent, written down and answered, from the keyboard',
   expect(message.voice.waveform).toHaveLength(64);
 });
 
+test('the voice of a character is heard and chosen in its profile, then answers a recording', async ({ page }) => {
+  const chatId = await openNewChat(page, 'Elsa');
+  const { character_id: characterId } = await (await page.request.get(`/api/v1/conversations/${chatId}`)).json();
+  await page.goto(`/characters/${characterId}`);
+  const voices = page.getByRole('group', { name: /^Voci per / });
+  await expect(voices.getByRole('radio')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Mostra tutte le voci' }).click();
+  await expect(voices.getByRole('radio')).toHaveCount(10);
+  await voices.getByRole('button', { name: 'Ascolta: Voce femminile 3' }).click();
+  await expect(voices.getByRole('button', { name: 'Metti in pausa: Voce femminile 3' })).toBeVisible();
+
+  await voices.getByRole('radio', { name: 'Voce femminile 3' }).check();
+  await page.getByRole('button', { name: 'Salva la voce' }).click();
+  await expect(page.getByText('Voce salvata.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  const { current } = await (await page.request.get(`/api/v1/characters/${characterId}/voice`)).json();
+  expect(current).toMatchObject({ voice: 'F3', chosen_by: 'user' });
+
+  // The choice of the settings that is there from the start: a recording is answered with a voice message.
+  await page.goto(`/chats/${chatId}`);
+  await record(page);
+  await page.keyboard.press('Enter');
+  await recorder(page).getByRole('button', { name: 'Invia' }).click();
+  const answer = page.locator('li.message:not(.mine)[data-status="complete"]');
+  await expect(answer.getByRole('button', { name: 'Riproduci' })).toBeVisible({ timeout: 30_000 });
+});
+
 test('a recording that does not arrive waits for its retry, and is one message', async ({ page }) => {
   const chatId = await openNewChat(page, 'Rita');
   let attempts = 0;
