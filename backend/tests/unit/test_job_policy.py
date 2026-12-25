@@ -1,6 +1,8 @@
 """Tests of the job policy table, the retry delays, and the identifier and timestamp helpers the queue stores."""
 
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -50,14 +52,25 @@ def test_retry_delays_follow_the_retry_table() -> None:
     assert policy_for(JobKind.VOICE_SYNTHESIS).retry_delay_s(1) == 3.0
 
 
-def test_new_ids_are_uuid_version_7_in_creation_order() -> None:
-    first = new_id()
-    later = [new_id() for _ in range(3)]
-    parsed = uuid.UUID(first)
-    assert (parsed.version, parsed.variant) == (7, uuid.RFC_4122)
-    assert len({first, *later}) == 4
-    # Within one millisecond the order is undefined, so only the timestamp prefix is compared.
-    assert all(first[:13] <= identifier[:13] for identifier in later)
+def test_new_ids_are_uuid_version_7_in_creation_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = time.time_ns()
+    made = [new_id() for _ in range(1000)]
+    # One millisecond for them all, then a clock that goes back by an hour: the order holds.
+    monkeypatch.setattr(time, "time_ns", lambda: now)
+    made += [new_id() for _ in range(1000)]
+    monkeypatch.setattr(time, "time_ns", lambda: now - 3_600 * 10**9)
+    made += [new_id() for _ in range(1000)]
+    assert len(set(made)) == len(made)
+    assert made == sorted(made)
+    assert {(uuid.UUID(made_id).version, uuid.UUID(made_id).variant) for made_id in made} == {(7, uuid.RFC_4122)}
+    # The first 48 bits are the Unix time in milliseconds.
+    assert 0 <= (uuid.UUID(made[0]).int >> 80) - now // 1_000_000 < 60_000
+
+
+def test_ids_made_by_several_threads_are_all_different() -> None:
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        made = [made_id for batch in pool.map(lambda _: [new_id() for _ in range(500)], range(8)) for made_id in batch]
+    assert len(set(made)) == 4000
 
 
 def test_timestamps_are_utc_text_with_milliseconds_and_reject_naive_values() -> None:

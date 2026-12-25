@@ -1,25 +1,50 @@
 """Primary keys and UTC timestamps in the stored forms of docs/data-model.md (Conventions)."""
 
-import os
+import secrets
 import time
 import uuid
 from datetime import UTC, datetime
+from threading import Lock
 
 _VERSION_7 = 0x7 << 76
 _RFC_4122_VARIANT = 0x2 << 62
+# A UUIDv7 holds 48 bits of milliseconds and, around the version and the variant, 74 that are free.
+_FREE_BITS = 74
+# The largest step from one identifier to the next while the clock does not move, in bits.
+_STEP_BITS = 32
+
+
+class _Sequence:
+    """The milliseconds and the free bits of the identifiers of this process, read as one number that only grows."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()
+        self._last = 0
+
+    def next(self) -> int:
+        """Returns the number of the time now with random free bits or, when that is not above the last one, the last
+        one plus a random step (RFC 9562, 6.2, method 2). Threads can call it together."""
+        drawn = (time.time_ns() // 1_000_000) << _FREE_BITS | secrets.randbits(_FREE_BITS)
+        with self._lock:
+            self._last = max(drawn, self._last + 1 + secrets.randbits(_STEP_BITS))
+            return self._last
+
+
+_sequence = _Sequence()
 
 
 def new_id() -> str:
     """Returns a new UUIDv7 as text: 48 bits of Unix milliseconds, then 74 random bits.
 
-    Identifiers made in a later millisecond sort after earlier ones as text, so primary keys follow creation time.
-    Two made within the same millisecond have no defined order. Python 3.12 has no uuid7, hence this helper.
+    The identifiers of one process sort as text in the order in which it made them, also within one millisecond and
+    when the clock goes back, so primary keys follow creation and the jobs of one moment keep their order in the queue.
+    Python 3.12 has no uuid7, hence this helper.
     """
-    millis = time.time_ns() // 1_000_000
-    random_bits = int.from_bytes(os.urandom(10), "big")
-    rand_a = random_bits >> 68  # 12 bits
-    rand_b = random_bits & ((1 << 62) - 1)
-    value = (millis & ((1 << 48) - 1)) << 80 | _VERSION_7 | rand_a << 64 | _RFC_4122_VARIANT | rand_b
+    number = _sequence.next()
+    millis_and_rand_a = number >> 62
+    rand_a = millis_and_rand_a & ((1 << 12) - 1)
+    rand_b = number & ((1 << 62) - 1)
+    value = (millis_and_rand_a >> 12) << 80 | _VERSION_7 | rand_a << 64 | _RFC_4122_VARIANT | rand_b
     return str(uuid.UUID(int=value))
 
 

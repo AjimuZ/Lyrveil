@@ -9,7 +9,7 @@ SQLite is the single database, at `data/db/lyrveil.sqlite3`. Only the backend op
 
 | Topic | Rule |
 | --- | --- |
-| Primary keys | `TEXT`, UUIDv7 from an internal helper, so identifiers sort by creation time. |
+| Primary keys | `TEXT`, UUIDv7 from an internal helper (`domain/identifiers.py`). They sort in the order in which the backend made them, also within one millisecond, and the queue relies on it for the jobs of one moment. |
 | Timestamps | UTC, ISO-8601 text with milliseconds, through a `UtcDateTime` type. Local time is computed only at display and prompt time. |
 | Booleans | `BOOLEAN` with `CHECK (col IN (0, 1))`. |
 | JSON columns | `TEXT` with `CHECK (json_valid(col))`, suffix `_json`, validated by a Pydantic model at the boundary. |
