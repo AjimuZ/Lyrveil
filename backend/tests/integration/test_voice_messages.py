@@ -833,19 +833,22 @@ async def test_the_chat_list_and_the_downloaded_chat_show_a_note_with_and_withou
     chat = chat_with("Arrivo", "")
     client = _client(settings, chat)
 
-    def preview() -> dict[str, object]:
+    def preview() -> str:
+        """The text of the last message in the list, which is the user's voice note each time."""
         [listed] = client.get(f"{API}/conversations").json()["items"]
-        shown: dict[str, object] = listed["last_message"]
-        return shown
+        shown = dict(listed["last_message"])
+        said: str = shown.pop("text")
+        assert shown == {"author": "user", "kind": "text", "voice": True, "character_id": None}
+        return said
 
     chat.note("a")
-    assert preview() == {"author": "user", "kind": "text", "text": "", "voice": True}
+    assert preview() == ""
     assert await chat.speech.run_once() is not None
-    assert preview() == {"author": "user", "kind": "text", "text": "Arrivo", "voice": True}
+    assert preview() == "Arrivo"
     lost = chat.note("b").message
     assert await chat.speech.run_once() is not None
     assert chat.message(lost.id).status is MessageStatus.FAILED
-    assert preview() == {"author": "user", "kind": "text", "text": "", "voice": True}
+    assert preview() == ""
 
     blocks = client.get(f"{API}/conversations/{chat.id}/export").text.split("\n\n")
     assert blocks[blocks.index("*Messaggio vocale, 0:01*") + 1] == "Arrivo"
