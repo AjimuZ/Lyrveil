@@ -1,7 +1,8 @@
 """Diagnostic routes of docs/api.md: the prompt assembly of a reply, the conversation's replies that have one, the
 memories behind a reply for the chat, and the application settings the settings hub writes (`GET` and `PATCH
 /settings`: `app.diagnostic_mode`, `chat.real_time` since ADR 0061, `proactive.enabled` and
-`proactive.max_per_day_global` since ADR 0086, and `images.auto_detect_requests`).
+`proactive.max_per_day_global` since ADR 0086, `images.auto_detect_requests`, and `voice.enabled` and `voice.replies`
+since ADR 0094).
 
 Like the other routes of this phase they stay out of the committed OpenAPI document until it is next regenerated with
 the Docker `openapi` target, so `include_in_schema` is off. Both diagnostic reads answer 404 while the mode is off; the
@@ -14,6 +15,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
+from lyrveil.domain.voice import VoiceReplies
 from lyrveil.scheduling.rules import MAX_MAX_PER_DAY_GLOBAL, MIN_MAX_PER_DAY_GLOBAL
 from lyrveil.services.app_settings import AppSettingsService
 from lyrveil.services.diagnostics import DiagnosticsService
@@ -164,6 +166,8 @@ class Settings(BaseModel):
     proactive_enabled: bool = Field(alias="proactive.enabled")
     proactive_daily_cap: int = Field(alias="proactive.max_per_day_global")
     photo_requests: bool = Field(alias="images.auto_detect_requests")
+    voice_enabled: bool = Field(alias="voice.enabled")
+    voice_replies: VoiceReplies = Field(alias="voice.replies")
 
 
 class SettingsPatch(BaseModel):
@@ -179,6 +183,8 @@ class SettingsPatch(BaseModel):
         Annotated[int, Field(strict=True, ge=MIN_MAX_PER_DAY_GLOBAL, le=MAX_MAX_PER_DAY_GLOBAL)] | None
     ) = Field(default=None, alias="proactive.max_per_day_global")
     photo_requests: bool | None = Field(default=None, alias="images.auto_detect_requests")
+    voice_enabled: bool | None = Field(default=None, alias="voice.enabled")
+    voice_replies: VoiceReplies | None = Field(default=None, alias="voice.replies")
 
 
 def get_service(request: Request) -> DiagnosticsService:
@@ -228,14 +234,16 @@ def _settings(service: DiagnosticsService, switches: AppSettingsService) -> Sett
         proactive_enabled=switches.proactive_enabled(),
         proactive_daily_cap=switches.proactive_daily_cap(),
         photo_requests=switches.photo_requests(),
+        voice_enabled=switches.voice_enabled(),
+        voice_replies=switches.voice_replies(),
     )
 
 
 @router.get("/settings", response_model=Settings, response_model_by_alias=True)
 def get_settings(service: DiagnosticsService = Service, switches: AppSettingsService = Switches) -> Settings:
-    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, `chat.real_time` and
-    `images.auto_detect_requests`, true by default, `proactive.enabled`, false by default, and
-    `proactive.max_per_day_global`, 6 by default."""
+    """Returns the application settings that exist: `app.diagnostic_mode`, false by default, `chat.real_time`,
+    `images.auto_detect_requests` and `voice.enabled`, true by default, `proactive.enabled`, false by default,
+    `proactive.max_per_day_global`, 6 by default, and `voice.replies`, `mirror` by default."""
     return _settings(service, switches)
 
 
@@ -243,8 +251,8 @@ def get_settings(service: DiagnosticsService = Service, switches: AppSettingsSer
 def patch_settings(
     body: SettingsPatch, service: DiagnosticsService = Service, switches: AppSettingsService = Switches
 ) -> Settings:
-    """Changes the settings present in the body and returns all of them. 422 for a key that does not exist and for a
-    daily maximum outside 1 to 24."""
+    """Changes the settings present in the body and returns all of them. 422 for a key that does not exist, for a
+    daily maximum outside 1 to 24 and for an unknown `voice.replies`."""
     if body.diagnostic_mode is not None:
         service.set_enabled(body.diagnostic_mode)
     if body.real_time is not None:
@@ -255,4 +263,8 @@ def patch_settings(
         switches.set_proactive_enabled(body.proactive_enabled)
     if body.photo_requests is not None:
         switches.set_photo_requests(body.photo_requests)
+    if body.voice_enabled is not None:
+        switches.set_voice_enabled(body.voice_enabled)
+    if body.voice_replies is not None:
+        switches.set_voice_replies(body.voice_replies)
     return _settings(service, switches)

@@ -638,10 +638,12 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   `user_preference` or `boundary` from a message of the character; `422 CONTENT_POLICY_BLOCKED` as for `POST /memories`.
   A refusal writes nothing.
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
-  "proactive.max_per_day_global": 6, "images.auto_detect_requests": true}` and `PATCH /settings` takes the
+  "proactive.max_per_day_global": 6, "images.auto_detect_requests": true, "voice.enabled": true,
+  "voice.replies": "mirror"}` and `PATCH /settings` takes the
   same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since
   P07.7, [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md), and `images.auto_detect_requests`
-  since P22.3; a daily maximum that is not a whole number from 1 to 24 is `422`). These two routes
+  since P22.3 and the two `voice` ones since P24.4; a daily maximum that is not a whole number from 1 to 24 is `422`,
+  and so is a `voice.replies` other than `never`, `mirror` and `sometimes`). These two routes
   hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 
@@ -667,7 +669,13 @@ These routes are not in `backend/openapi.json` until it is next regenerated with
 
 | Method and path | Purpose |
 | --- | --- |
+| `GET /voice` | What works now: `{"enabled": true, "replies": "mirror", "transcription_ready": true, "speech_ready": false}`. |
 | `GET /media/voice/{id}` | The sound, `audio/wav`, outside `/api/v1` like the images. `Range` gives a part of it with `206`. |
+
+`GET /voice` always answers `200`, within about 3 seconds. `enabled` and `replies` are the settings `voice.enabled` and
+`voice.replies`. Each `*_ready` tells whether that model can work now: it is false while the speech service is not
+installed, does not answer or lacks the model. The chat shows the microphone only when `enabled` and
+`transcription_ready` are both true. Delivered in P24.4 (`api/voice.py`).
 
 `{id}` is the `id` of the `voice`. `404` for a clip that does not exist, is deleted, or has no sound yet. The answer has
 `Cache-Control: no-store`, like the photos. Delivered in P24.4 (`api/media.py`, `services/voice_clips.py`).

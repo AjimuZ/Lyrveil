@@ -22,6 +22,10 @@ IMAGES_CONTEXTUAL_ENABLED = "images.contextual_enabled"
 PROACTIVE_ENABLED = "proactive.enabled"
 # docs/configuration.md (Proactive): the most proactive messages of all conversations in a local day. Default 6.
 PROACTIVE_MAX_PER_DAY_GLOBAL = "proactive.max_per_day_global"
+# docs/configuration.md (Voice): whether the user can send a voice message. On by default.
+VOICE_ENABLED = "voice.enabled"
+# docs/configuration.md (Voice): when a character answers with its own voice (lyrveil.domain.voice.VoiceReplies).
+VOICE_REPLIES = "voice.replies"
 # Not a user setting: true while `python -m lyrveil.cli drain` holds the job queue for a shutdown (JobQueue.paused,
 # lyrveil.jobs.drain). The backend sets it back to false when it starts.
 JOBS_PAUSED = "jobs.paused"

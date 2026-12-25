@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 # The limits of a recording, which are those of the speech service (docs/runtime-contracts.md, Speech endpoints).
 # 180 seconds are 5,760,044 bytes, and the rest is room for the extra header chunks some encoders write.
@@ -11,6 +12,11 @@ MAX_RECORDING_S = 180
 MAX_RECORDING_BYTES = 6_000_000
 # How many bars the bubble draws, each from 0 to 100.
 WAVEFORM_BARS = 64
+
+VoiceReplies = Literal["never", "mirror", "sometimes"]
+"""When a character answers with its own voice: never, after a voice note of the user, or also now and then."""
+
+VOICE_REPLIES_DEFAULT: VoiceReplies = "mirror"
 
 # Why a note has no transcript, beside the codes of the speech runtime (lyrveil.ports.speech_runtime) and of the job
 # queue. Nobody spoke in the recording, or its file is gone or damaged.

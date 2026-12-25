@@ -34,6 +34,7 @@ from lyrveil.api import (
     personas,
     scenarios,
     system,
+    voice,
 )
 from lyrveil.api import backups as backups_api
 from lyrveil.api import model_downloads as model_downloads_api
@@ -75,9 +76,11 @@ from lyrveil.persistence.database import (
 )
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.image_runtime import ImageRuntime
+from lyrveil.ports.speech_runtime import SpeechRuntime
 from lyrveil.ports.text_runtime import TextRuntime
 from lyrveil.runtimes.comfyui import ComfyUiRuntime
 from lyrveil.runtimes.koboldcpp import KoboldCppRuntime
+from lyrveil.runtimes.speech import SpeechServiceRuntime
 from lyrveil.scheduling.service import SchedulerService
 from lyrveil.services.active_prompting import ActivePrompting
 from lyrveil.services.ai_resources import AiResources
@@ -148,9 +151,10 @@ class Worker:
     `gpu.state`. With `launch_levels`, a text run out of memory and a failed load the orchestrator classified as out
     of memory lower the launch level. With `gpu_states` and `lifecycle_events`, LifecycleEventRecorder copies the
     orchestrator's events into `model_lifecycle_events` at each new state. With `maintenance`, the worker runs
-    `maintenance` jobs with it: the model reload and the custom file hash of ModelMaintenance. `main` passes
-    ComfyUiRuntime, the OrchestratorClient for the four orchestrator ports, the LaunchLevels of the data volume and
-    ModelMaintenance; tests pass fakes.
+    `maintenance` jobs with it: the model reload and the custom file hash of ModelMaintenance. `speech_runtime` is a
+    factory of the optional speech service (ADR 0092); without it no voice model is ready. `main` passes
+    ComfyUiRuntime, SpeechServiceRuntime, the OrchestratorClient for the four orchestrator ports, the LaunchLevels of
+    the data volume and ModelMaintenance; tests pass fakes.
     """
 
     text_runtime: Callable[[], AbstractAsyncContextManager[TextRuntime]]
@@ -162,6 +166,7 @@ class Worker:
     launch_levels: LaunchLevels | None = None
     maintenance: JobHandler | None = None
     image_runtime: Callable[[], AbstractAsyncContextManager[ImageRuntime]] | None = None
+    speech_runtime: Callable[[], AbstractAsyncContextManager[SpeechRuntime]] | None = None
     # Set by main(): each image job starts from the user's quality and profile for its style (ADR 0088, ADR 0104).
     # Fixed in tests.
     images: ImageSettingsSource = field(default_factory=ImageSettings)
@@ -205,6 +210,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     VisualProfileTranslationService, `memory_extraction` and
     `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
+    speech runtime, when the Worker has one, is in `app.state.speech` for the same time. The
     scheduler aborts a stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
     `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
     `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody
@@ -222,6 +228,9 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
         image_runtime: ImageRuntime | None = None
         if worker.image_runtime is not None:
             image_runtime = await stack.enter_async_context(worker.image_runtime())
+        speech_runtime: SpeechRuntime | None = None
+        if worker.speech_runtime is not None:
+            speech_runtime = await stack.enter_async_context(worker.speech_runtime())
         reply_source: ReplySource = worker.replies
         template_source: TemplateSource = worker.replies.template
         before_text: Callable[[], Awaitable[None]] | None = None
@@ -308,10 +317,12 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 )
                 group.start_soon(follower.run_forever)
             app.state.scheduler = scheduler
+            app.state.speech = speech_runtime
             try:
                 yield
             finally:
                 app.state.scheduler = None
+                app.state.speech = None
                 replies.close()
                 group.cancel_scope.cancel()
 
@@ -384,6 +395,7 @@ def create_app(
     app.state.daily_backup = daily_backup
     app.state.backups = backups
     app.state.scheduler = None
+    app.state.speech = None
     app.state.proactive = proactive
     if proactive is not None:
         proactive.publish_to(app.state.events)
@@ -410,6 +422,7 @@ def create_app(
     app.include_router(model_downloads_api.router, prefix=API_PREFIX)
     app.include_router(system.router, prefix=API_PREFIX)
     app.include_router(backups_api.router, prefix=API_PREFIX)
+    app.include_router(voice.router, prefix=API_PREFIX)
     app.include_router(events.router)
     app.include_router(media.router)
     headers = documented_headers(settings.http_port)
@@ -559,6 +572,7 @@ def main() -> int:
         launch_levels=launch_levels,
         maintenance=None if model_profiles is None else ModelMaintenance(model_profiles, orchestrator),
         image_runtime=ComfyUiRuntime,
+        speech_runtime=SpeechServiceRuntime,
         images=ImageSettings() if model_profiles is None else model_profiles.image_settings,
         prompting=None
         if model_profiles is None

@@ -381,8 +381,9 @@ Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):
 
 Built in P24.3 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)): `ports/speech_runtime.py`
 holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds `SpeechServiceRuntime`, the client of the
-[speech service](runtime-contracts.md#speech-service). No service, job or route uses it yet: recordings come with P24.5 and
-spoken replies with P24.7. Its tests are written, not yet run.
+[speech service](runtime-contracts.md#speech-service). Since P24.4 `main` opens it with the other runtimes, as
+`Worker.speech_runtime`, and `GET /voice` asks it which models are there. Spoken replies come with P24.7. Its tests are
+written, not yet run.
 
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
 - `state` says which of the two models are there. It is the way to know before asking for something: it loads nothing.

@@ -1,15 +1,17 @@
 """The application settings that are plain values and belong to no other service (docs/configuration.md, Application
-settings): `chat.real_time` (ADR 0061), the switch and the daily maximum of proactive messages (ADR 0086), and
-`images.auto_detect_requests`. Each read goes to `application_settings`, so a change applies from the next prompt, the
-next evaluation of the scheduler or the next message.
+settings): `chat.real_time` (ADR 0061), the switch and the daily maximum of proactive messages (ADR 0086),
+`images.auto_detect_requests`, and the two of the voice messages (ADR 0094). Each read goes to `application_settings`,
+so a change applies from the next prompt, the next evaluation of the scheduler or the next message.
 """
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import get_args
 
 from sqlalchemy import Connection, Engine
 
 from lyrveil.domain.identifiers import to_utc_text
+from lyrveil.domain.voice import VOICE_REPLIES_DEFAULT, VoiceReplies
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.settings import (
@@ -17,6 +19,8 @@ from lyrveil.persistence.settings import (
     IMAGES_AUTO_DETECT_REQUESTS,
     PROACTIVE_ENABLED,
     PROACTIVE_MAX_PER_DAY_GLOBAL,
+    VOICE_ENABLED,
+    VOICE_REPLIES,
 )
 from lyrveil.scheduling import store
 from lyrveil.scheduling.rules import parse_global_cap
@@ -25,6 +29,9 @@ from lyrveil.scheduling.rules import parse_global_cap
 REAL_TIME_DEFAULT = True
 # docs/image-generation.md (Manual mode): a message that asks for a photo gets one unless the user turns this off.
 PHOTO_REQUESTS_DEFAULT = True
+# ADR 0094: without the speech models the chat shows no microphone, so the switch starts on.
+VOICE_ENABLED_DEFAULT = True
+_VOICE_REPLIES: tuple[VoiceReplies, ...] = get_args(VoiceReplies)
 
 
 def _utc_now() -> datetime:
@@ -107,3 +114,29 @@ class AppSettingsService:
             lambda connection: settings_repository.set_flag(connection, IMAGES_AUTO_DETECT_REQUESTS, enabled, now),
         )
         return enabled
+
+    def voice_enabled(self) -> bool:
+        """Tells whether the user can send voice messages: on when no row was ever written."""
+        return read(
+            self._engine,
+            lambda connection: settings_repository.get_flag(connection, VOICE_ENABLED, VOICE_ENABLED_DEFAULT),
+        )
+
+    def set_voice_enabled(self, enabled: bool) -> bool:
+        """Turns voice messages on or off and returns the new state. The notes already sent stay as they are, and one
+        that waits for its transcript still gets it."""
+        now = to_utc_text(self._clock())
+        write(self._engine, lambda connection: settings_repository.set_flag(connection, VOICE_ENABLED, enabled, now))
+        return enabled
+
+    def voice_replies(self) -> VoiceReplies:
+        """Returns when a character answers with its voice, the default when no valid value is stored."""
+        stored = read(self._engine, lambda connection: settings_repository.get_value(connection, VOICE_REPLIES))
+        return next((choice for choice in _VOICE_REPLIES if choice == stored), VOICE_REPLIES_DEFAULT)
+
+    def set_voice_replies(self, replies: VoiceReplies) -> VoiceReplies:
+        """Stores when characters answer with their voice, and returns it. A chat can choose for itself
+        (`conversations.voice_replies`)."""
+        now = to_utc_text(self._clock())
+        write(self._engine, lambda connection: settings_repository.set_value(connection, VOICE_REPLIES, replies, now))
+        return replies
