@@ -15,7 +15,7 @@
     photoAction
     class="ob-btn ob-btn--secondary ob-btn--collapse"
     routerLink="/gallery"
-    [queryParams]="{ character: store.conversation()?.character_id, image: viewed() }"
+    [queryParams]="{ character: characterId(), image: viewed() }"
     replaceUrl
     [attr.aria-label]="'gallery.openIn' | t"
   >

@@ -228,7 +228,7 @@ tapped control on a touch screen does not keep its hover. Small controls keep a 
 | Component or helper | Rules |
 | --- | --- |
 | `ob-icon` | See Icons. |
-| `ob-avatar` | Circle, sizes 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88 and 96 px (48 by default). The picture when it loads, otherwise the first letter of the name in white on the profile gradient (4.53:1 at its lightest end). Never a made-up picture. Decorative unless it has `alt`. `ring` adds 3 px of `--ob-bg` around it. |
+| `ob-avatar` | Circle, sizes 28 (inside the picture of a group), 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88 and 96 px (48 by default). The picture when it loads, otherwise the first letter of the name in white on the profile gradient (4.53:1 at its lightest end). Never a made-up picture. Decorative unless it has `alt`. `ring` adds 3 px of `--ob-bg` around it. |
 | `ob-tabs` | WAI-ARIA tabs: a segmented track whose active tab is filled `--ob-primary` with white text, an optional icon above each label. Roving tab index, arrows, Home and End with automatic activation; the panel is focusable. `sticky` keeps the track at the top of its scroll box, at `--tabs-top`. |
 | `ob-gauge` | Segmented meter of a real value: `role="meter"` with its range and `valueText`, the fill cut at the exact proportion. Tones violet, pink, green, amber. An unknown value is a named image with a striped track, never zero. |
 | `ob-pill` | Renders `.ob-pill` with a `tone` and `small`. |

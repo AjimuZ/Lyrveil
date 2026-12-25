@@ -307,6 +307,8 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - **Rows** (`ul` "Conversazioni"): the primary avatar (`ob-avatar`, 60 px, 52 px on phones), the title, the
   character's name when it differs, a pin icon for a pinned chat with the hidden word **Fissata**, the time (lavender
   while replies are unread), the preview or the lavender activity hint, and the unread badge.
+  A group (P23.10) has the pictures of two characters, its names beside a title that does not say them, and the name
+  of who wrote the last message or is doing something: **Dario: Arrivo!**, **Dario sta scrivendo…**.
 - **Row menu.** **Azioni per ‹titolo›** sits at the row's end, revealed by opacity on hover and keyboard focus but
   never removed from the tab order. It opens a native popover inside the row's `li` with **Fissa in alto** or
   **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, and **Elimina**; Up, Down, Home and End move
@@ -435,8 +437,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
   again on each switch. The details below keep all of it.
 - **Groups (P23.10, [ADR 0090](decisions/0090-group-conversations.md)).** A chat with more than one character
   (`groupMembers`, `ConversationStore.group`) shows every reply that a message, a recording or its transcript waits for:
-  `others` in the answer holds those after the first. `busyMember` is the character that writes, draws or waits first.
-  In a chat with one character `group` is empty and nothing changes. Written, not yet run.
+  `others` in the answer holds those after the first. The first bubble of a run has the picture of the character beside
+  it (32 px) and its first name above the text, in the colour of its place in the chat; two characters in a row are two
+  runs (`startsGroup`). Everywhere else the message is also named after who wrote it: for a screen reader, in the
+  announcement of a finished reply, in the photo and in its link to the gallery (`characterOf`). The header has the
+  title of the chat and the pictures of two characters, one over the other (`lyr-chat-avatar`), and its line says who
+  writes or draws (`busyMember`). In a chat with one character nothing changes. Written, not yet run.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile

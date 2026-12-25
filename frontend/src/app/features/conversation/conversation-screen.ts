@@ -21,6 +21,7 @@ import { filter } from 'rxjs';
 
 import { VoicePlayer } from '../../core/audio/voice-player';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
+import { ObAvatar } from '../../shared/ui/avatar';
 import { ObDialog } from '../../shared/ui/dialog';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
@@ -118,6 +119,10 @@ export interface MessageRow {
   readonly text: string;
   readonly clock: string;
   readonly mine: boolean;
+  /** Who wrote it, in words. */
+  readonly name: string;
+  /** In a group, the character that wrote it: its picture, and its place in the chat, which gives its name a colour. */
+  readonly member: { readonly avatarUrl: string | null; readonly place: number } | null;
   /** The reply is produced but nothing has arrived: show the typing indicator or the queue note. */
   readonly waiting: boolean;
   /** The reply is queued behind image work: the queue note says it answers once the image is done. */
@@ -178,6 +183,7 @@ export interface DayRow {
  * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
  * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
+ * In a group the first bubble of a run has the name and the picture of the character that wrote it (ADR 0090).
  * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's messages show one check or two (the
  * character started answering), and the newest finished reply is reported read to the server. A thumbnail opens the
  * photo full screen (`lyr-chat-photos`), where an image can also be regenerated.
@@ -224,6 +230,7 @@ export interface DayRow {
     DirectionDialog,
     DownloadDialog,
     LanguageNotice,
+    ObAvatar,
     ObDialog,
     ObEmptyState,
     ObIcon,
@@ -317,7 +324,6 @@ export class ConversationScreen {
   /** **Cerca** on the details page: the find bar opens once the URL is back on the chat. */
   private findAfterPage = false;
 
-  protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
   /** Whether the replies wait for a text model that is not on this computer. The shell keeps the store up to date. */
   protected readonly noTextModel = computed(() => this.downloads.missing().some((model) => model.kind === 'text'));
   /** The model that transcribes, while it can be downloaded: the catalog has it and this computer has not. */
@@ -333,6 +339,7 @@ export class ConversationScreen {
     const imageProgress = this.store.imageProgress();
     const waitingForImage = this.store.waitingForImage();
     const stopping = this.store.stopping();
+    const places = this.store.group().map((member) => member.character_id);
     const transcriptionMissing = this.transcriptionMissing();
     const locale = this.translator.locale();
     const now = new Date();
@@ -352,8 +359,11 @@ export class ConversationScreen {
         currentDay = day;
         rows.push({ kind: 'day', key: `day-${day}`, label: this.dayLabel(message.created_at, now, locale) });
       }
-      const groupStart = startsGroup(previous?.author, message.author, newDay);
+      const groupStart = startsGroup(previous, message, newDay);
       previous = message;
+      const mine = message.author === 'user';
+      const author = this.store.characterOf(message);
+      const place = message.author === 'character' ? places.indexOf(author.id) : -1;
       const active = isActive(message);
       const text = active ? (streams[message.id] ?? message.content) : message.content;
       const drawing = isDrawing(message);
@@ -368,7 +378,9 @@ export class ConversationScreen {
         message,
         text,
         clock,
-        mine: message.author === 'user',
+        mine,
+        name: mine ? this.translator.t('conv.you') : author.name,
+        member: place < 0 ? null : { avatarUrl: author.avatarUrl, place },
         waiting,
         afterImage: waitingForImage.has(message.id),
         // A recording without a text has none to correct: it is typed, which is another request (`saveEdit`).
@@ -383,7 +395,7 @@ export class ConversationScreen {
         groupStart,
         // The character has not read a recording that has no text, whatever it wrote after it.
         read:
-          message.author === 'user' &&
+          mine &&
           (message.read_state === 'read' || (message.seq < answeredUpTo && (!recording || message.status === 'complete'))),
         image:
           typeof message.image_id === 'string'
@@ -575,8 +587,9 @@ export class ConversationScreen {
           (last === null || latest.seq > last.seq || (written !== null && latest.active_variant_id === written))
         ) {
           this.announcedReply = latest;
-          const text = latest.content.trim() !== '' ? latest.content : this.imageAlt();
-          this.announcer.announce(this.translator.t('conv.announce.reply', { name: this.name(), text }));
+          const { name } = this.store.characterOf(latest);
+          const text = latest.content.trim() !== '' ? latest.content : this.imageAlt(name);
+          this.announcer.announce(this.translator.t('conv.announce.reply', { name, text }));
         }
       });
     });
@@ -1132,12 +1145,12 @@ export class ConversationScreen {
     return this.translator.t('conv.image.step', { value: progress.value ?? 0, max: progress.max ?? 0 });
   }
 
-  protected imageAlt(): string {
-    return this.translator.t('conv.image.alt', { name: this.name() });
+  protected imageAlt(name: string): string {
+    return this.translator.t('conv.image.alt', { name });
   }
 
-  protected typingLabel(): string {
-    return this.translator.t(this.store.recording() ? 'conv.recording' : 'conv.typing', { name: this.name() });
+  protected typingLabel(name: string): string {
+    return this.translator.t(this.store.recording() ? 'conv.recording' : 'conv.typing', { name });
   }
 
   /**

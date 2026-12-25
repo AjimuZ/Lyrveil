@@ -77,12 +77,12 @@
               obLongPress
               (longPress)="pressed(menu, link, $event)"
             >
-              <ob-avatar class="avatar" [name]="conversation.title" [src]="conversation.avatar_url ?? null" [size]="avatarSize()" />
+              <lyr-chat-avatar [chat]="conversation" [name]="conversation.title" [size]="avatarSize()" />
               <span class="body">
                 <span class="line">
                   <span class="name">{{ conversation.title }}</span>
-                  @if (conversation.character_name !== conversation.title) {
-                    <span class="meta">{{ conversation.character_name }}</span>
+                  @if (whoIsIn(conversation); as names) {
+                    <span class="meta">{{ names }}</span>
                   }
                   @if (conversation.pinned) {
                     <ob-icon class="pin" name="pin" [size]="15" />
@@ -91,8 +91,8 @@
                   <time class="time" [attr.datetime]="conversation.last_message_at ?? conversation.created_at">{{ time(conversation) }}</time>
                 </span>
                 <span class="line">
-                  @if (conversation.activity; as activity) {
-                    <span class="preview live" data-testid="chat-activity">{{ activityText(activity, conversation.recording === true) }}</span>
+                  @if (activity(conversation); as doing) {
+                    <span class="preview live" data-testid="chat-activity">{{ doing }}</span>
                   } @else if (preview(conversation); as line) {
                     <span class="preview" data-testid="chat-preview">{{ line }}</span>
                   }

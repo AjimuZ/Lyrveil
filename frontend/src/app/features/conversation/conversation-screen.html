@@ -77,6 +77,7 @@
                   [attr.data-row]="row.key"
                   [id]="'msg-' + row.key"
                   [class.mine]="row.mine"
+                  [class.member]="row.member !== null"
                   [class.start]="row.groupStart"
                   [class.found]="find.matchSet().has(row.message.seq)"
                   [class.current]="find.current() === row.message.seq"
@@ -86,9 +87,16 @@
                   [obLongPress]="pressSelects()"
                   (longPress)="select(row, $event)"
                 >
+                  @let shownMember = row.groupStart ? row.member : null;
+                  @if (shownMember !== null) {
+                    <ob-avatar class="face" [name]="row.name" [src]="shownMember.avatarUrl" [size]="32" />
+                  }
                   <div class="main">
                     <div class="bubble" [class.pictured]="row.image !== null && !editingThis" [class.edited]="row.message.edited_at !== null">
-                      <span class="ob-sr-only">{{ row.mine ? ('conv.you' | t) : name() }}:</span>
+                      <span class="ob-sr-only">{{ row.name }}:</span>
+                      @if (shownMember !== null) {
+                        <p class="author" aria-hidden="true" [attr.data-place]="shownMember.place">{{ row.name }}</p>
+                      }
                       @if (row.sound; as sound) {
                         <lyr-voice-note [note]="sound" />
                       }
@@ -113,7 +121,7 @@
                       } @else {
                         @if (row.image; as image) {
                           <button type="button" class="picture" [attr.aria-label]="'conv.image.open' | t" (click)="chatPhotos.open(image.id)">
-                            <img class="image" [src]="image.thumbnailUrl" [alt]="imageAlt()" />
+                            <img class="image" [src]="image.thumbnailUrl" [alt]="imageAlt(row.name)" />
                           </button>
                         }
                         @if (row.drawing) {
@@ -139,9 +147,9 @@
                           } @else if (row.message.status === 'queued') {
                             <p class="hint">{{ (row.afterImage ? 'conv.queuedAfterImage' : 'conv.queued') | t }}</p>
                           } @else {
-                            <span class="typing" role="status" [attr.aria-label]="typingLabel()">
+                            <span class="typing" role="status" [attr.aria-label]="typingLabel(row.name)">
                               <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-                              <span class="typing-text">{{ typingLabel() }}</span>
+                              <span class="typing-text">{{ typingLabel(row.name) }}</span>
                             </span>
                           }
                         } @else if (row.transcribing) {

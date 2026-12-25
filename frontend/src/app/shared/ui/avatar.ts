@@ -1,8 +1,8 @@
 // ob-avatar: a round picture of a character or person, or their initial when there is no picture.
 import { ChangeDetectionStrategy, Component, booleanAttribute, computed, input, linkedSignal } from '@angular/core';
 
-/** The sizes of the prototype, in CSS pixels: 32 for small lists up to 96 for a profile hero. */
-export const AVATAR_SIZES = [32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88, 96] as const;
+/** The sizes of the prototype, in CSS pixels, from 32 for small lists to 96 for a profile hero, and 28 inside a group. */
+export const AVATAR_SIZES = [28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 72, 80, 88, 96] as const;
 export type AvatarSize = (typeof AVATAR_SIZES)[number];
 
 /** The first character of the trimmed `name`, uppercased in Italian; empty for a blank name. */

@@ -826,7 +826,7 @@ describe('ConversationStore', () => {
     it('names nobody in a chat with one character', async () => {
       await openWith([from('ch1', 'r1', 1)], null, { ...group, members: group.members.slice(0, 1) });
       expect(store.group()).toEqual([]);
-      expect([store.queued(), store.busyMember(), store.memberOf('ch1')]).toEqual([true, null, null]);
+      expect([store.queued(), store.busyMember()]).toEqual([true, null]);
     });
   });
 

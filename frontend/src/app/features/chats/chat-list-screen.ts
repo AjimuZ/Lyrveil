@@ -22,7 +22,6 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
-import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
@@ -30,17 +29,13 @@ import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { FirstStartCard } from '../models/first-start-card';
 import { ShortcutService } from '../shortcuts/shortcut-service';
+import { activityText } from './activity-text';
 import { formatActivity } from './activity-time';
+import { ChatAvatar } from './chat-avatar';
 import { ChatsStore } from './chats-store';
-import { Conversation, ConversationActivity, ConversationStatus } from './chats.model';
+import { Conversation, ConversationStatus, groupMembers, memberOf } from './chats.model';
 import { DeleteChatDialog } from './delete-chat-dialog';
 import { NewChatDialog } from './new-chat-dialog';
-
-const ACTIVITY_TEXT: Readonly<Record<ConversationActivity, TextKey>> = {
-  typing: 'chats.activity.typing',
-  drawing: 'chats.activity.drawing',
-  queued: 'chats.activity.queued',
-};
 
 interface Tab {
   readonly status: ConversationStatus;
@@ -56,7 +51,8 @@ type RowAction = 'pin' | 'archive' | 'delete';
  * and the list "Conversazioni". Each row links to its chat and shows the primary avatar (the initial while it has
  * none), the title, a pin for a pinned chat (with the word **Fissata** for assistive technology), the time of the last
  * activity, a one-line preview of the newest finished message (the user's own prefixed with **Tu:**) or, while the
- * character types, draws or waits in the queue, that hint in lavender, and the unread count. The open chat's row
+ * character types, draws or waits in the queue, that hint in lavender, and the unread count. A group shows the pictures
+ * of two characters (`lyr-chat-avatar`), and who wrote the message or does the work is named. The open chat's row
  * (`openId`) has `aria-current="page"`. Loading, empty and error states are shown.
  *
  * Each row has a menu with pin, archive and delete: a native `popover` inside the row's `li`, opened by **Azioni
@@ -76,10 +72,10 @@ type RowAction = 'pin' | 'archive' | 'delete';
   imports: [
     RouterLink,
     TranslatePipe,
+    ChatAvatar,
     DeleteChatDialog,
     FirstStartCard,
     NewChatDialog,
-    ObAvatar,
     ObEmptyState,
     ObIcon,
     ObLongPress,
@@ -260,8 +256,15 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     return formatActivity(conversation.last_message_at ?? conversation.created_at, new Date(), this.translator.locale());
   }
 
-  /** The one-line preview of the newest finished message: the user's own are prefixed, an image without a caption and a
-   * voice message are named. Empty while the chat has no finished message. */
+  /** The names of the characters where the title does not say them; empty when it does. */
+  protected whoIsIn(conversation: Conversation): string {
+    const members = groupMembers(conversation);
+    const names = members.length > 0 ? members.map((member) => member.first_name).join(', ') : conversation.character_name;
+    return names === conversation.title ? '' : names;
+  }
+
+  /** The one-line preview of the newest finished message: the user's own and those of a group say who wrote them, an image
+   * without a caption and a voice message are named. Empty while the chat has no finished message. */
   protected preview(conversation: Conversation): string {
     const last = conversation.last_message;
     if (last === null || last === undefined) {
@@ -273,11 +276,24 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     } else if (text === '' && last.kind !== 'text') {
       text = this.translator.t('chats.preview.image');
     }
-    return last.author === 'user' && text !== '' ? this.translator.t('chats.preview.you', { text }) : text;
+    if (text === '') {
+      return '';
+    }
+    if (last.author === 'user') {
+      return this.translator.t('chats.preview.you', { text });
+    }
+    const author = memberOf(conversation, last.character_id);
+    return author === null ? text : this.translator.t('chats.preview.member', { name: author.first_name, text });
   }
 
-  protected activityText(activity: ConversationActivity, recording: boolean): string {
-    return this.translator.t(recording && activity === 'typing' ? 'chats.activity.recording' : ACTIVITY_TEXT[activity]);
+  /** What a character of the chat is doing, in words; empty when none is doing anything. */
+  protected activity(conversation: Conversation): string {
+    const { activity } = conversation;
+    if (activity === null || activity === undefined) {
+      return '';
+    }
+    const doing = activity === 'typing' && conversation.recording === true ? 'recording' : activity;
+    return activityText(this.translator, doing, memberOf(conversation, conversation.activity_character_id));
   }
 
   protected unreadLabel(conversation: Conversation): string {

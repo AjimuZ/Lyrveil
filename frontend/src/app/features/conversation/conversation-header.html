@@ -72,7 +72,7 @@
     </a>
   }
   <div class="who">
-    <ob-avatar [name]="name() || '?'" [src]="conversation?.avatar_url ?? null" [size]="narrow() ? 40 : 56" />
+    <lyr-chat-avatar [chat]="conversation" [name]="name() || '?'" [size]="narrow() ? 40 : 56" />
     <div class="words">
       <div class="title">
         <h1 class="name">{{ name() || ('screen.conversation' | t) }}</h1>
@@ -84,8 +84,8 @@
         }
       </div>
       <p class="status" role="status">
-        @if (status(); as key) {
-          {{ key | t }}
+        @if (status(); as text) {
+          {{ text }}
         }
       </p>
     </div>

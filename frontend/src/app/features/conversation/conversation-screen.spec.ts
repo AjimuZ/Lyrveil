@@ -445,6 +445,72 @@ describe('ConversationScreen', () => {
     expect(root().querySelector('[data-testid="debug-pill"]')).toBeNull();
   });
 
+  describe('a group (T-GRP-10)', () => {
+    const now = new Date().toISOString();
+    const group: Conversation = {
+      ...chat,
+      character_name: 'Alba Neri',
+      title: 'Alba, Dario',
+      members: [
+        { character_id: 'ch1', first_name: 'Alba', name: 'Alba Neri', avatar_url: '/media/assets/a1/thumbnail' },
+        { character_id: 'ch2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null },
+      ],
+    };
+    const from = (character: string, id: string, seq: number, overrides: Partial<Message> = {}): Message =>
+      message(id, seq, now, { character_id: character, ...overrides });
+    const bubble = (id: string, selector: string): Element | null => root().querySelector(`#msg-${id} ${selector}`);
+    const texts = (selector: string): (string | undefined)[] =>
+      Array.from(root().querySelectorAll(selector)).map((item) => item.textContent?.trim());
+
+    it('names who wrote each message, with a picture beside the first of a run', async () => {
+      await open(
+        [
+          message('u1', 1, now, { author: 'user' }),
+          from('ch1', 'a1', 2),
+          from('ch1', 'a2', 3),
+          from('ch2', 'd1', 4, { kind: 'image', content: '', image_id: 'i1' }),
+        ],
+        group,
+      );
+      expect(root().querySelector('h1')?.textContent?.trim()).toBe('Alba, Dario');
+      expect(root().querySelectorAll('lyr-conversation-header ob-avatar')).toHaveLength(2);
+      expect(texts('li.message .bubble > .ob-sr-only')).toEqual(['Tu:', 'Alba:', 'Alba:', 'Dario:']);
+      expect(texts('li.message .author')).toEqual(['Alba', 'Dario']);
+      expect(root().querySelectorAll('li.message ob-avatar')).toHaveLength(2);
+      expect(bubble('a1', 'ob-avatar img')?.getAttribute('src')).toBe('/media/assets/a1/thumbnail');
+      expect(bubble('d1', 'ob-avatar')?.textContent?.trim()).toBe('D');
+      expect(bubble('d1', 'img.image')?.getAttribute('alt')).toBe('Immagine inviata da Dario');
+
+      bubble('d1', 'button.picture')?.dispatchEvent(new Event('click'));
+      await settle();
+      const gallery = root().querySelector('lyr-chat-photos a[aria-label="Apri in Immagini"]');
+      expect(gallery?.getAttribute('href')).toBe('/gallery?character=ch2&image=i1');
+    });
+
+    it('says who is writing, and reads the reply with the name of who wrote it', async () => {
+      const waiting = { status: 'queued', content: '' } as const;
+      await open([message('u1', 1, now, { author: 'user' }), from('ch2', 'd1', 2, waiting), from('ch1', 'a1', 3, waiting)], group);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      const status = (): string | undefined => root().querySelector('lyr-conversation-header [role="status"]')?.textContent?.trim();
+      expect(status()).toBe('In coda');
+
+      receive('message.updated', { message: from('ch2', 'd1', 2, { status: 'streaming', content: '' }) });
+      await settle();
+      expect(status()).toBe('Dario sta scrivendo…');
+      expect(bubble('d1', '.typing')?.getAttribute('aria-label')).toBe('Dario sta scrivendo');
+
+      receive('message.completed', { message: from('ch2', 'd1', 2, { content: 'Eccomi.' }) });
+      await settle();
+      expect(announce).toHaveBeenLastCalledWith('Dario ha risposto: Eccomi.');
+    });
+  });
+
+  it('names nobody above the messages of a chat with one character', async () => {
+    await open([message('m1', 1, new Date().toISOString(), { character_id: 'ch1' })]);
+    expect(root().querySelectorAll('li.message .author, li.message ob-avatar')).toHaveLength(0);
+    expect(root().querySelectorAll('lyr-conversation-header ob-avatar')).toHaveLength(1);
+  });
+
   describe('announcing a finished reply', () => {
     const now = new Date().toISOString();
     const again = { status: 'queued', content: '', active_variant_id: 'v2', variant_count: 2 } as const;

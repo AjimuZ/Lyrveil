@@ -200,6 +200,43 @@ describe('ChatsLayout', () => {
     expect(lines).toEqual(['Sta registrando un vocale…', 'Sta scrivendo…', 'In coda']);
   });
 
+  it('shows two pictures for a group, and says who wrote last and who is writing (T-GRP-10)', async () => {
+    const alba = { character_id: 'c1', first_name: 'Alba', name: 'Alba Neri', avatar_url: '/media/assets/a1/thumbnail' };
+    const dario = { character_id: 'c2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null };
+    const group = (id: string, title: string): Conversation => ({
+      ...chat(id, title),
+      character_id: 'c1',
+      character_name: 'Alba Neri',
+      members: [alba, dario],
+    });
+    const last = { author: 'character', kind: 'text', text: 'Arrivo!', voice: false, character_id: 'c2' } as const;
+    void TestBed.inject(ChatsStore).reload();
+    backend.expectOne((request) => request.url === '/api/v1/conversations').flush({
+      items: [
+        { ...group('a', 'Alba, Dario'), last_message: last },
+        { ...group('b', 'Cena di sabato'), last_message: { ...last, author: 'user', character_id: null } },
+        { ...group('c', 'Alba, Dario'), activity: 'typing', activity_character_id: 'c2' },
+        { ...group('d', 'Alba, Dario'), activity: 'queued', activity_character_id: 'c1' },
+        { ...chat('e', 'Alba'), members: [alba], last_message: { ...last, character_id: 'c1' } },
+      ],
+    });
+    await settle();
+    const rows = Array.from(root().querySelectorAll('a.chat'));
+    const text = (row: Element, selector: string): string | undefined => row.querySelector(selector)?.textContent?.trim();
+    expect(rows.map((row) => text(row, '.preview'))).toEqual([
+      'Dario: Arrivo!',
+      'Tu: Arrivo!',
+      'Dario sta scrivendo…',
+      'In coda',
+      'Arrivo!',
+    ]);
+    // The names stand beside a title that does not say them.
+    expect(rows.map((row) => text(row, '.meta'))).toEqual([undefined, 'Alba, Dario', undefined, undefined, undefined]);
+    expect(rows.map((row) => row.querySelectorAll('ob-avatar').length)).toEqual([2, 2, 2, 2, 1]);
+    expect(rows[0]?.querySelector('ob-avatar img')?.getAttribute('src')).toBe('/media/assets/a1/thumbnail');
+    expect(text(rows[0] as Element, 'ob-avatar.second')).toBe('D');
+  });
+
   it('keeps the list while chats open and close, so it does not load again', async () => {
     const list = root().querySelector('lyr-chat-list-screen');
     await harness.navigateByUrl('/chats/a');

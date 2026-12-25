@@ -166,6 +166,41 @@
   }
 }
 
+// In a group the bubbles of the characters leave room for the picture that stands beside the first of a run. The name
+// above its text has the colour of the character's place in the chat; each is at least 6.4:1 on the bubble.
+.message.member {
+  padding-inline-start: 44px;
+
+  > .main {
+    max-width: min(640px, 86%);
+  }
+}
+
+.face {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.author {
+  margin: 0 0 2px;
+  overflow: hidden;
+  color: var(--ob-lavender);
+  font-size: var(--ob-fs-small);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &[data-place="1"] {
+    color: var(--ob-teal);
+  }
+
+  &[data-place="2"] {
+    color: var(--ob-blue);
+  }
+}
+
 // --meta-w keeps room on the last line for the time, which sits inline at the bottom right.
 .bubble {
   --meta-w: 42px;

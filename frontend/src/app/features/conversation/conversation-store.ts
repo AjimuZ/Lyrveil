@@ -8,7 +8,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket, ServerEvent } from '../../core/realtime/events-socket';
 import { randomId } from '../../core/random-id';
 import { ChatsStore } from '../chats/chats-store';
-import { ChatMember, ChatVoiceReplies, Conversation, groupMembers } from '../chats/chats.model';
+import { ChatMember, ChatVoiceReplies, Conversation, groupMembers, memberOf } from '../chats/chats.model';
 import { UnreadTotal } from '../chats/unread-total';
 import { ImageProgress, toImageProgress } from './image-request';
 import { ProactiveSettings, ProactiveSettingsPatch } from './proactive-settings.model';
@@ -69,6 +69,13 @@ export function isActive(message: Message): boolean {
 /** True while the photo of the message is made. A photo with a caption is `mixed`, and stays so while it is drawn again. */
 export function isDrawing(message: Message): boolean {
   return isActive(message) && (message.kind === 'image' || message.kind === 'mixed');
+}
+
+/** A character as a chat calls it: by the first name in a group, by the whole name where it is alone. */
+export interface ShownCharacter {
+  readonly id: string;
+  readonly name: string;
+  readonly avatarUrl: string | null;
 }
 
 /** The `label_key`s of `gpu.state` that mean the GPU is busy with an image (docs/gpu-orchestration.md, Labels). */
@@ -227,14 +234,12 @@ export class ConversationStore {
   readonly drawing = computed(() => this.drawn() !== undefined);
   /** In a group, the character that `typing`, else `drawing`, else `queued` is about; null when none is true. */
   readonly busyMember = computed<ChatMember | null>(() => {
-    if (this.group().length === 0) {
-      return null;
-    }
+    const chat = this.conversationState();
     if (this.typing()) {
       const writing = this.messagesState().find((m) => m.status === 'streaming');
-      return this.memberOf(writing?.character_id ?? this.typistState());
+      return memberOf(chat, writing?.character_id ?? this.typistState());
     }
-    return this.memberOf((this.drawn() ?? this.nextQueued())?.character_id);
+    return memberOf(chat, (this.drawn() ?? this.nextQueued())?.character_id);
   });
   /**
    * The ids of queued text replies that wait for image work (T-ORC-13): a reply queued after an image of this chat
@@ -282,9 +287,13 @@ export class ConversationStore {
     });
   }
 
-  /** The character `id` of a group; null for no id, for one that is not in it, and in a chat with one character. */
-  memberOf(id: string | null | undefined): ChatMember | null {
-    return this.group().find((member) => member.character_id === id) ?? null;
+  /** The character that writes or wrote `message`: its member in a group, else the character of the chat. */
+  characterOf(message: Message): ShownCharacter {
+    const chat = this.conversationState();
+    const member = memberOf(chat, message.character_id);
+    return member === null
+      ? { id: chat?.character_id ?? '', name: chat?.character_name ?? '', avatarUrl: chat?.avatar_url ?? null }
+      : { id: member.character_id, name: member.first_name, avatarUrl: member.avatar_url };
   }
 
   /** Loads the chat and its newest page, connects the socket and starts following events. Safe to call again. */

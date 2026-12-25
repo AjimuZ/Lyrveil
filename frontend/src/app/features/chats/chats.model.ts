@@ -89,6 +89,16 @@ export function groupMembers(chat: Conversation | null): readonly ChatMember[] {
   return members.length > 1 ? members : NOBODY;
 }
 
+/** The character `id` of a group; null for no id, for one that is not in it, and in a chat with one character. */
+export function memberOf(chat: Conversation | null, id: string | null | undefined): ChatMember | null {
+  return groupMembers(chat).find((member) => member.character_id === id) ?? null;
+}
+
+/** The name of an open chat: the title of a group, else its character; empty while there is no chat. */
+export function chatName(chat: Conversation | null): string {
+  return (groupMembers(chat).length > 0 ? chat?.title : chat?.character_name) ?? '';
+}
+
 export interface ConversationList {
   readonly items: readonly Conversation[];
 }

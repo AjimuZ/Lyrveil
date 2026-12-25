@@ -1,0 +1,15 @@
+// --chat-avatar comes from the size input, in pixels. The second picture of a group lies over the first, in the opposite
+// corner; its ring is outside the room, so that the faces keep their size.
+:host {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--chat-avatar);
+  height: var(--chat-avatar);
+}
+
+.second {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+}

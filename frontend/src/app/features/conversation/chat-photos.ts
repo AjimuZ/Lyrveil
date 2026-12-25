@@ -46,6 +46,11 @@ export class ChatPhotos {
     return id === null ? null : (this.store.messages().find((message) => message.image_id === id) ?? null);
   });
   protected readonly caption = computed(() => this.message()?.content.trim() ?? '');
+  /** The character that sent the photo, whose gallery holds it; null while the viewer is closed. */
+  protected readonly characterId = computed(() => {
+    const message = this.message();
+    return message === null ? null : this.store.characterOf(message).id;
+  });
   protected readonly canRedraw = computed(() => {
     const message = this.message();
     return (
@@ -86,15 +91,14 @@ export class ChatPhotos {
     if (typeof id !== 'string') {
       return [];
     }
-    const chat = this.store.conversation();
-    const name = chat?.character_name ?? '';
+    const { name, avatarUrl } = this.store.characterOf(message);
     return [
       {
         id,
         url: imageOriginalUrl(id),
         alt: this.translator.t('conv.image.alt', { name }),
         name,
-        avatarUrl: chat?.avatar_url ?? null,
+        avatarUrl,
         when: photoMoment(message.created_at, new Date(), this.translator),
         kind: '',
         fileName: photoFileName(id, message.created_at),

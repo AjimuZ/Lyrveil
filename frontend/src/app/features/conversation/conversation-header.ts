@@ -18,13 +18,15 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
-import { TextKey, Translator } from '../../core/i18n/translator';
+import { Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { LIST_QUERY, NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
-import { ObAvatar } from '../../shared/ui/avatar';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObPill } from '../../shared/ui/pill';
 import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
+import { activityText } from '../chats/activity-text';
+import { ChatAvatar } from '../chats/chat-avatar';
+import { chatName } from '../chats/chats.model';
 import { DeleteChatDialog } from '../chats/delete-chat-dialog';
 import { DownloadChatDialog } from '../chats/download-chat-dialog';
 import { ConversationStore } from './conversation-store';
@@ -48,7 +50,8 @@ export type SelectionAction = keyof SelectionTools;
  * - **Torna alle conversazioni** (`arrow-left`) only below 900 px, where the list is not beside the chat;
  * - the avatar and the name (the screen's `h1`), and under them a status line that says **Sta scrivendo…**, **Sta
  *   registrando un vocale…**, **Sta disegnando…** or **In coda** during activity only. The line stays mounted as a
- *   `role="status"` region and takes no room while it is empty, so the name stands alone, centered. While the chat's
+ *   `role="status"` region and takes no room while it is empty, so the name stands alone, centered. A group has its
+ *   title for a name and two pictures (`lyr-chat-avatar`), and the line says who writes or draws. While the chat's
  *   debug mode is on, a small **Debug** pill ("Modalità debug attiva" for assistive technology) follows the name;
  * - on phones the avatar and the name form one link, **Dettagli di ‹nome›**, to `/chats/:id/details`;
  * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
@@ -69,7 +72,7 @@ export type SelectionAction = keyof SelectionTools;
  */
 @Component({
   selector: 'lyr-conversation-header',
-  imports: [RouterLink, TranslatePipe, DeleteChatDialog, DownloadChatDialog, ObAvatar, ObIcon, ObPill, RegenerateMenu],
+  imports: [RouterLink, TranslatePipe, ChatAvatar, DeleteChatDialog, DownloadChatDialog, ObIcon, ObPill, RegenerateMenu],
   templateUrl: './conversation-header.html',
   styleUrl: './conversation-header.scss',
   host: { '[class.finding]': 'finding()' },
@@ -108,15 +111,17 @@ export class ConversationHeader {
   protected readonly narrow = signal(matchesMedia(NARROW_QUERY));
   protected readonly menuOpen = signal(false);
 
-  protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
-  protected readonly status = computed<TextKey | null>(() => {
+  protected readonly name = computed(() => chatName(this.store.conversation()));
+  /** What is going on in the chat, in words; empty while nothing is. */
+  protected readonly status = computed(() => {
+    const member = this.store.busyMember();
     if (this.store.typing()) {
-      return this.store.recording() ? 'conv.status.recording' : 'conv.status.typing';
+      return activityText(this.translator, this.store.recording() ? 'recording' : 'typing', member);
     }
     if (this.store.drawing()) {
-      return 'conv.status.drawing';
+      return activityText(this.translator, 'drawing', member);
     }
-    return this.store.queued() ? 'conv.status.queued' : null;
+    return this.store.queued() ? activityText(this.translator, 'queued', member) : '';
   });
 
   constructor() {
