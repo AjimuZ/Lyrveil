@@ -348,10 +348,11 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
   project's, makes it print that they are not in the Compose file. Since P27.3 it creates `lyrveil-downloader` too.
 - Steps 5 to 7 are not delivered in setup, as of 2026-12-15: the models command does licenses and downloads (P01.6c),
   and the model catalog is in the backend image since P02.1a, but setup does not call either. Setup prints that nothing
-  was downloaded and points at `scripts\lyrveil.cmd models`. `-AcceptModelLicenses` and `-VerifyModels` exit 1 with
+  was downloaded and points at the app, whose chat list offers the missing models (P27.4), and at
+  `scripts\lyrveil.cmd models`. `-AcceptModelLicenses` and `-VerifyModels` exit 1 with
   `Setup does not download models` or `Setup does not verify models` and the models command that does it, and
-  `-SkipModels` is accepted. A user runs `scripts\lyrveil.cmd models` after setup to accept the licenses and download
-  the files.
+  `-SkipModels` is accepted. After setup a user downloads the files from the app, or with `scripts\lyrveil.cmd models`,
+  and accepts the licenses in either.
 
 ### Model downloads
 

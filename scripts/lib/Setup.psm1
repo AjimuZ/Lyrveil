@@ -874,7 +874,8 @@ function Invoke-LyrveilSetup {
     if (-not (Set-VolumeOwner -Volume $volumes -Image ([string]$ownerImage))) { return 1 }
 
     Write-Host 'Models'
-    Write-Host '  Setup downloads no models. Run scripts\lyrveil.cmd models to accept the licenses and download them, or scripts\lyrveil.cmd models -List to see the catalog'
+    Write-Host '  Setup downloads no models. Once Lyrveil runs, its chat list offers those that are missing'
+    Write-Host '  From here: scripts\lyrveil.cmd models asks for the licenses and downloads, and scripts\lyrveil.cmd models -List shows the catalog'
 
     Write-Host 'Orchestrated containers'
     if (-not (Install-OrchestratedContainer -Context $context -Project $project)) { return 1 }

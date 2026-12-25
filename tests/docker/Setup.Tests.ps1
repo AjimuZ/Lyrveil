@@ -276,7 +276,8 @@ Describe 'Setup run twice against a test project (T-DCK-06, T-DCK-13)' {
         $script:First.Text | Should -Match 'lyrveil-llm, lyrveil-image, lyrveil-downloader created, not started'
     }
 
-    It 'points the Models step to lyrveil.cmd models and does not mention P02.1a' {
+    It 'points the Models step to the app and to lyrveil.cmd models, and does not mention P02.1a' {
+        $script:First.Text | Should -Match 'its chat list offers those that are missing'
         $script:First.Text | Should -Match 'scripts\\lyrveil\.cmd models'
         $script:First.Text | Should -Match 'lyrveil\.cmd models -List'
         $script:First.Text | Should -Not -Match 'P02\.1a'

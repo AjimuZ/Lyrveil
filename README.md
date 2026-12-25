@@ -90,9 +90,10 @@ cd $env:USERPROFILE\Desktop\projects\lyrveil
 ```
 
 `setup.cmd` checks the system, creates the data and models volumes and `.env`, builds the images and creates the runtime
-containers without starting them. It does not download models yet. Run `scripts\lyrveil.cmd models` afterwards: it shows
-the model licenses for your acceptance, downloads the default text and image models of your hardware tier with
-verification, and `scripts\lyrveil.cmd models -List` shows what is present.
+containers without starting them. It downloads no models. Once the application runs, its chat list
+offers the text and image models that are missing, shows their licenses for your acceptance and downloads them with
+verification. `scripts\lyrveil.cmd models` does the same from PowerShell, and
+`scripts\lyrveil.cmd models -List` shows what is present.
 Conversations and models are kept in Docker volumes for speed, and a daily backup is copied to
 `Documents\Lyrveil\backups`.
 
