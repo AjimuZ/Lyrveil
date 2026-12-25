@@ -597,7 +597,10 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   a message sent while the reply to the one before it is queued, or runs and has shown no text, joins that reply
   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): `reply` and `job` are the ones the earlier send
   answered, the message takes the `seq` the reply had, and the reply's `seq` and `created_at` move after it. A client
-  replaces a message by its `id` and orders by `seq`. A chat that is
+  replaces a message by its `id` and orders by `seq`. Since P23.6 the answer also has `others`: in a group
+  ([ADR 0090](decisions/0090-group-conversations.md)) every member that the message calls has a reply and a job of its
+  own, `reply` and `job` are the first, and `others` holds the messages of the next ones in the order in which they
+  will be written, each with its `job_id`. It is empty in a chat with one character. A chat that is
   deleted answers `404`, an archived one `409`, blank text `422` and text over 8000 characters `413`. `queue_position`
   counts the queued and running jobs that run before the job, itself included; since P24.4 the jobs of the speech, which
   have a worker of their own, are counted apart. Since P05.5a the `image` intent, and an
@@ -618,13 +621,14 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   ([Delivered in P04.7](memory-engine.md#delivered-in-p047)).
 - **Regenerate** answers `202` with the message, the new `variant_id` and the `chat_regenerate` job. It applies only to
   the last visible message of an active chat when a character wrote it and it is not queued or streaming (`409`
-  otherwise). The new `generated` variant is active at once, so the message is `queued` with empty text and the older
-  variants stay as alternatives. If the queue is full the new variant and the message are marked `failed` and the call
-  answers `409`; an older variant can then be activated. Since P25.13 an optional body gives a direction for that version
-  only ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): `{"choice": "shorter"}`, or
-  `longer`, `sweeter`, `ironic` or `new_topic`, or else `{"text": "..."}` of at most 200 characters. It answers `422` for
-  a blank or longer text, for both fields at once, and with `CONTENT_POLICY_BLOCKED` for a text the content guard
-  refuses; nothing is queued then. No answer and no event holds the direction.
+  otherwise); in a group the same member writes it again. The new `generated` variant is active at once, so the message
+  is `queued` with empty text and the older variants stay as alternatives. If the queue is full the new variant and the
+  message are marked `failed` and the call answers `409`; an older variant can then be activated. Since P25.13 an
+  optional body gives a direction for that version only ([ADR
+  0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): `{"choice": "shorter"}`, or `longer`,
+  `sweeter`, `ironic` or `new_topic`, or else `{"text": "..."}` of at most 200 characters. It answers `422` for a blank
+  or longer text, for both fields at once, and with `CONTENT_POLICY_BLOCKED` for a text the content guard refuses;
+  nothing is queued then. No answer and no event holds the direction.
 - **Variants** lists every version in creation order. **Activate** has the same last-character-message rule, copies the
   variant's text and status to the message and refuses a variant that is still `streaming` (`409`).
 

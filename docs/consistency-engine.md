@@ -247,7 +247,7 @@ language under `prompts/<language>/`.
 | --- | --- | --- |
 | V1 | Empty or whitespace reply | One retry. Since P24.7 the retry of a [spoken reply](prompting.md#spoken-reply) is a written one |
 | V2 | Control text of the active template family in the text, such as `<turn|>`, `[INST]` or `<|im_end|>`, or a frame marker of the dynamic context | Stop sequences cut it during streaming. If any remains, remove it and record the event |
-| V3 | The reply writes the user's turn, such as a line starting with the user's name and `:` | Stop sequence, then cut at that point. An empty remainder counts as V1 |
+| V3 | The reply writes the user's turn, such as a line starting with the user's name and `:`. In a group, also the turn of another member, under its first or its full name | Stop sequence, then cut at that point. An empty remainder counts as V1 |
 | V4 | Content guard ([ADR 0018](decisions/0018-adult-only-characters-and-content-safeguards.md)) | Checked every sentence during streaming. Aborts and replaces the text with a notice |
 
 After a failed retry the message becomes `failed`, and the interface offers a retry. No text is
@@ -307,11 +307,13 @@ lists of `prompts/<language>/`. `ChatInferenceService` runs them on every reply
   prompt. It shows no text, so no `message.restarted` is sent. A second empty reply ends `failed` with empty text and
   the job error `REPLY_EMPTY`.
 - **V2 and V3.** `TurnCutoff` ends the reply where one of these begins: control text of the template family, `[Contesto
-  per`, `[Messaggio di` or `[Messaggio vocale di` (V2), or a line that opens with the user's name and `:` (V3). It holds back only an end of the
-  text that may still start one. The control texts are the stop sequences plus `<|channel>` and `<channel|>` for
-  `gemma4` (since ADR 0045 only custom profiles use that family), and `[/INST]` for `mistral_v3_tekken`. Everything after the cut is dropped, the runtime is asked to abort,
-  and the reply ends as if the runtime had stopped there, so N4 does not run. This drops what follows the control text
-  instead of keeping it, because control text ends a turn.
+  per`, `[Messaggio di` or `[Messaggio vocale di` (V2), or a line that opens with the user's name and `:` (V3). Since
+  P23.6 the names of the other members of a group count too, and the spaces that open a reply hide none of them. It
+  holds back only an end of the text that may still start one. The control texts are the stop sequences plus
+  `<|channel>` and `<channel|>` for `gemma4` (since ADR 0045 only custom profiles use that family), and `[/INST]` for
+  `mistral_v3_tekken`. Everything after the cut is dropped, the runtime is asked to abort, and the reply ends as if the
+  runtime had stopped there, so N4 does not run. This drops what follows the control text instead of keeping it, because
+  control text ends a turn.
 - **V4.** `content_guard.find_reply_violation` refuses a sentence that holds a sexual term together with a minor term,
   a child's costume or act, a childhood reference or an age under 18. A minor term alone passes, since a character may
   speak of a child. A hit stops any generation. The reply ends `failed` with the fixed notice "Questa risposta è stata

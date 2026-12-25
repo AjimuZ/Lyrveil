@@ -555,9 +555,10 @@ with `extraction.v5` the full T-QLT-06 passed on `rocinante-x-12b` on 2026-12-09
 
 `tests/quality/GroupChat.Tests.ps1` holds **T-QLT-11**, the [group chat
 evaluation](consistency-engine.md#group-chat-evaluation) that accepts or rejects
-[ADR 0090](decisions/0090-group-conversations.md). The product has no group chat, so
+[ADR 0090](decisions/0090-group-conversations.md).
 [`backend/tests/gpu_probe/group_chat.py`](../backend/tests/gpu_probe/group_chat.py) writes the prompts from the product's
-own blocks, judges the replies and gives the decision. For each profile the test does two loads of `lyrveil-llm` alone:
+own blocks, with the product's turns and cut, judges the replies and gives the decision. For each profile the test does
+two loads of `lyrveil-llm` alone:
 
 - at level A, it times the prompts of the first pair when the speaker changes, with a history of about 2,500 and 5,000
   tokens by the product's own estimate. Then it plays every chat of
@@ -1691,6 +1692,7 @@ chat on the real model is [T-QLT-11](#the-quality-level).
 | T-GRP-02 | Each member reads the same messages with its own cursor and keeps its own memories, episodes and relationship; a changed message is weighed for each; **Ricorda questo**; the shared pool of each member (`test_group_members.py`, `test_memory_retrieval.py`) | Integration | P23 |
 | T-GRP-03 | A group is listed with each of its characters, hidden when one is archived and deleted with any of them, and the other chats stay (`test_group_members.py`) | Integration | P23 |
 | T-GRP-04 | The prompt of a member: only the sentences about two people change, the transcript has the same bytes for every member, the messages that the reply answers survive every cut, and the card, the notes and the last photo are its own (`test_group_prompt.py`, `test_group_replies.py`) | Unit, integration | P23 |
+| T-GRP-05 | A round: the members that a message names answer in that order, or everybody in turns (`test_turn_order.py`). Each gets one reply and one job, also after a retry or a full queue; a message goes before the replies that still wait; a reply waits for the one before it, also while that one waits to run again; it is cut at the names of the others and checked against its own member's replies; only the last one is written again (`test_group_rounds.py`, `test_group_prompt.py`) | Unit, integration | P23 |
 
 ### Proactive messages
 

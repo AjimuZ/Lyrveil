@@ -111,6 +111,9 @@ def test_structured_prompt_has_one_system_text_and_one_user_turn(family: TextTem
 @pytest.mark.parametrize("family", FAMILIES)
 def test_stop_sequences_end_the_turn_and_the_user_name(family: TextTemplate) -> None:
     assert formatter_for(family).stop_sequences("Anna") == STOPS[family]
+    # In a group nobody else's lines are written either.
+    names = formatter_for(family).stop_sequences("Anna", "Elio", "Elio Serra")
+    assert names == (*STOPS[family], "\nElio:", "\nElio Serra:")
 
 
 @pytest.mark.parametrize("family", FAMILIES)

@@ -144,6 +144,15 @@ def full_name(card: CharacterCard) -> str:
     return identity.first_name if not identity.last_name else f"{identity.first_name} {identity.last_name}"
 
 
+def speakers(user: str, company: Sequence[CharacterCard]) -> tuple[str, ...]:
+    """Returns the names under which a reply would write for somebody else: the persona's, called `user`, then the first
+    and the full name of each of `company`. A reply ends where a line opens with one of them (V3)."""
+    names = [user]
+    for card in company:
+        names += [card.identity.first_name, full_name(card)]
+    return tuple(dict.fromkeys(names))
+
+
 def members_section(card: CharacterCard, company: Sequence[CharacterCard]) -> str:
     """Returns the section of block 1 that tells `card` who else is in the group: name, age and narrative identity, and
     nothing else of their cards. A member never reads what another one remembers, so the section says that it knows of

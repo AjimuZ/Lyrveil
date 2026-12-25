@@ -1,7 +1,7 @@
 """VoiceMessageService: takes the voice notes that the user sends (ADR 0094).
 
 A note is saved before anything listens to it: its sound first, then in one transaction the message without a text, its
-reply and the two jobs. It enters the chat as a written message does (lyrveil.services.messages.take_place), and its
+reply and the two jobs. It enters the chat as a written message does (lyrveil.services.rounds.take_place), and its
 reply waits for the transcript that VoiceTranscriptionService writes.
 
 A note that got no transcript is sent again, transcribed once more or with a text that the user types. It then takes a
@@ -32,7 +32,8 @@ from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
-from lyrveil.services.messages import check_text, insert_reply, insert_with_variant, take_place
+from lyrveil.services.messages import check_text
+from lyrveil.services.rounds import Place, add_replies, insert_with_variant, take_place
 from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
@@ -145,14 +146,13 @@ class VoiceMessageService:
             conversation = _open_chat(connection, note.conversation_id)
             if note.job_id is not None:
                 return _answered(connection, note)
-            seq, joined = take_place(connection, conversation.id, now)
+            place = take_place(connection, conversation, "", now)
             repository.update_variant(connection, clip.variant_id, status=VariantStatus.STREAMING.value)
-            repository.update_message(connection, note.id, seq=seq, created_at=now, status=MessageStatus.QUEUED.value)
+            moved = MessageStatus.QUEUED.value
+            repository.update_message(connection, note.id, seq=place.seq, created_at=now, status=moved)
             voice_repository.set_state(connection, clip.id, VoiceStatus.QUEUED, now)
             self._queue_transcription(connection, conversation, note.id, clip.id)
-            reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
-            self._queue_reply(connection, conversation, note.id, reply)
-            return _sent(connection, note.id, reply.id)
+            return self._answer(connection, note.id, place, conversation.id, now)
 
         return self._write(work)
 
@@ -179,17 +179,15 @@ class VoiceMessageService:
                 raise ConflictError(_BUSY)
             if photo:
                 # As for a written request: a photo never joins the reply that waits.
-                seq, joined = repository.take_seq(connection, conversation.id, now), None
+                place = Place(repository.take_seq(connection, conversation.id, now), (), ())
             else:
-                seq, joined = take_place(connection, conversation.id, now)
-            repository.update_message(connection, note.id, seq=seq, created_at=now, edited_at=now)
+                place = take_place(connection, conversation, content, now)
+            repository.update_message(connection, note.id, seq=place.seq, created_at=now, edited_at=now)
             write_transcript(connection, clip, content, now)
             if photo:
                 sent = self._images.queue_proposed(connection, conversation.id, content, key=photo_key(note.id))
                 return _sent(connection, note.id, sent.reply.id)
-            reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
-            self._queue_reply(connection, conversation, note.id, reply)
-            return _sent(connection, note.id, reply.id)
+            return self._answer(connection, note.id, place, conversation.id, now)
 
         return self._write(work)
 
@@ -204,7 +202,8 @@ class VoiceMessageService:
         self, connection: Connection, conversation: Conversation, sound: _Sound, client_message_id: str, now: str
     ) -> SentNote:
         """Adds the note, its clip, its reply and their jobs."""
-        seq, joined = take_place(connection, conversation.id, now)
+        # Nobody knows yet whom the note calls, so in a group it calls everybody.
+        place = take_place(connection, conversation, "", now)
         note = insert_with_variant(
             connection,
             conversation.id,
@@ -215,7 +214,7 @@ class VoiceMessageService:
             VariantStatus.STREAMING,
             now,
             client_message_id=client_message_id,
-            seq=seq,
+            seq=place.seq,
         )
         assert note.active_variant_id is not None
         clip = NewRecording(
@@ -232,9 +231,7 @@ class VoiceMessageService:
         )
         voice_repository.insert_recording(connection, clip, now)
         self._queue_transcription(connection, conversation, note.id, sound.clip_id)
-        reply = joined or insert_reply(connection, conversation.id, conversation.character_id, now)
-        self._queue_reply(connection, conversation, note.id, reply)
-        return _sent(connection, note.id, reply.id)
+        return self._answer(connection, note.id, place, conversation.id, now)
 
     def _queue_transcription(
         self, connection: Connection, conversation: Conversation, note_id: str, clip_id: str
@@ -249,7 +246,14 @@ class VoiceMessageService:
         )
         voice_repository.set_job(connection, clip_id, job.id)
 
-    def _queue_reply(self, connection: Connection, conversation: Conversation, note_id: str, reply: Message) -> Job:
+    def _answer(self, connection: Connection, note_id: str, place: Place, conversation_id: str, now: str) -> SentNote:
+        """Adds the replies that the note at `place` needs, queues their jobs and returns the note with the first."""
+        replies = add_replies(connection, conversation_id, place, now)
+        for reply in replies:
+            self._queue_reply(connection, note_id, reply)
+        return _sent(connection, note_id, replies[0].id)
+
+    def _queue_reply(self, connection: Connection, note_id: str, reply: Message) -> Job:
         """Queues the job of `reply`, or returns the one it has when the note joined a reply (ADR 0100)."""
         assert reply.active_variant_id is not None
         return self._queue.enqueue(
@@ -261,8 +265,8 @@ class VoiceMessageService:
                 "variant_id": reply.active_variant_id,
                 "intent": "auto",
             },
-            conversation_id=conversation.id,
-            character_id=conversation.character_id,
+            conversation_id=reply.conversation_id,
+            character_id=reply.character_id,
             message_id=reply.id,
             idempotency_key=f"chat_reply:{reply.id}",
         )

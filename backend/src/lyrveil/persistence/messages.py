@@ -225,6 +225,48 @@ def next_character_message(connection: Connection, conversation_id: str, seq: in
     return None if row is None else _message(row)
 
 
+def replies_to(connection: Connection, conversation_id: str, seq: int) -> list[Message]:
+    """Returns the replies that follow the user's message numbered `seq`, in order: the first character message after
+    it, deleted included, and in a group the first text of each other member that is not deleted, up to the user's next
+    message. Between a message and its replies stand only the messages that joined them later (ADR 0100). [] when no
+    character wrote after it."""
+    first = next_character_message(connection, conversation_id, seq)
+    if first is None:
+        return []
+    rows = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'character' AND m.kind = 'text' "
+                "AND m.deleted_at IS NULL AND m.seq > :first AND NOT EXISTS (SELECT 1 FROM messages AS u "
+                "WHERE u.conversation_id = :id AND u.author = 'user' AND u.seq > :first AND u.seq < m.seq) "
+                "ORDER BY m.seq"
+            ),
+            {"id": conversation_id, "first": first.seq},
+        )
+        .mappings()
+        .all()
+    )
+    replies = {first.character_id: first}
+    for reply in map(_message, rows):
+        replies.setdefault(reply.character_id, reply)
+    return list(replies.values())
+
+
+def round_opener(connection: Connection, conversation_id: str) -> str | None:
+    """Returns the member that answered the user's newest message first, or None when nobody has. A deleted message and
+    a voice note without its transcript, which nobody read, do not count."""
+    member: str | None = connection.execute(
+        text(
+            "SELECT m.character_id FROM messages AS m WHERE m.conversation_id = :id AND m.deleted_at IS NULL "
+            "AND m.author = 'character' AND m.seq > (SELECT coalesce(max(u.seq), 0) FROM messages AS u "
+            "WHERE u.conversation_id = :id AND u.author = 'user' AND u.deleted_at IS NULL AND u.status != 'failed') "
+            "ORDER BY m.seq LIMIT 1"
+        ),
+        {"id": conversation_id},
+    ).scalar_one_or_none()
+    return member
+
+
 def last_character_seq(connection: Connection, conversation_id: str, before_seq: int) -> int:
     """Returns the number of the newest character message below `before_seq` that is not deleted, whatever its kind and
     status, or 0 when there is none."""
@@ -238,16 +280,20 @@ def last_character_seq(connection: Connection, conversation_id: str, before_seq:
     return seq
 
 
-def answered_texts(connection: Connection, conversation_id: str, reply_seq: int) -> list[str]:
-    """Returns the texts of the user's messages that the reply numbered `reply_seq` answers, oldest first: those after
-    the character's message before it, neither deleted nor failed."""
-    since = last_character_seq(connection, conversation_id, reply_seq)
+def answered_texts(connection: Connection, reply: Message) -> list[str]:
+    """Returns the texts of the user's messages that `reply` answers, oldest first: those after the character's message
+    before it, neither deleted nor failed. In a group the other members that answered them before `reply` are passed
+    over, so every reply of a round answers the same messages."""
     rows = connection.execute(
         text(
             "SELECT m.content FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' "
-            "AND m.deleted_at IS NULL AND m.status != 'failed' AND m.seq > :since AND m.seq < :seq ORDER BY m.seq"
+            "AND m.deleted_at IS NULL AND m.status != 'failed' AND m.seq < :seq AND m.seq > (SELECT "
+            "coalesce(max(c.seq), 0) FROM messages AS c WHERE c.conversation_id = :id AND c.author = 'character' "
+            "AND c.deleted_at IS NULL AND c.seq < :seq AND (c.character_id IS :member OR EXISTS (SELECT 1 "
+            "FROM messages AS u WHERE u.conversation_id = :id AND u.author = 'user' AND u.deleted_at IS NULL "
+            "AND u.status != 'failed' AND u.seq > c.seq AND u.seq < :seq))) ORDER BY m.seq"
         ),
-        {"id": conversation_id, "since": since, "seq": reply_seq},
+        {"id": reply.conversation_id, "seq": reply.seq, "member": reply.character_id},
     )
     return [row[0] for row in rows]
 

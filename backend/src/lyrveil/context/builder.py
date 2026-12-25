@@ -36,7 +36,7 @@ from lyrveil.context.blocks import (
     state_block,
     summary_block,
 )
-from lyrveil.context.chat_words import Companion, labelled, your_turn
+from lyrveil.context.chat_words import Companion, labelled, speakers, your_turn
 from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.context.dictation import Dictation, is_dictated, marked
 from lyrveil.context.lore import LoreItem, ordered, select
@@ -274,6 +274,20 @@ class ContextRequest:
         if self.current is not None:
             return self.current.content
         return "\n".join(message.content for message in self.asked)
+
+    @property
+    def own_replies(self) -> list[str]:
+        """The texts of the history that the character itself wrote, oldest first: never those of another member."""
+        return [
+            message.content
+            for message in self.history
+            if message.author is Author.CHARACTER and (not self.company or message.character_id == self.character_id)
+        ]
+
+    @property
+    def stop_names(self) -> tuple[str, ...]:
+        """The names under which the reply would write for somebody else (lyrveil.context.chat_words.speakers)."""
+        return speakers(self.persona.name, [other.card for other in self.company])
 
     @property
     def next_seq_floor(self) -> int:

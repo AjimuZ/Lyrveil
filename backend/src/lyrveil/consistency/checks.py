@@ -641,18 +641,19 @@ def check_reply(
 
 class TurnCutoff:
     """V2 and V3 while a reply streams: ends the reply where control text of the template family, a frame marker of
-    the dynamic context (V2), or a line that opens with the user's name and ":" (V3) begins.
+    the dynamic context (V2), or a line that opens with one of `names` and ":" (V3) begins. The names are those of the
+    people it must not write for: the user, and in a group the other members too.
 
     Feed it the runtime's text in order, before the normalizer, then call `finish` once. It holds back only the end
     of the text while it may still start a marker. Once a marker appears, the text before it is released, `cut` names
-    the check, and everything after it is dropped. A reply that opens with the user's name and ":" is cut at once, so
-    it is empty, which the caller treats as V1. The released text never depends on how the input was split.
+    the check, and everything after it is dropped. A reply that opens with a name and ":" is cut at once, so it is
+    empty, which the caller treats as V1. The spaces before the first word are dropped, as the normalizer drops them,
+    or they would hide such a name. The released text never depends on how the input was split.
     """
 
-    def __init__(self, control_texts: Sequence[str], user_name: str) -> None:
+    def __init__(self, control_texts: Sequence[str], names: Sequence[str]) -> None:
         markers = dict.fromkeys((*control_texts, *FRAME_MARKERS), "V2")
-        if user_name:
-            markers[f"\n{user_name}:"] = "V3"
+        markers.update(dict.fromkeys((f"\n{name}:" for name in names if name), "V3"))
         self._markers = {marker: check for marker, check in markers.items() if marker}
         self._longest = max((len(marker) for marker in self._markers), default=0)
         # A line break stands before the reply, so that its first line is a line too; it is never released.
@@ -665,6 +666,8 @@ class TurnCutoff:
         if self.cut is not None:
             return ""
         buffer = self._held + text
+        if self._virtual:
+            buffer = "\n" + buffer.lstrip()
         first: tuple[int, str] | None = None
         for marker, check in self._markers.items():
             index = buffer.find(marker)

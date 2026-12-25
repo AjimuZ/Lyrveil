@@ -38,6 +38,13 @@ _WAITS_FOR_A_NOTE = (
     "(j.kind = 'chat_reply' AND EXISTS (SELECT 1 FROM generation_jobs AS v WHERE v.status IN ('queued', 'running') "
     "AND v.kind = 'voice_transcription' AND v.conversation_id = j.conversation_id))"
 )
+# ADR 0090: the replies of a chat are written in its order, so the job `j` waits for the reply before it, also while
+# that one waits to run again. The member that writes second in a group reads what the first wrote.
+_WAITS_FOR_A_REPLY = (
+    "(j.kind = 'chat_reply' AND EXISTS (SELECT 1 FROM generation_jobs AS e JOIN messages AS em ON em.id = e.message_id "
+    "JOIN messages AS jm ON jm.id = j.message_id WHERE e.status IN ('queued', 'running') AND e.kind = 'chat_reply' "
+    "AND e.conversation_id = j.conversation_id AND em.seq < jm.seq))"
+)
 
 _COLUMNS = (
     "id, kind, status, stage, required_mode, priority, conversation_id, character_id, message_id, payload_json, "
@@ -250,8 +257,9 @@ class JobQueue:
         self, connection: Connection, modes: Collection[RequiredMode], kinds: Collection[JobKind]
     ) -> Job | None:
         """Returns the queued job that should run next among those whose stage needs one of `modes` and whose kind is
-        in `kinds`, or None. A job waiting for its backoff, one with a cancellation requested, and a reply whose chat
-        has a voice note without its transcript (ADR 0094) are not eligible.
+        in `kinds`, or None. A job waiting for its backoff, one with a cancellation requested, a reply whose chat has a
+        voice note without its transcript (ADR 0094) and one that follows another unfinished reply of its chat (ADR
+        0090) are not eligible.
 
         Order: lower priority first, then the oldest, then the id, so the choice is deterministic.
         """
@@ -290,7 +298,7 @@ class JobQueue:
         statement = text(
             f"SELECT {_COLUMNS} FROM generation_jobs AS j WHERE status = 'queued' AND cancel_requested_at IS NULL "
             "AND required_mode IN :modes AND kind IN :kinds AND (not_before IS NULL OR not_before <= :now) "
-            f"AND NOT {_WAITS_FOR_A_NOTE} "
+            f"AND NOT {_WAITS_FOR_A_NOTE} AND NOT {_WAITS_FOR_A_REPLY} "
             "ORDER BY priority, created_at, id" + ("" if limit is None else f" LIMIT {int(limit)}")
         ).bindparams(bindparam("modes", expanding=True), bindparam("kinds", expanding=True))
         rows = connection.execute(

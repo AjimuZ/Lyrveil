@@ -25,6 +25,7 @@ from lyrveil.context.blocks import (
     persona_block,
     stable_text,
 )
+from lyrveil.context.turn_order import who_answers
 from lyrveil.policy.allowed import FICTION_FRAME
 from lyrveil.policy.forbidden import CHAT_LIMITS
 from lyrveil.prompts.formatter import ChatParts, Turn, formatter_for
@@ -197,14 +198,6 @@ def test_the_plan_reads_the_same_messages_and_changes_only_the_speaker() -> None
 
 
 # The scripted chats
-
-
-def test_the_named_members_answer_in_order_and_otherwise_everybody_in_turns() -> None:
-    three = ("Nerea", "Ilario", "Tessa")
-    assert probe.who_answers("tessa, senti anche Nerea", three, None) == ("Tessa", "Nerea")
-    assert probe.who_answers("La signora Tessari dorme.", three, None) == three
-    assert probe.who_answers("Che bella serata.", three, "Nerea") == ("Ilario", "Tessa", "Nerea")
-    assert probe.who_answers("Che bella serata.", three, "Tessa") == three
 
 
 def test_a_chat_asks_each_member_its_question_after_every_third_message() -> None:
@@ -472,7 +465,7 @@ def test_the_script_fits_the_demo_cards_and_the_plan() -> None:
     assert len(SCRIPT.messages) == 12
     for name, part in SCRIPT.parts.items():
         assert len(part.questions) == len(SCRIPT.messages) // probe.QUESTION_EVERY
-        assert all(probe.who_answers(item.text, list(CARDS), None) == (name,) for item in part.questions)
+        assert all(who_answers(item.text, {card: card for card in CARDS}, None) == (name,) for item in part.questions)
         assert all(fold(fragment) == fragment for item in part.questions for fragment in item.expect)
     assert not any(fold(name) in fold(text) for name in CARDS for text in SCRIPT.messages)
     # "!" is ruled out by the card's own text, not by a field the checks read.

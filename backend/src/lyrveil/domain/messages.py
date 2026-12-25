@@ -148,11 +148,13 @@ class JobRef:
 
 @dataclass(frozen=True)
 class SentMessage:
-    """What a send returns: the user's message, the reply placeholder and the job that fills it."""
+    """What a send returns: the user's message, the reply placeholder and the job that fills it. In a group `others` are
+    the replies of the members that write after that one, each with its own job in `job_id`."""
 
     message: Message
     reply: Message
     job: JobRef
+    others: tuple[Message, ...] = ()
 
 
 @dataclass(frozen=True)

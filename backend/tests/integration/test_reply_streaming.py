@@ -71,7 +71,8 @@ def current_message(prompt: str) -> str:
 
 
 class FakeRuntime:
-    """A TextRuntime that answers `answer(current message)`, one word per token, and records each request.
+    """A TextRuntime that answers `answer(current message)`, one word per token, and records each request. `current`
+    finds that message in the prompt.
 
     `after_token(index)` runs when the handler asks for the token after `index`. `failures` are raised, one per
     stream, after its first token. `hold_after` makes a stream stop after that many tokens and wait forever, calling
@@ -79,8 +80,13 @@ class FakeRuntime:
     genkey of each abort; the stream goes on, as when the runtime has already sent its last tokens.
     """
 
-    def __init__(self, answer: Callable[[str], str] = lambda current: f"Risposta a {current}") -> None:
+    def __init__(
+        self,
+        answer: Callable[[str], str] = lambda current: f"Risposta a {current}",
+        current: Callable[[str], str] = current_message,
+    ) -> None:
         self.answer = answer
+        self.current = current
         self.requests: list[TextRequest] = []
         self.aborted: list[str] = []
         self.failures: list[Exception] = []
@@ -94,7 +100,7 @@ class FakeRuntime:
 
     async def stream(self, request: TextRequest) -> AsyncIterator[TextChunk]:
         self.requests.append(request)
-        words = self.answer(current_message(request.prompt)).split(" ")
+        words = self.answer(self.current(request.prompt)).split(" ")
         tokens = [word if index == 0 else f" {word}" for index, word in enumerate(words)]
         for index, token in enumerate(tokens):
             if index == 1 and self.failures:
@@ -109,7 +115,7 @@ class FakeRuntime:
         yield TextChunk("", self.finish_reason, "".join(tokens))
 
     async def generate(self, request: TextRequest) -> str:
-        return self.answer(current_message(request.prompt))
+        return self.answer(self.current(request.prompt))
 
     async def abort(self, genkey: str) -> bool:
         self.aborted.append(genkey)

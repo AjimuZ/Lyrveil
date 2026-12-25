@@ -221,6 +221,11 @@ class _Reply:
     direction: Direction | None = None
     spoken: bool = False
 
+    @property
+    def member(self) -> MemberKey:
+        """The character that writes, in its chat."""
+        return MemberKey(self.conversation_id, self.character_id)
+
 
 @dataclass(frozen=True)
 class _Generated:
@@ -367,10 +372,10 @@ def _failure(error: Exception) -> tuple[str, bool]:
 
 
 def reply_request(
-    assembly: Assembly, formatter: PromptFormatter, settings: ReplySettings, genkey: str, user_name: str
+    assembly: Assembly, formatter: PromptFormatter, settings: ReplySettings, genkey: str, names: Sequence[str]
 ) -> TextRequest:
     """Returns the runtime request of a built reply prompt, with the reply settings' samplers and the family's stop
-    sequences for `user_name`, the name of the conversation's persona that the prompt was built with. Replies,
+    sequences for `names`, those of the people that the reply does not write for (ContextRequest.stop_names). Replies,
     proactive messages and image captions share it, so a caption is sampled as the character's replies are."""
     return TextRequest(
         prompt=assembly.prompt.text,
@@ -388,7 +393,7 @@ def reply_request(
         dry_allowed_length=settings.dry_allowed_length,
         dry_penalty_last_n=settings.dry_penalty_last_n,
         dry_sequence_breakers=settings.dry_sequence_breakers,
-        stop_sequence=formatter.stop_sequences(user_name),
+        stop_sequence=formatter.stop_sequences(*names),
     )
 
 
@@ -610,8 +615,9 @@ class ChatInferenceService:
     trigger queues extraction jobs. `context` holds the prompt budgets and `retriever` finds the memories (by default
     an FtsMemoryRetriever on `engine`). `monotonic` and `flush_interval_s` time the flushes and `clock` gives the
     aware time of retrieval and use counters; tests pass fakes. `spoken` decides which replies are voice messages and
-    gives them their sound; without it every reply is written. The selection of a chat's last reply is kept in memory
-    for its next one, so a restart only loses that small bonus. The state a run leaves, besides the job's own:
+    gives them their sound; without it every reply is written. The selection of a character's last reply in a chat is
+    kept in memory for its next one, so a restart only loses that small bonus. The state a run leaves, besides the
+    job's own:
 
     - finished: variant and message `complete` with the whole normalized text, the variant's `checks_json`
       (`_checks_record`) and its `generation_params_json` (lyrveil.services.generation_record), or `interrupted` when
@@ -679,8 +685,8 @@ class ChatInferenceService:
         self._monotonic = monotonic
         self._clock = clock
         self._closing = False
-        # The memory selection of each chat's last finished reply, the `previous_ids` of its next one.
-        self._previous_memories: dict[str, frozenset[str]] = {}
+        # The memory selection of the last finished reply of each member of a chat, the `previous_ids` of its next one.
+        self._previous_memories: dict[MemberKey, frozenset[str]] = {}
 
     @property
     def _settings(self) -> ReplySettings:
@@ -782,7 +788,7 @@ class ChatInferenceService:
             reply_chars=len(generated.text),
             prompt_tokens=generated.prompt_tokens,
         )
-        self._previous_memories[reply.conversation_id] = frozenset(generated.memory_ids)
+        self._previous_memories[reply.member] = frozenset(generated.memory_ids)
         if generated.memory_ids:
             try:
                 await to_thread.run_sync(self._retriever.record_use, generated.memory_ids, self._clock())
@@ -927,14 +933,13 @@ class ChatInferenceService:
         template = self._settings.template
         formatter = formatter_for(template)
         rules = CheckRules.for_chat(wanted.card, wanted.persona, wanted.language)
-        previous = [message.content for message in wanted.history if message.author is Author.CHARACTER]
         corrected = next((check for check in restarts if check != "V1"), None)
         used_notes = _anchor_notes(wanted, corrected)
         assembly = await self._assemble(job, reply, replace(wanted, notes=used_notes), formatter)
         request = self._request(assembly, formatter, context.genkey, wanted)
         while True:
             pipeline = _Pipeline(
-                TurnCutoff(formatter.control_texts(), wanted.persona.name),
+                TurnCutoff(formatter.control_texts(), wanted.stop_names),
                 ReplyNormalizer(NormalizerRules.for_card(wanted.card, spoken=reply.spoken)),
                 SentenceSplitter(),
             )
@@ -964,9 +969,8 @@ class ChatInferenceService:
                 if reply.spoken:
                     raise _NothingSaidError
                 continue
-            found = check_reply(
-                normalized.text, rules, previous=previous[-PREVIOUS_REPLIES:], user_message=wanted.current_text
-            )
+            previous = wanted.own_replies[-PREVIOUS_REPLIES:]
+            found = check_reply(normalized.text, rules, previous=previous, user_message=wanted.current_text)
             checks = dict(sorted({**found, **cut}.items(), key=lambda item: int(item[0][1:])))
             status = MessageStatus.INTERRUPTED if done.finish == "aborted" else MessageStatus.COMPLETE
             memory_ids = tuple(item.id for item in assembly.memories)
@@ -1014,7 +1018,7 @@ class ChatInferenceService:
     def _request(
         self, assembly: Assembly, formatter: PromptFormatter, genkey: str, wanted: ContextRequest
     ) -> TextRequest:
-        return reply_request(assembly, formatter, self._settings, genkey, wanted.persona.name)
+        return reply_request(assembly, formatter, self._settings, genkey, wanted.stop_names)
 
     async def _stream(
         self,
@@ -1137,7 +1141,7 @@ class ChatInferenceService:
         and the length of its direction when it has one, and with those of a voice message. With `waits`, raises
         JobPreemptedError instead while a voice note of the chat has no transcript yet: it came after the job was chosen
         to run. Blocks: run it in a thread."""
-        previous = self._previous_memories.get(reply.conversation_id, frozenset())
+        previous = self._previous_memories.get(reply.member, frozenset())
 
         def load(connection: Connection) -> ContextRequest | None:
             if waits and self._queue.transcribing(connection, reply.conversation_id):

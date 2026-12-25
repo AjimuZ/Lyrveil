@@ -88,6 +88,6 @@ def _is_wanted(connection: Connection, message_id: str) -> bool:
     habit = habit_of(conversation.voice_replies, stored_voice_replies(connection))
     to_a_note = voice_repository.answers_a_note(connection, conversation.id, message.seq)
     language = conversation.effective_language
-    written = message_repository.answered_texts(connection, conversation.id, message.seq)
+    written = message_repository.answered_texts(connection, message)
     asked = any(detect_voice_request_any(content, language) for content in written)
     return answers_by_voice(habit, message.id, to_a_note=to_a_note, asked=asked)

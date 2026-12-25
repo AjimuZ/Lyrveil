@@ -3,14 +3,16 @@
 A send saves first (docs/architecture.md, invariant 5): the user's message and the reply placeholder are committed in
 one transaction, and the reply job is queued in a second one. A crash between the two leaves a message without a job,
 and a retry with the same `client_message_id` queues the missing job without writing the message again. A message sent
-while the reply to the one before it has shown nothing joins that reply instead of getting its own (ADR 0100).
+while the reply to the one before it has shown nothing joins that reply instead of getting its own (ADR 0100). In a
+group each member that the message calls gets its reply and its job (lyrveil.services.rounds, ADR 0090).
 
 An edit, a deletion, a regeneration and a variant switch invalidate the memories, episodes, state rows and summaries
 derived from the message in their own transaction (InvalidationService), and queue the jobs that rebuild them.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, tzinfo
 from typing import Any
 
@@ -59,6 +61,7 @@ from lyrveil.ports.events import Announcement
 from lyrveil.services.generation_record import direction_record
 from lyrveil.services.images import ALREADY_SENT_AS_VOICE, ImageService, asks_for_photo
 from lyrveil.services.invalidation import InvalidationService
+from lyrveil.services.rounds import add_replies, insert_with_variant, take_place
 from lyrveil.services.voice_clips import remove_files
 from lyrveil.services.voice_notes import forget_note
 
@@ -72,6 +75,16 @@ _NOTE_WITHOUT_TEXT = "Il vocale non è stato trascritto. Riprova, oppure scrivi 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class _Task:
+    """A job that a message waits for: its kind, its idempotency key and its payload."""
+
+    message: Message
+    kind: JobKind
+    key: str
+    payload: dict[str, Any]
 
 
 class MessageService:
@@ -105,14 +118,16 @@ class MessageService:
         """Saves the user's message and queues a `chat_reply` job for the character's reply, or an `image_request`
         job when the message asks for an image.
 
-        When the newest message of the chat is a reply that still waits, or runs and has shown no text (`_open_reply`),
-        the message joins it (ADR 0100): it takes the reply's number, the reply moves to the next one, after it, and
-        the reply and its job are returned. The run that produces the reply reads both messages, also when it had
-        already begun (ChatInferenceService).
+        When the newest message of the chat is a reply that still waits, or runs and has shown no text, the message
+        joins it (ADR 0100): it takes the reply's number, the reply moves to the next one, after it, and the reply and
+        its job are returned. The run that produces the reply reads both messages, also when it had already begun
+        (ChatInferenceService). In a group the message joins every reply that still waits, and each member that it calls
+        and that has none gets one more (lyrveil.services.rounds.take_place).
 
         Returns the stored user message, the reply placeholder (status `queued`, empty text, one `streaming` variant
-        the job fills) and the job. Sending the same `client_message_id` again to the conversation returns the first
-        result and writes nothing new; if the first attempt died before queuing its job, the retry queues it.
+        the job fills), the job and, in a group, the replies after that one. Sending the same `client_message_id` again
+        to the conversation returns the first result and writes nothing new; if the first attempt died before queuing
+        its jobs, the retry queues them.
 
         `intent` `text` always makes a text reply and `image` always an image (ImageService.request, in one
         transaction). `auto` makes an image when `images.auto_detect_requests` is on (the default), the message is at
@@ -133,20 +148,18 @@ class MessageService:
             return self._images.request(conversation_id, content, client_message_id=client_message_id)
         now = to_utc_text(self._clock())
 
-        def save(connection: Connection) -> tuple[Message, Message, str]:
+        def save(connection: Connection) -> tuple[Message, Sequence[Message]]:
             conversation = _visible_conversation(connection, conversation_id)
             if client_message_id is not None:
                 stored = repository.find_by_client_id(connection, conversation_id, client_message_id)
                 if stored is not None:
                     if voice_repository.is_note(connection, stored.id):
                         raise ConflictError(ALREADY_SENT_AS_VOICE)
-                    # Between a message and its reply stand only the messages that joined the same reply later.
-                    reply = repository.next_character_message(connection, conversation_id, stored.seq)
-                    assert reply is not None
-                    assert reply.active_variant_id is not None
-                    return stored, reply, conversation.character_id
+                    replies = repository.replies_to(connection, conversation_id, stored.seq)
+                    assert replies
+                    return stored, replies
             _require_active(conversation)
-            seq, joined = take_place(connection, conversation_id, now)
+            place = take_place(connection, conversation, content, now)
             user = insert_with_variant(
                 connection,
                 conversation_id,
@@ -157,27 +170,29 @@ class MessageService:
                 VariantStatus.COMPLETE,
                 now,
                 client_message_id=client_message_id,
-                seq=seq,
+                seq=place.seq,
             )
-            reply = joined or insert_reply(connection, conversation_id, conversation.character_id, now)
-            return user, reply, conversation.character_id
+            return user, add_replies(connection, conversation_id, place, now)
 
-        user, reply, character_id = write(self._engine, save)
-        assert reply.active_variant_id is not None
-        job = self._queue_job(
-            JobKind.CHAT_REPLY,
-            f"chat_reply:{reply.id}",
-            conversation_id,
-            character_id,
-            reply,
-            {
-                "user_message_id": user.id,
-                "reply_message_id": reply.id,
-                "variant_id": reply.active_variant_id,
-                "intent": intent,
-            },
+        user, replies = write(self._engine, save)
+        jobs = self._queue_jobs(
+            [
+                _Task(
+                    reply,
+                    JobKind.CHAT_REPLY,
+                    f"chat_reply:{reply.id}",
+                    {
+                        "user_message_id": user.id,
+                        "reply_message_id": reply.id,
+                        "variant_id": reply.active_variant_id,
+                        "intent": intent,
+                    },
+                )
+                for reply in replies
+            ]
         )
-        return SentMessage(message=self._current(user.id), reply=self._current(reply.id), job=job)
+        first, *others = [self._current(reply.id) for reply in replies]
+        return SentMessage(message=self._current(user.id), reply=first, job=jobs[0], others=tuple(others))
 
     def _wants_image(self, conversation_id: str, content: str, intent: str) -> bool:
         """Tells whether the message becomes an image request: always for the `image` intent, never for `text`, and for
@@ -315,7 +330,7 @@ class MessageService:
         moment = self._clock()
         now = to_utc_text(moment)
 
-        def prepare(connection: Connection) -> tuple[Message, str, str, str]:
+        def prepare(connection: Connection) -> tuple[Message, str]:
             message, conversation = _visible_message(connection, message_id)
             _require_active(conversation)
             _require_last_reply(connection, message)
@@ -339,17 +354,11 @@ class MessageService:
             )
             queued = _reload(connection, message.id)
             self._invalidation.message_changed(connection, queued, moment)
-            return queued, variant_id, conversation.character_id, conversation.id
+            return queued, variant_id
 
-        message, variant_id, character_id, conversation_id = write(self._engine, prepare)
-        job = self._queue_job(
-            JobKind.CHAT_REGENERATE,
-            f"chat_regenerate:{variant_id}",
-            conversation_id,
-            character_id,
-            message,
-            {"message_id": message.id, "variant_id": variant_id},
-        )
+        message, variant_id = write(self._engine, prepare)
+        payload = {"message_id": message.id, "variant_id": variant_id}
+        [job] = self._queue_jobs([_Task(message, JobKind.CHAT_REGENERATE, f"chat_regenerate:{variant_id}", payload)])
         return Regeneration(message=self._current(message.id), variant_id=variant_id, job=job)
 
     def variants(self, message_id: str) -> list[Variant]:
@@ -402,32 +411,27 @@ class MessageService:
         assert message is not None
         return message
 
-    def _queue_job(
-        self,
-        kind: JobKind,
-        key: str,
-        conversation_id: str,
-        character_id: str,
-        message: Message,
-        payload: dict[str, Any],
-    ) -> JobRef:
-        """Queues the job for `message` under `key`, in its own transaction after the message was saved.
+    def _queue_jobs(self, tasks: Sequence[_Task]) -> list[JobRef]:
+        """Queues the job of each task for the character that writes its message, in one transaction after the messages
+        were saved, and returns them in the same order.
 
-        A job already stored under `key` is returned as it is. When the queue is full nothing is queued: the message
-        and its active variant are marked failed in another transaction, and ConflictError is raised. A failed
-        message whose job did not exist, which an earlier full queue left, goes back to queued with its job.
+        A job already stored under its key is returned as it is. When the queue has no room for all of them nothing is
+        queued: each message without a job is marked failed with its active variant in another transaction, and
+        ConflictError is raised. A failed message whose job did not exist, which an earlier full queue left, goes back
+        to queued with its job.
         """
 
-        def enqueue(connection: Connection) -> JobRef:
-            existed = repository.job_exists(connection, key)
+        def enqueue(connection: Connection, task: _Task) -> JobRef:
+            message = task.message
+            existed = repository.job_exists(connection, task.key)
             job = self._queue.enqueue(
                 connection,
-                kind,
-                payload,
-                conversation_id=conversation_id,
-                character_id=character_id,
+                task.kind,
+                task.payload,
+                conversation_id=message.conversation_id,
+                character_id=message.character_id,
                 message_id=message.id,
-                idempotency_key=key,
+                idempotency_key=task.key,
             )
             if not existed:
                 stored = repository.get_message(connection, message.id)
@@ -443,13 +447,17 @@ class MessageService:
             )
 
         try:
-            return write(self._engine, enqueue)
+            return write(self._engine, lambda connection: [enqueue(connection, task) for task in tasks])
         except QueueFullError:
 
             def fail(connection: Connection) -> None:
-                repository.update_message(connection, message.id, status=MessageStatus.FAILED.value)
-                if message.active_variant_id:
-                    repository.update_variant(connection, message.active_variant_id, status=VariantStatus.FAILED.value)
+                for task in tasks:
+                    if repository.job_exists(connection, task.key):
+                        continue
+                    repository.update_message(connection, task.message.id, status=MessageStatus.FAILED.value)
+                    if task.message.active_variant_id:
+                        failed = VariantStatus.FAILED.value
+                        repository.update_variant(connection, task.message.active_variant_id, status=failed)
 
             write(self._engine, fail)
             raise ConflictError(_QUEUE_FULL) from None
@@ -521,103 +529,7 @@ def _require_last_reply(connection: Connection, message: Message) -> None:
         raise ConflictError(_ONLY_LAST_REPLY)
 
 
-def _open_reply(connection: Connection, conversation_id: str) -> Message | None:
-    """Returns the reply that a message sent now joins (ADR 0100), or None when it gets a reply of its own.
-
-    That is the newest visible message, when it is the first version of a text reply that waits, or runs and has shown
-    no text, and its job neither ended nor was asked to stop. A reply without a job counts: its send is about to queue
-    it, or died before that, and this send then queues it. A photo, a proactive message or a new version of an earlier
-    reply is never joined.
-    """
-    last = repository.last_visible(connection, conversation_id)
-    if (
-        last is None
-        or last.author is not Author.CHARACTER
-        or last.kind != "text"
-        or last.status not in PENDING
-        or last.content
-        or last.variant_count != 1
-        or repository.reply_job_ending(connection, last.id)
-    ):
-        return None
-    return last
-
-
-def take_place(connection: Connection, conversation_id: str, now: str) -> tuple[int, Message | None]:
-    """Returns the number of a message that the user sends now, and the reply it joins (`_open_reply`), which has moved
-    after it; None for a message that needs a reply of its own (insert_reply)."""
-    joined = _open_reply(connection, conversation_id)
-    seq = repository.take_seq(connection, conversation_id, now)
-    if joined is None:
-        return seq, None
-    # The reply takes the new number and leaves its own: two messages never hold one.
-    repository.update_message(connection, joined.id, seq=seq, created_at=now)
-    return joined.seq, _reload(connection, joined.id)
-
-
-def insert_reply(connection: Connection, conversation_id: str, character_id: str, now: str) -> Message:
-    """Adds the empty reply of `character_id` that a `chat_reply` job fills, after every other message, and returns
-    it."""
-    return insert_with_variant(
-        connection,
-        conversation_id,
-        Author.CHARACTER,
-        MessageStatus.QUEUED,
-        "",
-        VariantSource.GENERATED,
-        VariantStatus.STREAMING,
-        now,
-        character_id=character_id,
-    )
-
-
 def _reload(connection: Connection, message_id: str) -> Message:
     message = repository.get_message(connection, message_id)
     assert message is not None
     return message
-
-
-def insert_with_variant(
-    connection: Connection,
-    conversation_id: str,
-    author: Author,
-    status: MessageStatus,
-    content: str,
-    source: VariantSource,
-    variant_status: VariantStatus,
-    now: str,
-    *,
-    client_message_id: str | None = None,
-    seq: int | None = None,
-    character_id: str | None = None,
-) -> Message:
-    """Adds a message with its first variant, active, and returns it. It takes the number `seq`, which must be free, or
-    the conversation's next one when that is None. Only a user message starts `sent`; one of a character needs its
-    `character_id`."""
-    message_id = new_id()
-    variant_id = new_id()
-    repository.insert_message(
-        connection,
-        message_id=message_id,
-        conversation_id=conversation_id,
-        seq=repository.take_seq(connection, conversation_id, now) if seq is None else seq,
-        client_message_id=client_message_id,
-        author=author,
-        character_id=character_id,
-        status=status,
-        read_state="sent" if author is Author.USER else None,
-        content=content,
-        now=now,
-    )
-    repository.insert_variant(
-        connection,
-        variant_id=variant_id,
-        message_id=message_id,
-        content=content,
-        content_hash=content_hash(content),
-        source=source,
-        status=variant_status,
-        now=now,
-    )
-    repository.update_message(connection, message_id, active_variant_id=variant_id)
-    return _reload(connection, message_id)

@@ -462,7 +462,7 @@ class ProactiveMessageService:
         wanted, rules = prepared.wanted, prepared.rules
         formatter = formatter_for(self._settings.template)
         recent = await to_thread.run_sync(self._recent_texts, prepared.event.conversation_id)
-        previous = [message.content for message in wanted.history if message.author is Author.CHARACTER]
+        previous = wanted.own_replies
         restarts: list[str] = []
         corrected = emptied = repeated = False
         notes = tuple(wanted.notes)
@@ -470,7 +470,7 @@ class ProactiveMessageService:
         while True:
             attempts += 1
             assembly = await self._builder.build(replace(wanted, notes=notes), formatter, self._settings.max_length)
-            request = reply_request(assembly, formatter, self._settings, genkey, wanted.persona.name)
+            request = reply_request(assembly, formatter, self._settings, genkey, wanted.stop_names)
             done = await self._stream(request, formatter, wanted, rules, BLOCKING if corrected else STOPPING)
             if done.stopped is not None and done.stopped in BLOCKING:
                 return _Ended("skipped", "blocked")
@@ -524,7 +524,7 @@ class ProactiveMessageService:
         and returns the delivered text or the check that discarded it. Nothing is published: the text is delivered whole
         at the end. A stopping check or a cut asks the runtime to abort, and the rest of the stream is read and dropped.
         Raises RuntimeStreamDroppedError when the stream ends without its final chunk."""
-        cutoff = TurnCutoff(formatter.control_texts(), wanted.persona.name)
+        cutoff = TurnCutoff(formatter.control_texts(), wanted.stop_names)
         normalizer = ReplyNormalizer(NormalizerRules.for_card(wanted.card))
         sentences = SentenceSplitter()
         finish: FinishReason | None = None

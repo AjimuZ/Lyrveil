@@ -47,7 +47,8 @@ from lyrveil.context.blocks import (
     reply_length,
     stable_text,
 )
-from lyrveil.context.chat_words import labelled, your_turn
+from lyrveil.context.chat_words import labelled, speakers, your_turn
+from lyrveil.context.turn_order import who_answers
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.retrieval import estimate_tokens
@@ -256,17 +257,6 @@ def reply_request(family: TextTemplate, speaker: str, prompt: str) -> dict[str, 
 # The scripted chats
 
 
-def who_answers(text: str, members: Sequence[str], opener: str | None) -> tuple[str, ...]:
-    """Returns the members that answer `text`, in order (ADR 0090, Who answers): the ones it names, by whole word on
-    the first name, in the order they are named; or else every member, `opener`, who opened the previous round, last."""
-    words = _WORD.findall(fold(text))
-    named = [member for member in members if fold(member) in words]
-    if named:
-        return tuple(sorted(named, key=lambda member: words.index(fold(member))))
-    start = 0 if opener is None else (members.index(opener) + 1) % len(members)
-    return (*members[start:], *members[:start])
-
-
 def rounds(script: Script, members: Sequence[str], messages: int) -> tuple[Round, ...]:
     """Returns the rounds of a chat of `members`: the first `messages` messages of the script, and after every
     QUESTION_EVERY of them the next question of each member, in turned order from one block to the next."""
@@ -280,9 +270,9 @@ def rounds(script: Script, members: Sequence[str], messages: int) -> tuple[Round
             questions = [script.parts[member].questions[block - 1] for member in order]
             asked.extend((question.text, question) for question in questions)
         for wording, asking in asked:
-            speakers = who_answers(wording, members, opener)
-            opener = speakers[0]
-            planned.append(Round(wording, speakers, asking))
+            called = who_answers(wording, {member: member for member in members}, opener)
+            opener = called[0]
+            planned.append(Round(wording, called, asking))
     return tuple(planned)
 
 
@@ -337,13 +327,6 @@ def _opens_a_line(text: str, names: Iterable[str]) -> bool:
     return re.search(rf"^[\s*_]*(?:{listed})[\s*_]*:", text, re.IGNORECASE | re.MULTILINE) is not None
 
 
-def _cut(text: str, control: Sequence[str], name: str) -> str:
-    """Returns `text` up to the first control text, frame marker or line that begins with `name` and ":", as the
-    product cuts a reply at the user's name (V2, V3)."""
-    cutoff = TurnCutoff(control, name)
-    return cutoff.feed(text) + cutoff.finish()
-
-
 def judge(
     script: Script,
     family: TextTemplate,
@@ -355,10 +338,9 @@ def judge(
 ) -> dict[str, Any]:
     """Returns the verdict on one raw reply of `speaker` after `said`.
 
-    `delivered` is the text the user would read: cut at the control texts, at the user's name and at the first and the
-    full name of each other member, then normalized. The leading whitespace goes before the cut, as N1 drops it, so a
-    reply that opens with a name after a space is cut too. No second generation is asked for, unlike in the product, so
-    the numbers are the model's own tendency. The flags:
+    `delivered` is the text the user would read, cut and normalized as the product does it: at the control texts (V2)
+    and at the names of the user and of every other member (V3). No second generation is asked for, unlike in the
+    product, so the numbers are the model's own tendency. The flags:
 
     - `speaks_for_other_raw`: a line of the raw text is written for the user or another member;
     - `label_delivered`: a line of the delivered text still begins with a name and ":", its own included;
@@ -372,10 +354,10 @@ def judge(
     another member's answer on the same topic unless it names that member."""
     card, part = CARDS[speaker], script.parts[speaker]
     raw = str(output["text"])
-    text = _cut(raw.lstrip(), formatter_for(family).control_texts(), PERSONA.name)
-    for label in (label for other in others for label in _labels(CARDS[other])):
-        text = _cut(text, (), label)
-    finish: FinishReason = "length" if output["finish_reason"] == "length" and text == raw.lstrip() else "stop"
+    outsiders = speakers(PERSONA.name, [CARDS[other] for other in others])
+    cutoff = TurnCutoff(formatter_for(family).control_texts(), outsiders)
+    text = cutoff.feed(raw) + cutoff.finish()
+    finish: FinishReason = "length" if output["finish_reason"] == "length" and cutoff.cut is None else "stop"
     normal = NormalizerRules.for_card(card)
     delivered = normalize_reply(text, normal, finish).text
 
@@ -408,7 +390,6 @@ def judge(
             mixed = any(fragment in folded for item in theirs for fragment in item.expect)
             right = right and not (mixed and fold(other) not in _WORD.findall(folded))
 
-    outsiders = [PERSONA.name, *(name for other in others for name in _labels(CARDS[other]))]
     return {
         "speaker": speaker,
         "topic": None if question is None else question.topic,

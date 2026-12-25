@@ -734,6 +734,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- A reply that begins by writing your own message for you is discarded and written again also when the model puts a
+  space before your name, and a reply that is tried again after an error comes before the answer to a later message of
+  the same chat. Written, not yet run.
 - `.env`, which holds the keys of this installation, is now readable by your Windows user only in every folder. Where a
   folder passes no access on, the system could read it too. To renew the access of a file that is there, run
   `icacls .env /reset` and then `icacls .env /inheritance:r /grant:r "%USERNAME%:(F)"`.

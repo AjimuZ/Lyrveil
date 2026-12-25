@@ -103,6 +103,8 @@ What the design above left open:
 - **A message sent while members still have to answer** joins the replies that have shown nothing, as in a one-to-one
   chat ([ADR 0100](0100-several-messages-in-a-row-get-one-reply.md)). It goes before all of them, and only a member that
   it calls and that is not already waiting gets one more reply.
+- **The replies of a round are written in order.** A reply waits for the one before it in the same chat, also when that
+  one failed and will run again, because the second member reads what the first wrote. The rule holds for every chat.
 - **A photo** comes from one member: the first of those who would answer. **A voice message** has the voice of its
   member, and the rule of the chat holds for each of them.
 - **Two members, or a member and the persona, cannot have the same first name** when the chat starts: the name is what

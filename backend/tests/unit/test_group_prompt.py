@@ -16,7 +16,7 @@ from lyrveil.catalog import TextTemplate
 from lyrveil.consistency.state import RelationshipState
 from lyrveil.context.blocks import anchor, global_instructions, image_caption_line, state_lines
 from lyrveil.context.builder import HISTORY_BELOW_FLOOR, Assembly, ContextBuilder, ContextRequest
-from lyrveil.context.chat_words import Companion, members_section
+from lyrveil.context.chat_words import Companion, members_section, speakers
 from lyrveil.context.debug_mode import debug_line, debug_note
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.messages import Author, Message
@@ -237,3 +237,15 @@ async def test_the_budget_never_takes_the_messages_that_the_reply_answers() -> N
     # A private chat keeps its message apart from the history, which can then go to the last one.
     whole = await build(request(ELIO, history, [GIULIA]))
     assert whole.history_seqs == (1, 2, 3, 4, 5)
+
+
+def test_a_reply_stops_at_the_names_of_everybody_else_and_is_compared_with_its_own_replies() -> None:
+    assert speakers("Marco", []) == ("Marco",)
+    elio = request(ELIO, ROUND, [GIULIA, NINA])
+    # A member without a last name has one name only.
+    assert elio.stop_names == ("Marco", "Giulia", "Giulia Rossi", "Nina")
+    assert elio.own_replies == ["Eccomi."]
+    assert request(GIULIA, ROUND, [ELIO]).own_replies == ["Ciao Marco!"]
+    # In a private chat every reply is the character's, also when no message names it.
+    alone = request(GIULIA, [written(1, None, "Ciao."), message(2, Author.CHARACTER, "Ciao!")], [], answered_from=None)
+    assert (alone.stop_names, alone.own_replies) == (("Marco",), ["Ciao!"])

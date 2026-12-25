@@ -4,11 +4,23 @@ and what each of them wrote."""
 import json
 from collections.abc import Mapping
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
-from lyrveil.domain.identifiers import new_id
-from lyrveil.domain.messages import Author, MessageStatus, VariantSource, VariantStatus, content_hash
+from lyrveil.domain.identifiers import new_id, to_utc_text
+from lyrveil.domain.messages import (
+    PENDING,
+    Author,
+    Message,
+    MessageStatus,
+    VariantSource,
+    VariantStatus,
+    content_hash,
+)
+from lyrveil.jobs.queue import JobQueue
+from lyrveil.jobs.scheduler import write
 from lyrveil.persistence import messages as message_repository
+from lyrveil.services.conversations import ConversationService
+from lyrveil.services.messages import MessageService
 
 # A character that a test adds to a chat by itself, for a group.
 SECOND = "chiara"
@@ -37,6 +49,56 @@ def add_second_member(connection: Connection, conversation_id: str, now: str) ->
         {"chat": conversation_id, "id": SECOND},
     )
     return SECOND
+
+
+class Group:
+    """A new group of Dario, the member `first`, and Chiara, the member SECOND, on `engine`, with its services on
+    `queue`."""
+
+    def __init__(self, engine: Engine, queue: JobQueue | None = None) -> None:
+        self.engine = engine
+        self.queue = queue or JobQueue()
+        self.messages = MessageService(engine, self.queue)
+        self.first = new_id()
+        now = to_utc_text(self.queue.now())
+
+        def add_dario(connection: Connection) -> None:
+            connection.execute(
+                text(
+                    "INSERT INTO characters (id, first_name, last_name, age, status, created_at, updated_at) "
+                    "VALUES (:id, 'Dario', 'Venturi', 34, 'active', :now, :now)"
+                ),
+                {"id": self.first, "now": now},
+            )
+
+        write(engine, add_dario)
+        self.conversation_id = ConversationService(engine).create(self.first).id
+        write(engine, lambda connection: add_second_member(connection, self.conversation_id, now))
+
+    def send(self, content: str, client_message_id: str | None = None) -> list[Message]:
+        """Sends a message of the user and returns the replies that wait for it, in order."""
+        sent = self.messages.send(self.conversation_id, content, client_message_id=client_message_id)
+        return [sent.reply, *sent.others]
+
+    def finish(self, reply: Message, content: str) -> None:
+        """Does what the reply job does at its end: stores the text and completes the message, its variant and job."""
+
+        def work(connection: Connection) -> None:
+            assert reply.active_variant_id is not None
+            complete = VariantStatus.COMPLETE.value
+            message_repository.update_variant(connection, reply.active_variant_id, content=content, status=complete)
+            message_repository.update_message(connection, reply.id, content=content, status=complete)
+            ended = text("UPDATE generation_jobs SET status = 'completed' WHERE message_id = :id")
+            connection.execute(ended, {"id": reply.id})
+
+        write(self.engine, work)
+
+    def shown(self) -> list[tuple[str, str]]:
+        """Returns the first name of who wrote each message of the chat, "Io" for the user, with its text, "…" while it
+        is awaited."""
+        names = {None: "Io", self.first: "Dario", SECOND: "Chiara"}
+        items = self.messages.history(self.conversation_id).items
+        return [(names[item.character_id], "…" if item.status in PENDING else item.content) for item in items]
 
 
 def write_message(

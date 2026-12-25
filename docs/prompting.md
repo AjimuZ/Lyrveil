@@ -683,6 +683,12 @@ Chi c'è nel gruppo:
 - **What the reply answers** is the user's newest messages in a row, whoever has answered them since. They look up the
   memories, the reply checks read them, and the budget never takes them from the history.
 - **What a member never reads:** the memories, the state, the notes and the card of another one.
+- **Who answers** (P23.6, `lyrveil/context/turn_order.py`). The members that the message names, in the order in which it
+  names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call Maria. When it
+  names nobody everybody answers once, and the member that opened the round before comes last. Each reply is written
+  after the one before it, so its transcript holds that one too.
+- **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, and one for its
+  full name: `\n{first}:` and `\n{first} {last}:`. The reply checks compare a reply with those of its own member.
 
 ## Structured tasks
 

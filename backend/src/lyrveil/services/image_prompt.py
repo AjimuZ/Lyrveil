@@ -194,9 +194,9 @@ class ImagePromptStage:
         others = [other.card for other in chat.company]
         asked = replace(chat, extra_line=image_caption_line(chat.persona, request, others), photo=())
         assembly = await self._builder.build(asked, formatter, min(settings.max_length, CAPTION_MAX_LENGTH))
-        text_request = reply_request(assembly, formatter, settings, genkey, chat.persona.name)
+        text_request = reply_request(assembly, formatter, settings, genkey, chat.stop_names)
         rules = CheckRules.for_chat(chat.card, chat.persona, chat.language)
-        cutoff = TurnCutoff(formatter.control_texts(), chat.persona.name)
+        cutoff = TurnCutoff(formatter.control_texts(), chat.stop_names)
         normalizer = ReplyNormalizer(NormalizerRules.for_card(chat.card))
         sentences = SentenceSplitter()
         finish: FinishReason | None = None
@@ -230,8 +230,8 @@ class ImagePromptStage:
         text = normalized.text.strip()
         if not text:
             return self._failed(EMPTY, {"normalizer": dict(normalized.fired), "checks": cut})
-        previous = [message.content for message in chat.history if message.author is Author.CHARACTER]
-        found = check_reply(text, rules, previous=previous[-PREVIOUS_REPLIES:], user_message=chat.current_text)
+        previous = chat.own_replies[-PREVIOUS_REPLIES:]
+        found = check_reply(text, rules, previous=previous, user_message=chat.current_text)
         checks = dict(sorted({**found, **cut}.items(), key=lambda item: int(item[0][1:])))
         return Caption(text=text, failure=None, checks={"normalizer": dict(normalized.fired), "checks": checks})
 

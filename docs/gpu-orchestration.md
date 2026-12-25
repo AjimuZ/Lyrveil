@@ -246,6 +246,9 @@ Consequences:
 - Soft and background work never causes a mode change.
 - A text message during image generation is saved at once, queued, shown as queued and handled when the text model returns.
 - Replies from different conversations run one at a time, oldest first within a priority.
+- Replies of one conversation run in the order of its messages. Since P23.6 a `chat_reply` job is not eligible while the
+  reply before it in the same chat is queued or running, also while that one waits to run again. In a group the member
+  that writes second reads what the first wrote ([ADR 0090](decisions/0090-group-conversations.md)).
 - No second instance of a model ever starts.
 
 Delivered in P06.3 ([ADR 0039](decisions/0039-scheduling-clocks-batches-and-stops.md)). `backend/src/lyrveil/jobs/selection.py`

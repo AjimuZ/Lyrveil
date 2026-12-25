@@ -438,8 +438,9 @@ Since P02.5c `ChatInferenceService` renders replies with it; since P04.5 `Contex
   `text` and `prefix`, the start of `text` that ends where the last user turn begins. For `gemma4` and `chatml` the
   prefix holds the stable text and the history, for `mistral_v3_tekken` only the history.
 - `structured(system_text, user_text)` returns one system text and one user turn, with no frame.
-- `stop_sequences(user_display_name)` returns the family's stop sequences. Since P11.2 the name is the conversation's
-  persona's.
+- `stop_sequences(*names)` returns the family's stop sequences, with one for each name: the user's, which since
+  P11.2 is that of the conversation's persona, and since P23.6 the first and the full name of every other member of a
+  group.
 - `neutralize_frame_markers` replaces the `[` of a line that starts with `[Contesto per`, `[Messaggio di` or
   `[Messaggio vocale di`, in any case and after optional spaces, with `(`. Every text the formatter receives passes through it, so only the
   formatter writes the markers.
@@ -508,6 +509,13 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   `seq` with the one its prompt was read for. When it moved, nothing is stored or shown, the runtime is asked to abort
   and the run begins again from the stored messages, keeping the checks that had already discarded a generation. It
   publishes no event for it. A reply that holds text is never joined, so the message after it gets its own reply and job.
+- Since P23.6 the place of a message and its replies come from `services/rounds.py`, for written messages and voice
+  notes alike. In a group ([ADR 0090](decisions/0090-group-conversations.md)) `context/turn_order.py` says which members
+  the message calls. It joins every reply at the end of the chat that has shown nothing, one for each member at most:
+  each takes the number after its own, the last first, and the message takes the number of the first. The members it
+  calls that do not wait yet get a new reply at the end. The jobs of a send are queued together, or none of them is when
+  the queue has no room for all, and a retry with the same `client_message_id` queues those that are missing. The
+  memories chosen for the reply before, and the replies that V7 compares, are those of the member.
 - Since P24.7 a reply can be a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
   start of each run and when a message joins. It goes through the table above with these differences:
@@ -537,7 +545,7 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   [ADR 0045](decisions/0045-drop-gemma-4-rocinante-x-default.md) and `max_length` 400 (`llm.max_length`, the cap of
   every length band). Another active profile is not followed yet. Since P11.2 the user is no longer a setting:
   `load_context_request`, the extraction and the summary read the conversation's own persona and note
-  (`persistence.personas.chat_persona`), and `reply_request` takes that persona's name for the stop sequence
+  (`persistence.personas.chat_persona`), and `reply_request` takes that persona's name for the stop sequences
   ([Prompting](prompting.md#blocks-10-to-12)). Since P12.2b `load_context_request` also reads the books the reply reads
   (`persistence.lore.reply_books`) and passes their active entries (`services.lore_matcher.active_lore`), so every
   reply, proactive message and image caption reads lore; the extraction and summary jobs never do. Since P21.10 it also

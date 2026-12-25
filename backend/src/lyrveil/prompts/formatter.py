@@ -89,14 +89,15 @@ class PromptFormatter(ABC):
     """Renders prompts for one template family. Subclasses define only how turns are written."""
 
     family: ClassVar[TextTemplate]
-    # Control text that ends a reply in this family, before the user-name stop sequence.
+    # Control text that ends a reply in this family, before the stop sequences of the names.
     _end_sequences: ClassVar[tuple[str, ...]]
     # The family's other control text, which a reply never holds either but which is not a stop sequence.
     _other_control: ClassVar[tuple[str, ...]] = ()
 
-    def stop_sequences(self, user_display_name: str) -> tuple[str, ...]:
-        """Returns the family's stop sequences for a chat with `user_display_name` (docs/prompting.md)."""
-        return (*self._end_sequences, f"\n{user_display_name}:")
+    def stop_sequences(self, *names: str) -> tuple[str, ...]:
+        """Returns the family's stop sequences for a chat with the people called `names`, for whom a reply never writes:
+        the user, and in a group the other members (docs/prompting.md)."""
+        return (*self._end_sequences, *(f"\n{name}:" for name in names))
 
     def control_texts(self) -> tuple[str, ...]:
         """Returns every control text of the family: the end sequences, then the other markers of its template. Reply

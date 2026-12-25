@@ -44,7 +44,7 @@ def hits(
 
 
 def cutoff_for(family: TextTemplate) -> TurnCutoff:
-    return TurnCutoff(formatter_for(family).control_texts(), "Utente")
+    return TurnCutoff(formatter_for(family).control_texts(), ["Utente", "Elio", "Elio Serra"])
 
 
 # --- V1, V2, V3: the cut before the normalizer -------------------------------------------------------------------
@@ -65,6 +65,13 @@ def cutoff_for(family: TextTemplate) -> TurnCutoff:
         ("gemma4", "Utente: e allora?", "", "V3"),
         ("gemma4", "Nessun segno di controllo < qui [e] qui.", "Nessun segno di controllo < qui [e] qui.", None),
         ("gemma4", "Utente mi ha scritto: ciao.", "Utente mi ha scritto: ciao.", None),
+        # The spaces that open a reply hide no name.
+        ("mistral_v3_tekken", " Utente: e allora?", "", "V3"),
+        ("mistral_v3_tekken", " \n Ciao!", "Ciao!", None),
+        # Another member of a group, under its first or its full name.
+        ("gemma4", "Buonasera.\nElio: ehi!", "Buonasera.", "V3"),
+        ("gemma4", "Buonasera.\nElio Serra: ehi!", "Buonasera.", "V3"),
+        ("gemma4", "Ho visto Elio: stava bene.", "Ho visto Elio: stava bene.", None),
     ],
 )
 def test_the_cut_ends_a_reply_at_control_text_a_frame_marker_or_the_users_turn(
