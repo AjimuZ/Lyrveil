@@ -5,7 +5,7 @@ BeforeAll {
     Set-StrictMode -Version Latest
     $script:RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     # Names that exist only in tests/fakes and in the image built from it.
-    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|speech|docker|nvml)|scripted_server'
+    $script:FakePattern = '(^|/)fakes(/|$)|fake_(kobold|comfy|speech|downloader|docker|nvml)|scripted_server'
 
     function Invoke-Docker {
         # Runs Docker and returns its output lines. Throws when it exits with a status other than 0.
@@ -117,5 +117,14 @@ Describe 'compose.test.yaml' {
         $script:TestProject.services.'lyrveil-image'.image | Should -Be 'lyrveil/fakes:test'
         $names | Should -Contain 'lyrveil-speech'
         $script:TestProject.services.'lyrveil-speech'.image | Should -Be 'lyrveil/fakes:test'
+    }
+
+    It 'has a fake in place of the download container, without a network and with the data read-only' {
+        $downloader = $script:TestProject.services.'lyrveil-downloader'
+        $downloader.image | Should -Be 'lyrveil/fakes:test'
+        $downloader.network_mode | Should -Be 'none'
+        $data = @($downloader.volumes | Where-Object { $_.target -eq '/data' })
+        $data.Count | Should -Be 1
+        $data[0].read_only | Should -BeTrue
     }
 }

@@ -14,7 +14,8 @@
 # Compose still reads a .env file in this folder for interpolation, so only variables named LYRVEIL_TEST_* are used here.
 #
 # The fakes are the services "lyrveil-llm", "lyrveil-image" and "lyrveil-speech", so the backend reaches them by the
-# names it uses in production. The orchestrator has no Docker socket and no GPU here: ContainerGate would refuse these
+# names it uses in production, and "lyrveil-downloader", which reads the backend's request file as the real one does.
+# The orchestrator has no Docker socket and no GPU here: ContainerGate would refuse these
 # containers, whose Compose project is not "lyrveil". So its image is the test-only "fake-runtime" stage of
 # orchestrator/Dockerfile, whose command, fakes.fake_orchestrator, runs the real control API and lifecycle manager over
 # FakeContainerGate and FakeGpuProbe in process. The fake gate reports the text runtime healthy once started, so leases
@@ -209,6 +210,22 @@ services:
       timeout: 3s
       retries: 6
       start_period: 5s
+
+  # The stand-in of the container that downloads models (ADR 0107). The fake orchestrator starts no container, so this one
+  # runs from the start and answers each request with sparse files, without a network. It runs as root because the
+  # "models" volume belongs to root here, and it waits for the backend, which must be the first to mount "data".
+  lyrveil-downloader:
+    <<: *common
+    image: lyrveil/fakes:test
+    build: {context: ., dockerfile: tests/fakes/Dockerfile}
+    command: ["python", "-m", "fakes.fake_downloader"]
+    user: "0:0"
+    depends_on:
+      lyrveil-backend: {condition: service_healthy}
+    volumes:
+      - data:/data:ro
+      - models:/models
+    network_mode: none
 
 networks:
   lyrveil-edge: {driver: bridge}
