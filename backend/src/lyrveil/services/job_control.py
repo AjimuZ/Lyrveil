@@ -1,5 +1,4 @@
-"""JobControlService: the user's cancellation of a job (docs/gpu-orchestration.md, Cancellation), and
-`remove_placeholder`, the removal of what a cancelled job showed, which the reply and image handlers share.
+"""JobControlService: the user's cancellation of a job (docs/gpu-orchestration.md, Cancellation).
 
 A queued job is cancelled at once, in the same transaction as the removal of its placeholder. A running job in a stage
 that keeps a model at work gets a cancellation request: the scheduler stops it, aborts the runtime's work and ends it
@@ -14,80 +13,26 @@ from datetime import UTC, datetime, tzinfo
 from sqlalchemy import Connection, Engine
 
 from lyrveil.domain.errors import ConflictError, NotFoundError
-from lyrveil.domain.identifiers import to_utc_text
-from lyrveil.domain.messages import MessageStatus, VariantStatus, message_document
 from lyrveil.jobs.policy import JobKind, JobStatus, policy_for
 from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.jobs.scheduler import write
 from lyrveil.logs import get_logger
 from lyrveil.media.store import MediaStore
-from lyrveil.persistence import messages as repository
-from lyrveil.ports.events import MESSAGE_DELETED, MESSAGE_UPDATED, Announcement
+from lyrveil.ports.events import Announcement
 from lyrveil.services.invalidation import InvalidationService
+from lyrveil.services.shown_jobs import remove_placeholder
 from lyrveil.services.voice_notes import note_cancelled
 from lyrveil.services.voice_synthesis import sound_cancelled
 
 _NO_JOB = "Operazione non trovata."
 _ENDED = "L'operazione è già terminata."
 _FINISHING = "L'operazione sta finendo e non si può più annullare."
-# The kinds whose job fills a message: a new one, or a new variant of one.
-_MESSAGE_KINDS = frozenset({JobKind.CHAT_REPLY, JobKind.CHAT_REGENERATE, JobKind.IMAGE_REQUEST})
 
 logger = get_logger(__name__)
 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-def remove_placeholder(
-    connection: Connection, job: Job, now: datetime, invalidation: InvalidationService | None = None
-) -> list[Announcement]:
-    """Removes the placeholder that the cancelled `job` showed, in the caller's write transaction, and returns the
-    events that announce it, to publish after the commit.
-
-    Acts only while the job's message is still `queued`, so a reply that the cancellation interrupted, one that is
-    already finished and a deleted message are left as they are. The reply of a `chat_reply` and the image of an
-    `image_request` are soft-deleted (`message.deleted`): an empty placeholder supports no memory or summary, so nothing
-    is invalidated. The new variant of a regeneration, a `chat_regenerate` or an `image_request` for a message that
-    already showed an image, is marked `failed`, and the message shows again the newest variant before it that did not
-    fail, or the newest of all when each did (`message.updated`). A text goes through `invalidation` for that change
-    when given; an image does not, because its regeneration invalidated nothing. Never commits.
-    """
-    if job.message_id is None:
-        return []
-    message = repository.get_message(connection, job.message_id)
-    if message is None or message.deleted_at is not None or message.status is not MessageStatus.QUEUED:
-        return []
-    if job.kind not in _MESSAGE_KINDS:
-        return []
-    cancelled_variant = job.payload.get("variant_id")
-    earlier = [
-        variant for variant in repository.list_variants(connection, message.id) if variant.id != cancelled_variant
-    ]
-    if job.kind is JobKind.CHAT_REPLY or (job.kind is JobKind.IMAGE_REQUEST and not earlier):
-        repository.update_message(connection, message.id, deleted_at=to_utc_text(now))
-        return [(MESSAGE_DELETED, {"message_id": message.id})]
-    if isinstance(cancelled_variant, str):
-        repository.update_variant(connection, cancelled_variant, status=VariantStatus.FAILED.value)
-    if not earlier:
-        repository.update_message(connection, message.id, status=MessageStatus.FAILED.value)
-    else:
-        # Skipping the failed ones matters when the user stops two regenerations in a row: the first left an empty one.
-        finished = [variant for variant in earlier if variant.status is not VariantStatus.FAILED]
-        shown = (finished or earlier)[-1]
-        repository.update_message(
-            connection,
-            message.id,
-            content=shown.content,
-            active_variant_id=shown.id,
-            status=MessageStatus(shown.status.value).value,
-        )
-    restored = repository.get_message(connection, message.id)
-    assert restored is not None
-    if invalidation is not None and job.kind is JobKind.CHAT_REGENERATE:
-        invalidation.message_changed(connection, restored, now)
-    return [(MESSAGE_UPDATED, {"message": message_document(restored)})]
 
 
 @dataclass(frozen=True)

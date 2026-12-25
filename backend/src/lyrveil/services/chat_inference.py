@@ -145,10 +145,10 @@ from lyrveil.services.generation_record import (
     voice_record,
 )
 from lyrveil.services.invalidation import InvalidationService
-from lyrveil.services.job_control import remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
+from lyrveil.services.shown_jobs import remove_placeholder
 from lyrveil.services.spoken_replies import SpokenReplies
 from lyrveil.services.summaries import queue_summary_if_due
 

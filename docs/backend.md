@@ -828,7 +828,8 @@ queues or stops a job wakes both, and the end of a transcription wakes the first
 | `jobs/handlers.py` | The handler contract: `RunContext` with its `stop` (`StopReason`), the outcomes `JobDone` and `NextStage`, `JobFailedError` (since P06.4 with `fallback`), `JobPreemptedError`, since P06.2 `AbandoningHandler` for a failure before the stage runs, and since P06.3 `CancellingHandler` for a cancelled job's placeholder |
 | `jobs/selection.py` | Since P06.3: the pure selection rules (`decide`, `preempts`) and their settings (`SchedulingRules`) |
 | `jobs/scheduler.py` | `JobScheduler`, a worker that runs one job at a time, and `recover_interrupted_jobs` for startup step 5 |
-| `services/job_control.py` | Since P06.3: `JobControlService.cancel` for the cancel route, and `remove_placeholder`, which the reply and image handlers share |
+| `services/job_control.py` | Since P06.3: `JobControlService.cancel` for the cancel route |
+| `services/shown_jobs.py` | What the chat shows of a job: `job_ref`, and `remove_placeholder`, which the cancellation and the reply and image handlers share |
 
 Behavior:
 

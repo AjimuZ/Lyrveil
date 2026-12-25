@@ -31,8 +31,8 @@ from lyrveil.persistence.voice import NewSpeech
 from lyrveil.ports.speech_runtime import SpeechLanguage
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.character_voices import voice_to_speak_with
+from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import remove_files
-from lyrveil.services.voice_messages import job_ref
 from lyrveil.voice.catalog import VoiceModel
 from lyrveil.voice.spoken_text import spoken_text
 

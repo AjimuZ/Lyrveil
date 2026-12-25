@@ -33,6 +33,7 @@ from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.messages import check_text, insert_reply, insert_with_variant, take_place
+from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
 
@@ -330,12 +331,3 @@ def _sent(connection: Connection, note_id: str, reply_id: str | None) -> SentNot
     reply = None if reply_id is None else repository.get_message(connection, reply_id)
     job_id = note.job_id or (None if reply is None else reply.job_id)
     return SentNote(message=note, reply=reply, job=None if job_id is None else job_ref(connection, job_id))
-
-
-def job_ref(connection: Connection, job_id: str) -> JobRef | None:
-    """Returns the job as the chat shows it, or None when no row has that id."""
-    job = JobQueue().get(connection, job_id)
-    if job is None:
-        return None
-    position = repository.queue_position(connection, job_id)
-    return JobRef(id=job.id, kind=job.kind.value, status=job.status.value, queue_position=position)

@@ -101,9 +101,9 @@ from lyrveil.prompts.image_scene import PreviousPhoto
 from lyrveil.prompts.structured import STRUCTURED_OUTPUT_INVALID, StructuredOutputInvalidError
 from lyrveil.services.chat_inference import ReplySource, current_settings, load_context_request
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
-from lyrveil.services.job_control import remove_placeholder
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever
 from lyrveil.services.model_profiles import MODEL_FILE_MISSING, ProfileUnavailableError
+from lyrveil.services.shown_jobs import remove_placeholder
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService, translate_visual_profile
 
 STAGE_PROMPT = "prompt"
