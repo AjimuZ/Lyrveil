@@ -92,6 +92,11 @@ def expiry(valid_until: date | None, now: datetime) -> datetime:
     return now + TEMPORARY_DEFAULT
 
 
+def is_about_user(kind: str, key: str | None) -> bool:
+    """Tells whether a memory of this kind and subject key says something of the user."""
+    return kind in USER_KINDS or (key or "").startswith("user.")
+
+
 def checked_provenance(provenance: str, kind: str, key: str | None, *, by_user: bool, by_character: bool) -> str:
     """Guard 1. Returns the provenance to store for an item the model marked `provenance`.
 
@@ -101,8 +106,7 @@ def checked_provenance(provenance: str, kind: str, key: str | None, *, by_user: 
     """
     if provenance != "stated":
         return provenance
-    about_user = kind in USER_KINDS or (key or "").startswith("user.")
-    if about_user and not by_user:
+    if is_about_user(kind, key) and not by_user:
         return "inferred"
     if kind == "character_fact" and by_character:
         return "fictional"
@@ -167,7 +171,7 @@ def is_blocked(
 
     A tombstone blocks when the candidate has its fingerprint, or its subject key and value hash, and every source is
     at or before the tombstone's `source_max_seq` or has a content hash it lists. One source that is newer and new is
-    fresh information, so the memory can come back.
+    fresh information, so the memory can come back. With no source to count, it always blocks.
     """
     for tombstone in tombstones:
         same_text = tombstone.fingerprint == fingerprint

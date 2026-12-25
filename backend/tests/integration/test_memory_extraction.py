@@ -955,6 +955,47 @@ async def test_a_deleted_memory_leaves_a_tombstone_that_blocks_the_same_source_o
     assert list(chat.memories()) == ["Lavora allo Studio Rossi."], "a later source brings the memory back"
 
 
+@pytest.mark.anyio
+async def test_the_character_alone_never_brings_back_what_the_user_put_away(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-30: the old messages are still in the prompt, so the character can repeat a fact about the user that was
+    deleted or replaced. Its words store nothing; the user's do, and a fact about the character itself returns."""
+    chat = Chat(migrated, clock)
+    cat = memory(content="Ha un gatto di nome Briciola.", subject="user.pet", value="Briciola", source_seqs=[3])
+    sister = memory(kind="character_fact", content="Dario ha una sorella.", subject=None, value=None, source_seqs=[2])
+    rents = memory(content="Vive in affitto.", subject="user.home", value="affitto", source_seqs=[5])
+    await chat.extract(output([cat, sister, rents]))
+    stored = chat.memories()
+    editor = MemoryService(migrated, clock)
+    editor.delete(stored[cat["content"]]["id"])
+    editor.delete(stored[sister["content"]]["id"])
+    bought = memory(
+        relation="update", target_ref="E1", content="Ha comprato casa.", subject="user.home", value="casa sua"
+    )
+    await chat.extract(
+        output([{**bought, "source_seqs": [11]}]),
+        (Author.USER, "Ho comprato casa, finalmente!"),
+        (Author.CHARACTER, "Che notizia!"),
+    )
+
+    reworded = {**rents, "content": "Paga l'affitto ogni mese."}
+    repeated = await chat.extract(
+        output([{**item, "source_seqs": [14]} for item in (cat, sister, rents, reworded)]),
+        (Author.USER, "Come stai?"),
+        (Author.CHARACTER, "Bene, sono da mia sorella. E Briciola? Paghi ancora l'affitto?"),
+    )
+
+    assert (repeated["memories_added"], repeated["blocked_items"]) == (1, 3)
+    in_use = {content for content, row in chat.memories().items() if row["status"] == "active"}
+    assert in_use == {bought["content"], sister["content"]}
+
+    said = await chat.extract(
+        output([{**item, "source_seqs": [15]} for item in (cat, rents)]),
+        (Author.USER, "Briciola è tornata, e sono di nuovo in affitto."),
+        (Author.CHARACTER, "Lo sapevo."),
+    )
+    assert (said["memories_added"], said["blocked_items"]) == (2, 0)
+
+
 def history(engine: Engine, memory_id: str) -> list[tuple[Any, ...]]:
     """Returns `(version, actor, reason)` of each revision of the memory, oldest first."""
     sql = "SELECT version, actor, reason FROM memory_revisions WHERE memory_id = :id ORDER BY version"
@@ -964,7 +1005,7 @@ def history(engine: Engine, memory_id: str) -> list[tuple[Any, ...]]:
 @pytest.mark.anyio
 async def test_a_fact_the_user_says_again_is_recent_and_stronger_in_one_row(migrated: Engine, clock: Clock) -> None:
     """T-MEM-30: said again two months later, a memory passes one of the same age that was not, and its history tells
-    why. Said once more an hour later, or by the character, it only gains a source."""
+    why. Said once more an hour later, or by the character, it is no more recent."""
     chat = Chat(migrated, clock)
     sea = memory(kind="user_preference", content="Ama il mare.", subject=None, value=None, importance=2)
     hills = {**sea, "content": "Ama la montagna."}
@@ -1014,14 +1055,14 @@ async def test_a_fact_the_user_says_again_is_recent_and_stronger_in_one_row(migr
     )
     clock.now = START + timedelta(days=120)
     await chat.extract(
-        output([{**sea, "source_seqs": [16]}]),
+        output([{**sea, "importance": 4, "source_seqs": [16]}]),
         (Author.USER, "Che facciamo oggi?"),
         (Author.CHARACTER, "Andiamo al mare, che lo ami."),
         at=clock.now,
     )
 
     last = chat.memories()["Ama il mare."]
-    assert dict(last) == dict(again), "neither one is news"
+    assert dict(last) == {**again, "importance": 4}, "neither one is news, and the higher importance keeps the date"
     sources = rows(migrated, "SELECT count(*) AS n FROM memory_sources WHERE memory_id = :id", id=last["id"])
     assert sources[0]["n"] == 4
 

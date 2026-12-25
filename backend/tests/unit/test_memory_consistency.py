@@ -250,6 +250,7 @@ def test_a_tombstone_blocks_a_candidate_whose_every_source_is_old_or_known() -> 
     assert blocked(ROSSI, None, SourceRef(9, "h1")), "a newer message with a listed content hash"
     assert not blocked(ROSSI, "Studio Rossi", SourceRef(6, "h9")), "a newer, new source is fresh information"
     assert not blocked(ROSSI, "Studio Rossi", SourceRef(2, "h9"), SourceRef(6, "h9")), "one new source is enough"
+    assert blocked(ROSSI, "Studio Rossi"), "nobody whose words count has said it"
     assert not blocked(VERDI, "Verdi & Co", SourceRef(2, "h1")), "another fact is not blocked"
     assert not is_blocked([], fingerprint="x", subject_key=None, value_hash=None, sources=[SourceRef(1, None)]), (
         "nothing deleted, nothing blocked"

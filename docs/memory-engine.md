@@ -345,7 +345,9 @@ A candidate is blocked when both hold:
 - every source is at or before `source_max_seq`, or its content hash is listed in the
   tombstone.
 
-A later message that states the same fact is new information, so the memory can return.
+A later message that states the same fact is new information, so the memory can return. For a fact about the user only
+the user's own message counts: the character still reads the old messages in its prompt and may repeat them. For the
+same reason its words alone never bring back a fact about the user that was `superseded`.
 
 ### Worked example: a job change
 
@@ -434,7 +436,9 @@ so a taste repeated each month faded like one said once.
   written at least 12 hours after the memory last changed. Sooner, the memory is still recent. Five cases change nothing
   more than before: a repetition by the character, whose prompt holds the memory; a fact the model only infers from the
   user's words; an older message that a re-evaluation reads; a locked memory; and a text that denies the memory, such as
-  the same words with another negation, which share the fingerprint and say the opposite.
+  the same words with another negation, which share the fingerprint and say the opposite. These can still raise the
+  importance of a memory that is not locked, but no longer touch `updated_at`: the character would keep a memory recent
+  by repeating it.
 - **What** (`repeat_memory`). A revision by `extraction` with reason `repeated`, so the history in the Memory Studio says
   **Ripetuto da te** with the day. The importance goes one step up, to 4 at most: from 5 on a memory enters every
   prompt, and only the model's own reading or the user decides that. A temporary memory lasts from the new message, by
@@ -475,7 +479,10 @@ User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 i
   conversation with the candidate's fingerprint, or with its subject key and value hash. The item is blocked when every
   source is at or before `source_max_seq`, or has a content hash the tombstone lists (`consistency.is_blocked`); a
   single source that is newer and has new content lets it through. A blocked item writes nothing and is counted in
-  `blocked_items` of the job result; nothing else is returned to the model.
+  `blocked_items` of the job result; nothing else is returned to the model. Since P25.3, for an item about the user (a
+  `user_fact`, a `user_preference` or a `user.` subject) only the user's messages count as sources here, so without one
+  every matching tombstone blocks it, and so does a `superseded` memory with the same fingerprint, or the same subject
+  key and value (`was_replaced`).
 - **Not delivered.** Tombstones for shared memories (the scope is not written yet), and tombstones for
   episodes. A window never holds a message at or before the cursor, so in the running pipeline a block shows up
   when the model restates a deleted fact from a message with the same content, or when a re-evaluation (P04.7)

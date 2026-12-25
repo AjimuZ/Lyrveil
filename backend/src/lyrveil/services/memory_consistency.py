@@ -67,7 +67,7 @@ class Applied:
 
 @dataclass(frozen=True)
 class Blocked:
-    """An item a tombstone stopped: it matched a deleted memory and none of its sources is new."""
+    """An item that guard 6 stopped: it says again a memory that was deleted, refuted or replaced, with nothing new."""
 
 
 class MemoryConsistencyService:
@@ -82,9 +82,9 @@ class MemoryConsistencyService:
         sources: Sequence[WindowMessage],
     ) -> Applied | Blocked | None:
         """Applies one valid item and returns what it did, or None when its target is no longer in use (an earlier
-        item of the same run superseded or expired it), or Blocked when a tombstone of a memory the user deleted stops
-        it (guard 6); both write nothing. A tombstone only stops an item that would store a new memory: one that
-        repeats a memory in use is a duplicate, and adds its sources as usual.
+        item of the same run superseded or expired it), or Blocked when guard 6 stops it (_blocked); both write nothing.
+        The guard only stops an item that would store a new memory: one that repeats a memory in use is a duplicate, and
+        adds its sources as usual.
 
         Requires: `sources` are the item's window messages, at least one, in seq order; `target_id` is the memory its
         `target_ref` names, or None; `item.content` is not blank.
@@ -155,8 +155,19 @@ def _proposal(item: ExtractedMemory, sources: Sequence[WindowMessage], language:
 
 
 def _blocked(connection: Connection, scope: RunScope, proposal: Proposal, sources: Sequence[WindowMessage]) -> bool:
-    """Guard 6: tells whether a tombstone of this conversation stops the candidate (consistency.is_blocked)."""
+    """Guard 6: tells whether the candidate is a memory put away before, with nothing new to bring it back. A tombstone
+    of this conversation stops it (consistency.is_blocked).
+
+    About the user, only the user's own words are new. The character's prompt still holds the old messages, so it can
+    repeat what the user deleted, refuted or replaced, and its words alone never bring that back."""
     hashed = consistency.value_hash(proposal.value_text, scope.language)
+    news = list(sources)
+    if consistency.is_about_user(proposal.kind, proposal.subject_key):
+        news = [source for source in sources if source.author is Author.USER]
+        if not news and repository.was_replaced(
+            connection, scope.conversation_id, proposal.fingerprint, proposal.subject_key, hashed
+        ):
+            return True
     tombstones = repository.matching_tombstones(
         connection, scope.character_id, scope.conversation_id, proposal.fingerprint, proposal.subject_key, hashed
     )
@@ -165,7 +176,7 @@ def _blocked(connection: Connection, scope: RunScope, proposal: Proposal, source
         fingerprint=proposal.fingerprint,
         subject_key=proposal.subject_key,
         value_hash=hashed,
-        sources=[SourceRef(source.seq, source.content_hash) for source in sources],
+        sources=[SourceRef(source.seq, source.content_hash) for source in news],
     )
 
 
@@ -209,7 +220,7 @@ def _confirm(
             now=now,
         )
     elif not memory.locked and not (memory.by_hand and consistency.is_newer(memory, proposal)):
-        repository.raise_memory_importance(connection, memory.id, proposal.importance, now)
+        repository.raise_memory_importance(connection, memory.id, proposal.importance)
     return Applied(memory_id=memory.id, added=False, sources_added=added)
 
 

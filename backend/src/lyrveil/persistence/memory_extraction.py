@@ -16,7 +16,7 @@ from sqlalchemy import Connection, RowMapping, text
 
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import Author, MessageStatus
-from lyrveil.memory.consistency import KnownMemory, Tombstone
+from lyrveil.memory.consistency import KnownMemory, Tombstone, value_hash
 from lyrveil.memory.window import Window, WindowMessage
 
 _WINDOW_SELECT = """
@@ -459,6 +459,26 @@ def matching_tombstones(
     ]
 
 
+def was_replaced(
+    connection: Connection, conversation_id: str, fingerprint: str, subject: str | None, hashed_value: str | None
+) -> bool:
+    """Tells whether a `superseded` memory of the conversation has this fingerprint, or this subject key and value hash,
+    as a tombstone matches."""
+    rows = connection.execute(
+        text(
+            "SELECT fingerprint, value_text, language FROM memories WHERE conversation_id = :id "
+            "AND status = 'superseded' AND (fingerprint = :fingerprint OR "
+            "(subject_key IS NOT NULL AND subject_key IS :subject AND value_text IS NOT NULL))"
+        ),
+        {"id": conversation_id, "fingerprint": fingerprint, "subject": subject},
+    ).mappings()
+    return any(
+        row["fingerprint"] == fingerprint
+        or (hashed_value is not None and value_hash(row["value_text"], row["language"]) == hashed_value)
+        for row in rows
+    )
+
+
 def insert_memory(connection: Connection, memory: NewMemory, now: str) -> None:
     """Adds a conversation memory at version 1 with the status of `memory`. Its sources and index row are the
     caller's to add."""
@@ -496,14 +516,12 @@ def insert_memory(connection: Connection, memory: NewMemory, now: str) -> None:
     )
 
 
-def raise_memory_importance(connection: Connection, memory_id: str, importance: int, now: str) -> None:
-    """Raises the memory's importance to `importance` when that is higher; its version stays, as for a duplicate."""
+def raise_memory_importance(connection: Connection, memory_id: str, importance: int) -> None:
+    """Raises the memory's importance to `importance` when that is higher; its version stays, as for a duplicate, and so
+    does `updated_at`, or the character's own repetition would make the memory as recent as one the user says again."""
     connection.execute(
-        text(
-            "UPDATE memories SET importance = :importance, updated_at = :now "
-            "WHERE id = :id AND importance < :importance"
-        ),
-        {"id": memory_id, "importance": importance, "now": now},
+        text("UPDATE memories SET importance = :importance WHERE id = :id AND importance < :importance"),
+        {"id": memory_id, "importance": importance},
     )
 
 
