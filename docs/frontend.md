@@ -27,6 +27,7 @@ frontend/
       core/
         api/                  generated/ (types), api-client.ts, providers.ts (provideApi), api-error.ts
         realtime/             events-socket.ts: WebSocket, reconnect, replay
+        audio/                wav-encoder.ts (the one format that is sent) and voice-player.ts (the one player), see Sound
         i18n/                 translator.ts, translate-pipe.ts
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
@@ -139,6 +140,18 @@ The error interceptor of `provideApi` also reports every failure's code to `LanP
    ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)) gets the same reply back with a higher `seq`, so
    the one placeholder moves under it. A page read before that never puts it back.
 4. A failure keeps the text with a retry action. Nothing typed is ever lost.
+
+### Sound
+
+Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) use `core/audio/`.
+
+- **The format.** `wav-encoder.ts` turns what the browser can decode into the WAV of [API](api.md#voice-messages): an
+  offline audio context decodes and resamples it, the channels become one, and a sample beyond full scale is cut to it. A
+  recording longer than 3 minutes is cut there. A chosen file longer than that is refused, because its end would be
+  missing without a word. The waveform is computed as the server does, so a note does not change its look once it is sent.
+- **The player.** `VoicePlayer` holds one audio element for the whole app, so two notes are never heard together and a
+  note goes on when the virtual list takes its row out of the page. It fetches nothing and starts nothing before a tap.
+  It keeps the speed (1, 1.5 or 2) in the browser, and it frees the memory of a recording that has not been sent.
 
 ## Shell
 

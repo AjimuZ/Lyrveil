@@ -142,7 +142,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-07](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
+[T-VOC-07](testing.md#voice-messages), [T-VOC-12](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),

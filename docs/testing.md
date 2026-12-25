@@ -1674,7 +1674,7 @@ the server order of simultaneous jobs (the backend and orchestrator tests cover 
 | T-VOC-09 | Planned. A voice stays the same after an edit of the card, a restart and a restore, and changes only by the user's choice | Integration | P24 |
 | T-VOC-10 | Planned. When a reply is spoken, its prompt and its fallback to text | Unit, integration | P24 |
 | T-VOC-11 | Planned. The text to be spoken: gestures, emoji and links go, numbers, times, dates and short forms become words | Unit | P24 |
-| T-VOC-12 | Planned. Recording, preview, sending, playing and the choice of a voice in the browser, with a refused microphone and without HTTPS | Unit, E2E | P24 |
+| T-VOC-12 | A sound becomes the one WAV format that the server reads, with its length and waveform, and the reason when it cannot (`core/audio/wav-encoder.spec.ts`); one player for every note, that starts nothing by itself and frees what it loaded (`core/audio/voice-player.spec.ts`). Written, not yet run. Planned: recording, preview, sending and the choice of a voice in the browser, with a refused microphone and without HTTPS | Unit, E2E | P24 |
 
 ### Proactive messages
 
