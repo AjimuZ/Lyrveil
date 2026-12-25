@@ -273,6 +273,12 @@ those named after the file name (`scripts\lyrveil.cmd test gpu ImageProfiles noo
 - measures the checkpoint load as the first render's time minus the median of the later **Rapida** renders;
 - removes the runtime and waits for its VRAM, also when a step fails.
 
+Since P27.5 the item `fast-disk` beside the profiles (`scripts\lyrveil.cmd test gpu ImageProfiles noobai-xl-1.1 fast-disk`)
+starts ComfyUI with `--fast-disk`. With it or without, the record says which (`fast_disk`, read from the running ComfyUI),
+and holds for each picture its SHA-256 and the RAM that the container keeps after it, without the pages of files. The
+SHA-256 is the same only for the same pixels, because ComfyUI writes no metadata. The
+[rule of the study](verification/2026-12-24-quantized-models.md#how-to-measure) reads them. This part has not run yet.
+
 The rule (`rule_document`) takes the nearest-rank 95th percentile of each profile's **Alta** times, leaving out the
 first render after the start, which also loads the checkpoint. Each profile gets `alta` when that percentile is at
 most 45 s and `rapida` otherwise ([ADR 0026](decisions/0026-two-pass-image-rendering.md)). The default preset is the
@@ -944,7 +950,8 @@ pytest joins it when a Docker test needs Python. The files:
   both starts and find its mode 1777 (written, not run yet). The entrypoint turns
   launch files into the documented command (`--print-command`), exits 78 for an unknown, invalid, off-step, repeated
   or missing key, a command substitution, Windows line endings, a line that is not `KEY=VALUE` and a missing launch
-  file, and 64 for an unknown or repeated argument. It needs no GPU and no model. Since P05.3a it
+  file, and 64 for an unknown or repeated argument. Since P27.5 `FAST_DISK=1` adds `--fast-disk`, while `0` and a file
+  without the key add nothing (written, not run yet). It needs no GPU and no model. Since P05.3a it
   also builds the target `clip-tokens-check` with `--output type=cacheonly`, the docker-level part of T-IMG-16: every
   `clip_tokens` of the tag vocabulary must equal the count of the pinned tree's tokenizer. The file ran for the first
   time in the P05 exit on 2026-11-07 and passed after one fix in the test's own lock reader
@@ -1738,7 +1745,7 @@ Executed only on real hardware, with the results recorded in `docs/verification/
 | T-GPU-03 | Tokenization fixture recorded for each template family. `tests/gpu/TextProfiles.Tests.ps1` (GPU.2), fixtures in `backend/tests/fixtures/tokenization/`; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-text-profiles.md)) | P02 |
 | T-GPU-04 | Real streaming, token counts, abort. `tests/gpu/TextProfiles.Tests.ps1` (GPU.2), for every family; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-text-profiles.md)) | P02 |
 | T-GPU-05 | Structured output with grammar on the real model. `tests/gpu/StructuredOutput.Tests.ps1` (GPU.4), the `character_draft` task on the default text profile; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-structured-output.md)) | P03 |
-| T-GPU-06 | ComfyUI start, real generation with each image profile, checkpoint load measured. `tests/gpu/ImageProfiles.Tests.ps1` (GPU.5), for every catalog image profile; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-image-profiles.md)) | P05 |
+| T-GPU-06 | ComfyUI start, real generation with each image profile, checkpoint load measured. `tests/gpu/ImageProfiles.Tests.ps1` (GPU.5), for every catalog image profile; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-image-profiles.md)). The item `fast-disk`, for the switch of P27.5, is written and not yet run | P05 |
 | T-GPU-07 | Ten full switches. Container state and NVML samples never show both models. `tests/gpu/ModeSwitch.Tests.ps1` in the [`gpu` level](#the-gpu-level) (GPU.6), through the test-only orchestrator; ten round trips passed on the reference machine on 2026-11-25 in two runs of five, each full switch 41.7 to 43.7 s ([evidence](verification/2026-11-25-gpu-mode-switches.md)) | P06 |
 | T-GPU-08 | Text sent during real generation is answered after the switch. `tests/gpu/ModeSwitch.Tests.ps1` (GPU.6), with the real backend; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-mode-switches.md)) | P06 |
 | T-GPU-09 | External VRAM use: blocked with reason, no process touched. `tests/gpu/ModeSwitch.Tests.ps1` (GPU.6), with a VRAM load the test starts and removes itself; passed on the reference machine on 2026-11-25 ([evidence](verification/2026-11-25-gpu-mode-switches.md)) | P06 |

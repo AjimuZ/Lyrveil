@@ -1151,7 +1151,7 @@ Delivered in P05.1. Every stage starts from `python:3.12.16-slim-trixie`:
    ([evidence](verification/2026-11-25-gpu-mode-switches.md)).
 
 `entrypoint.sh` reads `/run/lyrveil/image-launch.env` as data, with the same rules as the text runtime's: every
-non-comment line is `KEY=VALUE`, `RESERVE_VRAM_GB` appears exactly once with a value of the
+non-comment line is `KEY=VALUE`, `RESERVE_VRAM_GB` appears exactly once and `FAST_DISK` at most once, with a value of the
 [launch file table](configuration.md#launch-files), and nothing else appears. Otherwise it prints the reason, naming
 the key and line but never the value, and exits 78. Then it creates `output`, `input`, `temp`, `user`, `home` and
 `tmp` in the tmpfs `/tmp/comfy` and runs:
@@ -1166,7 +1166,7 @@ exec python /opt/ComfyUI/main.py \
   --reserve-vram "${RESERVE_VRAM_GB}"
 ```
 
-The argument `--cpu` appends ComfyUI's `--cpu`, for tests with no GPU; production never passes it.
+`FAST_DISK=1` appends `--fast-disk` (P27.5), which is off until it is measured. The argument `--cpu` appends ComfyUI's `--cpu`, for tests with no GPU; production never passes it.
 `--print-command` runs the same checks, then prints the command, one argument per line, and exits 0 without starting
 it. Any other or repeated argument exits 64.
 

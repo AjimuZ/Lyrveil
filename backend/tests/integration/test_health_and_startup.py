@@ -267,7 +267,7 @@ def test_main_writes_both_launch_files_on_a_first_start(
     text_file, image_file = launch_files(monkeypatch, database_path.parents[1])
     assert backend.main() == 0
     (app,) = served
-    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5"}
+    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5", "FAST_DISK": "0"}
     assert "MODEL_PROFILE" in settings_of(text_file)
     assert "image_launch_file_written" in capsys.readouterr().out
     app.state.engine.dispose()
@@ -296,7 +296,7 @@ def test_main_writes_the_image_launch_file_without_a_catalog(
     assert backend.main() == 0
     (app,) = served
     assert not text_file.exists()
-    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5"}
+    assert settings_of(image_file) == {"RESERVE_VRAM_GB": "1.5", "FAST_DISK": "0"}
     app.state.engine.dispose()
 
 

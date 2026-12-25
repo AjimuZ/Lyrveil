@@ -26,6 +26,10 @@ an entry says "not yet run", the test was written and has not run.
   waveform to jump in, three speeds, and always the text below. Nothing plays by itself, and two are never heard
   together. A recording that got no text says why: ask for it again, or type it. A character's voice says that it is
   generated. Written, not yet run.
+- A switch for the image runtime (P27.5): `FAST_DISK=1` in `runtime/image-launch.env` starts ComfyUI with `--fast-disk`
+  ([Launch files](docs/configuration.md#launch-files)). It may save RAM and time, and nobody has measured it here, so it is
+  off. `scripts\lyrveil.cmd test gpu ImageProfiles noobai-xl-1.1 fast-disk` takes the numbers. A launch file from an
+  earlier version stays valid. Written, not yet run.
 - A second model for the realistic characters, **Juggernaut Moss V1**, in **Modelli AI** (P27.2,
   [ADR 0108](docs/decisions/0108-the-second-image-model-of-each-style.md)). Juggernaut XL Ragnarok stays the default. Moss
   is 13.01 GB, comes only when you download it, reads the photo as sentences, and is slower. It has not been tried on a

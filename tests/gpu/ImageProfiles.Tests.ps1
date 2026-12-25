@@ -1,16 +1,19 @@
 # T-GPU-06 and the real-GPU part of T-IMG-14: ComfyUI starts and renders with each catalog image profile, with the checkpoint load, the render time and the peak VRAM of each quality preset measured, in the project lyrveil-gpu-test.
 #
 # Run only by "scripts\lyrveil.cmd test gpu" (alone with "scripts\lyrveil.cmd test gpu ImageProfiles", or for some
-# profiles with "scripts\lyrveil.cmd test gpu ImageProfiles noobai-xl-1.1"). It builds the backend's test stage
+# profiles with "scripts\lyrveil.cmd test gpu ImageProfiles noobai-xl-1.1"). The item fast-disk beside them starts
+# ComfyUI with --fast-disk (FAST_DISK=1 in the launch file): the record then holds the numbers that decide the switch
+# (docs/verification/2026-12-24-quantized-models.md, How to measure). It builds the backend's test stage
 # (Initialize-GpuBackendProbe), where backend/tests/gpu_probe/image_presets.py gives the graphs the render stage builds
 # for a profile and a preset, and computes the preset rule of docs/image-generation.md from the measured times, so this
 # file copies no workflow, sampler value or rule. For each profile it starts lyrveil-image alone, renders Rapida
 # $script:Workload.rapida_seeds (the first render also loads the checkpoint), then Alta $script:Workload.alta_seeds,
-# while a background job samples NVML every 250 ms, and removes the runtime. Every render runs in BeforeAll, so the
-# numbers are recorded even when a check fails; test-results/gpu/image-profiles-<time>.json, ignored by Git, holds
-# them. The images stay in the runtime's tmpfs and are removed with it.
+# while a background job samples NVML every 250 ms, reads the RAM of the runtime after each render, and removes the
+# runtime. Every render runs in BeforeAll, so the numbers are recorded even when a check fails;
+# test-results/gpu/image-profiles-<time>.json, ignored by Git, holds them. The images stay in the runtime's tmpfs and are
+# removed with it.
 
-# Pester passes Select, the profile identifiers after the file name in "test gpu", to BeforeDiscovery and BeforeAll,
+# Pester passes Select, the items after the file name in "test gpu", to BeforeDiscovery and BeforeAll,
 # which the analyzer does not follow.
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Select', Justification = 'Read in BeforeDiscovery and BeforeAll.')]
 param([string[]]$Select = @())
@@ -18,7 +21,7 @@ param([string[]]$Select = @())
 BeforeDiscovery {
     $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $catalog = [System.IO.File]::ReadAllText((Join-Path $root 'config\model-catalog.json'), (New-Object System.Text.UTF8Encoding $false)) | ConvertFrom-Json
-    $wanted = [string[]]@($Select | Where-Object { $_ })
+    $wanted = [string[]]@($Select | Where-Object { $_ -and $_ -cne 'fast-disk' })
     $script:ImageProfiles = @($catalog.image | Where-Object { $wanted.Length -eq 0 -or $wanted -contains $_.id } | ForEach-Object { @{ Id = [string]$_.id } })
 }
 
@@ -42,7 +45,8 @@ BeforeAll {
 
     $catalog = [System.IO.File]::ReadAllText((Join-Path $script:Root 'config\model-catalog.json'), $script:Utf8) | ConvertFrom-Json
     $script:CatalogIds = [string[]]@($catalog.image | ForEach-Object { [string]$_.id })
-    $script:Selection = [string[]]@($Select | Where-Object { $_ })
+    $script:FastDisk = @($Select) -ccontains 'fast-disk'
+    $script:Selection = [string[]]@($Select | Where-Object { $_ -and $_ -cne 'fast-disk' })
     $script:Unknown = [string[]]@($script:Selection | Where-Object { $script:CatalogIds -notcontains $_ })
 
     function Get-Field {
@@ -83,6 +87,8 @@ BeforeAll {
             images            = [int](Get-Field $job.Result 'images')
             width             = [int](Get-Field $job.Result 'width')
             height            = [int](Get-Field $job.Result 'height')
+            sha256            = [string](Get-Field $job.Result 'sha256')
+            held_ram_mib      = (Get-GpuImageMemory -Root $script:Root).HeldMiB
         }
         $name = "$quality seed $seed"
         if ($render.client_status -ne 0) { $Problems.Add("${name}: the client exited with status $($render.client_status).") }
@@ -152,6 +158,7 @@ BeforeAll {
                 $record.comfyui_version = [string](Get-Field (Get-Field $stats 'system') 'comfyui_version')
                 $record.device_type = [string](Get-Field $device 'type')
                 $record.device_name = [string](Get-Field $device 'name')
+                $record.fast_disk = @(Get-Field (Get-Field $stats 'system') 'argv') -ccontains '--fast-disk'
 
                 $rapida = Measure-PresetGraph -Document $documents.rapida -Problems $problems
                 $record.rapida_peak_mib = $rapida.PeakMiB
@@ -160,6 +167,7 @@ BeforeAll {
                 $record.alta_peak_mib = $alta.PeakMiB
                 $record.alta_samples = $alta.Samples
                 $record.renders = @($rapida.Renders) + @($alta.Renders)
+                $record.held_ram_mib = (@($record.renders | ForEach-Object { $_.held_ram_mib }) | Measure-Object -Maximum).Maximum
 
                 # The checkpoint load: the first render after the start, which loads it, less the median of the later
                 # renders of the same graph with the checkpoint loaded.
@@ -196,6 +204,7 @@ BeforeAll {
     $script:Record = [ordered]@{ tier = $script:Tier; selection = $script:Selection; workload = $script:Workload; profiles = [ordered]@{} }
     $script:Records = $script:Record.profiles
     $script:Built = Initialize-GpuBackendProbe -Root $script:Root
+    $script:LaunchWritten = if ($script:FastDisk) { Set-GpuTestFastDisk -Root $script:Root } else { $true }
 }
 
 AfterAll {
@@ -224,6 +233,10 @@ Describe 'T-GPU-06: the backend probe and the profiles' {
         $script:Unknown | Should -BeNullOrEmpty
         $script:CatalogIds.Length | Should -BeGreaterThan 0
     }
+
+    It 'writes the launch file that the run asked for' {
+        $script:LaunchWritten | Should -BeTrue
+    }
 }
 
 Describe 'T-GPU-06: ComfyUI with <Id>' -ForEach $script:ImageProfiles {
@@ -238,6 +251,10 @@ Describe 'T-GPU-06: ComfyUI with <Id>' -ForEach $script:ImageProfiles {
     It 'starts ComfyUI on the GPU' {
         $script:Records[$Id]['up_status'] | Should -Be 0
         $script:Records[$Id]['device_type'] | Should -Be 'cuda'
+    }
+
+    It 'starts ComfyUI with --fast-disk only when the run asked for it' {
+        $script:Records[$Id]['fast_disk'] | Should -Be $script:FastDisk
     }
 
     It 'renders every Rapida and Alta graph at its final size' {

@@ -552,11 +552,34 @@ function Write-GpuTestLaunchFile {
     $shellScript = "set -eu; umask 022; mkdir -p /data/runtime /data/cache/cuda-llm; printf '%s\n' `$@ > /data/runtime/llm-launch.env"
     if ($WithImage) { $shellScript += "; printf '%s\n' RESERVE_VRAM_GB=1.5 > /data/runtime/image-launch.env" }
     $user = if ($AsBackendUser) { '10001:10001' } else { '0:0' }
-    $write = Invoke-GpuNative -Directory $Root -Command 'docker' -Argument (@(
-            'run', '--rm', '--network', 'none', '--user', $user, '--cap-drop', 'ALL',
+    return (Invoke-GpuTestDataScript -Root $Root -User $user -ShellScript $shellScript -Argument $Line)
+}
+
+function Invoke-GpuTestDataScript {
+    # Runs ShellScript with Argument as User in a one-off container of the built text runtime image, with no network, no
+    # capabilities and the test data volume at /data. Returns $true when it succeeded. Not exported.
+    param([string]$Root, [string]$User, [string]$ShellScript, [string[]]$Argument = @())
+
+    $run = Invoke-GpuNative -Directory $Root -Command 'docker' -Argument (@(
+            'run', '--rm', '--network', 'none', '--user', $User, '--cap-drop', 'ALL',
             '--security-opt', 'no-new-privileges:true', '--volume', "$($script:DataVolume):/data",
-            '--entrypoint', '/bin/sh', 'lyrveil/llm:gpu-test', '-c', $shellScript, 'sh') + $Line)
-    return ($write.Status -eq 0)
+            '--entrypoint', '/bin/sh', 'lyrveil/llm:gpu-test', '-c', $ShellScript, 'sh') + $Argument)
+    return ($run.Status -eq 0)
+}
+
+function Set-GpuTestFastDisk {
+    <#
+    Replaces the image runtime's launch file in the test data volume, which Initialize-GpuTestData wrote, with one that
+    holds the default RESERVE_VRAM_GB and FAST_DISK=1, and returns $true when it was written. The image runtime reads it
+    at its next start, so call it while lyrveil-image is removed. The volume goes away with the level.
+    #>
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    [OutputType([bool])]
+    param([Parameter(Mandatory = $true)] [string]$Root)
+
+    if (-not $PSCmdlet.ShouldProcess('runtime/image-launch.env', 'Write FAST_DISK=1')) { return $true }
+    $shellScript = "set -eu; umask 022; printf '%s\n' `$@ > /data/runtime/image-launch.env"
+    return (Invoke-GpuTestDataScript -Root $Root -User '0:0' -ShellScript $shellScript -Argument @('RESERVE_VRAM_GB=1.5', 'FAST_DISK=1'))
 }
 
 function Set-GpuTestTextLaunch {
@@ -830,14 +853,14 @@ function Invoke-GpuBackendProbe {
 }
 
 # The client of Invoke-GpuImageGraph, run by the Python of lyrveil-image from its standard input. It submits the
-# workflow to ComfyUI, polls its history every half second, reads the PNG header of the first saved image through
-# /view, and prints one JSON line. execution_seconds comes from ComfyUI's own execution_start and execution_success
+# workflow to ComfyUI, polls its history every half second, reads the first saved PNG through /view for its size and its
+# SHA-256, and prints one JSON line. execution_seconds comes from ComfyUI's own execution_start and execution_success
 # timestamps (milliseconds), so it holds no polling delay. With __EXPORT__ true it first prints one line "DATA " and
 # the first image re-encoded as a JPEG of quality 92, in base64, so the last line stays the JSON line; a __SIZE__ that
 # is not None is the (width, height) it scales that image to first. __WORKFLOW__, __TIMEOUT__, __EXPORT__ and __SIZE__
 # are replaced.
 $script:ImageJobClient = @'
-import json, struct, time, urllib.parse, urllib.request as request
+import hashlib, json, struct, time, urllib.parse, urllib.request as request
 workflow = json.loads(r'''__WORKFLOW__''')
 base = 'http://127.0.0.1:8188'
 start = time.time()
@@ -867,6 +890,7 @@ execution = None
 if 'execution_start' in stamps and 'execution_success' in stamps:
     execution = round((stamps['execution_success'] - stamps['execution_start']) / 1000.0, 2)
 width = height = 0
+sha256 = ''
 if images:
     first = images[0]
     query = urllib.parse.urlencode({'filename': first.get('filename', ''), 'subfolder': first.get('subfolder', ''), 'type': first.get('type', 'output')})
@@ -874,6 +898,7 @@ if images:
     head = data[:24]
     if head[:8] == b'\x89PNG\r\n\x1a\n':
         width, height = struct.unpack('>II', head[16:24])
+    sha256 = hashlib.sha256(data).hexdigest()
     if __EXPORT__:
         import base64, io
         from PIL import Image
@@ -884,7 +909,7 @@ if images:
             picture = picture.resize(size, Image.Resampling.LANCZOS)
         picture.save(buffer, 'JPEG', quality=92)
         print('DATA ' + base64.b64encode(buffer.getvalue()).decode())
-print(json.dumps({'prompt_id': prompt_id, 'status': status, 'seconds': seconds, 'execution_seconds': execution, 'images': len(images), 'width': width, 'height': height}))
+print(json.dumps({'prompt_id': prompt_id, 'status': status, 'seconds': seconds, 'execution_seconds': execution, 'images': len(images), 'width': width, 'height': height, 'sha256': sha256}))
 '@
 
 function Get-GpuImageWorkflow {
@@ -945,8 +970,9 @@ function Invoke-GpuImageGraph {
     is the exit status of the Python client in the container, 0 when it ran to the end; Result the parsed last line, or
     $null, with prompt_id, status (ComfyUI's status_str, such as "success" or "error", or "timeout"), seconds from the
     submission to the end as the client saw it (polled every half second), execution_seconds from ComfyUI's own
-    timestamps ($null when it reported none), images (the number saved) and width and height of the first saved PNG
-    (0 when none was read). The image stays in the runtime's tmpfs and is never copied out, unless SavePath is given:
+    timestamps ($null when it reported none), images (the number saved), and width, height and sha256 of the first saved
+    PNG (0 and '' when none was read). ComfyUI runs without metadata, so two pictures with the same pixels have the same
+    sha256. The image stays in the runtime's tmpfs and is never copied out, unless SavePath is given:
     then the first saved image goes, as a JPEG of quality 92, to that file (its folder must exist; the quality review
     needs the pictures), and Result has saved $true when the file was written. SaveWidth and SaveHeight, both above 0,
     scale that file to one size, so a review can show the pictures of every model alike; width and height stay those of
@@ -1006,15 +1032,26 @@ for entry in os.listdir('/proc'):
             peak = max(peak, read('/proc/' + entry + '/status', 'VmHWM'))
         except OSError:
             pass
+held = 0
+try:
+    with open('/sys/fs/cgroup/memory.stat') as lines:
+        for line in lines:
+            name, amount = line.split()
+            if name in ('anon', 'shmem'):
+                held += int(amount) // 1024
+except OSError:
+    held = None
 swap = read('/proc/meminfo', 'SwapTotal') - read('/proc/meminfo', 'SwapFree')
-print(json.dumps({'peak_kib': peak, 'swap_kib': swap}))
+print(json.dumps({'peak_kib': peak, 'held_kib': held, 'swap_kib': swap}))
 '@
 
 function Get-GpuImageMemory {
     <#
-    Returns @{ PeakMiB; SwapMiB } of the running lyrveil-image: the most RAM that one of its processes has held since it
-    started (VmHWM, which the kernel keeps, so no sample can miss it; it counts the pages of a model file that the
-    process maps), and the swap in use now in the whole Docker VM. Both are -1 when the container does not answer.
+    Returns @{ PeakMiB; HeldMiB; SwapMiB } of the running lyrveil-image: the most RAM that one of its processes has held
+    since it started (VmHWM, which the kernel keeps, so no sample can miss it; it counts the pages of a model file that
+    the process maps), the RAM that its container holds now without any page of a file on disk (anon and shmem of its
+    cgroup, so what the system cannot take back), and the swap in use now in the whole Docker VM. All are -1 when the
+    container does not answer, and HeldMiB also when it has no cgroup file of version 2.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -1026,8 +1063,13 @@ function Get-GpuImageMemory {
         try { $parsed = ($run.Output -join "`n") | ConvertFrom-Json }
         catch { $parsed = $null }
     }
-    if ($null -eq (Get-JsonProperty $parsed 'peak_kib')) { return @{ PeakMiB = -1; SwapMiB = -1 } }
-    return @{ PeakMiB = [int][math]::Round($parsed.peak_kib / 1024); SwapMiB = [int][math]::Round($parsed.swap_kib / 1024) }
+    if ($null -eq (Get-JsonProperty $parsed 'peak_kib')) { return @{ PeakMiB = -1; HeldMiB = -1; SwapMiB = -1 } }
+    $held = Get-JsonProperty $parsed 'held_kib'
+    return @{
+        PeakMiB = [int][math]::Round($parsed.peak_kib / 1024)
+        HeldMiB = $(if ($null -eq $held) { -1 } else { [int][math]::Round($held / 1024) })
+        SwapMiB = [int][math]::Round($parsed.swap_kib / 1024)
+    }
 }
 
 function Get-GpuModelFile {
@@ -1849,7 +1891,7 @@ function Invoke-GpuLevel {
 }
 
 Export-ModuleMember -Function Invoke-GpuLevel, Get-GpuTestSetting, Get-GpuSample, Wait-GpuMemoryBelow, Invoke-GpuCompose,
-    Get-GpuTestProfile, Get-GpuTestTextProfile, Get-GpuLaunchLine, Set-GpuTestTextLaunch, Set-GpuTestLaunchLine, Test-GpuTestConfiguration,
+    Get-GpuTestProfile, Get-GpuTestTextProfile, Get-GpuLaunchLine, Set-GpuTestTextLaunch, Set-GpuTestLaunchLine, Set-GpuTestFastDisk, Test-GpuTestConfiguration,
     Start-GpuTestRuntime, Remove-GpuTestRuntime, Get-GpuTestContainerFact, Invoke-GpuRuntimeRequest,
     ConvertTo-GpuRequestJson, Invoke-GpuTextPost, Invoke-GpuTextStream, Invoke-GpuTextTimed, Initialize-GpuBackendProbe,
     Invoke-GpuBackendProbe, Get-GpuImageWorkflow,

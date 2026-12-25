@@ -348,10 +348,15 @@ changed.
   is undressed. Decides the default image model of each style ([P26.1](roadmap.md#p26-realistic-characters),
   [P26.7](roadmap.md#p26-realistic-characters),
   [ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
-- [ ] **ComfyUI with `--fast-disk`.** It needs a temporary line in `docker/image/entrypoint.sh`. Three cold and three
-  warm runs with and without it; note also where the 7 to 10 seconds of a load go
-  ([P27.5](roadmap.md#p27-models-inside-the-app),
-  [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
+- [ ] **ComfyUI with `--fast-disk`.** A run is `test gpu ImageProfiles noobai-xl-1.1`, and
+  `test gpu ImageProfiles noobai-xl-1.1 fast-disk` is the same with the switch. Three times for each: `wsl --shutdown`,
+  Docker Desktop on again, the run, and the run once more at once. The first of the two is cold, the second warm. The
+  [table at the end](#the-table-of-the-fast-disk) puts all of them side by side. The switch passes when the pictures of
+  every run are the same, and either `First` or `Alta` is at least 1 s lower or `HeldMiB` at least 2,048 lower. Then
+  write `FAST_DISK=1` for the app ([launch files](configuration.md#launch-files)), ask for a photo and write a message:
+  the reply waits at most 1 s longer than before, which **Diagnostica** shows. Decides whether `FAST_DISK=1` becomes the
+  default. Note also where the 7 to 10 seconds of a load go ([P27.5](roadmap.md#p27-models-inside-the-app),
+  [T-GPU-06](testing.md#real-gpu), [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
 - [ ] **The smaller files** of Ragnarok (4.54 GB), Anima (2.65 GB) and Juggernaut Moss (4.52 GB), 48 blind pairs each
   against the full file, only for models that stay after the pages above. No command makes these pairs yet. If Moss
   needs more than 45 s, try 25 steps, and compare its small text encoder and its skipped layer
@@ -945,8 +950,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 
 ## The scripts
 
-Save each one as a file with the name given. Neither is part of the project. Both were tried only on invented data,
-never on the real service or database.
+Save the first two as files with the name given, and paste the last one in PowerShell. None is part of the project. All
+were tried only on invented data, never on the real service, database or records.
 
 ### The voices script
 
@@ -1024,4 +1029,22 @@ replies = database.execute("""
 for title, seq, day, text in replies:
     print(f'--- {title}, message {seq}, {day[:10]}\n{text}\n')
 print(len(replies), 'marked replies')
+```
+
+### The table of the fast disk
+
+One row for each run of `test gpu ImageProfiles` on this computer, in the order of time. `First` is the picture that also
+loads the model, `Alta` the mean of the three large ones, both in seconds. `Pictures` holds four characters for each
+picture: the same characters mean the same pixels.
+
+```powershell
+Get-ChildItem test-results\gpu\image-profiles-*.json | ForEach-Object {
+    $run = (Get-Content $_.FullName -Raw | ConvertFrom-Json).run.profiles.'noobai-xl-1.1'
+    if (-not $run.renders) { return }
+    [pscustomobject]@{
+        File = $_.BaseName; FastDisk = $run.fast_disk; First = $run.renders[0].seconds
+        Alta = [math]::Round(($run.alta_seconds | Measure-Object -Average).Average, 2); HeldMiB = $run.held_ram_mib
+        Pictures = ($run.renders | ForEach-Object { "$($_.sha256)".PadRight(4).Substring(0, 4) }) -join ' '
+    }
+} | Format-Table -AutoSize
 ```

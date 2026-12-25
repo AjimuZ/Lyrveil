@@ -820,6 +820,16 @@ Describe 'The gpu level' {
             'MOE_CPU_LAYERS=0', 'USE_MMAP=0', 'KV_QUANT=f16', 'SWA_PADDING=0', 'SMART_CACHE=0', 'LEVEL=A')
         (Get-GpuLaunchLine -TextProfile $textProfile)[-1] | Should -Be 'LEVEL=CUSTOM'
     }
+
+    It 'writes the fast disk into the launch file of the test data volume alone, and says when it could not' {
+        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 0; Output = [string[]]@() } }
+        Set-GpuTestFastDisk -Root $TestDrive | Should -BeTrue
+        Should -Invoke -ModuleName GpuLevel Invoke-GpuNative -Times 1 -Exactly -ParameterFilter {
+            ($Argument -join ' ') -match '--network none .*--volume lyrveil-gpu-test-data:/data .* > /data/runtime/image-launch\.env sh RESERVE_VRAM_GB=1\.5 FAST_DISK=1$'
+        }
+        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 1; Output = [string[]]@() } }
+        Set-GpuTestFastDisk -Root $TestDrive | Should -BeFalse
+    }
 }
 
 Describe 'Python component selection' {

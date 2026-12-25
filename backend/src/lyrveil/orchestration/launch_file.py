@@ -5,7 +5,7 @@ docs/configuration.md (Launch files) lists the keys and their allowed values.
 - runtime/llm-launch.env, for the active text profile: docs/models.md (Selecting a profile) says which keys a profile
   sets. Every key is written, in the order of the example file config/examples/llm-launch.env, at level A, so a profile
   change is also the user's way back to level A after a lowering (LaunchLevels).
-- runtime/image-launch.env, with the default of its only key (ADR 0056). It does not depend on the image profile: every
+- runtime/image-launch.env, with the default of its two keys (ADR 0056). It does not depend on the image profile: every
   workflow names its checkpoint, which ComfyUI loads on demand, so a profile change never rewrites it.
 
 Each runtime reads its file only when it starts: a new file applies at its next load. A whole file replaces the old one
@@ -35,10 +35,12 @@ LAUNCH_KEYS = (
     "SMART_CACHE",
     "LEVEL",
 )
-# The key of runtime/image-launch.env and the default the backend writes: ComfyUI's --reserve-vram, in GB. The image
-# runtime's entrypoint accepts 0 to 4 in steps of 0.5; no setting changes the value yet.
-IMAGE_LAUNCH_KEYS = ("RESERVE_VRAM_GB",)
+# The keys of runtime/image-launch.env and the defaults the backend writes: ComfyUI's --reserve-vram, in GB, which the
+# image runtime's entrypoint accepts from 0 to 4 in steps of 0.5, and its --fast-disk, 1 to pass it. No setting changes
+# them yet. A file from before FAST_DISK has only the first key, and the entrypoint reads the missing one as 0.
+IMAGE_LAUNCH_KEYS = ("RESERVE_VRAM_GB", "FAST_DISK")
 DEFAULT_RESERVE_VRAM_GB = "1.5"
+DEFAULT_FAST_DISK = "0"
 # The permissions of a new file: the backend writes it, and a runtime, another container, reads it.
 NEW_FILE_MODE = 0o644
 _LINE = re.compile(r"^(?P<key>[A-Z_]+)=(?P<value>.*)$")
@@ -151,10 +153,10 @@ def read_launch_settings(path: Path, keys: tuple[str, ...] = LAUNCH_KEYS) -> dic
 
 
 def write_image_launch_file(path: Path) -> None:
-    """Replaces the image runtime's file at `path` with DEFAULT_RESERVE_VRAM_GB, after a comment line, as
+    """Replaces the image runtime's file at `path` with the default of each key, after a comment line, as
     _replace_file does. Raises OSError when it cannot be written, leaving the old file as it was."""
-    header = "# Written by the backend with the default of docs/configuration.md. Each workflow names its checkpoint."
-    _replace_file(path, [header, f"RESERVE_VRAM_GB={DEFAULT_RESERVE_VRAM_GB}"])
+    header = "# Written by the backend with the defaults of docs/configuration.md. Each workflow names its checkpoint."
+    _replace_file(path, [header, f"RESERVE_VRAM_GB={DEFAULT_RESERVE_VRAM_GB}", f"FAST_DISK={DEFAULT_FAST_DISK}"])
 
 
 def ensure_cache_folder(path: Path) -> bool:

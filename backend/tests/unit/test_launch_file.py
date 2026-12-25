@@ -1,5 +1,5 @@
 """Tests the image runtime's launch file of lyrveil.orchestration.launch_file (ADR 0056): what the backend writes is
-the example file's setting and a value the image runtime's entrypoint accepts, a missing or unreadable file is
+the example file's settings and values the image runtime's entrypoint accepts, a missing or unreadable file is
 written, and a readable one is never replaced. Also the text runtime's CUDA cache folder (ADR 0067), which is made once
 and keeps its files."""
 
@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from lyrveil.orchestration.launch_file import (
+    DEFAULT_FAST_DISK,
     DEFAULT_RESERVE_VRAM_GB,
     IMAGE_LAUNCH_KEYS,
     NEW_FILE_MODE,
@@ -18,6 +19,8 @@ from lyrveil.orchestration.launch_file import (
     read_launch_settings,
     write_image_launch_file,
 )
+
+DEFAULTS = {"RESERVE_VRAM_GB": DEFAULT_RESERVE_VRAM_GB, "FAST_DISK": DEFAULT_FAST_DISK}
 
 
 def find(folder: str, name: str) -> Path:
@@ -34,14 +37,14 @@ def settings_of(text: str) -> dict[str, str]:
     return dict(line.split("=", 1) for line in text.splitlines() if line and not line.startswith("#"))
 
 
-def test_the_written_file_holds_the_example_setting_and_nothing_else(tmp_path: Path) -> None:
+def test_the_written_file_holds_the_example_settings_and_nothing_else(tmp_path: Path) -> None:
     path = tmp_path / "runtime" / "image-launch.env"
     write_image_launch_file(path)
     text = path.read_text(encoding="utf-8")
     assert text.startswith("# Written by the backend")
     assert text.endswith("\n")
     example = find("config/examples", "image-launch.env").read_text(encoding="utf-8")
-    assert settings_of(text) == settings_of(example) == {"RESERVE_VRAM_GB": DEFAULT_RESERVE_VRAM_GB}
+    assert settings_of(text) == settings_of(example) == DEFAULTS
     assert tuple(settings_of(text)) == IMAGE_LAUNCH_KEYS
     assert stat.S_IMODE(path.stat().st_mode) == NEW_FILE_MODE
     assert sorted(item.name for item in path.parent.iterdir()) == ["image-launch.env"]
@@ -52,7 +55,14 @@ def test_the_image_entrypoint_accepts_every_written_line() -> None:
     entrypoint = find("docker/image", "entrypoint.sh").read_text(encoding="utf-8")
     allowed = dict(re.findall(r"^\s+\[([A-Z_]+)\]='([^']+)'$", entrypoint, flags=re.MULTILINE))
     assert set(allowed) == set(IMAGE_LAUNCH_KEYS)
-    assert re.fullmatch(allowed["RESERVE_VRAM_GB"], DEFAULT_RESERVE_VRAM_GB)
+    assert all(re.fullmatch(allowed[key], value) for key, value in DEFAULTS.items())
+
+
+def test_the_fast_disk_is_off_until_the_user_writes_it_and_an_older_file_stays_valid() -> None:
+    entrypoint = find("docker/image", "entrypoint.sh").read_text(encoding="utf-8")
+    assert DEFAULT_FAST_DISK == "0"
+    # A file from before the key has no such line, and the backend never rewrites a readable file.
+    assert re.search(r"^declare -A ABSENT=\(\[FAST_DISK\]=0\)$", entrypoint, flags=re.MULTILINE)
 
 
 def test_ensure_writes_a_missing_file_once(tmp_path: Path) -> None:
@@ -77,7 +87,7 @@ def test_ensure_replaces_an_unreadable_file_and_keeps_its_permissions(tmp_path: 
     path.write_bytes(b"RESERVE_VRAM_GB=\xff\n")
     path.chmod(0o640)
     assert ensure_image_launch_file(path) is True
-    assert settings_of(path.read_text(encoding="utf-8")) == {"RESERVE_VRAM_GB": DEFAULT_RESERVE_VRAM_GB}
+    assert settings_of(path.read_text(encoding="utf-8")) == DEFAULTS
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
 
 

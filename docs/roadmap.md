@@ -964,9 +964,12 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
   while a download is open. The chat list offers the two models that every chat needs while one is missing, and a reply
   or an avatar that waits for a missing model leads to **Modelli AI**. Setup points at the app beside the command.
   Only the static checks ran; waiting on the tests of T-MOD-10 and on an eye on the screens.
-- [ ] P27.5 Planned: a smaller file takes the place of a present one only after it passes the measurement of the
-  [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. `--fast-disk` for the
-  image runtime becomes a setting, off until it is measured. No model was run for the study.
+- [ ] P27.5 `--fast-disk` for the image runtime is a key of its launch file, `FAST_DISK`
+  ([Launch files](configuration.md#launch-files)), off until it is measured. `test gpu ImageProfiles` draws the same
+  pictures with and without it, and records the times, the memory and whether the pixels are the same. Planned: a smaller
+  file takes the place of a present one only after it passes the measurement of the
+  [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. No model was run for the
+  study. Only the static checks ran; waiting on the tests of the launch file and on the runs on the owner's PC.
 
 Exit: T-MOD-07 to T-MOD-10 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. On the owner's PC each
 of the four image models is downloaded from the app and draws the same anime or realistic character, with its time and its

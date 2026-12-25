@@ -246,6 +246,18 @@ Describe 'The entrypoint' {
         ($run.Text -split "`n") -join ' ' | Should -BeExactly ((Get-ExpectedCommand -Reserve $Value -Extra @('--cpu')) -join ' ')
     }
 
+    It 'adds --fast-disk only for FAST_DISK=<Value>, and reads a file without the key as 0' -ForEach @(
+        @{ Value = '1'; Flag = @('--fast-disk') }
+        @{ Value = '0'; Flag = @() }
+    ) {
+        $run = Invoke-Entrypoint -LaunchText "FAST_DISK=$Value`nRESERVE_VRAM_GB=1.5" -Argument @('--print-command')
+        $run.Status | Should -Be 0 -Because $run.Text
+        ($run.Text -split "`n") -join ' ' | Should -BeExactly ((Get-ExpectedCommand -Reserve '1.5' -Extra $Flag) -join ' ')
+        $older = Invoke-Entrypoint -LaunchText 'RESERVE_VRAM_GB=1.5' -Argument @('--print-command')
+        $older.Status | Should -Be 0 -Because $older.Text
+        $older.Text | Should -Not -Match '--fast-disk'
+    }
+
     It 'exits 78 for <Name> and names the key, never the value' -ForEach @(
         @{ Name = 'an unknown key'; Text = "RESERVE_VRAM_GB=1.5`nEXTRA_FLAGS=--enable-manager`n"; Message = 'unknown key EXTRA_FLAGS' }
         @{ Name = 'a value above 4'; Text = "RESERVE_VRAM_GB=4.5`n"; Message = 'invalid value for RESERVE_VRAM_GB' }
@@ -253,6 +265,8 @@ Describe 'The entrypoint' {
         @{ Name = 'a command substitution'; Text = "RESERVE_VRAM_GB=`$(id)`n"; Message = 'invalid value for RESERVE_VRAM_GB' }
         @{ Name = 'a repeated key'; Text = "RESERVE_VRAM_GB=1.5`nRESERVE_VRAM_GB=2`n"; Message = 'repeats the key RESERVE_VRAM_GB' }
         @{ Name = 'a missing key'; Text = "# Nothing else`n"; Message = 'has no RESERVE_VRAM_GB' }
+        @{ Name = 'a missing key beside the one that may be missing'; Text = "FAST_DISK=1`n"; Message = 'has no RESERVE_VRAM_GB' }
+        @{ Name = 'a fast disk that is not 0 or 1'; Text = "RESERVE_VRAM_GB=1.5`nFAST_DISK=yes`n"; Message = 'invalid value for FAST_DISK' }
         @{ Name = 'Windows line endings'; Text = "RESERVE_VRAM_GB=1.5`r`n"; Message = 'invalid value for RESERVE_VRAM_GB' }
         @{ Name = 'a line that is not KEY=VALUE'; Text = "RESERVE_VRAM_GB=1.5`nexport RESERVE_VRAM_GB`n"; Message = 'is not KEY=VALUE' }
     ) {

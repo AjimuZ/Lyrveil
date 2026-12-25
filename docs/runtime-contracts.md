@@ -170,7 +170,13 @@ Sources: `comfy/cli_args.py`, `nodes.py`, `README.md`,
 | `--preview-method` | `none` | No latent previews. |
 | `--output-directory`, `--input-directory`, `--temp-directory`, `--user-directory` | `/tmp/comfy/...` | All in tmpfs, so ComfyUI keeps no state. |
 | `--reserve-vram` | `1.5` | Leaves VRAM to the desktop. The idle reference machine uses 1489 MiB. |
+| `--fast-disk` | No argument, only when `FAST_DISK` is `1` | Reads the weights that fit on the GPU from the mapped file, without a pinned copy of them in RAM. |
 | `--log-stdout` | No argument | Docker collects logs from stdout. |
+
+`--fast-disk` was read on 2026-12-25 in `comfy/cli_args.py`, `comfy/storage.py` and `comfy/ops.py` at the pinned commit.
+It is not measured here. Without it ComfyUI decides for each model, and says yes only for a disk that Linux names `nvme`
+with a fast link. The disk of Docker Desktop is a virtual one, so the answer there is probably no (inferred). The log
+says which: `Model storage policy: fast_disk=...`.
 
 Never used: `--enable-manager`, `--enable-assets`, `--multi-user`,
 `--enable-cors-header`, `--tls-*`.

@@ -559,11 +559,14 @@ Describe 'The files of a model in the volume and its memory' {
         Should -Invoke -ModuleName GpuLevel Invoke-GpuNative -Times 0 -Exactly -ParameterFilter { $Argument -contains 'run' }
     }
 
-    It 'reads the peak RAM of the runtime and the swap in MiB, and -1 when the container does not answer' {
-        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 0; Output = [string[]]@('{"peak_kib": 10485760, "swap_kib": 2048}') } }
+    It 'reads the peak RAM of the runtime, the RAM it holds and the swap in MiB, and -1 for what does not answer' {
+        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 0; Output = [string[]]@('{"peak_kib": 10485760, "held_kib": 4096, "swap_kib": 2048}') } }
         $memory = Get-GpuImageMemory -Root $TestDrive
         $memory.PeakMiB | Should -Be 10240
+        $memory.HeldMiB | Should -Be 4
         $memory.SwapMiB | Should -Be 2
+        Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 0; Output = [string[]]@('{"peak_kib": 1024, "held_kib": null, "swap_kib": 0}') } }
+        (Get-GpuImageMemory -Root $TestDrive).HeldMiB | Should -Be -1
         Mock -ModuleName GpuLevel Invoke-GpuNative { @{ Status = 1; Output = [string[]]@() } }
         (Get-GpuImageMemory -Root $TestDrive).PeakMiB | Should -Be -1
     }

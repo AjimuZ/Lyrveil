@@ -39,9 +39,9 @@ its container through the launch file ([Model catalog](models.md#selecting-a-pro
 
 ## Launch files
 
-The backend writes these two files: the text runtime's from the model settings, the image runtime's with its default. They are mounted read-only at `/run/lyrveil/` and read by the entrypoints when a container starts. Containers therefore never need recreating when a setting changes.
+The backend writes these two files: the text runtime's from the model settings, the image runtime's with its defaults. They are mounted read-only at `/run/lyrveil/` and read by the entrypoints when a container starts. Containers therefore never need recreating when a setting changes.
 
-Only known keys with validated values are read. The entrypoint does not `source` the file, because that would execute content. It reads `KEY=VALUE` lines, skips blank lines and lines starting with `#`, and checks each value against a pattern. A missing file, an unknown, missing or repeated key, an invalid value or, for the text runtime, a missing model file makes the container exit with status 78, which the orchestrator reports as a configuration error. The text runtime's entrypoint (P02.1) requires every key of its table; the message names the key, never the value.
+Only known keys with validated values are read. The entrypoint does not `source` the file, because that would execute content. It reads `KEY=VALUE` lines, skips blank lines and lines starting with `#`, and checks each value against a pattern. A missing file, an unknown, missing or repeated key, an invalid value or, for the text runtime, a missing model file makes the container exit with status 78, which the orchestrator reports as a configuration error. The text runtime's entrypoint (P02.1) requires every key of its table; the message names the key, never the value. The image runtime's entrypoint lets only `FAST_DISK` be missing.
 
 `runtime/llm-launch.env` in the data volume:
 
@@ -75,9 +75,21 @@ catalog](models.md#delivered-in-p066a)).
 | Key | Default | Allowed |
 | --- | --- | --- |
 | `RESERVE_VRAM_GB` | `1.5` | `0` to `4`, step `0.5` |
+| `FAST_DISK` | `0`, also when the key is missing | `0`, `1`. `1` adds `--fast-disk` ([Runtime contracts](runtime-contracts.md#flags-1)) |
+
+`FAST_DISK` came with P27.5. A file written before it has no such line and stays valid. It is off until the
+[measurement](verification/2026-12-24-quantized-models.md#how-to-measure) of T-GPU-06 says that it helps on this computer.
+No screen changes the two values. To change one, write the whole file. The image runtime reads it the next time it
+starts, for the next picture after a reply. In PowerShell, with Lyrveil on:
+
+```powershell
+docker exec lyrveil-backend sh -c "printf 'RESERVE_VRAM_GB=1.5\nFAST_DISK=1\n' > /data/runtime/image-launch.env"
+```
+
+The same line with `FAST_DISK=0` goes back.
 
 Since 2026-12-15 the backend writes this file at startup when it is missing or unreadable (`ensure_image_launch_file`
-in `lyrveil/orchestration/launch_file.py`, [ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)): the default above after a comment line, in one rename,
+in `lyrveil/orchestration/launch_file.py`, [ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)): the defaults above after a comment line, in one rename,
 `0644` for a new file. It keeps a readable file as it is, so a value written by hand stays, and it writes the file even
 when the model catalog does not load. The file names no checkpoint: each workflow names the active image profile's,
 which ComfyUI loads on demand, so an image profile change does not rewrite it. Before, only the `gpu` level wrote the
