@@ -280,18 +280,23 @@ test.describe('a chat', () => {
   test('takes the size of its text from Impostazioni, and the composer never goes under 16 px (P25.17)', async ({ page }) => {
     const name = uniqueName('Size');
     const id = await createChat(page, name);
-    const size = (locator) => locator.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+    // The page draws an element again while it loads or a message arrives, and one that has just left the page has no
+    // size: each check asks until the size is there.
+    const expectSize = (locator, message, size) =>
+      expect
+        .poll(() => locator.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)), { message })
+        .toBeCloseTo(size, 1);
     for (const [choice, message, composer] of [
       ['Molto grande', 19.5, 19.5],
       ['Piccola', 13.5, 16],
     ]) {
       await page.goto('/settings');
       await page.getByLabel('Dimensione dei messaggi').selectOption({ label: choice });
-      expect(await size(page.getByText('Ci sentiamo stasera?')), 'the sample').toBeCloseTo(message, 1);
+      await expectSize(page.getByText('Ci sentiamo stasera?'), 'the sample', message);
       await page.goto(`/chats/${id}`);
-      expect(await size(page.getByLabel('Scrivi un messaggio')), 'the composer').toBeCloseTo(composer, 1);
+      await expectSize(page.getByLabel('Scrivi un messaggio'), 'the composer', composer);
       await sendText(page, `Ciao ${choice}`);
-      expect(await size(bubble(page, `Ciao ${choice}`).locator('.text')), 'the bubble').toBeCloseTo(message, 1);
+      await expectSize(bubble(page, `Ciao ${choice}`).locator('.text'), 'the bubble', message);
       expect((await sidewaysOverflow(page)).pageScroll, 'the page scrolls sideways').toBeLessThanOrEqual(0);
     }
   });
