@@ -138,7 +138,7 @@ no test of these days has ever run, so the mistake can be in the test. Then:
 
 Many tests run here for the first time: [T-CON-08](testing.md#consistency) with V14,
 [T-CON-12](testing.md#consistency) to [T-CON-15](testing.md#consistency), [T-MEM-24](testing.md#memory) to
-[T-MEM-27](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
+[T-MEM-33](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
@@ -242,7 +242,8 @@ changed.
 - [ ] `test quality LongMemory`: 336 messages with each text model of the catalog, about 32 minutes for each,
   computed. Every reply, every wait and a merged summary in a prompt are required. The other targets are only
   recorded: 80 % right answers, at most 5 replies in person in 100 after a gesture, none in the last 10 of the scene.
-  **This is the baseline.** It must run on code without P25.4, P25.5 and P25.6: commit `22ff6a6` is before all three.
+  **This is the baseline.** It must run on code without P25.4, P25.5 and P25.6: commit `980e841` is the last one before
+  them. Build the images of that commit first, and come back to the newest code after it.
   Keep the file outside `test-results\` too. Closes [P21.12](roadmap.md#p21-long-term-coherence)
   ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat),
   [T-QLT-10](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat),
@@ -253,8 +254,13 @@ changed.
 - [ ] `test quality LongMemory long rocinante-x-12b`: 1,008 messages, about 87 minutes, computed. One question weighs
   6 points and not 17, so the scores are finer
   ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat)).
-- [ ] **The same run again after each of P25.4, P25.5 and P25.6**, with the same model and mode. No score may fall.
-  Decides whether that change stays ([P25](roadmap.md#p25-long-memory-and-daily-use), exit).
+- [ ] **The same run on the newest code**, with the same model and mode. The right answers may not fall, and the wrong or
+  invented facts may not rise. If something is worse, run it at the commits `Use the topic, the goals and the changes of
+  the story`, `Keep a short profile of the user in every prompt` and `Bring the user's own words back with a memory` of
+  `git log --oneline`, to find the one that did it. Decides whether each change stays
+  ([P25](roadmap.md#p25-long-memory-and-daily-use), exit,
+  [ADR 0097](decisions/0097-a-short-profile-of-the-user.md),
+  [ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)).
 - [ ] `test quality GroupChat short rocinante-x-12b`, then `test quality GroupChat`: 176 replies with each text model,
   time not known. Needs your yes to the targets [before the full run](#decisions-that-wait). A missed target is a
   result and not a failed test. Decides whether group chats are built ([P23.2](roadmap.md#p23-group-conversations),
@@ -485,6 +491,17 @@ twice, and with both your usual model and Rocinante X where the line says **both
   is right, and **Riassunti nel prompt** holds a merged summary. Read that summary: nothing in it is false
   ([P21.4](roadmap.md#p21-long-term-coherence),
   [ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)).
+- [ ] **What it knows about you.** Tell your city, your job, a pet and something you cannot eat, then talk of other
+  things for ten replies. The character does not name them unasked in most replies, and does not offer you that food.
+  In **Diagnostica** the block **Profilo dell'utente** holds at most 150 tokens and is the same at each reply until a
+  fact changes ([P25.4](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0097](decisions/0097-a-short-profile-of-the-user.md)).
+- [ ] **Your own words.** In a chat with a summary ask about an old quarrel or decision. The reply uses the reason you
+  gave, and does not copy the line `Parole di ...` nor its quotation marks
+  ([P25.5](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)).
+- [ ] **The goals of the story.** After two evenings about the same plan, the character takes it up again by itself and
+  does not repeat it in every reply ([P25.6](roadmap.md#p25-long-memory-and-daily-use)).
 - [ ] **Memoria condivisa.** Two chats of one character share, a third has another persona. A fact told in the first
   is known in the second, where **Diagnostica** says which chat it is from, and not in the third. With the switch off
   nothing crosses. The character does not say "come mi hai detto qui" of something said elsewhere
