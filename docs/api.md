@@ -1139,7 +1139,7 @@ answers this document, `GET` with `200` and the others with `202`:
     {"id": "noobai-xl-1.1", "kind": "image", "display_name": "NoobAI-XL 1.1", "state": "missing",
      "bytes": 7105349958, "present_bytes": 2147483648, "license": "Fair AI Public License 1.0-SD",
      "license_url": "https://huggingface.co/Laxhar/noobai-XL-1.1", "license_accepted_on": "2026-12-24", "default": true,
-     "runs_here": true, "needed": true}
+     "runs_here": true, "needed": true, "task": null}
   ]
 }
 ```
@@ -1151,8 +1151,8 @@ answers this document, `GET` with `200` and the others with `202`:
   they are not known.
 - `error` is `{"code", "detail"}` when the state is `failed`: a code of the [progress
   file](operations.md#downloads-from-the-app) and its Italian text.
-- `profiles` has every catalog profile, `kind` `text`, `image` or `speech`, in the order of the catalog. `state` is that
-  of `GET /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a
+- `profiles` has every catalog profile, `kind` `text`, `image` or `speech`, in the order of the catalog. `task` is
+  `transcription` or `speech` for a speech profile and null for the others. `state` is that of `GET /settings/models`. `present_bytes` counts what need not be downloaded again, unfinished files included, so a
   download needs `bytes` less `present_bytes`. `available_bytes` is what a download may use: the free space of Docker's
   disk less 1 GiB, which stays for the chats, or null when it cannot be read. `default` marks the default text model of
   this machine and the default image model of each style, `runs_here` is false for a profile that needs a larger one, `needed` marks the two profiles that a new

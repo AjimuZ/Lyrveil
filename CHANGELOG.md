@@ -33,6 +33,8 @@ an entry says "not yet run", the test was written and has not run.
   sound, also when nothing could be understood: then it can be transcribed again, or typed. A photo can be asked by
   voice, and a downloaded chat shows each note with its length. It needs the speech service and its model. Nothing
   records a note yet: the button in the chat comes with P24.8. Written, not yet run.
+- **Modelli AI** lists the two optional models of the voice messages (P24.9), says what each is for and downloads it.
+  Before, only a PowerShell command could. Written, not yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
   cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start

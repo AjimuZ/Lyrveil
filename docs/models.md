@@ -92,8 +92,8 @@ each role appears once:
 
 Two optional models for voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). They run on
 the processor, never on the graphics card, so they belong to no tier and are no tier's default.
-`scripts\lyrveil.cmd models` downloads them only when asked, with `-Speech` for both. The interface does not show them
-yet. The files of a profile are in `speech/<profile>/` of the models volume.
+They are downloaded only when asked: one by one from **Modelli per i vocali** in **Impostazioni > Modelli AI**, since P24.9,
+or both with `scripts\lyrveil.cmd models -Speech`. The files of a profile are in `speech/<profile>/` of the models volume.
 
 | Profile | File | Source, pinned revision | Bytes | SHA-256 |
 | --- | --- | --- | --- | --- |

@@ -686,6 +686,9 @@ a model that is whole.
 - [ ] **A first start without models**, only on a computer without Lyrveil or in the test project, never with your
   volume. The chat list offers two models, one button gets both, and a message sent before is answered after
   ([P27.4](roadmap.md#p27-models-inside-the-app)).
+- [ ] **The two speech models from the app**, instead of the command: **Impostazioni > Modelli AI > Modelli per i vocali**.
+  Each row says what the model is for, 503 MB and 139 MB, and **Scarica** gets it. The speech service uses it without a
+  restart ([P24.9](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
 
 ### Voice
 

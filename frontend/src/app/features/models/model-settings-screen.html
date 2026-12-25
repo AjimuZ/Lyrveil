@@ -223,6 +223,63 @@
         }
       </div>
 
+      @if (speechModels().length > 0) {
+        <section class="column" aria-labelledby="models-speech-title">
+          <h2 class="section-title" id="models-speech-title">{{ 'models.speech.title' | t }}</h2>
+          <p class="muted">{{ 'models.speech.hint' | t }}</p>
+          <ul class="catalog" role="list" aria-labelledby="models-speech-title">
+            @for (model of speechModels(); track model.id) {
+              <li class="profile">
+                <div class="profile-main">
+                  <h3 class="profile-name">{{ model.display_name }}</h3>
+                  @if (taskText(model); as task) {
+                    <p class="profile-hint">{{ task | t }}</p>
+                  }
+                  <p class="profile-meta">
+                    @if (downloadOf(model); as part) {
+                      <span class="state" [class.ok]="part.ready" [class.moving]="part.moving">
+                        <ob-icon [name]="part.icon" [size]="14" />{{ part.text | t: { percent: part.percent } }}
+                      </span>
+                    } @else {
+                      <!-- Optional: a voice that is not there is no warning. -->
+                      <span
+                        class="state"
+                        [class.ok]="model.state === 'verified'"
+                        [class.moving]="model.state === 'missing'"
+                      >
+                        <ob-icon
+                          [name]="model.state === 'verified' ? 'circle-check' : 'circle-alert'"
+                          [size]="14"
+                        />{{ stateText(model) | t }}
+                      </span>
+                    }
+                    <span class="sep" aria-hidden="true">·</span>
+                    <span>{{ speechSize(model) }}</span>
+                    <span class="sep" aria-hidden="true">·</span>
+                    <span>{{ 'models.license' | t: { license: model.license } }}</span>
+                  </p>
+                </div>
+                @if (canDownloadSpeech(model)) {
+                  <div class="profile-actions">
+                    <button
+                      type="button"
+                      class="ob-btn ob-btn--secondary ob-btn--sm"
+                      [attr.aria-label]="'models.download.getNamed' | t: { name: model.display_name }"
+                      [attr.aria-disabled]="downloadLocked() ? 'true' : null"
+                      [attr.aria-describedby]="downloads.open() ? 'models-download-hint' : null"
+                      (click)="download(model)"
+                    >
+                      <ob-icon name="download" [size]="16" />
+                      {{ 'models.download.get' | t }}
+                    </button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <form class="ob-card form" aria-labelledby="models-local-title" (submit)="register($event)">
         <div class="form-head">
           <span class="ob-icon-tile ob-icon-tile--neutral"><ob-icon name="hard-drive" /></span>

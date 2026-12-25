@@ -9,6 +9,7 @@ export function downloadable(id: string, overrides: Partial<DownloadableProfile>
   return {
     id,
     kind: 'text',
+    task: null,
     display_name: `Profilo ${id}`,
     state: 'missing',
     bytes: 4 * GIGABYTE,

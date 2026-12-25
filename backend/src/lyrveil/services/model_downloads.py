@@ -261,6 +261,7 @@ class ModelDownloads:
         return {
             "id": profile.id,
             "kind": _kind(profile),
+            "task": profile.task if isinstance(profile, SpeechProfile) else None,
             "display_name": profile.display_name,
             "state": catalog_state(self._files, profile),
             "bytes": _size(profile),

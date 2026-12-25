@@ -40,6 +40,8 @@ export interface ModelDownload {
 export interface DownloadableProfile {
   readonly id: string;
   readonly kind: 'text' | 'image' | 'speech';
+  /** What a speech model is for: it writes down a voice note, or reads a text aloud. Null for the other kinds. */
+  readonly task: 'transcription' | 'speech' | null;
   readonly display_name: string;
   readonly state: 'verified' | 'size_mismatch' | 'missing';
   readonly bytes: number;

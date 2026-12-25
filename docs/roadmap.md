@@ -762,7 +762,9 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.6 Planned: each character has a voice chosen by rules, that only the user changes.
 - [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
 - [ ] P24.8 Planned: the recorder, the voice bubble and the player, on the computer and on the phone.
-- [ ] P24.9 Planned: the choice of the voice and the voice settings.
+- [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
+  speech model is for and its download. Planned: the settings of the voice messages, the voice of a character in its
+  profile with **Ascolta**, and the choice of a chat. Only the static checks ran; waiting on T-VOC-12.
 
 Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app, from an iPhone and an
 Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is

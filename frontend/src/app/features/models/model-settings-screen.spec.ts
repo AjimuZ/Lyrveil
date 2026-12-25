@@ -81,6 +81,8 @@ function files(overrides: Partial<DownloadOverview> = {}): DownloadOverview {
       downloadable('img', { ...ready, kind: 'image' }),
       downloadable('disegno', { ...ready, kind: 'image' }),
       downloadable('assente', { kind: 'image' }),
+      downloadable('orecchio', { kind: 'speech', task: 'transcription', bytes: 503 * 1024 ** 2 }),
+      downloadable('voce', { ...ready, kind: 'speech', task: 'speech', bytes: 139 * 1024 ** 2 }),
     ],
     ...overrides,
   });
@@ -245,6 +247,33 @@ describe('ModelSettingsScreen', () => {
     expect(card('Profilo assente').textContent).toContain('In download 25%');
     // The row waits with **Usa**, which the server does not accept yet.
     expect(button(card('Profilo assente'), 'Usa questo modello').disabled).toBe(true);
+  });
+
+  it('offers the two speech models with what each is for, and nothing to choose', async () => {
+    const hearing = card('Profilo orecchio');
+    expect(hearing.closest('section')?.textContent).toContain('Modelli per i vocali');
+    expect(hearing.textContent).toContain('Capisce i tuoi messaggi vocali');
+    expect(hearing.textContent).toContain('503 MB');
+    expect(hearing.textContent).toContain('Licenza Apache-2.0');
+    // Optional, so it does not warn.
+    expect(hearing.querySelector('.state')?.classList).toContain('moving');
+    const voice = card('Profilo voce');
+    expect(voice.textContent).toContain('Dà ai personaggi una voce');
+    expect(voice.textContent).toContain('Pronto');
+    expect(voice.querySelector('button')).toBeNull();
+
+    const buttons = [...hearing.querySelectorAll('button')];
+    expect(buttons.map((one) => one.getAttribute('aria-label'))).toEqual(['Scarica Profilo orecchio']);
+    buttons[0]?.click();
+    backend.expectOne(DOWNLOAD).flush(files());
+    await settle();
+    button(root, 'Accetto e scarico').click();
+    const post = backend.expectOne(DOWNLOAD);
+    expect(post.request.body).toEqual({ profiles: ['orecchio'], accept_licenses: true });
+    post.flush(files({ download: download({ profiles: [item('orecchio')] }) }));
+    await settle();
+    expect(card('Profilo orecchio').textContent).toContain('In download 25%');
+    expect(card('Profilo orecchio').querySelector('button')).toBeNull();
   });
 
   it('reads the settings again when a model arrives, so it can be chosen', async () => {

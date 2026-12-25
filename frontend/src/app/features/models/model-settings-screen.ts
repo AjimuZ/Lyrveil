@@ -18,6 +18,7 @@ import {
 
 import { RouterLink } from '@angular/router';
 
+import { sizeText } from '../../core/i18n/size-text';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { RUNTIME_DOTS, RUNTIME_WORDS, runtimeStatus } from '../../core/shell/runtime-status';
@@ -30,7 +31,7 @@ import { DownloadDialog } from './download-dialog';
 import { ModelDownloadCard } from './model-download-card';
 import { itemText } from './model-download-text';
 import { ModelDownloadsStore } from './model-downloads-store';
-import { percentOf } from './model-downloads.model';
+import { DownloadableProfile, percentOf } from './model-downloads.model';
 import { FollowedJob, ModelSettingsStore } from './model-settings-store';
 import {
   CUSTOM_TEMPLATES,
@@ -66,6 +67,11 @@ const QUALITY_TEXT = {
   alta: { label: 'models.imageQuality.alta', hint: 'models.imageQuality.altaHint' },
   rapida: { label: 'models.imageQuality.rapida', hint: 'models.imageQuality.rapidaHint' },
 } as const satisfies Record<ImageQuality, { readonly label: TextKey; readonly hint: TextKey }>;
+
+const TASK_TEXT = {
+  transcription: 'models.speech.transcription',
+  speech: 'models.speech.speech',
+} as const satisfies Record<NonNullable<DownloadableProfile['task']>, TextKey>;
 
 /** One of the three lists on screen: the profiles that fit `slot`, and the one in use there. */
 interface Section {
@@ -103,7 +109,8 @@ const GIGABYTE = 1024 ** 3;
  * image profile and **Qualità immagini** (**Alta** or **Rapida**, for both styles) hold from the next image, so they
  * have nothing to apply (ADR 0088). The video memory one model uses is not shown: no API gives it. **Aggiungi file
  * locale** registers a file already in a model folder as a custom profile, marked **non verificato**; a checkpoint asks
- * which style it draws.
+ * which style it draws. **Modelli per i vocali** lists the two optional speech models of the catalog with what each one
+ * is for (ADR 0092): there is one for each task, so nothing is chosen, only downloaded.
  */
 @Component({
   selector: 'lyr-model-settings-screen',
@@ -170,6 +177,11 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
       },
     ];
   });
+
+  /** The speech models of the catalog. Only the download overview tells them, so the list is empty until its answer. */
+  protected readonly speechModels = computed(() =>
+    (this.downloads.profiles() ?? []).filter((profile) => profile.kind === 'speech'),
+  );
 
   /** The unregistered files of the folder of the chosen kind. */
   protected readonly candidates = computed<readonly LocalFile[]>(() =>
@@ -253,7 +265,7 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return this.counts.format(model.context_size);
   }
 
-  protected stateText(profile: ModelProfile): TextKey {
+  protected stateText(profile: { readonly state: FileState }): TextKey {
     return STATE_TEXT[profile.state];
   }
 
@@ -271,13 +283,23 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return this.sizes.format(bytes / GIGABYTE);
   }
 
+  /** The size of a speech model, which is far below a gigabyte, in megabytes. */
+  protected speechSize(model: DownloadableProfile): string {
+    return sizeText(model.bytes, this.translator.locale());
+  }
+
+  /** What the speech model is for, or null for a task this version does not know. */
+  protected taskText(model: DownloadableProfile): TextKey | null {
+    return model.task === null ? null : (TASK_TEXT[model.task] ?? null);
+  }
+
   /** Whether the machine's tier is below the profile's: it is listed but cannot be chosen. */
   protected aboveTier(profile: ModelProfile): boolean {
     return this.store.settings()?.tier === 'reduced' && profile.min_tier === 'target';
   }
 
   /** The state of the profile in the open download, or null when the download does not hold it. */
-  protected downloadOf(profile: ModelProfile): DownloadPart | null {
+  protected downloadOf(profile: { readonly id: string }): DownloadPart | null {
     const download = this.downloads.open();
     const item = download?.profiles.find((one) => one.id === profile.id);
     if (!download || item === undefined) {
@@ -296,8 +318,13 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     );
   }
 
+  /** Whether the row of a speech model offers **Scarica**. */
+  protected canDownloadSpeech(model: DownloadableProfile): boolean {
+    return model.state !== 'verified' && this.downloadOf(model) === null;
+  }
+
   /** Opens the license dialog. The button is never natively disabled, so the keyboard can reach its reason. */
-  protected download(profile: ModelProfile): void {
+  protected download(profile: { readonly id: string }): void {
     if (!this.downloadLocked()) {
       this.dialog()?.open([profile.id]);
     }

@@ -1096,6 +1096,11 @@ model is downloaded only on request. While its file is missing, its card says **
 shows the state of the file. **Aggiungi file locale** asks **Stile delle immagini** for a checkpoint. **Qualità
 immagini** holds for both styles.
 
+Since P24.9 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) **Modelli per i vocali**, under
+the lists, has the two optional speech models of the catalog: what each is for, its size in megabytes, its license and
+its state, with **Scarica** while its files are not there. There is one for each task, so nothing is chosen. The rows
+come from the download overview, and a missing one does not warn, because nothing else needs it.
+
 Since P27.4 ([ADR 0107](decisions/0107-download-models-from-the-app.md)) a model is downloaded from its row. The states
 of a file are **Pronto**, **File non valido** and **Da scaricare**, and the command with **Copia il comando** is gone: it
 stays in [Operations](operations.md). A catalog profile whose files are not there has **Scarica** (named **Scarica** and
