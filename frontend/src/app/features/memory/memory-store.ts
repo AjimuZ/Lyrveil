@@ -351,18 +351,22 @@ export class MemoryStudioStore {
     }
   }
 
-  /** Reads the relationship state and its change log of the chosen conversation; does nothing without one. */
+  /**
+   * Reads the relationship state of the character in the chosen conversation, and its change log; does nothing without
+   * one. In a group each character has its own.
+   */
   async loadRelationship(): Promise<void> {
     const conversationId = this.conversationState();
+    const member = { character_id: this.characterState() };
     if (conversationId === null) {
       return;
     }
     const ticket = ++this.tickets.relationship;
     try {
       const [state, history] = await Promise.all([
-        firstValueFrom(this.api.get<Relationship>(`/conversations/${conversationId}/relationship`)),
+        firstValueFrom(this.api.get<Relationship>(`/conversations/${conversationId}/relationship`, member)),
         firstValueFrom(
-          this.api.get<{ items: readonly StateChange[] }>(`/conversations/${conversationId}/relationship/history`),
+          this.api.get<{ items: readonly StateChange[] }>(`/conversations/${conversationId}/relationship/history`, member),
         ),
       ]);
       if (ticket === this.tickets.relationship) {
@@ -416,9 +420,9 @@ export class MemoryStudioStore {
   }
 
   /**
-   * Adds a memory the user wrote to the chosen conversation, then reads the memories again, all of them: a list limited
-   * to one memory would hide the new one. Returns whether the server accepted it; its reason is in `actionError`.
-   * Without a chosen conversation it asks nothing and returns false.
+   * Adds a memory the user wrote to the chosen conversation, for this character alone in a group, then reads the
+   * memories again, all of them: a list limited to one memory would hide the new one. Returns whether the server
+   * accepted it; its reason is in `actionError`. Without a chosen conversation it asks nothing and returns false.
    */
   async create(memory: NewMemory): Promise<boolean> {
     const conversationId = this.conversationState();
@@ -427,7 +431,8 @@ export class MemoryStudioStore {
     }
     this.actionErrorState.set(null);
     try {
-      await firstValueFrom(this.api.post<MemoryDetail>('/memories', { conversation_id: conversationId, ...memory }));
+      const place = { conversation_id: conversationId, character_id: this.characterState() };
+      await firstValueFrom(this.api.post<MemoryDetail>('/memories', { ...place, ...memory }));
     } catch (failure) {
       this.actionErrorState.set(toApiError(failure));
       return false;

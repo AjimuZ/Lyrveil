@@ -214,7 +214,7 @@ describe('MemoryStudioStore', () => {
     const added = store.create(nuts);
     const post = backend.expectOne(isMemories);
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual({ conversation_id: 'chat1', ...nuts });
+    expect(post.request.body).toEqual({ conversation_id: 'chat1', character_id: 'c1', ...nuts });
     post.flush({ ...memory('n', nuts), sources: [], conflict: [] }, { status: 201, statusText: 'Created' });
     await vi.advanceTimersByTimeAsync(0);
     const read = backend.expectOne(isMemories);
@@ -456,12 +456,12 @@ describe('MemoryStudioStore', () => {
     await chosen;
   });
 
-  it('reads the relationship and its history of the chosen chat only, and nothing without one', async () => {
+  it('reads the relationship and its history of the character in the chosen chat, and nothing without one', async () => {
     await open([], 'chat1');
 
     const loaded = store.loadRelationship();
-    backend.expectOne('/api/v1/conversations/chat1/relationship').flush({ written: false });
-    backend.expectOne('/api/v1/conversations/chat1/relationship/history').flush({ items: [] });
+    backend.expectOne('/api/v1/conversations/chat1/relationship?character_id=c1').flush({ written: false });
+    backend.expectOne('/api/v1/conversations/chat1/relationship/history?character_id=c1').flush({ items: [] });
     await loaded;
     expect(store.relationship().data?.written).toBe(false);
 

@@ -758,9 +758,12 @@ measurement, which still decides whether groups stay as they are.
   every reply of a round and knows who writes, who draws and who waits; names and pictures in the chat, in its header
   and in the list. Planned: starting a group. The linters and the strict build ran; waiting on T-GRP-10 in the `unit`
   level.
-- [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
+- [ ] P23.11 - [ ] P23.11 The details, the memories and the state of each member in the app. Written: the Memory Studio
+  reads the relationship of its own character in a group, and a memory added there is of that one alone. Planned: the
+  details of the chat, **Perché questa risposta** and **Ricorda questo**. The linters and the strict build ran; waiting
+  on T-GRP-11 in the `unit` level.
 
-Exit: T-GRP-01 to T-GRP-10 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
+Exit: T-GRP-01 to T-GRP-11 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
 catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages

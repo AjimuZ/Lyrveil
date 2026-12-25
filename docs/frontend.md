@@ -987,7 +987,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
 - **Rapporto.** The description in words first (the narrative, or the four bands), then expectations, limits, mood,
   topic, open threads, goals, changes of the story and recent events when they exist, then the change log with each
   reason, kind and source messages. The four numbers are in a `details` section labeled **Valori numerici (avanzato)**.
-  A chat whose state was never written says so. Corrections are not drawn (the route is not delivered).
+  A chat whose state was never written says so. Corrections are not drawn (the route is not delivered). In a group
+  (P23.11) it is the relationship of this character, and **Aggiungi ricordo** writes for this one alone.
 - **Riassunti.** Every checkpoint, oldest range first: message range, level, version, status, text, its lists (events,
   decisions, relationship changes, open questions, key facts) and the messages it rests on.
 - **Proposte** (P21.8, [ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)). One card for each memory that

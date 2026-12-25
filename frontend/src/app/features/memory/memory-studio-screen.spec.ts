@@ -534,7 +534,8 @@ describe('MemoryStudioScreen', () => {
     change('#memory-importance-new', '5', 'change');
     await click(root, 'Aggiungi');
     const refused = backend.expectOne(isMemories);
-    const body = { conversation_id: 'chat1', content: 'Marco ha promesso una cena.', kind: 'promise', importance: 5 };
+    const place = { conversation_id: 'chat1', character_id: 'c1' };
+    const body = { ...place, content: 'Marco ha promesso una cena.', kind: 'promise', importance: 5 };
     expect([refused.request.method, refused.request.body]).toEqual(['POST', body]);
     refused.flush({ code: 'CONFLICT', detail: 'Esiste già.' }, { status: 409, statusText: 'Conflict' });
     await settle();
@@ -592,7 +593,7 @@ describe('MemoryStudioScreen', () => {
     await settle();
     backend.expectOne(isMemories).flush({ items: [], next_cursor: null });
     await settle();
-    backend.expectOne('/api/v1/conversations/chat1/relationship').flush({
+    backend.expectOne('/api/v1/conversations/chat1/relationship?character_id=c1').flush({
       written: true,
       description: 'vi siete appena conosciuti, è prudente con te',
       narrative: '',
@@ -607,7 +608,7 @@ describe('MemoryStudioScreen', () => {
       bands: { familiarity: 'vi siete appena conosciuti', trust: 'è prudente con te', confidence: 'parla poco di sé', tension: 'nessuna tensione' },
       values: { familiarity: 10, trust: 22, confidence: 10, tension: 0 },
     });
-    backend.expectOne('/api/v1/conversations/chat1/relationship/history').flush({
+    backend.expectOne('/api/v1/conversations/chat1/relationship/history?character_id=c1').flush({
       items: [
         {
           id: 'h1',
