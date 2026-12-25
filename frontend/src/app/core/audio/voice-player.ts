@@ -18,6 +18,8 @@ export const AUDIO_ELEMENT_FACTORY = new InjectionToken<() => HTMLAudioElement>(
 export interface VoiceSource {
   readonly id: string;
   readonly sound: string | Blob;
+  /** It plays at its own speed, whatever the user chose for the notes: a voice to judge must sound as it is. */
+  readonly ownSpeed?: boolean;
 }
 
 /** `loading` until the first sound is heard. `failed` when the browser cannot get or play it; playing tries again. */
@@ -49,6 +51,8 @@ export class VoicePlayer {
   private objectUrl: string | null = null;
   /** Where to start, in milliseconds, once the length is known; null when there is nothing to wait for. */
   private startAt: number | null = null;
+  /** The sound that is loaded has `ownSpeed`. */
+  private ownSpeed = false;
   /** Counts the requests to play, so that the answer to an earlier one changes nothing. */
   private request = 0;
 
@@ -128,6 +132,7 @@ export class VoicePlayer {
 
   private load(source: VoiceSource, positionMs: number): void {
     this.release();
+    this.ownSpeed = source.ownSpeed === true;
     const audio = this.ensureElement();
     if (typeof source.sound === 'string') {
       audio.src = source.sound;
@@ -169,8 +174,9 @@ export class VoicePlayer {
 
   private applyRate(): void {
     if (this.element !== null) {
-      this.element.defaultPlaybackRate = this.rateState();
-      this.element.playbackRate = this.rateState();
+      const rate = this.ownSpeed ? 1 : this.rateState();
+      this.element.defaultPlaybackRate = rate;
+      this.element.playbackRate = rate;
     }
   }
 

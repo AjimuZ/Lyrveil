@@ -1,0 +1,118 @@
+// The voices of a character: a radio list in the look of the profile's other lists, with **Ascolta** at the end of a row.
+:host {
+  display: block;
+}
+
+.note {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+}
+
+.voices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-2);
+  min-width: 0;
+  margin: 0 0 var(--ob-sp-2);
+  padding: 0;
+  border: 0;
+}
+
+.voice {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-2) var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-divider);
+  border-radius: var(--ob-r-lg);
+
+  &.chosen {
+    border-color: var(--ob-primary);
+  }
+
+  > input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--ob-primary);
+  }
+
+  > .ob-icon-btn {
+    flex: none;
+  }
+}
+
+// The whole text chooses the voice, and is as tall as a finger.
+.words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--ob-target);
+  cursor: pointer;
+}
+
+.name {
+  font-weight: var(--ob-fw-semibold);
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+  overflow-wrap: anywhere;
+}
+
+.qualities::first-letter {
+  text-transform: uppercase;
+}
+
+.pill {
+  margin-left: var(--ob-sp-2);
+  padding: 0 var(--ob-sp-2);
+  color: var(--ob-lavender);
+  border: 1px solid var(--ob-primary);
+  border-radius: var(--ob-r-sm);
+  font-size: 12px;
+  font-weight: var(--ob-fw-regular);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-sp-3);
+  margin: var(--ob-sp-3) 0;
+}
+
+.speed {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+}
+
+.error {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-danger);
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-3);
+  padding: var(--ob-sp-3);
+  background: var(--ob-surface-2);
+  border: 1px solid var(--ob-danger);
+  border-radius: var(--ob-r-lg);
+
+  p {
+    margin: 0;
+  }
+}

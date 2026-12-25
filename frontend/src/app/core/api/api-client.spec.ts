@@ -85,6 +85,26 @@ describe('ApiClient with provideApi', () => {
     expect(failure).toMatchObject({ code: 'UNSUPPORTED_MEDIA', detail: 'Serve un file WAV.' });
   });
 
+  it('sends JSON for a file, and carries the reason of the server when there is none', async () => {
+    let answer: Blob | undefined;
+    client.postForFile('/characters/c1/voice/preview', { voice: 'F2' }).subscribe((file) => (answer = file));
+    const request = backend.expectOne('/api/v1/characters/c1/voice/preview');
+    expect([request.request.method, request.request.responseType]).toEqual(['POST', 'blob']);
+    expect(request.request.body).toEqual({ voice: 'F2' });
+    const sound = new Blob(['RIFF'], { type: 'audio/wav' });
+    request.flush(sound);
+    expect(answer).toBe(sound);
+
+    let failure: unknown;
+    client.postForFile('/characters/c1/voice/preview', {}).subscribe({ error: (error: unknown) => (failure = error) });
+    const problem = { code: 'SPEECH_TIMEOUT', detail: 'La voce è occupata o troppo lenta. Riprova tra poco.' };
+    backend
+      .expectOne('/api/v1/characters/c1/voice/preview')
+      .flush(new Blob([JSON.stringify(problem)]), { status: 503, statusText: 'Service Unavailable' });
+    await vi.waitFor(() => expect(failure).toBeInstanceOf(ApiError));
+    expect((failure as ApiError).detail).toBe(problem.detail);
+  });
+
   it('fails with an ApiError that holds the code of the problem body', () => {
     let failure: unknown;
     client.get<ReadyReport>('/missing').subscribe({ error: (error: unknown) => (failure = error) });

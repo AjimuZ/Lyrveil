@@ -53,8 +53,9 @@ an entry says "not yet run", the test was written and has not run.
 - Each character can have its own voice (P24.6,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)): one of ten, chosen by its gender,
   its character and its age, and not shared while a free one fits. Once a character has it, only you change it: an
-  edited card, an update or a restored backup do not. A voice can be tried with one sentence.
-  The page that chooses the voice comes with P24.9. Written, not yet run.
+  edited card, an update or a restored backup do not. **Voce**, in the profile of the character (P24.9), shows the
+  voices that suit it best and why, plays a sentence of each, and saves the one you choose with its speed. Written, not
+  yet run.
 - **Ricorda questo** (P25.7), among the actions of a message, makes a memory of it at once. You see the text first and can
   correct it. The memory is certain, stays even if you later edit or delete the message, and asking twice does not
   store it twice. The sheet also shows what the character already remembers from that message. A message of the

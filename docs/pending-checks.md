@@ -755,10 +755,13 @@ The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
 - [ ] **A word that is heard wrong**, such as a rare name. The character reads it for its sense, or asks. No reply shows
   `(vocale)` or a line in square brackets. Decides whether the marks in the prompt stay
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
-- [ ] **The voices suit your characters.** Until the page of the voices is built ([P24.9](roadmap.md#p24-voice-messages)),
-  open `http://localhost:4200/api/v1/characters/<id>/voice` in the browser that uses the app, for three characters that
-  are very different. The first voice of the list suits each one, and women and men are right
-  ([P24.6](roadmap.md#p24-voice-messages), [T-VOC-08](testing.md#voice-messages)).
+- [ ] **The voices suit your characters.** Open **Voce** in the profile of three characters that are very different. The
+  first voice of the list suits each one, and women and men are right. Press **Ascolta** on all ten, on the computer and
+  on the phone: the words under each one ("calma, calda e adulta") are what you hear. Write down the ones that are
+  wrong, because they come from the page of the maker of the model and nobody here has listened to them. Choose another
+  voice and another speed: the next voice message has them, the ones already received do not
+  ([P24.6](roadmap.md#p24-voice-messages), [P24.9](roadmap.md#p24-voice-messages),
+  [T-VOC-08](testing.md#voice-messages), [T-VOC-12](testing.md#voice-messages)).
 - [ ] **Listen to a message** with **Ascolta**, among its actions. The sound starts by itself once it is made, also on
   an iPhone, where it could instead wait for one more tap. Try ten replies that hold a price, a time, a date, a year, a
   telephone number, a percentage, "cmq", a laugh, an emoji and a gesture. Every number is said as a person says it,
@@ -879,6 +882,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   note played after a recording is as loud as before ([P24.8](roadmap.md#p24-voice-messages),
   [T-VOC-12](testing.md#voice-messages)). If the iPhone says that the recording failed each time, write down its version:
   it does not read back what it recorded.
+- [ ] **The whole way of a voice message, from each phone** over HTTPS. Record one: its text appears, the character
+  answers by voice, and its voice message plays. Restart Lyrveil and do it again: the voice is the same. This closes the
+  phase, with the ten voices heard above ([P24](roadmap.md#p24-voice-messages), exit).
 - [ ] **What ends a recording on a phone.** Start one and then, each time from the beginning: lock the phone; answer a
   call; refuse a call; open another app; plug a headset in; let it reach 3 minutes. Each time the microphone sign of the
   phone goes off at once, and the chat has the recording with what you said until then
@@ -975,8 +981,6 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   ([P26.9](roadmap.md#p26-realistic-characters)).
 - **The time from a photo to the next reply** for each new image model
   ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
-- **The whole way of a voice message on both phones**, when P24.4 to P24.9 exist
-  ([P24](roadmap.md#p24-voice-messages), exit).
 - **Voices designed for each character**, if the ten are not enough. It needs a measurement and a new permission
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
 - **Memory for groups.** Extraction and summaries on chats with two characters, only if

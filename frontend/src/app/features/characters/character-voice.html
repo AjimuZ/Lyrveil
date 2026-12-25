@@ -1,0 +1,91 @@
+@if (loadError(); as failure) {
+  <div class="banner error">
+    <p role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="load()">{{ 'chats.retry' | t }}</button>
+  </div>
+} @else if (voices() !== null) {
+  <p class="note">{{ origin() | t: { name: name() } }}</p>
+  @if (silent()) {
+    <p class="note">
+      {{ 'profile.voice.silent' | t }}
+      <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
+    </p>
+  }
+
+  <form (submit)="save($event)">
+    <fieldset class="voices">
+      <legend class="ob-sr-only">{{ 'profile.voice.legend' | t: { name: name() } }}</legend>
+      @for (row of rows(); track row.id) {
+        <div class="voice" [class.chosen]="row.chosen">
+          <input
+            type="radio"
+            name="character-voice"
+            [id]="'voice-' + row.id"
+            [value]="row.id"
+            [checked]="row.chosen"
+            [attr.aria-describedby]="'voice-' + row.id + '-about'"
+            (change)="pick(row.id)"
+          />
+          <label class="words" [attr.for]="'voice-' + row.id">
+            <span class="name">
+              {{ row.name }}
+              @if (row.current) {
+                <span class="pill">{{ 'profile.voice.current' | t }}</span>
+              }
+            </span>
+            <span class="about" [id]="'voice-' + row.id + '-about'">
+              <span class="qualities">{{ row.about }}.</span>
+              @if (row.shared !== '') {
+                <span>{{ row.shared }}</span>
+              }
+              @if (row.usedBy !== '') {
+                <span>{{ row.usedBy }}</span>
+              }
+            </span>
+          </label>
+          @if (!silent()) {
+            <button
+              type="button"
+              class="ob-icon-btn"
+              [attr.aria-label]="(row.playing ? 'profile.voice.pause' : 'profile.voice.listen') | t: { voice: row.name }"
+              [attr.aria-busy]="row.loading ? 'true' : null"
+              (click)="listen(row.id)"
+            >
+              <ob-icon [name]="row.loading ? 'hourglass' : row.playing ? 'pause' : 'volume-2'" [size]="20" />
+            </button>
+          }
+        </div>
+      }
+    </fieldset>
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--sm" [attr.aria-expanded]="all()" (click)="all.set(!all())">
+      {{ (all() ? 'profile.voice.fewer' : 'profile.voice.all') | t }}
+    </button>
+
+    <div class="foot">
+      <label class="speed">
+        <span>{{ 'profile.voice.speed' | t }}</span>
+        <span class="ob-select">
+          <select (change)="pickSpeed($event)">
+            @for (step of speeds; track step.value) {
+              <option [value]="step.value" [selected]="step.value === speed()">{{ step.label | t }}</option>
+            }
+          </select>
+          <ob-icon name="chevron-down" [size]="18" />
+        </span>
+      </label>
+      <button type="submit" class="ob-btn ob-btn--primary" [attr.aria-disabled]="saving() || !changed() ? 'true' : null">
+        {{ 'profile.voice.save' | t }}
+      </button>
+    </div>
+    @if (actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+    <p class="note" role="status">
+      @if (saved()) {
+        {{ 'profile.voice.saved' | t: { name: name() } }}
+      } @else if (waiting()) {
+        {{ 'conv.voice.making' | t }}
+      }
+    </p>
+  </form>
+}

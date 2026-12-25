@@ -352,7 +352,9 @@ is stored apart, so an edit, a restored version, a copy and an exported file nei
 - With the gender `non_indicato` all ten voices suit, and the rules start from those of the person in the pictures.
 - The pace goes from 0.92 to 1.08 by the rules, and from 0.8 to 1.2 by the user's choice.
 
-Built in the backend, with its [routes](api.md#the-voice-of-a-character). The page that chooses the voice comes with P24.9.
+The user hears the voices and chooses one in **Voce**, in the
+[profile of the character](frontend.md#4-character-profile) (P24.9), over [these
+routes](api.md#the-voice-of-a-character). Written, not yet run.
 
 ## Duplicate, archive, purge
 

@@ -21,6 +21,7 @@ import { GENDER_OPTIONS, LANGUAGE_OPTIONS } from '../chats/new-chat-dialog';
 import { WorldLinks } from '../lore/world-links';
 import { AvatarTools } from './avatar-tools';
 import { StoredCharacter, VersionDiff, VersionSummary } from './card.model';
+import { CharacterVoice } from './character-voice';
 import { CharactersStore } from './characters-store';
 import { Option, TRAIT_OPTIONS } from './creator-options';
 import { DeleteCharacterDialog } from './delete-character-dialog';
@@ -61,11 +62,11 @@ function labelOf(options: readonly Option[], value: string): TextKey | null {
  *
  * The avatar tools (`lyr-avatar-tools`) upload, crop and choose the primary avatar. Not delivered here, so no control
  * is drawn for it: image generation and variants made by it (P05) and the proposals for the profile. **Memoria** opens
- * the Memory Studio.
+ * the Memory Studio. **Voce** (`lyr-character-voice`) chooses the voice it speaks with.
  */
 @Component({
   selector: 'lyr-character-profile',
-  imports: [TranslatePipe, RouterLink, AvatarTools, DeleteCharacterDialog, WorldLinks],
+  imports: [TranslatePipe, RouterLink, AvatarTools, CharacterVoice, DeleteCharacterDialog, WorldLinks],
   templateUrl: './character-profile-screen.html',
   styleUrl: './character-profile-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

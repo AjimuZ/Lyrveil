@@ -91,6 +91,9 @@
       </ul>
     }
 
+    <h2 class="section">{{ 'profile.voice' | t }}</h2>
+    <lyr-character-voice [characterId]="c.id" [name]="firstName()" [version]="c.current_version_no" />
+
     <h2 class="section">{{ 'profile.examples' | t }}</h2>
     @if (c.card.communication.examples.length === 0) {
       <p class="note">{{ 'profile.examples.empty' | t }}</p>

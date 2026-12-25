@@ -58,6 +58,11 @@ export class ApiClient {
     return this.http.post<T>(API_BASE_PATH + path, body ?? null, { params: toParams(query) });
   }
 
+  /** Sends JSON and reads the file that answers it. A failure is as for `download`. */
+  postForFile(path: string, body: unknown): Observable<Blob> {
+    return this.http.post(API_BASE_PATH + path, body, { responseType: 'blob' });
+  }
+
   /** Sends a form with a file and tells how much of it has left. Unsubscribing before the answer ends the request. */
   upload<T>(path: string, form: FormData): Observable<UploadStep<T>> {
     return this.http.post<T>(API_BASE_PATH + path, form, { observe: 'events', reportUploadProgress: true }).pipe(

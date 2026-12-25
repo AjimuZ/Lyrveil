@@ -94,6 +94,14 @@ describe('CharacterProfileScreen', () => {
     await settle();
   }
 
+  /** Answers the two reads of the **Voce** part, which has its own spec. */
+  function answerVoice(): void {
+    const suggested = { voice: 'F1', speed: 1 };
+    backend.expectOne('/api/v1/characters/c1/voice').flush({ current: null, suggested, voices: [] });
+    const ready = { transcription_ready: false, speech_ready: false };
+    backend.expectOne('/api/v1/voice').flush({ enabled: true, replies: 'mirror', ...ready });
+  }
+
   /** The confirmation of a purge, open or closed. */
   const purgeDialog = (): HTMLDialogElement =>
     root.querySelector('lyr-delete-character-dialog dialog') as HTMLDialogElement;
@@ -126,6 +134,7 @@ describe('CharacterProfileScreen', () => {
     // The linked worlds are read once the character is shown; this screen's tests do not look at them.
     backend.expectOne('/api/v1/lore/links?character_id=c1').flush({ items: [] });
     backend.expectOne('/api/v1/lore/worlds?status=active').flush({ items: [] });
+    answerVoice();
     await settle();
   });
 
@@ -183,6 +192,9 @@ describe('CharacterProfileScreen', () => {
         ...VERSIONS.items,
       ],
     });
+    await settle();
+    // Another card can suit other voices.
+    answerVoice();
     await settle();
 
     expect(root.textContent).toContain('Versione 1 ripristinata: ora il personaggio è alla versione 4.');

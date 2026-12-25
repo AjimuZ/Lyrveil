@@ -45,8 +45,8 @@ Each is built and tested against fake runtimes, except where [Limitations](#limi
 - **Models from the app.** The app says which model file is missing, how large it is and under which license, and
   downloads it with a pause and a resume. Written, not yet run.
 - **Voice notes.** Record one in the chat, on the computer or on the phone: with the optional speech service it is
-  transcribed on the processor and the character answers it. The character's own voice is being built. Written, not yet
-  run.
+  transcribed on the processor and the character answers it, also with a voice message. Each character has its own
+  voice, and you can choose it. Written, not yet run.
 - **From the phone too.** A phone on the home network pairs with a code, and an optional HTTPS address gives its browser
   the microphone. The HTTPS part is written and has not run.
 - **Italian first.** Interface, characters and memories default to Italian. Each character or chat can use another language.
@@ -66,7 +66,9 @@ flowchart LR
   O -.->|"start, stop"| I
 ```
 
-Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the processor and transcribes the voice notes. Details are in the [architecture document](docs/architecture.md).
+Three services are always on. The two AI runtimes never run together. The speech service is optional, runs on the
+processor, transcribes the voice notes and speaks for the characters. Details are in the [architecture
+document](docs/architecture.md).
 
 ## Hardware requirements
 

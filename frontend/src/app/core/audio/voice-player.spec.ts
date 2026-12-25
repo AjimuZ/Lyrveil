@@ -151,6 +151,15 @@ describe('VoicePlayer', () => {
     expect([voice.rate(), audio.playbackRate]).toEqual([1, 1]);
   });
 
+  it('plays a sound that has its own speed as it is, and the next note at the chosen one', () => {
+    const voice = player();
+    voice.cycleRate();
+    voice.toggle({ id: 'sample', sound: '/sample.wav', ownSpeed: true });
+    expect([voice.rate(), audio.playbackRate]).toEqual([1.5, 1]);
+    voice.toggle(first);
+    expect(audio.playbackRate).toBe(1.5);
+  });
+
   it('frees the memory of a recording when another note plays and when it stops', () => {
     const voice = player();
     const sound = new Blob(['x'], { type: 'audio/wav' });

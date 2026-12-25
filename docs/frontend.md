@@ -160,7 +160,8 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
 - **The player.** `VoicePlayer` holds one audio element for the whole app, so two notes are never heard together and a
   note goes on when the virtual list takes its row out of the page. It fetches nothing and starts nothing before a tap;
   `prepare` is the tap of a sound that is still being made (**Ascolta**), because an iPhone wants one.
-  It keeps the speed (1, 1.5 or 2) in the browser, and it frees the memory of a recording that has not been sent.
+  It keeps the speed (1, 1.5 or 2) in the browser, and it frees the memory of a recording that has not been sent. A
+  sound with `ownSpeed`, the sentence of a voice in the profile, plays as it was made, whatever that speed is.
 - **The recorder** ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). `VoiceRecorder.record()`
   asks for the microphone and settles once, with the sound, the reason why there is none, or `cancelled`. The microphone,
   the audio context of the meter and the lock of the screen are given back as soon as the recording ends, and a
@@ -878,6 +879,21 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
   **Elimina**; see [Characters list](#characters-list), **Delete**): no preview and no name to type. After the purge the
   screen goes to `/characters`. A refusal shows the server's `detail` in the dialog and changes nothing. One action runs
   at a time.
+- **Voce** (P24.9, `lyr-character-voice`, `character-voice.ts`,
+  [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). It reads
+  `GET /characters/{id}/voice` and `GET /voice`, again when the card has a new version, and shows the three voices that
+  suit the character best, plus the one it has and the one chosen now; **Mostra tutte le voci** shows all ten. Each has
+  a name ("Voce femminile 2": the number is the one of the model), how it sounds, what it has in common with the card
+  and which characters already use it. A line above says that the character has none yet, that the rules chose it, or
+  that the user did.
+  - **Ascolta** plays one sentence made for that voice at the chosen speed, and keeps it while the page is open. It uses
+    the app's one player, so a note of a chat stops. The last voice asked for is the one that is heard, and leaving the
+    page ends it. Without the speech model the buttons are not drawn, and a note leads to **Modelli AI**: a voice can be
+    chosen all the same.
+  - **Velocità** is **Lenta**, **Normale** or **Svelta** (0.9, 1 and 1.1). A speed of the rules, such as 0.96, shows as
+    the nearest of the three and is sent only when the user touches the menu, so choosing a voice does not round it.
+  - **Salva la voce** is `aria-disabled` while nothing changed. The choice counts from the next spoken message: the ones
+    already received keep their sound. A refusal shows the server's `detail` and keeps the choice.
 - **Versions.** The list shows each version with its number, the "Attuale" pill, the actor (Modifica, Ripristino,
   Duplicazione, Importazione, Proposta), the summary and the time. Every version but the current one has **Confronta**,
   which shows a table of the fields that differ from the current version (Italian field names from the Creator's
@@ -893,7 +909,8 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
 - **Not delivered, so no control is drawn for it:** generating images other than the avatar (profile image, scenes,
   variants, the gallery: P05.6). The proposals for the profile are the tab **Proposte** of the
   [Memory Studio](#5-character-memory-studio) (P21.8). Avatar generation is described under screen 2.
-- **Tests:** `character-profile-screen.spec.ts`, `delete-character-dialog.spec.ts` and `version-diff.spec.ts` (unit),
+- **Tests:** `character-profile-screen.spec.ts`, `character-voice.spec.ts` (T-VOC-12, written and not yet run),
+  `delete-character-dialog.spec.ts` and `version-diff.spec.ts` (unit),
   and `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec was written but not run in
   this change, nor after its purge steps were rewritten for the single confirmation.
 

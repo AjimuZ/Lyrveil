@@ -1,7 +1,7 @@
 // Server access of the characters list, the Character Creator and the profile: the list, the tag vocabulary, one
 // character's card, create and save, the draft of a card, its tags, its portraits and its job, versions with diff and
-// restore, duplicate, archive and purge, the import and export of a character file, and the avatar drawings and the
-// translations of a look still running.
+// restore, duplicate, archive and purge, the import and export of a character file, its voice, and the avatar drawings
+// and the translations of a look still running.
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
@@ -20,6 +20,7 @@ import {
   Vocabulary,
   VocabularyList,
 } from './card.model';
+import { CharacterVoices, VoiceChoice } from './voice.model';
 
 /**
  * `POST /characters/import`: the new character and the avatar drawing queued when the file brought none (ADR 0066). A
@@ -90,6 +91,21 @@ export class CharactersStore {
 
   load(id: string): Promise<StoredCharacter> {
     return firstValueFrom(this.api.get<StoredCharacter>(`/characters/${encodeURIComponent(id)}`));
+  }
+
+  /** Reads the voice of a character and the ten it can have, the one that suits it best first (ADR 0095). */
+  voices(id: string): Promise<CharacterVoices> {
+    return firstValueFrom(this.api.get<CharacterVoices>(`/characters/${encodeURIComponent(id)}/voice`));
+  }
+
+  /** Gives the character a voice, from its next spoken message on, and returns what `voices` would. */
+  chooseVoice(id: string, choice: VoiceChoice): Promise<CharacterVoices> {
+    return firstValueFrom(this.api.put<CharacterVoices>(`/characters/${encodeURIComponent(id)}/voice`, choice));
+  }
+
+  /** Returns one fixed sentence in that voice. Nothing is stored; it can take some seconds. */
+  voicePreview(id: string, choice: VoiceChoice): Promise<Blob> {
+    return firstValueFrom(this.api.postForFile(`/characters/${encodeURIComponent(id)}/voice/preview`, choice));
   }
 
   /**

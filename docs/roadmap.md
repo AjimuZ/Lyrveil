@@ -762,13 +762,13 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.6 Each character has a voice chosen by rules, that only the user changes
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the ten voices with how they
   sound; the rules that put them in order for a card, with their reasons; the table `character_voices`, written once by
-  the rules and then only by the user; the routes that show the voices, choose one and play a sentence. The page comes with
+  the rules and then only by the user; the routes that show the voices, choose one and play a sentence. The page is in
   P24.9. Only the static checks ran; waiting on T-VOC-08 and T-VOC-09, and on a person who listens to the ten voices.
 - [ ] P24.7 A message of the character is heard in its voice, on request or because the reply is a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the words that are said for a
   message; the sound on request, made after the text in the worker of the transcriptions; what a failure, a stop, another
   version, a deletion and a restart leave; the prompt of a spoken reply; when a chat wants one; the reply that is a voice
-  message from the start, and the written one that takes its place when it cannot be spoken. The controls come with
+  message from the start, and the written one that takes its place when it cannot be spoken. The controls are in
   P24.9. Only the static checks ran; waiting on T-VOC-10, T-VOC-11 and [the checks of the
   voices](pending-checks.md#voice).
 - [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
@@ -781,8 +781,9 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
   speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters
   answer with their voice; **Sta registrando un vocale…** in the chat and in the list; **Risposte vocali** in the
-  details of a chat; **Ascolta** on a message of the character. Planned: the state of the two models in the settings,
-  and the voice of a character in its profile. Only the static checks ran; waiting on T-VOC-12.
+  details of a chat; **Ascolta** on a message of the character; **Voce** in the profile of a character, where the voices
+  are heard and one is chosen. Planned: the state of the two models in the settings. Only the static checks ran;
+  waiting on T-VOC-12.
 
 Exit: T-VOC-01 to T-VOC-12 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app, from an iPhone and an
 Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in its own voice, which is
