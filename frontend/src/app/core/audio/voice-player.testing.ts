@@ -99,15 +99,20 @@ export class FakeAudio extends EventTarget {
   }
 }
 
-/** Puts scripted object URLs in place, which jsdom lacks. Returns the addresses still in use. */
+/**
+ * Puts scripted object URLs in place of those of jsdom, which wants its own kind of Blob. Returns the addresses still in
+ * use. They are defined, not assigned: another spec of the same run may have left properties that cannot be assigned.
+ */
 export function fakeObjectUrls(): Set<string> {
   const open = new Set<string>();
   let made = 0;
-  URL.createObjectURL = () => {
+  const create = (): string => {
     made += 1;
     open.add(`blob:test/${made}`);
     return `blob:test/${made}`;
   };
-  URL.revokeObjectURL = (address) => void open.delete(address);
+  const revoke = (address: string): void => void open.delete(address);
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, writable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, writable: true, value: revoke });
   return open;
 }
