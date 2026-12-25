@@ -1030,8 +1030,7 @@ Delivered in P12.2b for blocks 11 and 12 (`lyrveil/context/lore.py` and `lyrveil
   memories, history, identity, persona, `lore_constant`, state, then `history_below_floor` as before.
 - **Record.** `Assembly.blocks` counts `lore_constant` and `lore_activated`; `Assembly.lore` holds the kept entries,
   block 11's first, and `Assembly.lore_cut` the active entries left out by a budget, a maximum or a reduction. The two
-  counts reach the stored assembly's `blocks`, but the diagnostic view of the frontend does not show them yet, as for
-  `persona`. The entries are stored as `lore_refs` since P12.3, below.
+  counts reach the stored assembly's `blocks`, and **Diagnostica** shows them, with that of `persona`. The entries are stored as `lore_refs` since P12.3, below.
 - **Tests.** `backend/tests/unit/test_lore_prompt.py` (T-LOR-03) and `backend/tests/integration/test_lore_prompts.py`
   (T-LOR-02, reply part) passed in targeted runs in the P12.2b session, with the existing unit tests of the builder and
   the formatter, T-MOD-05 included, on version 2 of block 1.

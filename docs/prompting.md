@@ -555,8 +555,8 @@ Delivered in P11.2:
   maximum. The age and the note are never left out, so the block exceeds 300 tokens only if they alone do. The target
   of 150 plans the window and is not a limit of the code. Under budget pressure the reduction `persona` removes
   `appearance`, then `about`, after `identity` and before `state`
-  ([Context composition](memory-engine.md#planned-for-version-11)). `Assembly.blocks` counts block 10 as `persona`;
-  the diagnostic view of the frontend does not show that count yet.
+  ([Context composition](memory-engine.md#planned-for-version-11)). `Assembly.blocks` counts block 10 as `persona`,
+  which **Diagnostica** shows.
 
 Block 11, lore entries that are always active, stable:
 

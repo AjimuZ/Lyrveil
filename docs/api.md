@@ -1317,7 +1317,7 @@ Since P06.1 the backend publishes `gpu.state`. `GpuStateFollower` (`lyrveil/orch
   `label_key` `gpu.blocked.insufficientVram`, and `null` otherwise.
 
 Transitions closer together than one answer are folded into the latest one, so the momentary `IDLE` between a stop
-and the next start is usually not published. No screen shows the label yet.
+and the next start is usually not published. The chat and **Risorse AI** read the label.
 
 ## Control API
 
