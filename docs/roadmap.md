@@ -742,8 +742,8 @@ measurement, which still decides whether groups stay as they are.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-GRP-01, T-GRP-02, T-GRP-03, T-GRP-04 and T-GRP-05 pass, with the `lint`, `unit`, `integration` and `e2e` levels;
-T-QLT-11 has run on both catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
+Exit: T-GRP-01 to T-GRP-05 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
+catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
 
