@@ -1,6 +1,6 @@
 """Voice routes of docs/api.md (Voice messages, The voice of a character): `GET /voice`, what the voice messages can do
-now, the upload of a voice note, the second chance of one that got no transcript, and the voice that a character speaks
-with, with a preview of it.
+now, the upload of a voice note, the second chance of one that got no transcript, the sound of a character's message,
+and the voice that a character speaks with, with a preview of it.
 
 Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.conversations. The sounds are served by
 lyrveil.api.media, outside `/api/v1`.
@@ -28,6 +28,7 @@ from lyrveil.media.wav import MEDIA_TYPE, NOT_WAV, TOO_LARGE
 from lyrveil.ports.speech_runtime import SpeechRuntime, SpeechRuntimeError, SpeechState, SpeechVoice
 from lyrveil.services.app_settings import AppSettingsService
 from lyrveil.services.character_voices import CharacterVoiceService, VoiceView, preview_sound
+from lyrveil.services.spoken_messages import SpokenMessageService
 from lyrveil.services.voice_messages import SentNote, VoiceMessageService
 from lyrveil.voice.catalog import USER_SPEED, Energy, Tone, VoiceAge, VoiceChoice, VoiceGender, VoiceModel, Warmth
 from lyrveil.voice.matching import Reason
@@ -144,6 +145,46 @@ def repeat_transcript(
         note = service.write_text(message_id, body.content)
     wake_worker(request)
     return _sent(note)
+
+
+class SoundBody(BaseModel):
+    """`replace` makes a sound that is already there again, for example after a change of voice."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    replace: bool = False
+
+
+class SpokenMessageResult(BaseModel):
+    """`job` makes the sound, and is null when the message had it already."""
+
+    message: MessageOut
+    job: JobOut | None
+
+
+def get_spoken_messages(request: Request) -> SpokenMessageService:
+    """Returns the service on the application's engine and media store, for the voice model of the catalog."""
+    engine: Engine | None = request.app.state.engine
+    model: VoiceModel | None = request.app.state.voice_model
+    if engine is None or model is None:
+        raise RuntimeError("a spoken message needs a database and the model catalog")
+    return SpokenMessageService(engine, request.app.state.media, model)
+
+
+SpokenMessages = Depends(get_spoken_messages)
+
+
+@router.post("/messages/{message_id}/voice", response_model=SpokenMessageResult, status_code=202)
+def speak_message(
+    message_id: str, body: SoundBody, request: Request, service: SpokenMessageService = SpokenMessages
+) -> SpokenMessageResult:
+    """Queues the sound of a character's message, in the voice of the character. A message that has its sound, or waits
+    for it, is answered as it is, unless `replace` asks for a ready one again. 404 for a missing message, 409 for one of
+    the user, a photo, one that is not finished, an archived chat, a full queue or while voice messages are off, and 422
+    for a text that cannot be said or a chat that is neither Italian nor English."""
+    spoken = service.speak(message_id, replace=body.replace)
+    wake_worker(request)
+    return SpokenMessageResult(message=_message(spoken.message), job=None if spoken.job is None else _job(spoken.job))
 
 
 class VoiceUserOut(BaseModel):

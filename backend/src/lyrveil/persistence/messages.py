@@ -14,7 +14,8 @@ from lyrveil.persistence.voice import MESSAGE_VOICE, voice_of
 # The simulated read state (docs/frontend.md, screen 2): a user message is `read` once the character has started
 # answering after it, that is when a later character message is streaming, complete or interrupted. Until then it
 # keeps the stored `sent`. Deriving it means an edit, a deletion or a regenerated reply never leaves a stale mark.
-# `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload.
+# `job_id` is the job that produces a message still pending, so the chat can stop it, also after a reload. The job of a
+# sound is never that one: the text it speaks is already there.
 _MESSAGE_SELECT = f"""
 SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.status,
        CASE WHEN m.author = 'user' AND m.status = 'complete' AND EXISTS (
@@ -27,7 +28,7 @@ SELECT m.id, m.conversation_id, m.seq, m.client_message_id, m.author, m.kind, m.
          WHERE v.id = m.active_variant_id AND g.deleted_at IS NULL) AS image_id,
        CASE WHEN m.status IN ('queued', 'streaming') THEN
          (SELECT j.id FROM generation_jobs AS j WHERE j.message_id = m.id AND j.status IN ('queued', 'running')
-           ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END AS job_id,
+           AND j.kind <> 'voice_synthesis' ORDER BY j.created_at DESC, j.id DESC LIMIT 1) END AS job_id,
        {MESSAGE_VOICE} AS voice_json
 FROM messages AS m
 """

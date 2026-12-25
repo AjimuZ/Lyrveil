@@ -39,7 +39,7 @@ always with local models, and each has one coherent voice that suits it.
   ([ADR 0101](0101-a-new-version-of-a-reply-can-have-a-direction.md)) works on a spoken reply too, which is never
   longer than the band `medi`.
 - **Never** for the caption of a photo, for a spontaneous message, and in a chat that is neither Italian nor English.
-- **On request** any message of the character that has a text can be spoken, a spontaneous one too.
+- **On request** any written message of the character can be spoken, a spontaneous one too, but not a photo.
 
 ### What the model is told and what is said
 - Only the anchor changes ([ADR 0031](0031-stable-prefix-dynamic-context-and-anchor.md)): the phone line says that
@@ -55,8 +55,8 @@ always with local models, and each has one coherent voice that suits it.
 - While a spoken reply is written the chat says that the character is recording, and no word is shown. Then the whole
   text is stored and sent as a complete message, whose sound is `queued`, and the sound follows as a job of its own.
 - **The sound can only be added.** If the service is away or lacks the model when the reply starts, the reply is
-  written as always, in pieces. If it fails later, the sound is `failed`, says why and can be asked for again. A
-  restart between the text and the sound ends it in the same way.
+  written as always, in pieces. If it fails later, the sound is `failed`, says why and can be asked for again. After
+  a restart between the text and the sound the job goes on; only a sound without a job left ends `failed`.
 - **The order of the speech lane** ([ADR 0094](0094-voice-notes-in-the-chat.md)): a transcription goes before a
   synthesis, because a reply waits for it. A sound in the making is not cut: it takes seconds.
 - **Ferma** ([ADR 0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md)) before the text is whole leaves no

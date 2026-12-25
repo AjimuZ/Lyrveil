@@ -1,4 +1,4 @@
-"""Reads the header of an uploaded recording and draws its waveform.
+"""Reads the header of an uploaded recording, or of a sound that the speech model made, and draws its waveform.
 
 The one sound format of Lyrveil is WAV with 16-bit mono samples (ADR 0092). The browser converts what it recorded, so
 nothing here decodes a compressed file, and a file that is anything else is refused before it is stored.
@@ -26,6 +26,9 @@ _RIFF_HEADER = 12
 _FORMAT_BYTES = 16
 # A recording whose loudest sample is below 5% of the full scale is drawn low, because it is nearly silent.
 _QUIETEST_PEAK = 1638
+_RECORDING_RATES = range(RECORDING_RATE, RECORDING_RATE + 1)
+# The voice model gives its own rate, 44.1 kHz. A browser plays each of these.
+_SPEECH_RATES = range(8_000, 48_001)
 
 NOT_WAV = "Il vocale deve essere un file WAV non compresso, mono, a 16 bit e 16 kHz."
 _DAMAGED = "Il vocale è incompleto o danneggiato. Registralo di nuovo."
@@ -51,11 +54,7 @@ def read_recording(data: bytes) -> Recording:
     """
     if len(data) > MAX_RECORDING_BYTES:
         raise PayloadTooLargeError(TOO_LARGE)
-    if len(data) < _RIFF_HEADER or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
-        raise UnsupportedMediaError(NOT_WAV)
-    if int.from_bytes(data[4:8], "little") + _CHUNK_HEADER != len(data):
-        raise ValidationFailedError(_DAMAGED)
-    samples = _samples(data)
+    samples, _ = _samples(data, _RECORDING_RATES)
     count = len(samples)
     if count < MIN_RECORDING_S * RECORDING_RATE:
         raise ValidationFailedError(_TOO_SHORT)
@@ -64,11 +63,25 @@ def read_recording(data: bytes) -> Recording:
     return Recording(duration_ms=count * 1000 // RECORDING_RATE, waveform=_waveform(samples))
 
 
-def _samples(data: bytes) -> "array[int]":
-    """Returns the samples of the one `data` chunk, which must follow the one `fmt ` chunk. Every chunk must end inside
-    the file."""
+def read_speech(data: bytes) -> Recording:
+    """Returns the length and the waveform of a sound of the speech service: a WAV with 16-bit mono samples, at the rate
+    of its model. Raises UnsupportedMediaError or ValidationFailedError when it is not one, or holds no sound to draw.
+    Blocks for up to some tenths of a second."""
+    samples, rate = _samples(data, _SPEECH_RATES)
+    if len(samples) < WAVEFORM_BARS:
+        raise ValidationFailedError(_TOO_SHORT)
+    return Recording(duration_ms=len(samples) * 1000 // rate, waveform=_waveform(samples))
+
+
+def _samples(data: bytes, rates: range) -> tuple["array[int]", int]:
+    """Returns the samples of the one `data` chunk, which must follow the one `fmt ` chunk, and their rate, one of
+    `rates`. Every chunk must end inside the file."""
+    if len(data) < _RIFF_HEADER or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise UnsupportedMediaError(NOT_WAV)
+    if int.from_bytes(data[4:8], "little") + _CHUNK_HEADER != len(data):
+        raise ValidationFailedError(_DAMAGED)
     offset = _RIFF_HEADER
-    described = False
+    rate = 0  # 0 until the `fmt ` chunk was read.
     found: bytes | None = None
     while offset < len(data):
         if offset + _CHUNK_HEADER > len(data):
@@ -79,12 +92,11 @@ def _samples(data: bytes) -> "array[int]":
         if start + size > len(data):
             raise ValidationFailedError(_DAMAGED)
         if name == b"fmt ":
-            if described or found is not None:
+            if rate or found is not None:
                 raise ValidationFailedError(_DAMAGED)
-            _check_format(data[start : start + size])
-            described = True
+            rate = _rate(data[start : start + size], rates)
         elif name == b"data":
-            if not described or found is not None or size % _SAMPLE_BYTES:
+            if not rate or found is not None or size % _SAMPLE_BYTES:
                 raise ValidationFailedError(_DAMAGED)
             found = data[start : start + size]
         # A chunk of an odd size is followed by one byte that fills the pair.
@@ -95,16 +107,20 @@ def _samples(data: bytes) -> "array[int]":
     samples.frombytes(found)
     if sys.byteorder == "big":
         samples.byteswap()
-    return samples
+    return samples, rate
 
 
-def _check_format(chunk: bytes) -> None:
-    """Raises UnsupportedMediaError unless the `fmt ` chunk describes 16-bit mono PCM at 16 kHz."""
+def _rate(chunk: bytes, rates: range) -> int:
+    """Returns the rate of the `fmt ` chunk. Raises UnsupportedMediaError unless it describes 16-bit mono PCM at one of
+    `rates`."""
     if len(chunk) < _FORMAT_BYTES:
         raise UnsupportedMediaError(NOT_WAV)
-    expected = (_PCM, 1, RECORDING_RATE, RECORDING_RATE * _SAMPLE_BYTES, _SAMPLE_BYTES, 8 * _SAMPLE_BYTES)
-    if struct.unpack_from("<HHIIHH", chunk) != expected:
+    encoding, channels, rate, *sizes = struct.unpack_from("<HHIIHH", chunk)
+    if (encoding, channels, *sizes) != (_PCM, 1, rate * _SAMPLE_BYTES, _SAMPLE_BYTES, 8 * _SAMPLE_BYTES):
         raise UnsupportedMediaError(NOT_WAV)
+    if rate not in rates:
+        raise UnsupportedMediaError(NOT_WAV)
+    return int(rate)
 
 
 def _waveform(samples: "array[int]") -> tuple[int, ...]:

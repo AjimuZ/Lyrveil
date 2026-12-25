@@ -80,8 +80,9 @@ def within(seconds: float = 5) -> Iterator[None]:
 
 
 def test_only_the_speech_kinds_have_the_speech_worker_and_can_be_stopped_without_a_gpu() -> None:
-    assert {kind for kind in POLICIES if policy_for(kind).lane is Lane.SPEECH} == {JobKind.VOICE_TRANSCRIPTION}
-    assert policy_for(JobKind.VOICE_TRANSCRIPTION).stoppable("run")
+    spoken = {JobKind.VOICE_TRANSCRIPTION, JobKind.VOICE_SYNTHESIS}
+    assert {kind for kind in POLICIES if policy_for(kind).lane is Lane.SPEECH} == spoken
+    assert all(policy_for(kind).stoppable("run") for kind in spoken)
     assert not policy_for(JobKind.MAINTENANCE).stoppable("run")
     image = policy_for(JobKind.IMAGE_REQUEST)
     assert [image.stoppable(stage) for stage in image.stages] == [True, True, False]

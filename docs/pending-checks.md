@@ -142,8 +142,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-09](testing.md#voice-messages), [T-VOC-11](testing.md#voice-messages), [T-VOC-12](testing.md#voice-messages),
-[T-CHR-16](testing.md#character-creator) to
+[T-VOC-12](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
@@ -722,7 +721,8 @@ a model that is whole.
 
 ### Voice
 
-The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md) and
+The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
+[ADR 0095](decisions/0095-one-coherent-voice-for-each-character.md) and
 [ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md).
 
 - [ ] **The update keeps the old chats.** After the update open an old chat and send a written message. It answers as
@@ -759,6 +759,22 @@ The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md) and
   open `http://localhost:4200/api/v1/characters/<id>/voice` in the browser that uses the app, for three characters that
   are very different. The first voice of the list suits each one, and women and men are right
   ([P24.6](roadmap.md#p24-voice-messages), [T-VOC-08](testing.md#voice-messages)).
+- [ ] **Listen to a message.** Until the button is built ([P24.9](roadmap.md#p24-voice-messages)), this line in the console
+  of the browser asks for the sound, with the id of the message from `/api/v1/conversations/<id>/messages`:
+
+  ```js
+  fetch('/api/v1/messages/<id>/voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+  ```
+
+  Try ten replies that hold a price, a time, a date, a year, a telephone number, a percentage, "cmq", a laugh, an emoji
+  and a gesture. Every number is said as a person says it, nothing strange is said for a mark, and the voice sounds like
+  the character. Do the same in an English chat, where the model reads the digits. Write down the seconds of each sound,
+  alone and while a reply is written
+  ([P24.7](roadmap.md#p24-voice-messages), [T-VOC-10](testing.md#voice-messages),
+  [T-VOC-11](testing.md#voice-messages)).
+- [ ] **The same voice, days later.** Ask for the sound of an old message again with `{"replace": true}` after a restart, an
+  edit of the card and a restored backup. The voice and the pace are the same, and if you hear a difference write down
+  which ([P24.7](roadmap.md#p24-voice-messages), [T-VOC-09](testing.md#voice-messages)).
 - [ ] **Delete a chat with notes.** Its files are gone from `media/voice/` in the data volume, and the next daily backup
   has none of them ([T-VOC-07](testing.md#voice-messages)).
 - [ ] **Start without the speech image.** After `.\stop.cmd` and `docker compose rm -f lyrveil-speech` remove the

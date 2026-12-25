@@ -93,6 +93,7 @@ speech/
 | `MessageService` | `services` | Sending, variants, edits, deletion, search. Notifies derived data on changes. Delivered in P02.5b: send, edit, delete, regenerate, variants and history paging; search with P02.5d, over every message of the chat since P22.1 ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)); the notification with P04.7, through `InvalidationService` (`services/invalidation.py`) in the transaction of each change ([Delivered in P04.7](memory-engine.md#delivered-in-p047)). |
 | `VoiceMessageService`, `VoiceTranscriptionService` | `services` | Delivered in P24.5 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The first saves a voice note with its reply and their two jobs, the second is the handler of `voice_transcription`. What a note without a transcript does to its reply is in `services/voice_notes.py`, and the files are `VoiceClipService`'s. |
 | `CharacterVoiceService` | `services` | Delivered in P24.6 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Shows the voice of a character and the ten it can have, stores the user's choice, and builds the sentence of a preview. `voice_to_speak_with`, beside it, gives a character that speaks for the first time the voice of the rules in `voice/matching.py`, in the transaction of its first sound. |
+| `SpokenMessageService`, `VoiceSynthesisService` | `services` | Delivered in P24.7 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The first queues the sound of a finished message of the character, with the words to say and the voice; the second is the handler of `voice_synthesis`. Neither changes the text of the message. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |
@@ -392,7 +393,7 @@ Built in P24.3 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
 holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds `SpeechServiceRuntime`, the client of the
 [speech service](runtime-contracts.md#speech-service). Since P24.4 `main` opens it with the other runtimes, as
 `Worker.speech_runtime`, and `GET /voice` asks it which models are there. Since P24.5 `VoiceTranscriptionService` sends
-it the voice notes. Spoken replies come with P24.7. Its tests are
+it the voice notes, and since P24.7 `VoiceSynthesisService` the texts to say. Its tests are
 written, not yet run.
 
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
@@ -586,7 +587,8 @@ cleanup of the other orphan media, step 6 and the proactive evaluator of step 7 
 it asks for the mode its queue needs. A lease the orchestrator refuses
 (`NOT_READY`) keeps a job queued. In step 5 the replies are recovered before the other jobs,
 because they end their own jobs. Since P24.5 the voice notes come after both (`recover_notes`): one that waits for a
-transcript and has no job left becomes `failed`, so nothing stays `queued` for ever. A failure of any of the three stops
+transcript and has no job left becomes `failed`, so nothing stays `queued` for ever. Since P24.7 the same goes for the
+sounds of the messages (`recover_sounds`): one that has its job is made after the start. A failure of any of the four stops
 startup like a migration failure. `main()` stops with exit status 69 and the log event
 `database_capability_missing` (error code `DB_CAPABILITY_MISSING`) when WAL or FTS5 is missing, and with
 `database_unavailable` when the file cannot be opened or migrated, so the server never starts on a database it cannot trust.
@@ -692,6 +694,7 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 | `memory_extraction`, `memory_reevaluation` | Lease, structured generation, consistency rules, commit with cursor. |
 | `maintenance` | `required_mode = none`. Retention, orphan cleanup, expiry of memories. Since P06.6a the model reload and the custom file hash, told apart by `payload.operation`. |
 | `voice_transcription` | `required_mode = none`, no lease. Read the sound and compare its SHA-256, transcribe, then in one transaction the text and, when it asks for one, the photo. |
+| `voice_synthesis` | `required_mode = none`, no lease. Speak the words stored with the clip, save the sound, then name it in its row. |
 
 Delivered in P06.6a: `maintenance` jobs run with `ModelMaintenance` (`services/model_maintenance.py`), passed to the
 worker as `Worker.maintenance`. `operation` `model_reload`, queued by `POST /settings/models/apply` at priority 5,
@@ -760,6 +763,11 @@ text, was deleted or was sent again. A failure that ends the job, and a stop, ar
 started between the two would answer an older message a second time. `ChatInferenceService` gives
 a `chat_reply` back (`JobPreemptedError`) when it finds a transcription of its chat as it reads the prompt.
 `tests/integration/test_voice_messages.py` (T-VOC-05) covers them. Written, not yet run.
+
+Delivered in P24.7: `voice_synthesis`, run by `VoiceSynthesisService` in the same worker. Its clip names its job, so a job
+whose message was deleted, or whose sound is already there, ends with nothing done. The file is saved before its row names
+it: a stop between the two leaves a file that the next start removes, never a row without a file.
+`tests/integration/test_spoken_messages.py` (T-VOC-10) covers it. Written, not yet run.
 
 Delivered in P04.7: `memory_reevaluation`, run by `MemoryExtractionService` and registered in the lifespan beside
 `memory_extraction`. Its payload `{"from_seq", "to_seq"}` names the range; the run reads it up to the cursor, never
@@ -854,7 +862,7 @@ Choices the documents did not fix:
 - Backoffs the retry table does not give: 5 s for `character_draft`, `visual_profile_translate` and
   `proactive_message`, like a reply. `image_proposal` and `maintenance` have one attempt and no backoff.
 - `voice_transcription` waits 3 s: its first failure is mostly the speech service that starts, and somebody waits for
-  the reply.
+  the reply. `voice_synthesis` waits the same, for the same reason.
 - Extraction and summaries list three waits, 1, 5 and 30 min, but have 3 attempts, so only the first two are used.
   The third applies if the maximum is raised.
 - A handler writes its results in its own transactions and must be idempotent per stage: a restart between its commit

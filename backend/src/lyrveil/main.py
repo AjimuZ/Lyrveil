@@ -108,6 +108,7 @@ from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 from lyrveil.services.voice_clips import VoiceClipService
 from lyrveil.services.voice_notes import recover_notes
+from lyrveil.services.voice_synthesis import VoiceSynthesisService, recover_sounds
 from lyrveil.services.voice_transcription import VoiceTranscriptionService
 from lyrveil.settings import Settings, SettingsError, load_settings
 from lyrveil.voice.catalog import VoiceModel, voice_model
@@ -220,9 +221,9 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
     speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and a second JobScheduler on
-    the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService),
-    beside the first (ADR 0094). The first scheduler aborts a stopped run's work through the same runtimes
-    (preemption and cancellation). When the Worker has
+    the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService)
+    and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). The first scheduler aborts a
+    stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
     `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
     `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody
     saved are removed beside it (PortraitService.run_forever). On shutdown the running
@@ -320,7 +321,10 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             speech_scheduler = JobScheduler(
                 engine,
                 queue,
-                {JobKind.VOICE_TRANSCRIPTION: transcriptions},
+                {
+                    JobKind.VOICE_TRANSCRIPTION: transcriptions,
+                    JobKind.VOICE_SYNTHESIS: VoiceSynthesisService(engine, speech_runtime, media, app.state.events),
+                },
                 worker.leases,
                 _no_mode,
                 # The reply that waited for the transcript can run now.
@@ -477,12 +481,13 @@ def main() -> int:
     """Starts the backend and returns the process exit status.
 
     Returns 78 with a message on stderr naming each invalid setting, before logging or the server starts. Then opens
-    the database, verifies WAL and FTS5, makes a backup when a migration is pending (ADR 0102), applies the migrations,
-    marks the replies a restart cut `interrupted` (recover_interrupted_replies), requeues or fails the other jobs it
-    interrupted (JobQueue.recover_interrupted), marks failed the voice notes that no job transcribes any more
-    (recover_notes), and resumes a queue that a drain paused before the last stop; if that
-    fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on stderr that says what to do) or
-    `database_unavailable`, and returns 69, so the backend never becomes ready on a database it cannot trust. Otherwise
+    the database, verifies WAL and FTS5, makes a backup when a migration is pending (ADR 0102), applies the
+    migrations, marks the replies a restart cut `interrupted` (recover_interrupted_replies), requeues or fails the
+    other jobs it interrupted (JobQueue.recover_interrupted), marks failed the voice notes that no job transcribes any
+    more (recover_notes) and the sounds that no job makes any more (recover_sounds), and resumes a queue that a drain
+    paused before the last stop; if that fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on
+    stderr that says what to do) or `database_unavailable`, and returns 69, so the backend never becomes ready on a
+    database it cannot trust. Otherwise
     empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073) and
     the sounds that no voice message names (ADR 0094), writes the launch file of the active text profile when none
     exists (a failure is logged and does not stop the start), and serves on port 8000 with a single worker, which the
@@ -513,6 +518,7 @@ def main() -> int:
         recover_interrupted_replies(engine, queue)
         recover_interrupted_jobs(engine, queue)
         recover_notes(engine, queue)
+        recover_sounds(engine, queue)
         # A drain before the last stop paused the queue (docs/gpu-orchestration.md, Safe shutdown): a start resumes it.
         if read(engine, queue.paused):
             resume_queue(engine, queue)

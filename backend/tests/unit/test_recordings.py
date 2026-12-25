@@ -1,4 +1,5 @@
-"""T-VOC-04, the part without a database: which uploads are the documented WAV, and their length and waveform."""
+"""T-VOC-04 and T-VOC-10, the part without a database: which uploads, and which sounds of the speech service, are the
+documented WAV, and their length and waveform."""
 
 import io
 import struct
@@ -8,7 +9,7 @@ import pytest
 
 from lyrveil.domain.errors import PayloadTooLargeError, UnsupportedMediaError, ValidationFailedError
 from lyrveil.domain.voice import MAX_RECORDING_BYTES, WAVEFORM_BARS
-from lyrveil.media.wav import read_recording
+from lyrveil.media.wav import read_recording, read_speech
 
 SECOND = 16_000
 FORMAT = struct.pack("<HHIIHH", 1, 1, SECOND, 2 * SECOND, 2, 16)
@@ -107,3 +108,33 @@ def test_a_file_whose_sizes_do_not_agree_is_refused(data: bytes) -> None:
 def test_a_file_over_the_size_limit_is_refused_before_it_is_read() -> None:
     with pytest.raises(PayloadTooLargeError):
         read_recording(bytes(MAX_RECORDING_BYTES + 1))
+
+
+@pytest.mark.parametrize("rate", [16_000, 24_000, 44_100, 48_000])
+def test_a_sound_of_the_speech_service_has_the_rate_of_its_model(rate: int) -> None:
+    found = read_speech(recording(rate=rate, seconds=2))
+    assert (found.duration_ms, set(found.waveform), len(found.waveform)) == (2000, {100}, WAVEFORM_BARS)
+
+
+def test_a_spoken_word_can_be_shorter_than_a_recording() -> None:
+    assert read_speech(recording(bytes(2 * 11_025), rate=44_100)).duration_ms == 250
+    with pytest.raises(ValidationFailedError):
+        read_speech(recording(b"", rate=44_100))
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param(b"", id="nothing"),
+        pytest.param(recording(rate=96_000), id="a rate over the limit"),
+        pytest.param(recording(channels=2, rate=44_100), id="stereo"),
+        pytest.param(riff((b"fmt ", struct.pack("<HHIIHH", 1, 1, 0, 0, 2, 16)), (b"data", bytes(200))), id="no rate"),
+        pytest.param(
+            riff((b"fmt ", struct.pack("<HHIIHH", 1, 1, 44_100, 44_100, 2, 16)), (b"data", bytes(200))),
+            id="a rate that does not agree with the bytes of one second",
+        ),
+    ],
+)
+def test_a_sound_in_another_format_is_refused(data: bytes) -> None:
+    with pytest.raises(UnsupportedMediaError):
+        read_speech(data)

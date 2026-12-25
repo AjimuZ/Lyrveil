@@ -67,8 +67,8 @@ flowchart LR
 The speech service is started by `start.cmd` and not by the orchestrator, so the
 Docker allowlist and the exclusive use of the GPU do not know it. It is optional:
 without its image, its container or its models, text and images work the same
-([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). No part of
-the backend calls it yet (P24.5, P24.7).
+([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). The backend asks it for the
+text of a voice note (P24.5) and for the sound of a character's message (P24.7).
 
 The orchestrator also starts and stops the downloader, apart from the GPU: it takes no
 lease and no reply or picture waits for it.

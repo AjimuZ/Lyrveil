@@ -63,7 +63,7 @@ class _Heard:
     photo: bool
 
 
-def _worth_a_retry(error: SpeechRuntimeError) -> bool:
+def worth_a_retry(error: SpeechRuntimeError) -> bool:
     """Tells whether the same call can end better in some seconds: the service was not there, or its engine failed. A
     missing model, a refused recording and a run that took all its time would only fail again."""
     if isinstance(error, SpeechRefusedError):
@@ -173,7 +173,7 @@ class VoiceTranscriptionService:
         try:
             transcript = await self._runtime.transcribe(recording, language)
         except SpeechRuntimeError as error:
-            again = _worth_a_retry(error) and job.attempt < job.max_attempts
+            again = worth_a_retry(error) and job.attempt < job.max_attempts
             raise JobFailedError(error.code, retryable=again) from error
         text = transcript.text.strip()
         # A model writes a lone "." or "..." for a noise, which is no message to answer.

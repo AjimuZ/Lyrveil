@@ -324,14 +324,14 @@ The sound of a voice message ([ADR 0094](decisions/0094-voice-notes-in-the-chat.
 | `job_id` | TEXT | FK, SET NULL. The newest job made for the clip. An older one that ends late changes nothing |
 | `message_id`, `variant_id` | TEXT | FKs, RESTRICT. A recorded clip shows with every version of its message, a spoken one only with the version it speaks |
 | `conversation_id`, `character_id` | TEXT | FKs, RESTRICT |
-| `source` | TEXT | `recorded` by the user, or `synthesized` (P24.7) |
+| `source` | TEXT | `recorded` by the user, or `synthesized` for a message of the character (P24.7) |
 | `status` | TEXT | `queued`, `ready`, `failed`: the state of the transcript of a recorded clip, or of the sound of a spoken one |
 | `file_path` | TEXT | `voice/YYYY/MM/<id>.wav` below the media root. `CHECK`: a recorded clip and a ready one always have it |
 | `byte_size`, `sha256`, `duration_ms` | INTEGER, TEXT, INTEGER | Of the file |
 | `waveform_json` | TEXT | 64 peaks from 0 to 100, each against the loudest of the recording |
 | `truncated` | INTEGER | 1 when the transcript lacks some of the recording |
 | `error_code` | TEXT | Why it failed ([Voice messages](api.md#voice-messages)). NULL otherwise |
-| `spoken_text`, `language`, `voice`, `engine`, `model_sha256`, `params_json` | TEXT | Only for a spoken clip (P24.7): the words said, and the voice and the model that said them |
+| `spoken_text`, `language`, `voice`, `engine`, `model_sha256`, `params_json` | TEXT | Only for a spoken clip (P24.7), written when its sound is asked for: the words to say, the voice, the model, and `{"speed", "steps", "seed"}` |
 | `created_at`, `updated_at`, `deleted_at` | TEXT | |
 
 Unique: one recorded clip for each message, and one live spoken clip for each version. Indexes on `message_id`,

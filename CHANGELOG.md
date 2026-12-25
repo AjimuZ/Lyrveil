@@ -39,11 +39,16 @@ an entry says "not yet run", the test was written and has not run.
   comes only when you download it, and its license allows private use only. It draws once at both qualities, so **Alta**
   gives a larger picture and not a second pass. **Rigenera** on a picture of Anima uses Anima again, or says that it is
   missing. It has not been tried on a computer yet, and its row says so. Written, not yet run.
+- A message of a character can be heard in its voice (P24.7,
+  [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The text stays as it is, and the
+  sound comes after it: prices, times, dates and short forms are said in words, emoji and gestures are not. A sound that
+  fails can be asked for again, and every version of a reply has its own. The button comes with P24.9. Written, not yet
+  run.
 - Each character can have its own voice (P24.6,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)): one of ten, chosen by its gender,
   its character and its age, and not shared while a free one fits. Once a character has it, only you change it: an
-  edited card, an update or a restored backup do not. A voice can be tried with one sentence. Nothing speaks yet, and
-  the page that chooses the voice comes with P24.9. Written, not yet run.
+  edited card, an update or a restored backup do not. A voice can be tried with one sentence.
+  The page that chooses the voice comes with P24.9. Written, not yet run.
 - **Ricorda questo** (P25.7), among the actions of a message, makes a memory of it at once. You see the text first and can
   correct it. The memory is certain, stays even if you later edit or delete the message, and asking twice does not
   store it twice. The sheet also shows what the character already remembers from that message. A message of the

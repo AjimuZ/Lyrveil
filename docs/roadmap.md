@@ -764,7 +764,10 @@ The user records, also from the phone, and the character can answer with its own
   sound; the rules that put them in order for a card, with their reasons; the table `character_voices`, written once by
   the rules and then only by the user; the routes that show the voices, choose one and play a sentence. The page comes with
   P24.9. Only the static checks ran; waiting on T-VOC-08 and T-VOC-09, and on a person who listens to the ten voices.
-- [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
+- [ ] P24.7 A message of the character is heard in its voice, on request or because the reply is a voice message
+  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the words that are said for a
+  message; the sound on request, made after the text in the worker of the transcriptions; what a failure, a stop, another
+  version, a deletion and a restart leave. Planned: replies by voice.
 - [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
   [ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). The bubble plays a note, always shows its text

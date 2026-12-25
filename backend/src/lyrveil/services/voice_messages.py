@@ -329,10 +329,11 @@ def _sent(connection: Connection, note_id: str, reply_id: str | None) -> SentNot
     assert note is not None
     reply = None if reply_id is None else repository.get_message(connection, reply_id)
     job_id = note.job_id or (None if reply is None else reply.job_id)
-    return SentNote(message=note, reply=reply, job=None if job_id is None else _job_ref(connection, job_id))
+    return SentNote(message=note, reply=reply, job=None if job_id is None else job_ref(connection, job_id))
 
 
-def _job_ref(connection: Connection, job_id: str) -> JobRef | None:
+def job_ref(connection: Connection, job_id: str) -> JobRef | None:
+    """Returns the job as the chat shows it, or None when no row has that id."""
     job = JobQueue().get(connection, job_id)
     if job is None:
         return None

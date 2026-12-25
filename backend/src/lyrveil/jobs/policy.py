@@ -23,6 +23,7 @@ class JobKind(StrEnum):
     MEMORY_REEVALUATION = "memory_reevaluation"
     MAINTENANCE = "maintenance"
     VOICE_TRANSCRIPTION = "voice_transcription"
+    VOICE_SYNTHESIS = "voice_synthesis"
 
 
 class JobStatus(StrEnum):
@@ -138,6 +139,10 @@ POLICIES: Mapping[JobKind, KindPolicy] = MappingProxyType(
         # ADR 0094: the user waits for the transcript, and a reply waits for it too.
         JobKind.VOICE_TRANSCRIPTION: KindPolicy(
             5, JobClass.FOREGROUND, 2, (3.0,), _stages((DEFAULT_STAGE, RequiredMode.NONE)), Lane.SPEECH
+        ),
+        # ADR 0095: after every transcript, because the text of this message is already there.
+        JobKind.VOICE_SYNTHESIS: KindPolicy(
+            35, JobClass.FOREGROUND, 2, (3.0,), _stages((DEFAULT_STAGE, RequiredMode.NONE)), Lane.SPEECH
         ),
     }
 )

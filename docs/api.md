@@ -73,7 +73,7 @@ Job errors, reported through `job.updated`:
 | `JOB_CANCELLED` | The user cancelled. Since P06.3, set by `POST /jobs/{id}/cancel` on a queued job, or by the worker once it has stopped a running one. |
 | `JOB_INTERRUPTED` | A restart found the job running. It is queued again, or fails when that was its last attempt. |
 | `INTERNAL` | A job handler failed unexpectedly. The job is not retried. Details stay in the logs. |
-| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED`, `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE`, `REAL_PERSON_REFUSED` | A voice note got no transcript (P24.5). See [Voice messages](#voice-messages). |
+| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED`, `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE`, `REAL_PERSON_REFUSED` | A voice note got no transcript (P24.5), or a message of the character got no sound (P24.7). See [Voice messages](#voice-messages). |
 
 Operational codes, reported in logs, in `last_error` of the state document and in **Risorse AI**:
 
@@ -690,13 +690,15 @@ These routes are not in `backend/openapi.json` ([The OpenAPI document](#the-open
 - The character has read only what has a transcript, so a note that waits or failed keeps the `read_state` `sent`.
 - `source` is `recorded` for a note of the user and `synthesized` for a character's message that is spoken (P24.7).
 - `status` is `queued`, `ready` or `failed`. A recorded clip can be played in every state: `queued` means that its
-  transcript is on its way, and `failed` that it has none. `error_code` says why.
+  transcript is on its way, and `failed` that it has none. A synthesized one has a sound only when it is `ready`, and
+  until then `duration_ms` is null and `waveform` is empty. Its text can always be read. `error_code` says why it failed.
 - `waveform` has 64 values from 0 to 100. `truncated` is true when the transcript lacks some of the recording.
 - An edited transcript (`PATCH /messages/{id}`) keeps the sound. Deleting the message removes the file at once.
 
 | Method and path | Purpose |
 | --- | --- |
 | `POST /conversations/{id}/voice-messages` | Send a voice note. |
+| `POST /messages/{id}/voice` | Speak a message of the character: `{}`, or `{"replace": true}` to make its sound again. |
 | `POST /messages/{id}/transcript` | Send a note that got no transcript again: `{}` transcribes it once more, `{"content": "..."}` takes the text that the user typed. |
 | `GET /voice` | What works now: `{"enabled": true, "replies": "mirror", "transcription_ready": true, "speech_ready": false}`. |
 | `GET /media/voice/{id}` | The sound, `audio/wav`, outside `/api/v1` like the images. `Range` gives a part of it with `206`. |
@@ -773,6 +775,37 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
 
 Delivered in P24.5 (`api/voice.py`, `services/voice_messages.py`, `services/voice_transcription.py`,
 `services/voice_notes.py`). Written, not yet run.
+
+**A message of the character, spoken** (P24.7,
+[ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). `POST /messages/{id}/voice` with `{}`
+asks for the sound of the version shown, in the [voice of the character](#the-voice-of-a-character). It answers `202`:
+
+```json
+{
+  "message": {"id": "...", "status": "complete", "content": "Arrivo alle 18:30", "voice": {"source": "synthesized", "status": "queued"}},
+  "job": {"id": "...", "kind": "voice_synthesis", "status": "queued", "queue_position": 1}
+}
+```
+
+- `message` is a whole message. Its `content` and its `status` never change for a sound. What the voice says can differ
+  from the text: "18:30" is said in words, and an emoji is not said.
+- The end comes as `message.updated` with the message: its `voice` is `ready`, or `failed` with the reason. It is
+  published only while the chat shows that version.
+- Asking again while the sound is made answers the same `job`. A sound that is `ready` is answered as it is, with `job`
+  null; `{"replace": true}` makes it again, for example after a change of voice, and the old file goes. A sound that
+  `failed` is always made again. A new sound has a new `voice.id`.
+- `POST /jobs/{id}/cancel` stops only the sound: `failed` with `JOB_CANCELLED`, and the text stays.
+- Each version of a message has its own sound. A regenerated reply and an edited text start without one, and an older
+  version shows its own again. Deleting the message removes them all.
+- `404` for a missing message; `409` for a message of the user, a photo, a reply that is not finished, an archived chat, a
+  full queue, or while `voice.enabled` is off; `422` for a chat that is neither Italian nor English, and for a text that
+  cannot be said: no words, another alphabet, or more than 900 characters. Nothing changes then, and `detail` says why.
+
+`voice.error_code` of a message without its sound is `SPEECH_UNAVAILABLE` or `SPEECH_FAILED`, each after one more try
+3 s later, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `JOB_CANCELLED`, `JOB_INTERRUPTED` or `INTERNAL`, with the meanings
+above.
+
+Delivered in P24.7 (`api/voice.py`, `services/spoken_messages.py`, `services/voice_synthesis.py`). Written, not yet run.
 
 ### The voice of a character
 
@@ -1242,8 +1275,8 @@ with the same body as `GET /jobs/{id}`:
   ends `interrupted` with the text shown so far (`typing.stopped`, `message.completed`), an image loses its placeholder
   (`message.deleted`), or shows its earlier version again (`message.updated`). `GET /jobs/{id}` then reads `cancelled`.
 
-Since P24.5 a `voice_transcription` is stopped in both states, and its message stays, `failed` with its sound
-([Voice messages](#voice-messages)).
+Since P24.5 a `voice_transcription` is stopped in both states, and its message stays, `failed` with its sound. Since P24.7
+so is a `voice_synthesis`, whose message keeps its text ([Voice messages](#voice-messages)).
 
 It answers `404 NOT_FOUND` for an unknown job, and `409 CONFLICT` for a job that ended or runs a stage without a GPU,
 such as an image's `persist`. The list and retry routes are planned. Not in `backend/openapi.json` until it is next
@@ -1332,7 +1365,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `message.restarted` | `message_id`, `variant_id`, `check` | A [corrected check](consistency-engine.md#corrected) stopped the reply. The client clears the streamed text, and new deltas start again from offset 0. |
 | `message.completed` | `message` | Reply finished. |
 | `message.failed` | `message_id`, `error_code` | Reply failed. |
-| `message.updated`, `message.deleted` | `message` or `message_id` | Edit, variant change, deletion. Since P06.3 the backend publishes `message.deleted` with `message_id` for the placeholder of a cancelled job, and `message.updated` for a cancelled regeneration. Since P24.5 both also tell what became of a [voice note](#voice-messages), and `message.updated` can carry a message that the client does not have yet. |
+| `message.updated`, `message.deleted` | `message` or `message_id` | Edit, variant change, deletion. Since P06.3 the backend publishes `message.deleted` with `message_id` for the placeholder of a cancelled job, and `message.updated` for a cancelled regeneration. Since P24.5 both also tell what became of a [voice note](#voice-messages), and `message.updated` can carry a message that the client does not have yet. Since P24.7 `message.updated` also tells that a message of the character has its sound, or got none. |
 | `message.read` | `conversation_id`, `up_to_seq` | Simulated read state. |
 | `conversation.updated` | Chat list row | Any list-visible change. |
 | `image.progress` | `job_id`, `message_id`, `phase`, `value`, `max` | Prompt, waiting, loading, sampling, saving. |

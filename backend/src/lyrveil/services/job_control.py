@@ -25,6 +25,7 @@ from lyrveil.persistence import messages as repository
 from lyrveil.ports.events import MESSAGE_DELETED, MESSAGE_UPDATED, Announcement
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.voice_notes import note_cancelled
+from lyrveil.services.voice_synthesis import sound_cancelled
 
 _NO_JOB = "Operazione non trovata."
 _ENDED = "L'operazione è già terminata."
@@ -122,7 +123,8 @@ class JobControlService:
 
         A queued job ends `cancelled` at once with JOB_CANCELLED and its placeholder is removed (remove_placeholder);
         an image's staged file is deleted after the commit. A voice note whose transcription is stopped stays, `failed`
-        with its sound (lyrveil.services.voice_notes). A running job whose stage keeps a model at work
+        with its sound (lyrveil.services.voice_notes), and so does the text of a message whose sound is stopped
+        (lyrveil.services.voice_synthesis). A running job whose stage keeps a model at work
         (KindPolicy.stoppable) keeps running with its cancellation recorded: its worker, which the caller must wake,
         stops it. A repeated request for it changes nothing. Raises NotFoundError for an unknown job, and ConflictError
         for a job that already ended or runs a stage without a model, which finishes on its own in a moment.
@@ -138,6 +140,8 @@ class JobControlService:
                 assert cancelled is not None
                 if cancelled.kind is JobKind.VOICE_TRANSCRIPTION:
                     return Cancellation(cancelled, tuple(note_cancelled(connection, self._queue, cancelled, moment)))
+                if cancelled.kind is JobKind.VOICE_SYNTHESIS:
+                    return Cancellation(cancelled, tuple(sound_cancelled(connection, cancelled, moment)))
                 removed = remove_placeholder(connection, cancelled, moment, self._invalidation)
                 return Cancellation(cancelled, tuple(removed))
             if job.status is JobStatus.RUNNING:
