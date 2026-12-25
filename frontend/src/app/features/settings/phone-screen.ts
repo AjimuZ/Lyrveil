@@ -1,7 +1,7 @@
 // Microfono dal telefono, under screen 8 of docs/frontend.md: the state of HTTPS on the home network and the steps that
 // open Lyrveil on a phone with its microphone (ADR 0093).
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, InjectionToken, OnInit, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
@@ -9,15 +9,10 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { LAN_CERTIFICATE_PATH, LanHttpsState, LanStatus } from './lan-status.model';
-
-/** Whether this page is a secure context, the only one where a browser gives the microphone; tests replace it. */
-export const SECURE_PAGE = new InjectionToken<boolean>('SECURE_PAGE', {
-  providedIn: 'root',
-  factory: () => inject(DOCUMENT).defaultView?.isSecureContext ?? false,
-});
 
 /** Turns HTTPS on, and repairs it when it runs again (docs/operations.md, `scripts\lyrveil.cmd phone`). */
 const PHONE_COMMAND = '.\\scripts\\lyrveil.cmd phone';

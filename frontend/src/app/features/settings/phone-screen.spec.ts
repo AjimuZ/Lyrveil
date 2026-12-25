@@ -3,8 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { LanStatus } from './lan-status.model';
-import { PhoneScreen, SECURE_PAGE } from './phone-screen';
+import { PhoneScreen } from './phone-screen';
 
 const COMMAND = '.\\scripts\\lyrveil.cmd phone';
 const FINGERPRINT = Array.from({ length: 32 }, () => 'AB').join(':');

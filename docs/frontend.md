@@ -158,6 +158,12 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
 - **The player.** `VoicePlayer` holds one audio element for the whole app, so two notes are never heard together and a
   note goes on when the virtual list takes its row out of the page. It fetches nothing and starts nothing before a tap.
   It keeps the speed (1, 1.5 or 2) in the browser, and it frees the memory of a recording that has not been sent.
+- **The recorder** ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). `VoiceRecorder.record()`
+  asks for the microphone and settles once, with the sound, the reason why there is none, or `cancelled`. The microphone,
+  the audio context of the meter and the lock of the screen are given back as soon as the recording ends, and a
+  microphone that the browser grants after `cancel()` goes back at once. A hidden page, a call, a device that goes away
+  and the limit of 3 minutes end the recording and keep what was said. `SECURE_PAGE` (`core/lan/secure-page.ts`) says
+  whether the page can have a microphone at all. In tests `FakeMicrophone` stands for the devices.
 
 ## Shell
 
