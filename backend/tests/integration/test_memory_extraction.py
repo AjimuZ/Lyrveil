@@ -886,8 +886,8 @@ async def test_editing_a_memory_creates_a_revision(migrated: Engine, clock: Cloc
         service.edit(old["id"], MemoryEdit(content="Ha un gatto di nome Briciola."))
     with pytest.raises(ValidationFailedError):
         service.edit(old["id"], MemoryEdit(importance=9))
-    assert count(migrated, "memory_revisions") == 1
-    assert chat.memories()["Lavora da Verdi & Co."]["version"] == 2
+    assert count(migrated, "memory_revisions") == 2
+    assert chat.memories()["Lavora da Verdi & Co."]["version"] == 3
 
 
 @pytest.mark.anyio

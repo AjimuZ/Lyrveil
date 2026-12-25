@@ -48,8 +48,8 @@ def seed_character(connection: Connection, character: str) -> None:
         "INSERT INTO memory_extraction_runs (id, conversation_id, from_seq, to_seq, window_hash, prompt_version, "
         "schema_version, status, created_at) VALUES (:c || '-run', :chat, 1, 1, 'w', 'p', '1', 'completed', :now)",
         "INSERT INTO memories (id, character_id, scope, conversation_id, kind, content, provenance, importance, "
-        "confidence, fingerprint, language, created_at, updated_at) VALUES (:c || '-1', :c, 'conversation', :chat, "
-        "'user_fact', 'Lavora a Milano', 'stated', 3, 0.95, :c || '-fp1', 'it', :now, :now)",
+        "confidence, fingerprint, language, version, created_at, updated_at) VALUES (:c || '-1', :c, 'conversation', "
+        ":chat, 'user_fact', 'Lavora a Milano', 'stated', 3, 0.95, :c || '-fp1', 'it', 2, :now, :now)",
         "INSERT INTO memories (id, character_id, scope, kind, content, provenance, importance, confidence, "
         "superseded_by_id, fingerprint, language, status, created_at, updated_at) VALUES (:c || '-2', :c, 'shared', "
         "'user_fact', 'Lavorava a Roma', 'stated', 3, 0.95, :c || '-1', :c || '-fp2', 'it', 'superseded', :now, :now)",
