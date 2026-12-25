@@ -46,7 +46,7 @@
 | Preflight | Checks of Docker, GPU, memory, disk, directories and models before starting. |
 | Proactive message | A message the character sends without a user message. Off by default. |
 | Provenance | Where a memory comes from: `stated`, `inferred`, `fictional` or `user_confirmed`. |
-| Quality preset | **Alta**, two image passes, or **Rapida**, one pass. |
+| Quality preset | **Alta**, two image passes, or **Rapida**, one pass. A model in several files draws one pass at both, larger at **Alta**. |
 | Reply normalizer | Deterministic rules N1 to N6 that remove copied day markers and voice marks, speaker labels, Markdown, unwanted narration and emoji, and fix cut endings, whatever the text model. |
 | Sanitizer | The function that strips prompt syntax, such as weights and `embedding:`, from every image tag that comes from a model or a user. |
 | Scenario | A reusable starting situation for a conversation. |
