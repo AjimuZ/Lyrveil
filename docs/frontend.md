@@ -186,8 +186,9 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   zoom), so every destination stays reachable. Safe-area insets pad the app bar, the bottom bar and the sides
   (`viewport-fit=cover` in `index.html`, which also has the theme color and the SVG favicon).
 - **Loaded when needed** (`@defer` in `app.html`): the pairing screen, the first time a call is refused, and the shortcut
-  help with `ob-dialog`, the first time it is opened. The initial bundle has to stay under the 500 kB of `angular.json`,
-  and the strict build fails above them, so a part of the shell that few visits use belongs here.
+  help with `ob-dialog`, the first time it is opened. The line of a model download and its store, which show nothing
+  most of the time, load right after the shell is drawn. The initial bundle has to stay under the 500 kB of
+  `angular.json`, and the strict build fails above them, so a part of the shell that few visits use belongs here.
 - **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
   **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
   **Scenari**, **Mondi**, **Immagini**, **Impostazioni**. **Storie** opens the scenarios and stays current on the
