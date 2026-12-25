@@ -240,7 +240,7 @@ test('a character is made from a description, with a portrait that can be drawn 
 
   // One question, and nothing else to understand.
   await page.goto('/characters/new');
-  const description = page.getByLabel('Descrivi il personaggio');
+  const description = page.getByRole('textbox', { name: 'Descrivi il personaggio' });
   await expect(description).toBeVisible();
   await expect(page.getByLabel('Nome', { exact: true })).toHaveCount(0);
   const create = page.getByRole('button', { name: 'Crea personaggio' });
