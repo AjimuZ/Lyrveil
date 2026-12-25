@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Connection, Engine
 
-from lyrveil.consistency.content_guard import check_image_request
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError
 from lyrveil.domain.identifiers import new_id, to_utc_text
@@ -32,7 +31,7 @@ from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
-from lyrveil.services.images import ImageService, asks_for_photo
+from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.messages import check_text, insert_reply, insert_with_variant, take_place
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
@@ -169,7 +168,7 @@ class VoiceMessageService:
         failed, _ = read(self._engine, lambda connection: _note_without_text(connection, message_id))
         photo = asks_for_photo(self._engine, failed.conversation_id, content)
         if photo:
-            check_image_request(content)
+            check_photo_request(content)
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> SentNote:

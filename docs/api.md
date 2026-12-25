@@ -72,7 +72,7 @@ Job errors, reported through `job.updated`:
 | `JOB_CANCELLED` | The user cancelled. Since P06.3, set by `POST /jobs/{id}/cancel` on a queued job, or by the worker once it has stopped a running one. |
 | `JOB_INTERRUPTED` | A restart found the job running. It is queued again, or fails when that was its last attempt. |
 | `INTERNAL` | A job handler failed unexpectedly. The job is not retried. Details stay in the logs. |
-| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED`, `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE` | A voice note got no transcript (P24.5). See [Voice messages](#voice-messages). |
+| `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED`, `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE`, `REAL_PERSON_REFUSED` | A voice note got no transcript (P24.5). See [Voice messages](#voice-messages). |
 
 Operational codes, reported in logs, in `last_error` of the state document and in **Risorse AI**:
 
@@ -730,7 +730,8 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
   `voice.enabled` is off.
 - `404` for a missing message; `409` for a message that is not a note or has its text (`PATCH` corrects it), an archived
   chat and a full queue, for `{}` while `voice.enabled` is off, and for a text while the note is being transcribed; `413`
-  and `422` for a text that a send would refuse, `CONTENT_POLICY_BLOCKED` included. Nothing changes then.
+  and `422` for a text that a send would refuse, `CONTENT_POLICY_BLOCKED` and `REAL_PERSON_REFUSED` included. Nothing
+  changes then.
 
 `voice.error_code` of a failed note:
 
@@ -743,6 +744,7 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
 | `SPEECH_TIMEOUT` | No answer in 5 minutes | No |
 | `AUDIO_UNREADABLE` | The file of the sound is gone or damaged | No |
 | `CONTENT_POLICY_BLOCKED` | It asked for a photo that the safeguards refuse. The text is not stored | No |
+| `REAL_PERSON_REFUSED` | It asked for a photo with the likeness of a [real person](security.md#real-people). The text is not stored | No |
 | `JOB_CANCELLED` | The user stopped it | No |
 | `JOB_INTERRUPTED` | Lyrveil stopped twice while it was transcribed | No |
 | `INTERNAL` | A defect | No |

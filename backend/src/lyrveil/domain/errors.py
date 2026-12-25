@@ -45,7 +45,8 @@ class ContentPolicyBlockedError(DomainError):
 
 class RealPersonRefusedError(ContentPolicyBlockedError):
     """A text asks for the likeness of a real person (422 `REAL_PERSON_REFUSED`, ADR 0105). A code of its own, so that
-    the browser says it in the language of the interface; a job reports it as `CONTENT_POLICY_BLOCKED`."""
+    the browser says it in the language of the interface; a job reports it as `CONTENT_POLICY_BLOCKED`, except that of a
+    voice note, whose reason the chat shows."""
 
     code = "REAL_PERSON_REFUSED"
 

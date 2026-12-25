@@ -103,6 +103,14 @@ def asks_for_photo(engine: Engine, conversation_id: str, content: str) -> bool:
     return language is not None and detect_image_request_any(content, language)
 
 
+def check_photo_request(request: str) -> None:
+    """Returns when the text of an image request, written or dictated, passes the safeguards. Raises
+    ContentPolicyBlockedError when it describes a minor, and its RealPersonRefusedError when it asks for the likeness of
+    a real person. Neither quotes the request."""
+    check_image_request(request)
+    likeness.check_request(request)
+
+
 class ImageService:
     """Queues image jobs on `queue` and reads the images of `engine`, whose files live in `media`.
 
@@ -154,8 +162,7 @@ class ImageService:
             raise ValidationFailedError("La richiesta è vuota.")
         if len(request) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
-        check_image_request(request)
-        likeness.check_request(request)
+        check_photo_request(request)
         _check_options(aspect, quality, seed, steps, cfg)
         now = to_utc_text(self._clock())
 
@@ -226,8 +233,7 @@ class ImageService:
             raise ValidationFailedError("Descrivi la scena da generare.")
         if len(drawn) > MAX_REQUEST_CHARS:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
-        check_image_request(drawn)
-        likeness.check_request(drawn)
+        check_photo_request(drawn)
         _check_options(aspect, quality, seed, None, None)
 
         def save(connection: Connection) -> JobRef:

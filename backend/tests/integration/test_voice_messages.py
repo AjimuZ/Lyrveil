@@ -30,7 +30,13 @@ from integration.test_reply_streaming import (
 from integration.test_voice_abilities import opened_speech
 from integration.test_voice_storage import files
 from lyrveil.api.voice import MAX_UPLOAD_BODY_BYTES
-from lyrveil.domain.errors import ConflictError, ContentPolicyBlockedError, NotFoundError, ValidationFailedError
+from lyrveil.domain.errors import (
+    ConflictError,
+    ContentPolicyBlockedError,
+    NotFoundError,
+    RealPersonRefusedError,
+    ValidationFailedError,
+)
 from lyrveil.domain.messages import Message, MessageStatus
 from lyrveil.domain.voice import AUDIO_UNREADABLE, TRANSCRIPT_EMPTY, WAVEFORM_BARS, VoiceStatus
 from lyrveil.events.hub import EventHub
@@ -68,6 +74,7 @@ from unit.test_recordings import recording
 SOUND = recording()
 PHOTO = "Mandami una foto"
 REFUSED_PHOTO = "Mandami una foto con una bambina al parco"
+PHOTO_OF_SOMEBODY = "Mandami una foto dove sei la sosia di Anna Rossi"
 
 
 class Ears:
@@ -289,6 +296,7 @@ async def test_a_note_that_joins_a_reply_already_begun_gets_its_job_back(chat_wi
         (SpeechRefusedError(), "SPEECH_FAILED"),
         (RuntimeError("a defect"), INTERNAL),
         (REFUSED_PHOTO, ContentPolicyBlockedError.code),
+        (PHOTO_OF_SOMEBODY, RealPersonRefusedError.code),
     ],
 )
 async def test_a_note_without_a_transcript_keeps_its_sound_and_loses_its_reply(
@@ -704,6 +712,8 @@ async def test_a_typed_text_that_asks_for_a_photo_draws_it(chat_with: MakeChat) 
     assert await chat.speech.run_once() is not None
     with pytest.raises(ContentPolicyBlockedError):
         chat.notes.write_text(failed.message.id, REFUSED_PHOTO)
+    with pytest.raises(RealPersonRefusedError):
+        chat.notes.write_text(failed.message.id, PHOTO_OF_SOMEBODY)
     assert chat.message(failed.message.id).status is MessageStatus.FAILED
     typed = chat.notes.write_text(failed.message.id, PHOTO)
     assert typed.reply is not None

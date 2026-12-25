@@ -51,9 +51,10 @@ What happens when things cross:
   place. A typed text counts as an edit, since the computer did not hear it. `PATCH` refuses the note, since an edit never
   asks for a reply. A note with a transcript is corrected with `PATCH`, and keeps its sound.
 - **A failure is stored, never guessed.** `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE`, the codes of the speech runtime, those of
-  the queue and `CONTENT_POLICY_BLOCKED` are on the clip. A service that is not there or an engine that fails gets one
-  more try after 3 seconds. A missing model, a timeout and a silent recording do not. A transcript without a letter or a
-  digit, such as the `...` that a model writes for a noise, counts as silence.
+  the queue, `CONTENT_POLICY_BLOCKED` and `REAL_PERSON_REFUSED` ([ADR 0105](0105-the-words-of-a-photograph.md)) are on
+  the clip. A service that is not there or an engine that fails gets one more try after 3 seconds. A missing model, a
+  timeout and a silent recording do not. A transcript without a letter or a digit, such as the `...` that a model writes
+  for a noise, counts as silence.
 - **Files.** A sound is saved before its row and removed after its row is gone. A deleted message loses its sound at once,
   since the sound of a voice is more private than a text. A purge takes all the sounds of the chat. A start removes the
   files that no clip names, which a stop during an upload, or a backup made in that moment, leaves.

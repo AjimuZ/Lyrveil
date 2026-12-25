@@ -14,7 +14,6 @@ import anyio
 from anyio import to_thread
 from sqlalchemy import Connection, Engine
 
-from lyrveil.consistency.content_guard import check_image_request
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import to_utc_text
@@ -37,7 +36,7 @@ from lyrveil.ports.speech_runtime import (
     SpeechRuntimeError,
     SpeechUnavailableError,
 )
-from lyrveil.services.images import ImageService, asks_for_photo
+from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.voice_messages import photo_key
 from lyrveil.services.voice_notes import (
     drop_reply,
@@ -184,7 +183,7 @@ class VoiceTranscriptionService:
         photo = await to_thread.run_sync(asks_for_photo, self._engine, clip.conversation_id, cut)
         if photo:
             try:
-                check_image_request(cut)
+                check_photo_request(cut)
             except ContentPolicyBlockedError as error:
                 raise JobFailedError(error.code, retryable=False) from None
         return _Heard(cut, truncated=transcript.truncated or len(cut) < len(text), photo=photo)

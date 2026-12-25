@@ -302,7 +302,7 @@ The remaining effect is limited to the text of one conversation, which belongs t
 | Character create, edit, import, draft, and the portrait of a card not saved yet | Age at least 18 in schema and database. Text describing a minor is refused, and so is an outfit or extra tag for nudity or for underwear worn alone ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)). Looks that ask for the likeness of a [real person](#real-people) are refused |
 | Draft request | Text check before the model runs, the one on [real people](#real-people) included |
 | Direction of a new version of a reply | The text check for minors, before anything is queued ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
-| Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, the explicit request, an avatar or another picture of the character (ADR 0103). So is a request for the likeness of a [real person](#real-people); a proposal of the character that asks for one is not shown |
+| Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, a voice note (whose text is then not stored), the explicit request, an avatar or another picture of the character (ADR 0103). So is a request for the likeness of a [real person](#real-people); a proposal of the character that asks for one is not shown |
 | Scene tags | Refused when they describe a minor, nudity or underwear worn alone; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
 | Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn, and in a photograph the age as a number, clothes for everybody, underwear only under the clothes of an outfit, no word for a young look and no name of a person ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)); safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
 | Stored prompt drawn again | The checks of the two rows above (ADR 0103). A prompt edited by the user is not accepted yet |
@@ -392,7 +392,7 @@ somebody. The user answers for the pictures.
 | In a tag, also alone | `celebrity`, `lookalike`, `sosia`, `face swap` |
 
 - **Where.** The Italian looks of the card, its outfits and its free tags, on every save, duplicate and import; the
-  text of an image request, wherever it enters; the scene of a proposal, which is then not shown; the description of a
+  text of an image request, wherever it enters, a voice note included; the scene of a proposal, which is then not shown; the description of a
   draft, where a famous name passes without the words of a likeness (`una fan di Taylor Swift`). The rest of the card
   and the text messages of a chat may name anybody.
 - **What passes.** A comparison without a name (`simile a sua madre`, `uguale a ieri`), a place or a thing (`assomiglia a New
