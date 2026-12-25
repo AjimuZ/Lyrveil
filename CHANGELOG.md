@@ -734,6 +734,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- `.env`, which holds the keys of this installation, is now readable by your Windows user only in every folder. Where a
+  folder passes no access on, the system could read it too. To renew the access of a file that is there, run
+  `icacls .env /reset` and then `icacls .env /inheritance:r /grant:r "%USERNAME%:(F)"`.
 - **Diagnostica** in the Memory Studio shows how many tokens your persona and the lore take in a prompt, and names them in
   Italian when they were shortened. Before, those rows were missing and the reductions showed an internal code. Written,
   not yet run.

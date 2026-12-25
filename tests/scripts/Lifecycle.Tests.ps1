@@ -149,7 +149,12 @@ Describe 'Invoke-LyrveilStart' {
         Mock -ModuleName Lifecycle Invoke-NativeCapture { @{ Status = 0; Output = $script:Log } }
         Mock -ModuleName Lifecycle Get-ServiceContainer { @{ 'lyrveil-backend' = [pscustomobject]@{ State = 'running'; Health = 'starting' } } }
         $script:Ups = 0
-        Mock -ModuleName Lifecycle Invoke-NativeShown { $script:Ups++; if ($script:Ups -lt 3) { 1 } else { 0 } }
+        # The optional speech service starts without a wait, and does not count.
+        Mock -ModuleName Lifecycle Invoke-NativeShown {
+            if ($Argument -notcontains '--wait') { return 0 }
+            $script:Ups++
+            if ($script:Ups -lt 3) { 1 } else { 0 }
+        }
         $run = Invoke-Captured -Name 'Invoke-LyrveilStart' -Parameters $script:Start
         $run.Status | Should -Be 0 -Because $run.Text
         $script:Ups | Should -Be 3

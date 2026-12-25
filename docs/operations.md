@@ -325,7 +325,7 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
 - Step 1 runs the six rows that setup judges in [Preflight checks](#preflight-checks). Any failure prints its advice and
   exits 2 before anything is changed.
 - Step 2 copies `.env.example` to `.env` with a new token of 32 random bytes in hex. The file is written under a
-  temporary name, `icacls` removes the inherited entries and grants only the current user's SID, then it is renamed.
+  temporary name, `icacls` removes every other entry, inherited or not, and grants only the current user's SID, then it is renamed.
   An existing `.env` is never read or changed.
 - Step 3 creates the volumes. A volume that exists without the label stops setup with exit status 2 and is left
   untouched, because setup did not create it.

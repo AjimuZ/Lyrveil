@@ -375,9 +375,13 @@ function Write-PrivateFile {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
     [System.IO.File]::WriteAllText($Path, '')
     $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $icacls = Invoke-NativeCapture -Command 'icacls' -Argument @($Path, '/inheritance:r', '/grant:r', "*${sid}:(F)") -IncludeErrorStream
-    if ($icacls.Status -ne 0) {
-        throw "icacls could not limit access to $Path (exit $($icacls.Status)): $($icacls.Output -join ' ')"
+    # In a folder that passes no access on, Windows gives a new file entries of its own, for the system among others, and
+    # "/inheritance:r" keeps them. "/reset" removes them first.
+    foreach ($change in @('/reset'), @('/inheritance:r', '/grant:r', "*${sid}:(F)")) {
+        $icacls = Invoke-NativeCapture -Command 'icacls' -Argument (@($Path) + $change) -IncludeErrorStream
+        if ($icacls.Status -ne 0) {
+            throw "icacls could not limit access to $Path (exit $($icacls.Status)): $($icacls.Output -join ' ')"
+        }
     }
     [System.IO.File]::WriteAllBytes($Path, $Content)
 }

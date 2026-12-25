@@ -104,6 +104,18 @@ Describe 'Edit-EnvironmentFile' {
         @($acl.Access).Count | Should -Be 1
     }
 
+    It 'gives the file to the current user only, also in a folder that passes no access on' {
+        $folder = Join-Path $TestDrive 'closed'
+        $null = New-Item -ItemType Directory -Path $folder
+        $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $null = icacls $folder '/inheritance:r' '/grant:r' "*${sid}:(F)" '*S-1-5-18:(F)'
+        $file = Join-Path $folder 'private.env'
+        $null = Initialize-EnvironmentFile -Path $file -Example $script:File
+        $rules = @((Get-Acl -LiteralPath $file).Access)
+        $rules.Count | Should -Be 1
+        $rules[0].IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value | Should -Be $sid
+    }
+
     It 'leaves the file as it was, and no copy of it, when a program holds it open' {
         $stream = [System.IO.File]::Open($script:File, 'Open', 'Read', 'Read')
         try {
