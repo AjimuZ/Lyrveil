@@ -145,7 +145,8 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-VOC-03](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
-[T-MOD-07](testing.md#models) and [T-DCK-15](testing.md#docker). When all the levels pass,
+[T-MOD-07](testing.md#models), [T-MOD-09](testing.md#models), [T-MOD-10](testing.md#models) and
+[T-DCK-15](testing.md#docker). When all the levels pass,
 [P14.3](roadmap.md#p14-english-interface-and-showcase-screenshots),
 [P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots) and [P07.8](roadmap.md#p07-advanced-messaging) are
 finished, and so is every item of [P21](roadmap.md#p21-long-term-coherence),
@@ -165,7 +166,9 @@ tests. [Testing](testing.md#commands) describes each level.
   [ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
 - [ ] **Look at your data before you change anything:** the list of chats, the end of the longest one, the characters
   with their pictures, the memories, the gallery, and the backups in **Impostazioni > Dati**. Nothing is missing.
-- [ ] **Read the state.** `.\status.cmd` prints `Lyrveil: ready` and marks `lyrveil-speech` as optional.
+- [ ] **Read the state.** `.\status.cmd` prints `Lyrveil: ready`, marks `lyrveil-speech` as optional and shows
+  `lyrveil-downloader` as `created`: the update makes this container, and only the app starts it
+  ([P27.3](roadmap.md#p27-models-inside-the-app)).
   **Risorse AI** shows the text model ready ([P06.7](roadmap.md#p06-orchestration),
   [ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)).
 - [ ] **Send one message, ask for one photo and draw one avatar.** Do it early: if every image fails with
@@ -191,7 +194,8 @@ git checkout <old commit>
 - [ ] **Models.** `.\scripts\lyrveil.cmd models -List` shows what is there, and `models -Verify` reads every file
   again. `.\scripts\lyrveil.cmd models` gets the two default models when they are missing (14.58 GB).
 - [ ] **The other models of the catalog**, for the full `gpu` and `quality` runs and for the realistic characters
-  (14.58 GB): `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1 -Model juggernaut-xl-ragnarok`.
+  (14.58 GB): `.\scripts\lyrveil.cmd models -Model rocinante-12b-v1.1 -Model juggernaut-xl-ragnarok`. Better: leave one
+  of them for [the download from the app](#downloads-from-the-app).
 - [ ] **The two Illustrious files**, if they are there. They left the catalog, take 13.87 GB and are no longer used.
   [Operations](operations.md#a-model-that-left-the-catalog) has the command that removes them; it was never run
   ([P26.4](roadmap.md#p26-realistic-characters)).
@@ -656,6 +660,28 @@ twice, and with both your usual model and Rocinante X where the line says **both
 - [ ] **A photo full screen**, in the chat, in the details and in **Immagini**. Esc, a click and Back close only the
   photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use), [T-IMG-20](testing.md#images)).
 
+### Downloads from the app
+
+They need the Internet and a model that is not there yet, such as Juggernaut XL Ragnarok (7.1 GB). Nothing here deletes
+a model that is whole.
+
+- [ ] **Scarica**, in **Impostazioni > Modelli AI**, on a model marked **Da scaricare**. The size, the free space and
+  the licence come before anything is fetched. Then the percent moves, every screen has a line with it, and the row ends
+  as **Pronto** and can be chosen ([P27.3](roadmap.md#p27-models-inside-the-app),
+  [P27.4](roadmap.md#p27-models-inside-the-app), [T-MOD-10](testing.md#models), [ADR
+  0107](decisions/0107-download-models-from-the-app.md)).
+- [ ] **A message and a photo during it.** Both arrive in about the usual time.
+- [ ] **Pausa, then Riprendi**, and once a restart of Windows in the middle. After the restart it says **Interrotto**,
+  starts nothing by itself, and **Riprendi** goes on from the same percent
+  ([T-MOD-09](testing.md#models)).
+- [ ] **The network goes away** for three minutes. The reason is there, and **Riprova** goes on from the same percent.
+- [ ] **Annulla.** `.\scripts\lyrveil.cmd models -List` shows no unfinished download, and the other models are there.
+- [ ] **On the phone, in the narrow sidebar and in the wide one**, in both languages: nothing is cut, and the round
+  buttons stay above the line. A screen reader says once that the download paused, failed or ended.
+- [ ] **A first start without models**, only on a computer without Lyrveil or in the test project, never with your
+  volume. The chat list offers two models, one button gets both, and a message sent before is answered after
+  ([P27.4](roadmap.md#p27-models-inside-the-app)).
+
 ### Voice
 
 - [ ] **Start without the speech image.** After `.\stop.cmd` and `docker compose rm -f lyrveil-speech` remove the
@@ -774,6 +800,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   prompts change once ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)).
 - [ ] **A mark on the pictures.** No picture says, on itself or in its file, that it is generated
   ([Real people](security.md#real-people)).
+- [ ] **Downloads from a phone.** A paired phone can start, pause and cancel a download, as it can change the other
+  settings. Keep it, or allow it only on the computer
+  ([ADR 0107](decisions/0107-download-models-from-the-app.md)).
 - [ ] **How the day markers are measured.** The exit of [P25](roadmap.md#p25-long-memory-and-daily-use) asks for the
   long-memory test before and after them, but that test turns the real date off, so it cannot see them. Change the
   test, or accept the check by hand.
