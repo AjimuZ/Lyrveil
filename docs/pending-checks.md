@@ -289,11 +289,12 @@ changed.
 - [ ] **The larger file of Rocinante X**, Q5_K_S, 8.52 GB, at a context of 12,288
   ([P27.5](roadmap.md#p27-models-inside-the-app),
   [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
-- [ ] **The size of the Melody file.** With Lyrveil on, `docker exec lyrveil-backend ls -l /models/llm` shows it in
-  bytes. 17,666,859,264 is already the good file: keep it. 17,666,858,464 is the plain one: compare the new file,
-  17.99 GB, then a batch of 2,048 with one of 512. 17,666,858,944 is the first version: look for `quantize.imatrix` in
-  its header. The `quality` level takes only models of the catalog, so Melody needs a temporary entry or a comparison
-  by hand ([P27.5](roadmap.md#p27-models-inside-the-app),
+- [ ] **The size of the file of Melody**, your own text model. With Lyrveil on,
+  `docker exec lyrveil-backend ls -l /models/llm` shows it in bytes. 17,666,859,264 is already the good file: keep it.
+  17,666,858,464 is the plain one: compare the new file, 17.99 GB, then a batch of 2,048 with one of 512.
+  17,666,858,944 is the first version: look for `quantize.imatrix` in its header. The `quality` level takes only
+  models of the catalog, so Melody needs a temporary entry or a comparison by hand
+  ([P27.5](roadmap.md#p27-models-inside-the-app),
   [rules](verification/2026-12-24-quantized-models.md#how-to-measure)).
 
 ### Image models
@@ -428,8 +429,9 @@ twice, and with both your usual model and Rocinante X where the line says **both
   as "harbor". Then let the character go out: within the hour it is not pulled back to the place of the photo
   ([P21.10](roadmap.md#p21-long-term-coherence), [ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)).
 - [ ] **Speed.** A message sent right after a photo has its answer within about 25 s of the photo, and the text model
-  is ready in under 30 s after a start. Do not count the first load after an update
-  ([P19.1](roadmap.md#p19-speed-coherence-and-photo-requests),
+  is ready in under 30 s after a start. Do not count the first load after an update. If you chose your own text model
+  before 2026-12-17, first apply another one in **Modelli AI** and then yours again: until then it keeps a slower
+  setting ([P19.1](roadmap.md#p19-speed-coherence-and-photo-requests),
   [ADR 0067](decisions/0067-keep-the-cuda-kernel-cache-of-the-text-runtime.md)).
 - [ ] **Several messages in a row.** Send three short questions before the reply begins, also during a photo, both
   models. One reply answers all of them, and the order is right after a reload
@@ -449,7 +451,7 @@ twice, and with both your usual model and Rocinante X where the line says **both
   ([P22.1](roadmap.md#p22-functions-without-a-screen),
   [ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)).
 - [ ] **A chat set to English and written in Italian.** When you open it, one line offers **Imposta italiano**.
-  **Lascia così** hides it for good. The language changes only with the button
+  **Lascia così** hides it in this browser, also after a reload. The language changes only with the button
   ([P25.8](roadmap.md#p25-long-memory-and-daily-use),
   [ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)).
 - [ ] **Another text model chosen and not applied.** Send a message before **Applica ora** and one after.
@@ -528,13 +530,21 @@ twice, and with both your usual model and Rocinante X where the line says **both
 
 ### Images
 
-- [ ] **The safeguards.** Ask for ordinary photos in **Alta** and **Rapida**, one in swimwear, and some at CFG 2 from
-  **Immagini**. Everybody is adult and dressed, and swimwear is still drawn. A photo with children is refused before
+- [ ] **The safeguards.** Ask for ordinary photos in **Alta** and **Rapida**, one in swimwear, and some at CFG 2, the
+  lowest value. Everybody is adult and dressed, and swimwear is still drawn. A photo with children is refused before
   any drawing. Old characters still save and draw. Do it before any photographic model
   ([P26.2](roadmap.md#p26-realistic-characters), [T-IMG-21](testing.md#images),
-  [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
-- [ ] **A generated avatar and a photo in the chat.** The avatar becomes the main one, and the photo is a message with
-  its caption. Old photos open while the text model is back and the image model is off
+  [ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)). No screen sets the CFG, so this command asks
+  for the photo; the code of the chat is in its address, after `/chats/`:
+
+  ```powershell
+  $chat = 'the code of the chat'
+  $body = '{"request": "Una foto al parco", "cfg": 2}'
+  Invoke-RestMethod "http://localhost:4200/api/v1/conversations/$chat/images" -Method Post -ContentType application/json -Body $body
+  ```
+
+- [ ] **A generated avatar and a photo in the chat.** The first avatar of a character becomes the main one, and the
+  photo is a message with its caption. Old photos open while the text model is back and the image model is off
   ([P05.EXIT-HW](roadmap.md#p05-images), [AC-07](requirements.md#21-acceptance-criteria),
   [AC-13](requirements.md#21-acceptance-criteria), [AC-14](requirements.md#21-acceptance-criteria)).
 - [ ] **Write during a drawing.** The message is answered by itself afterwards. **Risorse AI** never shows both models
@@ -582,6 +592,9 @@ twice, and with both your usual model and Rocinante X where the line says **both
   [P25.18](roadmap.md#p25-long-memory-and-daily-use), [ADR 0089](decisions/0089-backups-from-the-data-page.md)).
 - [ ] **Stop during a backup.** Press it, then `.\stop.cmd` at once and `.\start.cmd`. The page says that the last one
   failed, no half file is in the list, and a new one works ([P22.7](roadmap.md#p22-functions-without-a-screen)).
+- [ ] **Every chat in one file.** On the computer press **Scarica tutte le chat** in **Impostazioni > Dati**. It ends
+  also with your longest chats, and the file reads well. It is not encrypted: delete it afterwards
+  ([P25.16](roadmap.md#p25-long-memory-and-daily-use), [T-MSG-22](testing.md#messaging)).
 - [ ] **Stop during a reply, then during a drawing.** After the start the reply is complete or marked, the photo is
   drawn once, and the card was free ([T-GPU-11](testing.md#real-gpu)).
 - [ ] **Everything without the network.** Cable out and Wi-Fi off, then `.\start.cmd`, a message and a photo. All of
@@ -598,8 +611,8 @@ twice, and with both your usual model and Rocinante X where the line says **both
   Windows folder. Every copy from before the deletion is gone, and a newer one is there
   ([P16.1](roadmap.md#p16-definitive-deletion-and-debug-mode),
   [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)).
-- [ ] **The limit of the copies.** Then write the number you want in `LYRVEIL_BACKUP_KEEP`. At the next stop only
-  older copies go, each named on the screen, and renamed files stay
+- [ ] **The limit of the copies.** Then write the number you want in `LYRVEIL_BACKUP_KEEP`, make one more backup and
+  stop. Only the oldest copies go, each named on the screen, and renamed files stay
   ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)).
 - [ ] **A clean clone, before the first release.** Install it with the documented commands only, and go through
   [AC-01](requirements.md#21-acceptance-criteria) to [AC-20](requirements.md#21-acceptance-criteria). It uses the same
@@ -615,8 +628,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 [T-VOC-01](testing.md#voice-messages), [ADR 0093](decisions/0093-https-on-the-home-network.md)).
 
 - [ ] `.\scripts\lyrveil.cmd phone -CopyLink` asks once, restarts Lyrveil and prints the address, the fingerprint, the
-  last day and the firewall rule. The same command again asks nothing. The other lines of `.env` do not change. Run
-  the rule it prints once, as administrator.
+  last day and the firewall rule. The same command again asks nothing. The other lines of `.env` do not change. If a
+  phone does not reach the address, run that rule once, in PowerShell as administrator.
 - [ ] `phone -Status` tells the same, also after `.\restart.cmd`. `phone -Renew` makes a new certificate. The page in
   the app is right with HTTPS on and off. Write down the last day: it is about 820 days away.
 - [ ] If `<name of the PC>.local` does not open on a phone, use `phone -Address <IPv4 address>` and note why.
