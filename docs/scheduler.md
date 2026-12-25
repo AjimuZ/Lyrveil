@@ -141,7 +141,8 @@ character's memory and state.
 ## Per-conversation settings
 
 Stored in `conversations.proactive_json`, and changed with `PATCH /conversations/{id}/proactive`. A row whose text is
-damaged reads as the defaults, so it never turns the feature on.
+damaged reads as the defaults, so it never turns the feature on. A group refuses the change and keeps the defaults: its
+members write only after a message of the user ([ADR 0090](decisions/0090-group-conversations.md)).
 
 | Setting | Default | Range |
 | --- | --- | --- |

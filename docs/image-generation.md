@@ -62,6 +62,7 @@ Rossi`, is refused with its reason, by either way, and nothing is saved.
 ### Contextual mode
 
 Disabled by default with `images.contextual_enabled = false`. No image is ever generated automatically after a message.
+In a group nobody proposes one ([ADR 0090](decisions/0090-group-conversations.md)).
 
 When enabled:
 

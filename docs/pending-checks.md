@@ -141,7 +141,7 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
 [T-VOC-13](testing.md#voice-messages), [T-GRP-01](testing.md#group-chats) to
-[T-GRP-08](testing.md#group-chats), [T-CHR-16](testing.md#character-creator) to
+[T-GRP-09](testing.md#group-chats), [T-CHR-16](testing.md#character-creator) to
 [T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
 [T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),

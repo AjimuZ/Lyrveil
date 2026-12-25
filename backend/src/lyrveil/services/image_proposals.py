@@ -88,15 +88,16 @@ class ImageProposalService:
         """Queues an `image_proposal` job for the conversation in the caller's transaction, and returns it, when a
         proposal is due; otherwise returns None and writes nothing.
 
-        Due means: `images.contextual_enabled` is on (it is off by default); the conversation is active; no proposal
-        waits for an answer and no `image_proposal` job is queued or running; the newest proposal is at least
-        PROPOSAL_COOLDOWN_MINUTES old and `min_messages` messages came after the message it followed (all the messages
-        when there was none). Raises QueueFullError when the queue is full.
+        Due means: `images.contextual_enabled` is on (it is off by default); the conversation is active and is not a
+        group, where a photo comes only when it is asked for (ADR 0090); no proposal waits for an answer and no
+        `image_proposal` job is queued or running; the newest proposal is at least PROPOSAL_COOLDOWN_MINUTES old and
+        `min_messages` messages came after the message it followed (all the messages when there was none). Raises
+        QueueFullError when the queue is full.
         """
         if not settings_repository.get_flag(connection, settings_repository.IMAGES_CONTEXTUAL_ENABLED, False):
             return None
         conversation = conversation_repository.get(connection, conversation_id)
-        if conversation is None or conversation.status is not ConversationStatus.ACTIVE:
+        if conversation is None or conversation.status is not ConversationStatus.ACTIVE or conversation.is_group:
             return None
         if repository.has_pending(connection, conversation_id) or repository.job_active(connection, conversation_id):
             return None

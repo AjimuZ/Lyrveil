@@ -519,7 +519,8 @@ Written in P07.7, not yet run: the proactive settings of a chat
   once each, in the order above. An unknown field, a null and a value out of its range are `422`; a window whose two times
   are equal is `422 VALIDATION_ERROR`. Nothing changes then. Switching the chat off, taking a kind out or asking for a
   longer silence also deletes the events that wait for that reason ([Scheduler](scheduler.md)).
-- Both answer `404 NOT_FOUND` for an unknown or deleted chat.
+- Both answer `404 NOT_FOUND` for an unknown or deleted chat. `PATCH` answers `409 CONFLICT` for a group, where nobody
+  writes first ([ADR 0090](decisions/0090-group-conversations.md), P23.9).
 - A row holds `proactive_enabled`, whether the chat's own switch is on; it says nothing about the global one.
 
 Delivered in P02.5d: search on the list. `q` keeps the chats whose title or non-deleted messages contain every word

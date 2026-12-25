@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine
 
 from lyrveil.domain.conversations import ConversationStatus
-from lyrveil.domain.errors import NotFoundError, ValidationFailedError
+from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import conversations as conversation_repository
@@ -21,6 +21,7 @@ from lyrveil.scheduling.rules import EventKind, ProactiveSettingsDocument, parse
 
 _NO_CHAT = "Conversazione non trovata."
 _EQUAL_TIMES = "Una fascia oraria deve avere due orari diversi."
+_GROUP = "In un gruppo i personaggi scrivono solo dopo un tuo messaggio."
 
 
 def _utc_now() -> datetime:
@@ -55,7 +56,8 @@ class ProactiveSettingsService:
         transaction: every one when the conversation is switched off, else those of a kind taken out of `kinds`, and the
         one about the silence when `inactivity_hours` grows, which comes back once the silence is that long. A message
         already queued or being written is not one of them: its run reads the settings again. Raises NotFoundError as
-        `get` does, and ValidationFailedError for a window whose two times are equal; nothing is written then.
+        `get` does, ConflictError for a group, where nobody writes first (ADR 0090), and ValidationFailedError for a
+        window whose two times are equal; nothing is written then. A group so keeps the defaults, which are off.
         """
         now = to_utc_text(self._clock())
 
@@ -63,6 +65,9 @@ class ProactiveSettingsService:
             current = _stored(connection, conversation_id)
             if not changes:
                 return current
+            conversation = conversation_repository.get(connection, conversation_id)
+            if conversation is not None and conversation.is_group:
+                raise ConflictError(_GROUP)
             merged = {**current.model_dump(mode="json", by_alias=True), **changes}
             document = ProactiveSettingsDocument.model_validate(merged)
             try:

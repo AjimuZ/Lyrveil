@@ -308,7 +308,7 @@ def patch_proactive(
 ) -> ProactiveSettingsDocument:
     """Changes the proactive settings present in the body and returns all of them. Switching the conversation off, or
     taking a kind out of `kinds`, also forgets the events waiting for that reason. 404 when the conversation does not
-    exist, 422 `VALIDATION_ERROR` for a window whose two times are equal."""
+    exist, 409 `CONFLICT` for a group, 422 `VALIDATION_ERROR` for a window whose two times are equal."""
     return service.update(conversation_id, body.model_dump(mode="json", by_alias=True, exclude_unset=True))
 
 

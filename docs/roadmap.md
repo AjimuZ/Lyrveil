@@ -748,11 +748,13 @@ measurement, which still decides whether groups stay as they are.
   prompt, byte by byte. The static checks ran, the new queries of the voice notes ran on a small scratch database, and
   the unit test of the scene prompt was called by hand; waiting on T-GRP-07 and T-GRP-08 in the `unit` and
   `integration` levels.
-- [ ] P23.9 Planned: starting a group from the API, and what a group cannot do yet.
+- [ ] P23.9 A group from the API. Written: nobody writes first in a group
+  ([scheduler](scheduler.md#per-conversation-settings)) and nobody proposes a photo. Only the static checks ran; waiting
+  on T-GRP-09 in the `integration` level. Planned: who is in a group in the list, the downloaded file, and starting one.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-GRP-01 to T-GRP-08 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
+Exit: T-GRP-01 to T-GRP-09 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
 catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
