@@ -4,6 +4,7 @@ import { TextKey } from '../../core/i18n/translator';
 
 const BY_PROFILE: Readonly<Record<string, TextKey>> = {
   'anima-aesthetic-v1.1': 'models.note.anima',
+  'juggernaut-moss-v1': 'models.note.moss',
 };
 
 /** The line about the profile, or null when there is nothing to add. */

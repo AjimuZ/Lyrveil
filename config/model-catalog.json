@@ -112,6 +112,39 @@
       "prediction": "flow",
       "defaults": "anima",
       "default_tiers": []
+    },
+    {
+      "id": "juggernaut-moss-v1",
+      "display_name": "Juggernaut Moss V1",
+      "license": "Apache-2.0",
+      "license_url": "https://huggingface.co/Kandoo/Juggernaut-Moss/blob/b5c2a12da7d112dd674c33da0393fab965f63399/LICENSE",
+      "files": [
+        {
+          "role": "diffusion_model",
+          "file": "juggernaut_moss_v1_int8_convrot.safetensors",
+          "url": "https://huggingface.co/Kandoo/Juggernaut-Moss/resolve/b5c2a12da7d112dd674c33da0393fab965f63399/juggernaut_moss_v1_int8_convrot.safetensors",
+          "bytes": 5413698958,
+          "sha256": "5d114e08684ce9e069c3812df8a51aa97c0fbe14ba7b9c8ecd4367aa8559f429"
+        },
+        {
+          "role": "text_encoder",
+          "file": "qwen3.5_9b_w4a8_gptq.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/2929efe3cdd506c0a430bcfca70a9a8d805cc095/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+          "bytes": 7343591088,
+          "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c"
+        },
+        {
+          "role": "vae",
+          "file": "flux2-vae_small.safetensors",
+          "url": "https://huggingface.co/Comfy-Org/MOSS-Image/resolve/2929efe3cdd506c0a430bcfca70a9a8d805cc095/vae/flux2-vae_small.safetensors",
+          "bytes": 249521340,
+          "sha256": "d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b"
+        }
+      ],
+      "architecture": "moss_image",
+      "prediction": "flow",
+      "defaults": "moss",
+      "default_tiers": []
     }
   ],
   "speech": [

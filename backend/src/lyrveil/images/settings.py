@@ -144,6 +144,8 @@ PRESET_SETTINGS: Mapping[ImagePreset, ImageSettings] = MappingProxyType(
         ),
         # The settings of the Anima card for Aesthetic. A CLIP skip of 1 skips no layer: its graph has no such node.
         "anima": ImageSettings(preset="anima", steps=30, cfg=4.5, sampler="euler", scheduler="simple", clip_skip=1),
+        # The settings of the Juggernaut Moss card.
+        "moss": ImageSettings(preset="moss", steps=30, cfg=3.0, sampler="euler", scheduler="simple", clip_skip=1),
     }
 )
 """The documented sampler values of each prompt preset (docs/image-generation.md, First pass and Quality presets). The

@@ -35,18 +35,18 @@ def current_template(source: TemplateSource) -> TextTemplate:
 SamplerPreset = Literal["nemo", "generic"]
 # No catalog profile uses `illustrious` since ADR 0104; it stays the preset of the custom anime checkpoints, whose
 # prompts do not change.
-ImagePreset = Literal["illustrious", "noobai", "photo", "anima"]
+ImagePreset = Literal["illustrious", "noobai", "photo", "anima", "moss"]
 # The style each image preset draws (ADR 0104). It is the style of a profile, and a picture is stored with the style of
 # the preset that drew it.
 PRESET_STYLES: Mapping[ImagePreset, RenderStyle] = MappingProxyType(
-    {"illustrious": "anime", "noobai": "anime", "photo": "realistic", "anima": "anime"}
+    {"illustrious": "anime", "noobai": "anime", "photo": "realistic", "anima": "anime", "moss": "realistic"}
 )
 # The network an image model is. Each one has its own graph (lyrveil.images.workflows), and `sdxl` is the only one that
 # is a single checkpoint: the others are one file for each role.
-ImageArchitecture = Literal["sdxl", "anima"]
+ImageArchitecture = Literal["sdxl", "anima", "moss_image"]
 # The architecture that each image preset is written for: a prompt of one is never drawn by another (ADR 0108).
 PRESET_ARCHITECTURES: Mapping[ImagePreset, ImageArchitecture] = MappingProxyType(
-    {"illustrious": "sdxl", "noobai": "sdxl", "photo": "sdxl", "anima": "anima"}
+    {"illustrious": "sdxl", "noobai": "sdxl", "photo": "sdxl", "anima": "anima", "moss": "moss_image"}
 )
 # The preset of a custom checkpoint, from the style the user gave it at its registration.
 CUSTOM_IMAGE_PRESETS: Mapping[RenderStyle, ImagePreset] = MappingProxyType(

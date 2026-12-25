@@ -373,8 +373,9 @@ Every tag the builder adds on its own, outside the card and the scene, is in the
 `backend/src/lyrveil/policy/allowed.py`, the negative tags in `backend/src/lyrveil/policy/forbidden.py`.
 
 The order, the examples and the tables are those of the anime characters with an SDXL model. A picture of a realistic one
-fills the same slots with [the words of a photograph](#the-words-of-a-photograph), and one of Anima adds
-[a few of its own](#the-words-of-anima).
+fills the same slots with [the words of a photograph](#the-words-of-a-photograph), one of Anima adds
+[a few of its own](#the-words-of-anima), and one of Juggernaut Moss says a photograph in
+[sentences](#the-sentences-of-juggernaut-moss).
 
 Code assembles the prompt in a fixed order:
 
@@ -543,6 +544,37 @@ What differs from the other anime presets:
 
 The house style negative and the safety negative are the same. The first chunk of 75 tokens has no meaning for this
 encoder.
+
+#### The sentences of Juggernaut Moss
+
+P27.2, [ADR 0108](decisions/0108-the-second-image-model-of-each-style.md). The `moss` preset takes
+[the words of a photograph](#the-words-of-a-photograph), with the same slots, caps and rules, and puts them in short
+sentences in the order its [card](https://huggingface.co/Kandoo/Juggernaut-Moss) asks for. The code writes them
+(`_in_sentences`), without another call of the text model. **Nothing has been drawn with them yet.**
+
+```text
+A photograph of a 27 year old adult woman. She has red hair, short hair, messy hair, green eyes, freckles, a slim build,
+ink stains. She wears canvas jacket, many pockets, necklace. The pose is sitting. The expression is smile. The place is
+harbor. It is sunset. The photograph also shows old map, table, brass compass pendant. The light is warm lighting. The
+framing is waist-up shot. The look is natural skin texture, natural light, candid photo, soft colors.
+```
+
+| Part | Value for `moss` |
+| --- | --- |
+| Phrases | Those of `photo`, each once and as it is. The words of the body become a phrase: `slim` is `a slim build` (`PHOTO_SENTENCE_WORDS`) |
+| Weights | None, as for Anima |
+| One person | `She`, `He` or `They`, by the subject tag |
+| The character with other people | `A photograph of a 27 year old adult woman and a 30 year old adult man. The 27 year old adult woman has red hair, … The other person is shown with beard. Everyone is fully clothed.` The hair and the clothes always name their person, so that two people do not mix |
+| Two people with the same phrase | `One of them has …`, `That person wears …`, `The other person is shown with …` |
+| `focus` | A sentence after the first: `The picture is a close-up of the hands, first person view, fingernails.` |
+| `no people` | `A photograph of harbor, old map, table.` It opens with the place and the things, and ends with `Anyone in it is an adult.` The negative holds `people, person` |
+| Base negative | The card's for photographs: `worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text artifacts, deformed hands, extra fingers, bad anatomy, distorted face, plastic skin, oversaturated, cgi, 3d render` |
+| House style negative, safety negative | Those of `photo` |
+
+The words around the phrases are in the content policy too (`PHOTO_SENTENCES`, `PHOTO_PEOPLE_SENTENCES`). The phrases
+are still separated by commas, so the check of a stored prompt reads them one by one as it reads tags. The card warns that
+whatever a prompt names ends up in the picture: if a photo of nobody shows somebody, its last sentence is the first
+suspect.
 
 ### Caps and prompt chunks
 
@@ -840,15 +872,20 @@ A profile with [several files](models.md#image-profiles-with-several-files) draw
 | **Alta** | 1248 x 1248, 1040 x 1520, 1520 x 1040, 960 x 1680, 1680 x 960 |
 | **Rapida** | 1024 x 1024, 832 x 1216, 1216 x 832, 768 x 1344, 1344 x 768 |
 
-| Parameter | `anima` | Source |
-| --- | --- | --- |
-| Steps | 30 | Card: 30 to 50 |
-| CFG | 4.5 | Card: 4 to 5 |
-| Sampler, scheduler | `euler`, `simple` | The author's ComfyUI graph |
-| CLIP skip, second pass | None | The graph has no such node |
+| Parameter | `anima` | `moss` | Source |
+| --- | --- | --- | --- |
+| Steps | 30 | 30 | Cards: 30 to 50, and 30 |
+| CFG | 4.5 | 3 | Cards: 4 to 5, and 3 |
+| Sampler, scheduler | `euler`, `simple` | `euler`, `simple` | The authors' ComfyUI graphs |
+| CLIP skip, second pass | None | None | The graphs have no such node |
 
-No time was measured on this machine. One user drew with Anima Aesthetic v1.0 in 38.5 s on an RTX 4070, at 1024 x 1536
-([study](verification/2026-12-24-image-models.md)).
+The card of Juggernaut Moss draws best near 2 megapixels, above the 1.6 of **Alta** here, and says that 1024 x 1024 looks
+weaker. It also skips one layer on the negative, which is not used: the picture would need a node more and more time.
+
+No time was measured on this machine. One user drew with Anima Aesthetic v1.0 in 38.5 s on an RTX 4070, at 1024 x 1536.
+For Juggernaut Moss the study computes about 40 s at that size, and the load of its 13 GB comes on top, so a picture can
+take more than a minute ([study](verification/2026-12-24-image-models.md),
+[time limits](gpu-orchestration.md#timeouts)).
 
 ### Measured levers
 
@@ -913,6 +950,8 @@ text, so a prompt cannot change the graph.
 | `sdxl_base_tiled.v2.json` | **Rapida** retry after out of memory. Tiled decode |
 | `anima.v1.json` | **Alta** and **Rapida** of Anima. One pass |
 | `anima_tiled.v1.json` | The retry of both after out of memory. Tiled decode |
+| `moss_image.v1.json` | **Alta** and **Rapida** of Juggernaut Moss. One pass |
+| `moss_image_tiled.v1.json` | The retry of both after out of memory. Tiled decode |
 
 `sdxl_hires.v1.json`:
 
@@ -945,6 +984,7 @@ text, so a prompt cannot change the graph.
 - `anima.v1.json` loads its three files with `UNETLoader`, `CLIPLoader` (`type` `stable_diffusion`) and `VAELoader`, each
   named `<profile>/<file>`, then has two `CLIPTextEncode`, an `EmptyLatentImage` at the final size, one `KSampler`,
   `VAEDecode` and `SaveImage`. ComfyUI knows the shift of the model, so no sampling node is needed.
+- `moss_image.v1.json` is the same graph with the `type` `moss_image` and an `EmptyFlux2LatentImage`.
 - The tiled files replace `VAEDecode` with `VAEDecodeTiled` and `VAEEncode` with `VAEEncodeTiled` (`tile_size` 512,
   `overlap` 64, `temporal_size` 64, `temporal_overlap` 8).
 - Both passes share the seed. Final width and height are the first-pass size times 1.5, rounded to a multiple of 8.

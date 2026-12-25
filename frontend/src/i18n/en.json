@@ -504,6 +504,7 @@
   "models.state.cancelling": "Cancelling…",
   "models.recommended": "Recommended",
   "models.note.anima": "For private, non-commercial use only. It has not been tried on this computer yet.",
+  "models.note.moss": "Slower: its files are the largest to load, 13 GB. It has not been tried on this computer yet.",
   "models.custom.unverified": "unverified",
   "models.quality": "Verified quality",
   "models.size": "{size} GB",

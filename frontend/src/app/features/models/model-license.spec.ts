@@ -31,6 +31,7 @@ describe('licenseTerms', () => {
 describe('modelNote', () => {
   it('says what to know of a second model, and nothing of the others', () => {
     expect(modelNote({ id: 'anima-aesthetic-v1.1' })).toBe('models.note.anima');
+    expect(modelNote({ id: 'juggernaut-moss-v1' })).toBe('models.note.moss');
     expect(modelNote({ id: 'noobai-xl-1.1' })).toBeNull();
   });
 });

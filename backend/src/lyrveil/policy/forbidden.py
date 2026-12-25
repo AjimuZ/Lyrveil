@@ -165,6 +165,12 @@ BASE_NEGATIVE: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "worst quality, low quality, artist name, jpeg artifacts, chromatic aberration, bad hands, extra digits, "
             "border, white border"
         ),
+        # The negative for photographs of the Juggernaut Moss card (ADR 0108), without `cartoon`, which
+        # PHOTO_STYLE_NEGATIVE holds.
+        "moss": word_list(
+            "worst quality, low quality, blurry, jpeg artifacts, watermark, signature, text artifacts, "
+            "deformed hands, extra fingers, bad anatomy, distorted face, plastic skin, oversaturated, cgi, 3d render"
+        ),
     }
 )
 

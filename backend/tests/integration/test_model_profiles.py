@@ -68,6 +68,8 @@ OLDER_IMAGE = "other-xl-1.0"
 REALISTIC = "juggernaut-xl-ragnarok"
 # The second anime model of the shipped catalog, which is in several files (ADR 0108).
 ANIMA = "anima-aesthetic-v1.1"
+# The second realistic one, in several files too.
+MOSS = "juggernaut-moss-v1"
 
 
 @pytest.fixture
@@ -657,6 +659,7 @@ def test_an_image_profile_and_a_quality_are_stored_with_nothing_to_reload(
         "noobai-xl-1.1": True,
         REALISTIC: False,
         ANIMA: False,
+        MOSS: False,
         OTHER_IMAGE: True,
         OLDER_IMAGE: False,
     }
@@ -703,6 +706,7 @@ def test_each_style_has_its_own_image_profile(
         "noobai-xl-1.1": "anime",
         REALISTIC: "realistic",
         ANIMA: "anime",
+        MOSS: "realistic",
     }
     changed = client.patch(url, json={"images_realistic_profile_id": REALISTIC})
     assert changed.status_code == 200, changed.text
@@ -844,6 +848,12 @@ def test_a_picture_is_drawn_again_by_a_model_that_its_prompt_was_written_for(
     assert profiles.image_settings("illustrious-xl-v2.0").profile_id == "noobai-xl-1.1"
     profiles.change(image_id=OTHER_IMAGE)
     assert profiles.image_settings("illustrious-xl-v2.0").profile_id == OTHER_IMAGE
+
+    # The realistic style has the same rule: a photograph in phrases is not one in sentences.
+    place(models, catalog, REALISTIC, MOSS)
+    profiles.change(realistic_image_id=MOSS)
+    assert profiles.image_settings(REALISTIC, "realistic").profile_id == REALISTIC
+    assert profiles.image_settings(MOSS, "realistic").preset == "moss"
 
     (models / "image" / "vae" / ANIMA / "qwen_image_vae.safetensors").unlink()
     with pytest.raises(ProfileUnavailableError) as raised:

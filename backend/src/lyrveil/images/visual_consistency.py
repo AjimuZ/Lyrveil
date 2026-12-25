@@ -9,8 +9,9 @@ other people of the chat, only those people, or no people. Every tag it adds on 
 draws and no negative holds is judged by lyrveil.images.safeguards (ADR 0103). It is pure and deterministic: the same
 visual profile, age, scene and preset always give the same prompts, byte for byte. No text model writes identity tags,
 weights or prompt syntax, and every tag from a model or a user passes the sanitizer. A preset of the realistic style
-fills the same slots with the words of a photograph (ADR 0105), and one of a model that reads sentences says the ages in
-words and writes no weight (ADR 0108); the other anime ones do not depend on either.
+fills the same slots with the words of a photograph (ADR 0105). One whose text encoder is a language model writes no
+weight, and says the ages in words or the whole photograph in sentences (ADR 0108). The other anime ones depend on
+neither.
 Prompts are private: the caller stores them but never logs them.
 """
 
@@ -50,6 +51,7 @@ from lyrveil.policy.allowed import (
     OTHER_PERSON_AGE,
     OTHER_PERSON_BAND,
     PEOPLE_COUNT_TAGS,
+    PHOTO_ANYONE,
     PHOTO_CLOTHED,
     PHOTO_COUNTS,
     PHOTO_FOCUS_TAGS,
@@ -57,6 +59,11 @@ from lyrveil.policy.allowed import (
     PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
     PHOTO_NO_PEOPLE_TAGS,
     PHOTO_PEOPLE,
+    PHOTO_PEOPLE_SENTENCES,
+    PHOTO_PLACE,
+    PHOTO_SENTENCE_WORDS,
+    PHOTO_SENTENCES,
+    PHOTO_SUBJECTS,
     PHOTO_WORDS,
     QUALITY_TAGS,
     RATING_TAGS,
@@ -133,15 +140,16 @@ _BLOCKED = "La scena dell'immagine contiene un termine non consentito."
 class StyleWording:
     """How a preset writes the parts of a prompt that neither the card nor the scene writes (docs/image-generation.md,
     Final prompt): `people`, whether Danbooru tags, a phrase with the ages (stated_people) or both say who the photo
-    shows; whether the hair and eye colour are `weighted`; the house style, for a person, for a detail and for a photo
-    without people, with its negative and the tags it leaves out, by themselves, by a word they hold and, with
-    `leaves_out_names`, for naming a person; the tags of a detail and of a photo without people, with what the second
-    adds to the negative; what says that a person is dressed when no tag names a garment; the words that replace a tag;
-    and what the negative of a card or a scene may not hold: the words that name the medium, and a tag with the words of
-    an age."""
+    shows; whether the hair and eye colour are `weighted`; whether the phrases become `sentences` (_in_sentences); the
+    house style, for a person, for a detail and for a photo without people, with its negative and the tags it leaves
+    out, by themselves, by a word they hold and, with `leaves_out_names`, for naming a person; the tags of a detail and
+    of a photo without people, with what the second adds to the negative; what says that a person is dressed when no tag
+    names a garment; the words that replace a tag; and what the negative of a card or a scene may not hold: the words
+    that name the medium, and a tag with the words of an age."""
 
     people: Literal["tags", "phrase", "tags and phrase"]
     weights: bool
+    sentences: bool
     house: tuple[str, ...]
     house_of_a_detail: tuple[str, ...]
     house_without_people: tuple[str, ...]
@@ -175,6 +183,7 @@ class StyleWording:
 ANIME_WORDING = StyleWording(
     people="tags",
     weights=True,
+    sentences=False,
     house=HOUSE_STYLE,
     house_of_a_detail=HOUSE_STYLE_WITHOUT_HAIR,
     house_without_people=HOUSE_STYLE_WITHOUT_HAIR,
@@ -206,6 +215,7 @@ ANIMA_WORDING = replace(
 PHOTO_WORDING = StyleWording(
     people="phrase",
     weights=True,
+    sentences=False,
     house=PHOTO_HOUSE_STYLE,
     house_of_a_detail=PHOTO_HOUSE_STYLE,
     house_without_people=PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
@@ -221,6 +231,8 @@ PHOTO_WORDING = StyleWording(
     medium=PHOTO_MEDIUM_TERMS,
     age_words=PHOTO_AGE_TERMS,
 )
+# Juggernaut Moss gets the phrases of a photograph in sentences, as its card asks (ADR 0108).
+MOSS_WORDING = replace(PHOTO_WORDING, weights=False, sentences=True, words=PHOTO_SENTENCE_WORDS)
 
 
 @dataclass(frozen=True)
@@ -239,6 +251,7 @@ _WORDINGS: Mapping[ImagePreset, StyleWording] = MappingProxyType(
         "noobai": ANIME_WORDING,
         "photo": PHOTO_WORDING,
         "anima": ANIMA_WORDING,
+        "moss": MOSS_WORDING,
     }
 )
 # The policy's tags of each preset, keyed by lyrveil.catalog.ImagePreset; a preset the policy lacks fails at import.
@@ -338,7 +351,7 @@ class FinalPrompt:
     alone it depends on the visual profile, the age and the preset only, never on the rest of the scene; a photo of a
     detail, of other people or of no people has the head of ADR 0071 instead. `outfit_key` is the outfit used: "usual",
     a named key, "scene", or NO_OUTFIT for a photo that does not show the character's clothes. `tokens` estimates the
-    CLIP tokens of `positive` from the vocabulary's counts, two per word for other tags, plus one per comma;
+    CLIP tokens of the tags of `positive` from the vocabulary's counts, two per word for others, plus one per comma;
     `identity_tokens` is the same count up to the end of `identity`, and `identity_in_first_chunk` says whether it is
     within the first 75-token chunk.
     """
@@ -469,6 +482,99 @@ def _bare(tag: str) -> str:
     return tag
 
 
+def _with_articles(people: str) -> str:
+    """Returns the phrase of stated_people with an article before each person said alone: `a 27 year old adult woman and
+    two 30 year old adult men`."""
+    return " and ".join(
+        f"{'an' if one.startswith(('8', '18 ')) else 'a'} {one}" if one[0].isdigit() else one
+        for one in people.split(" and ")
+    )
+
+
+def _in_sentences(
+    positive: Sequence[str],
+    identity: Iterable[str],
+    dressed: Iterable[str],
+    style: Iterable[str],
+    scene: ImageScene,
+    filtered: FilteredScene,
+    preset: PromptPreset,
+) -> tuple[str, str]:
+    """Returns the identity and the whole of a photograph's prompt in sentences (ADR 0108): the phrases of `positive`,
+    each in the sentence of the part of the photograph it comes from (PHOTO_SENTENCES), in the order the model's card
+    asks for.
+
+    The phrases stay as they are, joined by ", ", and the sentences are joined by ". ", so that the safeguards read a
+    stored prompt as they read tags (check_stored_prompt)."""
+    wording = preset.wording
+    left = dict.fromkeys(positive)
+
+    def take(phrases: Iterable[str | None]) -> list[str]:
+        wanted = {wording.words.get(phrase, phrase) for phrase in phrases if phrase}
+        taken = [phrase for phrase in left if phrase in wanted]
+        for phrase in taken:
+            del left[phrase]
+        return taken
+
+    def say(kind: str, phrases: Sequence[str]) -> list[str]:
+        return [PHOTO_SENTENCES[kind].format(", ".join(phrases))] if phrases else []
+
+    def say_of(subject: tuple[str, int], kind: str, phrases: Sequence[str]) -> list[str]:
+        who, form = subject
+        return [PHOTO_PEOPLE_SENTENCES[kind][form].format(who, ", ".join(phrases))] if phrases else []
+
+    people = next((phrase for phrase in positive if STATED_ADULT in phrase), "")
+    # The opening says the medium, and the people or PHOTO_ANYONE say the adults.
+    take([*preset.quality, people, *wording.no_people])
+    focus = wording.focus.get(scene.focus or "", ())
+    detail = take(focus) if focus and focus[0] in left else []
+    framing = take([scene.framing, scene.angle])
+    pose, expression = take(filtered.pose), take(filtered.expression)
+    place, time = take(filtered.location), take([scene.time_of_day])
+    light, things = take(filtered.lighting), take(filtered.objects)
+    others_look, clothed = take(filtered.others_look), take(wording.clothed)
+    look = take([*wording.house, *wording.house_without_people, *style])
+    own_look, clothes = take(identity), take(dressed)
+    # What is left are the extra tags of the card.
+    things.extend(left)
+
+    if not people:
+        start = say("opening", [*place, *things] or [PHOTO_PLACE])
+        rest = [*say("time", time), *say("light", light), *say("framing", framing), *say("look", look), PHOTO_ANYONE]
+        return ". ".join(start), ". ".join([*start, *rest]) + "."
+    first = people.split(" and ")[0]
+    alone = first == people and people[0].isdigit()
+    if alone:
+        who = dressed_one = others = everyone = PHOTO_SUBJECTS[people.split()[-1]]
+    else:
+        who = dressed_one = (f"The {first}", 0) if first[0].isdigit() else PHOTO_SUBJECTS["one of them"]
+        if own_look and not first[0].isdigit():
+            dressed_one = PHOTO_SUBJECTS["that one"]
+        others = PHOTO_SUBJECTS["the other" if len(scene.others) == 1 else "the others"]
+        if scene.subject == "other people":
+            others = PHOTO_SUBJECTS["person"]
+        everyone = PHOTO_SUBJECTS["everyone"]
+    start = [
+        *say("opening", [_with_articles(people)]),
+        *say("detail", detail),
+        *say_of(who, "identity", own_look),
+    ]
+    rest = [
+        *say_of(dressed_one, "clothes", clothes),
+        *say_of(others, "shown", others_look),
+        *say_of(everyone, "clothed", clothed),
+        *say("pose", pose),
+        *say("expression", expression),
+        *say("place", place),
+        *say("time", time),
+        *say("things", things),
+        *say("light", light),
+        *say("framing", framing),
+        *say("look", look),
+    ]
+    return ". ".join(start), ". ".join([*start, *rest]) + "."
+
+
 class VisualConsistencyService:
     """Builds image prompts from a character's visual profile and a structured scene, with one tag vocabulary."""
 
@@ -497,7 +603,8 @@ class VisualConsistencyService:
         the hair colour and eye colour `weighted`. Every image shows one character, and `solo` keeps the model from
         drawing it twice (ADR 0050); the house style keeps every image in one drawing style, and the weights keep it
         from washing the colours out (ADR 0060). A photograph says the character in one phrase, with its age as a
-        number, in the place of the four after the rating (ADR 0105); Anima gets both, and no weight (ADR 0108)."""
+        number, in the place of the four after the rating (ADR 0105); Anima gets both, and no weight, and `build` makes
+        sentences of them for Juggernaut Moss (ADR 0108)."""
         tags = PROMPT_PRESETS[preset]
         return tuple(
             _worded(
@@ -805,7 +912,8 @@ class VisualConsistencyService:
         the character.
 
         ADR 0108: the `anima` preset keeps the tags above, with the phrase of stated_people after the age band and no
-        weight, and the rules of a photograph on clothes, names, a young look and the negative.
+        weight, and the rules of a photograph on clothes, names, a young look and the negative. The `moss` preset takes
+        the phrases of a photograph without weights and writes them in sentences (_in_sentences).
 
         Raises ContentPolicyBlockedError when the scene holds a tag that no picture draws. The same arguments always
         give the same prompts.
@@ -850,10 +958,13 @@ class VisualConsistencyService:
             ]
         )
         identity_tokens = self._tokens(identity)
+        opening, text = ", ".join(identity), ", ".join(positive)
+        if wording.sentences:
+            opening, text = _in_sentences(positive, identity, dressed, style, scene, filtered, preset_tags)
         return FinalPrompt(
-            positive=", ".join(positive),
+            positive=text,
             negative=", ".join(negative),
-            identity=", ".join(identity),
+            identity=opening,
             outfit_key=outfit_key,
             tokens=self._tokens(positive),
             identity_tokens=identity_tokens,

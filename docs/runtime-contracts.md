@@ -248,8 +248,8 @@ Verified for measurement, not used unless P05 adopts it
 | --- | --- | --- |
 | `PerturbedAttentionGuidance` | `model`, `scale` (default 3.0, 0 to 100) | In `comfy_extras/nodes_pag.py`, loaded by `init_builtin_extra_nodes`, so `--disable-all-custom-nodes` does not affect it. Scale 0 returns the normal result. Otherwise it adds one model evaluation per step |
 
-For a model in three files. The app uses the first three for Anima
-([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)), and the comparison of image models uses all four
+For a model in three files. The app uses the first three for Anima and all four for Juggernaut Moss
+([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)), and so does the comparison of image models
 (T-QLT-12, [ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)). Read on 2026-12-24 in the
 sources at the pinned commit, not run. The name of a file holds its folder, as in `anima-aesthetic-v1.1/<file>`, because
 ComfyUI lists the folders of `models/` with everything under them:

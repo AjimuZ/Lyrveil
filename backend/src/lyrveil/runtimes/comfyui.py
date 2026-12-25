@@ -82,7 +82,7 @@ MAX_IMAGE_BYTES = 64 * 1024 * 1024
 _OOM_MARKER = "OutOfMemoryError"
 _LOADER_CLASSES = frozenset({"CheckpointLoaderSimple", "UNETLoader", "CLIPLoader", "VAELoader"})
 _SAMPLER_CLASS = "KSampler"
-_EMPTY_LATENT_CLASS = "EmptyLatentImage"
+_EMPTY_LATENT_CLASSES = frozenset({"EmptyLatentImage", "EmptyFlux2LatentImage"})
 _OUTPUT_TYPE = "output"
 
 
@@ -91,7 +91,7 @@ class ProgressMap:
     """Maps the ComfyUI messages of one workflow to ImageProgress, following docs/image-generation.md (Progress).
 
     `executing` of a node that loads a model file is `loading`. `progress` of a KSampler is `sampling` when the sampler
-    starts from an EmptyLatentImage, the first pass or the only one, and `refining` otherwise, the second pass of
+    starts from an empty latent, the first pass or the only one, and `refining` otherwise, the second pass of
     **Alta**. Deriving the phases from the graph keeps them right for every workflow file, whatever its node numbers.
     """
 
@@ -107,7 +107,7 @@ class ProgressMap:
             if kind in _LOADER_CLASSES:
                 loaders.add(node_id)
             elif kind == _SAMPLER_CLASS:
-                first_pass = _input_class(workflow, node, "latent_image") == _EMPTY_LATENT_CLASS
+                first_pass = _input_class(workflow, node, "latent_image") in _EMPTY_LATENT_CLASSES
                 samplers[node_id] = "sampling" if first_pass else "refining"
         return cls(frozenset(loaders), samplers)
 

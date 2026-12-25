@@ -368,7 +368,7 @@ to `llm/` in the volume, image checkpoints to `image/checkpoints/`, and each spe
 | Option | Downloads |
 | --- | --- |
 | None | The default text and anime image profiles of the machine's tier: 14.58 GB on both tiers |
-| `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given. It is the way to the realistic image model, 7.11 GB: `-Model juggernaut-xl-ragnarok`, and to the second choice for anime, 5.63 GB: `-Model anima-aesthetic-v1.1` |
+| `-Model <id>` | One profile from the catalog. Repeatable. Asks for license acceptance unless `-AcceptModelLicenses` is given. It is the way to the realistic image model, 7.11 GB: `-Model juggernaut-xl-ragnarok`, and to the second choices, `-Model anima-aesthetic-v1.1` for anime, 5.63 GB, and `-Model juggernaut-moss-v1` for realistic characters, 13.01 GB |
 | `-Speech` | The two optional [speech profiles](models.md#speech-profiles), 0.67 GB. Asks for license acceptance like `-Model` |
 | `-All` | Every profile allowed on the machine's tier, every image profile and the speech profiles included |
 | `-List` | Prints the catalog with sizes, licenses and local state. Downloads nothing |

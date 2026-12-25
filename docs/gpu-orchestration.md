@@ -517,6 +517,17 @@ evidence.
 | `jobs.image_total_timeout_s` | 300 |
 | `jobs.image_stall_timeout_s` | 120 |
 
+A picture of [Juggernaut Moss](image-generation.md#models-that-draw-in-one-pass) can take more than a minute, because it
+loads 13 GB before it draws. Read in the code on 2026-12-25, not run, no limit on its way is shorter:
+
+- The 300 s hold for the whole prompt, from its submission. The 120 s start again at every message of ComfyUI, and each of
+  the three files is a node of its own, so the longest silence is the load of one, 7.3 GB at most: a disk that reads
+  60 MB/s is still in time.
+- The lease lasts 30 s and the scheduler renews it every 10 s on its own clock, whether ComfyUI speaks or not.
+- The app has no limit of its own on a drawing: it shows the phase and waits for the event.
+- `stop.cmd` waits 60 s for the running job, then up to 90 s for its lease. A picture that needs longer is cut and drawn
+  again at the next start, as before ([Safe shutdown](#safe-shutdown)).
+
 ## Recovery
 
 `RECOVERING` compares reality with the rules:

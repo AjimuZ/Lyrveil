@@ -504,6 +504,7 @@
   "models.state.cancelling": "Annullo…",
   "models.recommended": "Consigliato",
   "models.note.anima": "Solo per uso privato, non commerciale. Non è ancora stato provato su questo computer.",
+  "models.note.moss": "Più lento: i suoi file sono i più grandi da caricare, 13 GB. Non è ancora stato provato su questo computer.",
   "models.custom.unverified": "non verificato",
   "models.quality": "Qualità verificata",
   "models.size": "{size} GB",

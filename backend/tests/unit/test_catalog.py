@@ -80,6 +80,7 @@ def test_the_shipped_catalog_validates() -> None:
         ("noobai-xl-1.1", "anime"),
         ("juggernaut-xl-ragnarok", "realistic"),
         ("anima-aesthetic-v1.1", "anime"),
+        ("juggernaut-moss-v1", "realistic"),
     ]
     assert [(profile.id, profile.task) for profile in catalog.speech] == [
         ("cohere-transcribe-2.0-nano", "transcription"),
@@ -99,7 +100,7 @@ def test_the_realistic_default_is_the_same_on_every_tier_and_setup_never_downloa
     catalog = load_catalog(find("config", CATALOG_NAME))
     assert catalog.default_image("target", "realistic").id == "juggernaut-xl-ragnarok"
     assert catalog.default_image("reduced", "realistic").id == "juggernaut-xl-ragnarok"
-    assert [profile.default_tiers for profile in catalog.image if profile.style == "realistic"] == [[]]
+    assert [profile.default_tiers for profile in catalog.image if profile.style == "realistic"] == [[], []]
 
 
 @pytest.mark.parametrize("style", ["anime", "realistic"])

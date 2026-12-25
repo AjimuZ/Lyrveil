@@ -34,7 +34,9 @@ Status: accepted (2026-12-25). Applies [ADR 0104](0104-the-style-of-a-character-
   these encoders read weights on another scale. The safety negative and the lowest CFG are those of
   [ADR 0103](0103-nothing-switches-off-an-image-safeguard.md).
   - Anima gets the tags of the anime style, with the phrase of the ages after the age band.
-  - Juggernaut Moss gets the phrases of a photograph in short sentences, in the order of its card.
+  - Juggernaut Moss gets the phrases of a photograph in short sentences, in the order of its card. A sentence about hair
+    or clothes names its person when there are more. A photo of nobody opens with the place and ends with a sentence
+    that keeps `adult`.
 - **A stored prompt is drawn only by a model of its architecture.** When the model of a picture is gone, the active one
   of its style draws it if the architecture is the same, or else the default one if that is the same. Otherwise the job
   ends with the refusal of a missing model, which names the one to download.

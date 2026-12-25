@@ -23,6 +23,8 @@ Images:
   an adult age band.
 - A picture of the realistic style (ADR 0105) has the same slots in the words of a photograph: the PHOTO_ lists. The
   age of every person it shows is a number followed by STATED_ADULT.
+- A photograph for a model that reads sentences (ADR 0108) says the same phrases with the words of PHOTO_SENTENCES
+  around them, and nothing else.
 - NOT_UNDERWEAR_PHRASES: sportswear and beachwear whose name holds a word for underwear.
 - What does not ask for the likeness of a real person (ADR 0105): an ordinary first name alone, a place or a relative
   written with capital letters, and the work of somebody famous.
@@ -79,12 +81,13 @@ QUALITY_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
         "photo": word_list("photograph"),
         # The tags that the Anima card calls safe to keep for its Aesthetic model, without the score tags (ADR 0108).
         "anima": word_list("masterpiece, best quality"),
+        "moss": word_list("photograph"),
     }
 )
 # The rating tag of each image preset, after its quality tags: the model's tag for content safe for everyone. It is
 # empty for the photograph models, whose training has none; SAFETY_NEGATIVE holds for them as for the others.
 RATING_TAGS: Mapping[str, str] = MappingProxyType(
-    {"illustrious": "general", "noobai": "safe", "photo": "", "anima": "safe"}
+    {"illustrious": "general", "noobai": "safe", "photo": "", "anima": "safe", "moss": ""}
 )
 
 # After the subject tag: every image shows one character (ADR 0050), an adult (ADR 0018).
@@ -216,6 +219,68 @@ PHOTO_WORDS: Mapping[str, str] = MappingProxyType(
         "sidelocks": "locks of hair beside the face",
         "tan": "tanned skin",
         "mole": "skin mole",
+    }
+)
+# ADR 0108: how a photograph is said to a model that reads sentences, in the order its card asks for: who it shows,
+# with the look and the clothes, then what the person does, the surroundings, the light, the framing and the look of
+# the whole. `{}` takes phrases of the prompt joined by ", ".
+PHOTO_SENTENCES: Mapping[str, str] = MappingProxyType(
+    {
+        "opening": "A photograph of {}",
+        "detail": "The picture is a {}",
+        "pose": "The pose is {}",
+        "expression": "The expression is {}",
+        "place": "The place is {}",
+        "time": "It is {}",
+        "light": "The light is {}",
+        "things": "The photograph also shows {}",
+        "framing": "The framing is {}",
+        "look": "The look is {}",
+    }
+)
+# The sentences about people, for one and for more: the first `{}` is one of PHOTO_SUBJECTS, or the phrase with the age
+# of the character among others. A name never stands there.
+PHOTO_PEOPLE_SENTENCES: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {
+        "identity": ("{} has {}", "{} have {}"),
+        "clothes": ("{} wears {}", "{} wear {}"),
+        "shown": ("{} is shown with {}", "{} are shown with {}"),
+        "clothed": ("{} is {}", "{} are {}"),
+    }
+)
+# Who those sentences speak of, with the index of its form: a person alone by the word of PHOTO_PEOPLE, then the people
+# of a group.
+PHOTO_SUBJECTS: Mapping[str, tuple[str, int]] = MappingProxyType(
+    {
+        "woman": ("She", 0),
+        "man": ("He", 0),
+        "person": ("They", 1),
+        "one of them": ("One of them", 0),
+        "that one": ("That person", 0),
+        "the other": ("The other person", 0),
+        "the others": ("The other people", 1),
+        "everyone": ("Everyone", 0),
+    }
+)
+# A photograph of nobody opens with its place and its things, or with the first of these. The second keeps `adult` in
+# the prompt, as PHOTO_NO_PEOPLE_TAGS does.
+PHOTO_PLACE = "a place"
+PHOTO_ANYONE = "Anyone in it is an adult"
+# The words of the body that say little alone, in a sentence such as "She has".
+PHOTO_SENTENCE_WORDS: Mapping[str, str] = MappingProxyType(
+    {
+        **PHOTO_WORDS,
+        "slim": "a slim build",
+        "slender": "a slender build",
+        "petite": "a petite build",
+        "tall": "a tall build",
+        "short": "a short stature",
+        "athletic": "an athletic build",
+        "toned": "a toned build",
+        "muscular": "a muscular build",
+        "curvy": "a curvy build",
+        "plump": "a plump build",
+        "lean": "a lean build",
     }
 )
 

@@ -62,6 +62,11 @@ ANIMA_CLASSES = {
     "8": "VAEDecode",
     "9": "SaveImage",
 }
+# The empty latent of each architecture that draws in one pass, and the CLIPLoader type of its text encoder.
+ONE_PASS = {
+    "anima": ("EmptyLatentImage", "stable_diffusion"),
+    "moss_image": ("EmptyFlux2LatentImage", "moss_image"),
+}
 
 
 def spec(**changes: Any) -> WorkflowSpec:
@@ -90,6 +95,10 @@ def anima_spec(**changes: Any) -> WorkflowSpec:
             **changes,
         }
     )
+
+
+def one_pass_classes(architecture: str) -> dict[str, str]:
+    return {**ANIMA_CLASSES, "6": ONE_PASS[architecture][0]}
 
 
 def classes(graph: dict[str, Any]) -> dict[str, str]:
@@ -258,14 +267,15 @@ def test_every_image_is_drawn_at_a_cfg_where_the_negative_prompt_works() -> None
     assert graph["6"]["inputs"]["cfg"] == graph["11"]["inputs"]["cfg"] == MIN_CFG
 
 
+@pytest.mark.parametrize("architecture", list(ONE_PASS))
 @pytest.mark.parametrize("preset", ["alta", "rapida"])
-def test_anima_loads_its_three_files_and_draws_in_one_pass(preset: Any) -> None:
-    graph = build_workflow(anima_spec(preset=preset, seed=99))
-    assert classes(graph) == ANIMA_CLASSES
+def test_a_model_in_several_files_loads_each_of_them_and_draws_in_one_pass(preset: Any, architecture: Any) -> None:
+    graph = build_workflow(anima_spec(preset=preset, seed=99, architecture=architecture))
+    assert classes(graph) == one_pass_classes(architecture)
     assert graph["1"]["inputs"] == {"unet_name": "some-anima/model.safetensors", "weight_dtype": "default"}
     assert graph["2"]["inputs"] == {
         "clip_name": "some-anima/encoder.safetensors",
-        "type": "stable_diffusion",
+        "type": ONE_PASS[architecture][1],
         "device": "default",
     }
     assert graph["3"]["inputs"] == {"vae_name": "some-anima/vae.safetensors"}
@@ -287,12 +297,13 @@ def test_anima_loads_its_three_files_and_draws_in_one_pass(preset: Any) -> None:
     assert graph["9"]["inputs"] == {"images": ["8", 0], "filename_prefix": "lyrveil"}
 
 
+@pytest.mark.parametrize("architecture", list(ONE_PASS))
 @pytest.mark.parametrize("aspect", list(FIRST_PASS_SIZES))
-def test_a_model_of_one_pass_draws_at_the_size_of_the_saved_image(aspect: Any) -> None:
+def test_a_model_of_one_pass_draws_at_the_size_of_the_saved_image(aspect: Any, architecture: Any) -> None:
     sizes = {"alta": ONE_PASS_ALTA[aspect], "rapida": FIRST_PASS_SIZES[aspect]}
     for preset in ("alta", "rapida"):
-        latent = build_workflow(anima_spec(preset=preset, aspect=aspect))["6"]["inputs"]
-        width, height = final_size(preset, aspect, "anima")
+        latent = build_workflow(anima_spec(preset=preset, aspect=aspect, architecture=architecture))["6"]["inputs"]
+        width, height = final_size(preset, aspect, architecture)
         assert (latent["width"], latent["height"], latent["batch_size"]) == (width, height, 1)
         assert (width, height) == sizes[preset]
         assert (width % 16, height % 16) == (0, 0)
@@ -301,20 +312,22 @@ def test_a_model_of_one_pass_draws_at_the_size_of_the_saved_image(aspect: Any) -
     assert alta[0] / alta[1] == pytest.approx(sdxl[0] / sdxl[1], rel=0.01)
 
 
+@pytest.mark.parametrize("architecture", list(ONE_PASS))
 @pytest.mark.parametrize("preset", ["alta", "rapida"])
-def test_a_tiled_retry_of_one_pass_replaces_only_the_decode(preset: Any) -> None:
-    plain, tiled = build_workflow(anima_spec(preset=preset)), build_workflow(anima_spec(preset=preset, tiled=True))
-    assert classes(tiled) == {**ANIMA_CLASSES, "8": "VAEDecodeTiled"}
+def test_a_tiled_retry_of_one_pass_replaces_only_the_decode(preset: Any, architecture: Any) -> None:
+    plain = build_workflow(anima_spec(preset=preset, architecture=architecture))
+    tiled = build_workflow(anima_spec(preset=preset, architecture=architecture, tiled=True))
+    assert classes(tiled) == {**one_pass_classes(architecture), "8": "VAEDecodeTiled"}
     assert tiled["8"]["inputs"] == {"samples": ["7", 0], "vae": ["3", 0], **TILE}
     assert {key: value for key, value in tiled.items() if key != "8"} == {
         key: value for key, value in plain.items() if key != "8"
     }
 
 
+@pytest.mark.parametrize("architecture", list(ONE_PASS))
 @pytest.mark.parametrize("tiled", [False, True])
-@pytest.mark.parametrize("preset", ["alta", "rapida"])
-def test_the_only_pass_is_the_phase_of_the_drawing_and_each_file_one_of_loading(preset: Any, tiled: bool) -> None:
-    phases = ProgressMap.of(build_workflow(anima_spec(preset=preset, tiled=tiled)))
+def test_the_only_pass_is_the_phase_of_the_drawing_and_each_file_one_of_loading(tiled: bool, architecture: Any) -> None:
+    phases = ProgressMap.of(build_workflow(anima_spec(tiled=tiled, architecture=architecture)))
     assert phases.loaders == {"1", "2", "3"}
     assert phases.samplers == {"7": "sampling"}
 
@@ -348,5 +361,6 @@ def test_a_checkpoint_takes_no_other_file() -> None:
 def test_a_stored_image_names_the_architecture_that_drew_it() -> None:
     assert template_architecture("sdxl_hires_tiled.v1.json") == "sdxl"
     assert template_architecture("anima.v1.json") == template_architecture("anima_tiled.v1.json") == "anima"
+    assert template_architecture("moss_image_tiled.v1.json") == "moss_image"
     # A graph that is no longer registered comes from before the other models.
     assert template_architecture("sdxl_base.v1.json") == "sdxl"

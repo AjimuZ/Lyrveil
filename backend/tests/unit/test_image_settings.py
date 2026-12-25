@@ -7,6 +7,8 @@ import json
 from dataclasses import asdict
 from typing import Any, get_args
 
+import pytest
+
 from lyrveil.catalog import ImagePreset, load_catalog
 from lyrveil.domain.card import RenderStyle
 from lyrveil.images.settings import DEFAULT_SETTINGS, PRESET_SETTINGS, ImageSettings, current_image_settings
@@ -61,6 +63,8 @@ def test_every_preset_has_its_documented_sampler_values() -> None:
     }
     anima = PRESET_SETTINGS["anima"]
     assert (anima.steps, anima.cfg, anima.sampler, anima.scheduler) == (30, 4.5, "euler", "simple")
+    moss = PRESET_SETTINGS["moss"]
+    assert (moss.steps, moss.cfg, moss.sampler, moss.scheduler) == (30, 3.0, "euler", "simple")
 
 
 def test_a_checkpoint_draws_both_passes_with_the_values_of_its_preset() -> None:
@@ -81,17 +85,38 @@ def test_a_checkpoint_draws_both_passes_with_the_values_of_its_preset() -> None:
     assert (second["steps"], second["cfg"], second["denoise"]) == (15, 5.0, 0.33)
 
 
-def test_a_profile_with_several_files_draws_in_one_pass_with_each_of_them() -> None:
+@pytest.mark.parametrize(
+    ("profile_id", "architecture", "style", "files"),
+    [
+        (
+            "anima-aesthetic-v1.1",
+            "anima",
+            "anime",
+            ["anima-aesthetic-v1.1.safetensors", "qwen_3_06b_base.safetensors", "qwen_image_vae.safetensors"],
+        ),
+        (
+            "juggernaut-moss-v1",
+            "moss_image",
+            "realistic",
+            [
+                "juggernaut_moss_v1_int8_convrot.safetensors",
+                "qwen3.5_9b_w4a8_gptq.safetensors",
+                "flux2-vae_small.safetensors",
+            ],
+        ),
+    ],
+)
+def test_a_profile_with_several_files_draws_in_one_pass_with_each_of_them(
+    profile_id: str, architecture: str, style: str, files: list[str]
+) -> None:
     catalog = load_catalog(find("config", CATALOG_NAME))
-    profile = next(profile for profile in catalog.image if profile.id == "anima-aesthetic-v1.1")
+    profile = next(profile for profile in catalog.image if profile.id == profile_id)
     settings = ImageSettings.for_profile(profile, "rapida")
-    assert (settings.architecture, settings.render_style, settings.quality) == ("anima", "anime", "rapida")
+    assert (settings.architecture, settings.render_style, settings.quality) == (architecture, style, "rapida")
     spec = settings.workflow_spec(quality="alta", aspect="tall", positive="1girl", negative="child", seed=7)
     graph = build_workflow(spec)
     assert [graph["1"]["inputs"]["unet_name"], graph["2"]["inputs"]["clip_name"], graph["3"]["inputs"]["vae_name"]] == [
-        "anima-aesthetic-v1.1/anima-aesthetic-v1.1.safetensors",
-        "anima-aesthetic-v1.1/qwen_3_06b_base.safetensors",
-        "anima-aesthetic-v1.1/qwen_image_vae.safetensors",
+        f"{profile_id}/{file}" for file in files
     ]
     assert [node["class_type"] for node in graph.values()].count("KSampler") == 1
     # A job keeps the settings it started with in its payload, and reads them again at each stage.

@@ -151,14 +151,15 @@ def test_a_single_pass_workflow_reports_only_sampling() -> None:
     assert phases.read("progress", {"node": "3", "value": 3, "max": 3}) == ImageProgress("sampling", 3, 3)
 
 
-def test_each_file_of_a_model_in_several_files_is_loading() -> None:
+@pytest.mark.parametrize("latent", ["EmptyLatentImage", "EmptyFlux2LatentImage"])
+def test_each_file_of_a_model_in_several_files_is_loading(latent: str) -> None:
     """T-MOD-08: the VAE and the text encoder are read before the diffusion model, and all of it before the drawing."""
     phases = ProgressMap.of(
         {
             "1": node("UNETLoader", unet_name="anima/model.safetensors", weight_dtype="default"),
             "2": node("CLIPLoader", clip_name="anima/encoder.safetensors", type="stable_diffusion"),
             "3": node("VAELoader", vae_name="anima/vae.safetensors"),
-            "6": node("EmptyLatentImage", width=1040, height=1520, batch_size=1),
+            "6": node(latent, width=1040, height=1520, batch_size=1),
             "7": node("KSampler", model=["1", 0], latent_image=["6", 0], steps=30, denoise=1.0),
             "8": node("VAEDecode", samples=["7", 0], vae=["3", 0]),
         }

@@ -67,15 +67,27 @@ run, and **Lyrveil has not drawn anything with these models yet**.
 | `anima-aesthetic-v1.1` | `diffusion_model` | `split_files/diffusion_models/anima-aesthetic-v1.1.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 4,182,230,656 | `3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082` |
 | `anima-aesthetic-v1.1` | `text_encoder` | `split_files/text_encoders/qwen_3_06b_base.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 1,192,135,096 | `cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba` |
 | `anima-aesthetic-v1.1` | `vae` | `split_files/vae/qwen_image_vae.safetensors` | `circlestone-labs/Anima` at `1bb9a04f43992ebb2ad28bcdb79bf14fc6ddf101` | 253,806,246 | `a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f` |
+| `juggernaut-moss-v1` | `diffusion_model` | `juggernaut_moss_v1_int8_convrot.safetensors` | `Kandoo/Juggernaut-Moss` at `b5c2a12da7d112dd674c33da0393fab965f63399` | 5,413,698,958 | `5d114e08684ce9e069c3812df8a51aa97c0fbe14ba7b9c8ecd4367aa8559f429` |
+| `juggernaut-moss-v1` | `text_encoder` | `text_encoders/qwen3.5_9b_w4a8_gptq.safetensors` | `Comfy-Org/MOSS-Image` at `2929efe3cdd506c0a430bcfca70a9a8d805cc095` | 7,343,591,088 | `4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c` |
+| `juggernaut-moss-v1` | `vae` | `vae/flux2-vae_small.safetensors` | `Comfy-Org/MOSS-Image` at `2929efe3cdd506c0a430bcfca70a9a8d805cc095` | 249,521,340 | `d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b` |
 
 | Profile | What it is for |
 | --- | --- |
 | `anima-aesthetic-v1.1` | **The second choice for anime**, 5.63 GB. A newer and smaller network that reads tags and plain English, and by the study keeps two people apart better ([study](verification/2026-12-24-image-models.md)). **Private use only**: [CircleStone Labs Non-Commercial License 1.2](licensing.md#anima-aesthetic-v11) |
+| `juggernaut-moss-v1` | **The second choice for realistic characters**, 13.01 GB. A newer network that reads sentences, trained by the author of Ragnarok on MOSS-Image. The model is the author's own INT8 file, and its text encoder has 9 billion parameters in 4 bits ([study](verification/2026-12-24-quantized-models.md)). Apache 2.0 |
 
-It is downloaded only when the user asks, from **Modelli AI** or with
-`.\scripts\lyrveil.cmd models -Model anima-aesthetic-v1.1`. It is no default, so it has no recommended mark, and its row
-says that it was not tried on this computer yet. The note goes away with the comparison of
-[T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models).
+They are downloaded only when the user asks, from **Modelli AI** or with
+`.\scripts\lyrveil.cmd models -Model anima-aesthetic-v1.1` and `-Model juggernaut-moss-v1`. Neither is a default, so
+neither has a recommended mark, and each row says that the model was not tried on this computer yet. That note goes away
+with the comparison of [T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models).
+
+Two things to know about Juggernaut Moss:
+
+- **It is slow and full.** Every picture loads 13 GB, and other people's measurements of its base reach 11.2 GB of video
+  memory out of 12 ([study](verification/2026-12-24-image-models.md)). Its RAM was never measured here, so it has no
+  `min_tier`: the first pictures say whether the reduced tier can use it.
+- Its card says that the model can still produce nudity. Every prompt of Lyrveil says the clothes and holds the safety
+  negative, as for the others ([Content safeguards](security.md#content-safeguards)).
 
 The entry has `files` in the place of `file`, `url`, `bytes` and `sha256`, and never both. Each file has a `role`, and
 each role appears once:
@@ -229,8 +241,8 @@ Rules checked by the validator:
   repository. Moving branches are refused.
 - `template` is one of `gemma4`, `mistral_v3_tekken`, `chatml`. No shipped profile uses `gemma4`; it stays for custom profiles.
 - `sampler` and `defaults` name presets defined in code, so the catalog cannot carry arbitrary parameters.
-- `architecture` is `sdxl`, with one checkpoint and `prediction` `epsilon`, or `anima`, with `files` and `prediction` `flow`. Each is the one that `defaults` is written for, so a profile that no graph draws is refused.
-- `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai`, `photo` or `anima`. It also gives the style of the profile: `photo` is realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
+- `architecture` is `sdxl`, with one checkpoint and `prediction` `epsilon`, or `anima` or `moss_image`, with `files` and `prediction` `flow`. Each is the one that `defaults` is written for, so a profile that no graph draws is refused.
+- `sampler` is `nemo` or `generic`; `defaults` is `illustrious`, `noobai`, `photo`, `anima` or `moss`. It also gives the style of the profile: `photo` and `moss` are realistic, the others are anime. No shipped profile uses `illustrious` since [ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md); it stays for custom anime checkpoints. A custom profile always gets `generic` (`custom_sampler_preset`). The `gemma4` preset was removed with the Gemma 4 profiles.
 - `swa_padding` is 0, 1024 or 2048, and above 0 only for a `gemma4` profile, so 0 for every shipped profile. `smart_cache` is 0 or 2, and 2 only for a target-tier profile.
 - `quality_evidence` is null or a path under `docs/verification/`. The P08 release check fails while a default profile has none.
 - Exactly one default text profile and one default anime image profile exist for each tier. `default_tiers` lists the

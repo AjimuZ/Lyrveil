@@ -45,6 +45,7 @@ license gets its line there.
 | `noobai-xl-1.1`, the default image profile ([ADR 0051](decisions/0051-noobai-default-image-profile.md)) | Laxhar Dream Lab | Fair AI Public License 1.0-SD | Illustrious XL v0.1 |
 | `juggernaut-xl-ragnarok`, optional, for the realistic characters ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) | KandooAI | CreativeML OpenRAIL-M | SDXL 1.0, CreativeML Open RAIL++-M |
 | `anima-aesthetic-v1.1`, optional, the second choice for the anime characters ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)) | CircleStone Labs | **CircleStone Labs Non-Commercial License 1.2**: [private use only](#anima-aesthetic-v11) | NVIDIA Cosmos-Predict2, NVIDIA Open Model License |
+| `juggernaut-moss-v1`, optional, the second choice for the realistic characters ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)) | KandooAI, text encoder and VAE converted by Comfy-Org | Apache 2.0 | MOSS-Image by OpenMOSS, Apache 2.0 |
 | `cohere-transcribe-2.0-nano`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Cohere and Cohere Labs, GGUF by handy-computer | Apache 2.0 | None |
 | `supertonic-3`, optional ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) | Supertone, ONNX conversion for sherpa-onnx by csukuangfj2 | BigScience Open RAIL-M, dated August 18, 2022 | None |
 
@@ -200,8 +201,8 @@ Docker Desktop and the NVIDIA driver are prerequisites that the user installs. T
 
 ## Names
 
-KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Anima, CircleStone Labs, Cosmos, Mistral, Cohere, Supertonic, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
+KoboldCpp, ComfyUI, Gemma (named by the `gemma4` template family), Rocinante, Illustrious, NoobAI, Anima, CircleStone Labs, Cosmos, Juggernaut, MOSS-Image, Mistral, Cohere, Supertonic, NVIDIA, CUDA, Docker and Angular are names of their owners, used only to describe compatibility. Lyrveil is not affiliated with them.
 
 ## Attribution
 
-The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Anima by CircleStone Labs, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.
+The README acknowledges these projects: KoboldCpp and KoboldAI Lite, llama.cpp and GGML, ComfyUI, Rocinante X and Rocinante by TheDrummer, the GGUF files by bartowski, Mistral Nemo by Mistral AI, Illustrious XL by OnomaAI Research, NoobAI-XL by Laxhar Dream Lab, Anima by CircleStone Labs, Juggernaut Moss by KandooAI, MOSS-Image by OpenMOSS, Stable Diffusion XL by Stability AI, Cohere Transcribe 2 Nano by Cohere, Supertonic 3 by Supertone, Inter, JetBrains Mono, and Lucide with its Feather part.

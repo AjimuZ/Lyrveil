@@ -947,9 +947,9 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
   The download command, the states and the mounts of the image runtime know them; no profile of the catalog uses it yet.
   Only the static checks ran; waiting on the tests of T-MOD-07 and on a start of the image runtime with the new mounts.
 - [ ] P27.2 Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt
-  ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). Built for Anima: the profile with its three
-  files, a graph of one pass, the tags with the ages in words, the sizes of **Alta** and **Rapida**, the retry in tiles and
-  **Rigenera**. A stored prompt is drawn only by a model of its architecture. Juggernaut Moss is not built yet.
+  ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)): each profile with its three files, a graph of one
+  pass, the sizes of **Alta** and **Rapida**, the retry in tiles and **Rigenera**. Anima gets the tags with the ages in
+  words, Juggernaut Moss a photograph in sentences. A stored prompt is drawn only by a model of its architecture.
   Only the static checks ran; waiting on the tests of T-MOD-07 and T-MOD-08 and on the first pictures.
 - [ ] P27.3 The app can download a missing model of the catalog, say how far it is, pause, go on and cancel
   ([ADR 0107](decisions/0107-download-models-from-the-app.md)). The app itself keeps no route to the Internet: the

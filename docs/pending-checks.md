@@ -631,6 +631,16 @@ twice, and with both your usual model and Rocinante X where the line says **both
   using the model** and write it down. Write down the time from the request to the picture, the time of the reply that
   follows, the video memory and the RAM ([P27.2](roadmap.md#p27-models-inside-the-app),
   [T-MOD-08](testing.md#models), [ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)).
+- [ ] **The first pictures of Juggernaut Moss**, after the safeguards above and the first photographs below. Get it with
+  **Scarica**, 13.01 GB, choose it, and ask for the same pictures as for Anima with characters in **Realistico**. Besides
+  the points above: how many seconds pass before the first step and how many until the picture, the highest video memory
+  and RAM, and whether the reply that follows comes back later than usual. A memory error in **Alta** must end in a
+  picture all the same. In a photo with another person each keeps its own hair and clothes; in five of nobody there is
+  nobody, or the last sentence of the prompt must change ([P27.2](roadmap.md#p27-models-inside-the-app),
+  [T-MOD-08](testing.md#models), [time limits](gpu-orchestration.md#timeouts)).
+- [ ] **Close Lyrveil while Juggernaut Moss draws.** `stop.cmd` waits for the picture, up to two minutes and a half, then
+  stops. After the next start the photo comes once, drawn again if it was cut ([P27.2](roadmap.md#p27-models-inside-the-app),
+  [Safe shutdown](gpu-orchestration.md#safe-shutdown)).
 - [ ] **From one model to the other and back.** With Anima in use ask for a photo, choose NoobAI-XL, ask for another, then
   press **Rigenera** on the first: Anima draws it again. Remove Anima with
   `.\scripts\lyrveil.cmd models -Remove anima-aesthetic-v1.1` and press it once more: the photo says that its model is not

@@ -26,6 +26,10 @@ an entry says "not yet run", the test was written and has not run.
   waveform to jump in, three speeds, and always the text below. Nothing plays by itself, and two are never heard
   together. A recording that got no text says why: ask for it again, or type it. A character's voice says that it is
   generated. Written, not yet run.
+- A second model for the realistic characters, **Juggernaut Moss V1**, in **Modelli AI** (P27.2,
+  [ADR 0108](docs/decisions/0108-the-second-image-model-of-each-style.md)). Juggernaut XL Ragnarok stays the default. Moss
+  is 13.01 GB, comes only when you download it, reads the photo as sentences, and is slower. It has not been tried on a
+  computer yet, and its row says so. Written, not yet run.
 - A second model for the anime characters, **Anima Aesthetic v1.1**, in **Modelli AI** (P27.2,
   [ADR 0108](docs/decisions/0108-the-second-image-model-of-each-style.md)). NoobAI-XL 1.1 stays the default. Anima is 5.63 GB,
   comes only when you download it, and its license allows private use only. It draws once at both qualities, so **Alta**

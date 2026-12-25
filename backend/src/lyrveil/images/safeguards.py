@@ -107,7 +107,8 @@ def check_stored_prompt(positive: str, negative: str) -> str:
     `may_negate` refuses, and with every term of the safety negative. A prompt of today's builder comes back as it is.
 
     Raises ContentPolicyBlockedError, with an Italian detail, when `positive` holds a tag that no picture may draw. The
-    prompts are the tags of lyrveil.images.visual_consistency, joined by ", ".
+    prompts are the tags of lyrveil.images.visual_consistency, joined by ", "; where a prompt is in sentences, the end
+    of one and the start of the next are read together.
     """
     drawn = positive.split(", ")
     if undrawable(drawn):

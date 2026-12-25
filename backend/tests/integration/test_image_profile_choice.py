@@ -18,6 +18,7 @@ from integration.test_image_caption import CARD
 from integration.test_image_job import REQUEST, STAMP, Harness, conversation_of, scalar
 from integration.test_model_profiles import (
     ANIMA,
+    MOSS,
     REALISTIC,
     models_folder,
     place,
@@ -347,6 +348,33 @@ async def test_a_model_in_several_files_draws_a_photo_and_an_avatar(choice: Choi
         (workflow["6"]["inputs"]["width"], workflow["6"]["inputs"]["height"]) for workflow in harness.comfy.workflows
     ]
     assert sizes == [(1040, 1520), (1248, 1248)]
+
+
+@pytest.mark.anyio
+async def test_juggernaut_moss_draws_a_photo_of_a_realistic_character(choice: Choice) -> None:
+    """T-MOD-08: the anime profile does not change, and Rigenera draws the same sentences with the same model."""
+    harness = choice.harness
+    choice.profiles.change(realistic_image_id=MOSS)
+    harness.images.request(realistic_conversation(choice.engine), REQUEST)
+    first = await harness.run_all()
+    choice.profiles.change(realistic_image_id=REALISTIC)
+    harness.images.regenerate(image_of(first.result))
+    await harness.run_stage(RequiredMode.IMAGE)
+    second = await harness.run_stage(RequiredMode.NONE)
+
+    prompts = set()
+    for job in (first, second):
+        assert choice.drawn(image_of(job.result)) == choice.expected(MOSS, "alta")
+        stored = harness.images.get(image_of(job.result))
+        assert stored["workflow_id"] == "moss_image.v1.json"
+        prompts.add((stored["prompt_positive"], stored["prompt_negative"]))
+    ((positive, negative),) = prompts
+    assert positive.startswith("A photograph of a 27 year old adult woman. She has ")
+    assert "child" in negative.split(", ")
+    files = [f"{MOSS}/{item.file}" for item in choice.profile(MOSS).files or []]
+    assert [loaded_by(workflow) for workflow in harness.comfy.workflows] == [files, files]
+    harness.images.request(conversation_of(choice.engine), REQUEST)
+    assert choice.drawn(image_of((await harness.run_all()).result)) == choice.expected(DEFAULT, "alta")
 
 
 @pytest.mark.anyio

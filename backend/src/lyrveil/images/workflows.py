@@ -39,6 +39,10 @@ TEMPLATES: Final[dict[tuple[ImageArchitecture, QualityPreset, bool], str]] = {
     ("anima", "rapida", True): "anima_tiled.v1.json",
     ("anima", "alta", False): "anima.v1.json",
     ("anima", "alta", True): "anima_tiled.v1.json",
+    ("moss_image", "rapida", False): "moss_image.v1.json",
+    ("moss_image", "rapida", True): "moss_image_tiled.v1.json",
+    ("moss_image", "alta", False): "moss_image.v1.json",
+    ("moss_image", "alta", True): "moss_image_tiled.v1.json",
 }
 TEMPLATE_NAME_PATTERN: Final = re.compile(r"^[a-z0-9_]+\.v[0-9]+\.json$")
 
@@ -104,7 +108,10 @@ _MODEL, _TEXT_ENCODER, _VAE, _ONE_POSITIVE, _ONE_NEGATIVE, _ONE_LATENT, _ONE_PAS
     "9",
 )
 # The empty latent of each of those models: the channels and the scale that its sampler expects.
-_LATENT_CLASSES: Final[dict[ImageArchitecture, str]] = {"anima": "EmptyLatentImage"}
+_LATENT_CLASSES: Final[dict[ImageArchitecture, str]] = {
+    "anima": "EmptyLatentImage",
+    "moss_image": "EmptyFlux2LatentImage",
+}
 
 
 @dataclass(frozen=True)

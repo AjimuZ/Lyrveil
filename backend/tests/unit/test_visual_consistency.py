@@ -28,6 +28,8 @@ from lyrveil.policy.forbidden import OVERRIDDEN_STYLE_TAGS, SAFETY_NEGATIVE
 from lyrveil.services.card_rules import validate_card
 
 PRESETS: tuple[ImagePreset, ...] = get_args(ImagePreset)
+# The prompts of the other presets are sentences: unit.test_moss_prompt.
+TAG_PRESETS = tuple(preset for preset in PRESETS if not PROMPT_PRESETS[preset].wording.sentences)
 FAMILIES: tuple[TextTemplate, ...] = get_args(TextTemplate)
 SERVICE = VisualConsistencyService()
 
@@ -106,8 +108,11 @@ def test_the_safety_negative_is_always_present_in_order_after_the_base_negative(
 @pytest.mark.parametrize("preset", PRESETS)
 def test_every_preset_negates_hands_with_extra_fingers(preset: ImagePreset) -> None:
     # Extra fingers were the defect the owner saw most (ADR 0052). `extra digits` is the Danbooru tag for them.
-    fingers = "extra fingers" if preset == "photo" else "extra digits"
-    assert {"bad hands", fingers} <= set(PROMPT_PRESETS[preset].base_negative)
+    others: dict[ImagePreset, set[str]] = {
+        "photo": {"bad hands", "extra fingers"},
+        "moss": {"deformed hands", "extra fingers"},
+    }
+    assert others.get(preset, {"bad hands", "extra digits"}) <= set(PROMPT_PRESETS[preset].base_negative)
 
 
 def test_the_scene_filter_runs_its_steps_in_the_documented_order() -> None:
@@ -233,7 +238,7 @@ FAMILY_SCENES: dict[TextTemplate, dict[str, Any]] = {
 }
 
 
-@pytest.mark.parametrize("preset", PRESETS)
+@pytest.mark.parametrize("preset", TAG_PRESETS)
 def test_the_identity_segment_is_byte_identical_for_every_template_family(preset: ImagePreset) -> None:
     assert set(FAMILY_SCENES) == set(FAMILIES)
     visual = nerea()
@@ -319,7 +324,7 @@ def test_the_outfit_follows_the_scene_unless_clothing_is_locked(
         assert "raincoat" not in prompt.positive
 
 
-@pytest.mark.parametrize("preset", PRESETS)
+@pytest.mark.parametrize("preset", TAG_PRESETS)
 @pytest.mark.parametrize("subject", ["1girl", "1boy", "1other"])
 def test_every_image_has_the_house_style_in_the_first_chunk(preset: ImagePreset, subject: SubjectTag) -> None:
     # ADR 0060: one style for every character, before the identity, with its negative after the base one. ADR 0105: the
