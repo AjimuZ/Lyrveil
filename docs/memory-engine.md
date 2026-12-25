@@ -70,13 +70,11 @@ Since P21.6 the conversations of one character and one persona that have `shares
 
 The shared scope (layer B) is read and never written:
 
-- A memory enters the shared scope only through the user's "Condividi" action, which
-  copies it and sets `origin_conversation_id`.
-- Extraction never writes to the shared scope.
+- Nothing writes to it: not the extraction, and no action of the user. "Condividi", which would copy one memory there,
+  was set aside for the switch **Memoria condivisa** ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)).
 - Per persona ([ADR 0048](decisions/0048-user-personas.md), P11.3): a conversation reads only the shared memories
   whose `persona_id` is its own persona (`memories.persona_id`, set by revision 0020 for existing rows). The read is
-  delivered and tested (T-PSN-05); "Condividi" itself is not built yet, and when it is it must store the origin
-  conversation's persona.
+  delivered and tested (T-PSN-05).
 
 ## The memory record
 
