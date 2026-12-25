@@ -675,7 +675,8 @@ memories at most also bring the user's own words, on a line of their own:
 - **Which messages.** `quotable_messages` (`persistence/memory_retrieval.py`): the user's own, in this chat, neither
   deleted nor edited since, before `quotes_before`, which the builder sets to the first message after the newest
   summary. A message is left out when another memory of it no longer holds, is not sure or is in the profile, when a
-  memory of it was deleted, and, while another chat shares with this one, when it gave any other memory.
+  memory of it was deleted, and, while another chat shares with this one, when it gave any other memory. So is the
+  transcript of a voice note that the user did not correct.
 - **Which words.** `best_words` (`memory/quotes.py`): whole sentences, at most 160 characters, never a question or a
   gesture, and only when they add something to the memory.
 - **Reduction.** `quotes` is the first of `REDUCTION_ORDER`, before the examples: it removes the words of one memory at a

@@ -1569,6 +1569,22 @@ def test_words_that_no_longer_hold_are_not_quoted(
     assert found[made["memory"]] == ""
 
 
+def test_the_words_of_a_voice_note_are_quoted_once_the_user_corrected_them(migrated: Engine) -> None:
+    """T-MEM-32 with ADR 0094: a transcript can hold a wrong word, which a quotation would give to the user."""
+    made = write(migrated, quarrel)
+    _change(
+        migrated,
+        "INSERT INTO voice_clips (id, message_id, variant_id, conversation_id, character_id, source, status, "
+        "file_path, created_at, updated_at) SELECT 'clip', id, active_variant_id, :chat, :character, 'recorded', "
+        "'ready', 'voice/clip.wav', created_at, created_at FROM messages WHERE id = :message",
+        made,
+    )
+    [item] = about_the_sister(migrated, made["character"], made["chat"]).items
+    assert (item.id, item.quote) == (made["memory"], "")
+    _change(migrated, "UPDATE messages SET edited_at = created_at WHERE id = :message", made)
+    assert about_the_sister(migrated, made["character"], made["chat"]).items[0].quote == QUARREL_QUOTE
+
+
 def test_only_a_sure_memory_about_the_user_brings_words(migrated: Engine) -> None:
     """T-MEM-32: not a guess, a memory in a contradiction, one that waits for a review, a limit or a scene of the
     story."""

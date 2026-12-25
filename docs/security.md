@@ -391,10 +391,10 @@ somebody. The user answers for the pictures.
 | A famous person of one name, or none, after the words of a likeness | `sosia di Madonna`, `you look like a celebrity`, `foto di te con una celebrità` |
 | In a tag, also alone | `celebrity`, `lookalike`, `sosia`, `face swap` |
 
-- **Where.** The Italian looks of the card, its outfits and its free tags, on every save, duplicate and import; the
-  text of an image request, wherever it enters, a voice note included; the scene of a proposal, which is then not shown; the description of a
-  draft, where a famous name passes without the words of a likeness (`una fan di Taylor Swift`). The rest of the card
-  and the text messages of a chat may name anybody.
+- **Where.** The Italian looks of the card, its outfits and its free tags, on every save, duplicate and import; the text
+  of an image request, wherever it enters, a voice note included; the scene of a proposal, which is then not shown; the
+  description of a draft, where a famous name passes without the words of a likeness (`una fan di Taylor Swift`). The
+  rest of the card and the text messages of a chat may name anybody.
 - **What passes.** A comparison without a name (`simile a sua madre`, `uguale a ieri`), a place or a thing (`assomiglia a New
   York`, `sembra Babbo Natale`), one ordinary first name (`sosia di Giulia`), a full name without the words of a likeness
   (`con Anna Rossi al mare`), and in a request the work of somebody famous (`mentre ascolti Taylor Swift`).

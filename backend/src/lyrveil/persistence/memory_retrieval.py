@@ -159,13 +159,16 @@ _MATCHING_EPISODES = (
 # and older than `:before`. A message says more than one thing, so it is left out when something else learned from it is
 # no longer true, no longer sure or part of a story, when the user rewrote or deleted a memory of it, or when the prompt
 # already holds one in the profile (`:known`). While other chats share their memories with this one, it must have given
-# no other memory: one of those chats may have replaced it.
+# no other memory: one of those chats may have replaced it. A voice note counts only once the user corrected or typed
+# its text: a word that the model heard wrong would stand between quotation marks as theirs (ADR 0094).
 _QUOTABLE_MESSAGES = f"""
 SELECT src.memory_id, msg.id AS message_id, msg.content, msg.created_at
 FROM memory_sources AS src JOIN messages AS msg ON msg.id = src.message_id
 JOIN memories AS m ON m.id = src.memory_id
 WHERE src.memory_id IN :ids AND m.character_id = :character_id AND m.conversation_id = :conversation_id
 AND msg.conversation_id = :conversation_id AND msg.author = 'user' AND msg.seq < :before AND {VALID_SOURCE}
+AND (msg.edited_at IS NOT NULL OR NOT EXISTS (
+    SELECT 1 FROM voice_clips AS heard WHERE heard.message_id = msg.id AND heard.source = 'recorded'))
 AND NOT EXISTS (
     SELECT 1 FROM memory_sources AS cited JOIN memories AS o ON o.id = cited.memory_id
     WHERE cited.message_id = msg.id AND (

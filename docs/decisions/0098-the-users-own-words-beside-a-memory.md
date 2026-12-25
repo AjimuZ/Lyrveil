@@ -28,7 +28,9 @@ Status: accepted (2026-12-25). Amends: how block 5 is written
   common, because one common word is no topic, and an `fts` part of at least 0.75. A limit, a promise or an open thread brings none, because an old request would read as one of now, and neither
   does the story, because an old scene could start again.
 - **Which message.** A source the user wrote in this chat, still as it was read, and covered by a summary: the history
-  can hold every later one. A chat of the pool gives its memories and never its messages.
+  can hold every later one. A chat of the pool gives its memories and never its messages. A voice note counts only once
+  the user corrected or typed its text, because a word that a model heard wrong would stand between quotation marks as
+  theirs ([ADR 0094](0094-voice-notes-in-the-chat.md)).
 - **A message says more than one thing.** It is left out when another memory of it was replaced, refuted, rewritten or
   deleted by the user, is in doubt, has expired, waits for a review, belongs to the story or asks to change the
   character, and when the profile already holds one. While another chat shares its memories with this one, it is left out
