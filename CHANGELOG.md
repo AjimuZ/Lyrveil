@@ -11,6 +11,8 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- The chat list says when the last message is a voice message, with its text once it is there (P24.8). Written, not yet
+  run.
 - When the microphone does not open, the chat says why and what to do (P24.8,
   [ADR 0113](docs/decisions/0113-recording-a-voice-message-in-the-browser.md)): ask again, or open **Microfono dal
   telefono** where the page is not secure. You can also send a sound file made with another app, up to 3 minutes long,

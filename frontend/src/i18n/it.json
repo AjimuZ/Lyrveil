@@ -93,6 +93,7 @@
   "chats.dismiss": "Chiudi",
   "chats.preview.you": "Tu: {text}",
   "chats.preview.image": "Immagine",
+  "chats.preview.voice": "Messaggio vocale: {text}",
   "chats.activity.typing": "Sta scrivendo…",
   "chats.activity.drawing": "Sta disegnando…",
   "chats.activity.queued": "In coda",

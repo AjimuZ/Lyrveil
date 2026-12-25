@@ -271,7 +271,8 @@ Delivered in P02.6a (`features/chats/chat-list-screen.ts`): search (debounced 25
 
 Delivered in P07.6 (T-MSG-10, `chat-list-screen.*`, `chats-store.ts`): each row shows the unread count as a badge
 (accessible name such as **3 messaggi non letti**), a one-line preview of the newest finished message (the user's own
-prefixed with **Tu:**, an image without a caption named **Immagine**) and, while the character has a reply in progress,
+prefixed with **Tu:**, an image without a caption named **Immagine**, a message with a sound named **Messaggio vocale**,
+followed by its text once it is there) and, while the character has a reply in progress,
 **Sta scrivendo…**, **Sta disegnando…** or **In coda** in its place. `ChatsStore.follow` (called by the screen, undone on
 destroy) keeps the rows live: `message.*`, `typing.*` and `image.completed` events and a resync reload the list once
 after 300 ms. The queue hint is the server's `activity`, so it does not say whether a reply waits behind an image (the

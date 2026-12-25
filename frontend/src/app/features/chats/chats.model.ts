@@ -9,6 +9,8 @@ export interface LastMessage {
   readonly author: 'user' | 'character' | 'system';
   readonly kind: string;
   readonly text: string;
+  /** Whether it has a sound to play. The text of a voice message is empty until its transcript is there. */
+  readonly voice: boolean;
 }
 
 /** What the character is doing in a chat: producing text, drawing an image, or waiting in the queue. */

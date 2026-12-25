@@ -9,7 +9,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
 import { ChatsLayout } from './chats-layout';
-import { Conversation } from './chats.model';
+import { Conversation, LastMessage } from './chats.model';
+import { ChatsStore } from './chats-store';
 
 @Component({ template: '<p class="pane">pane</p>' })
 class Pane {}
@@ -160,6 +161,29 @@ describe('ChatsLayout', () => {
     expect(root().querySelectorAll('ul[aria-label="Conversazioni"] li')).toHaveLength(1);
     expect(root().textContent).not.toContain('Ripristina');
     expect(root().querySelector('.pane')).not.toBeNull();
+  });
+
+  it('says in a row that the last message is a voice message, with its text once it is there (T-VOC-12)', async () => {
+    const row = (id: string, last: LastMessage): Conversation => ({ ...chat(id, id), last_message: last });
+    void TestBed.inject(ChatsStore).reload();
+    backend.expectOne((request) => request.url === '/api/v1/conversations').flush({
+      items: [
+        row('a', { author: 'user', kind: 'text', text: '', voice: true }),
+        row('b', { author: 'user', kind: 'text', text: 'Ciao, sono qui.', voice: true }),
+        row('c', { author: 'character', kind: 'text', text: 'Arrivo!', voice: true }),
+        row('d', { author: 'character', kind: 'text', text: 'Arrivo!', voice: false }),
+        row('e', { author: 'character', kind: 'image', text: '', voice: false }),
+      ],
+    });
+    await settle();
+    const previews = Array.from(root().querySelectorAll('[data-testid="chat-preview"]')).map((line) => line.textContent);
+    expect(previews).toEqual([
+      'Tu: Messaggio vocale',
+      'Tu: Messaggio vocale: Ciao, sono qui.',
+      'Messaggio vocale: Arrivo!',
+      'Arrivo!',
+      'Immagine',
+    ]);
   });
 
   it('keeps the list while chats open and close, so it does not load again', async () => {

@@ -164,7 +164,7 @@ describe('ChatsStore', () => {
     await vi.advanceTimersByTimeAsync(1);
     backend
       .expectOne(isList)
-      .flush({ items: [chat('a', { unread_count: 2, activity: 'typing', last_message: { author: 'character', kind: 'text', text: 'Ciao' } })] });
+      .flush({ items: [chat('a', { unread_count: 2, activity: 'typing', last_message: { author: 'character', kind: 'text', text: 'Ciao', voice: false } })] });
     await vi.advanceTimersByTimeAsync(0);
     expect(store.items()[0]?.unread_count).toBe(2);
 

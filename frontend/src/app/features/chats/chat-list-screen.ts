@@ -260,14 +260,19 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     return formatActivity(conversation.last_message_at ?? conversation.created_at, new Date(), this.translator.locale());
   }
 
-  /** The one-line preview of the newest finished message: the user's own are prefixed, an image without a caption is
-   * named. Empty while the chat has no finished message. */
+  /** The one-line preview of the newest finished message: the user's own are prefixed, an image without a caption and a
+   * voice message are named. Empty while the chat has no finished message. */
   protected preview(conversation: Conversation): string {
     const last = conversation.last_message;
     if (last === null || last === undefined) {
       return '';
     }
-    const text = last.text !== '' ? last.text : last.kind === 'text' ? '' : this.translator.t('chats.preview.image');
+    let text = last.text;
+    if (last.voice) {
+      text = text === '' ? this.translator.t('conv.voice.message') : this.translator.t('chats.preview.voice', { text });
+    } else if (text === '' && last.kind !== 'text') {
+      text = this.translator.t('chats.preview.image');
+    }
     return last.author === 'user' && text !== '' ? this.translator.t('chats.preview.you', { text }) : text;
   }
 
