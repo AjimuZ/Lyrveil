@@ -539,9 +539,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
   reader: it is new, it was there and is now certain, or it was there and is in doubt. A refusal stays in the sheet with
   its reason. Under the fields are the memories the message has already given (`GET /memories?message_id=`), each with
   **Tieni questo**, or **Apri nella memoria** when it is in doubt or of a kind the message cannot give; the sheet works
-  without them when they cannot be read. The newest reply now has seven buttons in the selection bar, which fill a
-  phone 320 px wide; under 360 px the number beside them is not drawn. Tests: `conversation-screen.spec.ts` and
-  `remember-message.spec.ts` (unit), `tests/e2e/specs/conversation.spec.mjs`. Written, not yet run.
+  without them when they cannot be read. The newest reply now has seven buttons and the directions in the selection
+  bar. On a phone they stay on one line: the directions are narrower, on the narrowest phones all shrink a little in
+  width and none in height, and under 375 px the number beside them is not drawn. Tests: `conversation-screen.spec.ts`
+  and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in `tests/e2e/specs` (end to end).
+  Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says

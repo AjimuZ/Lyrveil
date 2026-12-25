@@ -138,7 +138,7 @@ no test of these days has ever run, so the mistake can be in the test. Then:
 
 Many tests run here for the first time: [T-CON-08](testing.md#consistency) with V14,
 [T-CON-12](testing.md#consistency) to [T-CON-15](testing.md#consistency), [T-MEM-24](testing.md#memory) to
-[T-MEM-33](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
+[T-MEM-34](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
 [T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
@@ -242,7 +242,7 @@ changed.
 - [ ] `test quality LongMemory`: 336 messages with each text model of the catalog, about 32 minutes for each,
   computed. Every reply, every wait and a merged summary in a prompt are required. The other targets are only
   recorded: 80 % right answers, at most 5 replies in person in 100 after a gesture, none in the last 10 of the scene.
-  **This is the baseline.** It must run on code without P25.4, P25.5 and P25.6: commit `980e841` is the last one before
+  **This is the baseline.** It must run on code without P25.2 to P25.6: commit `980e841` is the last one before
   them. Build the images of that commit first, and come back to the newest code after it.
   Keep the file outside `test-results\` too. Closes [P21.12](roadmap.md#p21-long-term-coherence)
   ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat),
@@ -256,7 +256,8 @@ changed.
   ([T-QLT-09](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat)).
 - [ ] **The same run on the newest code**, with the same model and mode. The right answers may not fall, and the wrong or
   invented facts may not rise. If something is worse, run it at the commits `Use the topic, the goals and the changes of
-  the story`, `Keep a short profile of the user in every prompt` and `Bring the user's own words back with a memory` of
+  the story`, `Keep a short profile of the user in every prompt`, `Bring the user's own words back with a memory`,
+  `Summarize at once what the last prompt left out` and `Count a fact the user says again as said now` of
   `git log --oneline`, to find the one that did it. Decides whether each change stays
   ([P25](roadmap.md#p25-long-memory-and-daily-use), exit,
   [ADR 0097](decisions/0097-a-short-profile-of-the-user.md),
@@ -500,6 +501,17 @@ twice, and with both your usual model and Rocinante X where the line says **both
   gave, and does not copy the line `Parole di ...` nor its quotation marks
   ([P25.5](roadmap.md#p25-long-memory-and-daily-use),
   [ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)).
+- [ ] **The last words of an evening.** Write at least 4 messages with a new fact, wait 16 minutes without closing
+  Lyrveil, then open another chat of the same character that shares its memories. The fact is in the Memory Studio and
+  the other chat knows it ([P25.1](roadmap.md#p25-long-memory-and-daily-use),
+  [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)).
+- [ ] **Ricorda questo.** Keep one message of yours and one of the character, and ask about both an hour later. The
+  replies use them as sure. Keep the same words again: the banner says that the memory was there
+  ([P25.7](roadmap.md#p25-long-memory-and-daily-use), [T-MEM-34](testing.md#memory)).
+- [ ] **A memory you deleted stays away.** Delete one about you, then talk until the character names that fact by
+  itself. It is not in the Memory Studio after the next replies, and it is there after you say it again
+  ([P25.3](roadmap.md#p25-long-memory-and-daily-use), [T-MEM-28](testing.md#memory) to
+  [T-MEM-30](testing.md#memory)).
 - [ ] **The goals of the story.** After two evenings about the same plan, the character takes it up again by itself and
   does not repeat it in every reply ([P25.6](roadmap.md#p25-long-memory-and-daily-use)).
 - [ ] **Memoria condivisa.** Two chats of one character share, a third has another persona. A fact told in the first
@@ -710,8 +722,11 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 - [ ] **Salva** on a photo and **Scarica la chat** keep the file and the app stays open. Days, authors and accents are
   right. Then delete the file: it is not encrypted ([P25.16](roadmap.md#p25-long-memory-and-daily-use),
   [T-MSG-22](testing.md#messaging)).
-- [ ] A long press opens the menu of a chat and the selection of a message, with **Perché questa risposta** and the
-  directions ([P25.13](roadmap.md#p25-long-memory-and-daily-use), [P25.15](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] A long press opens the menu of a chat and the selection of a message, with **Perché questa risposta**,
+  **Ricorda questo** and the directions. On a phone 320 px wide the eight buttons of the newest reply stay on one line
+  and each can be tapped. The sheet of **Ricorda questo** can be used with the keyboard open
+  ([P25.7](roadmap.md#p25-long-memory-and-daily-use), [P25.13](roadmap.md#p25-long-memory-and-daily-use),
+  [P25.15](roadmap.md#p25-long-memory-and-daily-use)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).
@@ -746,6 +761,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   photo ([P25.14](roadmap.md#p25-long-memory-and-daily-use)).
 - [ ] **A memory about a child of yours.** "Ha una figlia di 8 anni" is refused, as every mention of a minor. Keep it,
   or change it with an ADR ([P21.13](roadmap.md#p21-long-term-coherence), [T-SEC-07](testing.md#security)).
+- [ ] **A quiet chat that could not be read.** After three failed tries it waits for your next message. Keep it, or try
+  again by itself a day later ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)).
 - [ ] **An old matter weeks later.** A spontaneous message that was held back still arrives when you return. Keep it,
   or drop it after some days ([P07.8](roadmap.md#p07-advanced-messaging)).
 - [ ] **The context cache stays in f16?** The study says yes. The other value needs 256 MiB freed, at most 5 % less
