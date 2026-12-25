@@ -314,6 +314,10 @@ describe('ModelSettingsScreen', () => {
 
   it('asks for the settings once when the two reads keep telling different states', async () => {
     socket.resync();
+    // The memory of the card is read again too.
+    backend
+      .expectOne('/api/v1/system/resources')
+      .flush(resources('LLM_READY', { profile_id: 'piccolo', display_name: 'Profilo piccolo', level: 'A', context_size: 8192 }));
     backend.expectOne(DOWNLOAD).flush(files({ profiles: [downloadable('altro')] }));
     await settle();
     backend.expectOne('/api/v1/settings/models').flush(settings('piccolo'));
