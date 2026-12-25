@@ -42,6 +42,8 @@ backend/
     prompts/             Prompt modules, pattern lists by language, structured schemas (no PromptTemplateService)
     images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader;
                          settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073)
+    voice/               The voice of a character: catalog.py (the ten voices and how they sound) and matching.py (which one
+                         suits a card); pure (ADR 0095)
     jobs/                JobScheduler, job handlers, retry policy
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService

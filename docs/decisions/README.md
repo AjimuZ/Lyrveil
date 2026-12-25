@@ -115,3 +115,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0113](0113-recording-a-voice-message-in-the-browser.md) | One tap records with free hands; the microphone is on only while the page shows it, and what was said is always kept | Accepted |
 | [0094](0094-voice-notes-in-the-chat.md) | Voice notes in the chat: a text message with a sound, a reply that waits for the transcripts of its chat, and a second worker for speech | Accepted |
+| [0095](0095-one-voice-for-each-character-and-replies-by-voice.md) | One voice for each character, proposed once by rules and changed only by the user; replies by voice as a written text with a sound that can only be added | Accepted |
