@@ -202,10 +202,12 @@ test.describe('a chat', () => {
     await expect(page.getByRole('list', { name: 'Conversazioni' })).toBeHidden();
     await expect(page.getByRole('navigation', { name: 'Navigazione principale' })).toBeHidden();
     await expect(page.getByRole('link', { name: 'Torna alle conversazioni' })).toBeVisible();
-    const send = page.getByRole('button', { name: 'Invia', exact: true });
-    const sendBox = await send.boundingBox();
-    expect(Math.round(sendBox.width)).toBe(48);
-    expect(Math.round(sendBox.height)).toBe(48);
+    // The microphone is in the place of **Invia** while the message is empty.
+    const microphone = page.getByRole('button', { name: 'Registra un messaggio vocale' });
+    await expect(microphone).toBeVisible();
+    const box = await microphone.boundingBox();
+    expect(Math.round(box.width)).toBe(48);
+    expect(Math.round(box.height)).toBe(48);
     const photo = await page.getByRole('button', { name: 'Chiedi una foto' }).boundingBox();
     expect(photo.width).toBeGreaterThanOrEqual(44);
     expect(photo.height).toBeGreaterThanOrEqual(44);

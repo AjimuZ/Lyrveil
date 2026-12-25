@@ -1,5 +1,5 @@
 // The composer's counter pill: empty (and so hidden by :empty) below 7000 characters, the count from 7000, the refusal
-// over 8000.
+// over 8000. The microphone is in the place of Invia only while there is nothing to send and a recording can be made.
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { ConversationComposer, COUNTER_FROM } from './conversation-composer';
@@ -33,5 +33,26 @@ describe('ConversationComposer', () => {
     fixture.detectChanges();
     expect(counter.textContent).toContain('supera il limite');
     expect(counter.classList.contains('over')).toBe(true);
+  });
+
+  it('offers the microphone while the message is empty and voice messages work, and Invia otherwise (T-VOC-12)', () => {
+    const { fixture } = setup('  ');
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (): HTMLButtonElement => root.querySelector('button.send') as HTMLButtonElement;
+    expect([button().getAttribute('aria-label'), button().disabled]).toEqual(['Invia', true]);
+
+    let asked = 0;
+    let sent = 0;
+    fixture.componentInstance.record.subscribe(() => (asked += 1));
+    fixture.componentInstance.send.subscribe(() => (sent += 1));
+    fixture.componentRef.setInput('canRecord', true);
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Registra un messaggio vocale');
+    button().click();
+    expect([asked, sent]).toEqual([1, 0]);
+
+    fixture.componentRef.setInput('draft', 'Ciao');
+    fixture.detectChanges();
+    expect([button().getAttribute('aria-label'), button().disabled]).toEqual(['Invia', false]);
   });
 });

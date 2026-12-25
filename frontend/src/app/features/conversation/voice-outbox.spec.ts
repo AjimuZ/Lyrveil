@@ -113,6 +113,11 @@ describe('VoiceOutbox (T-VOC-12)', () => {
     upload('c1').flush({ code: 'NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
     await settle();
     expect(states()).toEqual([]);
+
+    // A recording that was still being prepared when the chat went away.
+    outbox.keep('c1', take(2000));
+    outbox.send('c1', take(2000));
+    expect([[...outbox.drafts().keys()], states()]).toEqual([['c2'], []]);
   });
 
   it('has the browser ask before it closes the page, only while a recording would be lost', async () => {

@@ -11,6 +11,11 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Record a voice message in the chat (P24.8, [ADR 0113](docs/decisions/0113-recording-a-voice-message-in-the-browser.md)),
+  also from the phone over HTTPS. While the message is empty the microphone takes the place of **Invia**: one tap
+  starts, and your hands are free. Send it at once, or stop, hear it, and send it or throw it away. A call, a locked
+  phone, another chat or the limit of 3 minutes ends the recording and keeps it. On a slow network you see how much has
+  left, and one that does not arrive can be sent again. It needs the model that transcribes. Written, not yet run.
 - A voice message plays in the chat (P24.8, [ADR 0094](docs/decisions/0094-voice-notes-in-the-chat.md)): a button, a
   waveform to jump in, three speeds, and always the text below. Nothing plays by itself, and two are never heard
   together. A recording that got no text says why: ask for it again, or type it. A character's voice says that it is
@@ -41,6 +46,8 @@ an entry says "not yet run", the test was written and has not run.
   Before, only a PowerShell command could. Written, not yet run.
 - **Impostazioni** has **Messaggi vocali** (P24.9): a switch, and when the characters answer with their voice: never, after
   a voice message of yours, or now and then too. Written, not yet run.
+  voice, and a downloaded chat shows each note with its length. It needs the speech service and its model. Written, not
+  yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
   cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start

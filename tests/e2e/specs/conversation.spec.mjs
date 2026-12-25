@@ -120,7 +120,9 @@ test('the composer sends with Enter, keeps a line break with Shift+Enter and cou
 
   const composer = page.getByLabel('Scrivi un messaggio');
   const send = page.getByRole('button', { name: 'Invia', exact: true });
-  await expect(send).toBeDisabled();
+  // There is nothing to send yet, so the button records.
+  await expect(page.getByRole('button', { name: 'Registra un messaggio vocale' })).toBeVisible();
+  await expect(send).toHaveCount(0);
 
   await composer.fill('riga uno');
   await composer.press('Shift+Enter');

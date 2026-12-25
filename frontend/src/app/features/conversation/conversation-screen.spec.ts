@@ -14,6 +14,10 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideApi } from '../../core/api/providers';
 import { AUDIO_ELEMENT_FACTORY, VoicePlayer } from '../../core/audio/voice-player';
 import { FakeAudio } from '../../core/audio/voice-player.testing';
+import { RECORDING_HOST } from '../../core/audio/voice-recorder';
+import { FakeMicrophone } from '../../core/audio/voice-recorder.testing';
+import { SAMPLE_RATE } from '../../core/audio/wav-encoder';
+import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
@@ -23,6 +27,7 @@ import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
 import { Message, TRANSCRIPTION_MODEL, Voice } from './conversation.model';
+import { SOUND_DECODER } from './voice-input';
 import { VoiceOutbox } from './voice-outbox';
 
 const chat: Conversation = {
@@ -74,6 +79,7 @@ describe('ConversationScreen', () => {
   const originalDialog = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
+  let microphone: FakeMicrophone;
 
   beforeAll(() => {
     // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
@@ -110,6 +116,13 @@ describe('ConversationScreen', () => {
   };
 
   async function open(messages: Message[], conversation: Conversation = chat, next: number | null = null): Promise<void> {
+    microphone = new FakeMicrophone();
+    const twoSeconds = {
+      sampleRate: SAMPLE_RATE,
+      length: 2 * SAMPLE_RATE,
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(2 * SAMPLE_RATE),
+    };
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -123,6 +136,9 @@ describe('ConversationScreen', () => {
         provideHttpClientTesting(),
         { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
         { provide: AUDIO_ELEMENT_FACTORY, useValue: () => new FakeAudio().element },
+        { provide: RECORDING_HOST, useValue: microphone.host },
+        { provide: SECURE_PAGE, useValue: true },
+        { provide: SOUND_DECODER, useValue: () => Promise.resolve(twoSeconds) },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -133,7 +149,7 @@ describe('ConversationScreen', () => {
       next_before_seq: next,
     });
     await settle();
-    // The read mark answers with the chat; the lore links of the details answer empty.
+    // The read mark answers with the chat; the lore links of the details answer empty, and no voice message can be made.
     for (const request of backend.match(() => true)) {
       request.flush(request.request.url.endsWith('/read') ? conversation : { items: [] });
     }
@@ -742,6 +758,74 @@ describe('ConversationScreen', () => {
       receive('message.deleted', { message_id: 'm2' });
       await settle();
       expect(player.current()).toBe('elsewhere');
+    });
+  });
+
+  describe('recording a voice message (T-VOC-12)', () => {
+    const now = new Date().toISOString();
+    const named = (name: string): HTMLButtonElement | null =>
+      root().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    const press = async (name: string): Promise<void> => {
+      named(name)?.click();
+      await settle();
+    };
+
+    /** Opens the chat and lets the server say that voice messages work, as it does once their model has arrived. */
+    async function openWithVoice(): Promise<void> {
+      await open([message('m1', 1, now)]);
+      expect(named('Registra un messaggio vocale')).toBeNull();
+      document.dispatchEvent(new Event('visibilitychange'));
+      backend
+        .expectOne('/api/v1/voice')
+        .flush({ enabled: true, replies: 'mirror', transcription_ready: true, speech_ready: true });
+      await settle();
+    }
+
+    it('records in the place of the composer, sends it and gives the caret back', async () => {
+      await openWithVoice();
+      await press('Registra un messaggio vocale');
+      expect(root().querySelector('#composer')).toBeNull();
+      microphone.allow();
+      await settle();
+      microphone.speak('ciao');
+      // The clock stands still, so the taps below are quick however slow the test is.
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+      await press('Invia');
+      expect(microphone.open).toBe(0);
+      expect(root().querySelector('li.pending lyr-voice-note')).not.toBeNull();
+      backend.expectOne('/api/v1/conversations/c1/voice-messages');
+      expect(document.activeElement).toBe(root().querySelector('#composer'));
+
+      // The second of two quick taps falls on the microphone, which is where Invia was.
+      await press('Registra un messaggio vocale');
+      expect([microphone.asked, root().querySelector('#composer') === null]).toEqual([0, false]);
+    });
+
+    it('says why it cannot record until the user goes on, and the text can still be written', async () => {
+      await openWithVoice();
+      await press('Registra un messaggio vocale');
+      microphone.refuse('NotFoundError');
+      await settle();
+      const notice = (): string | undefined => root().querySelector('[data-testid="voice-notice"]')?.textContent?.trim();
+      expect(notice()).toBe("Non c'è nessun microfono.");
+      const field = root().querySelector<HTMLTextAreaElement>('#composer') as HTMLTextAreaElement;
+      field.value = 'Ciao';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      await settle();
+      expect(notice()).toBeUndefined();
+      expect(named('Invia')?.disabled).toBe(false);
+    });
+
+    it('gives the microphone back and keeps the recording in its chat when the user goes elsewhere', async () => {
+      await openWithVoice();
+      await press('Registra un messaggio vocale');
+      microphone.allow();
+      await settle();
+      microphone.speak('ciao');
+      await harness.navigateByUrl('/chats');
+      expect(microphone.open).toBe(0);
+      await settle();
+      expect([...TestBed.inject(VoiceOutbox).drafts().keys()]).toEqual(['c1']);
     });
   });
 

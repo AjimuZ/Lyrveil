@@ -53,6 +53,8 @@ import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
+import { VoiceAbilitiesStore } from './voice-abilities';
+import { VoiceInput } from './voice-input';
 import {
   VoiceView,
   canTranscribeAgain,
@@ -63,6 +65,7 @@ import {
   voiceView,
 } from './voice-message';
 import { VoiceNote } from './voice-note';
+import { VoiceRecorderBar } from './voice-recorder-bar';
 
 /**
  * Where a long press on a message opens the selection bar: phones, and touch screens of any width, which have no hover
@@ -94,6 +97,9 @@ const FIND_CONTEXT = 20;
  * Rows of one line, the shortest, settle in 8 on a phone or a laptop, and Angular stops a change detection after 10.
  */
 const CENTRE_TURNS = 8;
+
+/** How long the microphone ignores a tap once the composer is empty again: it takes the place of the button just used. */
+const SECOND_TAP_MS = 500;
 
 /** How long the banner of **Ricorda questo** stays: one of its sentences names a place to go to. */
 const REMEMBERED_MS = 6000;
@@ -175,7 +181,10 @@ export interface DayRow {
  * Voice messages (ADR 0094): a message with a sound shows its player (`lyr-voice-note`) above its text, which is always
  * there. A recording of the user waits for its transcript, with **Ferma**; one that got none says why, and can be
  * transcribed again or typed, which sends it again at the end of the chat. It can be deleted in every state. The sound
- * stops when its message leaves the chat, and with the screen.
+ * stops when its message leaves the chat, and with the screen. While the composer is empty and voice messages can work
+ * (`VoiceAbilitiesStore`), its button records: `lyr-voice-recorder-bar` then stands in for the composer until the
+ * recording is sent or thrown away. The recording ends and waits in its chat when the user goes to another chat, to the
+ * details page or to another screen (`VoiceInput`).
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -220,8 +229,9 @@ export interface DayRow {
     RegenerateMenu,
     VirtualSpacer,
     VoiceNote,
+    VoiceRecorderBar,
   ],
-  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore],
+  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore, VoiceInput],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
   templateUrl: './conversation-screen.html',
   styleUrl: './conversation-screen.scss',
@@ -234,11 +244,14 @@ export class ConversationScreen {
   protected readonly store = inject(ConversationStore);
   protected readonly details = inject(ConversationDetailsStore);
   protected readonly find = inject(ChatFindStore);
+  protected readonly voice = inject(VoiceInput);
+  protected readonly abilities = inject(VoiceAbilitiesStore);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   private readonly composer = viewChild(ConversationComposer);
+  private readonly recorderBar = viewChild(VoiceRecorderBar);
   private readonly router = inject(Router);
   private readonly editor = viewChild<ElementRef<HTMLTextAreaElement>>('editor');
   private readonly finder = viewChild(ChatFind);
@@ -281,6 +294,8 @@ export class ConversationScreen {
   /** What **Ricorda questo** has just done, in words, or empty. It leaves after `REMEMBERED_MS`. */
   protected readonly rememberedText = signal('');
   private rememberedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When the button of the composer last became the microphone under the finger. */
+  private emptiedAt = 0;
 
   /** The key of the message selected by a long press (phones and touch screens), or null. */
   protected readonly selected = signal<string | null>(null);
@@ -599,7 +614,8 @@ export class ConversationScreen {
       const shown =
         current !== null &&
         (this.store.messages().some((message) => message.voice?.id === current) ||
-          this.store.pending().some((entry) => entry.clientMessageId === current));
+          this.store.pending().some((entry) => entry.clientMessageId === current) ||
+          this.voice.preview()?.id === current);
       untracked(() => {
         if (shown) {
           heard = current;
@@ -608,6 +624,36 @@ export class ConversationScreen {
           heard = null;
         }
       });
+    });
+    // Once the bar has gone the caret returns to the composer, whatever became of the recording. In a chat that has just
+    // opened the focus stays where it is.
+    let recordingIn = '';
+    effect(() => {
+      const busy = this.voice.mode() !== 'none';
+      untracked(() => {
+        const id = this.conversationId();
+        if (busy) {
+          recordingIn = id;
+        } else if (recordingIn !== '') {
+          this.emptiedAt = Date.now();
+          if (recordingIn === id) {
+            afterNextRender(() => this.returnToComposer(), { injector: this.injector });
+          }
+          recordingIn = '';
+        }
+      });
+    });
+    // The details page of a phone covers the bar, and the microphone is on only where it can be seen.
+    effect(() => {
+      if (this.details.page()) {
+        untracked(() => this.voice.leave());
+      }
+    });
+    // The microphone is there or not in the chat that opens, and once the model that transcribes has arrived.
+    effect(() => {
+      this.conversationId();
+      this.transcriptionMissing();
+      untracked(() => void this.abilities.refresh());
     });
     const destroy = inject(DestroyRef);
     destroy.onDestroy(() => {
@@ -651,6 +697,7 @@ export class ConversationScreen {
         this.directionDialog()?.close();
         this.rememberedText.set('');
         this.draft.set(loadDraft(id));
+        this.voice.follow(id);
         this.followUrl(this.router.url);
         void this.store.open(id);
       });
@@ -765,9 +812,18 @@ export class ConversationScreen {
     }
     this.draft.set('');
     saveDraft(this.conversationId(), '');
+    this.emptiedAt = Date.now();
+    this.voice.dismiss();
     this.follow.set(true);
     void this.store.send(text);
     this.returnToComposer();
+  }
+
+  /** The microphone of the composer. The second of two quick taps on **Invia** or on the bin starts nothing. */
+  protected record(): void {
+    if (Date.now() - this.emptiedAt >= SECOND_TAP_MS) {
+      void this.voice.record();
+    }
   }
 
   /**
@@ -893,13 +949,17 @@ export class ConversationScreen {
   }
 
   protected typed(text: string): void {
+    this.voice.dismiss();
     this.draft.set(text);
     saveDraft(this.conversationId(), text);
   }
 
-  /** The tab was shown again: replies that arrived while it was hidden are now read. */
+  /** The tab was shown again: replies that arrived while it was hidden are now read, and voice messages may work now. */
   protected becameVisible(): void {
     void this.store.markRead();
+    if (document.visibilityState !== 'hidden' && !this.abilities.canRecord()) {
+      void this.abilities.refresh();
+    }
   }
 
   protected startEdit(message: Message): void {
@@ -1060,10 +1120,13 @@ export class ConversationScreen {
    * After a send, an edit, the find bar, the language notice or a direction, the next message is typed in the composer.
    * With a mouse and keyboard the caret goes back into it. On a touch screen the composer lets go of the caret instead,
    * so the on-screen keyboard closes and the reply has the whole screen; a tap on the field opens it again
-   * (docs/frontend.md, screen 2).
+   * (docs/frontend.md, screen 2). While a recording stands in for the composer, its bar takes the focus.
    */
   protected returnToComposer(): void {
-    if (matchesMedia(TOUCH_QUERY)) {
+    const bar = this.recorderBar();
+    if (bar !== undefined) {
+      bar.focus();
+    } else if (matchesMedia(TOUCH_QUERY)) {
       this.composer()?.release();
     } else {
       this.composer()?.focus();

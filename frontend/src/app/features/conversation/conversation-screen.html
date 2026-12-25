@@ -311,13 +311,22 @@
         </div>
       </div>
 
-      <lyr-conversation-composer
-        [draft]="draft()"
-        (draftChange)="typed($event)"
-        (send)="submit()"
-        (editLast)="editLast($event)"
-        (askPhoto)="askForPhoto()"
-      />
+      @if (voice.notice(); as notice) {
+        <p class="banner" data-testid="voice-notice">{{ notice | t }}</p>
+      }
+      @if (voice.mode() === 'none') {
+        <lyr-conversation-composer
+          [draft]="draft()"
+          [canRecord]="abilities.canRecord()"
+          (draftChange)="typed($event)"
+          (send)="submit()"
+          (editLast)="editLast($event)"
+          (askPhoto)="askForPhoto()"
+          (record)="record()"
+        />
+      } @else {
+        <lyr-voice-recorder-bar />
+      }
     </div>
   }
 </div>

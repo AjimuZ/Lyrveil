@@ -1,0 +1,82 @@
+// What the bar adds to the band of the composer: the bin, and what the field shows in each step. Every step is as tall as
+// the composer, except the recording that waits, which is a line taller for its time.
+.composer {
+  align-items: center;
+}
+
+.field {
+  align-items: center;
+  gap: var(--ob-sp-2);
+  padding: 0 2px 0 var(--ob-sp-3);
+
+  // The button inside shows its own focus.
+  &:focus-within {
+    outline: none;
+  }
+
+  &:has(lyr-voice-note) {
+    padding: 2px 2px 2px var(--ob-sp-1);
+  }
+}
+
+lyr-voice-note {
+  flex: 1;
+  min-width: 0;
+}
+
+.wait {
+  flex: 1;
+  margin: 0;
+  padding: var(--ob-sp-2) 0;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-small);
+}
+
+.live {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ob-danger);
+  animation: live 1.6s var(--ob-ease-standard) infinite;
+}
+
+.time {
+  flex: none;
+  min-width: 34px;
+
+  &.ending {
+    color: var(--ob-amber);
+  }
+}
+
+.meter {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+
+  path {
+    fill: none;
+    stroke: var(--ob-text-2);
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+@keyframes live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live {
+    animation: none;
+  }
+
+  // The bars move all the time. The time and the dot say that it records; the space stays, so nothing else moves.
+  .meter {
+    visibility: hidden;
+  }
+}

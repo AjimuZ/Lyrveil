@@ -19,14 +19,25 @@
       <ob-icon name="image-plus" [size]="22" />
     </button>
   </div>
-  <button
-    type="submit"
-    class="ob-icon-btn ob-icon-btn--primary ob-icon-btn--round ob-icon-btn--lg send"
-    [attr.aria-label]="'conv.composer.send' | t"
-    [disabled]="!canSend()"
-  >
-    <ob-icon name="send-horizontal" [size]="22" />
-  </button>
+  @if (canRecord() && blank()) {
+    <button
+      type="button"
+      class="ob-icon-btn ob-icon-btn--primary ob-icon-btn--round ob-icon-btn--lg send"
+      [attr.aria-label]="'conv.voice.record' | t"
+      (click)="record.emit()"
+    >
+      <ob-icon name="mic" [size]="22" />
+    </button>
+  } @else {
+    <button
+      type="submit"
+      class="ob-icon-btn ob-icon-btn--primary ob-icon-btn--round ob-icon-btn--lg send"
+      [attr.aria-label]="'conv.composer.send' | t"
+      [disabled]="!canSend()"
+    >
+      <ob-icon name="send-horizontal" [size]="22" />
+    </button>
+  }
   <!-- No whitespace inside: the pill hides through :empty while counterText() is ''. -->
   <p id="composer-count" class="counter" [class.over]="tooLong()">{{ counterText() }}</p>
 </form>

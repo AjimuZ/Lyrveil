@@ -48,6 +48,8 @@ export class VoiceOutbox {
   private readonly outgoingState = signal<readonly OutgoingVoice[]>([]);
   private readonly deliveredSubject = new Subject<DeliveredVoice>();
   private uploading = false;
+  /** The chats deleted in this visit: a recording that ends after its chat has gone is not kept. */
+  private readonly gone = new Set<string>();
 
   /** The recording that waits in each chat, by conversation id. */
   readonly drafts = this.draftsState.asReadonly();
@@ -62,6 +64,9 @@ export class VoiceOutbox {
 
   /** Keeps `take` as the recording that waits in the chat, in place of the one before. */
   keep(conversationId: string, take: VoiceTake): void {
+    if (this.gone.has(conversationId)) {
+      return;
+    }
     this.draftsState.update((drafts) => new Map(drafts).set(conversationId, take));
   }
 
@@ -70,14 +75,18 @@ export class VoiceOutbox {
     this.draftsState.update((drafts) => new Map([...drafts].filter(([id]) => id !== conversationId)));
   }
 
-  /** Forgets every recording of a chat that no longer exists. */
+  /** Forgets every recording of a chat that no longer exists, and one that comes later. */
   forget(conversationId: string): void {
+    this.gone.add(conversationId);
     this.drop(conversationId);
     this.outgoingState.update((list) => list.filter((item) => item.conversationId !== conversationId));
   }
 
   /** Sends `take` to the chat. */
   send(conversationId: string, take: VoiceTake): void {
+    if (this.gone.has(conversationId)) {
+      return;
+    }
     this.outgoingState.update((list) => [
       ...list,
       {

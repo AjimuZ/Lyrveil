@@ -359,8 +359,7 @@ changed.
 
 ### Speech
 
-The app sends no recording yet, because the recorder of [P24.8](roadmap.md#p24-voice-messages) is not built, and the
-service has no port on Windows. The first script [at the end](#the-voices-script) does the work. It needs `.\start.cmd` and the two speech models. The numbers go to
+The service has no port on Windows. The first script [at the end](#the-voices-script) does the work. It needs `.\start.cmd` and the two speech models. The numbers go to
 `docs/verification/`; no target exists unless a line gives one ([contract](runtime-contracts.md#speech-service),
 [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
 
@@ -692,8 +691,8 @@ a model that is whole.
 
 ### Voice
 
-These need the recorder of [P24.8](roadmap.md#p24-voice-messages), except the first and the last two. The rules are in
-[ADR 0094](decisions/0094-voice-notes-in-the-chat.md).
+The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md) and
+[ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md).
 
 - [ ] **The update keeps the old chats.** After the update open an old chat and send a written message. It answers as
   before ([P24.4](roadmap.md#p24-voice-messages), [T-VOC-07](testing.md#voice-messages)).
@@ -708,6 +707,10 @@ These need the recorder of [P24.8](roadmap.md#p24-voice-messages), except the fi
   arrow keys move one second, and the reader says the length, the position and the text. Two notes are never heard
   together. In a chat of more than 200 messages a note goes on while you scroll far from it, and stops when you delete it
   or leave the chat ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
+- [ ] **Record with the keyboard and with a screen reader**, in Chrome, Edge and Firefox. Enter on the microphone, Enter
+  on **Ferma**, Enter on **Invia**. The reader says each control, that 15 seconds are left and that the recording is ready.
+  The microphone of the browser tab goes off with **Ferma**, with the bin, and when you open another chat
+  ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
 - [ ] **Silence, and only noise.** The note says that it got no text, and the character does not answer. If the text
   holds words that nobody said, the limit of the speech service must change
   ([limits](runtime-contracts.md#speech-limits)).
@@ -798,8 +801,21 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 
 - [ ] Play a voice note, tap in the middle of the waveform, then slide a finger along it: the sound starts at once and
   jumps there, also on the iPhone. A finger that slides up or down over it scrolls the chat and changes nothing. With the
-  side switch of the iPhone on silent the note is heard. Recording one waits for the recorder
+  side switch of the iPhone on silent the note is heard
   ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
+- [ ] **Record on each phone**, in the browser and from the icon, over HTTPS. The first tap asks for the microphone, and
+  after the answer the recording runs. Slide the finger away from the button: nothing stops. The time moves, the level
+  follows the voice, and the screen stays on. Hear the recording, send it, and compare the text with what you said. A
+  note played after a recording is as loud as before ([P24.8](roadmap.md#p24-voice-messages),
+  [T-VOC-12](testing.md#voice-messages)). If the iPhone says that the recording failed each time, write down its version:
+  it does not read back what it recorded.
+- [ ] **What ends a recording on a phone.** Start one and then, each time from the beginning: lock the phone; answer a
+  call; refuse a call; open another app; plug a headset in; let it reach 3 minutes. Each time the microphone sign of the
+  phone goes off at once, and the chat has the recording with what you said until then
+  ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)).
+- [ ] **A bad network.** Send a note of 3 minutes far from the router. The bubble counts up to 100 %. Turn the Wi-Fi off in
+  the middle: within a minute the bubble says that it did not arrive. Turn it on, press **Riprova invio**: one message in
+  the chat. Open another chat while it leaves: it arrives all the same.
 - [ ] Search an old word, then flick up while older messages load: the page does not jump
   ([P22.1](roadmap.md#p22-functions-without-a-screen)).
 - [ ] Back closes only the open photo, in the browser and from the icon

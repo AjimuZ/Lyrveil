@@ -16,7 +16,7 @@ Status: accepted (2026-12-25). Extends: [ADR 0092](0092-voice-messages-with-two-
   changes nothing, the question of the browser does not break it, and the keyboard does the same things.
 - **Hear it or send it.** **Invia** sends at once. **Ferma** shows the recording in the place of the composer, to be
   heard, sent or thrown away. The browser never throws one away by itself, and Esc never does either.
-- **The microphone is on only while the bar shows it.** It is given back as soon as the recording ends, before the sound
+- **The microphone is on only in the chat that records.** It is given back as soon as the recording ends, before the sound
   is ready, and at once when the browser grants it after the user has cancelled. The page never records out of sight:
   another tab, another app and a locked screen end the recording.
 - **What was said is kept.** A hidden page, a call, a device that goes away and the limit of 3 minutes end the recording

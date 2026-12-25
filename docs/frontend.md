@@ -104,7 +104,7 @@ one was `/settings/data`, and the placeholder is removed.
 | RxJS | Only at the HTTP and WebSocket boundaries. |
 | Effects | Only for DOM work and external sync, not for derived state. Derived state uses `computed` or `linkedSignal`. |
 | Forms | Signal Forms for the Creator, scenarios, settings and memory editing. |
-| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted), the size of the messages, and the Creator draft. All reads and writes tolerate failure. |
+| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted; an unsent recording is never written there), the size of the messages, and the Creator draft. All reads and writes tolerate failure. |
 
 The server is the source of truth. A store applies events optimistically and reloads through REST after `resync.required`.
 
@@ -475,7 +475,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
     off). On touch screens the floating tools answer only to focus, so a tap never hits an invisible button.
   - **Composer** (`lyr-conversation-composer`): a band on `--ob-bg-list` with a rounded top; the field (radius 14,
     3:1 boundary, focus ring) holds the textarea, which grows with its text up to 176 px, and **Chiedi una foto**
-    (`image-plus`); **Invia** (`send-horizontal`) is a 48 px round gradient button. The counter appears from 7000
+    (`image-plus`); **Invia** (`send-horizontal`) is a 48 px round gradient button. While the field is blank and voice
+    messages work, the microphone takes its place (P24.8, below). The counter appears from 7000
     characters on a pill over the field and turns into the refusal over 8000. Under 640 px the band is transparent over
     the wallpaper, the field is a 22 px pill, the text is 16 px (no zoom on focus) and both buttons are at least 44 px.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
@@ -605,13 +606,30 @@ provides its own `ConversationStore` and opens the chat named by the route.
     photo that the safeguards refuse. Without the model there is **Scarica il modello** too, which opens the dialog of
     [Model settings](#9-model-settings). A recording that is queued with no job left counts as one without a text. It
     shows one check until it has a text, and can be deleted in every state.
+  - **Recording** ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md); `voice-input.ts`,
+    `voice-recorder-bar.*`). **Registra un messaggio vocale** is there while `GET /voice` says that voice messages are on
+    and that the model that transcribes can work (`voice-abilities.ts`). It is read when a chat opens, when a model has
+    arrived and when the page is shown again. One tap starts, and nothing has to be held. The bar takes the place of the
+    composer: the bin, a red dot with the time and the level, **Ferma** and **Invia**. **Invia** sends at once; **Ferma**
+    shows the recording, to be heard, sent or thrown away. Each button is at least 44 px, and the bar fits 320 px. Under
+    reduced motion the dot is still and the level is hidden.
+  - **What ends a recording.** Another chat, the details page of a phone, another screen, a note that starts to play, a
+    locked phone, another tab, a call and the limit of 3 minutes end it as **Ferma** does, and it waits in its chat. A
+    line over the bar says when it ended by itself, and a screen reader hears it, as it hears that 15 seconds are left.
+    A line also says why there is no recording, until the user goes on. The microphone ignores a tap within half a second
+    after the composer was emptied, because it stands where **Invia** was.
+  - **Keyboard.** The focus goes to **Annulla** while the browser asks, to **Ferma** while it records, to **Invia** once the
+    recording can be heard, and to the composer in the end. Esc withdraws the question or stops the recording, and never
+    throws it away. A key held down presses nothing more.
   - **A generated voice** always says **Voce generata dall'IA**. While it is made the text is there with **Preparo la
     voce…**, and when it fails the text stays with the reason. Which replies are spoken is P24.7.
   - **One copy in the list.** A recording that moved is shown once, also when a page or the history read earlier still
     holds its old place, and the reply that waited for a recording without a text goes even when no event says so
     (`mergeNewest`, `loadHistory`).
-  - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `voice-outbox.spec.ts`, `conversation-store.spec.ts` and
-    `conversation-screen.spec.ts` (unit). Written, not yet run.
+  - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `voice-outbox.spec.ts`, `voice-abilities.spec.ts`,
+    `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
+    `conversation-screen.spec.ts` (unit), and `voice-message.spec.mjs` (E2E), with the microphone that Chromium has for
+    tests. Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
@@ -1084,7 +1102,6 @@ Italian requests are recognized; English ones are too since then
   The page does not say that the address works, and the last card names the command that repairs it.
 - The link has no `download` attribute and no route of the app: Safari must receive the certificate itself to offer to
   install it.
-- It says that Lyrveil does not record yet. The recorder removes that line, `phone.notYet` (P24.8).
 - The steps are short here; the guide with the reason of each step and what to check is in
   [Operations](operations.md#4-turn-on-the-microphone).
 
@@ -1354,7 +1371,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 | `Ctrl+F` inside a chat | Search in the chat |
 | `Enter`, `Shift+Enter` | Send, new line |
 | `↑` in an empty composer | Edit the last user message |
-| `Esc` | Close a dialog or panel, leave search |
+| `Esc` | Close a dialog or panel, leave search, stop a recording |
 | `←`, `→` in a photo full screen | Previous, next photo |
 | `←`, `→` on the waveform of a voice message | Back, ahead one second |
 

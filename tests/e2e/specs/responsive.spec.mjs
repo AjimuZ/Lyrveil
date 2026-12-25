@@ -259,11 +259,11 @@ test.describe('the conversation', () => {
         if (size.width < 640) {
           // Mobile: no shell navigation around the conversation, and a tappable composer row.
           await expect(nav).toBeHidden();
-          for (const name of ['Chiedi una foto', 'Invia']) {
+          for (const name of ['Chiedi una foto', 'Registra un messaggio vocale']) {
             const box = await page.getByRole('button', { name }).boundingBox();
             expect(box.width).toBeGreaterThanOrEqual(44);
             expect(box.height).toBeGreaterThanOrEqual(44);
-            // Image button, field and send button share one row.
+            // The image button, the field and the microphone, in the place of the send button, share one row.
             expect(Math.abs(box.y + box.height - (composerBox.y + composerBox.height))).toBeLessThanOrEqual(12);
           }
         } else {

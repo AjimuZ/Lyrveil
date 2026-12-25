@@ -1,0 +1,56 @@
+@let mode = voice.mode();
+<div
+  class="composer"
+  role="group"
+  [attr.aria-label]="'conv.voice.recorder' | t"
+  (keydown.escape)="escape($event)"
+  (keydown.enter)="held($event)"
+>
+  <button
+    #discard
+    type="button"
+    class="ob-icon-btn ob-icon-btn--ghost discard"
+    [attr.aria-label]="(mode === 'asking' ? 'conv.edit.cancel' : 'conv.voice.discard') | t"
+    (click)="voice.discard()"
+  >
+    <ob-icon [name]="mode === 'asking' ? 'x' : 'trash-2'" [size]="22" />
+  </button>
+
+  <div class="field">
+    @switch (mode) {
+      @case ('asking') {
+        <p class="wait">{{ 'conv.voice.asking' | t }}</p>
+      }
+      @case ('recording') {
+        <span class="live" aria-hidden="true"></span>
+        <span class="time ob-tnum" role="timer" [class.ending]="voice.ending()">{{ time() }}</span>
+        <svg class="meter" [attr.viewBox]="meterBox" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path [attr.d]="meter()" />
+        </svg>
+        <button #stop type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.voice.stop' | t" (click)="voice.stop()">
+          <ob-icon name="square" [size]="22" />
+        </button>
+      }
+      @case ('preparing') {
+        <p class="wait">{{ 'conv.voice.preparing' | t }}</p>
+      }
+      @case ('preview') {
+        @if (voice.preview(); as preview) {
+          <lyr-voice-note [note]="preview" />
+        }
+      }
+    }
+  </div>
+
+  @if (mode === 'recording' || mode === 'preview') {
+    <button
+      #send
+      type="button"
+      class="ob-icon-btn ob-icon-btn--primary ob-icon-btn--round ob-icon-btn--lg send"
+      [attr.aria-label]="'conv.composer.send' | t"
+      (click)="voice.send()"
+    >
+      <ob-icon name="send-horizontal" [size]="22" />
+    </button>
+  }
+</div>

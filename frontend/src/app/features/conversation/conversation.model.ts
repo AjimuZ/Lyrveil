@@ -70,6 +70,14 @@ export interface NoteResult {
   readonly reply: Message | null;
 }
 
+/** The answer of `GET /voice`: the two settings, and whether each of the two models can work now (docs/api.md). */
+export interface VoiceAbilities {
+  readonly enabled: boolean;
+  readonly replies: 'never' | 'mirror' | 'sometimes';
+  readonly transcription_ready: boolean;
+  readonly speech_ready: boolean;
+}
+
 /** Where the sound of a voice message is served from, by the id of its `voice`. */
 export const voiceUrl = (voiceId: string): string => `/media/voice/${encodeURIComponent(voiceId)}`;
 

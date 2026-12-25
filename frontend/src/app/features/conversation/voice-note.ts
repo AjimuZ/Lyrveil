@@ -6,14 +6,11 @@ import { VoicePlayer } from '../../core/audio/voice-player';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Translator } from '../../core/i18n/translator';
 import { ObIcon } from '../../shared/ui/icon';
+import { barsPath } from './voice-bars';
 import { VoiceView } from './voice-message';
 
 /** How many bars draw the 64 peaks: each bar is the louder of two. */
 const BARS = 32;
-/** The width and the height of the drawing, in its own units, and half the height of a bar of silence. */
-const BAR_STEP = 2;
-const MIDDLE = 50;
-const QUIET = 3;
 /** How far an arrow key and a page key move, in milliseconds. */
 const STEP_MS = 1000;
 const PAGE_MS = 5000;
@@ -25,17 +22,6 @@ const KEY_STEPS: Readonly<Record<string, number>> = {
   PageUp: PAGE_MS,
   PageDown: -PAGE_MS,
 };
-
-/** The bars from `first` to `last`, not included, as the path of an SVG 64 units wide and 100 high. */
-function barsPath(waveform: readonly number[], first: number, last: number): string {
-  let path = '';
-  for (let bar = first; bar < last; bar += 1) {
-    const peak = Math.max(waveform[bar * 2] ?? 0, waveform[bar * 2 + 1] ?? 0);
-    const half = Math.max(QUIET, Math.round((peak / 100) * (MIDDLE - QUIET)));
-    path += `M${bar * BAR_STEP + 1} ${MIDDLE - half}V${MIDDLE + half}`;
-  }
-  return path;
-}
 
 /**
  * The sound of one message, or of a recording that is not sent yet. It draws what the shared `VoicePlayer` does with it
@@ -87,12 +73,16 @@ export class VoiceNote {
   );
   protected readonly rate = computed(() => new Intl.NumberFormat(this.translator.locale()).format(this.player.rate()));
 
+  private readonly bars = computed(() => {
+    const { waveform } = this.note();
+    return Array.from({ length: BARS }, (_, bar) => Math.max(waveform[bar * 2] ?? 0, waveform[bar * 2 + 1] ?? 0));
+  });
   private readonly playedBars = computed(() => {
     const { durationMs } = this.note();
     return durationMs > 0 ? Math.round((this.position() / durationMs) * BARS) : 0;
   });
-  protected readonly played = computed(() => barsPath(this.note().waveform, 0, this.playedBars()));
-  protected readonly rest = computed(() => barsPath(this.note().waveform, this.playedBars(), BARS));
+  protected readonly played = computed(() => barsPath(this.bars(), 0, this.playedBars()));
+  protected readonly rest = computed(() => barsPath(this.bars(), this.playedBars()));
 
   protected toggle(): void {
     const { id, sound } = this.note();

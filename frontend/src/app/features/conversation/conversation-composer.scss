@@ -73,6 +73,8 @@
 
 .send {
   box-shadow: var(--ob-shadow-fab);
+  // Two quick taps are two taps, and do not zoom the page.
+  touch-action: manipulation;
 
   &:disabled {
     box-shadow: none;
