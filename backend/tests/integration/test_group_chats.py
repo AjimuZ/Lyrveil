@@ -70,6 +70,18 @@ def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient
     assert renamed["title"] == "Dario, Chiara"
 
 
+def test_the_downloaded_file_says_who_wrote_each_message(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    first, second = group.send("Come va?")
+    group.finish(first, "Tutto bene!")
+    group.finish(second, "Anche io.")
+    answer = client.get(f"{API}/conversations/{group.conversation_id}/export", params={"language": "en"})
+    assert answer.headers["content-disposition"].startswith('attachment; filename="chat-dario-chiara-')
+    assert "Chat with Dario Venturi and Chiara Riva." in answer.text
+    authors = [line.split("**")[1] for line in answer.text.splitlines() if line.startswith("**")]
+    assert authors[1:] == ["Dario Venturi", "Chiara Riva"]
+
+
 def test_nobody_writes_first_in_a_group(client: TestClient, engine: Engine) -> None:
     group = Group(engine)
     change_global(client, {"proactive.enabled": True})

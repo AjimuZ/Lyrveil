@@ -63,7 +63,8 @@ class ChatExportService:
         def parts() -> Iterator[str]:
             yield from self._written(chat, language, level=1, note=markdown.file_note(made, language))
 
-        return ChatExport(file_name=f"chat-{file_stem(chat.character_name)}-{made:%Y%m%d}.md", parts=parts())
+        who = " ".join(member.first_name for member in chat.members) if chat.is_group else chat.character_name
+        return ChatExport(file_name=f"chat-{file_stem(who)}-{made:%Y%m%d}.md", parts=parts())
 
     def everything(self, language: FileLanguage) -> ChatExport:
         """Returns the file of every chat, archived ones and those of an archived character included, by character and
@@ -95,7 +96,9 @@ class ChatExportService:
 
     def _written(self, chat: Conversation, language: FileLanguage, *, level: int, note: str = "") -> Iterator[str]:
         """Yields the heading of `chat`, at `level`, with the `note` under it, then a part for each page of messages."""
-        yield markdown.chat_heading(chat.title, chat.character_name, chat.persona_name, language, level=level) + note
+        names = {member.character_id: member.name for member in chat.members}
+        everybody = tuple(names.values())
+        yield markdown.chat_heading(chat.title, everybody, chat.persona_name, language, level=level) + note
         day: date | None = None
         page = self._page(chat.id, 0)
         if not page:
@@ -107,7 +110,9 @@ class ChatExportService:
                 if at.date() != day:
                     day = at.date()
                     blocks.append(markdown.day_heading(day, language, level=level + 1))
-                author = chat.character_name if message.author is Author.CHARACTER else chat.persona_name
+                author = chat.persona_name
+                if message.author is Author.CHARACTER:
+                    author = names.get(message.character_id or "", chat.character_name)
                 photo = message.image_id is not None if message.kind in _PHOTO_KINDS else None
                 sound_ms = None if message.voice is None else message.voice.duration_ms
                 blocks.append(markdown.message_block(author, at, message.content, photo, language, sound_ms=sound_ms))

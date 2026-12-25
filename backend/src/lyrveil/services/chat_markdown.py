@@ -6,10 +6,12 @@ breaks, and only what a viewer would take for structure, for HTML or for a link 
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
 
+from lyrveil.context.chat_words import listed
 from lyrveil.context.time_context import MONTHS, WEEKDAYS
 
 # What starts a block at the beginning of a line: a heading, a quote, a table, a list, a code fence, the definition of a
@@ -36,6 +38,7 @@ class _Words:
     months: tuple[str, ...]
     everything: str
     with_character: str
+    joined_by: str
     you_are: str
     you: str
     made: str
@@ -53,6 +56,7 @@ _WORDS = {
         months=MONTHS,
         everything="Le tue chat",
         with_character="Chat con {name}.",
+        joined_by="e",
         you_are="Tu sei {name}.",
         you="Tu",
         made="Scaricato da Lyrveil {date} alle {time}.",
@@ -81,6 +85,7 @@ _WORDS = {
         ),
         everything="Your chats",
         with_character="Chat with {name}.",
+        joined_by="and",
         you_are="You are {name}.",
         you="You",
         made="Downloaded from Lyrveil on {date} at {time}.",
@@ -134,10 +139,12 @@ def everything_heading(language: FileLanguage) -> str:
     return f"# {_WORDS[language].everything}\n\n"
 
 
-def chat_heading(title: str, character: str, persona: str | None, language: FileLanguage, *, level: int) -> str:
-    """Returns the heading of a chat, at `level`, and who is in it."""
+def chat_heading(
+    title: str, characters: Sequence[str], persona: str | None, language: FileLanguage, *, level: int
+) -> str:
+    """Returns the heading of a chat, at `level`, and who is in it: its `characters`, one or more, and the user."""
     words = _WORDS[language]
-    who = words.with_character.format(name=escaped_name(character))
+    who = words.with_character.format(name=listed([escaped_name(name) for name in characters], words.joined_by))
     if persona is not None:
         who += f" {words.you_are.format(name=escaped_name(persona))}"
     return f"{'#' * level} {escaped_name(title)}\n\n{who}\n\n"

@@ -59,8 +59,11 @@ def test_a_voice_message_shows_its_length_and_whether_it_has_a_transcript() -> N
 
 
 def test_the_headings_follow_the_language_and_the_level() -> None:
-    assert chat_heading("Se*ra", "Alba", "Marco", IT, level=1) == "# Se\\*ra\n\nChat con Alba. Tu sei Marco.\n\n"
-    assert chat_heading("Sera", "Alba", None, EN, level=2) == "## Sera\n\nChat with Alba.\n\n"
+    assert chat_heading("Se*ra", ["Alba"], "Marco", IT, level=1) == "# Se\\*ra\n\nChat con Alba. Tu sei Marco.\n\n"
+    assert chat_heading("Sera", ["Alba"], None, EN, level=2) == "## Sera\n\nChat with Alba.\n\n"
+    group = ["Alba", "Chi*ara"]
+    assert chat_heading("Sera", group, None, IT, level=2) == "## Sera\n\nChat con Alba e Chi\\*ara.\n\n"
+    assert chat_heading("Sera", group, None, EN, level=2) == "## Sera\n\nChat with Alba and Chi\\*ara.\n\n"
     assert day_heading(date(2026, 11, 7), IT, level=2) == "## sabato 7 novembre 2026\n\n"
     assert day_heading(date(2026, 11, 7), EN, level=3) == "### Saturday 7 November 2026\n\n"
     assert file_note(AT, EN).startswith("Downloaded from Lyrveil on Saturday 7 November 2026 at 09:05. ")

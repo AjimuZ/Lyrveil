@@ -750,8 +750,9 @@ measurement, which still decides whether groups stay as they are.
   `integration` levels.
 - [ ] P23.9 A group from the API. Written: nobody writes first in a group
   ([scheduler](scheduler.md#per-conversation-settings)) and nobody proposes a photo; the list tells who is in a chat,
-  who wrote last and who writes now ([API](api.md#conversations)). Only the static checks ran; waiting on T-GRP-09 in
-  the `integration` level. Planned: the downloaded file, and starting one.
+  who wrote last and who writes now ([API](api.md#conversations)), and the downloaded file who wrote each message. Only
+  the static checks ran, and the functions without a database were called by hand; waiting on T-GRP-09 in the `unit` and
+  `integration` levels. Planned: starting one.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
