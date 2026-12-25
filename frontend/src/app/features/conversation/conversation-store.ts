@@ -17,6 +17,7 @@ import {
   Message,
   MessagePage,
   NoteResult,
+  SpokenResult,
   PendingSend,
   RegenerateResult,
   SendResult,
@@ -129,6 +130,8 @@ export class ConversationStore {
   private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
   /** The recordings whose second chance was asked for and has no answer yet. */
   private readonly transcribing = new Set<string>();
+  /** The messages whose sound was asked for and has no answer yet. */
+  private readonly speaking = new Set<string>();
 
   /** The chat asked for last, also while it loads. */
   private readonly openedState = signal('');
@@ -717,6 +720,30 @@ export class ConversationStore {
       });
     } finally {
       this.transcribing.delete(message.id);
+    }
+  }
+
+  /**
+   * Asks for the sound of the shown version of a message of the character (`POST /messages/{id}/voice`, ADR 0095). The
+   * text stays as it is, and `message.updated` tells later that its `voice` is ready or has failed. Resolves false and
+   * sets `actionError` on failure; false too while the same request is on its way.
+   */
+  async speak(message: Message): Promise<boolean> {
+    if (this.speaking.has(message.id)) {
+      return false;
+    }
+    this.speaking.add(message.id);
+    try {
+      return await this.act(async () => {
+        const result = await firstValueFrom(this.api.post<SpokenResult>(`/messages/${message.id}/voice`, {}));
+        // The event of a sound that was made at once can come before this answer, which would take it back.
+        const now = this.messagesState().find((item) => item.id === message.id)?.voice;
+        if (now?.id !== result.message.voice?.id || now?.status === 'queued') {
+          this.receive(result.message);
+        }
+      });
+    } finally {
+      this.speaking.delete(message.id);
     }
   }
 

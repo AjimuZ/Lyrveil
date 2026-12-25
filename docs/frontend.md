@@ -158,7 +158,8 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
   recording longer than 3 minutes is cut there. A chosen file longer than that is refused, because its end would be
   missing without a word. The waveform is computed as the server does, so a note does not change its look once it is sent.
 - **The player.** `VoicePlayer` holds one audio element for the whole app, so two notes are never heard together and a
-  note goes on when the virtual list takes its row out of the page. It fetches nothing and starts nothing before a tap.
+  note goes on when the virtual list takes its row out of the page. It fetches nothing and starts nothing before a tap;
+  `prepare` is the tap of a sound that is still being made (**Ascolta**), because an iPhone wants one.
   It keeps the speed (1, 1.5 or 2) in the browser, and it frees the memory of a recording that has not been sent.
 - **The recorder** ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). `VoiceRecorder.record()`
   asks for the microphone and settles once, with the sound, the reason why there is none, or `cancelled`. The microphone,
@@ -597,11 +598,11 @@ provides its own `ConversationStore` and opens the chat named by the route.
   reader: it is new, it was there and is now certain, or it was there and is in doubt. A refusal stays in the sheet with
   its reason. Under the fields are the memories the message has already given (`GET /memories?message_id=`), each with
   **Tieni questo**, or **Apri nella memoria** when it is in doubt or of a kind the message cannot give; the sheet works
-  without them when they cannot be read. The newest reply now has seven buttons and the directions in the selection
-  bar. On a phone they stay on one line: the directions are narrower, on the narrowest phones all shrink a little in
-  width and none in height, and under 375 px the number beside them is not drawn. Tests: `conversation-screen.spec.ts`
-  and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in `tests/e2e/specs` (end to end).
-  Written, not yet run.
+  without them when they cannot be read. The newest reply now has up to eight buttons and the directions in the
+  selection bar. On a phone they stay on one line: the directions are narrower, on the narrowest phones all shrink a
+  little in width and none in height, and under 375 px the number beside them is not drawn. Tests:
+  `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in
+  `tests/e2e/specs` (end to end). Written, not yet run.
 - **Voice messages (P24.8, T-VOC-12, [ADR 0094](decisions/0094-voice-notes-in-the-chat.md))** (`voice-note.ts`,
   `voice-message.ts`). A message with a sound shows its player above its text:
   - **The player** (`lyr-voice-note`): **Riproduci** or **Pausa**, the waveform, the speed and the time. Nothing plays by
@@ -644,6 +645,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
     throws it away. A key held down presses nothing more.
   - **A generated voice** always says **Voce generata dall'IA**. While it is made the text is there with **Preparo la
     voce…**, and when it fails the text stays with the reason.
+  - **Ascolta** (P24.9, `voice-request.ts`). A finished written message of the character has it among its actions, and
+    in the selection bar of a phone, while its chat is active and in Italian or English, voice messages are on and the
+    model that speaks can work. It asks for the sound of the version on screen (`POST /messages/{id}/voice`), which is
+    made under the text. This is the one sound that starts by itself, because the tap was for it: only within 30
+    seconds, and never over another sound, over a recording or in a hidden page. Otherwise it waits in the bubble, and a
+    screen reader hears that it is ready. A sound that failed can be asked for again.
   - **The character that records** (P24.9, `ConversationStore.recording`). When the reply is a voice message from the
     start, the header, the bubble and the chat list say **Sta registrando un vocale…** instead of **Sta scrivendo…**. No
     word of it shows before the whole text is there, and its sound follows. `typing.started` says which of the two it is,

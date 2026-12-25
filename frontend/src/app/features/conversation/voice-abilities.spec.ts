@@ -36,6 +36,13 @@ describe('VoiceAbilitiesStore (T-VOC-12)', () => {
     await failing;
     expect(store.canRecord()).toBe(true);
 
+    // The character's voice needs the other model, and the same switch.
+    expect(store.canSpeak()).toBe(false);
+    await read(abilities({ speech_ready: true, transcription_ready: false }));
+    expect([store.canSpeak(), store.canRecord()]).toEqual([true, false]);
+    await read(abilities({ speech_ready: true, enabled: false }));
+    expect(store.canSpeak()).toBe(false);
+
     // The answer to an earlier question comes late.
     const [first, second] = [store.refresh(), store.refresh()];
     const [late, last] = backend.match('/api/v1/voice');

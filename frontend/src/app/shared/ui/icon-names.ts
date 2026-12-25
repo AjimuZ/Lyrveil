@@ -64,4 +64,5 @@ export type IconName =
   | 'user-round'
   | 'users'
   | 'users-round'
+  | 'volume-2'
   | 'x';

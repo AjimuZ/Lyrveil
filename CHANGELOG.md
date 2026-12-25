@@ -45,11 +45,11 @@ an entry says "not yet run", the test was written and has not run.
   chats, and **Risposte vocali** in the details of a chat for that one (P24.9). The chat says that it is recording, then
   the text arrives, and its sound after it. When the voice is not available the reply is written as always, and no text
   is ever lost. Written, not yet run.
-- A message of a character can be heard in its voice (P24.7,
+- **Ascolta** on a message of a character lets you hear it in its voice (P24.7, P24.9,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The text stays as it is, and the
-  sound comes after it: prices, times, dates and short forms are said in words, emoji and gestures are not. A sound that
-  fails can be asked for again, and every version of a reply has its own. The button comes with P24.9. Written, not yet
-  run.
+  sound is made under it and starts once it is ready: prices, times, dates and short forms are said in words, emoji and
+  gestures are not. A sound that fails can be asked for again, and every version of a reply has its own. Written, not
+  yet run.
 - Each character can have its own voice (P24.6,
   [ADR 0095](docs/decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)): one of ten, chosen by its gender,
   its character and its age, and not shared while a free one fits. Once a character has it, only you change it: an

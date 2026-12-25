@@ -3,11 +3,11 @@
   display: contents;
 }
 
-// In the selection bar of a phone it is the narrow half of **Rigenera**: seven more buttons stand on that line.
+// In the selection bar of a phone it is the narrow half of **Rigenera**: eight more buttons can stand on that line.
 @media (max-width: 639.98px) {
   .ob-icon-btn:not(.ob-icon-btn--xs) {
     flex-shrink: 1;
     width: 28px;
-    min-width: 0;
+    min-width: 24px;
   }
 }

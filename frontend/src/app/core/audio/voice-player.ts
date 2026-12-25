@@ -35,7 +35,7 @@ export const VOICE_RATE_STORAGE_KEY = 'lyrveil.voice-rate';
 /**
  * Plays one voice note at a time, and only when `toggle` is called: nothing starts by itself. It is one element for the
  * whole app because a long chat takes a row out of the page while its note plays, and because an iPhone lets an element
- * that a touch has started once play again.
+ * that a touch has started once play again (`prepare` is that touch, for a sound that is still being made).
  *
  * It makes and revokes the object URL of a recording that has no address yet. The screen that shows the notes calls
  * `stop` when the playing one leaves it.
@@ -65,6 +65,16 @@ export class VoicePlayer {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
+  }
+
+  /**
+   * Readies the player, from a tap or a key, for a sound that `toggle` will start later without one. Does nothing while
+   * a note is there.
+   */
+  prepare(): void {
+    if (this.currentState() === null) {
+      this.ensureElement().load();
+    }
   }
 
   /** Plays `source` from where it was, or pauses it. Another note that plays stops. Call it from a tap or a key. */

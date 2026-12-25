@@ -33,8 +33,8 @@ export const REQUIRED_ICONS = [
   // Conversation: header, find bar, message tools, warnings and composer.
   'arrow-left', 'user-round', 'brain', 'chevron-up', 'chevron-left', 'chevron-right', 'copy', 'pencil', 'refresh-cw',
   'triangle-alert', 'image-plus', 'send-horizontal', 'check-check', 'bookmark',
-  // Voice messages: the player and the recorder.
-  'play', 'pause', 'mic', 'square',
+  // Voice messages: the player, the recorder and the voice of the character.
+  'play', 'pause', 'mic', 'square', 'volume-2',
   // Details panel.
   'maximize-2', 'smile', 'target', 'clock', 'lock', 'languages', 'users-round', 'activity', 'heart',
   // Toasts.

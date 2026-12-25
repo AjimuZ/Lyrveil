@@ -724,6 +724,34 @@ describe('ConversationScreen', () => {
       expect(row().querySelector('.text')?.textContent).toBe('Arrivo!');
     });
 
+    it('asks for the sound of a written message, shows it being made and plays it once it is there', async () => {
+      await open([message('n1', 1, now, { content: 'Arrivo!' }), message('m2', 2, now, { author: 'user' })]);
+      const listen = (): Element | null => root().querySelector('button[aria-label="Ascolta"]');
+      expect(listen()).toBeNull();
+      document.dispatchEvent(new Event('visibilitychange'));
+      backend
+        .expectOne('/api/v1/voice')
+        .flush({ enabled: true, replies: 'mirror', transcription_ready: true, speech_ready: true });
+      await settle();
+      // Only the message of the character has it.
+      expect(root().querySelectorAll('button[aria-label="Ascolta"]')).toHaveLength(1);
+      expect(row().contains(listen())).toBe(true);
+
+      (listen() as HTMLButtonElement).click();
+      expect(document.activeElement).toBe(root().querySelector('#composer'));
+      const made = (voice: Partial<Voice>): Message =>
+        message('n1', 1, now, { content: 'Arrivo!', voice: sound({ source: 'synthesized', ...voice }) });
+      backend.expectOne('/api/v1/messages/n1/voice').flush({ message: made({ status: 'queued', duration_ms: null }), job: null });
+      await settle();
+      expect(row().textContent).toContain('Preparo la voce…');
+      expect(listen()).toBeNull();
+      expect(TestBed.inject(VoicePlayer).current()).toBeNull();
+
+      receive('message.updated', { message: made({}) });
+      await settle();
+      expect(TestBed.inject(VoicePlayer).current()).toBe('a1');
+    });
+
     it('says that the character is recording, in the header and in the bubble, and shows no word before the end', async () => {
       await open([message('n1', 1, now, { status: 'streaming', content: '' })]);
       const status = (): string | undefined => root().querySelector('lyr-conversation-header [role="status"]')?.textContent?.trim();

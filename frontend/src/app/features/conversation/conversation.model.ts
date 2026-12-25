@@ -71,6 +71,11 @@ export interface NoteResult {
   readonly reply: Message | null;
 }
 
+/** The answer of `POST /messages/{id}/voice`: the message, whose `voice` is being made or was there already. */
+export interface SpokenResult {
+  readonly message: Message;
+}
+
 /** The answer of `GET /voice`: the two settings, and whether each of the two models can work now (docs/api.md). */
 export interface VoiceAbilities {
   readonly enabled: boolean;

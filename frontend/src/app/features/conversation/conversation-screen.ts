@@ -67,6 +67,7 @@ import {
 } from './voice-message';
 import { VoiceNote } from './voice-note';
 import { VoiceRecorderBar } from './voice-recorder-bar';
+import { VoiceRequest } from './voice-request';
 
 /**
  * Where a long press on a message opens the selection bar: phones, and touch screens of any width, which have no hover
@@ -128,6 +129,8 @@ export interface MessageRow {
   readonly canExplain: boolean;
   /** A finished text, of the user or of the character: **Ricorda questo** can make a memory of it. */
   readonly canRemember: boolean;
+  /** A finished text of the character without a sound to play: **Ascolta** asks for one. */
+  readonly canListen: boolean;
   readonly isLast: boolean;
   /** The first message of a run by one author under one day separator: its bubble has the tail (`message-group.ts`). */
   readonly groupStart: boolean;
@@ -186,6 +189,7 @@ export interface DayRow {
  * (`VoiceAbilitiesStore`), its button records: `lyr-voice-recorder-bar` then stands in for the composer until the
  * recording is sent or thrown away. The recording ends and waits in its chat when the user goes to another chat, to the
  * details page or to another screen (`VoiceInput`). Where the microphone does not open, `lyr-voice-help` says why.
+ * **Ascolta** on a written message of the character asks for its sound, which starts once it is there (`VoiceRequest`).
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -233,7 +237,7 @@ export interface DayRow {
     VoiceNote,
     VoiceRecorderBar,
   ],
-  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore, VoiceInput],
+  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore, VoiceInput, VoiceRequest],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
   templateUrl: './conversation-screen.html',
   styleUrl: './conversation-screen.scss',
@@ -248,6 +252,7 @@ export class ConversationScreen {
   protected readonly find = inject(ChatFindStore);
   protected readonly voice = inject(VoiceInput);
   protected readonly abilities = inject(VoiceAbilitiesStore);
+  protected readonly speech = inject(VoiceRequest);
   private readonly translator = inject(Translator);
   private readonly injector = inject(Injector);
   private readonly scroller = viewChild<ElementRef<HTMLElement>>('scroller');
@@ -320,6 +325,14 @@ export class ConversationScreen {
     () => (this.downloads.profiles() ?? []).find((model) => model.task === 'transcription' && model.state !== 'verified') ?? null,
   );
 
+  /** The ids of the speech models that are not here: a change of it can change what the voice messages can do. */
+  private readonly speechMissing = computed(() =>
+    (this.downloads.profiles() ?? [])
+      .filter((model) => model.kind === 'speech' && model.state !== 'verified')
+      .map((model) => model.id)
+      .join(' '),
+  );
+
   /** Day separators and messages in display order. */
   protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {
     const messages = this.store.messages();
@@ -373,6 +386,7 @@ export class ConversationScreen {
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
         canExplain: message.author === 'character' && message.kind === 'text' && !active && message.status !== 'failed',
         canRemember: message.author !== 'system' && !active && message.status !== 'failed' && message.content.trim() !== '',
+        canListen: this.speech.offeredOn(message),
         isLast: index === messages.length - 1,
         groupStart,
         // The character has not read a recording that has no text, whatever it wrote after it.
@@ -651,10 +665,10 @@ export class ConversationScreen {
         untracked(() => this.voice.leave());
       }
     });
-    // The microphone is there or not in the chat that opens, and once the model that transcribes has arrived.
+    // The microphone and **Ascolta** are there or not in the chat that opens, and once a speech model has arrived.
     effect(() => {
       this.conversationId();
-      this.transcriptionMissing();
+      this.speechMissing();
       untracked(() => void this.abilities.refresh());
     });
     const destroy = inject(DestroyRef);
@@ -875,6 +889,8 @@ export class ConversationScreen {
     }
     if (action === 'copy') {
       void this.copy(row.text);
+    } else if (action === 'listen') {
+      void this.speech.ask(row.message);
     } else if (action === 'edit') {
       this.startEdit(row.message);
     } else if (action === 'regenerate') {
@@ -887,6 +903,12 @@ export class ConversationScreen {
     } else {
       this.askDelete(row.message);
     }
+  }
+
+  /** Asks for the sound of `message`. The button leaves once it is being made, so the composer takes the focus. */
+  protected listen(message: Message): void {
+    this.returnToComposer();
+    void this.speech.ask(message);
   }
 
   /**
@@ -959,7 +981,7 @@ export class ConversationScreen {
   /** The tab was shown again: replies that arrived while it was hidden are now read, and voice messages may work now. */
   protected becameVisible(): void {
     void this.store.markRead();
-    if (document.visibilityState !== 'hidden' && !this.abilities.canRecord()) {
+    if (document.visibilityState !== 'hidden' && !(this.abilities.canRecord() && this.abilities.canSpeak())) {
       void this.abilities.refresh();
     }
   }
@@ -1300,6 +1322,7 @@ export class ConversationScreen {
 function toolsOf(row: MessageRow): SelectionTools {
   return {
     copy: row.text !== '',
+    listen: row.canListen,
     edit: row.canEdit,
     regenerate: row.canRegenerate,
     why: row.canExplain,

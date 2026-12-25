@@ -20,6 +20,9 @@ export class VoiceAbilitiesStore {
   /** The chat can offer the microphone: voice messages are on, and their text can be made. */
   readonly canRecord = computed(() => this.state()?.enabled === true && this.state()?.transcription_ready === true);
 
+  /** A message of a character can be spoken: voice messages are on, and the model that speaks can work. */
+  readonly canSpeak = computed(() => this.state()?.enabled === true && this.state()?.speech_ready === true);
+
   async refresh(): Promise<void> {
     const ticket = ++this.latest;
     try {

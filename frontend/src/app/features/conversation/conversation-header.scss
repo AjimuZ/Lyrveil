@@ -144,8 +144,8 @@
     gap: var(--ob-sp-1);
   }
 
-  // The newest reply has seven buttons and the directions beside **Rigenera** (regenerate-menu.scss). On the narrowest
-  // phones they shrink together, to about 41 px, and keep their 44 px of height.
+  // The newest reply has up to eight buttons and the directions beside **Rigenera** (regenerate-menu.scss). Under
+  // 388 px they shrink together, to about 36 px at 320, and keep their 44 px of height.
   .selbar {
     gap: 0;
 

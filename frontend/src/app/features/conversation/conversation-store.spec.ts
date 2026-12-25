@@ -680,6 +680,41 @@ describe('ConversationStore', () => {
       expect(store.recording()).toBe(true);
     });
 
+    describe('the sound of a message of the character', () => {
+      const spoken = (status: Voice['status'], id = 'a1'): Message =>
+        message('r1', 2, { voice: voice({ id, source: 'synthesized', status, error_code: null }) });
+      const isVoice = (request: { url: string }): boolean => request.url === '/api/v1/messages/r1/voice';
+      const shown = (): (string | undefined)[] => [store.messages()[0]?.voice?.id, store.messages()[0]?.voice?.status];
+
+      it('is asked for once at a time, and an event that comes before the answer is not taken back', async () => {
+        await openWith([message('r1', 2)]);
+        const asked = store.speak(store.messages()[0] as Message);
+        expect(await store.speak(store.messages()[0] as Message)).toBe(false);
+        const request = backend.expectOne(isVoice);
+        expect([request.request.method, request.request.body]).toEqual(['POST', {}]);
+        socket.receive(event('message.updated', { message: spoken('ready') }));
+        request.flush({ message: spoken('queued'), job: null });
+        expect(await asked).toBe(true);
+        expect(shown()).toEqual(['a1', 'ready']);
+
+        // A second sound of the same message has another id.
+        const again = store.speak(store.messages()[0] as Message);
+        backend.expectOne(isVoice).flush({ message: spoken('queued', 'a2'), job: null });
+        expect(await again).toBe(true);
+        expect(shown()).toEqual(['a2', 'queued']);
+      });
+
+      it('leaves the message as it is and says why when the server refuses', async () => {
+        await openWith([message('r1', 2)]);
+        const asked = store.speak(store.messages()[0] as Message);
+        const detail = 'Il messaggio è troppo lungo da dire a voce.';
+        backend.expectOne(isVoice).flush({ code: 'VALIDATION_FAILED', detail }, { status: 422, statusText: 'Unprocessable' });
+        expect(await asked).toBe(false);
+        expect(store.actionError()?.detail).toBe(detail);
+        expect(shown()).toEqual([undefined, undefined]);
+      });
+    });
+
     it('does not say that a reply is queued while only a recording waits', async () => {
       await openWith([waiting(1)]);
       expect(store.queued()).toBe(false);

@@ -16,6 +16,11 @@
         <ob-icon name="copy" />
       </button>
     }
+    @if (tools.listen) {
+      <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.action.listen' | t" (click)="selectionAction.emit('listen')">
+        <ob-icon name="volume-2" />
+      </button>
+    }
     @if (tools.edit) {
       <button type="button" class="ob-icon-btn ob-icon-btn--ghost" [attr.aria-label]="'conv.action.edit' | t" (click)="selectionAction.emit('edit')">
         <ob-icon name="pencil" />

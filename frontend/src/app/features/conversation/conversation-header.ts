@@ -33,6 +33,7 @@ import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 /** Which actions the selected message offers; the selection bar draws only those. */
 export interface SelectionTools {
   readonly copy: boolean;
+  readonly listen: boolean;
   readonly edit: boolean;
   readonly regenerate: boolean;
   readonly why: boolean;
@@ -61,7 +62,8 @@ export type SelectionAction = keyof SelectionTools;
  *
  * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
  * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,
- * **Modifica**, **Rigenera** with its menu of directions, **Perché questa risposta**, **Ricorda questo**, **Elimina**).
+ * **Ascolta**, **Modifica**, **Rigenera** with its menu of directions, **Perché questa risposta**, **Ricorda questo**,
+ * **Elimina**).
  * Opening it moves the focus to its close button, and `focusSelection` moves it there again after a touch release.
  * Under 640 px the bar also steps aside while the find bar is open (`finding`), which then stands in the app bar's place.
  */

@@ -54,6 +54,18 @@ describe('VoicePlayer', () => {
     expect([voice.state(), voice.positionMs(), audio.sources]).toEqual(['playing', 3200, ['/media/voice/a1']]);
   });
 
+  it('is readied by a tap for a sound that comes later, and leaves a note that is there alone', () => {
+    const voice = player();
+    const load = vi.spyOn(audio, 'load');
+    voice.prepare();
+    expect([made, load.mock.calls.length, voice.state(), audio.src]).toEqual([1, 1, 'idle', '']);
+    voice.toggle(first);
+    audio.start();
+    load.mockClear();
+    voice.prepare();
+    expect([load.mock.calls.length, voice.state()]).toEqual([0, 'playing']);
+  });
+
   it('never plays two notes together: the second one takes the only element', () => {
     const voice = player();
     voice.toggle(first);

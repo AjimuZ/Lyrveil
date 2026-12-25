@@ -235,6 +235,11 @@
                             <ob-icon name="copy" [size]="16" />
                           </button>
                         }
+                        @if (row.canListen) {
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.listen' | t" (click)="listen(row.message)">
+                            <ob-icon name="volume-2" [size]="16" />
+                          </button>
+                        }
                         @if (row.canEdit) {
                           <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.action.edit' | t" (click)="startEdit(row.message)">
                             <ob-icon name="pencil" [size]="16" />
