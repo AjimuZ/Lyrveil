@@ -43,7 +43,8 @@ class ConversationOut(BaseModel):
 
     `avatar_url` is the thumbnail route of the character's primary avatar, null while it has none. `unread_count` counts
     the finished character messages after the read mark. `last_message` is null until a message has finished.
-    `activity` is `typing`, `drawing` or `queued` while the character has a reply in that state, else null.
+    `activity` is `typing`, `drawing` or `queued` while the character has a reply in that state, else null. `recording`
+    is true while the reply that it calls `typing` is a voice message (ADR 0095).
     `debug_mode` is true while the character agrees to everything the user asks in this chat (ADR 0063).
     `shares_memory` is true while this chat and the others of the same character and persona that have it true read each
     other's memories (ADR 0079).
@@ -74,6 +75,7 @@ class ConversationOut(BaseModel):
     scenario_title: str | None = None
     last_message: LastMessageOut | None = None
     activity: Activity | None = None
+    recording: bool = False
     persona_id: str | None = None
     persona_name: str | None = None
     persona_note: str = ""
@@ -164,6 +166,7 @@ def _out(conversation: Conversation) -> ConversationOut:
             )
         ),
         activity=conversation.activity,
+        recording=conversation.recording,
         persona_id=conversation.persona_id,
         persona_name=conversation.persona_name,
         persona_note=conversation.persona_note,

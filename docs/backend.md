@@ -95,6 +95,7 @@ speech/
 | `VoiceMessageService`, `VoiceTranscriptionService` | `services` | Delivered in P24.5 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The first saves a voice note with its reply and their two jobs, the second is the handler of `voice_transcription`. What a note without a transcript does to its reply is in `services/voice_notes.py`, and the files are `VoiceClipService`'s. |
 | `CharacterVoiceService` | `services` | Delivered in P24.6 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Shows the voice of a character and the ten it can have, stores the user's choice, and builds the sentence of a preview. `voice_to_speak_with`, beside it, gives a character that speaks for the first time the voice of the rules in `voice/matching.py`, in the transaction of its first sound. |
 | `SpokenMessageService`, `VoiceSynthesisService` | `services` | Delivered in P24.7 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The first queues the sound of a finished message of the character, with the words to say and the voice; the second is the handler of `voice_synthesis`. Neither changes the text of the message. |
+| `SpokenReplies` | `services` | Delivered in P24.7. `ChatInferenceService` asks it whether a reply is a voice message, from the habit of the chat (`voice/policy.py`) and the state of the speech service, and has it queue the sound once the text is stored. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |
@@ -505,6 +506,18 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   `seq` with the one its prompt was read for. When it moved, nothing is stored or shown, the runtime is asked to abort
   and the run begins again from the stored messages, keeping the checks that had already discarded a generation. It
   publishes no event for it. A reply that holds text is never joined, so the message after it gets its own reply and job.
+- Since P24.7 a reply can be a voice message
+  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
+  start of each run and when a message joins. It goes through the table above with these differences:
+
+  | Moment | Database | Events |
+  | --- | --- | --- |
+  | Run starts | The variant's `generation_params_json` gets `voice` | `typing.started` with `recording` |
+  | Each token | Nothing. Every 2 s the run looks whether a message joined, and then begins again | None |
+  | Runtime finishes | The whole text at once, then a `voice_synthesis` job with its clip | `typing.stopped`, `message.completed` with the sound `queued` |
+  | Empty reply (V1), first time | The mark goes; the second generation has the prompt of a written reply | `typing.started` without `recording` |
+  | Any earlier end | As above, with an empty text | As above |
+  | Next start | Message back to `queued`, and its job too while it has an attempt left | None |
 - A run whose variant is no longer waiting (finished by a run whose job state a restart lost, replaced, or deleted) is
   done at once with `{"skipped": true}`, without touching the runtime. A reply whose chat was deleted ends `failed`.
 - Since P04.5 the prompt is built by `ContextBuilder` ([Delivered in P04.5](memory-engine.md#delivered-in-p045)) from
@@ -571,7 +584,7 @@ T-CON-10 with the V1 and V4 endings.
 4. Remove unfinished files from `data/media/.staging` and orphan media. Since
    [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md) this includes the staged avatars that
    unfinished Character Card imports left in `.staging/imports`.
-5. Requeue `running` jobs, mark streaming variants `interrupted`.
+5. Requeue `running` jobs, mark streaming variants `interrupted`, except voice messages without a text yet (P24.7).
 6. Fetch missed lifecycle events, start the state long poll.
 7. Start the WebSocket hub, job worker and proactive evaluator.
 8. Report ready.
@@ -768,7 +781,8 @@ a `chat_reply` back (`JobPreemptedError`) when it finds a transcription of its c
 Delivered in P24.7: `voice_synthesis`, run by `VoiceSynthesisService` in the same worker. Its clip names its job, so a job
 whose message was deleted, or whose sound is already there, ends with nothing done. The file is saved before its row names
 it: a stop between the two leaves a file that the next start removes, never a row without a file.
-`tests/integration/test_spoken_messages.py` (T-VOC-10) covers it. Written, not yet run.
+`tests/integration/test_spoken_messages.py` (T-VOC-10) covers it. Written, not yet run. Each of the two workers wakes the
+other one after a job, so the sound of a reply starts at once.
 
 Delivered in P04.7: `memory_reevaluation`, run by `MemoryExtractionService` and registered in the lifespan beside
 `memory_extraction`. Its payload `{"from_seq", "to_seq"}` names the range; the run reads it up to the cursor, never

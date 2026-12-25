@@ -386,6 +386,14 @@ def reply_job_ending(connection: Connection, message_id: str) -> bool:
     )
 
 
+def is_spontaneous(connection: Connection, message_id: str) -> bool:
+    """Tells whether the character sent the message on its own (docs/scheduler.md), and not as a reply."""
+    found = connection.execute(
+        text("SELECT 1 FROM messages WHERE id = :id AND scheduled_event_id IS NOT NULL"), {"id": message_id}
+    ).first()
+    return found is not None
+
+
 def get_variant(connection: Connection, variant_id: str) -> Variant | None:
     """Returns the variant, or None when no row has that id."""
     row = connection.execute(text(f"{_VARIANT_SELECT} WHERE id = :id"), {"id": variant_id}).mappings().first()

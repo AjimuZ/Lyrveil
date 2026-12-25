@@ -268,8 +268,8 @@ class JobScheduler:
     the handler runs all the same: only the handler can record a failure on what the job shows the user, such as the
     placeholder of a reply.
 
-    `after_run` is called on the event loop after each run of run_forever: the speech worker wakes there the other
-    worker, for the reply that waited for a transcript.
+    `after_run` is called on the event loop after each run of run_forever: each of the two workers wakes there the other
+    one, for the reply that waited for a transcript and for the sound of a reply.
 
     Shutdown (P06.5): while the queue is paused (JobQueue.paused), a pass does nothing. When the worker is cancelled
     in the middle of a GPU stage, the run's work is aborted and its lease released with `ok`, shielded from the

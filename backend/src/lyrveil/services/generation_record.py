@@ -3,8 +3,8 @@
 
 Names of settings and numbers only: never a word of a message, of the prompt or of a persona, so the stop sequences,
 which name the user, are left out. The one exception is the direction the user gave a new version of the reply (ADR
-0101): it is written when the version is queued, the run reads it from there, and the finished record keeps it. Pure: no
-database and no runtime.
+0101): it is written when the version is queued, the run reads it from there, and the finished record keeps it. A run
+that writes a voice message says so there before it begins (ADR 0095). Pure: no database and no runtime.
 """
 
 from collections.abc import Mapping
@@ -28,6 +28,8 @@ SAMPLER_FIELDS = (
 )
 # The key of the direction, `{"choice": ...}` or `{"text": ...}`.
 DIRECTION = "direction"
+# The key that a reply meant to be spoken has, always true.
+VOICE = "voice"
 
 
 def _ms(seconds: float) -> int:
@@ -47,6 +49,16 @@ def recorded_direction(record: Mapping[str, object]) -> Direction | None:
     return Direction(**kept) if isinstance(kept, dict) else None
 
 
+def voice_record(spoken: bool) -> dict[str, object]:
+    """Returns the part of the record that says that the reply is a voice message, empty for a written one."""
+    return {VOICE: True} if spoken else {}
+
+
+def recorded_voice(record: Mapping[str, object]) -> bool:
+    """Tells whether `voice_record` marked `record` as a voice message."""
+    return record.get(VOICE) is True
+
+
 def generation_record(
     request: TextRequest,
     *,
@@ -60,6 +72,7 @@ def generation_record(
     writing_s: float,
     total_s: float,
     direction: Direction | None = None,
+    spoken: bool = False,
 ) -> dict[str, object]:
     """Returns the record of the delivered generation of `request`.
 
@@ -70,7 +83,8 @@ def generation_record(
     The times are written in milliseconds: `wait_s` from the job's queuing to the run, with the queue, the change of
     mode, the load of the model and any failed run; `prompt_s` from the request to the first token, in which the
     runtime reads the prompt; `writing_s` from there to the end; `total_s` the whole run, discarded generations
-    included. A sampler value that was not sent is left out, and so is a `direction` that was not given.
+    included. A sampler value that was not sent is left out, and so are a `direction` that was not given and the mark of
+    a `spoken` reply when it was written.
     """
     sent = {name: getattr(request, name) for name in SAMPLER_FIELDS}
     return {
@@ -87,4 +101,5 @@ def generation_record(
         "writing_ms": _ms(writing_s),
         "total_ms": _ms(total_s),
         **direction_record(direction),
+        **voice_record(spoken),
     }

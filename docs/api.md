@@ -484,6 +484,8 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
 - Since P24.7 a conversation holds `voice_replies`: when the character answers by voice in this chat
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). It is `never`, `mirror`, `sometimes`
   or `default`, which follows the setting `voice.replies` and is what every chat starts with. `PATCH` takes the four.
+  `recording` is true while the reply that `activity` calls `typing` is a [voice message](#voice-messages), and is false
+  at any other time.
 - A row holds `last_message`, `{"author", "kind", "text", "voice"}` of the newest finished message that is not deleted (the
   text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
   `typing` while a text reply is produced, `drawing` while an image is, else null.
@@ -808,7 +810,23 @@ asks for the sound of the version shown, in the [voice of the character](#the-vo
 3 s later, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `JOB_CANCELLED`, `JOB_INTERRUPTED` or `INTERNAL`, with the meanings
 above.
 
-Delivered in P24.7 (`api/voice.py`, `services/spoken_messages.py`, `services/voice_synthesis.py`). Written, not yet run.
+**A reply that is a voice message from the start** (P24.7) needs no request: the `voice_replies` of the chat, or the
+setting `voice.replies`, asks for it. The chat is told in this order:
+
+1. `typing.started` with `"recording": true`. No `message.delta` follows, because no word is shown yet. When a message
+   joins the reply and changes the choice, or nothing in it could be said, a second `typing.started` without `recording`
+   says that the character is writing now, and the pieces of the text follow. The opposite change comes the same way.
+2. `typing.stopped`, then `message.completed` with the whole text and `voice` `queued`. `voice` is null when the text
+   cannot be said: it is a written message then.
+3. `message.updated` with `voice` `ready` or `failed`, as for a sound that was asked for. A `failed` one is asked for
+   again with `POST /messages/{id}/voice`.
+
+Without the speech service or its voice model the reply is a written one from the start, with no `recording`. The job in
+the message's `job_id` is the reply until step 2: stopping it leaves an empty message, `interrupted`. After that only the
+sound can be stopped, with the `job` that `POST /messages/{id}/voice` answers for a sound that is being made.
+
+Delivered in P24.7 (`api/voice.py`, `services/spoken_messages.py`, `services/spoken_replies.py`,
+`services/voice_synthesis.py`). Written, not yet run.
 
 ### The voice of a character
 
@@ -1362,7 +1380,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | --- | --- | --- |
 | `gpu.state` | `state`, `label_key`, `queue`, `blocked_reason` | Every transition the backend sees. Delivered in P06.1, see below the table. |
 | `job.updated` | `job_id`, `kind`, `status`, `stage`, `queue_position`, `error_code` | Every job change. |
-| `typing.started`, `typing.stopped` | `conversation_id`, `character_id` | Real generation start and end. |
+| `typing.started`, `typing.stopped` | `conversation_id`, `character_id` | Real generation start and end. Since P24.7 `typing.started` also holds `"recording": true` when the reply is a [voice message](#voice-messages); the key is missing for a written one. |
 | `message.created` | `message` | New message or placeholder. |
 | `message.delta` | `message_id`, `variant_id`, `offset`, `text` | Streaming text, after the [reply normalizer](consistency-engine.md#reply-normalization). |
 | `message.restarted` | `message_id`, `variant_id`, `check` | A [corrected check](consistency-engine.md#corrected) stopped the reply. The client clears the streamed text, and new deltas start again from offset 0. |

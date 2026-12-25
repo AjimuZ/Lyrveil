@@ -104,6 +104,8 @@ from lyrveil.services.model_maintenance import ModelMaintenance
 from lyrveil.services.model_profiles import ModelProfiles, machine_tier
 from lyrveil.services.portraits import PortraitService
 from lyrveil.services.proactive_messages import ProactiveMessageService
+from lyrveil.services.spoken_messages import SpokenMessageService
+from lyrveil.services.spoken_replies import SpokenReplies
 from lyrveil.services.summaries import SummaryService
 from lyrveil.services.visual_profile_translation import VisualProfileTranslationService
 from lyrveil.services.voice_clips import VoiceClipService
@@ -222,13 +224,14 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
     speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and a second JobScheduler on
     the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService)
-    and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). The first scheduler aborts a
-    stopped run's work through the same runtimes (preemption and cancellation). When the Worker has
-    `gpu_states`, the GpuStateFollower runs beside it and reports the depth of the same queue, and with
-    `lifecycle_events` it also has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody
-    saved are removed beside it (PortraitService.run_forever). On shutdown the running
-    reply keeps its flushed text and stays `streaming` for the next start to mark `interrupted`; since P06.5 the
-    scheduler aborts the run's generation and releases its lease first.
+    and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). With the speech runtime and
+    `app.state.voice_model` a reply can be a voice message (SpokenReplies). The first scheduler aborts a stopped run's
+    work through the same runtimes (preemption and cancellation). When the Worker has `gpu_states`, the
+    GpuStateFollower runs beside it and reports the depth of the same queue, and with `lifecycle_events` it also
+    has LifecycleEventRecorder store the orchestrator's events. The portraits that nobody saved are removed beside it
+    (PortraitService.run_forever). On shutdown the running reply keeps its flushed text and stays `streaming` for the
+    next start (recover_interrupted_replies); since P06.5 the scheduler aborts the run's generation and releases its
+    lease first.
     """
     worker: Worker | None = app.state.worker
     engine: Engine | None = app.state.engine
@@ -250,6 +253,11 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             reply_source = worker.prompting.replies
             template_source = worker.prompting.template
             before_text = partial(worker.prompting.observe, runtime)
+        speaking_model: VoiceModel | None = app.state.voice_model
+        spoken: SpokenReplies | None = None
+        if speech_runtime is not None and speaking_model is not None:
+            sounds = SpokenMessageService(engine, app.state.media, speaking_model)
+            spoken = SpokenReplies(engine, speech_runtime, sounds)
         replies = ChatInferenceService(
             engine,
             runtime,
@@ -258,6 +266,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             extraction=worker.memory,
             summaries=worker.summaries,
             context=worker.context,
+            spoken=spoken,
             zone=app.state.settings.zone,
         )
         drafts = CharacterCreatorService(engine, runtime, template=template_source)
@@ -299,6 +308,13 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 context=worker.context,
                 zone=app.state.settings.zone,
             )
+        speech_scheduler: JobScheduler | None = None
+
+        def wake_speech() -> None:
+            # The run can have queued the sound of its reply.
+            if speech_scheduler is not None:
+                speech_scheduler.notify()
+
         queue = JobQueue()
         scheduler = JobScheduler(
             engine,
@@ -311,8 +327,8 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             image_runtime=image_runtime,
             launch_levels=worker.launch_levels,
             before_text=before_text,
+            after_run=wake_speech,
         )
-        speech_scheduler: JobScheduler | None = None
         if speech_runtime is not None:
             media = app.state.media
             transcriptions = VoiceTranscriptionService(
@@ -482,12 +498,12 @@ def main() -> int:
 
     Returns 78 with a message on stderr naming each invalid setting, before logging or the server starts. Then opens
     the database, verifies WAL and FTS5, makes a backup when a migration is pending (ADR 0102), applies the
-    migrations, marks the replies a restart cut `interrupted` (recover_interrupted_replies), requeues or fails the
-    other jobs it interrupted (JobQueue.recover_interrupted), marks failed the voice notes that no job transcribes any
-    more (recover_notes) and the sounds that no job makes any more (recover_sounds), and resumes a queue that a drain
-    paused before the last stop; if that fails it logs `DB_CAPABILITY_MISSING`, `migration_refused` (with a message on
-    stderr that says what to do) or `database_unavailable`, and returns 69, so the backend never becomes ready on a
-    database it cannot trust. Otherwise
+    migrations, marks the replies a restart cut `interrupted` or lets them begin again (recover_interrupted_replies),
+    requeues or fails the other jobs it interrupted (JobQueue.recover_interrupted), marks failed the voice notes that no
+    job transcribes any more (recover_notes) and the sounds that no job makes any more (recover_sounds), and resumes a
+    queue that a drain paused before the last stop; if that fails it logs `DB_CAPABILITY_MISSING`, `migration_refused`
+    (with a message on stderr that says what to do) or `database_unavailable`, and returns 69, so the backend never
+    becomes ready on a database it cannot trust. Otherwise
     empties the media staging folder, removes the avatars that the card imports of ADR 0047 left staged (ADR 0073) and
     the sounds that no voice message names (ADR 0094), writes the launch file of the active text profile when none
     exists (a failure is logged and does not stop the start), and serves on port 8000 with a single worker, which the

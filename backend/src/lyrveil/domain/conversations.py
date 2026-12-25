@@ -64,7 +64,8 @@ class Conversation:
     `debug_mode` makes the character agree to everything the user asks in this chat (ADR 0063); it is off by default.
     `proactive_enabled` lets the character write first in this chat (ADR 0020); it is off by default, and the global
     switch and the limits still apply.
-    `voice_replies` says when the character answers by voice in this chat (ADR 0095); `default` follows the setting.
+    `recording` is True while the reply that `activity` calls `typing` is a voice message, and `voice_replies` says when
+    the character answers by voice in this chat (ADR 0095); `default` follows the setting.
     `written_language` is the code of the language the user's newest messages are written in (ADR 0099), None when they
     do not tell. The service fills it in for one open chat, never for the list.
     """
@@ -88,6 +89,7 @@ class Conversation:
     scenario_title: str | None = None
     last_message: LastMessage | None = None
     activity: Activity | None = None
+    recording: bool = False
     persona_id: str | None = None
     persona_name: str | None = None
     persona_note: str = ""

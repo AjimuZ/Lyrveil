@@ -34,8 +34,11 @@ always with local models, and each has one coherent voice that suits it.
   `sometimes`, as `mirror` and about one other reply in four, chosen by a hash of the id of the message.
 - **In a burst** ([ADR 0100](0100-several-messages-in-a-row-get-one-reply.md)) `mirror` looks at the newest message
   of the user that the reply answers. When a later one joins before anything is shown, the choice is made again.
-- **It is made before the generation and stored in the version**, beside its direction, so a retry and a restart keep
-  it. Rigenera chooses again with the same rules. A direction
+  Nothing is shown while a voice message is recorded, so a message can join it until its end, and the character begins
+  again.
+- **The choice is made when the run of the reply starts**, and is marked in the version, so the chat list says that
+  the character is recording also when it is loaded again. A retry makes it again: the habit gives the same answer,
+  but the service may be gone. So does Rigenera. A direction
   ([ADR 0101](0101-a-new-version-of-a-reply-can-have-a-direction.md)) works on a spoken reply too, which is never
   longer than the band `medi`.
 - **Never** for the caption of a photo, for a spontaneous message, and in a chat that is neither Italian nor English.
@@ -54,9 +57,14 @@ always with local models, and each has one coherent voice that suits it.
 ### The text always arrives
 - While a spoken reply is written the chat says that the character is recording, and no word is shown. Then the whole
   text is stored and sent as a complete message, whose sound is `queued`, and the sound follows as a job of its own.
-- **The sound can only be added.** If the service is away or lacks the model when the reply starts, the reply is
-  written as always, in pieces. If it fails later, the sound is `failed`, says why and can be asked for again. After
-  a restart between the text and the sound the job goes on; only a sound without a job left ends `failed`.
+- **The sound can only be added.** If the service is away, lacks the model or does not answer in 3 s when the reply
+  starts, the reply is written as always, in pieces. If it fails later, the sound is `failed`, says why and can be
+  asked for again.
+- **Nothing to say.** A voice message that comes out empty, because the model wrote only emoji or gestures, is written
+  once more as a text. One that cannot be said for another reason, or finds the queue full, is a written message.
+- **A restart** while a voice message is recorded begins it again, because nobody saw any of it. Between the text and
+  the sound, the job of the sound goes on. Only a sound without a job left ends `failed`. A crash in the instant after
+  the text is stored and before its sound is queued leaves a written message, whose sound can be asked for.
 - **The order of the speech lane** ([ADR 0094](0094-voice-notes-in-the-chat.md)): a transcription goes before a
   synthesis, because a reply waits for it. A sound in the making is not cut: it takes seconds.
 - **Ferma** ([ADR 0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md)) before the text is whole leaves no

@@ -767,8 +767,10 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.7 A message of the character is heard in its voice, on request or because the reply is a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the words that are said for a
   message; the sound on request, made after the text in the worker of the transcriptions; what a failure, a stop, another
-  version, a deletion and a restart leave; the prompt of a spoken reply; when a chat wants one. Planned: the
-  spoken reply itself.
+  version, a deletion and a restart leave; the prompt of a spoken reply; when a chat wants one; the reply that is a voice
+  message from the start, and the written one that takes its place when it cannot be spoken. The controls come with
+  P24.9. Only the static checks ran; waiting on T-VOC-10, T-VOC-11 and [the checks of the
+  voices](pending-checks.md#voice).
 - [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
   [ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). The bubble plays a note, always shows its text

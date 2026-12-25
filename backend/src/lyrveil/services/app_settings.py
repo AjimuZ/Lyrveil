@@ -38,6 +38,12 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def stored_voice_replies(connection: Connection) -> VoiceReplies:
+    """Returns the setting `voice.replies`, the default when no valid value is stored."""
+    stored = settings_repository.get_value(connection, VOICE_REPLIES)
+    return next((choice for choice in _VOICE_REPLIES if choice == stored), VOICE_REPLIES_DEFAULT)
+
+
 class AppSettingsService:
     """Reads and writes these settings of `engine`. `clock` returns the aware current time; tests pass a fake one."""
 
@@ -131,8 +137,7 @@ class AppSettingsService:
 
     def voice_replies(self) -> VoiceReplies:
         """Returns when a character answers with its voice, the default when no valid value is stored."""
-        stored = read(self._engine, lambda connection: settings_repository.get_value(connection, VOICE_REPLIES))
-        return next((choice for choice in _VOICE_REPLIES if choice == stored), VOICE_REPLIES_DEFAULT)
+        return read(self._engine, stored_voice_replies)
 
     def set_voice_replies(self, replies: VoiceReplies) -> VoiceReplies:
         """Stores when characters answer with their voice, and returns it. A chat can choose for itself

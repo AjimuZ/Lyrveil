@@ -41,7 +41,10 @@ SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, c
        (SELECT json_object('author', m.author, 'kind', m.kind, 'text', substr(m.content, 1, {PREVIEW_CHARS + 1}),
                            'voice', {HAS_SOUND})
         FROM messages AS m WHERE {_FINISHED} ORDER BY m.seq DESC LIMIT 1) AS last_message_json,
-       (SELECT json_object('kind', m.kind, 'status', m.status) FROM messages AS m
+       (SELECT json_object('kind', m.kind, 'status', m.status, 'voice',
+                           (SELECT json_extract(v.generation_params_json, '$.voice') FROM message_variants AS v
+                            WHERE v.id = m.active_variant_id))
+        FROM messages AS m
         WHERE m.conversation_id = c.id AND m.deleted_at IS NULL AND m.author = 'character'
           AND m.status IN ('queued', 'streaming') ORDER BY m.seq DESC LIMIT 1) AS pending_json
 FROM conversations AS c JOIN characters AS ch ON ch.id = c.character_id
@@ -74,6 +77,14 @@ def _activity(raw: str | None) -> Activity | None:
     return Activity.DRAWING if fields["kind"] == "image" else Activity.TYPING
 
 
+def _recording(raw: str | None) -> bool:
+    """Tells whether the reply being written is marked as a voice message (lyrveil.services.generation_record)."""
+    if raw is None:
+        return False
+    fields = json.loads(raw)
+    return fields["status"] == "streaming" and bool(fields["voice"])
+
+
 def _conversation(row: RowMapping) -> Conversation:
     return Conversation(
         id=row["id"],
@@ -95,6 +106,7 @@ def _conversation(row: RowMapping) -> Conversation:
         scenario_title=row["scenario_title"],
         last_message=_last_message(row["last_message_json"]),
         activity=_activity(row["pending_json"]),
+        recording=_recording(row["pending_json"]),
         persona_id=row["persona_id"],
         persona_name=row["persona_name"],
         persona_note=row["persona_note"],

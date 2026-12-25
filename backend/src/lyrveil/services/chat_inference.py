@@ -5,7 +5,7 @@ never adds one, so a second run overwrites the same variant. Each token goes to 
 `message.delta` as soon as the runtime yields it. The text is written to the variant and the message every
 FLUSH_INTERVAL_S seconds and at the end, each time in its own short transaction, so no transaction stays open
 while the reply streams. After a crash the reply keeps what was written: `recover_interrupted_replies` marks it
-`interrupted` at the next start.
+`interrupted` at the next start, or lets a voice message that had no text yet begin again.
 
 The prompt is built by lyrveil.context.builder.ContextBuilder (docs/memory-engine.md, Context composition) in the
 family of `ReplySettings.template`, with the runtime's own token counts, the character's length band as `max_length`,
@@ -25,6 +25,10 @@ waits for the transcript (ADR 0094).
 A new version asked with a direction (ADR 0101) reads it from its own variant and closes the anchor with it
 (lyrveil.context.direction), in every generation of the run. No other prompt reads it.
 
+A reply that the user will hear (ADR 0095; lyrveil.services.spoken_replies) has another anchor and shows no text until
+it is whole: nobody reads along while a voice message is recorded. Its text is then stored and announced like any other,
+and its sound follows as a job of its own, so nothing that happens to the sound can lose the text.
+
 Right after a finished reply is stored, its prompt assembly is recorded for the diagnostic view
 (lyrveil.services.diagnostics); a failure there is logged and never fails the reply. After the reply is announced, the
 use of its memories is recorded and the memory extraction trigger
@@ -35,7 +39,7 @@ never undoes the reply. A regenerated reply that extraction had already passed a
 
 import json
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, tzinfo
 
@@ -59,7 +63,7 @@ from lyrveil.consistency.checks import (
     recorded_checks,
 )
 from lyrveil.consistency.normalizer import NormalizedReply, NormalizerRules, ReplyNormalizer
-from lyrveil.context.blocks import MAX_NOTES, state_lines
+from lyrveil.context.blocks import MAX_NOTES, spoken_length, state_lines
 from lyrveil.context.builder import (
     Assembly,
     ContextBuilder,
@@ -133,12 +137,19 @@ from lyrveil.ports.text_runtime import (
 )
 from lyrveil.prompts.formatter import PromptFormatter, formatter_for
 from lyrveil.services.diagnostics import DiagnosticsService
-from lyrveil.services.generation_record import generation_record, recorded_direction
+from lyrveil.services.generation_record import (
+    VOICE,
+    generation_record,
+    recorded_direction,
+    recorded_voice,
+    voice_record,
+)
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.job_control import remove_placeholder
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
 from lyrveil.services.memory_retrieval import FtsMemoryRetriever, user_profile
+from lyrveil.services.spoken_replies import SpokenReplies
 from lyrveil.services.summaries import queue_summary_if_due
 
 # docs/backend.md (Streaming persistence): the streamed text reaches the database at least this often.
@@ -198,8 +209,8 @@ def current_settings(source: ReplySource | None) -> ReplySettings:
 
 @dataclass(frozen=True)
 class _Reply:
-    """The reply a run fills: the message, its variant, the chat it belongs to, and the `direction` its variant was
-    asked with, None for most."""
+    """The reply a run fills: the message, its variant, the chat it belongs to, the `direction` its variant was asked
+    with, None for most, and whether it is `spoken`, a voice message (ADR 0095)."""
 
     message_id: str
     variant_id: str
@@ -207,13 +218,15 @@ class _Reply:
     conversation_id: str
     character_id: str
     direction: Direction | None = None
+    spoken: bool = False
 
 
 @dataclass(frozen=True)
 class _Generated:
     """A finished reply: its normalized text, the size of its last prompt, the memories and episodes its block 5
-    held, its `checks_json` (`_checks_record`), its `generation_params_json` (`generation_record`), and the assembly of
-    its last prompt with the corrective notes of that prompt's anchor, which the diagnostic record keeps."""
+    held, its `checks_json` (`_checks_record`), its `generation_params_json` (`generation_record`), the assembly of
+    its last prompt with the corrective notes of that prompt's anchor, which the diagnostic record keeps, and whether it
+    is a voice message."""
 
     text: str
     status: MessageStatus
@@ -223,6 +236,7 @@ class _Generated:
     params: Mapping[str, object]
     assembly: Assembly
     notes: tuple[str, ...]
+    spoken: bool
 
 
 @dataclass
@@ -268,6 +282,11 @@ class _JoinedError(Exception):
         self.seq = seq
 
 
+class _NothingSaidError(Exception):
+    """A voice message came out empty (V1): the model wrote only gestures or emoji, which nobody can say. A written
+    reply may be made of them, so it is generated once more as one. Never leaves `_generate`."""
+
+
 class _CheckFailedError(JobFailedError):
     """A reply check ended the run for good: `check` is V1 (empty twice) or V4 (blocked). `text` is what the reply
     keeps, "" or BLOCKED_NOTICE, and `checks` its `checks_json`. Never retried by the scheduler."""
@@ -299,8 +318,13 @@ def _anchor_notes(wanted: ContextRequest, corrected: str | None) -> tuple[str, .
 
 
 def _presence(reply: _Reply) -> dict[str, str]:
-    """Returns the data of `typing.started` and `typing.stopped`."""
+    """Returns the data of `typing.stopped`, and of `typing.started` for a written reply."""
     return {"conversation_id": reply.conversation_id, "character_id": reply.character_id}
+
+
+def _started(reply: _Reply) -> dict[str, object]:
+    """Returns the data of `typing.started`, which says when the character is recording a voice message."""
+    return {**_presence(reply), **({"recording": True} if reply.spoken else {})}
 
 
 def _utf16_length(text: str) -> int:
@@ -547,7 +571,8 @@ class ChatInferenceService:
     after the change it announces was committed. `extraction` sets the trigger threshold, and `queue` is where the
     trigger queues extraction jobs. `context` holds the prompt budgets and `retriever` finds the memories (by default
     an FtsMemoryRetriever on `engine`). `monotonic` and `flush_interval_s` time the flushes and `clock` gives the
-    aware time of retrieval and use counters; tests pass fakes. The selection of a chat's last reply is kept in memory
+    aware time of retrieval and use counters; tests pass fakes. `spoken` decides which replies are voice messages and
+    gives them their sound; without it every reply is written. The selection of a chat's last reply is kept in memory
     for its next one, so a restart only loses that small bonus. The state a run leaves, besides the job's own:
 
     - finished: variant and message `complete` with the whole normalized text, the variant's `checks_json`
@@ -561,7 +586,8 @@ class ChatInferenceService:
     - blocked by V4: `message.restarted`, then variant and message `failed` with BLOCKED_NOTICE and their
       `checks_json`, then `message.updated` and `message.failed` with CONTENT_POLICY_BLOCKED; empty twice (V1): the
       same with empty text, no `message.restarted` and REPLY_EMPTY;
-    - cancelled by the shutdown (`close`): the released text flushed, the reply left `streaming` for the next start;
+    - cancelled by the shutdown (`close`): the released text flushed, the reply left `streaming` for the next start
+      (recover_interrupted_replies);
     - cancelled by the user (`context.stop`): variant and message `interrupted` with the text released so far, then
       `typing.stopped` and `message.completed`; the scheduler then aborts the generation. A job cancelled while it
       waited to run again loses its placeholder through `cancelled`. A cancellation of any kind that comes after the
@@ -572,6 +598,11 @@ class ChatInferenceService:
     under way is dropped and made again, with nothing to announce. Each discarded generation that had shown text is
     announced with `message.restarted` and its text is cleared from the database before the next one starts. Text the
     normalizer still held back when a run failed or was cancelled is dropped with it.
+
+    A voice message (ADR 0095) goes through the same states, but its text is stored once, whole, and no `message.delta`
+    tells of it. So a run that ends earlier leaves an empty text, and messages can join it until the end. Empty the
+    first time (V1), it is generated once more as a written reply. When it is finished, its sound is queued before
+    `message.completed`.
     """
 
     def __init__(
@@ -586,6 +617,7 @@ class ChatInferenceService:
         context: ContextSettings | None = None,
         retriever: FtsMemoryRetriever | None = None,
         queue: JobQueue | None = None,
+        spoken: SpokenReplies | None = None,
         flush_interval_s: float = FLUSH_INTERVAL_S,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = _utc_now,
@@ -602,6 +634,7 @@ class ChatInferenceService:
         self._builder = ContextBuilder(runtime, self._retriever, self._context)
         self._diagnostics = DiagnosticsService(engine, clock)
         self._queue = queue or JobQueue()
+        self._spoken = spoken
         self._invalidation = InvalidationService(self._queue, zone)
         self._zone = zone
         self._flush_interval_s = flush_interval_s
@@ -633,9 +666,10 @@ class ChatInferenceService:
         reply = await to_thread.run_sync(self._claim, job)
         if reply is None:
             return JobDone({"skipped": True})
-        self._events.publish(TYPING_STARTED, _presence(reply))
         streamed: list[str] = []
         try:
+            reply = await self._choose_medium(job, reply)
+            self._events.publish(TYPING_STARTED, _started(reply))
             generated = await self._generate(job, reply, context, streamed)
         except anyio.get_cancelled_exc_class():
             with anyio.CancelScope(shield=True):
@@ -651,9 +685,33 @@ class ChatInferenceService:
             await self._deliver(job, reply, generated)
         return JobDone({"message_id": reply.message_id, "variant_id": reply.variant_id})
 
+    async def _choose_medium(self, job: Job, reply: _Reply, *, written: bool = False) -> _Reply:
+        """Returns `reply` as a voice message or as a written one, always the latter with `written`, and stores the
+        choice in its variant, where the chat list reads it. It is made again at each run: the service that was there
+        for the last one can be gone. Never raises: when the choice fails, the reply is written."""
+        try:
+            spoken = not written and self._spoken is not None and await self._spoken.wanted(reply.message_id)
+            chosen = replace(reply, spoken=spoken)
+            if chosen.spoken != reply.spoken:
+                await to_thread.run_sync(self._store_medium, chosen)
+            return chosen
+        except Exception:
+            logger.error("reply_voice_choice_failed", job_id=job.id, exc_info=True)
+            return replace(reply, spoken=False)
+
+    def _store_medium(self, reply: _Reply) -> None:
+        def work(connection: Connection) -> None:
+            params = repository.generation_params(connection, reply.variant_id)
+            params.pop(VOICE, None)
+            kept = json.dumps({**params, **voice_record(reply.spoken)}, ensure_ascii=False)
+            repository.update_variant(connection, reply.variant_id, generation_params_json=kept)
+
+        write(self._engine, work)
+
     async def _deliver(self, job: Job, reply: _Reply, generated: _Generated) -> None:
-        """Stores the finished reply, records its assembly, announces it, counts the use of its memories and queues the
-        memory work that is now due. Raises only a failure to store it; the others are logged."""
+        """Stores the finished reply, records its assembly, queues the sound of a voice message, announces the reply,
+        counts the use of its memories and queues the memory work that is now due. Raises only a failure to store it;
+        the others are logged."""
         message = await to_thread.run_sync(self._finish, reply, generated)
         try:
             kept_prompt = await to_thread.run_sync(self._record_assembly, reply, generated)
@@ -669,6 +727,13 @@ class ChatInferenceService:
         except Exception:
             # The record only serves diagnostics; the stored reply must not become a failed job over it.
             logger.error("assembly_record_failed", job_id=job.id, exc_info=True)
+        if generated.spoken and self._spoken is not None and generated.status is MessageStatus.COMPLETE:
+            try:
+                with_sound = await to_thread.run_sync(self._spoken.give_sound, reply.message_id)
+                message = with_sound or message
+            except Exception:
+                # The text is stored, and the user can still ask for its sound.
+                logger.error("reply_sound_failed", job_id=job.id, exc_info=True)
         self._events.publish(TYPING_STOPPED, _presence(reply))
         self._events.publish(MESSAGE_COMPLETED, {"message": message_document(message)})
         logger.info(
@@ -760,13 +825,15 @@ class ChatInferenceService:
                 return None
             conversation = conversation_repository.get(connection, message.conversation_id)
             assert conversation is not None
+            params = repository.generation_params(connection, variant_id)
             reply = _Reply(
                 message_id=message.id,
                 variant_id=variant_id,
                 seq=message.seq,
                 conversation_id=conversation.id,
                 character_id=conversation.character_id,
-                direction=recorded_direction(repository.generation_params(connection, variant_id)),
+                direction=recorded_direction(params),
+                spoken=recorded_voice(params),
             )
             if conversation.status is ConversationStatus.DELETED:
                 # A deleted chat is hidden everywhere: its reply ends failed instead of taking the GPU.
@@ -779,16 +846,26 @@ class ChatInferenceService:
 
     async def _generate(self, job: Job, reply: _Reply, context: RunContext, streamed: list[str]) -> _Generated:
         """Returns the reply that `_answer` generates, begun again from the stored messages each time one joins it. The
-        checks that discarded its earlier generations stay known, so the corrective generation is still the only one."""
+        checks that discarded its earlier generations stay known, so the corrective generation is still the only one.
+
+        The message that joined is now the newest one that the reply answers, so it can change whether the reply is a
+        voice message. A voice message in which nothing was said becomes a written reply, and stays one. The chat is
+        told each time."""
         waited = (self._clock() - job.created_at).total_seconds()
         start = _Start(max(0.0, waited), self._monotonic())
         restarts: list[str] = []
         while True:
+            before = reply.spoken
             try:
                 return await self._answer(job, reply, context, start, restarts, streamed)
             except _JoinedError as joined:
-                reply = replace(reply, seq=joined.seq)
                 logger.info("reply_joined", job_id=job.id, conversation_id=reply.conversation_id)
+                reply = replace(reply, seq=joined.seq)
+            except _NothingSaidError:
+                logger.info("reply_not_said", job_id=job.id, conversation_id=reply.conversation_id)
+            reply = await self._choose_medium(job, reply, written="V1" in restarts)
+            if reply.spoken != before:
+                self._events.publish(TYPING_STARTED, _started(reply))
 
     async def _answer(
         self, job: Job, reply: _Reply, context: RunContext, start: _Start, restarts: list[str], streamed: list[str]
@@ -799,7 +876,8 @@ class ChatInferenceService:
         check's note first in the anchor, then the adaptive notes, MAX_NOTES at most. Only V4 stops that corrective
         generation, so a second hit is delivered and recorded. An empty reply (V1) is generated once more from the same
         prompt. Raises _CheckFailedError REPLY_EMPTY for a second empty reply and CONTENT_POLICY_BLOCKED for a V4 hit,
-        and _JoinedError when a message joined the reply after its prompt was read.
+        _JoinedError when a message joined the reply after its prompt was read, and _NothingSaidError for a voice
+        message that comes out empty the first time: another prompt, that of a written reply, follows then.
         `start` is when the run began. `restarts` collects the checks that discarded a generation of this run, and
         `streamed` the text the current generation released, so a failure handler sees what is shown.
         """
@@ -818,7 +896,7 @@ class ChatInferenceService:
         while True:
             pipeline = _Pipeline(
                 TurnCutoff(formatter.control_texts(), wanted.persona.name),
-                ReplyNormalizer(NormalizerRules.for_card(wanted.card)),
+                ReplyNormalizer(NormalizerRules.for_card(wanted.card, spoken=reply.spoken)),
                 SentenceSplitter(),
             )
             stop_on = STOPPING if corrected is None else BLOCKING
@@ -844,6 +922,8 @@ class ChatInferenceService:
                     raise _CheckFailedError(REPLY_EMPTY, "V1", "", _checks_record(normalized.fired, cut, restarts))
                 restarts.append("V1")
                 await self._restart(job, reply, "V1", streamed)
+                if reply.spoken:
+                    raise _NothingSaidError
                 continue
             found = check_reply(
                 normalized.text, rules, previous=previous[-PREVIOUS_REPLIES:], user_message=wanted.current_text
@@ -864,6 +944,7 @@ class ChatInferenceService:
                 writing_s=done.writing_s,
                 total_s=total_s,
                 direction=reply.direction,
+                spoken=reply.spoken,
             )
             return _Generated(
                 text=normalized.text,
@@ -874,6 +955,7 @@ class ChatInferenceService:
                 params=params,
                 assembly=assembly,
                 notes=used_notes,
+                spoken=reply.spoken,
             )
 
     async def _written_tokens(self, text: str) -> int | None:
@@ -918,6 +1000,10 @@ class ChatInferenceService:
         the finish reason. When N4 cuts a reply that the length limit stopped, no delta can take back text already
         shown: `message.completed` carries the delivered text, which replaces it. Raises RuntimeStreamDroppedError
         when the stream ends without its final chunk, or what the runtime raises.
+
+        A voice message takes the same path, cut, normalizer and checks, but nothing of it is published or stored until
+        the end, when `_open_text` stores it whole. A message can join it all that time, so every `flush_interval_s`
+        seconds the run looks for one, instead of writing to the end a reply that lacks it.
         """
         offset = 0
         finish: FinishReason | None = None
@@ -938,6 +1024,8 @@ class ChatInferenceService:
                 continue
             released = pipeline.normalizer.feed(pipeline.cutoff.feed(chunk.token))
             stopped = first_stop(pipeline.sentences.feed(released), rules, stop_on)
+            if reply.spoken:
+                released = ""  # Checked above; nothing of it is shown or stored yet.
             if stopped is None and released and not streamed:
                 moved_to = await to_thread.run_sync(self._open_text, reply, released)
             if stopped is None and moved_to is None:
@@ -946,7 +1034,13 @@ class ChatInferenceService:
                 ended = True
                 await self._runtime.abort(request.genkey)
             elif self._monotonic() - last_flush >= self._flush_interval_s:
-                await to_thread.run_sync(self._flush, reply, "".join(streamed))
+                if reply.spoken:
+                    moved_to = await to_thread.run_sync(self._moved_to, reply)
+                    if moved_to is not None:
+                        ended = True
+                        await self._runtime.abort(request.genkey)
+                else:
+                    await to_thread.run_sync(self._flush, reply, "".join(streamed))
                 last_flush = self._monotonic()
         if finish is None or first_token is None:
             raise RuntimeStreamDroppedError("the stream ended without its final chunk")
@@ -963,19 +1057,26 @@ class ChatInferenceService:
         stopped = first_stop([*pipeline.sentences.feed(last), *pipeline.sentences.finish()], rules, stop_on)
         if stopped is not None:
             return _Pass(None, finish, stopped)
+        if reply.spoken:
+            last = normalized.text
         if last and not streamed:
             moved_to = await to_thread.run_sync(self._open_text, reply, last)
             if moved_to is not None:
                 raise _JoinedError(moved_to)
-        self._publish(reply, last, offset, streamed)
+        if not reply.spoken:
+            self._publish(reply, last, offset, streamed)
+        elif last:
+            # For a failure handler: from here on the text is whole and stays.
+            streamed.append(last)
         return _Pass(normalized, finish, raw=raw, prompt_s=first_token - sent, writing_s=writing_s)
 
     async def _restart(self, job: Job, reply: _Reply, check: str, streamed: list[str]) -> None:
         """Discards the generation that `check` stopped before the next one starts: the stored text is cleared and
         `message.restarted` is published, so the client drops the bubble's text and the next deltas start again at
-        offset 0. An empty reply (V1) shows no text, so its retry publishes nothing."""
+        offset 0. An empty reply (V1) shows no text, so its retry publishes nothing; a voice message shows none either.
+        """
         logger.info("reply_restarted", job_id=job.id, conversation_id=reply.conversation_id, check=check)
-        if check == "V1" and not streamed:
+        if not streamed and (check == "V1" or reply.spoken):
             return
         streamed.clear()
         await to_thread.run_sync(self._flush, reply, "")
@@ -994,8 +1095,9 @@ class ChatInferenceService:
 
     def _load_context(self, reply: _Reply, waits: bool) -> ContextRequest | None:
         """Returns what the reply's prompt is built from (load_context_request), in one read transaction, with the line
-        and the length of its direction when it has one. With `waits`, raises JobPreemptedError instead while a voice
-        note of the chat has no transcript yet: it came after the job was chosen to run. Blocks: run it in a thread."""
+        and the length of its direction when it has one, and with those of a voice message. With `waits`, raises
+        JobPreemptedError instead while a voice note of the chat has no transcript yet: it came after the job was chosen
+        to run. Blocks: run it in a thread."""
         previous = self._previous_memories.get(reply.conversation_id, frozenset())
 
         def load(connection: Connection) -> ContextRequest | None:
@@ -1013,13 +1115,15 @@ class ChatInferenceService:
 
         wanted = read(self._engine, load)
         direction = reply.direction
-        if wanted is None or direction is None:
+        if wanted is None or (direction is None and not reply.spoken):
             return wanted
-        return replace(
-            wanted,
-            extra_line=direction_line(direction, wanted.persona.name),
-            length=directed_length(wanted.card.communication.message_length, direction),
-        )
+        length, line = wanted.card.communication.message_length, ""
+        if direction is not None:
+            length = directed_length(length, direction)
+            line = direction_line(direction, wanted.persona.name, spoken=reply.spoken)
+        if reply.spoken:
+            length = spoken_length(length)
+        return replace(wanted, extra_line=line, length=length, spoken=reply.spoken)
 
     def _open_text(self, reply: _Reply, text: str) -> int | None:
         """Stores `text`, the first of a generation, before it is shown: from now on a message gets a reply of its own.
@@ -1036,6 +1140,13 @@ class ChatInferenceService:
             return None
 
         return write(self._engine, work)
+
+    def _moved_to(self, reply: _Reply) -> int | None:
+        """Returns the new number of a reply that a message joined since its prompt was read, or None. Blocks: run it in
+        a thread."""
+        message = read(self._engine, lambda connection: repository.get_message(connection, reply.message_id))
+        assert message is not None
+        return None if message.seq == reply.seq else message.seq
 
     def _write(
         self,
@@ -1064,8 +1175,8 @@ class ChatInferenceService:
 
     async def _cancelled(self, job: Job, reply: _Reply, text: str, reason: StopReason | None) -> None:
         if self._closing:
-            # Shutdown: keep what was streamed and leave the reply `streaming`; the next start marks it interrupted
-            # and ends its job, as after a crash.
+            # Shutdown: keep what was streamed and leave the reply `streaming`; the next start does with it as after a
+            # crash (recover_interrupted_replies).
             await to_thread.run_sync(self._flush, reply, text)
             return
         if reason is StopReason.CANCELLED:
@@ -1144,15 +1255,31 @@ def recover_interrupted_replies(engine: Engine, queue: JobQueue) -> list[str]:
     JOB_INTERRUPTED instead of being queued again, so the reply is not silently replaced; the interface
     offers regeneration. A reply still `queued` is left alone, and `recover_interrupted_jobs`, which must run
     after this function, queues its job again. Requires that no worker runs yet. Runs in one transaction.
+
+    A voice message cut before its text was whole showed nothing (ADR 0095), so nothing is lost by writing it again: it
+    goes back to `queued` and its job is left to `recover_interrupted_jobs`, while attempts remain. The ids returned
+    leave it out.
     """
+
+    def starts_again(connection: Connection, message: Message, job_ids: Sequence[str]) -> bool:
+        if message.content or message.active_variant_id is None:
+            return False
+        if not recorded_voice(repository.generation_params(connection, message.active_variant_id)):
+            return False
+        jobs = [queue.get(connection, job_id) for job_id in job_ids]
+        return any(job is not None and job.attempt < job.max_attempts for job in jobs)
 
     def work(connection: Connection) -> list[str]:
         marked: list[str] = []
         for message in repository.streaming_messages(connection):
+            job_ids = repository.running_reply_jobs(connection, message.id)
+            if starts_again(connection, message, job_ids):
+                repository.update_message(connection, message.id, status=MessageStatus.QUEUED.value)
+                continue
             repository.update_message(connection, message.id, status=MessageStatus.INTERRUPTED.value)
             if message.active_variant_id is not None:
                 repository.update_variant(connection, message.active_variant_id, status=VariantStatus.INTERRUPTED.value)
-            for job_id in repository.running_reply_jobs(connection, message.id):
+            for job_id in job_ids:
                 queue.fail(connection, job_id, JOB_INTERRUPTED, None, retryable=False)
             marked.append(message.id)
         return marked

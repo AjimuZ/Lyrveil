@@ -281,7 +281,8 @@ writes the text to the variant and the message when it shows the first piece, ev
 generation aborted). A failure
 that will be retried puts the message back to `queued` with empty text and leaves the variant `streaming`; a final
 failure sets both `failed` and keeps the text streamed so far. At startup every message still `streaming` becomes
-`interrupted` with its active variant, and keeps its text.
+`interrupted` with its active variant, and keeps its text. Since P24.7 a voice message that has no text yet goes back to
+`queued` instead, while its job has an attempt left.
 
 Since P25.12 a finished run writes `generation_params_json` in the transaction that stores the reply
 (`lyrveil.services.generation_record`):
@@ -297,6 +298,7 @@ Since P25.12 a finished run writes `generation_params_json` in the transaction t
 | `prompt_ms`, `writing_ms` | From the request to the first token, and from there to the end |
 | `total_ms` | The whole run, discarded generations included |
 | `direction` | Since P25.13, only for a version asked with a direction: `{"choice": "shorter"}` or `{"text": "..."}` ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
+| `voice` | Since P24.7, only for a reply that is a voice message, always `true` ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). A run writes it as it starts, so the chat list and the next start read it there |
 
 It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. The
 text of a direction is the one exception. It is written with the variant when the version is asked for, because the run

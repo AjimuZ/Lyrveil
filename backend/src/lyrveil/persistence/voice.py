@@ -172,6 +172,20 @@ def insert_speech(connection: Connection, clip: NewSpeech, now: str) -> None:
     )
 
 
+def answers_a_note(connection: Connection, conversation_id: str, before_seq: int) -> bool:
+    """Tells whether the newest message that the user sent before `before_seq` is a voice note, also one whose text the
+    user typed. A note without a text was never read, so the message before it counts."""
+    newest = connection.execute(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM voice_clips AS c WHERE c.message_id = m.id AND c.source = 'recorded' "
+            "AND c.deleted_at IS NULL) FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' "
+            "AND m.deleted_at IS NULL AND m.status <> 'failed' AND m.seq < :seq ORDER BY m.seq DESC LIMIT 1"
+        ),
+        {"id": conversation_id, "seq": before_seq},
+    ).scalar_one_or_none()
+    return bool(newest)
+
+
 def speech_of(connection: Connection, variant_id: str) -> StoredClip | None:
     """Returns the spoken clip of the version, or None when it has none."""
     row = connection.execute(
