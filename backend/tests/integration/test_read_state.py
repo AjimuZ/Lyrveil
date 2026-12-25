@@ -83,7 +83,10 @@ def test_only_finished_character_messages_are_unread_and_the_row_previews_the_ne
     reply = send(client, chat, "Come stai?")["reply"]
     waiting = row(client, chat)
     assert (waiting["unread_count"], waiting["activity"]) == (0, "queued")
-    assert waiting["last_message"] == {"author": "user", "kind": "text", "text": "Come stai?", "voice": False}
+    assert waiting["activity_character_id"] == waiting["character_id"]
+    assert [member["character_id"] for member in waiting["members"]] == [waiting["character_id"]]
+    said = {"author": "user", "kind": "text", "text": "Come stai?", "voice": False, "character_id": None}
+    assert waiting["last_message"] == said
 
     set_reply(engine, reply, "streaming", "Be")
     assert (row(client, chat)["unread_count"], row(client, chat)["activity"]) == (0, "typing")
@@ -91,8 +94,8 @@ def test_only_finished_character_messages_are_unread_and_the_row_previews_the_ne
     set_reply(engine, reply, "complete", "Bene, grazie!")
     done = row(client, chat)
     assert (done["unread_count"], done["activity"]) == (1, None)
-    preview = {"author": "character", "kind": "text", "text": "Bene, grazie!", "voice": False}
-    assert done["last_message"] == preview
+    said = {"author": "character", "kind": "text", "text": "Bene, grazie!", "voice": False}
+    assert done["last_message"] == {**said, "character_id": done["character_id"]}
 
 
 def test_a_long_reply_is_cut_in_the_preview(client: TestClient, engine: Engine, chat: str) -> None:

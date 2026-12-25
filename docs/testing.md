@@ -1696,7 +1696,7 @@ chat on the real model is [T-QLT-11](#the-quality-level).
 | T-GRP-06 | What a group leaves in the memory: the extraction prompt says whose memories it wants and who wrote each line, code keeps the words of another member out of the facts about the user and about the member (guard 7), the one summary names everybody, and a chat with one character keeps its prompt (`test_companions.py`, `test_memory_extraction.py`, `test_summaries.py`, `test_group_memory.py`) | Unit, integration | P23 |
 | T-GRP-07 | A voice note in a group: every member waits for its transcript, then only those that its words call answer, a member that another message calls or that still owes an answer stays, a note that fails or is deleted leaves nobody waiting for it, and each member speaks with its own voice (`test_group_voice.py`) | Integration | P23 |
 | T-GRP-08 | A photo in a group: the member that the request names sends it, or they take turns, and nobody else answers; its card, its wardrobe and its last photo are used, and it stays its own when it is drawn again (`test_group_photos.py`). A voice note asks one member, never one whose reply the user stopped, and a reply that another message still calls stays. The scene prompt says who is in the image, and that of a chat with one character has no such line (`test_image_scene.py`) | Unit, integration | P23 |
-| T-GRP-09 | A group as a chat of the list: nobody writes first and nobody proposes a photo (`test_group_chats.py`) | Integration | P23 |
+| T-GRP-09 | A group as a chat of the list: its members, who wrote last and who writes now; nobody writes first and nobody proposes a photo (`test_group_chats.py`) | Integration | P23 |
 
 ### Proactive messages
 

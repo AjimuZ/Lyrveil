@@ -62,12 +62,14 @@ PREVIEW_CHARS = 140
 class LastMessage:
     """The newest visible message of a chat that has finished, or that the user sent, as the list previews it. `kind` is
     the message kind (`text`, `image` or `mixed`); `text` is its text cut to PREVIEW_CHARS and may be empty for an
-    image. `voice` tells that it has a sound: a voice note without its transcript has an empty text too."""
+    image. `voice` tells that it has a sound: a voice note without its transcript has an empty text too. `character_id`
+    is the member that wrote it, None for the user."""
 
     author: str
     kind: str
     text: str
     voice: bool = False
+    character_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,7 +79,8 @@ class Conversation:
     `language` is what the row stores, None meaning "inherit"; `effective_language` is the one in force.
     `unread_count` is the finished, visible character messages after `last_read_seq`, so the user's own messages and a
     reply still being produced never count; it is 0 while a chat has none. `last_message` is None until a message has
-    finished. `activity` is None while the character does nothing in the chat. `scenario_title` is the title
+    finished. `activity` is None while no character does anything in the chat, and `activity_character_id` is the member
+    it is about: the one that writes or draws, else the next one that will. `scenario_title` is the title
     in the copy taken when the chat started from a scenario; `scenario_id` is None once that scenario is deleted.
     `persona_id` is the user's persona (ADR 0048), fixed at creation and None only for a row written outside the
     service; `persona_name` is its current name; `persona_note` is what the character knows of the user at the start.
@@ -111,6 +114,7 @@ class Conversation:
     scenario_title: str | None = None
     last_message: LastMessage | None = None
     activity: Activity | None = None
+    activity_character_id: str | None = None
     recording: bool = False
     persona_id: str | None = None
     persona_name: str | None = None
@@ -128,6 +132,11 @@ class Conversation:
     @property
     def is_group(self) -> bool:
         return len(self.members) > 1
+
+    @property
+    def default_title(self) -> str:
+        """The title of a chat that the user gave none: the name of its character, or the first names of a group."""
+        return ", ".join(member.first_name for member in self.members) if self.is_group else self.character_name
 
     @property
     def member_ids(self) -> tuple[str, ...]:

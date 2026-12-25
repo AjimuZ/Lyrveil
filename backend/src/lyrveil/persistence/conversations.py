@@ -27,6 +27,8 @@ _FINISHED = (
     "m.conversation_id = c.id AND m.deleted_at IS NULL "
     "AND (m.author = 'user' OR m.status IN ('complete', 'interrupted'))"
 )
+# Of the replies that wait: the newest one being produced, else the first that will be.
+_NOW_WRITING = "m.status != 'streaming', CASE m.status WHEN 'streaming' THEN -m.seq ELSE m.seq END"
 # The characters of the chat with their primary pictures, in no order: `_members` sorts them by position.
 _MEMBERS = """
 (SELECT json_group_array(json_object('position', cm.position, 'id', cm.character_id, 'first_name', mc.first_name,
@@ -49,14 +51,14 @@ SELECT c.id, c.character_id, ch.first_name, ch.last_name, c.title, c.language, c
        (SELECT count(*) FROM messages AS m
         WHERE {_FINISHED} AND m.author = 'character' AND m.seq > c.last_read_seq) AS unread_count,
        (SELECT json_object('author', m.author, 'kind', m.kind, 'text', substr(m.content, 1, {PREVIEW_CHARS + 1}),
-                           'voice', {HAS_SOUND})
+                           'voice', {HAS_SOUND}, 'member', m.character_id)
         FROM messages AS m WHERE {_FINISHED} ORDER BY m.seq DESC LIMIT 1) AS last_message_json,
-       (SELECT json_object('kind', m.kind, 'status', m.status, 'voice',
+       (SELECT json_object('kind', m.kind, 'status', m.status, 'member', m.character_id, 'voice',
                            (SELECT json_extract(v.generation_params_json, '$.voice') FROM message_variants AS v
                             WHERE v.id = m.active_variant_id))
         FROM messages AS m
         WHERE m.conversation_id = c.id AND m.deleted_at IS NULL AND m.author = 'character'
-          AND m.status IN ('queued', 'streaming') ORDER BY m.seq DESC LIMIT 1) AS pending_json
+          AND m.status IN ('queued', 'streaming') ORDER BY {_NOW_WRITING} LIMIT 1) AS pending_json
 FROM conversations AS c JOIN characters AS ch ON ch.id = c.character_id
 """
 # Pinned chats first (newest pin first), then by the latest activity; a chat with no message counts from its creation.
@@ -87,7 +89,13 @@ def _last_message(raw: str | None) -> LastMessage | None:
     text_value: str = fields["text"]
     if len(text_value) > PREVIEW_CHARS:
         text_value = text_value[:PREVIEW_CHARS].rstrip() + "…"
-    return LastMessage(author=fields["author"], kind=fields["kind"], text=text_value, voice=bool(fields["voice"]))
+    return LastMessage(
+        author=fields["author"],
+        kind=fields["kind"],
+        text=text_value,
+        voice=bool(fields["voice"]),
+        character_id=fields["member"],
+    )
 
 
 def _activity(raw: str | None) -> Activity | None:
@@ -98,6 +106,12 @@ def _activity(raw: str | None) -> Activity | None:
     if fields["status"] == "queued":
         return Activity.QUEUED
     return Activity.DRAWING if fields["kind"] == "image" else Activity.TYPING
+
+
+def _active_member(raw: str | None) -> str | None:
+    """Returns the member that `_activity` is about."""
+    member: str | None = None if raw is None else json.loads(raw)["member"]
+    return member
 
 
 def _recording(raw: str | None) -> bool:
@@ -129,6 +143,7 @@ def _conversation(row: RowMapping) -> Conversation:
         scenario_title=row["scenario_title"],
         last_message=_last_message(row["last_message_json"]),
         activity=_activity(row["pending_json"]),
+        activity_character_id=_active_member(row["pending_json"]),
         recording=_recording(row["pending_json"]),
         persona_id=row["persona_id"],
         persona_name=row["persona_name"],

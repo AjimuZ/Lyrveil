@@ -1,18 +1,22 @@
-"""A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: what nobody does in it without being asked."""
+"""A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: who is in it, who wrote last and who writes
+now, and what nobody does in it without being asked."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 
-from integration.chats import Group, add_second_member
+from integration.chats import SECOND, Group, add_second_member
 from integration.test_image_job import Harness, conversation_of
 from integration.test_image_modes import Proposals, set_flag
 from integration.test_proactive_settings import API, DEFAULTS, change_global
+from lyrveil.domain.messages import MessageStatus
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
+from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.settings import Settings
@@ -24,6 +28,46 @@ NOW = "2026-11-07T10:00:00.000Z"
 def client(settings: Settings, engine: Engine) -> TestClient:
     upgrade_to_head(engine)
     return TestClient(create_app(settings, engine), base_url="http://localhost:4200")
+
+
+def row(client: TestClient) -> dict[str, Any]:
+    """Returns the one chat of the list."""
+    [found] = client.get(f"{API}/conversations").json()["items"]
+    chat: dict[str, Any] = found
+    return chat
+
+
+def test_the_list_tells_who_is_in_a_group_who_wrote_last_and_who_writes_now(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    first, second = group.send("Come va?")
+    chat = row(client)
+    assert chat["members"] == [
+        {"character_id": group.first, "first_name": "Dario", "name": "Dario Venturi", "avatar_url": None},
+        {"character_id": SECOND, "first_name": "Chiara", "name": "Chiara Riva", "avatar_url": None},
+    ]
+    assert (chat["last_message"]["author"], chat["last_message"]["character_id"]) == ("user", None)
+    # Both wait, and Dario writes first.
+    assert (chat["activity"], chat["activity_character_id"]) == ("queued", group.first)
+
+    streaming = MessageStatus.STREAMING.value
+    write(engine, lambda c: message_repository.update_message(c, first.id, status=streaming))
+    chat = row(client)
+    assert (chat["activity"], chat["activity_character_id"]) == ("typing", group.first)
+    group.finish(first, "Tutto bene!")
+    chat = row(client)
+    assert (chat["last_message"]["text"], chat["last_message"]["character_id"]) == ("Tutto bene!", group.first)
+    assert (chat["activity"], chat["activity_character_id"]) == ("queued", SECOND)
+    group.finish(second, "Anche io.")
+    chat = row(client)
+    assert (chat["last_message"]["character_id"], chat["unread_count"]) == (SECOND, 2)
+    assert (chat["activity"], chat["activity_character_id"]) == (None, None)
+    assert client.get(f"{API}/conversations/{group.conversation_id}").json()["members"] == chat["members"]
+
+
+def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    renamed = client.patch(f"{API}/conversations/{group.conversation_id}", json={"title": "  "}).json()
+    assert renamed["title"] == "Dario, Chiara"
 
 
 def test_nobody_writes_first_in_a_group(client: TestClient, engine: Engine) -> None:

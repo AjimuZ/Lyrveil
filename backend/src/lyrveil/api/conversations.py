@@ -30,12 +30,24 @@ _ONLY_ON_THE_PC = (
 
 class LastMessageOut(BaseModel):
     """The preview of a chat's newest finished message: who wrote it, its kind, its text cut to 140 characters and
-    whether it has a sound. The text of a voice note is empty until its transcript is there."""
+    whether it has a sound. The text of a voice note is empty until its transcript is there. `character_id` is the
+    member that wrote it, null for the user."""
 
     author: str
     kind: str
     text: str
     voice: bool
+    character_id: str | None = None
+
+
+class MemberOut(BaseModel):
+    """One character of a chat: `first_name` is what the others call it by, `name` its whole name, and `avatar_url` the
+    thumbnail route of its primary avatar, null while it has none."""
+
+    character_id: str
+    first_name: str
+    name: str
+    avatar_url: str | None = None
 
 
 class ConversationOut(BaseModel):
@@ -43,8 +55,11 @@ class ConversationOut(BaseModel):
 
     `avatar_url` is the thumbnail route of the character's primary avatar, null while it has none. `unread_count` counts
     the finished character messages after the read mark. `last_message` is null until a message has finished.
-    `activity` is `typing`, `drawing` or `queued` while the character has a reply in that state, else null. `recording`
-    is true while the reply that it calls `typing` is a voice message (ADR 0095).
+    `activity` is `typing`, `drawing` or `queued` while a character has a reply in that state, else null, and
+    `activity_character_id` says which character. `recording` is true while the reply that it calls `typing` is a voice
+    message (ADR 0095).
+    `members` are the characters of the chat in their order, `character_id` first. More than one make a group (ADR
+    0090).
     `debug_mode` is true while the character agrees to everything the user asks in this chat (ADR 0063).
     `shares_memory` is true while this chat and the others of the same character and persona that have it true read each
     other's memories (ADR 0079).
@@ -75,6 +90,7 @@ class ConversationOut(BaseModel):
     scenario_title: str | None = None
     last_message: LastMessageOut | None = None
     activity: Activity | None = None
+    activity_character_id: str | None = None
     recording: bool = False
     persona_id: str | None = None
     persona_name: str | None = None
@@ -83,6 +99,7 @@ class ConversationOut(BaseModel):
     proactive_enabled: bool = False
     voice_replies: ChatVoiceReplies = "default"
     written_language: str | None = None
+    members: list[MemberOut] = []
 
 
 class ConversationList(BaseModel):
@@ -108,7 +125,7 @@ class ReadMark(BaseModel):
 
 
 class PatchConversation(BaseModel):
-    """Only the fields present in the body change; `title` null or blank restores the character's name and `language`
+    """Only the fields present in the body change; `title` null or blank restores the names in the chat and `language`
     null inherits the character's. `persona_note` null or blank clears the note. `debug_mode` turns the debug mode on
     or off from the next reply, and `shares_memory` the shared memory. `voice_replies` says when the next replies are
     spoken. `persona_id` is declared only so that sending
@@ -134,6 +151,10 @@ class PatchProactive(ProactiveSettingsDocument):
     model_config = ConfigDict(extra="forbid")
 
 
+def _avatar_url(asset_id: str | None) -> str | None:
+    return None if asset_id is None else f"/media/assets/{asset_id}/thumbnail"
+
+
 def _out(conversation: Conversation) -> ConversationOut:
     return ConversationOut(
         id=conversation.id,
@@ -150,9 +171,7 @@ def _out(conversation: Conversation) -> ConversationOut:
         last_message_at=conversation.last_message_at,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
-        avatar_url=(
-            None if conversation.avatar_asset_id is None else f"/media/assets/{conversation.avatar_asset_id}/thumbnail"
-        ),
+        avatar_url=_avatar_url(conversation.avatar_asset_id),
         scenario_id=conversation.scenario_id,
         scenario_title=conversation.scenario_title,
         last_message=(
@@ -163,9 +182,11 @@ def _out(conversation: Conversation) -> ConversationOut:
                 kind=conversation.last_message.kind,
                 text=conversation.last_message.text,
                 voice=conversation.last_message.voice,
+                character_id=conversation.last_message.character_id,
             )
         ),
         activity=conversation.activity,
+        activity_character_id=conversation.activity_character_id,
         recording=conversation.recording,
         persona_id=conversation.persona_id,
         persona_name=conversation.persona_name,
@@ -174,6 +195,15 @@ def _out(conversation: Conversation) -> ConversationOut:
         proactive_enabled=conversation.proactive_enabled,
         voice_replies=conversation.voice_replies,
         written_language=conversation.written_language,
+        members=[
+            MemberOut(
+                character_id=member.character_id,
+                first_name=member.first_name,
+                name=member.name,
+                avatar_url=_avatar_url(member.avatar_asset_id),
+            )
+            for member in conversation.members
+        ],
     )
 
 

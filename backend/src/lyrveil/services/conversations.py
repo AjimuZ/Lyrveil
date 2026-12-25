@@ -230,7 +230,7 @@ class ConversationService:
     def update(self, conversation_id: str, changes: Mapping[str, Any]) -> Conversation:
         """Applies the PATCH `changes` and returns the conversation.
 
-        `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores the character's name),
+        `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores Conversation.default_title),
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
         inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it), `debug_mode` (ADR 0063) and
         `voice_replies`, a ChatVoiceReplies (ADR 0095). The last four apply from the next reply. Raises
@@ -253,7 +253,7 @@ class ConversationService:
             if note is not None:
                 columns["persona_note"] = note
             if "title" in changes:
-                columns["title"] = (changes["title"] or "").strip() or current.character_name
+                columns["title"] = (changes["title"] or "").strip() or current.default_title
             if "pinned" in changes:
                 columns["pinned_at"] = (current.pinned_at or now) if changes["pinned"] else None
             if "archived" in changes:

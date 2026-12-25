@@ -487,9 +487,14 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   or `default`, which follows the setting `voice.replies` and is what every chat starts with. `PATCH` takes the four.
   `recording` is true while the reply that `activity` calls `typing` is a [voice message](#voice-messages), and is false
   at any other time.
-- A row holds `last_message`, `{"author", "kind", "text", "voice"}` of the newest finished message that is not deleted (the
-  text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
-  `typing` while a text reply is produced, `drawing` while an image is, else null.
+- A row holds `last_message`, `{"author", "kind", "text", "voice", "character_id"}` of the newest finished message that
+  is not deleted (the text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while
+  a reply of the character waits, `typing` while a text reply is produced, `drawing` while an image is, else null.
+- Since P23.9 a conversation holds `members`, the characters in it in their order, each `{"character_id", "first_name",
+  "name", "avatar_url"}`: one, or more in a group ([ADR 0090](decisions/0090-group-conversations.md)), where the first
+  is also `character_id`. `last_message.character_id` is the member that wrote it, null for the user, and
+  `activity_character_id` the one that `activity` is about: who writes or draws now, else the next one that will, null
+  with no activity. A group without a title has the first names of its members, as "Dario, Chiara".
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
 - Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,
