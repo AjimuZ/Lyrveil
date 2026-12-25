@@ -30,7 +30,9 @@ from lyrveil.services.erasure import Erasure
 from lyrveil.services.personas import NO_PERSONA, guard_text
 
 # The fields PATCH may change (docs/api.md, Conversations). `persona_id` is not one of them: it never changes.
-PATCHABLE = frozenset({"title", "pinned", "archived", "language", "shares_memory", "persona_note", "debug_mode"})
+PATCHABLE = frozenset(
+    {"title", "pinned", "archived", "language", "shares_memory", "persona_note", "debug_mode", "voice_replies"}
+)
 _NO_CHAT = "Conversazione non trovata."
 _JOB_RUNNING = "Lyrveil sta ancora lavorando su questa chat (una risposta, una foto o i ricordi): riprova tra poco."
 _NOTE_LABEL = "nota sulla persona"
@@ -227,9 +229,10 @@ class ConversationService:
 
         `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores the character's name),
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
-        inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it) and `debug_mode` (ADR 0063). The last
-        three apply from the next reply. Raises ValidationFailedError for `persona_id`, which never changes, or an
-        invalid note, and ValueError for any other key.
+        inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it), `debug_mode` (ADR 0063) and
+        `voice_replies`, a ChatVoiceReplies (ADR 0095). The last four apply from the next reply. Raises
+        ValidationFailedError for `persona_id`, which never changes, or an invalid note, and ValueError for any other
+        key.
         """
         if "persona_id" in changes:
             raise ValidationFailedError("La persona di una conversazione non si cambia dopo la creazione.")
@@ -260,6 +263,8 @@ class ConversationService:
                 columns["shares_memory"] = int(bool(changes["shares_memory"]))
             if "debug_mode" in changes:
                 columns["debug_mode"] = int(bool(changes["debug_mode"]))
+            if "voice_replies" in changes:
+                columns["voice_replies"] = changes["voice_replies"]
             if columns:
                 repository.update(connection, conversation_id, now, **columns)
             updated = repository.get(connection, conversation_id)

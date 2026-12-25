@@ -13,6 +13,7 @@ from sqlalchemy import Engine
 
 from lyrveil.domain.conversations import Activity, Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError
+from lyrveil.domain.voice import ChatVoiceReplies
 from lyrveil.scheduling.rules import ProactiveSettingsDocument
 from lyrveil.services.chat_export import ChatExport, ChatExportService
 from lyrveil.services.chat_markdown import FileLanguage
@@ -48,6 +49,8 @@ class ConversationOut(BaseModel):
     other's memories (ADR 0079).
     `proactive_enabled` is true while the chat's own switch lets the character write first; it says nothing about the
     global switch.
+    `voice_replies` says when the character answers by voice in this chat: `never`, `mirror`, `sometimes`, or `default`
+    while it follows the setting `voice.replies` (ADR 0095).
     `written_language` is the language code of the user's newest messages, null when they do not tell it; the list
     always gives null (ADR 0099). The chat's language never follows it alone: the user changes it with PATCH.
     """
@@ -76,6 +79,7 @@ class ConversationOut(BaseModel):
     persona_note: str = ""
     debug_mode: bool = False
     proactive_enabled: bool = False
+    voice_replies: ChatVoiceReplies = "default"
     written_language: str | None = None
 
 
@@ -104,7 +108,8 @@ class ReadMark(BaseModel):
 class PatchConversation(BaseModel):
     """Only the fields present in the body change; `title` null or blank restores the character's name and `language`
     null inherits the character's. `persona_note` null or blank clears the note. `debug_mode` turns the debug mode on
-    or off from the next reply, and `shares_memory` the shared memory. `persona_id` is declared only so that sending
+    or off from the next reply, and `shares_memory` the shared memory. `voice_replies` says when the next replies are
+    spoken. `persona_id` is declared only so that sending
     it is refused with `VALIDATION_ERROR` by the service: a conversation's persona never changes."""
 
     model_config = ConfigDict(extra="forbid")
@@ -117,6 +122,7 @@ class PatchConversation(BaseModel):
     persona_id: str | None = None
     persona_note: str | None = None
     debug_mode: bool = False
+    voice_replies: ChatVoiceReplies = "default"
 
 
 class PatchProactive(ProactiveSettingsDocument):
@@ -163,6 +169,7 @@ def _out(conversation: Conversation) -> ConversationOut:
         persona_note=conversation.persona_note,
         debug_mode=conversation.debug_mode,
         proactive_enabled=conversation.proactive_enabled,
+        voice_replies=conversation.voice_replies,
         written_language=conversation.written_language,
     )
 
@@ -279,9 +286,9 @@ def get_conversation(conversation_id: str, service: ConversationService = Servic
 def patch_conversation(
     conversation_id: str, body: PatchConversation, service: ConversationService = Service
 ) -> ConversationOut:
-    """Changes the title, the pin, the archive state, the language, the shared-memory flag, the persona note or the
-    debug mode; 404 when the conversation does not exist, 422 `VALIDATION_ERROR` for `persona_id` or a note over 600
-    characters."""
+    """Changes the title, the pin, the archive state, the language, the shared-memory flag, the persona note, the debug
+    mode or when the character answers by voice; 404 when the conversation does not exist, 422 `VALIDATION_ERROR` for
+    `persona_id` or a note over 600 characters."""
     return _out(service.update(conversation_id, body.model_dump(exclude_unset=True)))
 
 

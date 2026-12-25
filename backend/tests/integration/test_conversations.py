@@ -106,6 +106,19 @@ def test_a_patch_changes_only_the_fields_it_names(client: TestClient, engine: En
     assert (reset["title"], reset["effective_language"]) == ("Alba", "it")
 
 
+def test_a_chat_says_when_its_character_answers_by_voice(client: TestClient, engine: Engine) -> None:
+    """T-VOC-10 (ADR 0095): it follows the setting until the user gives it a habit of its own."""
+    chat = create(client, add_character(engine))
+    path = f"/api/v1/conversations/{chat['id']}"
+    assert chat["voice_replies"] == "default"
+    for habit in ("sometimes", "never", "mirror", "default"):
+        assert client.patch(path, json={"voice_replies": habit}).json()["voice_replies"] == habit
+        assert client.get(path).json()["voice_replies"] == habit
+    for wrong in ("always", None, True):
+        assert client.patch(path, json={"voice_replies": wrong}).status_code == 422
+    assert client.patch(path, json={"title": "Altro"}).json()["voice_replies"] == "default"
+
+
 def test_an_open_chat_tells_the_language_the_user_writes_and_changes_it_only_on_request(
     client: TestClient, engine: Engine
 ) -> None:

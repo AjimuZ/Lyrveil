@@ -43,7 +43,8 @@ backend/
     images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader;
                          settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073)
     voice/               The voice of a character: catalog.py (the ten voices and how they sound), matching.py (which one
-                         suits a card), spoken_text.py and numbers_it.py (the words said for a message); pure (ADR 0095)
+                         suits a card), spoken_text.py and numbers_it.py (the words said for a message), policy.py (when
+                         a reply is spoken); pure (ADR 0095)
     jobs/                JobScheduler, job handlers, retry policy
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService

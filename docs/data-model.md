@@ -193,7 +193,7 @@ conversation keeps `scenario_snapshot_json`. A conversation started from a scena
 | `pinned_at` | TEXT | NULL when not pinned |
 | `shares_memory` | BOOLEAN | Default 0. When 1, this conversation and the others of the same character and persona that have 1 read each other's memories ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)). Nothing is written to the shared scope automatically |
 | `debug_mode` | INTEGER | Default 0, `CHECK` 0 or 1. Since revision `0024`: the character goes along with everything the user asks ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)) |
-| `voice_replies` | TEXT | Since revision `0031`: `default`, `never`, `mirror` or `sometimes`. `default` follows the setting `voice.replies`. Nothing writes it before P24.7 |
+| `voice_replies` | TEXT | Since revision `0031`: `default`, `never`, `mirror` or `sometimes`. `default` follows the setting `voice.replies`. `PATCH /conversations/{id}` writes it since P24.7 |
 | `next_seq` | INTEGER | NOT NULL, next message number |
 | `last_message_at` | TEXT | |
 | `last_read_seq` | INTEGER | Unread count basis |

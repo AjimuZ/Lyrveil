@@ -427,7 +427,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `GET /conversations?q=&status=&character_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. |
 | `POST /conversations` | Body `{"character_id": "...", "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
-| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`. |
+| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat: the `seq` of every message that contains `q`. |
@@ -481,6 +481,9 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   language of the user's 12 newest messages (`it`, `en`, `fr`, `de` or `es`), or null while they do not tell it. The list
   always gives null ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)). The chat's own
   `language` changes only with `PATCH`.
+- Since P24.7 a conversation holds `voice_replies`: when the character answers by voice in this chat
+  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). It is `never`, `mirror`, `sometimes`
+  or `default`, which follows the setting `voice.replies` and is what every chat starts with. `PATCH` takes the four.
 - A row holds `last_message`, `{"author", "kind", "text", "voice"}` of the newest finished message that is not deleted (the
   text cut to 140 characters with `…`), or null while there is none, and `activity`: `queued` while a reply of the character waits,
   `typing` while a text reply is produced, `drawing` while an image is, else null.

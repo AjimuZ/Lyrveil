@@ -16,6 +16,9 @@ WAVEFORM_BARS = 64
 VoiceReplies = Literal["never", "mirror", "sometimes"]
 """When a character answers with its own voice: never, after a voice note of the user, or also now and then."""
 
+ChatVoiceReplies = Literal["default", "never", "mirror", "sometimes"]
+"""The same for one chat. `default` follows the setting `voice.replies`."""
+
 VOICE_REPLIES_DEFAULT: VoiceReplies = "mirror"
 
 # Why a note has no transcript, beside the codes of the speech runtime (lyrveil.ports.speech_runtime) and of the job
