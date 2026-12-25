@@ -136,7 +136,11 @@ jobs:
         run: npx playwright test 2>&1 | tee -a "$RUNNER_TEMP/job.log"
       - name: Show the logs of a failed run
         if: failure()
-        run: docker compose -p lyrveil-test -f compose.test.yaml logs --tail 80
+        shell: bash
+        run: docker compose -p lyrveil-test -f compose.test.yaml logs --tail 80 2>&1 | tee "$RUNNER_TEMP/services.log"
+      - name: Show the end of the services of a failed run
+        if: failure()
+        run: node scripts/ci/show-failure.mjs "Services" "$RUNNER_TEMP/services.log"
       - name: Show the end of a failed run
         if: failure()
         run: node scripts/ci/show-failure.mjs "End-to-end" "$RUNNER_TEMP/job.log"

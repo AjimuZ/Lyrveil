@@ -11,17 +11,19 @@ const MAX_NOTICES = 10;
 const COLORS = /\x1b\[[0-9;]*[A-Za-z]/g;
 // How Pester, Playwright, Vitest and the test runner of Node.js write a test that passed.
 const PASSED = /^\s*(?:\[\+\]|✓|✔|ok\s+\d+)\s/;
+// What says again something that is there: the annotations of Vitest, and what a PowerShell transcript adds to an error.
+const REPEATED = /^(?:::error file=|(?:PS)?>+ ?TerminatingError)/;
 
 /**
- * Returns the last lines of `text` in pieces that each fit in a notice, the oldest first. Colors and the lines of
- * passed tests go, and a line longer than a notice is cut.
+ * Returns the last lines of `text` in pieces that each fit in a notice, the oldest first. Colors, the
+ * lines of passed tests and those that repeat another go, and a line longer than a notice is cut.
  */
 export function lastPieces(text, chars = NOTICE_CHARS, most = MAX_NOTICES) {
   const lines = text.replace(COLORS, '').split(/\r?\n/).map((line) => line.trimEnd().slice(0, chars));
   const pieces = [];
   let piece = [];
   let size = 0;
-  for (const line of lines.filter((item) => item !== '' && !PASSED.test(item)).reverse()) {
+  for (const line of lines.filter((item) => item !== '' && !PASSED.test(item) && !REPEATED.test(item)).reverse()) {
     if (piece.length > 0 && size + line.length + 1 > chars) {
       pieces.push(piece);
       if (pieces.length === most) {

@@ -15,6 +15,11 @@ test('leaves out the tests that passed', () => {
   ]);
 });
 
+test('leaves out what repeats an error', () => {
+  const output = 'FAIL one\n::error file=a.spec.ts,line=1::Error\nPS>TerminatingError(): "x"\n>> TerminatingError(): "x"\n::error::[-] stops';
+  assert.deepEqual(lastPieces(output), ['FAIL one\n::error::[-] stops']);
+});
+
 test('splits between lines, in order', () => {
   assert.deepEqual(lastPieces('aaa\nbbb\nccc\nddd', 8, 10), ['aaa\nbbb', 'ccc\nddd']);
 });
