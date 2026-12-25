@@ -17,3 +17,9 @@
 
 # docs/verification/2026-11-05-environment.md: a GitHub repository name in a table cell.
 72bba7cfbe31b1191d4bea2cb689dcfce12e7435:docs/verification/2026-11-05-environment.md:generic-api-key:35
+
+# The fake pairing key of compose.test.yaml (repeated hex digits) in two end-to-end specs, and "0123456789abcdef" four
+# times in the tests of the phone command. Reviewed on 2026-12-25.
+eb2f6120b9dfd70971f8b126a658ed5896aba10f:tests/e2e/specs/voice-message.spec.mjs:generic-api-key:11
+3e6ab2f24ae4b2b4a5987c27b3c5ddb32edcf1e2:tests/e2e/specs/lan-https.spec.mjs:generic-api-key:15
+b6d5f614d4875cca00529e465ef449188256733b:tests/scripts/Phone.Tests.ps1:generic-api-key:14
