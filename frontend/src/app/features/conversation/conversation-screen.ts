@@ -39,7 +39,7 @@ import { ChatPhotos } from './chat-photos';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive, isDrawing } from './conversation-store';
-import { MAX_MESSAGE_CHARS, Message, TRANSCRIPTION_MODEL, imageThumbnailUrl } from './conversation.model';
+import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.model';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
@@ -315,9 +315,9 @@ export class ConversationScreen {
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
   /** Whether the replies wait for a text model that is not on this computer. The shell keeps the store up to date. */
   protected readonly noTextModel = computed(() => this.downloads.missing().some((model) => model.kind === 'text'));
-  /** Whether the model that transcribes can be downloaded: the catalog has it and this computer has not. */
+  /** The model that transcribes, while it can be downloaded: the catalog has it and this computer has not. */
   private readonly transcriptionMissing = computed(
-    () => (this.downloads.profiles() ?? []).some((model) => model.id === TRANSCRIPTION_MODEL && model.state !== 'verified'),
+    () => (this.downloads.profiles() ?? []).find((model) => model.task === 'transcription' && model.state !== 'verified') ?? null,
   );
 
   /** Day separators and messages in display order. */
@@ -392,7 +392,7 @@ export class ConversationScreen {
         transcribing: recording && active && noText === null,
         noText,
         canRepeat: canTranscribeAgain(message),
-        offersModel: noText === 'conv.voice.noText.noModel' && transcriptionMissing,
+        offersModel: noText === 'conv.voice.noText.noModel' && transcriptionMissing !== null,
       });
     });
     return rows;
@@ -1008,7 +1008,10 @@ export class ConversationScreen {
 
   /** **Scarica il modello**: the license and the size of the model that transcribes, then its download. */
   protected getModel(): void {
-    this.modelDialog().open([TRANSCRIPTION_MODEL]);
+    const model = this.transcriptionMissing();
+    if (model !== null) {
+      this.modelDialog().open([model.id]);
+    }
   }
 
   /** The download is open and the shell shows it. The dialog has closed, so the focus goes to the composer. */

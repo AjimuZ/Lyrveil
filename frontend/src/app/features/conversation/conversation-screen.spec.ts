@@ -26,7 +26,7 @@ import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
-import { Message, TRANSCRIPTION_MODEL, Voice } from './conversation.model';
+import { Message, Voice } from './conversation.model';
 import { SOUND_DECODER } from './voice-input';
 import { VoiceOutbox } from './voice-outbox';
 
@@ -686,7 +686,7 @@ describe('ConversationScreen', () => {
       await open([failed('SPEECH_MODEL_MISSING')]);
       expect(buttons()).toEqual(['Trascrivi di nuovo', 'Scrivi il testo']);
       const downloads = TestBed.inject(ModelDownloadsStore);
-      const model = downloadable(TRANSCRIPTION_MODEL, { kind: 'speech' });
+      const model = downloadable('transcriber', { kind: 'speech', task: 'transcription' });
       const read = async (state: 'missing' | 'verified'): Promise<void> => {
         const reading = downloads.refresh();
         backend

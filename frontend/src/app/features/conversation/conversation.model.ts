@@ -2,6 +2,7 @@
 // once `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
 import type { ApiError } from '../../core/api/api-error';
 import type { VoiceTake } from '../../core/audio/wav-encoder';
+import type { VoiceReplies } from '../settings/app-settings.model';
 
 /** The lifecycle of a message. A reply is `queued`, then `streaming`, then ends `complete`, `failed` or `interrupted`. */
 export type MessageStatus = 'queued' | 'streaming' | 'complete' | 'failed' | 'interrupted';
@@ -73,16 +74,13 @@ export interface NoteResult {
 /** The answer of `GET /voice`: the two settings, and whether each of the two models can work now (docs/api.md). */
 export interface VoiceAbilities {
   readonly enabled: boolean;
-  readonly replies: 'never' | 'mirror' | 'sometimes';
+  readonly replies: VoiceReplies;
   readonly transcription_ready: boolean;
   readonly speech_ready: boolean;
 }
 
 /** Where the sound of a voice message is served from, by the id of its `voice`. */
 export const voiceUrl = (voiceId: string): string => `/media/voice/${encodeURIComponent(voiceId)}`;
-
-/** The catalog's model that writes down what a recording says (docs/models.md). */
-export const TRANSCRIPTION_MODEL = 'cohere-transcribe-2.0-nano';
 
 /** Where the thumbnail of a generated image is served from; the file is on disk, so it loads with ComfyUI off. */
 export const imageThumbnailUrl = (imageId: string): string => `/media/images/${encodeURIComponent(imageId)}/thumbnail`;
