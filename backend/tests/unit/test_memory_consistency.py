@@ -161,6 +161,7 @@ def test_unsourced_statements_are_downgraded_and_inferences_capped() -> None:
     assert downgraded == "inferred"
     assert stored_confidence("high", downgraded) == 0.6
     assert checked_provenance("stated", "boundary", "user.topics", by_user=False, by_character=True) == "inferred"
+    assert checked_provenance("stated", "boundary", None, by_user=False, by_character=True) == "inferred"
     assert checked_provenance("stated", "user_fact", "user.city", by_user=True, by_character=True) == "stated"
     assert checked_provenance("stated", "character_fact", None, by_user=False, by_character=True) == "fictional"
     assert checked_provenance("stated", "character_fact", None, by_user=True, by_character=False) == "stated"

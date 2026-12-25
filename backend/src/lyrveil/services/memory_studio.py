@@ -19,7 +19,7 @@ from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailed
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.jobs.scheduler import read, write
-from lyrveil.memory.consistency import IDENTITY_CANDIDATE, value_hash
+from lyrveil.memory.consistency import IDENTITY_CANDIDATE, USER_KINDS, value_hash
 from lyrveil.memory.doubts import DoubtMemory, find_doubts, subjects_to_clear
 from lyrveil.memory.retrieval import RELATIVE_DATE_FILE
 from lyrveil.memory.text import fingerprint, negated_stems
@@ -53,7 +53,6 @@ MANUAL_KINDS = (
     "boundary",
 )
 CHARACTER_FACT = "character_fact"
-ABOUT_USER = frozenset({"user_fact", "user_preference", "boundary"})
 # The kinds a message of the character can become with **Ricorda questo**: what it says is about itself or the story,
 # never a fact, a taste or a limit of the user.
 CHARACTER_KINDS = (CHARACTER_FACT, "narrative_event", "promise", "decision", "open_thread")
@@ -348,9 +347,9 @@ class MemoryStudioService:
                 raise ConflictError(_PROPOSED)
             if negated_stems(known.content, language) != negated_stems(text_, language):
                 raise ConflictError(_OPPOSITE)
-            if known.kind in ABOUT_USER and (from_character or kind == CHARACTER_FACT):
+            if known.kind in USER_KINDS and (from_character or kind == CHARACTER_FACT):
                 raise ConflictError(_DUPLICATE)
-            if known.kind == CHARACTER_FACT and kind in ABOUT_USER:
+            if known.kind == CHARACTER_FACT and kind in USER_KINDS:
                 raise ConflictError(_DUPLICATE)
             kept = known.by_hand and known.durability == "lasting" and known.importance >= REMEMBERED_IMPORTANCE
             if known.status == "active" and not kept:

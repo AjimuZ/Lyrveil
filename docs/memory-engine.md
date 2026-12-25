@@ -366,9 +366,9 @@ commit transaction of its run. The decision is the pure `decide` of `lyrveil/mem
 its inputs and writes the result. The order for one item is: the provenance check, the effective relation,
 deduplication, what the relation and guard 3 ask of each existing memory, then the lock and the inference limit.
 
-- **Provenance check (guard 1).** A `stated` item of kind `user_fact` or `user_preference`, or with a `user.` subject,
-  and no source message by the user becomes `inferred`, so its confidence is capped at 0.6. A `stated`
-  `character_fact` with a source message by the character becomes `fictional`.
+- **Provenance check (guard 1).** A `stated` item of kind `user_fact`, `user_preference` or, since P25.7, `boundary`, or
+  with a `user.` subject, and no source message by the user becomes `inferred`, so its confidence is capped at 0.6. A
+  `stated` `character_fact` with a source message by the character becomes `fictional`.
 - **Effective relation.** `new` and `temporary` ignore `target_ref`. An `identity_candidate`, and a temporary item aimed
   at a lasting memory, are stored as new and never change the target. A `duplicate` whose single-valued subject has
   another value is new. A `correction` without a source message by the user is a contradiction. An `update` whose
@@ -479,10 +479,9 @@ User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 i
   conversation with the candidate's fingerprint, or with its subject key and value hash. The item is blocked when every
   source is at or before `source_max_seq`, or has a content hash the tombstone lists (`consistency.is_blocked`); a
   single source that is newer and has new content lets it through. A blocked item writes nothing and is counted in
-  `blocked_items` of the job result; nothing else is returned to the model. Since P25.3, for an item about the user (a
-  `user_fact`, a `user_preference` or a `user.` subject) only the user's messages count as sources here, so without one
-  every matching tombstone blocks it, and so does a `superseded` memory with the same fingerprint, or the same subject
-  key and value (`was_replaced`).
+  `blocked_items` of the job result; nothing else is returned to the model. Since P25.3, for an item about the user (by
+  the rule of guard 1) only the user's messages count as sources here, so without one every matching tombstone blocks
+  it, and so does a `superseded` memory with the same fingerprint, or the same subject key and value (`was_replaced`).
 - **Not delivered.** Tombstones for shared memories (the scope is not written yet), and tombstones for
   episodes. A window never holds a message at or before the cursor, so in the running pipeline a block shows up
   when the model restates a deleted fact from a message with the same content, or when a re-evaluation (P04.7)

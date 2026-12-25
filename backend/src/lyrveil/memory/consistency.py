@@ -27,8 +27,9 @@ SINGLE_VALUED_SUBJECTS = frozenset(
 SIMILARITY_THRESHOLD = 0.8
 # Guard 2: the provenances an inference can never supersede or make uncertain.
 PROTECTED_PROVENANCES = frozenset({"stated", "user_confirmed"})
-# Guard 1: the kinds that describe the user, so a `stated` one needs a source message by the user.
-USER_KINDS = frozenset({"user_fact", "user_preference"})
+# Guard 1: the kinds that describe the user, so a `stated` one needs a source message by the user. A `boundary` is what
+# the user asks not to say or do.
+USER_KINDS = frozenset({"user_fact", "user_preference", "boundary"})
 IDENTITY_CANDIDATE = "identity_candidate"
 CONFIRMED_CONFIDENCE = 1.0
 # The phrase list, per language under `prompts/<code>/`, of the explicit change cues of guard 3.
