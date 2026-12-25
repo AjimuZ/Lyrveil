@@ -6,6 +6,7 @@ import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket } from '../../core/realtime/events-socket';
 import { clearDraft } from '../conversation/draft-storage';
+import { VoiceOutbox } from '../conversation/voice-outbox';
 import { clearDismissedLanguage } from '../conversation/language-notice-storage';
 import {
   Character,
@@ -51,6 +52,7 @@ export class ChatsStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
   private readonly unreadTotal = inject(UnreadTotal);
+  private readonly outbox = inject(VoiceOutbox);
   private latestReload = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private liveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -163,14 +165,15 @@ export class ChatsStore {
   /**
    * Deletes the chat for good (`DELETE /conversations/{id}`); nothing can restore it. With `deleteImages` the server
    * also removes the chat's pictures from the gallery and the disk. On success the row leaves the list at once, the
-   * unsent text and the dismissed language kept for the chat in this browser are forgotten, the navigation's unread
-   * total is read again and so is the list. Rejects with an ApiError and changes nothing on failure, for example a 409
-   * while a reply or a picture of the chat is being made.
+   * unsent text, the unsent recordings and the dismissed language kept for the chat in this browser are forgotten, the
+   * navigation's unread total is read again and so is the list. Rejects with an ApiError and changes nothing on
+   * failure, for example a 409 while a reply or a picture of the chat is being made.
    */
   async remove(conversation: Conversation, deleteImages: boolean): Promise<void> {
     await firstValueFrom(this.api.delete<null>(`/conversations/${conversation.id}`, { delete_images: deleteImages }));
     this.itemsState.update((items) => items.filter((item) => item.id !== conversation.id));
     clearDraft(conversation.id);
+    this.outbox.forget(conversation.id);
     clearDismissedLanguage(conversation.id);
     this.unreadTotal.changed();
     await this.reload();

@@ -1550,6 +1550,7 @@
   "conv.voice.gone": "Audio non disponibile",
   "conv.voice.making": "Preparo la voce…",
   "conv.voice.notMade": "La voce non è riuscita: ecco il testo.",
+  "conv.voice.sending": "Invio in corso… {percent}%",
   "conv.voice.transcribing": "Trascrivo il messaggio…",
   "conv.voice.stopTranscript": "Ferma la trascrizione",
   "conv.voice.incomplete": "La trascrizione non contiene tutta la registrazione.",

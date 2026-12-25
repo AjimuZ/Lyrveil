@@ -7,6 +7,7 @@ import { Conversation } from '../chats/chats.model';
 import { CATCH_UP_MS, ConversationStore, JUMP_PAGE_SIZE, PAGE_SIZE, applyDelta } from './conversation-store';
 import { Message, MessagePage, Variant, Voice } from './conversation.model';
 import { ProactiveSettings } from './proactive-settings.model';
+import { VoiceOutbox } from './voice-outbox';
 
 class FakeSocket implements SocketLike {
   onopen: ((event: Event) => void) | null = null;
@@ -659,6 +660,32 @@ describe('ConversationStore', () => {
     it('does not say that a reply is queued while only a recording waits', async () => {
       await openWith([waiting(1)]);
       expect(store.queued()).toBe(false);
+    });
+
+    it('shows the recordings on their way to this chat, and the message with its reply once one arrives', async () => {
+      const outbox = TestBed.inject(VoiceOutbox);
+      const sound = { wav: new Blob(['sound']), durationMs: 2000, waveform: [] };
+      const isUpload = (chat: string) => `/api/v1/conversations/${chat}/voice-messages`;
+      outbox.send('c1', sound);
+      outbox.send('c2', sound);
+      await openWith([message('m1', 1)]);
+      const sent = store.pending();
+      expect(sent.map((item) => [item.content, item.voice?.take, item.state])).toEqual([['', sound, 'sending']]);
+
+      backend.expectOne(isUpload('c1')).flush({ code: 'NETWORK' }, { status: 503, statusText: 'Service Unavailable' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pending().map((item) => item.state)).toEqual(['failed']);
+      // The recording for the other chat arrives, and changes nothing here.
+      const other = { ...waiting(1), id: 'n9', conversation_id: 'c2' };
+      backend.expectOne(isUpload('c2')).flush({ message: other, reply: null, job: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(list()).toEqual([['m1', 1]]);
+
+      await store.retry(sent[0]?.clientMessageId ?? '');
+      backend.expectOne(isUpload('c1')).flush({ message: waiting(2), reply: reply(3), job: null });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pending()).toEqual([]);
+      expect(list()).toEqual([['m1', 1], ['n1', 2], ['r1', 3]]);
     });
 
     it('shows the photo that a recording asked for, which only an update tells', async () => {

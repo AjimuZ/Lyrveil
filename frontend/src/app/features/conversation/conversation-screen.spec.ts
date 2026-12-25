@@ -5,6 +5,7 @@
 // after one confirmation, and its pill tells that debug mode is on. The latest reply can be written again with a
 // direction, ready or in the user's words. A finished text says which memories were behind it, and becomes one itself.
 import { Location } from '@angular/common';
+import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
@@ -22,6 +23,7 @@ import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
 import { Message, TRANSCRIPTION_MODEL, Voice } from './conversation.model';
+import { VoiceOutbox } from './voice-outbox';
 
 const chat: Conversation = {
   id: 'c1',
@@ -698,6 +700,32 @@ describe('ConversationScreen', () => {
       expect(row().querySelector('lyr-voice-note')).toBeNull();
       expect(row().textContent).toContain('La voce non è riuscita: ecco il testo.');
       expect(row().querySelector('.text')?.textContent).toBe('Arrivo!');
+    });
+
+    it('shows a recording on its way with its sound and its progress, and what to do when it does not arrive', async () => {
+      await open([message('m1', 1, now)]);
+      const pending = (): Element | null => root().querySelector('li.pending');
+      TestBed.inject(VoiceOutbox).send('c1', { wav: new Blob(['sound']), durationMs: 2000, waveform: [] });
+      await settle();
+      expect(pending()?.querySelector('lyr-voice-note')?.getAttribute('aria-label')).toBe('Messaggio vocale, 0:02');
+      expect(pending()?.querySelector('.meta')?.textContent).toBe('Invio in corso… 0%');
+      const isUpload = '/api/v1/conversations/c1/voice-messages';
+      const first = backend.expectOne(isUpload);
+      first.event({ type: HttpEventType.UploadProgress, loaded: 2, total: 5 });
+      await settle();
+      expect(pending()?.querySelector('.meta')?.textContent).toBe('Invio in corso… 40%');
+
+      first.flush({ code: 'CONFLICT', detail: 'La coda è piena.' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      expect(pending()?.querySelector('[role="alert"]')?.textContent).toContain('La coda è piena.');
+      const choices = Array.from(pending()?.querySelectorAll<HTMLButtonElement>('.buttons button') ?? []);
+      expect(choices.map((button) => button.textContent?.trim())).toEqual(['Riprova invio', 'Scarta']);
+      choices[0]?.click();
+      await settle();
+      backend.expectOne(isUpload).flush({ message: { ...waiting, seq: 2 }, reply: null, job: null });
+      await settle();
+      expect(pending()).toBeNull();
+      expect(row().textContent).toContain('Trascrivo il messaggio…');
     });
 
     it('stops the sound of a message that leaves the chat, and no sound that it does not show', async () => {

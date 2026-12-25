@@ -763,7 +763,8 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.7 Planned: replies by voice, with a text made to be spoken, and any reply spoken on request.
 - [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built so far: the conversion to the one WAV format, the one
-  player of the app, and the bubble with every state of a recording and of a generated voice. The recorder is missing.
+  player of the app, the bubble with every state of a recording and of a generated voice, and the sending with its
+  progress and its retry. The recorder is missing.
   Only the static checks ran; waiting on T-VOC-12.
 - [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
   speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters

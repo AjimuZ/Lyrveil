@@ -1,7 +1,8 @@
+import { HttpEventType } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
-import { ApiClient } from './api-client';
+import { ApiClient, UploadStep } from './api-client';
 import { ApiError } from './api-error';
 import type { LiveReport, ReadyReport } from './generated';
 import { provideApi } from './providers';
@@ -62,6 +63,26 @@ describe('ApiClient with provideApi', () => {
     const removed = backend.expectOne((request) => request.url === '/api/v1/conversations/1');
     expect(removed.request.method).toBe('DELETE');
     expect(removed.request.params.get('delete_images')).toBe('false');
+  });
+
+  it('tells how much of a form has left, then the answer, and maps a refusal as any other request', () => {
+    const form = new FormData();
+    form.append('client_message_id', 'k1');
+    const steps: UploadStep<{ id: string }>[] = [];
+    client.upload<{ id: string }>('/conversations/c1/voice-messages', form).subscribe((step) => steps.push(step));
+    const request = backend.expectOne('/api/v1/conversations/c1/voice-messages');
+    expect([request.request.method, request.request.body, request.request.reportUploadProgress]).toEqual(['POST', form, true]);
+    request.event({ type: HttpEventType.UploadProgress, loaded: 25, total: 100 });
+    request.event({ type: HttpEventType.UploadProgress, loaded: 60 });
+    request.flush({ id: 'm1' });
+    expect(steps).toEqual([{ sent: 0.25 }, { sent: 0 }, { answer: { id: 'm1' } }]);
+
+    let failure: unknown;
+    client.upload('/conversations/c1/voice-messages', form).subscribe({ error: (error: unknown) => (failure = error) });
+    backend
+      .expectOne('/api/v1/conversations/c1/voice-messages')
+      .flush({ code: 'UNSUPPORTED_MEDIA', detail: 'Serve un file WAV.' }, { status: 415, statusText: 'Unsupported Media Type' });
+    expect(failure).toMatchObject({ code: 'UNSUPPORTED_MEDIA', detail: 'Serve un file WAV.' });
   });
 
   it('fails with an ApiError that holds the code of the problem body', () => {

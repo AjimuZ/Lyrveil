@@ -1,5 +1,6 @@
 // What a message with a sound means for the chat: what its bubble plays, and why a recording has no text.
 import type { TextKey } from '../../core/i18n/translator';
+import type { VoiceTake } from '../../core/audio/wav-encoder';
 import { Message, voiceUrl } from './conversation.model';
 
 /** A sound as `lyr-voice-note` draws it. */
@@ -61,6 +62,11 @@ export function canTranscribeAgain(message: Message): boolean {
 
 /** The view of each message, made once: while a reply streams the rows are made again at every frame. */
 const views = new WeakMap<Message, VoiceView>();
+
+/** A recording that the server has not, as the bubble and the preview play it: from the memory of this page. */
+export function takeView(id: string, take: VoiceTake): VoiceView {
+  return { id, sound: take.wav, durationMs: take.durationMs, waveform: take.waveform, synthesized: false };
+}
 
 /** What the bubble of `message` plays, or null: no sound, or a voice that could not be made. */
 export function voiceView(message: Message): VoiceView | null {

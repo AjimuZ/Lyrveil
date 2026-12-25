@@ -1,6 +1,7 @@
 // Shapes of the message routes and message events. The committed OpenAPI document does not hold these routes yet;
 // once `backend/openapi.json` is regenerated, replace these interfaces with the generated types.
 import type { ApiError } from '../../core/api/api-error';
+import type { VoiceTake } from '../../core/audio/wav-encoder';
 
 /** The lifecycle of a message. A reply is `queued`, then `streaming`, then ends `complete`, `failed` or `interrupted`. */
 export type MessageStatus = 'queued' | 'streaming' | 'complete' | 'failed' | 'interrupted';
@@ -114,7 +115,10 @@ export const MAX_MESSAGE_CHARS = 8000;
 /** A message the user sent that the server has not confirmed yet, or whose send failed and can be retried. */
 export interface PendingSend {
   readonly clientMessageId: string;
+  /** The text, or '' for a recording. */
   readonly content: string;
+  /** The recording that is sent, with the share of it that has left, 0 to 1. Absent for a text. */
+  readonly voice?: { readonly take: VoiceTake; readonly sent: number };
   readonly state: 'sending' | 'failed';
   /** Why the last attempt failed; null while it is still sending. */
   readonly error: ApiError | null;

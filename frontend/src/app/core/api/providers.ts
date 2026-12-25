@@ -3,8 +3,8 @@ import {
   HttpErrorResponse,
   HttpInterceptorFn,
   provideHttpClient,
-  withFetch,
   withInterceptors,
+  withXhr,
 } from '@angular/common/http';
 import { EnvironmentProviders, inject, makeEnvironmentProviders } from '@angular/core';
 import { Observable, catchError, from, switchMap, throwError } from 'rxjs';
@@ -54,7 +54,11 @@ export const apiErrorInterceptor: HttpInterceptorFn = (request, next) => {
   );
 };
 
-/** Providers of the HTTP layer: `HttpClient` on `fetch`, with the error interceptor. Used by `app.config.ts`. */
+/**
+ * Providers of the HTTP layer: `HttpClient` with the error interceptor. Used by `app.config.ts`. It runs on
+ * `XMLHttpRequest`, because `fetch` does not tell how much of an upload has left, which a voice message on a slow
+ * phone must show.
+ */
 export function provideApi(): EnvironmentProviders {
-  return makeEnvironmentProviders([provideHttpClient(withFetch(), withInterceptors([apiErrorInterceptor]))]);
+  return makeEnvironmentProviders([provideHttpClient(withXhr(), withInterceptors([apiErrorInterceptor]))]);
 }

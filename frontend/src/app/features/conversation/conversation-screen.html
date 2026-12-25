@@ -58,7 +58,7 @@
             {{ (store.loadingOlder() ? 'conv.olderLoading' : 'conv.older') | t }}
           </button>
         }
-        @if (rows().length === 0 && store.pending().length === 0) {
+        @if (rows().length === 0 && pending().length === 0) {
           <ob-empty-state icon="message-square-more" [message]="'conv.empty' | t" />
         }
         <div class="log" role="log" aria-live="off" [attr.aria-label]="'conv.log' | t">
@@ -275,14 +275,18 @@
             @if (spaceAfter() > 0) {
               <li [lyrSpace]="spaceAfter()"></li>
             }
-            @for (entry of store.pending(); track entry.clientMessageId; let first = $first) {
+            @for (entry of pending(); track entry.clientMessageId; let first = $first) {
               <li class="message mine pending" [class.start]="first && pendingStartsGroup()" [attr.data-state]="entry.state">
                 <div class="main">
                   <div class="bubble">
                     <span class="ob-sr-only">{{ 'conv.you' | t }}:</span>
-                    <p class="text">{{ entry.content }}</p>
+                    @if (entry.sound; as sound) {
+                      <lyr-voice-note [note]="sound" />
+                    } @else {
+                      <p class="text">{{ entry.content }}</p>
+                    }
                     @if (entry.state === 'sending') {
-                      <p class="meta">{{ 'conv.sending' | t }}</p>
+                      <p class="meta">{{ (entry.sound === null ? 'conv.sending' : 'conv.voice.sending') | t: { percent: entry.percent } }}</p>
                     } @else {
                       <p class="hint warn" role="alert">
                         {{ 'conv.sendFailed' | t }}

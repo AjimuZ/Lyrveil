@@ -23,6 +23,7 @@ import {
   Variant,
   VariantList,
 } from './conversation.model';
+import { VoiceOutbox } from './voice-outbox';
 
 /** How many messages one page of history holds. */
 export const PAGE_SIZE = 50;
@@ -112,6 +113,7 @@ export class ConversationStore {
   private readonly socket = inject(EventsSocket);
   private readonly unreadTotal = inject(UnreadTotal);
   private readonly chats = inject(ChatsStore);
+  private readonly outbox = inject(VoiceOutbox);
 
   private conversationId = '';
   private generation = 0;
@@ -128,6 +130,8 @@ export class ConversationStore {
   /** The recordings whose second chance was asked for and has no answer yet. */
   private readonly transcribing = new Set<string>();
 
+  /** The chat asked for last, also while it loads. */
+  private readonly openedState = signal('');
   private readonly conversationState = signal<Conversation | null>(null);
   private readonly messagesState = signal<readonly Message[]>([]);
   private readonly nextBeforeState = signal<number | null>(null);
@@ -158,8 +162,26 @@ export class ConversationStore {
   readonly actionError = this.actionErrorState.asReadonly();
   /** The text received so far of each reply being produced, by message id. */
   readonly streams = this.streamsState.asReadonly();
-  /** Messages the user sent that the server has not confirmed, or whose send failed. */
-  readonly pending = this.pendingState.asReadonly();
+  /**
+   * What the user sent that the server has not confirmed, or whose send failed, in the order of sending. The texts are
+   * this store's; the recordings of the chat are the outbox's, so they are still there after a visit elsewhere.
+   */
+  readonly pending = computed<readonly PendingSend[]>(() => {
+    const opened = this.openedState();
+    const voices = this.outbox.outgoing().filter((item) => item.conversationId === opened);
+    if (voices.length === 0) {
+      return this.pendingState();
+    }
+    const recordings = voices.map((item) => ({
+      clientMessageId: item.clientMessageId,
+      content: '',
+      voice: { take: item.take, sent: item.sent },
+      state: item.state,
+      error: item.error,
+      createdAt: item.createdAt,
+    }));
+    return [...this.pendingState(), ...recordings].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  });
   /** True when older messages exist on the server. */
   readonly hasOlder = computed(() => this.nextBeforeState() !== null);
   /** The last message when a character wrote it: the only one that can be regenerated or have alternatives. */
@@ -225,7 +247,15 @@ export class ConversationStore {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.dispose());
+    const delivered = this.outbox.delivered.subscribe(({ result }) => {
+      // `receive` leaves out what belongs to another chat.
+      this.receive(result.message);
+      this.receive(result.reply);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      delivered.unsubscribe();
+      this.dispose();
+    });
   }
 
   /** Loads the chat and its newest page, connects the socket and starts following events. Safe to call again. */
@@ -407,6 +437,7 @@ export class ConversationStore {
 
   /** Sends a failed pending message again. */
   retry(clientMessageId: string): Promise<void> {
+    this.outbox.retry(clientMessageId);
     const entry = this.pendingState().find((item) => item.clientMessageId === clientMessageId);
     if (entry === undefined || entry.state !== 'failed') {
       return Promise.resolve();
@@ -418,6 +449,7 @@ export class ConversationStore {
 
   /** Drops a failed pending message the user does not want to send. */
   discard(clientMessageId: string): void {
+    this.outbox.discard(clientMessageId);
     this.pendingState.update((list) => list.filter((item) => item.clientMessageId !== clientMessageId));
   }
 
@@ -760,6 +792,7 @@ export class ConversationStore {
     this.stopListening();
     this.generation += 1;
     this.conversationId = conversationId;
+    this.openedState.set(conversationId);
     this.latestProactiveRead += 1;
     this.reportedRead = 0;
     this.backTo = null;

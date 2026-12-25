@@ -110,7 +110,7 @@ The server is the source of truth. A store applies events optimistically and rel
 
 ### API types
 
-`@hey-api/openapi-ts` 0.99.0 generates `src/app/core/api/generated/` from `backend/openapi.json`, with the `@hey-api/typescript` plugin only: the types of the schemas and of each operation's request and responses. The HTTP calls are not generated. `ApiClient` wraps Angular's `HttpClient` under `/api/v1` and the caller names the response type from the generated ones. `provideApi()` in `app.config.ts` registers `HttpClient` on `fetch` with an interceptor that rethrows every failure as an `ApiError`.
+`@hey-api/openapi-ts` 0.99.0 generates `src/app/core/api/generated/` from `backend/openapi.json`, with the `@hey-api/typescript` plugin only: the types of the schemas and of each operation's request and responses. The HTTP calls are not generated. `ApiClient` wraps Angular's `HttpClient` under `/api/v1` and the caller names the response type from the generated ones. `provideApi()` in `app.config.ts` registers `HttpClient` with an interceptor that rethrows every failure as an `ApiError`. It runs on `XMLHttpRequest`, because `fetch` cannot tell how much of an upload has left; `ApiClient.upload` sends a form and tells it.
 
 - `npm run api:generate` rewrites the generated folder from the committed document. Run it after the backend changes the document ([Backend](backend.md#database-and-health)), and commit the result.
 - `npm run lint` ends with `tools/api-types.mjs check`, which generates into a temporary folder and fails when any file differs from the committed one. The document is read from the repository, not from a running backend, so the check needs no Docker.
@@ -140,6 +140,12 @@ The error interceptor of `provideApi` also reports every failure's code to `LanP
    ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)) gets the same reply back with a higher `seq`, so
    the one placeholder moves under it. A page read before that never puts it back.
 4. A failure keeps the text with a retry action. Nothing typed is ever lost.
+
+A recording goes the same way through `VoiceOutbox` (`voice-outbox.ts`), which belongs to the whole app and not to a
+screen, so leaving the chat neither stops nor loses it. Recordings leave one at a time, in their order, and the bubble
+says how much has left. An upload that says nothing for a minute has failed. A failed one stays in its chat with **Riprova
+invio**, which uses the same `client_message_id`, and **Scarta**, and does not hold up the others. Recordings are only in
+the memory of the page: while there is one that has not arrived, the browser asks before it closes the page.
 
 ### Sound
 
@@ -598,8 +604,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **One copy in the list.** A recording that moved is shown once, also when a page or the history read earlier still
     holds its old place, and the reply that waited for a recording without a text goes even when no event says so
     (`mergeNewest`, `loadHistory`).
-  - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `conversation-store.spec.ts` and `conversation-screen.spec.ts`
-    (unit). Written, not yet run.
+  - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `voice-outbox.spec.ts`, `conversation-store.spec.ts` and
+    `conversation-screen.spec.ts` (unit). Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says

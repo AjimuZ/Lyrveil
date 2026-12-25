@@ -53,7 +53,15 @@ import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
-import { VoiceView, canTranscribeAgain, isRecording, lacksTranscript, noTranscriptReason, voiceView } from './voice-message';
+import {
+  VoiceView,
+  canTranscribeAgain,
+  isRecording,
+  lacksTranscript,
+  noTranscriptReason,
+  takeView,
+  voiceView,
+} from './voice-message';
 import { VoiceNote } from './voice-note';
 
 /**
@@ -405,6 +413,14 @@ export class ConversationScreen {
     () => this.find.current() !== null && !this.matchLoaded() && this.store.loadingOlder(),
   );
 
+  /** What was sent and is not confirmed. A recording has its sound, and the share of it that has left as a percentage. */
+  protected readonly pending = computed(() =>
+    this.store.pending().map((entry) => ({
+      ...entry,
+      sound: entry.voice === undefined ? null : takeView(entry.clientMessageId, entry.voice.take),
+      percent: entry.voice === undefined ? 0 : Math.round(entry.voice.sent * 100),
+    })),
+  );
   /** The first pending message starts a run unless the newest loaded message is the user's too. */
   protected readonly pendingStartsGroup = computed(() => this.store.messages().at(-1)?.author !== 'user');
 
@@ -580,7 +596,10 @@ export class ConversationScreen {
     let heard: string | null = null;
     effect(() => {
       const current = this.player.current();
-      const shown = current !== null && this.store.messages().some((message) => message.voice?.id === current);
+      const shown =
+        current !== null &&
+        (this.store.messages().some((message) => message.voice?.id === current) ||
+          this.store.pending().some((entry) => entry.clientMessageId === current));
       untracked(() => {
         if (shown) {
           heard = current;

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core/realtime/events-socket';
+import { VoiceOutbox } from '../conversation/voice-outbox';
 import { ChatsStore, LIVE_DELAY_MS, SEARCH_DELAY_MS } from './chats-store';
 import { Conversation } from './chats.model';
 
@@ -202,7 +203,9 @@ describe('ChatsStore', () => {
       localStorage.setItem('lyrveil.language-notice.a', 'it');
     });
 
-    it('deletes a chat for good with its pictures, drops its row at once and forgets its unsent text', async () => {
+    it('deletes a chat for good with its pictures, drops its row at once and forgets what was not sent', async () => {
+      const outbox = TestBed.inject(VoiceOutbox);
+      outbox.keep('a', { wav: new Blob(['sound']), durationMs: 2000, waveform: [] });
       const deleting = store.remove(chat('a'), true);
       const request = backend.expectOne(isDelete);
       expect(request.request.params.get('delete_images')).toBe('true');
@@ -211,6 +214,7 @@ describe('ChatsStore', () => {
       expect(store.items().map((item) => item.id)).toEqual(['b']);
       expect(localStorage.getItem('lyrveil.chat-draft.a')).toBeNull();
       expect(localStorage.getItem('lyrveil.language-notice.a')).toBeNull();
+      expect(outbox.drafts().size).toBe(0);
 
       backend.expectOne(isList).flush({ items: [chat('b')] });
       await deleting;
