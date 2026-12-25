@@ -73,18 +73,30 @@ jobs:
       - name: mypy --strict
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: docker run --rm --network none "$IMAGE" mypy --strict src tests 2>&1 | tee -a "$RUNNER_TEMP/job.log"
+      # A failed test shows its trace without what the code logged, which would take the place of the other failures.
       - name: Unit tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: docker run --rm --network none "$IMAGE" pytest --tb=short tests/unit 2>&1 | tee -a "$RUNNER_TEMP/job.log"
-      # The backend's Schemathesis contract tests on its OpenAPI document join tests/integration, so this step runs them.
-      - name: Integration tests
+        id: unit
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: >
-          docker run --rm --network none "$IMAGE" pytest --tb=short tests/integration
-          2>&1 | tee -a "$RUNNER_TEMP/job.log"
-      - name: Show the end of a failed run
+          docker run --rm --network none "$IMAGE" pytest --tb=short --show-capture=no tests/unit
+          2>&1 | tee "$RUNNER_TEMP/unit.log"
+      # The backend's Schemathesis contract tests on its OpenAPI document join tests/integration, so this step runs them.
+      - name: Integration tests
+        id: integration
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          docker run --rm --network none "$IMAGE" pytest --tb=short --show-capture=no tests/integration
+          2>&1 | tee "$RUNNER_TEMP/integration.log"
+      # One step for each log: the runner keeps the first notices of a step only.
+      - name: Show the end of a failed build or lint
         if: failure()
         run: node scripts/ci/show-failure.mjs "Python ${{ matrix.component }}" "$RUNNER_TEMP/job.log"
+      - name: Show the end of the failed unit tests
+        if: failure() && steps.unit.outcome == 'failure'
+        run: node scripts/ci/show-failure.mjs "Unit ${{ matrix.component }}" "$RUNNER_TEMP/unit.log"
+      - name: Show the end of the failed integration tests
+        if: failure() && steps.integration.outcome == 'failure'
+        run: node scripts/ci/show-failure.mjs "Integration ${{ matrix.component }}" "$RUNNER_TEMP/integration.log"
 
   # Local levels: the frontend part of "lint" and "unit", with Node.js as on the host.
   frontend:
