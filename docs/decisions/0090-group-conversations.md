@@ -1,11 +1,12 @@
 # ADR 0090: Group conversations of two or three characters
 
-Status: proposed (2026-12-24). Nothing of it is in the product. The result of T-QLT-11
-([Testing](../testing.md#quality)) and the owner's answer make it accepted or rejected
+Status: accepted for building (2026-12-25), proposed 2026-12-24. The owner asked for the product before the
+measurement, which still decides whether groups stay as they are: see
+[Built before the measurement](#built-before-the-measurement)
 ([P23](../roadmap.md#p23-group-conversations)). Supersedes: none.
 
 ## Context
-- P23 asks for one chat with two or three characters. Today a chat has one character everywhere:
+- P23 asks for one chat with two or three characters. Until P23.3 a chat had one character everywhere:
   `conversations.character_id`, one relationship state, one extraction cursor, "in una chat privata con" in block 1, one
   reply for each message, one name in the interface.
 - **The main risk is the voices.** One text model writes every member, so two characters can sound alike, or one can
@@ -26,8 +27,8 @@ Status: proposed (2026-12-24). Nothing of it is in the product. The result of T-
     and a full prompt of 11,800 about 4.3 s.
 
 ## Decision
-This is what P23.3 would build. The probe of T-QLT-11 holds the exact Italian texts, so what is measured is what is
-proposed.
+This is what P23.3 to P23.11 build. The probe of T-QLT-11 sends the product's own texts, so what is measured is what
+the product does.
 
 - **Members.** Two or three active characters, chosen when the chat starts and fixed. A table `conversation_members`
   holds the chat, the character, its position from 0 to 2 and its own `last_extracted_seq`.
@@ -59,7 +60,7 @@ proposed.
     own member's pool. The switch stays off by default;
   - memory opens for groups only after the extraction and summary prompts, which speak of one character, have been
     measured on group windows (T-QLT-06). A group without memory is not delivered.
-- **Persona.** One for the chat, with one note for each member ([ADR 0048](0048-user-personas.md)).
+- **Persona.** One for the chat, with one note that every member reads ([ADR 0048](0048-user-personas.md)).
 - **Safeguards.** The adult rule and the content checks apply to every member as they do today.
 - **Not in the first version:** members that join or leave, members that answer each other without the user, proactive
   messages, scenarios, and photos of several members together.
@@ -88,6 +89,26 @@ The time target is the one `chatml` is likely to miss: at the speed quoted above
 `SMART_CACHE` value. If this is the only target missed, and only on `rocinante-12b-v1.1`, the owner chooses between
 groups for the default profile alone, SmartCache, and no groups.
 
+## Built before the measurement
+On 2026-12-25 the owner asked to build groups at once. The measurement does not go away, it comes after:
+
+- the product takes the first layout, the transcript. If only the second one passes, the prompt changes and nothing
+  else does. If none passes, the owner chooses between new wording, groups for one text model alone, and removing them;
+- memory is built with the rest, so no group ever runs without it. The extraction and summary prompts of a one-to-one
+  chat keep the same bytes, and a group adds its own lines. T-QLT-06 on group windows is still to be run;
+- a group has two members until a run with three passes: one constant, `MAX_MEMBERS`, holds the limit.
+
+What the design above left open:
+
+- **A message sent while members still have to answer** joins the replies that have shown nothing, as in a one-to-one
+  chat ([ADR 0100](0100-several-messages-in-a-row-get-one-reply.md)). It goes before all of them, and only a member that
+  it calls and that is not already waiting gets one more reply.
+- **A photo** comes from one member: the first of those who would answer. **A voice message** has the voice of its
+  member, and the rule of the chat holds for each of them.
+- **Two members, or a member and the persona, cannot have the same first name** when the chat starts: the name is what
+  tells who speaks.
+- **A deleted character** takes its groups with it, and an archived one hides them, as for its other chats.
+
 ## Alternatives
 - One hidden chat for each member. The messages would be written twice, and an edit or a deletion would leave the copies
   apart.
@@ -105,12 +126,12 @@ groups for the default profile alone, SmartCache, and no groups.
 
 ## Consequences
 - A round costs one generation for each member that answers.
-- If no layout passes, this record is rejected with the numbers, and chats stay one to one.
-- The most dangerous part of P23.3 is `persistence/memory_extraction.py`: about ten of its queries filter by chat only.
-  One left as it is would give a member the memories of another, with no error.
-- The last photo is read by chat only too (`persistence/images.py`): by the replies
+- If no layout passes, the numbers are written here and the owner decides again.
+- The most dangerous part was `persistence/memory_extraction.py`: about ten of its queries filtered by chat only. One
+  left as it was would give a member the memories of another, with no error. Each now requires the member.
+- The last photo was read by chat only too (`persistence/images.py`): by the replies
   ([ADR 0083](0083-a-reply-knows-the-last-photo.md)) and by the next photo
-  ([ADR 0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). Both queries must also filter by
+  ([ADR 0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). Both queries also filter by
   `generated_images.character_id`, or a member would take the place and the clothes of another for its own.
 - A migration must not rebuild `memory_extraction_runs`: with foreign keys on, dropping it sets
   `memory_revisions.run_id` to NULL, which the append-only trigger refuses. It gains a column instead, and the member

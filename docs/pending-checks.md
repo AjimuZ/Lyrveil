@@ -267,9 +267,9 @@ changed.
   [ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)).
 - [ ] `test quality GroupChat short rocinante-x-12b`, then `test quality GroupChat`: 176 replies with each text model,
   time not known. Needs your yes to the targets [before the full run](#decisions-that-wait). A missed target is a
-  result and not a failed test. Decides whether group chats are built ([P23.2](roadmap.md#p23-group-conversations),
-  [T-QLT-11](testing.md#the-quality-level), [ADR 0090](decisions/0090-group-conversations.md),
-  [targets](consistency-engine.md#group-chat-evaluation)).
+  result and not a failed test. Decides whether group chats stay as they were built
+  ([P23.2](roadmap.md#p23-group-conversations), [T-QLT-11](testing.md#the-quality-level), [ADR
+  0090](decisions/0090-group-conversations.md), [targets](consistency-engine.md#group-chat-evaluation)).
 - [ ] **Read the group replies** in `group-full-<time>.json`: you can tell who speaks, and the two voices do not
   become alike over time. Also look at the time of a whole round and at `extra_prompt_s`, the cost of a change of
   speaker ([P23.1](roadmap.md#p23-group-conversations)).
@@ -928,9 +928,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 ## Decisions that wait
 
 - [ ] **The targets for group chats**, before the first full run and in writing
-  ([ADR 0090](decisions/0090-group-conversations.md), "Measurement"). After it: accept or reject the ADR, and say
-  whether groups must work with three members and with your own model ([P23.1](roadmap.md#p23-group-conversations),
-  [P23.3](roadmap.md#p23-group-conversations)).
+  ([ADR 0090](decisions/0090-group-conversations.md), "Measurement"). After it: keep, change or remove group
+  chats, and say whether they must work with three members and with your own model
+  ([P23.1](roadmap.md#p23-group-conversations), [P23.3](roadmap.md#p23-group-conversations)).
 - [ ] **What "out of video memory" means on Windows**, where the driver uses normal memory instead of failing. Set
   "CUDA - Sysmem Fallback Policy" to "Prefer No Sysmem Fallback" in the NVIDIA control panel, which also changes other
   programs, or define the test again in an ADR. Write down the old value ([T-GPU-10](testing.md#real-gpu),
@@ -988,8 +988,8 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)).
 - **Voices designed for each character**, if the ten are not enough. It needs a measurement and a new permission
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
-- **Memory for groups.** Extraction and summaries on chats with two characters, only if
-  [ADR 0090](decisions/0090-group-conversations.md) is accepted.
+- **Memory for groups.** Extraction and summaries on the real text models with chats of two characters: built, and not
+  measured yet ([ADR 0090](decisions/0090-group-conversations.md)).
 - **The other structured answers** of the real models: summaries, the choice to write first, the tags. Only the draft
   of a character was measured ([A-09](risks.md#assumptions)).
 - **Our prompt formats against the template inside each model file.** No tool does it yet

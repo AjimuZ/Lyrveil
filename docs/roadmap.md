@@ -29,7 +29,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
 | P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written, not yet run |
 | P22 | Backend functions that no screen offers | In progress: P22.1 to P22.8 written, not yet run |
-| P23 | Group conversations | In progress: the proposed decision and its measurement written, not yet run; no product code before the result |
+| P23 | Group conversations | In progress: being built before its measurement, as the owner asked on 2026-12-25; nothing run yet |
 | P24 | Voice messages | In progress: P24.1 to P24.10 written, not yet run |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
 | P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
@@ -705,8 +705,9 @@ Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `
 
 **Depends on:** P21. **Areas:** consistency, prompts, quality level.
 
-One chat with two or three characters. A decision and a measurement come first: whether one text model keeps the voices
-apart, and what a change of speaker costs.
+One chat with two or three characters. The decision and its measurement were written first: whether one text model keeps
+the voices apart, and what a change of speaker costs. On 2026-12-25 the owner asked to build the product before the
+measurement, which still decides whether groups stay as they are.
 
 - [ ] P23.1 The proposed decision ([ADR 0090](decisions/0090-group-conversations.md)): members fixed at the start, code
   that decides who answers, one prompt for each member over a shared transcript, memories kept apart, and the targets
@@ -716,9 +717,19 @@ apart, and what a change of speaker costs.
   gives the decision of ADR 0090, and `tests/quality/GroupChat.Tests.ps1`, which runs it on the real text model. The
   product does not change. Only the static checks ran; waiting on the unit tests and on a full
   `test quality GroupChat` on the GPU.
-- [ ] P23.3 Planned: the product, only if the measurement passes and the decision is accepted.
+- [ ] P23.3 Planned: the members of a chat, the author of each message and one extraction cursor for each member
+  (revision 0032).
+- [ ] P23.4 Planned: memories, episodes and relationship state read and written for one member.
+- [ ] P23.5 Planned: the prompt of a member of a group, and the probe of T-QLT-11 on the product's own texts.
+- [ ] P23.6 Planned: who answers, one job for each reply, and messages that join the replies still waiting.
+- [ ] P23.7 Planned: extraction and summaries of a group.
+- [ ] P23.8 Planned: photos and voice messages of the right member.
+- [ ] P23.9 Planned: starting a group from the API, and what a group cannot do yet.
+- [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
+- [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-QLT-11 has run on both catalog text profiles and the decision is accepted or rejected with its numbers.
+Exit: the `unit`, `integration` and `e2e` levels pass, T-QLT-11 has run on both catalog text profiles, and ADR 0090
+holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
 
@@ -1041,10 +1052,10 @@ an interface in languages other than Italian and English, the REST routes in the
 export of P10 were removed by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), so CHARX cards are no
 longer a candidate.
 
-Group conversations have their own phase, [P23](#p23-group-conversations): a proposed decision and a measurement before
-any product code. What a change of speaker costs depends on the template family. `chatml` and `gemma4` put the character
-before the history, so KoboldCpp reads the whole prompt again unless SmartCache keeps a slot for each member
-([ADR 0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). `mistral_v3_tekken`, the family of the default
+Group conversations have their own phase, [P23](#p23-group-conversations), built before their measurement. What a change
+of speaker costs depends on the template family. `chatml` and `gemma4` put the character before the history, so
+KoboldCpp reads the whole prompt again unless SmartCache keeps a slot for each member ([ADR
+0031](decisions/0031-stable-prefix-dynamic-context-and-anchor.md)). `mistral_v3_tekken`, the family of the default
 profile, puts the history first, so there a change of speaker should cost no more than a normal reply; T-QLT-11 measures
 it. With members fixed at the start, every member reads every message, and memory needs no record of who saw what.
 Personas (P11) and worlds (P12) are designed so that a group can reuse them.

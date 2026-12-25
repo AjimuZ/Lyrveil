@@ -25,7 +25,7 @@
 | Foreground, background job | Foreground work has a waiting user. Background work runs only when idle and never changes the GPU mode. |
 | GBNF | The grammar format KoboldCpp uses to constrain output. |
 | Grammatical gender | How a character speaks of itself in Italian, and how characters address the user: `femminile`, `maschile` or `non_indicato`. |
-| Group chat evaluation | T-QLT-11: scripted chats of two characters that measure whether one text model keeps their voices apart and what a change of speaker costs. The product has no group chat ([ADR 0090](decisions/0090-group-conversations.md)). |
+| Group chat evaluation | T-QLT-11: scripted chats of two characters that measure whether one text model keeps their voices apart and what a change of speaker costs. Groups are being built before it runs ([ADR 0090](decisions/0090-group-conversations.md)). |
 | Identity candidate | Something that might change canonical data. It is stored and shown for review, and never applied automatically. |
 | KoboldCpp | The text runtime. It loads the active text profile's GGUF file and offers an HTTP API. |
 | Launch level | `A`, `B` or `C`: context and batch values derived from the profile, lowered after out-of-memory failures. |

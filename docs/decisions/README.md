@@ -92,7 +92,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0087](0087-the-find-bar-searches-the-whole-chat.md) | The find bar searches the whole chat on the server, and the page loads back to the match | Accepted |
 | [0088](0088-the-user-chooses-the-image-profile.md) | The user chooses the image profile and the quality, and a job keeps the ones it started with | Accepted; one image profile for each style since [0104](0104-the-style-of-a-character-and-its-image-model.md) |
 | [0089](0089-backups-from-the-data-page.md) | The **Dati** page lists the backups and starts one, behind one lock with the daily backup; restoring stays a command | Accepted |
-| [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Proposed, waits for T-QLT-11 |
+| [0090](0090-group-conversations.md) | Group conversations of two or three characters: one prompt for each member over a shared transcript, with memories kept apart | Accepted for building; T-QLT-11 decides whether it stays |
 | [0091](0091-stopping-a-reply-or-a-drawing-from-the-chat.md) | A message names the job that produces it, so the chat can stop it; a stopped new version gives the earlier one back | Accepted; its rule for work without a GPU amended by [0094](0094-voice-notes-in-the-chat.md) |
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
