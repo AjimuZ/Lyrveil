@@ -8,6 +8,7 @@ export type IconName =
   | 'bell'
   | 'book-open'
   | 'book-user'
+  | 'bookmark'
   | 'brain'
   | 'bug'
   | 'check'

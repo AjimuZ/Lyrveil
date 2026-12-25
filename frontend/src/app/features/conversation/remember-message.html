@@ -1,0 +1,79 @@
+@let chat = store.conversation();
+<ob-dialog [label]="'conv.remember.title' | t" [(open)]="isOpen">
+  @if (isOpen()) {
+    <h2 class="title">{{ 'conv.remember.title' | t }}</h2>
+    <p class="text">{{ 'conv.remember.note' | t: { name: name() } }}</p>
+    <form novalidate (submit)="submit($event)">
+      <div class="field">
+        <label for="remember-text">{{ 'memory.edit.text' | t }}</label>
+        <textarea
+          class="ob-textarea"
+          id="remember-text"
+          rows="4"
+          aria-describedby="remember-hint"
+          [attr.maxlength]="maxChars"
+          [attr.aria-invalid]="attempted() && !valid()"
+          [value]="content()"
+          (input)="typed($event)"
+        ></textarea>
+        <p class="hint" id="remember-hint" [class.wrong]="attempted() && !valid()">
+          {{ (attempted() && !valid() ? 'memory.edit.error.length' : 'memory.add.hint') | t }}
+        </p>
+      </div>
+      <div class="field">
+        <label for="remember-kind">{{ 'memory.add.kind' | t }}</label>
+        <span class="ob-select">
+          <select id="remember-kind" (change)="chooseKind($event)">
+            @for (option of kinds(); track option) {
+              <option [value]="option" [selected]="option === kind()">{{ kindLabel(option) | t }}</option>
+            }
+          </select>
+          <ob-icon name="chevron-down" [size]="18" />
+        </span>
+      </div>
+      <p class="text known" role="status">
+        @if (known().length > 0) {
+          {{ 'conv.remember.known' | t: { name: name() } }}
+        }
+      </p>
+      @if (known().length > 0) {
+        <ul class="list">
+          @for (memory of known(); track memory.id) {
+            <li class="memory">
+              <span class="ob-pill ob-pill--sm ob-pill--violet">{{ kindLabel(memory.kind) | t }}</span>
+              <p class="content" [id]="'given-' + memory.id">{{ memory.content }}</p>
+              @if (memory.canKeep) {
+                <button
+                  type="button"
+                  class="ob-btn ob-btn--secondary ob-btn--sm"
+                  [attr.aria-describedby]="'given-' + memory.id"
+                  [attr.aria-disabled]="busy() ? 'true' : null"
+                  (click)="remember(memory.content, memory.kind)"
+                >
+                  {{ 'conv.remember.keep' | t }}
+                </button>
+              } @else {
+                <a
+                  class="ob-link"
+                  [routerLink]="['/characters', chat?.character_id, 'memory']"
+                  [queryParams]="{ conversation: memory.conversation_id, memory: memory.id }"
+                  [attr.aria-describedby]="'given-' + memory.id"
+                  >{{ 'conv.why.open' | t }}</a
+                >
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (error(); as failure) {
+        <p class="text failure" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+      }
+      <div class="actions">
+        <button type="button" class="ob-btn ob-btn--secondary" (click)="isOpen.set(false)">{{ 'memory.edit.cancel' | t }}</button>
+        <button type="submit" class="ob-btn ob-btn--primary" [attr.aria-disabled]="busy() ? 'true' : null">
+          {{ 'conv.remember.save' | t }}
+        </button>
+      </div>
+    </form>
+  }
+</ob-dialog>

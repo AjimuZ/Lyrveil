@@ -144,6 +144,17 @@
     gap: var(--ob-sp-1);
   }
 
+  // The newest reply has seven buttons and the directions beside **Rigenera** (regenerate-menu.scss). On the narrowest
+  // phones they shrink together, to about 41 px, and keep their 44 px of height.
+  .selbar {
+    gap: 0;
+
+    .ob-icon-btn {
+      flex-shrink: 1;
+      min-width: 0;
+    }
+  }
+
   .who {
     flex: 1 1 auto;
     gap: var(--ob-sp-2-5);
@@ -183,5 +194,13 @@
 
   :host(.finding) .bar {
     display: none;
+  }
+}
+
+// No room for the number beside them: its element stays, to keep the actions on the far side.
+@media (max-width: 374.98px) {
+  .count {
+    padding: 0;
+    font-size: 0;
   }
 }

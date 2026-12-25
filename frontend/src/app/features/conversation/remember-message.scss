@@ -1,0 +1,67 @@
+// The sheet of "Ricorda questo": the text and the kind of the memory, then what the message has already given.
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.failure {
+  color: var(--ob-danger);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-1);
+  margin-bottom: var(--ob-sp-3);
+}
+
+.hint {
+  margin: 0;
+  color: var(--ob-text-muted);
+
+  &.wrong {
+    color: var(--ob-danger);
+  }
+}
+
+// The live region is on the page before it has words, and takes no room until then.
+.known:empty {
+  margin: 0;
+}
+
+.list {
+  margin: 0 0 var(--ob-sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.memory {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: var(--ob-sp-3) 0;
+  border-top: 1px solid var(--ob-divider);
+}
+
+.content {
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+}

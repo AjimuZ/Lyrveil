@@ -192,8 +192,8 @@ def is_blocked(
 class KnownMemory:
     """An existing memory as the rules see it. `source_max_seq` is the seq of its newest source message, None when it
     has none. `valid_from` is when it started to hold (UTC text), None when unknown; for a memory the user wrote by hand
-    it is when the user wrote it or, later, said it again. `updated_at` is when it last changed (UTC text), None when
-    unknown."""
+    it is when the user wrote it or, later, said it again. `created_at` is when the row was added and `updated_at` when
+    it last changed (UTC text), None when unknown."""
 
     id: str
     kind: str
@@ -209,7 +209,13 @@ class KnownMemory:
     fingerprint: str
     source_max_seq: int | None
     valid_from: str | None = None
+    created_at: str | None = None
     updated_at: str | None = None
+
+    @property
+    def by_hand(self) -> bool:
+        """The user wrote it (**Aggiungi ricordo**, **Ricorda questo**), so it rests on no message."""
+        return self.provenance == "user_confirmed" and self.source_max_seq is None
 
 
 @dataclass(frozen=True)
@@ -337,19 +343,22 @@ def _guards_subject(proposal: Proposal) -> bool:
     )
 
 
-def _is_newer(memory: KnownMemory, proposal: Proposal) -> bool:
+def is_newer(memory: KnownMemory, proposal: Proposal) -> bool:
     """Tells whether the memory rests on something later than every source of the item: a later message or, for a memory
-    without a source, which the user wrote by hand, the moment it was written."""
+    without a source, the moment it was written or last said again. One taken from a message with **Ricorda questo** may
+    hold that message's day in `valid_from`, but the user wrote it later."""
     if memory.source_max_seq is not None:
         return memory.source_max_seq > proposal.source_max_seq
-    return memory.valid_from is not None and proposal.said_at is not None and memory.valid_from > proposal.said_at
+    dates = (memory.valid_from, memory.created_at if memory.by_hand else None)
+    newest = max((date for date in dates if date is not None), default=None)
+    return newest is not None and proposal.said_at is not None and newest > proposal.said_at
 
 
 def _newer_memory(
     proposal: Proposal, relation: str, target: KnownMemory | None, rivals: Sequence[KnownMemory]
 ) -> KnownMemory | None:
     """Returns the memory the item would change (its target, or a guard-3 rival with another value) that is newer than
-    every source of the item (_is_newer), the one with the newest source when there are more, or None.
+    every source of the item (is_newer), the one with the newest source when there are more, or None.
 
     A re-evaluation of old messages meets one. A normal window comes after every message analyzed before, so it only
     meets a memory the user wrote by hand after the messages it reads. Such an item is older information than the
@@ -360,7 +369,7 @@ def _newer_memory(
         touched.append(target)
     if _guards_subject(proposal):
         touched.extend(r for r in rivals if values_differ(r.value_text, proposal.value_text, proposal.language))
-    newer = [m for m in touched if _is_newer(m, proposal)]
+    newer = [m for m in touched if is_newer(m, proposal)]
     return max(newer, key=lambda m: (m.source_max_seq or 0, m.id), default=None)
 
 

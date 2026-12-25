@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- **Ricorda questo** (P25.7), among the actions of a message, makes a memory of it at once. You see the text first and can
+  correct it. The memory is certain, stays even if you later edit or delete the message, and asking twice does not
+  store it twice. The sheet also shows what the character already remembers from that message. A message of the
+  character can become a memory about the character or the story, never about you. Written, not yet run.
 - What you say again stays fresh in the character's memory (P25.3). A fact repeated days later now counts as said now
   and weighs a little more, instead of fading like one said once. It is not stored twice, and the **Cronologia** of the
   memory says **Ripetuto da te**. Only your own words count, not the character's. Written, not yet run.

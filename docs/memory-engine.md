@@ -53,7 +53,8 @@ Since P21.6 the conversations of one character and one persona that have `shares
 - A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
   BM25 of those it replaces.
 - "Affirmed" is the newest of the user's source messages, of the user's edits and confirmations, and of
-  `valid_from`, which holds the last repetition of a memory by hand ([Delivered in P25.3](#delivered-in-p253)). A
+  `valid_from`, which holds the last repetition of a memory by hand ([Delivered in P25.3](#delivered-in-p253)). For a
+  memory by hand the day it was added counts too ([Delivered in P25.7](#delivered-in-p257)). A
   repetition by the character does not count, nor does a change of the importance alone.
 - A choice in **Conflitti** ([Contradictions](#contradictions)) holds in every chat of the pool against what the user
   affirmed before it (`overruled_memories` in `persistence/memory_retrieval.py`). A memory of another chat with the words
@@ -131,7 +132,7 @@ flowchart TD
 | --- | --- |
 | Window | `memory.extract_every_messages` unprocessed messages. Default 10, allowed 8 to 12. |
 | Significant event | The user message matches `prompts/it/significant_patterns.txt` and at least 2 messages are unprocessed. Examples: `ricordati`, `non dimenticare`, `ho cambiato`, `mi sono trasferit`, `ti prometto`, `ho deciso`. |
-| User action | "Ricorda questo" on a message. |
+| User action | **Ricorda questo** on a message. It runs no extraction: the user writes the memory ([Delivered in P25.7](#delivered-in-p257)). |
 | Idle flush | The conversation is idle for `memory.idle_flush_minutes` (15) with at least 4 unprocessed messages and no reply still to come ([ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)). |
 | Re-evaluation | A source message changed. See [Invalidation](#invalidation-after-message-changes). |
 
@@ -227,7 +228,8 @@ Windows and triggers are `lyrveil/memory/window.py`, the SQL is `lyrveil/persist
   threshold is `ExtractionSettings.every_messages`, default 10, refused outside 8 to 12; it is a constructor value
   until the settings store exists. The patterns are `backend/src/lyrveil/prompts/it/significant_patterns.txt`: a phrase
   matches at the start of a word of the text with case, accents and runs of spaces ignored, and may end inside a word.
-  Only Italian has a list, so other languages have the window trigger only. "Ricorda questo" is not delivered;
+  Only Italian has a list, so other languages have the window trigger only. "Ricorda questo" came with P25.7
+  ([Delivered in P25.7](#delivered-in-p257)) and starts no extraction;
   re-evaluation came with P04.7 ([Delivered in P04.7](#delivered-in-p047)) and the idle flush with P25.1
   ([Delivered in P25.1](#delivered-in-p251)).
 - **Window.** The messages after `last_extracted_seq`, in order, up to the first reply still `queued` or `streaming`.
@@ -463,8 +465,9 @@ User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 i
   writes nothing. A new text equal to another memory in use of the same owner is refused with `ConflictError`.
 - **Delete.** One transaction adds the tombstone and removes the memory row, its revisions, sources and index row. The
   tombstone keeps the fingerprint, subject key, the fingerprint of the value as `value_hash`, the sorted content hashes
-  of the sources and the seq of the newest source; no text. A memory with no source takes the conversation's cursor (at
-  least 1), so no message already read can bring it back. A memory it had superseded stays superseded and loses the link.
+  of the sources and the seq of the newest source; no text. A memory with no source takes the seq of the
+  conversation's newest message (at least 1), so no message already written can bring it back, not even one that no
+  extraction has read yet (the cursor until P25.7). A memory it had superseded stays superseded and loses the link.
   When the deleted memory was in use in a conflict group, the last memory left there leaves the group by the rule of
   [Repairs](#delivered-in-p047), reason `conflict_cleared`, since nothing contradicts it any more (P21.7).
 - **Guard 6.** Runs after `decide`, so only an item that would store a new memory can be blocked; an item that repeats a
@@ -480,6 +483,41 @@ User edits and deletions (`MemoryService`, `services/memories.py`) and guard 6 i
 
 `tests/integration/test_memory_extraction.py` holds T-MEM-08 and T-MEM-09 and `tests/unit/test_memory_consistency.py`
 the pure `is_blocked` ([Testing](testing.md#memory)).
+
+### Delivered in P25.7
+
+**Ricorda questo** on a message of the chat writes a memory by hand (`MemoryStudioService.remember`,
+`POST /messages/{id}/remember`). The user sees the text before it is saved, so no model decides what was meant.
+
+- **What it writes.** The memory of **Aggiungi ricordo** (P21.13): `user_confirmed` with confidence 1.0, lasting, in the
+  message's chat, with no subject, no value and no source. Its importance is 4, above an ordinary fact and under 5,
+  which enters every prompt. Its text passes the same limits and the same content guard. There is no job and no wait: the
+  next reply can already use it.
+- **The text and the kind.** The dialog starts from the words of the message after the name of who wrote them,
+  `Marta: «Sono allergica alle noci»`, because the first person alone would read as the character's own. The user can
+  rewrite it. A message of the character gives a fact about the character, an event, a promise, a decision or an open
+  thread, never a fact, a taste or a limit of the user: the server refuses it.
+- **No source.** The memory rests on the user's word, so editing, deleting or regenerating the message does not touch it,
+  and the dialog says so. The cost is that the Memory Studio cannot show which message it came from.
+- **The day.** `valid_from` is the moment of the request. For a text that counts from its day, such as "Domani ha un
+  esame", it is the day of the message, from which `(detto lunedì)` comes. Then `created_at` says when the user wrote it:
+  a message between the two is still older than the memory, and a choice made in another chat of the pool before the
+  request does not hold against it.
+- **Once.** A memory in use with the same words is not written again. An active one becomes a memory by hand, with a
+  revision `confirm`: certain, lasting, importance 4 or more, with no source. Asking again writes nothing. An `uncertain`
+  one stays as it is, and the chat sends the user to **Conflitti**, because the choice concerns another memory too. The
+  same words with the opposite meaning, a proposal for the card, and a fact about the character where this one is about
+  the user are refused.
+- **What the message gave before.** The dialog lists the memories in use that rest on the message
+  (`GET /memories?message_id=`), and **Tieni questo** remembers one with its own words. This is what stops the same fact
+  from being kept twice in other words. A memory by hand has no source, so it is not in that list: asking twice for one
+  message with two different texts gives two memories.
+- **Older messages.** The extraction reads the message later, in its own window. The same fact finds the memory by hand
+  and changes nothing, and one that contradicts it is stored as history ([Delivered in P04.7](#delivered-in-p047)).
+
+`tests/unit/test_memory_consistency.py`, `tests/integration/test_memory_studio_api.py`,
+`tests/integration/test_memory_retrieval.py`, `conversation-screen.spec.ts`, `remember-message.spec.ts` and
+`tests/e2e/specs/conversation.spec.mjs` hold T-MEM-34. Written, not yet run.
 
 ## Retrieval
 
@@ -1216,7 +1254,7 @@ re-evaluation is `MemoryExtractionService`, registered for `memory_reevaluation`
   window always comes after every analyzed message, so only re-evaluation meets it. A temporary item of a
   re-evaluation lasts from its newest source message, and one already past its expiry is stored `expired`. Since P21.13
   the same holds for a memory by hand, which has no source: the moment it was written is compared with the time of the
-  item's newest message, in a normal window too.
+  item's newest message, in a normal window too. Since P25.7 an older message that repeats it leaves its importance too.
 - **Reactivation (step 7).** An item that would store a new memory with the fingerprint of an `invalidated` memory of
   the conversation brings that row back instead: a revision by `extraction`, reason `reevaluation`, the decision's
   status, provenance, confidence, review flag and group, the higher importance, its stale sources dropped and the new
@@ -1258,6 +1296,7 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   rests on the user's word, so it stays when that message is
   edited, deleted or regenerated. A message from before it was written never changes it
   ([Delivered in P04.7](#delivered-in-p047)).
+- **Ricorda questo** (P25.7) writes the same kind of memory from the chat ([Delivered in P25.7](#delivered-in-p257)).
 - **Not delivered.** "Condividi", edits of episodes and of the relationship
   (`user_correction` rows) and the `memory.updated` event. The diagnostic mode is [P04.9b](#delivered-in-p049b).
 

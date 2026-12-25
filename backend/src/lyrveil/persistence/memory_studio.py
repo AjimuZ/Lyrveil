@@ -1,7 +1,7 @@
 """SQL of the Memory Studio: the filtered list of memories, a memory with its sources, conflict group and history, the
 memories in doubt, the proposals for the card, the episodes with their sources and links, the summary checkpoints, the
 relationship state with its change log, and the small writes of lock, unlock, confirm, a settled doubt, an applied
-proposal and a manual memory.
+proposal, a manual memory and a memory the user asks to remember again.
 
 Every function works on a connection the caller owns and never commits. Readers use the READ option of
 lyrveil.persistence.database and writers the WRITE option, so a revision is written with the change it records.
@@ -17,7 +17,7 @@ from sqlalchemy import Connection, RowMapping, bindparam, text
 
 from lyrveil.memory.doubts import DoubtMemory
 from lyrveil.memory.text import match_query
-from lyrveil.persistence.memory_extraction import revise
+from lyrveil.persistence.memory_extraction import VALID_SOURCE, revise
 
 EXCERPT_CHARS = 200
 
@@ -39,8 +39,9 @@ _SUMMARY_COLUMNS = (
 
 @dataclass(frozen=True)
 class MemoryFilter:
-    """The filters of the memory list. `statuses` empty means every status. `ids`, when not None, keeps only those
-    memories (the result of a text search; an empty tuple matches nothing). `character_id` is always required."""
+    """The filters of the memory list. `statuses` empty means every status. `message_id` keeps the memories that rest on
+    that message as it is shown now. `ids`, when not None, keeps only those memories (the result of a text search; an
+    empty tuple matches nothing). `character_id` is always required."""
 
     character_id: str
     conversation_id: str | None = None
@@ -49,6 +50,7 @@ class MemoryFilter:
     provenance: str | None = None
     statuses: tuple[str, ...] = ()
     locked: bool | None = None
+    message_id: str | None = None
     ids: tuple[str, ...] | None = None
 
 
@@ -131,6 +133,12 @@ def list_memories(
     if filters.locked is not None:
         clauses.append("m.locked = :locked")
         params["locked"] = int(filters.locked)
+    if filters.message_id is not None:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM memory_sources AS src JOIN messages AS msg ON msg.id = src.message_id "
+            f"WHERE src.memory_id = m.id AND src.message_id = :message_id AND {VALID_SOURCE})"
+        )
+        params["message_id"] = filters.message_id
     if after is not None:
         clauses.append("(m.updated_at < :after_at OR (m.updated_at = :after_at AND m.id < :after_id))")
         params["after_at"], params["after_id"] = after
@@ -248,6 +256,21 @@ def confirm(connection: Connection, memory_id: str, now: str) -> None:
         text("UPDATE memories SET provenance = 'user_confirmed', confidence = 1.0, needs_review = 0 WHERE id = :id"),
         {"id": memory_id},
     )
+
+
+def make_by_hand(connection: Connection, memory_id: str, *, importance: int, valid_from: str | None, now: str) -> None:
+    """Does what `confirm` does and turns the memory into one that the user wrote by hand: lasting, with no expiry, at
+    least as important as `importance` and with no source, so no change of a message touches it any more. `valid_from`,
+    when not None, replaces its own."""
+    confirm(connection, memory_id, now)
+    connection.execute(
+        text(
+            "UPDATE memories SET durability = 'lasting', expires_at = NULL, importance = max(importance, :importance), "
+            "valid_from = coalesce(:valid_from, valid_from) WHERE id = :id"
+        ),
+        {"id": memory_id, "importance": importance, "valid_from": valid_from},
+    )
+    connection.execute(text("DELETE FROM memory_sources WHERE memory_id = :id"), {"id": memory_id})
 
 
 def doubt_memories(connection: Connection, character_id: str, conversation_id: str | None = None) -> list[DoubtMemory]:

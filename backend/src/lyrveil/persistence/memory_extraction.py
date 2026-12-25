@@ -30,7 +30,7 @@ _SHOWN_STATUSES = "('active', 'uncertain')"
 _SHOWN = f"m.status IN {_SHOWN_STATUSES} AND m.kind <> 'identity_candidate'"
 _KNOWN_COLUMNS = """
 m.id, m.kind, m.content, m.subject_key, m.value_text, m.provenance, m.durability, m.status, m.importance,
-m.locked, m.conflict_group_id, m.fingerprint, m.valid_from, m.updated_at,
+m.locked, m.conflict_group_id, m.fingerprint, m.valid_from, m.created_at, m.updated_at,
 (SELECT max(msg.seq) FROM memory_sources AS s JOIN messages AS msg ON msg.id = s.message_id WHERE s.memory_id = m.id)
 AS source_max_seq
 """
@@ -347,6 +347,7 @@ def _known_memory(row: RowMapping) -> KnownMemory:
         fingerprint=row["fingerprint"],
         source_max_seq=row["source_max_seq"],
         valid_from=row["valid_from"],
+        created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
 

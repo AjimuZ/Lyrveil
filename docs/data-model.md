@@ -1043,7 +1043,7 @@ the memory to the next version. A deletion
 writes one `memory_tombstones` row and removes the `memories` row, its `memory_revisions` and `memory_sources` (their
 keys cascade) and its `memory_fts` row. The tombstone's `value_hash` is the fingerprint of the memory's value, its
 `source_hashes_json` the sorted distinct `content_hash` of its sources, and `source_max_seq` the newest source `seq`; for
-a memory with no source it is the conversation's `last_extracted_seq`, at least 1. A memory it superseded keeps its row
+a memory with no source it is the `seq` of the conversation's newest message, at least 1 (P25.7). A memory it superseded keeps its row
 and loses `superseded_by_id`. The last memory in use of its conflict group gets a revision by `consistency` with reason
 `conflict_cleared` and loses `conflict_group_id`, in the same transaction (P21.7).
 

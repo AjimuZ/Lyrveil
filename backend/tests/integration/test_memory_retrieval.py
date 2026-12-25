@@ -4,9 +4,9 @@ migrated database.
 Checks the ranking and its score parts, the token budget, the maximum of items and the caps per kind, the subject and
 conflict-group rules, the statuses each query may see, what a doubt the user settled leaves in the prompt (T-MEM-26),
 the episodes, the isolation of characters and conversations with shared memory only on opt-in, the pool of the chats
-that share theirs and the facts that several of them hold (ADR 0079), the profile of the user and what it takes away
-from the recalled memories (T-MEM-31, ADR 0097), the user's own words under a memory (T-MEM-32, ADR 0098), the use
-counters, and recall at 8 on the synthetic set of
+that share theirs and the facts that several of them hold (ADR 0079), what the user asks to remember after a choice in
+another chat (T-MEM-34), the profile of the user and what it takes away from the recalled memories (T-MEM-31, ADR 0097),
+the user's own words under a memory (T-MEM-32, ADR 0098), the use counters, and recall at 8 on the synthetic set of
 `tests/fixtures/memory_retrieval/evaluation.json`.
 """
 
@@ -1004,6 +1004,37 @@ def test_a_fact_refuted_in_one_chat_stays_out_of_every_chat_that_shares(migrated
     later = NOW + timedelta(hours=1)
     write(migrated, lambda connection: add_source(connection, made["second"], made["copy"], 1, later))
     assert found("first") == found("second") == {made["kept"], made["copy"]}
+
+
+def test_a_message_remembered_after_a_choice_elsewhere_is_the_last_word(migrated: Engine) -> None:
+    """T-MEM-34 with ADR 0079: "domenica" keeps the day of its message, which is older than the choice of another chat,
+    but the user asked to remember it after that choice, so it enters the prompts of both."""
+    words = "Domenica va al lago."
+
+    def seed(connection: Connection) -> tuple[str, str, str, str, str]:
+        character = add_character(connection)
+        first = add_chat(connection, character, shares_memory=True)
+        second = add_chat(connection, character, shares_memory=True)
+        doubt = add_memory(connection, character, first, words, status="uncertain")
+        said = add_memory(connection, character, second, "Ama il lago d'inverno.", kind="user_preference")
+        add_source(connection, second, said, 1, NOW - timedelta(days=2))
+        message = connection.execute(
+            text("SELECT message_id FROM memory_sources WHERE memory_id = :id"), {"id": said}
+        ).scalar_one()
+        connection.execute(text("UPDATE messages SET content = :words WHERE id = :id"), {"words": words, "id": message})
+        return character, first, second, doubt, str(message)
+
+    character, first, second, doubt, message = write(migrated, seed)
+    MemoryStudioService(migrated, lambda: NOW).resolve(doubt, keep=[], refute=[doubt])
+    studio = MemoryStudioService(migrated, lambda: NOW + timedelta(hours=1))
+    remembered, created = studio.remember(message, words, "narrative_event")
+
+    assert (created, remembered["valid_from"]) == (True, to_utc_text(NOW - timedelta(days=2)))
+    for chat in (first, second):
+        result = FtsMemoryRetriever(migrated).retrieve_relevant_memories(
+            query(character, chat, "Che fa domenica?", include_shared=True)
+        )
+        assert ids(result) == [remembered["id"]], chat
 
 
 def test_the_opposite_of_a_refuted_fact_stays(migrated: Engine) -> None:

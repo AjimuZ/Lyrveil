@@ -118,6 +118,15 @@ def source_facts(connection: Connection, memory_id: str) -> tuple[int | None, li
     return newest, sorted({content_hash for content_hash, _ in rows})
 
 
+def newest_seq(connection: Connection, conversation_id: str) -> int:
+    """Returns the seq of the conversation's newest message, whatever its state, and 0 before the first one. The
+    conversation must exist."""
+    value: int = connection.execute(
+        text("SELECT next_seq - 1 FROM conversations WHERE id = :id"), {"id": conversation_id}
+    ).scalar_one()
+    return value
+
+
 def insert_tombstone(connection: Connection, memory: StoredMemory, tombstone: Tombstone, now: str) -> None:
     """Adds the tombstone of `memory`: its character and conversation, and the hashes and keys of `tombstone`."""
     connection.execute(

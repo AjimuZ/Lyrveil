@@ -45,6 +45,7 @@ import { loadDraft, saveDraft } from './draft-storage';
 import { ImageProgress, PHASE_TEXT, progressFraction } from './image-request';
 import { LanguageNotice } from './language-notice';
 import { startsGroup } from './message-group';
+import { RememberMessage } from './remember-message';
 import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
@@ -81,6 +82,9 @@ const FIND_CONTEXT = 20;
  */
 const CENTRE_TURNS = 8;
 
+/** How long the banner of **Ricorda questo** stays: one of its sentences names a place to go to. */
+const REMEMBERED_MS = 6000;
+
 /** The statuses of a character message that count as "the character has started answering". */
 const STARTED: ReadonlySet<string> = new Set(['streaming', 'complete', 'interrupted']);
 
@@ -102,6 +106,8 @@ export interface MessageRow {
   readonly canRegenerate: boolean;
   /** A finished text of the character: **Perché questa risposta** can say which memories it had. */
   readonly canExplain: boolean;
+  /** A finished text, of the user or of the character: **Ricorda questo** can make a memory of it. */
+  readonly canRemember: boolean;
   readonly isLast: boolean;
   /** The first message of a run by one author under one day separator: its bubble has the tail (`message-group.ts`). */
   readonly groupStart: boolean;
@@ -135,14 +141,14 @@ export interface DayRow {
  * layer that stays put behind the scrolling messages, bubbles with the time inline and a tail on the first bubble of a
  * run, and the composer (`lyr-conversation-composer`). Bubble actions are copy, edit, regenerate (latest text reply),
  * alone or with a direction (`lyr-regenerate-menu`, ADR 0101), alternatives (latest text reply), **Perché questa
- * risposta** (`lyr-reply-memories`) and delete: icon buttons beside the bubble on hover and keyboard focus, and on
+ * risposta** (`lyr-reply-memories`), **Ricorda questo** (`lyr-remember-message`) and delete: icon buttons beside the
+ * bubble on hover and keyboard focus, and on
  * phones and touch screens the header's selection bar, opened by a long press on one message (one at a time: no batch
  * action exists). An image message shows its thumbnail with the time on it, and while it is drawn the phase and the
  * step count of the current pass. A reply or a drawing still being produced has **Ferma** under its bubble (ADR 0091).
  * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's messages show one check or two (the
  * character started answering), and the newest finished reply is reported read to the server. A thumbnail opens the
- * photo full screen (`lyr-chat-photos`), where an image can also be regenerated. "Ricorda questo" is planned
- * (docs/frontend.md), so the screen draws no control for it.
+ * photo full screen (`lyr-chat-photos`), where an image can also be regenerated.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -181,6 +187,7 @@ export interface DayRow {
     ObIcon,
     ObLongPress,
     ObSkeleton,
+    RememberMessage,
     ReplyMemories,
     RegenerateMenu,
     VirtualSpacer,
@@ -209,6 +216,7 @@ export class ConversationScreen {
   private readonly header = viewChild(ConversationHeader);
   private readonly why = viewChild.required(ReplyMemories);
   private readonly directionDialog = viewChild(DirectionDialog);
+  private readonly rememberDialog = viewChild.required(RememberMessage);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
@@ -236,6 +244,9 @@ export class ConversationScreen {
   protected readonly editing = signal<{ readonly id: string; readonly text: string } | null>(null);
   protected readonly confirmingDelete = signal<string | null>(null);
   protected readonly copied = signal(false);
+  /** What **Ricorda questo** has just done, in words, or empty. It leaves after `REMEMBERED_MS`. */
+  protected readonly rememberedText = signal('');
+  private rememberedTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The key of the message selected by a long press (phones and touch screens), or null. */
   protected readonly selected = signal<string | null>(null);
@@ -299,6 +310,7 @@ export class ConversationScreen {
         // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
         canExplain: message.author === 'character' && message.kind === 'text' && !active && message.status !== 'failed',
+        canRemember: message.author !== 'system' && !active && message.status !== 'failed' && message.content.trim() !== '',
         isLast: index === messages.length - 1,
         groupStart,
         read: message.author === 'user' && (message.read_state === 'read' || message.seq < answeredUpTo),
@@ -535,6 +547,7 @@ export class ConversationScreen {
         this.closeFind(false);
         this.selected.set(null);
         this.directionDialog()?.close();
+        this.rememberedText.set('');
         this.draft.set(loadDraft(id));
         this.followUrl(this.router.url);
         void this.store.open(id);
@@ -709,6 +722,8 @@ export class ConversationScreen {
     } else if (action === 'why') {
       // Once the bar has gone and the header has the focus, so that the sheet gives it back there when it closes.
       afterNextRender(() => this.why().open(row.message.id), { injector: this.injector });
+    } else if (action === 'remember') {
+      afterNextRender(() => this.rememberDialog().open(row.message), { injector: this.injector });
     } else {
       this.askDelete(row.message);
     }
@@ -857,6 +872,14 @@ export class ConversationScreen {
     }
     this.copied.set(true);
     setTimeout(() => this.copied.set(false), 2500);
+  }
+
+  /** **Ricorda questo** is done: a banner says how it went, and so does the live region. */
+  protected showRemembered(text: string): void {
+    clearTimeout(this.rememberedTimer);
+    this.rememberedText.set(text);
+    this.rememberedTimer = setTimeout(() => this.rememberedText.set(''), REMEMBERED_MS);
+    this.announcer.announce(text);
   }
 
   protected alternativeLabel(index: number, count: number): string {
@@ -1063,5 +1086,12 @@ export class ConversationScreen {
 
 /** The actions a message offers: what its tools and the selection bar show. */
 function toolsOf(row: MessageRow): SelectionTools {
-  return { copy: row.text !== '', edit: row.canEdit, regenerate: row.canRegenerate, why: row.canExplain, delete: row.canDelete };
+  return {
+    copy: row.text !== '',
+    edit: row.canEdit,
+    regenerate: row.canRegenerate,
+    why: row.canExplain,
+    remember: row.canRemember,
+    delete: row.canDelete,
+  };
 }

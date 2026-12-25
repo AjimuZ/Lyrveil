@@ -786,7 +786,10 @@ Memory:
   from are unchanged and recent, and the newest three goals and two changes of the story follow the open threads in
   [block 4](prompting.md#block-4-state-and-time). Only the static checks ran; waiting on T-MEM-33 and on
   `test quality LongMemory` before and after.
-- [ ] P25.7 Planned: **Ricorda questo** on a message.
+- [ ] P25.7 **Ricorda questo**, on a finished message of the chat, makes a certain and lasting memory of it
+  ([Delivered in P25.7](memory-engine.md#delivered-in-p257)): the user sees and corrects the text first, asking twice
+  keeps one memory, and it stays when the message is edited or deleted. A message of the character never becomes a fact
+  about the user. Only the static checks ran; waiting on T-MEM-34.
 
 Chat:
 

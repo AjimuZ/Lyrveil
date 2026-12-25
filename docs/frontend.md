@@ -292,7 +292,7 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 
 - Header: avatar, name, status (typing, queued, drawing), search, details toggle, menu.
 - Messages: virtual scrolling (our own window, [ADR 0043](decisions/0043-windowed-message-list-without-cdk-virtual-scroll.md)), upward paging, day separators in Italian such as `sabato 1 novembre`, and timestamps. User messages show a simulated read state: one check `sent`, two checks `read`.
-- Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), "Perché questa risposta", delete, "Ricorda questo", copy.
+- Bubble actions, on hover or long press: edit, regenerate (latest reply), alternatives `< 2/3 >` (latest reply), "Perché questa risposta", "Ricorda questo", delete, copy.
 - Images: thumbnail in the bubble. A lightbox shows the original full screen, with metadata in a collapsible section and regenerate. Arrow keys move between images.
 - Placeholders: typing indicator, queued state, image progress with phase text, and **Ferma** on each.
 - Composer: multi-line text, Enter sends, Shift+Enter adds a line, photo button. After a send, a closed edit or a
@@ -437,8 +437,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     the wallpaper, the field is a 22 px pill, the text is 16 px (no zoom on focus) and both buttons are at least 44 px.
   - **Esc** leaves, in order, the selection, the find bar, the editor and a delete confirmation; while a popover menu
     is open the menu takes it.
-  - **Not delivered, so no control is drawn:** **Ricorda questo** (no route remembers a chosen message) and the
-    per-bubble avatar.
+  - **Not delivered, so no control is drawn:** the per-bubble avatar. **Ricorda questo** came with P25.7.
 - **Details (P13.9)** (`details/`, [ADR 0057](decisions/0057-obsidian-bloom-2.md), after the prototype's details,
   adapted). One view, `lyr-conversation-details`, driven by `ConversationDetailsStore` (provided by the screen: open
   state, the chat and the section). It has three forms, by width:
@@ -532,7 +531,18 @@ provides its own `ConversationStore` and opens the chat named by the route.
   these memories at hand, not that each one made the reply. A reply without memories says so, and so does a text with
   nothing stored: an old reply, a stopped one or one edited by hand. Tests: `conversation-screen.spec.ts`,
   `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit). Written, not yet run.
-- **Not delivered, so no control is drawn for it:** the contextual proposal card and "Ricorda questo". The chat list
+- **Ricorda questo (P25.7, T-MEM-34)** (`remember-message.ts`). Every finished text, of the user or of the character, has
+  it among its actions (`bookmark`) and in the selection bar of a phone. It opens a sheet with **Testo del ricordo**,
+  which starts from the words of the message after the name of who wrote them, cut at the end of a sentence when they are
+  too long, and **Tipo di ricordo**, without the kinds about the user for a message of the character. **Ricorda** saves
+  (`POST /messages/{id}/remember`), the sheet closes, and a banner says for six seconds what happened, also to a screen
+  reader: it is new, it was there and is now certain, or it was there and is in doubt. A refusal stays in the sheet with
+  its reason. Under the fields are the memories the message has already given (`GET /memories?message_id=`), each with
+  **Tieni questo**, or **Apri nella memoria** when it is in doubt or of a kind the message cannot give; the sheet works
+  without them when they cannot be read. The newest reply now has seven buttons in the selection bar, which fill a
+  phone 320 px wide; under 360 px the number beside them is not drawn. Tests: `conversation-screen.spec.ts` and
+  `remember-message.spec.ts` (unit), `tests/e2e/specs/conversation.spec.mjs`. Written, not yet run.
+- **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from

@@ -94,13 +94,16 @@ _CONFLICT_MEMBERS = (
 )
 # When the user last stood by a memory: the newest of its source messages the user wrote, of the user's edits and
 # confirmations, and of `valid_from`, which holds the last repetition of a memory by hand, because that has no source.
-# A repetition by the character does not count, nor does a change of the importance alone.
+# The day a memory by hand was added counts too: **Ricorda questo** can leave the day of an older message in
+# `valid_from`. A repetition by the character does not count, nor does a change of the importance alone.
 _AFFIRMED_AT = f"""
 NULLIF(max(
     coalesce((SELECT max(said.created_at) FROM memory_sources AS s JOIN messages AS said ON said.id = s.message_id
         WHERE s.memory_id = m.id AND said.author = 'user'), ''),
     coalesce((SELECT max(r.created_at) FROM memory_revisions AS r WHERE r.memory_id = m.id AND r.actor = 'user'
         AND r.reason <> '{USER_IMPORTANCE}'), ''),
+    CASE WHEN m.provenance = 'user_confirmed'
+        AND NOT EXISTS (SELECT 1 FROM memory_sources AS s WHERE s.memory_id = m.id) THEN m.created_at ELSE '' END,
     coalesce(m.valid_from, '')), '')
 """
 _AFFIRMED_DATES = f"SELECT m.id, {_AFFIRMED_AT} AS affirmed_at FROM memories AS m WHERE m.id IN :ids"

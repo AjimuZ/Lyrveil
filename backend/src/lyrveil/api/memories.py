@@ -1,7 +1,7 @@
 """Memory routes of docs/api.md (Memory) that the Memory Studio uses: the memory list, one memory with its sources and
-conflict group, create, edit, delete, lock, unlock, confirm and history; the contradictions and the user's choice in
-one; the proposals for the card and the application of one; the episode list; and a conversation's summary checkpoints,
-relationship state and change log.
+conflict group, create, edit, delete, lock, unlock, confirm and history; **Ricorda questo** on a message; the
+contradictions and the user's choice in one; the proposals for the card and the application of one; the episode list;
+and a conversation's summary checkpoints, relationship state and change log.
 
 Not delivered: share, episode edits, relationship corrections and reprocess. Like the other routes of this phase they
 stay out of the committed OpenAPI document until it is next regenerated with the Docker `openapi` target, so
@@ -201,6 +201,23 @@ class CreateMemory(BaseModel):
     importance: int = Field(default=3, ge=1, le=5)
 
 
+class RememberMessage(BaseModel):
+    """What to remember of a message: a text of 1 to 280 characters and its kind."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=400)
+    kind: Kind
+
+
+class Remembered(BaseModel):
+    """`created` is false when a memory in use already said it: `memory` is that one, now certain, or still `uncertain`
+    when it is in doubt."""
+
+    created: bool
+    memory: MemoryDetail
+
+
 class PatchMemory(BaseModel):
     """Only the fields present change. The text is 1 to 280 characters and the importance 1 to 5."""
 
@@ -340,14 +357,16 @@ def list_memories(
     provenance: Provenance | None = None,
     status: Annotated[list[Status] | None, Query()] = None,
     locked: bool | None = None,
+    message_id: str | None = Query(default=None, max_length=64),
     q: str | None = Query(default=None, max_length=200),
     cursor: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=DEFAULT_PAGE, ge=1, le=MAX_PAGE),
     studio: MemoryStudioService = Studio,
 ) -> MemoryList:
     """Lists the character's memories, the most recently changed first. `status` can be repeated; without it every
-    status is listed. `q` is plain text matched by stem, never search syntax. `next_cursor` is the `cursor` of the next
-    page, null at the end. 404 for an unknown character."""
+    status is listed. `message_id` keeps those that rest on that message as it is shown now. `q` is plain text matched
+    by stem, never search syntax. `next_cursor` is the `cursor` of the next page, null at the end. 404 for an unknown
+    character."""
     filters = MemoryFilter(
         character_id=character_id,
         conversation_id=conversation_id,
@@ -356,6 +375,7 @@ def list_memories(
         provenance=provenance,
         statuses=tuple(status or ()),
         locked=locked,
+        message_id=message_id,
     )
     page = studio.list_memories(filters, q, limit, cursor)
     return MemoryList(items=[MemoryOut(**item) for item in page.items], next_cursor=page.next_cursor)
@@ -367,6 +387,17 @@ def create_memory(body: CreateMemory, studio: MemoryStudioService = Studio) -> M
     the conversation already has a memory in use with the same content, and 422 for text or an importance out of range
     or a kind that only an extraction gives, with `CONTENT_POLICY_BLOCKED` when the text describes a minor."""
     return MemoryDetail(**studio.create(body.conversation_id, body.content, body.kind, body.importance))
+
+
+@router.post("/messages/{message_id}/remember", response_model=Remembered)
+def remember_message(message_id: str, body: RememberMessage, studio: MemoryStudioService = Studio) -> Remembered:
+    """**Ricorda questo**: writes a memory by hand in the message's conversation, or turns into one the memory in use
+    that already says the same. 404 for a message that does not exist or was deleted, 409 for one without a finished
+    text and when a memory with the same words says the opposite, is a proposal for the card or is about the other of
+    the two, and 422 for a text out of range or a kind the message cannot have, with `CONTENT_POLICY_BLOCKED` when the
+    text describes a minor."""
+    memory, created = studio.remember(message_id, body.content, body.kind)
+    return Remembered(created=created, memory=MemoryDetail(**memory))
 
 
 @router.get("/memories/conflicts", response_model=DoubtList)

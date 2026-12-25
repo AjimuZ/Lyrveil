@@ -32,7 +32,7 @@ export const REQUIRED_ICONS = [
   'upload', 'user-plus', 'download', 'check', 'chevron-down',
   // Conversation: header, find bar, message tools, warnings and composer.
   'arrow-left', 'user-round', 'brain', 'chevron-up', 'chevron-left', 'chevron-right', 'copy', 'pencil', 'refresh-cw',
-  'triangle-alert', 'image-plus', 'send-horizontal', 'check-check',
+  'triangle-alert', 'image-plus', 'send-horizontal', 'check-check', 'bookmark',
   // Details panel.
   'maximize-2', 'smile', 'target', 'clock', 'lock', 'languages', 'users-round', 'activity', 'heart',
   // Toasts.

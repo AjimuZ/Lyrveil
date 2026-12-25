@@ -1,6 +1,6 @@
 // The conversation screen of P02.6b through nginx and the real backend: markup as text (T-SEC-03), edit and delete
-// (T-MSG-05, T-MSG-06), history paging with recovery after a reload (T-MSG-08), and the search of the whole chat
-// (T-MSG-14).
+// (T-MSG-05, T-MSG-06), history paging with recovery after a reload (T-MSG-08), the search of the whole chat
+// (T-MSG-14) and "Ricorda questo" (T-MEM-34).
 //
 // Replies, alternatives, a reload while streaming, simultaneous chats and reconnecting are in
 // conversation-stream.spec.mjs. The messages sent here also get a reply from the stack's fake runtime.
@@ -73,6 +73,44 @@ test('a message can be edited and deleted, and both survive a reload (T-MSG-05, 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   await expect(bubble(page, 'Seconda versione')).toHaveCount(0);
+});
+
+test('Ricorda questo makes a memory of a message, which stays when the message goes (T-MEM-34)', async ({ page }) => {
+  const name = uniqueName('Nora');
+  await startChatWithNewCharacter(page, name);
+  const chatId = await openChat(page, name);
+  await sendText(page, 'Sono allergica alle noci.');
+  const message = page.locator('li.message.mine').first();
+  await expect(message.getByRole('img', { name: 'Letto' })).toBeVisible();
+
+  const open = message.getByRole('button', { name: 'Ricorda questo' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Ricorda questo' });
+  const text = dialog.getByLabel('Testo del ricordo');
+  await expect(text).toBeFocused();
+  await expect(text).toHaveValue(/: «Sono allergica alle noci\.»$/);
+  expect(await axeViolations(page)).toEqual([]);
+  await text.fill('Marta è allergica alle noci.');
+  await dialog.getByRole('button', { name: 'Ricorda', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('remembered')).toHaveText(`${name} lo ricorderà.`);
+  await expect(open).toBeFocused();
+
+  // The same words again find the memory that is there.
+  await open.click();
+  await text.fill('Marta è allergica alle noci');
+  await dialog.getByRole('button', { name: 'Ricorda', exact: true }).click();
+  await expect(page.getByTestId('remembered')).toContainText('lo ricordava già');
+
+  await message.getByRole('button', { name: 'Elimina' }).click();
+  await message.getByRole('button', { name: 'Elimina messaggio' }).click();
+  await expect(page.getByText('Sono allergica alle noci.')).toHaveCount(0);
+  const chat = await (await page.request.get(`/api/v1/conversations/${chatId}`)).json();
+  const query = `character_id=${chat.character_id}&conversation_id=${chatId}&status=active`;
+  const { items } = await (await page.request.get(`/api/v1/memories?${query}`)).json();
+  expect(items.map((item) => [item.content, item.provenance, item.durability, item.source_count])).toEqual([
+    ['Marta è allergica alle noci.', 'user_confirmed', 'lasting', 0],
+  ]);
 });
 
 test('the composer sends with Enter, keeps a line break with Shift+Enter and counts near the limit', async ({ page }) => {

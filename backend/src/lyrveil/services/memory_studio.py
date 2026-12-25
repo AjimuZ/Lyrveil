@@ -1,6 +1,6 @@
 """MemoryStudioService: what the Memory Studio reads (memories with their sources, conflicts and history, the doubts to
 settle, episodes, summary checkpoints, the relationship state and its change log) and its small writes (lock, unlock,
-confirm, the user's choice in a doubt and a manual memory).
+confirm, the user's choice in a doubt, a manual memory, and **Ricorda questo** on a message of the chat).
 
 Reads open one read transaction. Each write is one write transaction, and a confirmation or a settled doubt records its
 revisions with the change. Edits and deletions are MemoryService's. Every read names its owner (a character or a
@@ -17,14 +17,17 @@ from sqlalchemy import Connection, Engine
 from lyrveil.consistency.state import DIMENSIONS, INITIAL_VALUES, band
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
+from lyrveil.domain.messages import Author, MessageStatus
 from lyrveil.jobs.scheduler import read, write
-from lyrveil.memory.consistency import value_hash
+from lyrveil.memory.consistency import IDENTITY_CANDIDATE, value_hash
 from lyrveil.memory.doubts import DoubtMemory, find_doubts, subjects_to_clear
-from lyrveil.memory.text import fingerprint
+from lyrveil.memory.retrieval import RELATIVE_DATE_FILE
+from lyrveil.memory.text import fingerprint, negated_stems
+from lyrveil.memory.window import is_significant, phrase_patterns
 from lyrveil.persistence import memories as stored_memories
 from lyrveil.persistence import memory_studio as repository
 from lyrveil.persistence import messages as message_repository
-from lyrveil.persistence.memory_extraction import NewMemory, insert_memory
+from lyrveil.persistence.memory_extraction import NewMemory, insert_memory, known_by_fingerprint
 from lyrveil.persistence.memory_index import index_memory, match_memory_ids
 from lyrveil.persistence.memory_studio import MemoryFilter
 from lyrveil.services.memories import CONTENT_LABEL, leave_tombstone
@@ -49,6 +52,14 @@ MANUAL_KINDS = (
     "open_thread",
     "boundary",
 )
+CHARACTER_FACT = "character_fact"
+ABOUT_USER = frozenset({"user_fact", "user_preference", "boundary"})
+# The kinds a message of the character can become with **Ricorda questo**: what it says is about itself or the story,
+# never a fact, a taste or a limit of the user.
+CHARACTER_KINDS = (CHARACTER_FACT, "narrative_event", "promise", "decision", "open_thread")
+# What the user asks to remember comes before an ordinary fact (3), and does not enter every prompt, as 5 would.
+REMEMBERED_IMPORTANCE = 4
+_FINISHED = frozenset({MessageStatus.COMPLETE, MessageStatus.INTERRUPTED})
 _NO_MEMORY = "Il ricordo non esiste."
 _NO_CHARACTER = "Il personaggio non esiste."
 _NO_CONVERSATION = "La conversazione non esiste."
@@ -62,6 +73,11 @@ _NOT_IN_DOUBT = "Questo ricordo non è più in dubbio."
 _DOUBT_CHANGED = "I ricordi di questo dubbio sono cambiati nel frattempo: guardali di nuovo e scegli."
 _BAD_CHOICE = "La scelta deve dire di ogni ricordo se è vero o no."
 _DUPLICATE = "Esiste già un ricordo con lo stesso contenuto."
+_NO_MESSAGE = "Il messaggio non esiste."
+_NOT_FINISHED = "Questo messaggio non ha un testo da ricordare."
+_ABOUT_USER = "Un messaggio del personaggio non può diventare un ricordo su di te."
+_OPPOSITE = "C'è già un ricordo che dice il contrario con le stesse parole. Correggilo nella memoria del personaggio."
+_PROPOSED = "C'è già una proposta per il profilo con le stesse parole. La trovi nella memoria del personaggio."
 # docs/consistency-engine.md (From numbers to text): the four bands of each dimension, lowest first, worded from the
 # user's side.
 _BANDS: dict[str, tuple[str, str, str, str]] = {
@@ -263,14 +279,9 @@ class MemoryStudioService:
         that fails the content guard, as the text of a persona may (the model reads both, and this one as a certain
         fact), and ConflictError when a memory in use of the conversation already has the same fingerprint.
         """
-        text_ = content.strip()
-        if not 1 <= len(text_) <= MAX_CONTENT_CHARS:
-            raise ValidationFailedError(_BAD_CONTENT)
-        if kind not in MANUAL_KINDS:
-            raise ValidationFailedError(_BAD_KIND)
+        text_ = _checked_by_hand(content.strip(), kind)
         if not 1 <= importance <= 5:
             raise ValidationFailedError(_BAD_IMPORTANCE)
-        guard_text(text_, CONTENT_LABEL)
         now = to_utc_text(self._clock())
 
         def work(connection: Connection) -> dict[str, Any]:
@@ -281,30 +292,76 @@ class MemoryStudioService:
             digest = fingerprint(text_, language)
             if repository.fingerprint_taken(connection, character_id, conversation_id, digest):
                 raise ConflictError(_DUPLICATE)
-            memory_id = new_id()
-            insert_memory(
-                connection,
-                NewMemory(
-                    id=memory_id,
-                    character_id=character_id,
-                    conversation_id=conversation_id,
-                    kind=kind,
-                    content=text_,
-                    subject_key=None,
-                    value_text=None,
-                    provenance="user_confirmed",
-                    durability="lasting",
-                    importance=importance,
-                    confidence=1.0,
-                    valid_from=now,
-                    expires_at=None,
-                    fingerprint=digest,
-                    language=language,
-                ),
-                now,
-            )
-            index_memory(connection, memory_id, text_, None, language)
-            return memory_detail(connection, memory_id)
+            memory = _by_hand(character_id, conversation_id, language, text_, kind, importance, valid_from=now)
+            return _insert_by_hand(connection, memory, now)
+
+        return write(self._engine, work)
+
+    def remember(self, message_id: str, content: str, kind: str) -> tuple[dict[str, Any], bool]:
+        """**Ricorda questo**: keeps `content`, what the user wants remembered of the message, as a memory by hand of
+        its conversation, and returns it as `get_memory` does with whether it is new. Line breaks and repeated spaces
+        become one space.
+
+        Like every memory by hand it rests on the user's word and has no source, so it stays when the message is edited,
+        deleted or regenerated. A text that counts from its day, such as "Domani ha un esame", takes the message's date.
+
+        A memory in use with the same words is not written twice: it becomes a memory by hand like a new one
+        (`make_by_hand`), or stays as it is when it already is, so asking twice changes nothing. One that is `uncertain`
+        stays as it is too, because only `resolve` settles a doubt.
+
+        Raises NotFoundError for a message that does not exist or was deleted, ConflictError for one that is still being
+        written, failed or has no text, and when the memory with the same words denies this one, is a proposal for the
+        card, or is about the user while this one is about the character or comes from its message, or the other way
+        round. Raises
+        ValidationFailedError for a text outside 1 to 280 characters or a kind the author's message cannot have
+        (CHARACTER_KINDS for the character), and ContentPolicyBlockedError as `create` does.
+        """
+        text_ = _checked_by_hand(" ".join(content.split()), kind)
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> tuple[dict[str, Any], bool]:
+            message = message_repository.get_message(connection, message_id)
+            owner = None if message is None else repository.conversation_owner(connection, message.conversation_id)
+            if message is None or message.deleted_at is not None or owner is None:
+                raise NotFoundError(_NO_MESSAGE)
+            if message.author is Author.SYSTEM or message.status not in _FINISHED or not message.content.strip():
+                raise ConflictError(_NOT_FINISHED)
+            from_character = message.author is Author.CHARACTER
+            if from_character and kind not in CHARACTER_KINDS:
+                raise ValidationFailedError(_ABOUT_USER)
+            character_id, language = owner
+            from_its_day = is_significant(text_, phrase_patterns(language, RELATIVE_DATE_FILE))
+            digest = fingerprint(text_, language)
+            known = known_by_fingerprint(connection, character_id, message.conversation_id, digest)
+            if known is None:
+                memory = _by_hand(
+                    character_id,
+                    message.conversation_id,
+                    language,
+                    text_,
+                    kind,
+                    REMEMBERED_IMPORTANCE,
+                    valid_from=message.created_at if from_its_day else now,
+                )
+                return _insert_by_hand(connection, memory, now), True
+            if known.kind == IDENTITY_CANDIDATE:
+                raise ConflictError(_PROPOSED)
+            if negated_stems(known.content, language) != negated_stems(text_, language):
+                raise ConflictError(_OPPOSITE)
+            if known.kind in ABOUT_USER and (from_character or kind == CHARACTER_FACT):
+                raise ConflictError(_DUPLICATE)
+            if known.kind == CHARACTER_FACT and kind in ABOUT_USER:
+                raise ConflictError(_DUPLICATE)
+            kept = known.by_hand and known.durability == "lasting" and known.importance >= REMEMBERED_IMPORTANCE
+            if known.status == "active" and not kept:
+                repository.make_by_hand(
+                    connection,
+                    known.id,
+                    importance=REMEMBERED_IMPORTANCE,
+                    valid_from=None if from_its_day else now,
+                    now=now,
+                )
+            return memory_detail(connection, known.id), False
 
         return write(self._engine, work)
 
@@ -375,6 +432,54 @@ def memory_detail(connection: Connection, memory_id: str) -> dict[str, Any]:
     memory["sources"] = repository.memory_sources(connection, memory_id)
     memory["conflict"] = repository.conflict_peers(connection, memory)
     return memory
+
+
+def _checked_by_hand(content: str, kind: str) -> str:
+    """Returns the text of a memory by hand once it passes the limits and the content guard, for a kind the user can
+    write."""
+    if not 1 <= len(content) <= MAX_CONTENT_CHARS:
+        raise ValidationFailedError(_BAD_CONTENT)
+    if kind not in MANUAL_KINDS:
+        raise ValidationFailedError(_BAD_KIND)
+    guard_text(content, CONTENT_LABEL)
+    return content
+
+
+def _by_hand(
+    character_id: str,
+    conversation_id: str,
+    language: str,
+    content: str,
+    kind: str,
+    importance: int,
+    *,
+    valid_from: str,
+) -> NewMemory:
+    """Returns a memory that rests on the user's word: `user_confirmed` with confidence 1.0, lasting, active, with no
+    subject and no value."""
+    return NewMemory(
+        id=new_id(),
+        character_id=character_id,
+        conversation_id=conversation_id,
+        kind=kind,
+        content=content,
+        subject_key=None,
+        value_text=None,
+        provenance="user_confirmed",
+        durability="lasting",
+        importance=importance,
+        confidence=1.0,
+        valid_from=valid_from,
+        expires_at=None,
+        fingerprint=fingerprint(content, language),
+        language=language,
+    )
+
+
+def _insert_by_hand(connection: Connection, memory: NewMemory, now: str) -> dict[str, Any]:
+    insert_memory(connection, memory, now)
+    index_memory(connection, memory.id, memory.content, None, memory.language)
+    return memory_detail(connection, memory.id)
 
 
 def _subject_value(memory: DoubtMemory) -> tuple[str | None, str | None]:

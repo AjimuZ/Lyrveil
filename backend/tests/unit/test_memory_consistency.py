@@ -296,6 +296,30 @@ def test_an_item_older_than_a_memory_by_hand_is_stored_as_history() -> None:
     assert [change.memory.id for change in after.supersede] == ["e1"]
 
 
+def test_a_remembered_message_is_as_new_as_the_moment_the_user_asked() -> None:
+    """T-MEM-34: "Domani ha un esame", remembered three days later, holds the day of its message. What was said in those
+    three days is still older than what the user wrote. A memory with a source, or not confirmed, has no such date."""
+    remembered = known(
+        subject_key=None,
+        value_text=None,
+        provenance="user_confirmed",
+        source_max_seq=None,
+        valid_from="2026-06-01T10:00:00.000Z",
+        created_at="2026-06-04T10:00:00.000Z",
+    )
+    between = proposal(relation="update", said_at="2026-06-02T10:00:00.000Z")
+
+    assert decide(between, remembered, None, [], []).superseded_by == remembered
+    later = decide(replace(between, said_at="2026-06-05T10:00:00.000Z"), remembered, None, [], [])
+    assert (later.superseded_by, [change.memory.id for change in later.supersede]) == (None, ["e1"])
+
+    assert remembered.by_hand
+    assert not replace(remembered, source_max_seq=5).by_hand
+    orphan = replace(remembered, provenance="stated")
+    assert not orphan.by_hand
+    assert decide(between, orphan, None, [], []).superseded_by is None
+
+
 def test_a_changed_source_flags_weakens_or_invalidates_a_memory() -> None:
     """docs/memory-engine.md (Invalidation after message changes), step 2."""
 

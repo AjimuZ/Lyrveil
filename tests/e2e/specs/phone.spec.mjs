@@ -261,6 +261,17 @@ test.describe('a chat', () => {
 
     await bar.getByRole('button', { name: 'Chiudi la selezione' }).tap();
     await expect(bar).toBeHidden();
+
+    // The newest reply has every action. They stay on one line of the narrowest phone, inside the screen.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await longPress(page, page.locator('li.message:not(.mine) .text').first());
+    await expect(bar.getByRole('button')).toHaveCount(8);
+    expect((await sidewaysOverflow(page)).sticking, 'controls outside the viewport').toEqual([]);
+    for (const button of await bar.getByRole('button').all()) {
+      expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await bar.getByRole('button', { name: 'Chiudi la selezione' }).tap();
     await expect(page.getByRole('link', { name: `Dettagli di ${name}` })).toBeVisible();
   });
 

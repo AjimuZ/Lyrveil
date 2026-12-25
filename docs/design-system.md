@@ -176,7 +176,7 @@ from the network; the strict build fails when a font the CSS names is missing fr
   icon takes the color of its text and scales to any size. The sprite opens with the package's license text in a
   comment, so the license travels with it. No icon JavaScript reaches the bundle.
 - `frontend/tools/build-icons.mjs` lists in `REQUIRED_ICONS` the Lucide names the app draws; only those reach the
-  sprite. An icon for a control Lyrveil does not have stays out (for example `bookmark` for "Ricorda questo").
+  sprite. An icon for a control Lyrveil does not have stays out (for example `bell-ring`).
 - `node tools/build-icons.mjs build` (in `frontend/`) writes the sprite and `src/app/shared/ui/icon-names.ts`, the
   `IconName` union, so a template cannot name an icon the sprite lacks; `check` writes nothing. The output depends on
   the list and the package only, so a second build is identical. `npm run lint` runs the check, which fails when a

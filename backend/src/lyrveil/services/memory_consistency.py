@@ -185,19 +185,19 @@ def _confirm(
 ) -> Applied:
     """A duplicate: the known memory gains the sources and the higher importance. A locked memory gains the sources
     only, because automation never changes it. A memory the user wrote by hand has no source and gains none: it rests on
-    the user's word, so a change of the message that repeats it must not invalidate it.
+    the user's word, so a change of the message that repeats it must not invalidate it. A message older than that word
+    leaves its importance too.
 
     When the user says it again (consistency.is_said_again), a revision makes it as recent as a new one and a step more
     important, and a temporary one lasts from now. Its text stays, and so does the day it was first said, with two
     exceptions: a text such as "Domani ha un esame", said again in the same words, counts from the new message, and a
     memory by hand has no source to hold the date of the last time."""
-    by_hand = memory.provenance == "user_confirmed" and memory.source_max_seq is None
-    added = 0 if by_hand else repository.add_memory_sources(connection, memory.id, sources)
+    added = 0 if memory.by_hand else repository.add_memory_sources(connection, memory.id, sources)
     now = to_utc_text(scope.now)
     said_at = proposal.user_said_at
     if said_at is not None and consistency.is_said_again(memory, proposal):
         relative = is_significant(memory.content, phrase_patterns(scope.language, RELATIVE_DATE_FILE))
-        moved = memory.fingerprint == proposal.fingerprint if relative else by_hand
+        moved = memory.fingerprint == proposal.fingerprint if relative else memory.by_hand
         repository.repeat_memory(
             connection,
             memory.id,
@@ -208,7 +208,7 @@ def _confirm(
             run_id=scope.run_id,
             now=now,
         )
-    elif not memory.locked:
+    elif not memory.locked and not (memory.by_hand and consistency.is_newer(memory, proposal)):
         repository.raise_memory_importance(connection, memory.id, proposal.importance, now)
     return Applied(memory_id=memory.id, added=False, sources_added=added)
 

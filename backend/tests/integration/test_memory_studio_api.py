@@ -1,8 +1,8 @@
 """The Memory Studio routes (P04.9a) over memories, episodes, summaries and the relationship state that the real
 extraction pipeline wrote, on a real database: the list with its filters and pages, one memory with its sources and
 history, lock, confirm, edit (T-MEM-08), delete, a labeled contradiction (T-MEM-11), what is left of it when one side is
-deleted and the user's choice in it (T-MEM-26), a manual memory, and the episodes, checkpoints, state and change log
-with their sources.
+deleted and the user's choice in it (T-MEM-26), a manual memory, **Ricorda questo** on a message (T-MEM-34), and the
+episodes, checkpoints, state and change log with their sources.
 """
 
 import json
@@ -13,8 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, text
 
-from integration.test_memory_extraction import VALID, Chat, Clock, memory, output, start_chat
-from lyrveil.domain.identifiers import new_id
+from integration.test_memory_extraction import START, VALID, Chat, Clock, add_message, memory, output, start_chat
+from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
@@ -111,8 +111,16 @@ def resolve(client: TestClient, memory: dict[str, Any], keep: list[str], refute:
     return status
 
 
+def remember(client: TestClient, message_id: str, content: str, kind: str = "user_fact") -> dict[str, Any]:
+    """**Ricorda questo** on the message: returns the answer, `created` with the memory."""
+    response = client.post(f"{API}/messages/{message_id}/remember", json={"content": content, "kind": kind})
+    assert response.status_code == 200, response.text
+    answer: dict[str, Any] = response.json()
+    return answer
+
+
 def written(engine: Engine) -> list[Any]:
-    """Returns every row that settling a doubt can change."""
+    """Returns every row that settling a doubt or remembering a message can change."""
 
     def load(connection: Connection) -> list[Any]:
         tables = ("memories", "memory_revisions", "memory_tombstones")
@@ -581,3 +589,149 @@ def test_a_conversation_with_no_run_has_an_empty_state_and_a_manual_memory_can_b
     assert client.post(f"{API}/memories", json=proposal).status_code == 422, "only an extraction proposes a change"
     assert client.post(f"{API}/memories", json={**body, "content": "Ama il tè.", "importance": 6}).status_code == 422
     assert [item["id"] for item in memories_of(client, character_id)] == [made["id"]]
+
+
+def test_remembering_a_message_writes_a_memory_by_hand(migrated: Engine, settings: Settings) -> None:
+    """T-MEM-34: the memory is certain, lasting and important, rests on no message, and is found at once."""
+    conversation_id = start_chat(migrated)
+    message_id = add_message(migrated, conversation_id, Author.USER, "Domani ho un esame. Sono allergica alle noci!")
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, conversation_id)
+
+    answer = remember(client, message_id, "  Marta è allergica\n alle   noci. ")
+
+    made = answer["memory"]
+    assert (answer["created"], made["content"], made["kind"]) == (True, "Marta è allergica alle noci.", "user_fact")
+    assert (made["provenance"], made["confidence"], made["status"]) == ("user_confirmed", 1.0, "active")
+    assert (made["durability"], made["importance"], made["conversation_id"]) == ("lasting", 4, conversation_id)
+    assert (made["subject_key"], made["sources"], made["version"]) == (None, [], 1)
+    assert [item["id"] for item in memories_of(client, character_id, q="noci")] == [made["id"]]
+    assert made["valid_from"] != to_utc_text(START), "a fact holds from when the user wrote it"
+
+    exam = remember(client, message_id, "Marta domani ha un esame.", "narrative_event")["memory"]
+    assert exam["valid_from"] == to_utc_text(START), "a relative day is read from the day of the message"
+
+
+@pytest.mark.anyio
+async def test_remembering_what_is_known_makes_that_memory_certain_once(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """T-MEM-34: the same words never make a second memory. The one in use becomes a memory by hand, which stays when
+    its message goes, and asking again writes nothing."""
+    chat = Chat(migrated, clock)
+    await chat.extract(VALID)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    tired = by_content(memories_of(client, character_id))["Questa settimana è molto stanca."]
+    assert (tired["durability"], tired["provenance"]) == ("temporary", "stated")
+    read_from = memories_of(client, character_id, message_id=chat.message_ids[4])
+    assert [item["id"] for item in read_from] == [tired["id"]], "what the message has already given"
+    assert memories_of(client, character_id, message_id=chat.message_ids[8]) == []
+
+    answer = remember(client, chat.message_ids[4], "questa settimana è molto stanca")
+
+    known = answer["memory"]
+    assert (answer["created"], known["id"], known["content"]) == (False, tired["id"], tired["content"])
+    assert (known["provenance"], known["confidence"], known["durability"]) == ("user_confirmed", 1.0, "lasting")
+    assert (known["expires_at"], known["importance"], known["version"], known["sources"]) == (None, 4, 2, [])
+    assert known["valid_from"] == tired["valid_from"], "«questa settimana» is still that week"
+    assert revisions_of(client, tired["id"]) == [(1, "user", "confirm")]
+
+    before = written(migrated)
+    assert remember(client, chat.message_ids[4], tired["content"])["created"] is False
+    assert written(migrated) == before
+    assert client.delete(f"{API}/messages/{chat.message_ids[4]}").status_code == 204
+    in_use = by_content(memories_of(client, character_id, status="active"))
+    assert in_use[tired["content"]]["id"] == tired["id"]
+    assert len(memories_of(client, character_id)) == 3
+
+
+@pytest.mark.anyio
+async def test_a_memory_in_doubt_stays_in_doubt_until_the_user_chooses(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """T-MEM-34: only `resolve` settles a contradiction, because it is a choice between two memories."""
+    chat = await chat_in_doubt(migrated, clock)
+    client = client_for(settings, migrated)
+    before = written(migrated)
+
+    answer = remember(client, chat.message_ids[0], EMPLOYER)
+
+    assert (answer["created"], answer["memory"]["status"]) == (False, "uncertain")
+    assert [peer["content"] for peer in answer["memory"]["conflict"]] == [BIANCHI]
+    assert written(migrated) == before
+
+
+@pytest.mark.anyio
+async def test_what_cannot_be_remembered_writes_nothing(migrated: Engine, clock: Clock, settings: Settings) -> None:
+    """T-MEM-34: a message without a finished text, a fact about the user in a message of the character, also one that
+    is known, a text that denies a memory with its same words, a proposal for the card and a text about a minor are
+    refused."""
+    chat = Chat(migrated, clock)
+    red_hair = memory(kind="identity_candidate", content="Ha i capelli rossi.", subject=None, value=None)
+    vegan = memory(content="Non mangia la carne.", subject=None, value=None)
+    await chat.extract(output([vegan, red_hair]))
+    client = client_for(settings, migrated)
+    mine, reply = chat.message_ids[0], chat.message_ids[1]
+    going, failed, gone = (
+        add_message(migrated, chat.conversation_id, Author.CHARACTER, "Ti aspetto al lago.") for _ in range(3)
+    )
+
+    def change(connection: Connection) -> None:
+        set_ = "UPDATE messages SET"
+        connection.execute(text(f"{set_} status = 'streaming' WHERE id = :id"), {"id": going})
+        connection.execute(text(f"{set_} status = 'failed' WHERE id = :id"), {"id": failed})
+        connection.execute(text(f"{set_} deleted_at = :now WHERE id = :id"), {"id": gone, "now": to_utc_text(START)})
+
+    write(migrated, change)
+    before = written(migrated)
+
+    def refused(message_id: str, content: str, kind: str = "character_fact") -> tuple[int, str]:
+        body = {"content": content, "kind": kind}
+        response = client.post(f"{API}/messages/{message_id}/remember", json=body)
+        return response.status_code, response.json()["code"]
+
+    lake = "Dario ama il lago."
+    assert [refused(message_id, lake)[0] for message_id in (going, failed, gone, new_id())] == [409, 409, 404, 404]
+    assert [refused(reply, lake, kind)[0] for kind in ("user_fact", "user_preference", "boundary")] == [422] * 3
+    assert refused(mine, lake, "identity_candidate")[0] == 422
+    assert [refused(mine, content)[0] for content in ("  \n ", "x" * 281)] == [422, 422]
+    assert refused(mine, "Mangia la carne.", "user_fact")[0] == 409
+    assert refused(mine, "Ha i capelli rossi.")[0] == 409
+    assert [refused(mine, "Non mangia la carne.")[0], refused(reply, "Non mangia la carne.", "decision")[0]] == [
+        409
+    ] * 2
+    assert refused(mine, "Marta è una ragazza di 15 anni.") == (422, "CONTENT_POLICY_BLOCKED")
+    assert written(migrated) == before
+
+    assert remember(client, reply, lake, "character_fact")["created"] is True
+
+
+@pytest.mark.anyio
+async def test_messages_already_written_never_change_what_the_user_asked_to_remember(
+    migrated: Engine, clock: Clock, settings: Settings
+) -> None:
+    """T-MEM-34: the reading of the chat comes later and reads older messages. The same fact adds nothing, one that
+    contradicts it is history, and a deleted memory does not come back from a message nobody had read yet."""
+    chat = Chat(migrated, clock)
+    client = client_for(settings, migrated)
+    character_id = character_of(migrated, chat.conversation_id)
+    remembered = remember(client, chat.message_ids[0], EMPLOYER)["memory"]
+
+    await chat.extract(output([memory(importance=5)]))
+    await next_window(chat, clock, VERDI, relation="update", target_ref="E1", value="Verdi & Co")
+
+    [kept] = memories_of(client, character_id, status=["active", "uncertain"])
+    assert (kept["id"], kept["version"], kept["status"]) == (remembered["id"], 1, "active")
+    assert (kept["importance"], kept["source_count"], kept["updated_at"]) == (4, 0, remembered["updated_at"])
+    assert by_content(memories_of(client, character_id))[VERDI]["status"] == "superseded"
+
+    clock.now += timedelta(minutes=1)
+    unread = add_message(migrated, chat.conversation_id, Author.USER, "Lavoro sempre allo Studio Rossi.", clock.now)
+    assert client.delete(f"{API}/memories/{remembered['id']}").status_code == 204
+    chat.message_ids.append(unread)
+    seq = len(chat.message_ids)
+
+    result = await chat.extract(output([memory(source_seqs=[seq])]), (Author.CHARACTER, "Lo so."))
+
+    assert (result["memories_added"], memories_of(client, character_id, status="active")) == (0, [])

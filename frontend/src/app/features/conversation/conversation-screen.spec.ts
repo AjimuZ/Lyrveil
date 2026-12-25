@@ -3,7 +3,7 @@
 // message keeps the caret on a desktop but closes a phone's keyboard.
 // The header's menu pins the chat, stops its spontaneous messages, opens the question of its download and deletes it
 // after one confirmation, and its pill tells that debug mode is on. The latest reply can be written again with a
-// direction, ready or in the user's words.
+// direction, ready or in the user's words. A finished text says which memories were behind it, and becomes one itself.
 import { Location } from '@angular/common';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -850,6 +850,134 @@ describe('ConversationScreen', () => {
       await settle();
       expect(root().querySelector('.selbar')).toBeNull();
       expect(asked().request.body).toEqual({ choice: 'shorter' });
+    });
+  });
+
+  describe('Ricorda questo (T-MEM-34)', () => {
+    const now = new Date().toISOString();
+    const named: Conversation = { ...chat, persona_name: 'Marta' };
+    const sheet = (): HTMLDialogElement => root().querySelector('lyr-remember-message dialog') as HTMLDialogElement;
+    const words = (): string => sheet().textContent?.replace(/\s+/g, ' ').trim() ?? '';
+    const field = (): HTMLTextAreaElement => sheet().querySelector('textarea') as HTMLTextAreaElement;
+    const asks = (id: string): HTMLButtonElement | null => root().querySelector(`#msg-${id} button[aria-label="Ricorda questo"]`);
+    const button = (text: string): HTMLButtonElement =>
+      Array.from(sheet().querySelectorAll('button')).find((item) => item.textContent?.trim() === text) as HTMLButtonElement;
+    const given = { id: 'r1', kind: 'user_preference', content: 'Ama il mare.', status: 'active', conversation_id: 'c1' };
+
+    /** Opens the dialog of the message, which has already given `items`. */
+    async function remember(id: string, items: object[] = []): Promise<void> {
+      asks(id)?.click();
+      const read = backend.expectOne((request) => request.url === '/api/v1/memories');
+      expect(read.request.params.toString()).toBe(`character_id=ch1&message_id=${id}&status=active&status=uncertain`);
+      read.flush({ items, next_cursor: null });
+      await settle();
+      await settle();
+    }
+
+    async function answer(id: string, body: object, result: object): Promise<void> {
+      const save = backend.expectOne(`/api/v1/messages/${id}/remember`);
+      expect(save.request.body).toEqual(body);
+      save.flush(result);
+      await settle();
+      await settle();
+    }
+
+    it('starts from the words of the message with the name of who wrote them, and saves the text as corrected', async () => {
+      await open([message('m1', 1, now, { author: 'user', content: 'Sono allergica\nalle noci!' })], named);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      await remember('m1');
+      expect(sheet().open).toBe(true);
+      expect(field().value).toBe('Marta: «Sono allergica alle noci!»');
+      const kinds = Array.from(sheet().querySelectorAll('option')).map((option) => option.value);
+      expect(kinds).toContain('boundary');
+      expect(kinds).not.toContain('identity_candidate');
+
+      field().value = 'Marta è allergica alle noci.';
+      field().dispatchEvent(new Event('input'));
+      await settle();
+      button('Ricorda').click();
+      button('Ricorda').click();
+      const body = { content: 'Marta è allergica alle noci.', kind: 'user_fact' };
+      await answer('m1', body, { created: true, memory: { status: 'active' } });
+      expect(sheet().open).toBe(false);
+      expect(root().querySelector('[data-testid="remembered"]')?.textContent).toBe('Alba lo ricorderà.');
+      expect(announce).toHaveBeenCalledWith('Alba lo ricorderà.');
+    });
+
+    it('offers no fact about the user for a message of the character', async () => {
+      await open([message('m1', 1, now, { content: 'Ti prometto che verrò.' })], named);
+      await remember('m1');
+      expect(field().value).toBe('Alba: «Ti prometto che verrò.»');
+      const kinds = Array.from(sheet().querySelectorAll('option')).map((option) => option.value);
+      expect(kinds).toEqual(['character_fact', 'narrative_event', 'promise', 'decision', 'open_thread']);
+    });
+
+    it('keeps a memory that the message has already given, and sends to the Memory Studio for one in doubt', async () => {
+      await open([message('m1', 1, now, { author: 'user' })], named);
+      await remember('m1', [
+        given,
+        { ...given, id: 'r2', content: 'Vive a Bari.', status: 'uncertain' },
+        { ...given, id: 'r3', content: 'Alba è alta.', kind: 'identity_candidate' },
+      ]);
+      expect(words()).toContain('Da questo messaggio Alba ricorda già qualcosa.');
+      const items = Array.from(sheet().querySelectorAll('li')).map((item) =>
+        Array.from(item.querySelectorAll('span, .content, button, a')).map((part) => part.textContent?.trim()),
+      );
+      expect(items).toEqual([
+        ['Preferenza', 'Ama il mare.', 'Tieni questo'],
+        ['Preferenza', 'Vive a Bari.', 'Apri nella memoria'],
+      ]);
+      expect(sheet().querySelector('li a')?.getAttribute('href')).toBe('/characters/ch1/memory?conversation=c1&memory=r2');
+
+      button('Tieni questo').click();
+      const body = { content: 'Ama il mare.', kind: 'user_preference' };
+      await answer('m1', body, { created: false, memory: { status: 'active' } });
+      expect(root().querySelector('[data-testid="remembered"]')?.textContent).toContain('lo ricordava già');
+    });
+
+    it('says that a memory in doubt waits for a choice', async () => {
+      await open([message('m1', 1, now, { author: 'user' })], named);
+      await remember('m1');
+      button('Ricorda').click();
+      await answer('m1', { content: 'Marta: «Testo m1»', kind: 'user_fact' }, { created: false, memory: { status: 'uncertain' } });
+      expect(root().querySelector('[data-testid="remembered"]')?.textContent).toContain('in Conflitti, scegli se è vero');
+    });
+
+    it('stays open with the reason when it cannot save, and asks nothing for an empty text', async () => {
+      await open([message('m1', 1, now, { author: 'user' })], named);
+      asks('m1')?.click();
+      const gone = { status: 500, statusText: 'Error' };
+      backend.expectOne((request) => request.url === '/api/v1/memories').flush({ code: 'INTERNAL_ERROR' }, gone);
+      await settle();
+      await settle();
+      expect(sheet().querySelector('[role="alert"]')).toBeNull();
+
+      button('Ricorda').click();
+      const detail = "C'è già un ricordo che dice il contrario.";
+      backend.expectOne('/api/v1/messages/m1/remember').flush({ code: 'CONFLICT', detail }, { status: 409, statusText: 'Conflict' });
+      await settle();
+      await settle();
+      expect(sheet().open).toBe(true);
+      expect(sheet().querySelector('[role="alert"]')?.textContent).toBe(detail);
+
+      field().value = '  ';
+      field().dispatchEvent(new Event('input'));
+      button('Ricorda').click();
+      await settle();
+      backend.expectNone('/api/v1/messages/m1/remember');
+      expect(field().getAttribute('aria-invalid')).toBe('true');
+      expect(words()).toContain('Il testo deve avere tra 1 e 280 caratteri.');
+    });
+
+    it('is offered on every finished text', async () => {
+      await open([
+        message('m1', 1, now, { author: 'user' }),
+        message('m2', 2, now, { kind: 'image', content: '', image_id: 'i2' }),
+        message('m3', 3, now, { status: 'failed' }),
+        message('m4', 4, now, { status: 'interrupted' }),
+        message('m5', 5, now, { status: 'streaming', job_id: 'j5' }),
+      ]);
+      expect(['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => asks(id) !== null)).toEqual([true, false, false, true, false]);
     });
   });
 

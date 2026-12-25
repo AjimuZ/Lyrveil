@@ -37,6 +37,16 @@
         <ob-icon name="info" />
       </button>
     }
+    @if (tools.remember) {
+      <button
+        type="button"
+        class="ob-icon-btn ob-icon-btn--ghost"
+        [attr.aria-label]="'conv.remember.title' | t"
+        (click)="selectionAction.emit('remember')"
+      >
+        <ob-icon name="bookmark" />
+      </button>
+    }
     @if (tools.delete) {
       <button
         type="button"

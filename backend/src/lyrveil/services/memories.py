@@ -18,7 +18,6 @@ from lyrveil.jobs.scheduler import write
 from lyrveil.memory import consistency
 from lyrveil.memory.text import fingerprint
 from lyrveil.persistence import memories as repository
-from lyrveil.persistence import memory_extraction
 from lyrveil.persistence.memories import StoredMemory
 from lyrveil.persistence.memory_index import index_memory
 from lyrveil.services.invalidation import free_last_member
@@ -142,13 +141,14 @@ def leave_tombstone(connection: Connection, memory: StoredMemory, now: str) -> N
     an earlier one (guard 6), while a later message can.
 
     It keeps the fingerprint, subject key, value hash, the content hashes of the sources and the seq of the newest
-    source, and no text. A memory with no source (a manual one) uses the conversation's extraction cursor, so no
-    message already read can bring it back. Requires the caller's write transaction, with the sources still there.
+    source, and no text. A memory with no source (a manual one) uses the newest message of the conversation, so no
+    message already written can bring it back, not even one that no extraction has read yet. Requires the caller's write
+    transaction, with the sources still there.
     """
     newest, hashes = repository.source_facts(connection, memory.id)
     if newest is None:
-        read = 0 if memory.conversation_id is None else memory_extraction.cursor(connection, memory.conversation_id)
-        newest = max(1, read)
+        written = 0 if memory.conversation_id is None else repository.newest_seq(connection, memory.conversation_id)
+        newest = max(1, written)
     tombstone = consistency.Tombstone(
         fingerprint=memory.fingerprint,
         subject_key=memory.subject_key,

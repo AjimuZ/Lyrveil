@@ -522,7 +522,7 @@ Written in P25.16, not yet run: the chats as files for reading
 | `POST /messages/{id}/regenerate` | Last character message only. Adds a variant, with a direction when the body gives one. |
 | `GET /messages/{id}/variants` | All versions. |
 | `POST /messages/{id}/variants/{variant_id}/activate` | Last character message only. |
-| `POST /messages/{id}/remember` | "Ricorda questo": runs extraction on this message. |
+| `POST /messages/{id}/remember` | **Ricorda questo** (P25.7). Body `{"content", "kind"}`. Writes a memory by hand from the message. |
 | `GET /messages/{id}/diagnostics` | Prompt assembly. `404` unless diagnostic mode is on. |
 | `GET /messages/{id}/memories` | The memories behind the reply, in plain words (P25.15). Works without diagnostic mode. |
 
@@ -550,7 +550,7 @@ Content-Type: application/json
 }
 ```
 
-Delivered in P02.5b, all except `remember` and `diagnostics` (P04, P06):
+Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
 
 - **Send** answers `202`. It saves the user message (`complete`, `read_state` `sent`) and the reply placeholder (`queued`,
   empty text, one `streaming` variant that the job fills) in one transaction, and queues the `chat_reply` job in a second
@@ -618,6 +618,16 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   the record itself is always stored. `recorded` is false when nothing is stored for that version: a text written by
   hand, a stopped reply, a photo, a message of the user, or a reply older than the newest 200 of the chat. Another
   version's record never stands in for it. `404` for a message that does not exist or was deleted.
+- `POST /messages/{id}/remember` (P25.7, [Memory engine](memory-engine.md#delivered-in-p257)) takes
+  `{"content": "Marta è allergica alle noci.", "kind": "user_fact"}` and answers `200` with
+  `{"created": true, "memory": {}}`, where `memory` is what `GET /memories/{id}` gives. `created` is false when a memory
+  in use of the chat already has the same content: that one becomes certain and lasting, or stays as it is when its
+  `status` is `uncertain`. Runs of spaces and line breaks become one space. `404` for a message that does not exist or
+  was deleted. `409` for a system message, one still being written, failed or without text, and when the memory with the
+  same words says the opposite, is an `identity_candidate`, or is about the user where this one is about the character or
+  comes from its message, or the other way round. `422` for a text outside 1 to 280 characters, the kind `identity_candidate`, and a `user_fact`,
+  `user_preference` or `boundary` from a message of the character; `422 CONTENT_POLICY_BLOCKED` as for `POST /memories`.
+  A refusal writes nothing.
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
   "proactive.max_per_day_global": 6, "images.auto_detect_requests": true}` and `PATCH /settings` takes the
   same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since
@@ -706,7 +716,7 @@ the delivered ones stay out of `backend/openapi.json` until it is next regenerat
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /memories?character_id=&conversation_id=&scope=&kind=&provenance=&status=&locked=&q=&cursor=` | Search and filter. `character_id` is required. |
+| `GET /memories?character_id=&conversation_id=&scope=&kind=&provenance=&status=&locked=&message_id=&q=&cursor=` | Search and filter. `character_id` is required. |
 | `POST /memories` | Manual memory, from the form **Aggiungi ricordo** (P21.13). Provenance `user_confirmed`. |
 | `GET /memories/{id}` | Details with sources and conflict group. |
 | `PATCH /memories/{id}` | Correct. Records a revision. |
@@ -731,7 +741,8 @@ What P04.9a delivers (`api/memories.py`, `services/memory_studio.py`, `persisten
 
 - **List.** `GET /memories` answers `{"items": [], "next_cursor": null}`, the most recently changed first, 50 per page
   (`limit` up to 200). `status` can be repeated and no `status` lists every status; `kind`, `provenance`, `scope`,
-  `conversation_id` and `locked` filter exactly; `q` is plain text matched by stem in every language the character's
+  `conversation_id` and `locked` filter exactly; `message_id` (P25.7) keeps the memories that rest on that message as it is
+  shown now; `q` is plain text matched by stem in every language the character's
   memories use, and text with no searchable word matches nothing. Each item has the memory's columns, `confidence`,
   `locked`, `needs_review`, `conflict_group_id`, `version` and `source_count`. `404` for an unknown character and `422`
   for a `cursor` the server did not give.
