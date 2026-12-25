@@ -40,6 +40,7 @@ from lyrveil.context.builder import ContextRequest, ContextSettings
 from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.card import CharacterCard, RenderStyle, VisualProfile
 from lyrveil.domain.card_tags import fields_to_translate, has_tags, record_after_translation
+from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
@@ -142,7 +143,7 @@ def random_seed() -> int:
 @dataclass(frozen=True)
 class _Target:
     """What the `prompt` stage reads once: the card, the reply context of the image's message, if it has one, and the
-    chat's previous photo before that message, if any (ADR 0070)."""
+    character's previous photo in the chat before that message, if any (ADR 0070)."""
 
     card: CharacterCard
     chat: ContextRequest | None
@@ -529,7 +530,8 @@ class ImageGenerationService:
                     character_id=message.character_id,
                 )
                 if chat is not None:
-                    previous = image_repository.previous_chat_image(connection, message.conversation_id, message.seq)
+                    sender = MemberKey(chat.conversation_id, chat.character_id)
+                    previous = image_repository.previous_chat_image(connection, sender, message.seq)
                     return _Target(chat.card, chat, None if previous is None else self._previous(previous))
             assert job.character_id is not None, "an image job names its character"
             stored = character_repository.get_card(connection, job.character_id)

@@ -258,7 +258,7 @@ weights or prompt syntax, so the identity part of the prompt is identical whiche
 ### Input to the model
 
 The model receives the visual profile's Italian descriptions, the wardrobe labels, the setting, recent messages, the
-caption that goes with the image, the chat's previous photo, the user's request and the conversation language
+caption that goes with the image, the character's previous photo in the chat, the user's request and the language
 ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It returns English values:
 
 ```python
@@ -311,12 +311,20 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
     text wins.
   - Rule 4 puts clothes the chat names, when they are neither the usual outfit nor a named one, in `scene` and
     `scene_clothing`; clothes never go in `objects`.
-  - `Ultima foto` is the newest earlier live image that a live message of the same chat shows
+  - `Ultima foto` is the newest earlier live image of the character that a live message of the same chat shows
     (`previous_chat_image`): its stored scene's `outfit`, `scene_clothing`, `location` and `time_of_day`, and how long
     ago it was sent. Rule 11 keeps that place and those clothes unless the request, the messages or the caption say
     they changed. A photo older than 6 hours, a deleted one, or one of another chat is not shown.
   - The fallback scene keeps the recent previous photo's `location` and `time_of_day`, its outfit when the form picked
     none and the grammar allows it, and its `scene_clothing` with it.
+- A photo in a group, written in P23.8 and not yet run ([ADR 0090](decisions/0090-group-conversations.md)):
+  - One member sends it and nobody else answers: the first of those that would answer the message, so the one it names,
+    or whoever opens this round. A photo asked in a voice note comes from a member whose reply still waits for it.
+  - The look, the wardrobe, an outfit picked in the form, `Ultima foto` and the job are those of that member.
+  - The recent messages of the other members carry their first names, and one line goes before `Messaggi recenti`:
+    `Questa è una chat di gruppo. Il personaggio dell'immagine è {name}. Chiunque altro scriva ({others}) è in un altro
+    posto e non è nell'immagine: i luoghi, i vestiti e le azioni di cui parla sono i suoi.` The rules do not change, and
+    the prompt of a chat with one character has the same bytes as before, so it is still `image_scene.v5`.
   - Since P21.10 the replies read the last photo too, written and not yet run
     ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): `last_photo_of_character` gives the newest live image
     that a live message of the chat shows and that shows the character, so not a detail, other people or no people, and

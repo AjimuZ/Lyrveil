@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.context.chat_words import listed
 from lyrveil.domain.card import VisualProfile
 from lyrveil.images.tags import TagVocabulary
 from lyrveil.images.visual_consistency import Framing, ImageScene, TimeOfDay
@@ -55,10 +56,12 @@ _CLOSED_FIELDS = ("subject", "focus", "framing", "angle", "time_of_day")
 
 @dataclass(frozen=True)
 class RecentMessage:
-    """One message the scene may draw on: who wrote it and its text, as stored."""
+    """One message the scene may draw on: who wrote it and its text, as stored. `name` is the first name of the other
+    member of a group that wrote it, "" when the user or the character of the image did."""
 
     author: Literal["user", "character"]
     text: str
+    name: str = ""
 
 
 @dataclass(frozen=True)
@@ -261,6 +264,20 @@ EXAMPLE_RESULT: dict[str, Any] = {
 }
 
 
+def group_line(character: str, others: Sequence[str]) -> str:
+    """Returns the line that tells the character of the image, by its first name, from the `others` of its group, one at
+    least (ADR 0090). The recent messages hold the words of them all, and what one member wears or does is its own."""
+    return (
+        f"Questa è una chat di gruppo. Il personaggio dell'immagine è {character}. Chiunque altro scriva "
+        f"({listed(others, 'e')}) è in un altro posto e non è nell'immagine: i luoghi, i vestiti e le azioni di cui "
+        "parla sono i suoi."
+    )
+
+
+def _writer(message: RecentMessage) -> str:
+    return message.name or ("Utente" if message.author == "user" else "Personaggio")
+
+
 def _compact(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
@@ -304,6 +321,7 @@ def render_prompt(
     moment: str = "",
     caption: str = "",
     previous: PreviousPhoto | None = None,
+    group: str = "",
 ) -> str:
     """Returns the whole prompt in the format of `template`: rules, the tags of each vocabulary list with their
     Italian words, the allowed values of the closed fields, one worked example, then the data: the visual
@@ -314,12 +332,15 @@ def render_prompt(
 
     ADR 0070: a `caption`, the message that goes with the image, follows the recent messages (cut at MESSAGE_CHARS),
     and a recent `previous` photo (PreviousPhoto.recent) follows it as "Ultima foto", with how long ago it was sent and
-    its outfit, clothes, location and time of day. An older photo is left out."""
+    its outfit, clothes, location and time of day. An older photo is left out.
+
+    In a group (ADR 0090) `group` is group_line, right before the recent messages; "" in any other chat, whose prompt
+    is the same bytes as before."""
     appearance = visual.model_dump(
         mode="json", include={"face", "hair", "eyes", "body", "clothing", "accessories", "distinctive_marks"}
     )
     lines = [
-        f"{'Utente' if message.author == 'user' else 'Personaggio'}: {_flat(message.text, MESSAGE_CHARS)}"
+        f"{_writer(message)}: {_flat(message.text, MESSAGE_CHARS)}"
         for message in recent[-RECENT_MESSAGES:]
         if message.text.strip()
     ]
@@ -329,6 +350,7 @@ def render_prompt(
         f'Abiti ammessi in "outfit":\n{_compact(_wardrobe(visual, outfits))}',
         f"Ambientazione: {_flat(setting, MESSAGE_CHARS) or 'non indicata'}",
         *([f"Momento attuale: {_flat(moment, MESSAGE_CHARS)}"] if moment.strip() else []),
+        *([group] if group else []),
         "Messaggi recenti:\n" + ("\n".join(lines) if lines else "nessuno"),
         *([f"Messaggio che accompagna l'immagine: {_flat(caption, MESSAGE_CHARS)}"] if caption.strip() else []),
         *([_previous_text(previous)] if previous is not None and previous.recent else []),

@@ -751,7 +751,7 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 | What happened | Events | The note |
 | --- | --- | --- |
 | It has its transcript | `message.updated` with the note; in a group, `message.deleted` for each reply whose member no message calls | `complete`, `content` is the transcript |
-| It asked for a photo, as [a written message](image-generation.md#manual-mode) would | The same, then `message.deleted` for the reply that waited for this note alone, then `message.updated` with the message of the photo, which is **new** to the client | `complete` |
+| It asked for a photo, as [a written message](image-generation.md#manual-mode) would | The same, then `message.deleted` for the reply that waited for this note alone, then `message.updated` with the message of the photo, which is **new** to the client; in a group one member sends it | `complete` |
 | It got no transcript, or the user stopped it with `POST /jobs/{id}/cancel` | `message.updated` with the note, then `message.deleted` for that same reply | `failed`, `content` empty, `voice.error_code` says why, the sound plays |
 | The user deleted it, also while it was transcribed | `message.deleted` for that same reply | gone, with its sound |
 
@@ -917,7 +917,9 @@ Delivered in P05.5a ([Delivered in P05.5a](image-generation.md#delivered-in-p055
 - `POST /conversations/{id}/images` answers `202` with `message`, `reply` and `job`, as a message send does. It accepts
   no field beyond the documented ones (`422`). `steps` is 10 to 50 and `cfg` 2 to 12. It answers `404` for a missing
   chat, `409` for an archived chat or a full queue, and `422` for a blank request, an unknown aspect or quality, a value
-  out of range or an outfit the character does not have. Since P26.2 a request that describes a minor answers
+  out of range or an outfit the character does not have. In a group one member sends the photo, the first that the
+  request calls: `reply.character_id` tells which, `others` stays empty, and the outfit is one of that member's (P23.8).
+  Since P26.2 a request that describes a minor answers
   `422 CONTENT_POLICY_BLOCKED` and saves nothing, also as a chat message read as an image request. Since P26.6 one that
   asks for the likeness of a [real person](security.md#real-people) answers `422 REAL_PERSON_REFUSED` in the same way.
 - `POST /characters/{id}/assets/generate` answers `202` with `{"job": {...}}` and takes `purpose` (`avatar`, `profile`,

@@ -117,14 +117,24 @@ class PreparedImage:
 
 
 def _recent(chat: ContextRequest | None) -> list[RecentMessage]:
-    """The chat's history and current message, oldest first, as the scene prompt reads them."""
+    """The chat's history and current message, oldest first, as the scene prompt reads them. Those of another member
+    of a group carry its first name."""
     if chat is None:
         return []
+    names = {other.character_id: other.card.identity.first_name for other in chat.company}
     recent: list[RecentMessage] = []
     for message in chat.messages:
         author: Literal["user", "character"] = "user" if message.author is Author.USER else "character"
-        recent.append(RecentMessage(author, message.content))
+        recent.append(RecentMessage(author, message.content, names.get(message.character_id or "", "")))
     return recent
+
+
+def _group(chat: ContextRequest | None) -> str:
+    """The line of the scene prompt about the group of the chat, "" when it is not one (ADR 0090)."""
+    if chat is None or not chat.company:
+        return ""
+    others = [other.card.identity.first_name for other in chat.company]
+    return image_scene.group_line(chat.card.identity.first_name, others)
 
 
 class ImagePromptStage:
@@ -170,7 +180,14 @@ class ImagePromptStage:
         language = chat.language if chat is not None else image.card.identity.primary_language
         moment = chat.time[0] if chat is not None and chat.time else ""
         scene = await self.generate_scene(
-            image, _recent(chat), language, outfits, genkey, moment=moment, caption=caption.text or ""
+            image,
+            _recent(chat),
+            language,
+            outfits,
+            genkey,
+            moment=moment,
+            caption=caption.text or "",
+            group=_group(chat),
         )
         prompt = self._visual.build(image.card.visual, image.card.identity.age, scene.scene, image.preset)
         aspect = resolve_aspect(image.aspect, scene.scene.framing)
@@ -255,11 +272,12 @@ class ImagePromptStage:
         *,
         moment: str = "",
         caption: str = "",
+        group: str = "",
     ) -> GeneratedScene:
         """Generates the ImageScene of `image` under scene_grammar for `outfits` (outfit_choices), with the one repair
         of generate_structured. `moment` is the chat's `Adesso è …` time line while real time is on (ADR 0061), and
         empty otherwise. `caption` is the text that goes with the image, and `image.previous` the chat's previous
-        photo (ADR 0070).
+        photo (ADR 0070). `group` is the group_line of a group, and empty otherwise.
 
         The output must validate as ImageScene and name one of `outfits`; the grammar already allows nothing else, and
         the scene filter checks the tags later. When the output and its repair are both refused, the scene is
@@ -295,6 +313,7 @@ class ImagePromptStage:
                     moment=moment,
                     caption=caption,
                     previous=image.previous,
+                    group=group,
                 ),
                 grammar=scene_grammar(vocabulary, outfits),
                 validate=validate,

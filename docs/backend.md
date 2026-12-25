@@ -320,10 +320,11 @@ takes the base version of the form. `CharacterCreatorService` calls `translate_v
 
 Delivered in P05.4a: `services/image_prompt.py` holds `ImagePromptStage`, the work of the `prompt` stage of
 [Job stages](image-generation.md#job-stages). `run(image, chat, genkey)` takes an `ImagePromptRequest` (card, request,
-image preset, quality, requested aspect, the outfit picked in the form, the chat's previous photo) and the image
+image preset, quality, requested aspect, the outfit picked in the form, the character's previous photo) and the image
 message's reply context, loaded with `load_context_request` at the message's seq, or None outside a chat. The job
-reads the previous photo with `images.previous_chat_image` and turns its stored scene into a `PreviousPhoto`
-([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It returns `PreparedImage`:
+reads the previous photo, that of the member that sends in a group, with `images.previous_chat_image` and turns its
+stored scene into a `PreviousPhoto` ([ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md)). It
+returns `PreparedImage`:
 
 - `caption`: `write_caption` builds the chat's reply prompt with `ContextRequest.extra_line` set to
   `image_caption_line`, no photo lines (ADR 0083) and the band capped at 120, samples it with `reply_request` (the reply
@@ -515,7 +516,8 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   each takes the number after its own, the last first, and the message takes the number of the first. The members it
   calls that do not wait yet get a new reply at the end. The jobs of a send are queued together, or none of them is when
   the queue has no room for all, and a retry with the same `client_message_id` queues those that are missing. The
-  memories chosen for the reply before, and the replies that V7 compares, are those of the member.
+  memories chosen for the reply before, and the replies that V7 compares, are those of the member. The same module says
+  which member sends a photo: `who_sends_photo` for a written request, `who_sends_photo_of` for a voice note.
 - Since P24.7 a reply can be a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
   start of each run and when a message joins. It goes through the table above with these differences:

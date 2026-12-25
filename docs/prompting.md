@@ -691,6 +691,9 @@ Chi c'è nel gruppo:
   writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
   one that the member has not answered yet. The order of the replies does not change. A note without a transcript leaves
   in the same way ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
+- **A photo** (P23.8) comes from one member, the first of those that would answer, and nobody else writes. Its caption
+  is a reply of that member, and its scene knows who is in the image
+  ([scene prompt](image-generation.md#input-to-the-model)).
 - **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, and one for its
   full name: `\n{first}:` and `\n{first} {last}:`. The reply checks compare a reply with those of its own member.
 

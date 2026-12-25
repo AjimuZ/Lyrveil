@@ -50,6 +50,7 @@ from lyrveil.persistence import voice as voice_repository
 from lyrveil.prompts.image_scene import outfit_choices
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.image_generation import STAGE_RENDER, random_seed
+from lyrveil.services.rounds import who_sends_photo
 
 MAX_REQUEST_CHARS = 1000
 GALLERY_PAGE_SIZE = 40
@@ -146,7 +147,8 @@ class ImageService:
     ) -> SentMessage:
         """Saves `request` as the user's message, adds the image message that will show the result and queues its
         `image_request` job, all in one transaction. Returns the user's message, the image placeholder (status
-        `queued`, empty text, one `streaming` variant) and the job.
+        `queued`, empty text, one `streaming` variant) and the job. In a group one member sends the photo and nobody
+        else answers (who_sends_photo, ADR 0090).
 
         `aspect` is `auto` or a fixed aspect, `outfit` is None, `usual`, `scene` or a key of the character's wardrobe,
         `quality` is `alta`, `rapida` or None for the image settings, `seed` is None or a seed ComfyUI accepts, and
@@ -172,7 +174,8 @@ class ImageService:
                 stored = repository.find_by_client_id(connection, conversation_id, client_message_id)
                 if stored is not None:
                     return self._replay(connection, conversation, stored)
-            _check_outfit(connection, conversation, outfit)
+            sender = who_sends_photo(connection, conversation, request)
+            _check_outfit(connection, sender, outfit)
             user = _add_message(
                 connection,
                 conversation_id,
@@ -190,7 +193,7 @@ class ImageService:
                 "",
                 now,
                 kind="image",
-                character_id=conversation.character_id,
+                character_id=sender,
             )
             assert reply.active_variant_id is not None
             payload: dict[str, Any] = {
@@ -206,7 +209,7 @@ class ImageService:
                 "cfg": cfg,
                 "purpose": "chat",
             }
-            job = self._enqueue(connection, conversation, reply, payload, key=f"image_request:{user.id}", stage=None)
+            job = self._enqueue(connection, reply, payload, key=f"image_request:{user.id}", stage=None)
             return SentMessage(message=user, reply=_reload(connection, reply.id), job=job)
 
         return self._run(save)
@@ -271,13 +274,16 @@ class ImageService:
 
         return self._run(save)
 
-    def queue_proposed(self, connection: Connection, conversation_id: str, scene: str, *, key: str) -> SentMessage:
+    def queue_proposed(
+        self, connection: Connection, conversation_id: str, scene: str, *, key: str, sender: str | None = None
+    ) -> SentMessage:
         """Adds the image message of an accepted proposal, or of a photo asked in a voice note, and queues its job, in
         the caller's transaction.
 
         Nothing of the user is saved: the character sends the image, so the returned `message` is the placeholder
         itself (status `queued`, one `streaming` variant), and `reply` is the same message. `scene` is drawn as the
-        request, with the usual outfit choice left to the scene. `key` makes a repeat return the first job. Raises
+        request, with the usual outfit choice left to the scene. `key` makes a repeat return the first job. `sender` is
+        the member of a group that sends the image; None is the first one, the only one of a private chat. Raises
         NotFoundError for a missing or deleted conversation, ConflictError for an archived one, and QueueFullError
         when the queue is full, which the caller turns into its own answer.
         """
@@ -291,7 +297,7 @@ class ImageService:
             "",
             now,
             kind="image",
-            character_id=conversation.character_id,
+            character_id=sender or conversation.character_id,
         )
         assert placeholder.active_variant_id is not None
         payload: dict[str, Any] = {
@@ -304,7 +310,7 @@ class ImageService:
             "seed": None,
             "purpose": "chat",
         }
-        job = self._enqueue(connection, conversation, placeholder, payload, key=key, stage=None)
+        job = self._enqueue(connection, placeholder, payload, key=key, stage=None)
         placeholder = _reload(connection, placeholder.id)
         return SentMessage(message=placeholder, reply=placeholder, job=job)
 
@@ -332,7 +338,7 @@ class ImageService:
             message = repository.get_message(connection, row["message_id"])
             if message is None or message.deleted_at is not None:
                 raise NotFoundError(_NO_IMAGE)
-            conversation = _active_conversation(connection, message.conversation_id)
+            _active_conversation(connection, message.conversation_id)
             last = repository.last_visible(connection, message.conversation_id)
             if last is None or last.id != message.id:
                 raise ConflictError(_ONLY_LAST)
@@ -378,9 +384,7 @@ class ImageService:
                 "width": width,
                 "height": height,
             }
-            job = self._enqueue(
-                connection, conversation, message, payload, key=f"image_regenerate:{variant_id}", stage=STAGE_RENDER
-            )
+            job = self._enqueue(connection, message, payload, key=f"image_regenerate:{variant_id}", stage=STAGE_RENDER)
             return Regeneration(message=_reload(connection, message.id), variant_id=variant_id, job=job)
 
         return self._run(save)
@@ -481,25 +485,25 @@ class ImageService:
         reply = repository.find_by_seq(connection, conversation.id, user.seq + 1)
         if reply is None or reply.kind not in ("image", "mixed"):
             raise ConflictError(_ALREADY_SENT)
-        job = self._enqueue(connection, conversation, reply, {}, key=f"image_request:{user.id}", stage=None)
+        job = self._enqueue(connection, reply, {}, key=f"image_request:{user.id}", stage=None)
         return SentMessage(message=user, reply=reply, job=job)
 
     def _enqueue(
         self,
         connection: Connection,
-        conversation: Conversation,
         message: Message,
         payload: dict[str, Any],
         *,
         key: str,
         stage: str | None,
     ) -> JobRef:
+        """Queues the job that draws the image of `message`, for the member that sends it."""
         job = self._queue.enqueue(
             connection,
             JobKind.IMAGE_REQUEST,
             payload,
-            conversation_id=conversation.id,
-            character_id=conversation.character_id,
+            conversation_id=message.conversation_id,
+            character_id=message.character_id,
             message_id=message.id,
             idempotency_key=key,
             stage=stage,
@@ -548,9 +552,9 @@ def _check_options(aspect: str, quality: str | None, seed: int | None, steps: in
         raise ValidationFailedError(f"Il CFG va da {MIN_CFG:g} a {MAX_CFG:g}.")
 
 
-def _check_outfit(connection: Connection, conversation: Conversation, outfit: str | None) -> None:
-    """Raises ValidationFailedError when the conversation's character does not offer `outfit`."""
-    stored = character_repository.get_card(connection, conversation.character_id)
+def _check_outfit(connection: Connection, character_id: str, outfit: str | None) -> None:
+    """Raises ValidationFailedError when `character_id`, a member of a chat, does not offer `outfit`."""
+    stored = character_repository.get_card(connection, character_id)
     assert stored is not None, "a conversation's character cannot be removed while the chat exists"
     try:
         outfit_choices(stored.card.visual, outfit)

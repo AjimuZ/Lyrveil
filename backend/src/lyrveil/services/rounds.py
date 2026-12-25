@@ -7,6 +7,7 @@ chat is a group of one that every message calls. Written messages and voice note
 Every function works in the caller's write transaction and never commits.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Connection
@@ -58,6 +59,21 @@ def add_replies(connection: Connection, conversation_id: str, place: Place, now:
     replies that answer it, those it joined first."""
     added = [insert_reply(connection, conversation_id, member, now) for member in place.called]
     return (*place.joined, *added)
+
+
+def who_sends_photo(connection: Connection, conversation: Conversation, content: str) -> str:
+    """Returns the member that sends the photo that `content`, which the user writes now, asks for: the first of those
+    that would answer it."""
+    return _called(connection, conversation, content)[0]
+
+
+def who_sends_photo_of(conversation: Conversation, content: str, waiting: Sequence[Message]) -> str | None:
+    """Returns the member that sends the photo that a voice note asks for, now that its text `content` is there: among
+    those whose replies are `waiting` for it, the first that the text names, or the first of all when it names nobody.
+    None when none of them waits any more, because the user stopped their replies."""
+    members = [reply.character_id for reply in waiting]
+    named = called(content, _first_names(conversation)) if conversation.is_group else ()
+    return next((member for member in named or members if member in members), None)
 
 
 def is_called_for(

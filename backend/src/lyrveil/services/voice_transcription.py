@@ -37,6 +37,7 @@ from lyrveil.ports.speech_runtime import (
     SpeechUnavailableError,
 )
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
+from lyrveil.services.rounds import who_sends_photo_of
 from lyrveil.services.voice_messages import photo_key
 from lyrveil.services.voice_notes import (
     drop_replies,
@@ -218,18 +219,23 @@ class VoiceTranscriptionService:
         return write(self._engine, work)
 
     def _photo(self, connection: Connection, note: Message, now: str) -> list[Announcement]:
-        """Queues the photo that `note` asks for in place of its written reply. Nothing is drawn when the user stopped
-        that reply or archived the chat, and with a full queue the written reply answers instead."""
+        """Queues the photo that `note` asks for in place of its written replies; in a group one member sends it
+        (who_sends_photo_of). Nothing is drawn when the user stopped the replies or archived the chat, and with a full
+        queue the written ones answer instead."""
         conversation = conversation_repository.get(connection, note.conversation_id)
         if (
             conversation is None
             or conversation.status is not ConversationStatus.ACTIVE
-            or not waiting_replies(connection, note)
             or not self._queue.has_room(connection)
         ):
             return []
+        sender = who_sends_photo_of(conversation, note.content, waiting_replies(connection, note))
+        if sender is None:
+            return []
         events = drop_replies(connection, self._queue, note, now, answered=True)
-        sent = self._images.queue_proposed(connection, note.conversation_id, note.content, key=photo_key(note.id))
+        sent = self._images.queue_proposed(
+            connection, note.conversation_id, note.content, key=photo_key(note.id), sender=sender
+        )
         return [*events, (MESSAGE_UPDATED, {"message": message_document(sent.reply)})]
 
     async def _fail(self, job: Job, code: str) -> None:

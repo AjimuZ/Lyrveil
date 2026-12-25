@@ -33,7 +33,7 @@ from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.messages import check_text
-from lyrveil.services.rounds import Place, add_replies, insert_with_variant, take_place
+from lyrveil.services.rounds import Place, add_replies, insert_with_variant, take_place, who_sends_photo
 from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
@@ -179,15 +179,17 @@ class VoiceMessageService:
             conversation = _open_chat(connection, note.conversation_id, needs_voice=False)
             if note.job_id is not None:
                 raise ConflictError(_BUSY)
-            if photo:
+            sender = who_sends_photo(connection, conversation, content) if photo else None
+            if sender is not None:
                 # As for a written request: a photo never joins the reply that waits.
                 place = Place(repository.take_seq(connection, conversation.id, now), (), ())
             else:
                 place = take_place(connection, conversation, content, now)
             repository.update_message(connection, note.id, seq=place.seq, created_at=now, edited_at=now)
             write_transcript(connection, clip, content, now)
-            if photo:
-                sent = self._images.queue_proposed(connection, conversation.id, content, key=photo_key(note.id))
+            if sender is not None:
+                key = photo_key(note.id)
+                sent = self._images.queue_proposed(connection, conversation.id, content, key=key, sender=sender)
                 return _sent(connection, note.id, [sent.reply])
             return self._answer(connection, note.id, place, conversation.id, now)
 

@@ -105,8 +105,9 @@ What the design above left open:
   it calls and that is not already waiting gets one more reply.
 - **The replies of a round are written in order.** A reply waits for the one before it in the same chat, also when that
   one failed and will run again, because the second member reads what the first wrote. The rule holds for every chat.
-- **A photo** comes from one member: the first of those who would answer. **A voice message** has the voice of its
-  member, and the rule of the chat holds for each of them.
+- **A photo** comes from one member: the first of those who would answer. Its scene starts from the last photo of that
+  member and is told that the others are somewhere else, because their words are in the same chat. **A voice message**
+  has the voice of its member, and the rule of the chat holds for each of them.
 - **A voice note of the user** gets a reply of every member at once, as in a one-to-one chat
   ([ADR 0094](0094-voice-notes-in-the-chat.md)), so it keeps its place. Only the transcript tells whom it names: the
   replies that no message asks for then go, before anybody writes. A member that has not answered an earlier message yet

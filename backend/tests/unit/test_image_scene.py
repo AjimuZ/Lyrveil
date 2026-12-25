@@ -4,6 +4,7 @@ output still invalid after the repair gives the fallback scene. ADR 0070: the pr
 recent previous photo, and the fallback keeps that photo's place and clothes."""
 
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any, get_args
 
@@ -21,6 +22,7 @@ from lyrveil.prompts.image_scene import (
     PreviousPhoto,
     RecentMessage,
     fallback_scene,
+    group_line,
     outfit_choices,
     render_prompt,
     request_tags,
@@ -219,12 +221,17 @@ def previous_photo(minutes_ago: int = 20, outfit: str = "scene") -> PreviousPhot
     )
 
 
-def scene_prompt(caption: str = "", previous: PreviousPhoto | None = None) -> str:
+def scene_prompt(
+    caption: str = "",
+    previous: PreviousPhoto | None = None,
+    recent: Sequence[RecentMessage] = (RecentMessage("user", "Dove sei?"),),
+    group: str = "",
+) -> str:
     return render_prompt(
         "gemma4",
         visual=card().visual,
         setting="Genova",
-        recent=[RecentMessage("user", "Dove sei?")],
+        recent=recent,
         request="mandami una foto",
         language="it",
         outfits=EXAMPLE_OUTFITS,
@@ -232,6 +239,7 @@ def scene_prompt(caption: str = "", previous: PreviousPhoto | None = None) -> st
         repair=None,
         caption=caption,
         previous=previous,
+        group=group,
     )
 
 
@@ -267,6 +275,22 @@ def test_the_prompt_leaves_out_an_empty_caption_and_an_old_or_missing_previous_p
     assert "mandata 6 ore fa" in scene_prompt(previous=previous_photo(minutes_ago=PREVIOUS_PHOTO_MAX_MINUTES))
     assert "mandata adesso" in scene_prompt(previous=previous_photo(minutes_ago=1))
     assert "mandata un'ora fa" in scene_prompt(previous=previous_photo(minutes_ago=75))
+
+
+def test_only_the_scene_prompt_of_a_group_tells_who_is_in_the_image() -> None:
+    """ADR 0090: the messages of the other members carry their names, and what those say of themselves is not of the
+    character of the image. The rest of the prompt is that of any other chat."""
+    told = [RecentMessage("character", "Sono al lavoro."), RecentMessage("user", "Dove sei?")]
+    line = group_line("Nerea", ["Ilario", "Tessa"])
+    assert line == (
+        "Questa è una chat di gruppo. Il personaggio dell'immagine è Nerea. Chiunque altro scriva (Ilario e Tessa) è "
+        "in un altro posto e non è nell'immagine: i luoghi, i vestiti e le azioni di cui parla sono i suoi."
+    )
+    recent = [RecentMessage("character", "Io al mare.", "Ilario"), *told]
+    prompt = scene_prompt(recent=recent, group=line)
+    lines = "Messaggi recenti:\nIlario: Io al mare.\nPersonaggio: Sono al lavoro.\nUtente: Dove sei?\n"
+    assert f"{line}\n\n{lines}" in prompt
+    assert prompt.replace(f"{line}\n\n", "").replace("Ilario: Io al mare.\n", "") == scene_prompt(recent=told)
 
 
 def test_the_fallback_scene_keeps_a_recent_previous_photo_place_time_and_its_own_clothes() -> None:
