@@ -109,7 +109,7 @@ class SpokenMessageService:
                     job = job_ref(connection, clip.job_id) if waits and clip.job_id is not None else None
                     return SpokenMessage(message, job), None
                 voice_repository.delete_clip(connection, clip.id, now)
-            queued = self._queue_sound(connection, message, conversation, words, language, now)
+            queued = self._queue_sound(connection, message, words, language, now)
             return queued, None if clip is None else clip.file_path
 
         try:
@@ -124,20 +124,21 @@ class SpokenMessageService:
         self,
         connection: Connection,
         message: Message,
-        conversation: Conversation,
         words: str,
         language: SpeechLanguage,
         now: str,
     ) -> SpokenMessage:
-        """Adds the clip of the version shown and its job. The character gets its voice here when it never spoke."""
+        """Adds the clip of the version shown and its job, in the voice of the character that wrote the message, which
+        gets one here when it never spoke."""
         assert message.active_variant_id is not None
-        voice = voice_to_speak_with(connection, conversation.character_id, self._model, now)
+        assert message.character_id is not None, "a message of a character names it"
+        voice = voice_to_speak_with(connection, message.character_id, self._model, now)
         clip = NewSpeech(
             id=new_id(),
             message_id=message.id,
             variant_id=message.active_variant_id,
-            conversation_id=conversation.id,
-            character_id=conversation.character_id,
+            conversation_id=message.conversation_id,
+            character_id=message.character_id,
             spoken_text=words,
             language=language,
             voice=voice.voice,
@@ -152,8 +153,8 @@ class SpokenMessageService:
             connection,
             JobKind.VOICE_SYNTHESIS,
             {"message_id": message.id, "clip_id": clip.id},
-            conversation_id=conversation.id,
-            character_id=conversation.character_id,
+            conversation_id=message.conversation_id,
+            character_id=message.character_id,
             message_id=message.id,
         )
         voice_repository.set_job(connection, clip.id, job.id)

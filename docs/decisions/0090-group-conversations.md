@@ -107,6 +107,10 @@ What the design above left open:
   one failed and will run again, because the second member reads what the first wrote. The rule holds for every chat.
 - **A photo** comes from one member: the first of those who would answer. **A voice message** has the voice of its
   member, and the rule of the chat holds for each of them.
+- **A voice note of the user** gets a reply of every member at once, as in a one-to-one chat
+  ([ADR 0094](0094-voice-notes-in-the-chat.md)), so it keeps its place. Only the transcript tells whom it names: the
+  replies that no message asks for then go, before anybody writes. A member that has not answered an earlier message yet
+  keeps its reply. The members left keep the order of the turns, not that of the names.
 - **Two members, or a member and the persona, cannot have the same first name** when the chat starts: the name is what
   tells who speaks.
 - **A deleted character** takes its groups with it, and an archived one hides them, as for its other chats.

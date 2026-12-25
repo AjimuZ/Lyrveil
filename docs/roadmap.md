@@ -741,12 +741,15 @@ measurement, which still decides whether groups stay as they are.
   words of another member out of the facts about the user and about the member that remembers; the one summary names
   everybody. A chat with one character sends the same bytes, compared before and after. Only the static checks ran, and
   the functions without a database were called by hand; waiting on T-GRP-06 in the `unit` and `integration` levels.
-- [ ] P23.8 Planned: photos and voice messages of the right member.
+- [ ] P23.8 The voice messages of a group ([Groups](prompting.md#groups)): a note is for everybody until its transcript
+  is there, and then only the members that its words call answer; each member speaks with its own voice. A chat with one
+  character keeps its rule. Only the static checks ran, and the new queries on a small scratch database; waiting on
+  T-GRP-07 in the `integration` level. The photos of the right member are planned.
 - [ ] P23.9 Planned: starting a group from the API, and what a group cannot do yet.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-GRP-01 to T-GRP-06 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
+Exit: T-GRP-01 to T-GRP-07 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
 catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages

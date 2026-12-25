@@ -9,7 +9,7 @@ new place at the end of the chat: replies, memories and summaries have already p
 """
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -57,11 +57,13 @@ def _utc_now() -> datetime:
 @dataclass(frozen=True)
 class SentNote:
     """A voice note with what answers it: `reply` is the message that will, or did, and `job` the job that works on them
-    now, the transcription first. Both are None once there is nothing to wait for."""
+    now, the transcription first. Both are None once there is nothing to wait for. `others` holds the replies of a group
+    that follow `reply`, each with its own job (ADR 0090)."""
 
     message: Message
     reply: Message | None
     job: JobRef | None
+    others: tuple[Message, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -133,7 +135,7 @@ class VoiceMessageService:
                 remove_files(self._media, [sound.path])
 
     def transcribe_again(self, message_id: str) -> SentNote:
-        """Queues one more transcription of a note that got no text, at the end of the chat, with the reply that waits
+        """Queues one more transcription of a note that got no text, at the end of the chat, with the replies that wait
         for it. A note that is being transcribed is returned as it is, so a repeated request makes one job.
 
         Raises NotFoundError for a missing or deleted message, and ConflictError for a message that is not a voice note
@@ -186,7 +188,7 @@ class VoiceMessageService:
             write_transcript(connection, clip, content, now)
             if photo:
                 sent = self._images.queue_proposed(connection, conversation.id, content, key=photo_key(note.id))
-                return _sent(connection, note.id, sent.reply.id)
+                return _sent(connection, note.id, [sent.reply])
             return self._answer(connection, note.id, place, conversation.id, now)
 
         return self._write(work)
@@ -201,8 +203,8 @@ class VoiceMessageService:
     def _save(
         self, connection: Connection, conversation: Conversation, sound: _Sound, client_message_id: str, now: str
     ) -> SentNote:
-        """Adds the note, its clip, its reply and their jobs."""
-        # Nobody knows yet whom the note calls, so in a group it calls everybody.
+        """Adds the note, its clip, its replies and their jobs."""
+        # Nobody knows yet whom the note calls, so in a group it calls everybody. Its transcript lets the others go.
         place = take_place(connection, conversation, "", now)
         note = insert_with_variant(
             connection,
@@ -247,11 +249,11 @@ class VoiceMessageService:
         voice_repository.set_job(connection, clip_id, job.id)
 
     def _answer(self, connection: Connection, note_id: str, place: Place, conversation_id: str, now: str) -> SentNote:
-        """Adds the replies that the note at `place` needs, queues their jobs and returns the note with the first."""
+        """Adds the replies that the note at `place` needs, queues their jobs and returns the note with them."""
         replies = add_replies(connection, conversation_id, place, now)
         for reply in replies:
             self._queue_reply(connection, note_id, reply)
-        return _sent(connection, note_id, replies[0].id)
+        return _sent(connection, note_id, replies)
 
     def _queue_reply(self, connection: Connection, note_id: str, reply: Message) -> Job:
         """Queues the job of `reply`, or returns the one it has when the note joined a reply (ADR 0100)."""
@@ -319,19 +321,25 @@ def _earlier(connection: Connection, conversation_id: str, client_message_id: st
 
 
 def _answered(connection: Connection, note: Message) -> SentNote:
-    """Returns the note as it is now, with the message that answers it: its photo, or the next one of the character.
-    Nothing answers a failed note: the message after it is about something else."""
+    """Returns the note as it is now, with what answers it: its photo, or its replies. Nothing answers a failed note:
+    the message after it is about something else."""
     if note.status is MessageStatus.FAILED:
-        return _sent(connection, note.id, None)
-    answer = repository.message_of_job(connection, photo_key(note.id))
-    if answer is None:
-        answer = repository.next_character_message(connection, note.conversation_id, note.seq)
-    return _sent(connection, note.id, None if answer is None or answer.deleted_at is not None else answer.id)
+        return _sent(connection, note.id, [])
+    photo = repository.message_of_job(connection, photo_key(note.id))
+    answers = repository.replies_to(connection, note.conversation_id, note.seq) if photo is None else [photo]
+    return _sent(connection, note.id, [answer for answer in answers if answer.deleted_at is None])
 
 
-def _sent(connection: Connection, note_id: str, reply_id: str | None) -> SentNote:
-    note = repository.get_message(connection, note_id)
-    assert note is not None
-    reply = None if reply_id is None else repository.get_message(connection, reply_id)
+def _sent(connection: Connection, note_id: str, answers: Sequence[Message]) -> SentNote:
+    """Returns the note and the `answers` as they are now, after the jobs of this send were queued."""
+    note, *replies = [_reload(connection, message_id) for message_id in (note_id, *(answer.id for answer in answers))]
+    reply = replies[0] if replies else None
     job_id = note.job_id or (None if reply is None else reply.job_id)
-    return SentNote(message=note, reply=reply, job=None if job_id is None else job_ref(connection, job_id))
+    job = None if job_id is None else job_ref(connection, job_id)
+    return SentNote(message=note, reply=reply, job=job, others=tuple(replies[1:]))
+
+
+def _reload(connection: Connection, message_id: str) -> Message:
+    message = repository.get_message(connection, message_id)
+    assert message is not None
+    return message

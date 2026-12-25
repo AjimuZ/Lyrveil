@@ -687,6 +687,10 @@ Chi c'è nel gruppo:
   names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call Maria. When it
   names nobody everybody answers once, and the member that opened the round before comes last. Each reply is written
   after the one before it, so its transcript holds that one too.
+- **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it names, and nobody
+  writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
+  one that the member has not answered yet. The order of the replies does not change. A note without a transcript leaves
+  in the same way ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
 - **What ends a reply.** The stop sequences and the V3 cut have one name more for each other member, and one for its
   full name: `\n{first}:` and `\n{first} {last}:`. The reply checks compare a reply with those of its own member.
 

@@ -209,47 +209,46 @@ def find_by_seq(connection: Connection, conversation_id: str, seq: int) -> Messa
     return None if row is None else _message(row)
 
 
-def next_character_message(connection: Connection, conversation_id: str, seq: int) -> Message | None:
-    """Returns the first character message after the number `seq`, deleted included, or None."""
-    row = (
-        connection.execute(
-            text(
-                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :conversation_id AND m.author = 'character' "
-                "AND m.seq > :seq ORDER BY m.seq LIMIT 1"
-            ),
-            {"conversation_id": conversation_id, "seq": seq},
-        )
-        .mappings()
-        .first()
-    )
-    return None if row is None else _message(row)
-
-
 def replies_to(connection: Connection, conversation_id: str, seq: int) -> list[Message]:
-    """Returns the replies that follow the user's message numbered `seq`, in order: the first character message after
-    it, deleted included, and in a group the first text of each other member that is not deleted, up to the user's next
-    message. Between a message and its replies stand only the messages that joined them later (ADR 0100). [] when no
+    """Returns the replies that follow the user's message numbered `seq`, in order: the first message of the character
+    after it and, in a group, the first of each member until the user writes again after one of them. Between a message
+    and its replies stand only the messages that joined them later (ADR 0100), and the replies removed before they
+    began, which end nothing. A deleted reply is left out, unless every one is: then the first is returned. [] when no
     character wrote after it."""
-    first = next_character_message(connection, conversation_id, seq)
-    if first is None:
-        return []
     rows = (
         connection.execute(
             text(
-                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'character' AND m.kind = 'text' "
-                "AND m.deleted_at IS NULL AND m.seq > :first AND NOT EXISTS (SELECT 1 FROM messages AS u "
-                "WHERE u.conversation_id = :id AND u.author = 'user' AND u.seq > :first AND u.seq < m.seq) "
-                "ORDER BY m.seq"
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.seq IN (SELECT min(f.seq) FROM messages AS f "
+                "WHERE f.conversation_id = :id AND f.author = 'character' AND f.seq > :seq GROUP BY f.character_id) "
+                "AND NOT EXISTS (SELECT 1 FROM messages AS c JOIN messages AS u ON u.conversation_id = :id "
+                "AND u.author = 'user' AND u.deleted_at IS NULL AND u.status != 'failed' AND u.seq > c.seq "
+                "AND u.seq < m.seq WHERE c.conversation_id = :id AND c.author = 'character' AND c.seq > :seq "
+                "AND NOT (c.deleted_at IS NOT NULL AND c.status = 'queued')) ORDER BY m.seq"
             ),
-            {"id": conversation_id, "first": first.seq},
+            {"id": conversation_id, "seq": seq},
         )
         .mappings()
         .all()
     )
-    replies = {first.character_id: first}
-    for reply in map(_message, rows):
-        replies.setdefault(reply.character_id, reply)
-    return list(replies.values())
+    replies = [_message(row) for row in rows]
+    return [reply for reply in replies if reply.deleted_at is None] or replies[:1]
+
+
+def pending_replies(connection: Connection, conversation_id: str, after_seq: int) -> list[Message]:
+    """Returns the texts of characters numbered above `after_seq` that are still being produced and are not deleted, in
+    order."""
+    rows = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'character' AND m.kind = 'text' "
+                "AND m.deleted_at IS NULL AND m.status IN ('queued', 'streaming') AND m.seq > :seq ORDER BY m.seq"
+            ),
+            {"id": conversation_id, "seq": after_seq},
+        )
+        .mappings()
+        .all()
+    )
+    return [_message(row) for row in rows]
 
 
 def round_opener(connection: Connection, conversation_id: str) -> str | None:
@@ -298,19 +297,35 @@ def answered_texts(connection: Connection, reply: Message) -> list[str]:
     return [row[0] for row in rows]
 
 
-def answers_others(connection: Connection, conversation_id: str, reply_seq: int, message_id: str) -> bool:
-    """Tells whether the reply numbered `reply_seq` has another message of the user to answer beside `message_id`: one
-    sent after the character's message before it, deleted or not, that is neither deleted nor failed."""
-    found = connection.execute(
+def answers_from(connection: Connection, reply: Message) -> int:
+    """Returns the number after which the messages of the user are still for `reply` to answer: that of the message its
+    member wrote before it, deleted or not, or of a photo sent since, which answers for the whole group. 0 when there is
+    neither."""
+    seq: int = connection.execute(
         text(
-            "SELECT 1 FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' AND m.deleted_at IS NULL "
-            "AND m.status != 'failed' AND m.id != :message_id AND m.seq < :seq AND m.seq > (SELECT "
-            "coalesce(max(c.seq), 0) FROM messages AS c WHERE c.conversation_id = :id AND c.author = 'character' "
-            "AND c.seq < :seq) LIMIT 1"
+            "SELECT coalesce(max(c.seq), 0) FROM messages AS c WHERE c.conversation_id = :id AND c.seq < :seq "
+            "AND c.author = 'character' AND (c.character_id = :member OR c.kind != 'text')"
         ),
-        {"id": conversation_id, "seq": reply_seq, "message_id": message_id},
-    ).first()
-    return found is not None
+        {"id": reply.conversation_id, "seq": reply.seq, "member": reply.character_id},
+    ).scalar_one()
+    return seq
+
+
+def user_messages(connection: Connection, conversation_id: str, after_seq: int, before_seq: int) -> list[Message]:
+    """Returns the messages of the user between the two numbers, both excluded, that are neither deleted nor failed,
+    oldest first. A voice note that waits for its transcript is among them, with an empty text."""
+    rows = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'user' AND m.deleted_at IS NULL "
+                "AND m.status != 'failed' AND m.seq > :after_seq AND m.seq < :before_seq ORDER BY m.seq"
+            ),
+            {"id": conversation_id, "after_seq": after_seq, "before_seq": before_seq},
+        )
+        .mappings()
+        .all()
+    )
+    return [_message(row) for row in rows]
 
 
 def message_of_job(connection: Connection, idempotency_key: str) -> Message | None:

@@ -737,6 +737,8 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 - `message` and `reply` are whole messages, as in a send. The note joins a reply that has shown nothing
   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)), so `reply` can be one the client already has,
   with a new `seq`. The reply starts only when every note of the chat has its transcript.
+- `others` holds the next replies of a group, as in a send, and is empty in a chat with one character (P23.8). Nobody
+  knows yet whom the note names, so every member has one; the answers of a repeated upload are those that are left.
 - Sending the same `client_message_id` again saves nothing and answers the note as it is now. `reply` is then the message
   that answered it, a photo included, or null when there is none any more and for a failed note. `job` is the job that
   works on the two now, or null. A `client_message_id` belongs to a note or to a written message: the other route answers `409`.
@@ -748,13 +750,14 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 
 | What happened | Events | The note |
 | --- | --- | --- |
-| It has its transcript | `message.updated` with the note | `complete`, `content` is the transcript |
+| It has its transcript | `message.updated` with the note; in a group, `message.deleted` for each reply whose member no message calls | `complete`, `content` is the transcript |
 | It asked for a photo, as [a written message](image-generation.md#manual-mode) would | The same, then `message.deleted` for the reply that waited for this note alone, then `message.updated` with the message of the photo, which is **new** to the client | `complete` |
 | It got no transcript, or the user stopped it with `POST /jobs/{id}/cancel` | `message.updated` with the note, then `message.deleted` for that same reply | `failed`, `content` empty, `voice.error_code` says why, the sound plays |
 | The user deleted it, also while it was transcribed | `message.deleted` for that same reply | gone, with its sound |
 
-A reply that has another message to answer stays in every case. A failed note never enters a prompt, a memory, a summary
-or a search, and `PATCH /messages/{id}` answers `409` for it, because an edit asks for no reply.
+In a group "that reply" is each one that waits. A reply that has another message to answer stays in every case. A failed
+note never enters a prompt, a memory, a summary or a search, and `PATCH /messages/{id}` answers `409` for it, because an
+edit asks for no reply.
 
 **A second chance.** `POST /messages/{id}/transcript` is for a `failed` note only. It answers `202` with the body of the
 upload. The note is sent **now**: it keeps its `id` and its sound, and gets a new `seq` at the end of the chat and a new

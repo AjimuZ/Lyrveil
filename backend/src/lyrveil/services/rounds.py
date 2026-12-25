@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection
 
-from lyrveil.context.turn_order import who_answers
+from lyrveil.context.turn_order import called, who_answers
 from lyrveil.domain.conversations import Conversation
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import (
@@ -58,6 +58,21 @@ def add_replies(connection: Connection, conversation_id: str, place: Place, now:
     replies that answer it, those it joined first."""
     added = [insert_reply(connection, conversation_id, member, now) for member in place.called]
     return (*place.joined, *added)
+
+
+def is_called_for(
+    connection: Connection, conversation: Conversation, reply: Message, *, besides: str | None = None
+) -> bool:
+    """Tells whether a message of the user still asks for `reply`, which waits: one sent since its member last wrote
+    (repository.answers_from), neither deleted nor failed, that calls the member. A voice note without its transcript
+    calls everybody. `besides` is the id of a message that something else answers."""
+    after = repository.answers_from(connection, reply)
+    names = _first_names(conversation)
+    for message in repository.user_messages(connection, conversation.id, after, reply.seq):
+        named = called(message.content, names) if conversation.is_group else ()
+        if message.id != besides and (not named or reply.character_id in named):
+            return True
+    return False
 
 
 def insert_reply(connection: Connection, conversation_id: str, character_id: str, now: str) -> Message:
@@ -126,8 +141,12 @@ def _called(connection: Connection, conversation: Conversation, content: str) ->
     """Returns the members that answer the message, in order: the one character of a private chat, always."""
     if not conversation.is_group:
         return (conversation.character_id,)
-    names = {member.character_id: member.first_name for member in conversation.members}
-    return who_answers(content, names, repository.round_opener(connection, conversation.id))
+    return who_answers(content, _first_names(conversation), repository.round_opener(connection, conversation.id))
+
+
+def _first_names(conversation: Conversation) -> dict[str, str]:
+    """Returns the first name of each member under its id, in the order of the chat."""
+    return {member.character_id: member.first_name for member in conversation.members}
 
 
 def _open_replies(connection: Connection, conversation_id: str) -> tuple[Message, ...]:

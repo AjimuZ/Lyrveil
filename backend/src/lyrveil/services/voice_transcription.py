@@ -39,11 +39,11 @@ from lyrveil.ports.speech_runtime import (
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.voice_messages import photo_key
 from lyrveil.services.voice_notes import (
-    drop_reply,
+    drop_replies,
     fail_note,
     note_cancelled,
     waiting_for,
-    waiting_reply,
+    waiting_replies,
     write_transcript,
 )
 
@@ -79,10 +79,11 @@ class VoiceTranscriptionService:
 
     - transcribed: the note `complete` with its text, its clip `ready`, then `message.updated`. When the text asks for
       a photo (asks_for_photo), as a written message would, the photo's placeholder comes after what is in the chat,
-      and the reply that waited for this note alone goes;
+      and the reply that waited for this note alone goes. In a group whose members the text names, the replies of the
+      others go in the same way (ADR 0090);
     - failed with a retry coming: the note as it was, still `queued`;
     - failed for good, or stopped by the user: the note and its clip `failed` with the code, the sound kept, and the
-      reply as in lyrveil.services.voice_notes.drop_reply;
+      replies as in lyrveil.services.voice_notes.drop_replies;
     - cut by a shutdown: nothing. The next start queues the job again, or fails the note (recover_notes).
     """
 
@@ -200,8 +201,8 @@ class VoiceTranscriptionService:
         return data if hashlib.sha256(data).hexdigest() == clip.sha256 else None
 
     def _store(self, job: Job, heard: _Heard) -> list[Announcement]:
-        """Writes the text, and the photo it asks for, in one transaction. A note that was deleted meanwhile changes
-        nothing."""
+        """Writes the text and the photo it asks for, and removes the replies it does not ask for, in one transaction.
+        A note that was deleted meanwhile changes nothing."""
 
         def work(connection: Connection) -> list[Announcement]:
             clip = waiting_for(connection, job)
@@ -212,7 +213,7 @@ class VoiceTranscriptionService:
             events: list[Announcement] = [(MESSAGE_UPDATED, {"message": message_document(note)})]
             if heard.photo:
                 events += self._photo(connection, note, now)
-            return events
+            return events + drop_replies(connection, self._queue, note, now)
 
         return write(self._engine, work)
 
@@ -223,11 +224,11 @@ class VoiceTranscriptionService:
         if (
             conversation is None
             or conversation.status is not ConversationStatus.ACTIVE
-            or waiting_reply(connection, note) is None
+            or not waiting_replies(connection, note)
             or not self._queue.has_room(connection)
         ):
             return []
-        events = drop_reply(connection, self._queue, note, now)
+        events = drop_replies(connection, self._queue, note, now, answered=True)
         sent = self._images.queue_proposed(connection, note.conversation_id, note.content, key=photo_key(note.id))
         return [*events, (MESSAGE_UPDATED, {"message": message_document(sent.reply)})]
 

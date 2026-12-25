@@ -82,11 +82,13 @@ async def _models(runtime: SpeechRuntime | None) -> SpeechState:
 
 class VoiceMessageResult(BaseModel):
     """`reply` is the message that answers the note, null once there is none, and `job` the job that works on the two
-    now, the transcription first, null once it is over."""
+    now, the transcription first, null once it is over. `others` holds the replies of a group that follow `reply`, each
+    with its own `job_id` (ADR 0090)."""
 
     message: MessageOut
     reply: MessageOut | None
     job: JobOut | None
+    others: list[MessageOut] = Field(default_factory=list)
 
 
 def get_service(request: Request) -> VoiceMessageService:
@@ -105,6 +107,7 @@ def _sent(note: SentNote) -> VoiceMessageResult:
         message=_message(note.message),
         reply=None if note.reply is None else _message(note.reply),
         job=None if note.job is None else _job(note.job),
+        others=[_message(reply) for reply in note.others],
     )
 
 
