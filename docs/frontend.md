@@ -699,6 +699,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   next save keeps them, because it sends the version the form was filled from (`base_version`). The create and the save
   send the job that wrote the tags in the form (`draft_job_id`), which the local draft remembers too. A portrait writes
   the tags that are missing, so its job takes that place when it ends.
+- **Colours in a photo** (P26.5, [ADR 0105](decisions/0105-the-words-of-a-photograph.md)). With **Realistico**, a hair
+  colour that nobody is born with has the note **In una foto questo colore sembra una tinta.** under its choice, and an eye
+  colour the note about contact lenses. Nothing is refused. Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags). The
   new-chat dialog and, since P13.10, the characters list link to the Creator.

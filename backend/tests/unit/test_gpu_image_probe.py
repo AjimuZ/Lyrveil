@@ -66,6 +66,20 @@ def test_the_rapida_graph_has_one_pass_and_the_profile_checkpoint() -> None:
     assert document["workflows"][0].isascii()
 
 
+def test_a_photographic_profile_draws_the_same_scene_in_the_words_of_a_photograph() -> None:
+    request = {"quality": "alta", "aspect": "square", "seeds": [1]}
+    photo = probe.workflow_document({**request, "profile": "juggernaut-xl-ragnarok"})
+    anime = probe.workflow_document({**request, "profile": "noobai-xl-1.1"})
+
+    graph = json.loads(photo["workflows"][0])
+    positive = graph["3"]["inputs"]["text"]
+    assert positive == f"photograph, 27 year old adult woman, {probe.SCENE_TAGS}"
+    assert json.loads(anime["workflows"][0])["3"]["inputs"]["text"].endswith(f"1girl, woman, solo, {probe.SCENE_TAGS}")
+    assert "underage" in graph["4"]["inputs"]["text"]
+    assert (photo["prompt_preset"], photo["refine_steps"]) == ("photo", 15)
+    assert graph["6"]["inputs"]["sampler_name"] == "dpmpp_2m_sde"
+
+
 def test_an_unknown_profile_is_refused() -> None:
     with pytest.raises(KeyError):
         probe.workflow_document({"profile": "missing", "quality": "rapida", "aspect": "square", "seeds": [1]})

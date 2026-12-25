@@ -89,6 +89,11 @@ an entry says "not yet run", the test was written and has not run.
   the chat's language, which decides how memories, summaries and reply checks read the messages, and **Lascia così** hides
   it for that chat. The language never changes alone. A photo can also be asked for in English ("send me a pic", "show me
   your outfit"), as in Italian. Written, not yet run.
+- A realistic character is drawn with the words of a photograph
+  ([ADR 0105](docs/decisions/0105-the-words-of-a-photograph.md), P26.5): the prompt says the age of everybody as a number,
+  that they are adults and dressed, and asks for natural skin and light. A tag that makes somebody look younger is left
+  out. In **Aspetto** a note says that pink hair looks dyed in a photo and purple eyes like contact lenses. The pictures of
+  the anime characters do not change. Lyrveil has drawn no photograph yet. Written, not yet run.
 - Each style has its image model ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.4).
   **Modelli AI** has a list for the anime characters, with NoobAI-XL 1.1, and one for the realistic ones, with
   Juggernaut XL Ragnarok, a photographic model of 7.11 GB that is downloaded only if you ask for it, with

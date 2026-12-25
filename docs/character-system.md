@@ -150,7 +150,9 @@ Rules:
   up to 8 phrases the character never says.
 - **Aspetto** starts with **Stile delle immagini**, **Anime** or **Realistico**
   ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)). The pictures made so
-  far stay as they are; a save that changes the style suggests a new avatar.
+  far stay as they are; a save that changes the style suggests a new avatar. A realistic character can have pink hair or
+  purple eyes: a note says that a photo shows them as dye or contact lenses
+  ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)).
 - **Aspetto** shows avatar actions, the identity slots, the usual outfit and up to 5 named outfits. Saving starts the
   English tag translation for the texts that [wait for it](#tags-of-the-look), and shows the rendered identity as
   **Prompt persistente**.

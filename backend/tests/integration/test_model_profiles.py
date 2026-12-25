@@ -916,6 +916,8 @@ async def test_a_custom_realistic_checkpoint_draws_the_realistic_characters_only
     assert (listed["style"], listed["custom"]) == ("realistic", True)
     drawn = profiles.image_settings(None, "realistic")
     assert (drawn.profile_id, drawn.checkpoint_file, drawn.preset) == (image_id, CUSTOM_IMAGE, "photo")
+    # The sampler values are those of a photograph, not the anime ones (ADR 0105).
+    assert (drawn.steps, drawn.sampler, drawn.refine_denoise) == (30, "dpmpp_2m_sde", 0.33)
     assert profiles.image_settings().profile_id == "noobai-xl-1.1"
     # It stays registered while it is in use, for either style.
     busy = client.delete(f"{url}/custom/{image_id}")

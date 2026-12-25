@@ -12,7 +12,7 @@ from collections.abc import Collection, Iterable
 
 from lyrveil.consistency.content_guard import find_violation, normalize
 from lyrveil.domain.errors import ContentPolicyBlockedError
-from lyrveil.policy.allowed import NOT_UNDERWEAR_PHRASES
+from lyrveil.policy.allowed import NOT_UNDERWEAR_PHRASES, SWIMWEAR_TERMS
 from lyrveil.policy.forbidden import (
     COVERING_CLOTHES,
     NEVER_NEGATED,
@@ -40,6 +40,21 @@ def _held(tag: str, entries: Iterable[str]) -> set[str]:
     """Returns the entries that `tag` holds as whole words."""
     text = f" {normalize(tag)} "
     return {entry for entry in entries if f" {entry} " in text}
+
+
+def holds(tag: str, entries: Collection[str]) -> bool:
+    """Whether `tag` holds one of `entries`, a list of the content policy, as whole words."""
+    return bool(_held(tag, entries))
+
+
+def is_swimwear(tag: str) -> bool:
+    """Whether `tag` names swimwear or sportswear that leaves the skin bare on purpose (SWIMWEAR_TERMS)."""
+    return holds(tag, SWIMWEAR_TERMS)
+
+
+def names_clothes(tags: Iterable[str]) -> bool:
+    """Whether one of `tags` names a garment that covers (COVERING_CLOTHES) or swimwear."""
+    return any(holds(tag, COVERING_CLOTHES) or is_swimwear(tag) for tag in tags)
 
 
 def _is_underwear(tag: str) -> bool:

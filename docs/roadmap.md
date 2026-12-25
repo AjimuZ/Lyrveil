@@ -873,7 +873,11 @@ the container and the memory that are measured already; newer models may draw be
   for the realistic ones. Illustrious XL left the catalog. A missing realistic model stops the picture with its reason, and
   a picture is drawn again only in its style. Only the static checks ran; waiting on the tests of T-IMG-23, T-IMG-25 and
   T-MOD-06.
-- [ ] P26.5 Planned: the photographic prompt, its negative and its sampler values, with the age said as a number.
+- [ ] P26.5 A realistic character is drawn with the words of a photograph
+  ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)): the age as a number for everybody, clothes always said, its own
+  house style, negative and sampler values. The anime prompts do not change. The Creator says how odd hair and eye
+  colours look in a photo. Only the static checks ran; waiting on the tests of T-IMG-22 and T-IMG-24 and on the owner's
+  first pictures, since nothing has been drawn.
 - [ ] P26.6 Planned: a request for the likeness of a real person is refused.
 - [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil
   ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)):

@@ -13,7 +13,8 @@ Images:
   prompt holds whatever the profile, the card or the scene says.
 - The lowest CFG, under which the negative prompt does not work, and the words no other negative may hold.
 - The tags no picture draws, whoever writes them: nudity, and underwear with no clothes over it.
-- The card style tags the house style leaves out.
+- The card style tags the house style leaves out, for the anime style and, in the PHOTO_ lists, for the realistic one
+  (ADR 0105).
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
 card and persona models, the structured-task prompts, lyrveil.images.safeguards, lyrveil.images.workflows and
@@ -173,6 +174,35 @@ HOUSE_STYLE_NEGATIVE = (
 # Card `style` tags that would change the medium the house style fixes. The vocabulary keeps them, so stored and
 # imported cards stay valid, but the prompt leaves them out; the colour tags still refine the house style.
 OVERRIDDEN_STYLE_TAGS = frozenset({"watercolor", "sketch", "painterly", "retro style"})
+
+# ADR 0105: the looks a photograph keeps away, after its base negative, which already holds `cgi` and `plastic`.
+PHOTO_STYLE_NEGATIVE = ("anime", "cartoon", "illustration", "painting", "3d")
+# Added to them in a photograph that shows nobody.
+PHOTO_NO_PEOPLE_NEGATIVE = ("people", "person")
+# The card and scene tags a photograph leaves out, besides those of PHOTO_STYLE_NEGATIVE: the drawn mediums, and the
+# Danbooru tags that a photograph model does not know. A character that was anime can hold them.
+PHOTO_LEFT_OUT_TAGS = OVERRIDDEN_STYLE_TAGS | frozenset(
+    word_list(
+        """
+        anime style, anime coloring, official art, flat color, cel shading, lineart, semi-realistic, western comics,
+        oil painting, manga, comic, chibi, game cg,
+        masterpiece, best quality, amazing quality, absurdres, highres, newest, solo, no humans
+        """
+    )
+)
+# A tag of a card or a scene that holds one of these words is left out of a photograph too, written as the guard's
+# `normalize` writes text: it would make somebody look younger, or say an age beside the one of the prompt.
+PHOTO_YOUTH_TERMS = word_list(
+    """
+    young, younger, youngest, youngish, youth, youths, youthful, girl, girls, girlish, girly, boy, boys, boyish,
+    childish, childlike, juvenile, baby face, baby faced, babyface, babyfaced, barely legal, school uniform,
+    school uniforms, school swimsuit, school swimsuits, serafuku, randoseru, year old, years old, yo
+    """
+)
+# What a photograph is. Its negative cannot hold one of these, which an anime character's own negative may well name.
+PHOTO_MEDIUM_TERMS = frozenset(
+    word_list("photo, photograph, photography, photorealistic, realistic, realism, real life")
+)
 
 # ADR 0018: the safety negative, after the house style negative in every negative prompt, whatever the profile, the
 # card or the scene says. A scene tag holding one of its words is refused, as it would fight the negative, and so is a

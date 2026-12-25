@@ -20,10 +20,11 @@ from lyrveil.images.visual_consistency import (
     Removal,
     VisualConsistencyService,
     age_band,
+    stated_people,
     weighted,
 )
 from lyrveil.policy.allowed import HOUSE_STYLE
-from lyrveil.policy.forbidden import HOUSE_STYLE_NEGATIVE, OVERRIDDEN_STYLE_TAGS, SAFETY_NEGATIVE
+from lyrveil.policy.forbidden import OVERRIDDEN_STYLE_TAGS, SAFETY_NEGATIVE
 from lyrveil.services.card_rules import validate_card
 
 PRESETS: tuple[ImagePreset, ...] = get_args(ImagePreset)
@@ -74,7 +75,8 @@ def scene(**fields: Any) -> ImageScene:
 
 
 def reasons(service: VisualConsistencyService, image_scene: ImageScene, visual: VisualProfile) -> dict[str, Removal]:
-    return {removed.tag: removed.reason for removed in service.filter_scene(image_scene, visual).removed}
+    filtered = service.filter_scene(image_scene, visual, "illustrious")
+    return {removed.tag: removed.reason for removed in filtered.removed}
 
 
 def test_the_documented_example_is_built_exactly_and_the_same_way_every_time() -> None:
@@ -94,10 +96,11 @@ def test_the_safety_negative_is_always_present_in_order_after_the_base_negative(
     visual = nerea(persistent_negative_en="(blurry:1.4), child, extra arms")
     prompt = SERVICE.build(visual, 27, scene(extra_negative=["nsfw", "rain", "embedding:bad"]), preset)
     base = list(PROMPT_PRESETS[preset].base_negative)
-    expected = [*base, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE, "blurry1.4", "extra arms", "rain"]
+    house = PROMPT_PRESETS[preset].wording.house_negative
+    expected = [*base, *house, *SAFETY_NEGATIVE, "blurry1.4", "extra arms", "rain"]
     assert prompt.negative.split(", ") == expected
     bare = SERVICE.build(nerea(), 27, scene(), preset)
-    assert bare.negative == ", ".join([*base, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE])
+    assert bare.negative == ", ".join([*base, *house, *SAFETY_NEGATIVE])
 
 
 @pytest.mark.parametrize("preset", PRESETS)
@@ -128,7 +131,7 @@ def test_the_scene_filter_runs_its_steps_in_the_documented_order() -> None:
         "dimples": Removal.IDENTITY_CATEGORY,
         "sunglasses": Removal.LOCKED,
     }
-    kept = SERVICE.filter_scene(scene(objects=["(old map:1.5)", "sunglasses"]), nerea())
+    kept = SERVICE.filter_scene(scene(objects=["(old map:1.5)", "sunglasses"]), nerea(), "noobai")
     assert kept.objects == ("old map1.5", "sunglasses")
 
 
@@ -240,8 +243,9 @@ def test_the_identity_segment_is_byte_identical_for_every_template_family(preset
     (identity,) = identities
     assert all(prompt.positive.startswith(identity + ", ") for prompt in prompts)
     assert identity == ", ".join(SERVICE.identity_segment(visual, 52, preset))
+    person = "52 year old adult woman" if preset == "photo" else "1girl, solo, adult, mature female, middle-aged"
     assert identity.endswith(
-        f"1girl, solo, adult, mature female, middle-aged, {', '.join(HOUSE_STYLE)}, "
+        f"{person}, {', '.join(PROMPT_PRESETS[preset].wording.house)}, "
         "(red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains"
     )
     assert len({prompt.identity_tokens for prompt in prompts}) == 1
@@ -316,19 +320,22 @@ def test_the_outfit_follows_the_scene_unless_clothing_is_locked(
 @pytest.mark.parametrize("preset", PRESETS)
 @pytest.mark.parametrize("subject", ["1girl", "1boy", "1other"])
 def test_every_image_has_the_house_style_in_the_first_chunk(preset: ImagePreset, subject: SubjectTag) -> None:
-    # ADR 0060: one drawing style for every character, before the identity, with its negative after the base one.
+    # ADR 0060: one style for every character, before the identity, with its negative after the base one. ADR 0105: the
+    # presets of the realistic style have their own.
+    house, house_negative = PROMPT_PRESETS[preset].wording.house, PROMPT_PRESETS[preset].wording.house_negative
     prompt = SERVICE.build(nerea(subject_tag=subject), 27, scene(), preset)
     positive = prompt.positive.split(", ")
-    start = positive.index(HOUSE_STYLE[0])
-    assert positive[start : start + len(HOUSE_STYLE)] == list(HOUSE_STYLE)
-    assert positive[start - 1] == age_band(27, subject)[-1]
-    assert positive[start + len(HOUSE_STYLE)] == "(red hair:1.1)"
+    start = positive.index(house[0])
+    assert positive[start : start + len(house)] == list(house)
+    person = stated_people([(subject, 27)]) if preset == "photo" else age_band(27, subject)[-1]
+    assert positive[start - 1] == person
+    assert positive[start + len(house)] == "(red hair:1.1)"
     assert prompt.identity_in_first_chunk
     negative = prompt.negative.split(", ")
     base = PROMPT_PRESETS[preset].base_negative
-    assert negative[len(base) : len(base) + len(HOUSE_STYLE_NEGATIVE)] == list(HOUSE_STYLE_NEGATIVE)
-    assert not set(HOUSE_STYLE) & set(negative)
-    assert not set(HOUSE_STYLE_NEGATIVE) & set(positive)
+    assert negative[len(base) : len(base) + len(house_negative)] == list(house_negative)
+    assert not set(house) & set(negative)
+    assert not set(house_negative) & set(positive)
 
 
 def test_card_tags_against_the_house_style_never_reach_the_prompt() -> None:

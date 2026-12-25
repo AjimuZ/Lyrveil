@@ -1,0 +1,73 @@
+# ADR 0105: The words of a photograph
+
+Status: accepted (2026-12-24). Amends: [ADR 0060](0060-one-anime-house-style.md),
+[ADR 0071](0071-a-photo-shows-what-was-asked.md) and [ADR 0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md)
+for the realistic style only. The anime style keeps every tag of theirs.
+
+## Context
+- A realistic character is drawn by Juggernaut XL Ragnarok, or by a photographic checkpoint of the user
+  ([ADR 0104](0104-the-style-of-a-character-and-its-image-model.md)). The prompt that Lyrveil builds is made of Danbooru
+  tags: `1girl`, `solo`, `official art`, `anime coloring`. A photographic model was trained on captions in English, and
+  half of those tags ask for a drawing.
+- The anime prompt says the age with a band, such as `woman` or `mature female`. A photographic model does not know the
+  bands, and a photograph that makes an adult look younger is worse than a drawing that does.
+- The [card of the model](../verification/2026-12-24-image-models.md) gives sampler values and an optional negative.
+- The release notes of the model say that two explicit image sets were merged into it, and its card says that it can
+  create nudity. A card with no outfit gives a prompt that names no clothes.
+- The prompts of the anime characters were measured one by one. Nothing here may change them.
+
+## Decision
+- **Same slots, other words.** The builder, the order, the caps, the sanitizer and the scene filter are the same for
+  both styles. What changes is a `StyleWording`: the house style, its negative, the words of a detail, of other people
+  and of a photo without people. The scene that the text model writes, and its prompt `image_scene.v5`, do not change.
+- **The age is a number**, for every person of the photograph: `photograph, 27 year old adult woman`. Another person of
+  the chat has no card and no age: it is 30. People are counted by age, as in `two 30 year old adult women`.
+- **Nothing beside it makes somebody look younger.** A tag of the card or of the scene with a word such as `young`,
+  `girl` or `school uniform`, or with an age of its own, is left out, at any age.
+- **Everybody is dressed.** When no tag names a garment, the prompt says `fully clothed` after the outfit, for a detail,
+  for the character and for other people. Swimwear counts as a garment. A photo of nobody does not say it.
+- **House style:** `natural skin texture, natural light, candid photo`. No lens, no camera, no artist.
+- **Negative:** the optional negative of the card with `bad hands, extra fingers`, then `anime, cartoon, illustration,
+  painting, 3d`, then the safety negative, unchanged.
+- **Plain words.** Nineteen tags that only a Danbooru model reads get the words of a photograph: `upper body` becomes
+  `waist-up shot`, `looking at viewer` becomes `looking at the camera`, `twintails` becomes `two pigtails`. The other
+  tags of the vocabulary are plain English and stay.
+- **What is left out.** The tags of a drawing (`official art`, `cel shading`, `watercolor`) and the Danbooru tags of
+  quality and count, wherever a card or a scene holds them. A character that was anime can have some.
+- **Nobody in the photo.** The text encoders of SDXL read a negation badly, so `no people` is not written: `people,
+  person` go in the negative. `adult` stays, as in every prompt, should the model draw somebody anyway.
+- **What no negative may hold**, besides the words of [ADR 0103](0103-nothing-switches-off-an-image-safeguard.md): what
+  the picture is, such as `photo` or `realistic`, which the negative of a character that was anime may well name, and the
+  words of the ages.
+- **Sampler values belong to the preset.** For `photo`: DPM++ 2M SDE, Karras, 30 steps, CFG 5, and a second pass of 15
+  steps at 0.33. They are those of the card, with its CFG for portraits in both passes. Custom realistic checkpoints
+  get them too.
+- **Every hair and eye colour stays possible.** The Creator says that pink hair will look dyed and purple eyes like
+  contact lenses.
+
+## Alternatives
+- Sentences instead of phrases. The example prompts of the card are phrases and tags between commas, and phrases keep
+  the order, the caps and the filter of today.
+- A second builder for photographs. Two of them would drift apart, and the safeguards would have to be right twice.
+- The age bands in place of the number, or beside it. `mature` and `middle-aged` are words of the anime model, and two
+  statements of one age can disagree.
+- `young adult` under 25. It asks for the look that the number is there to avoid.
+- A scene prompt of its own for photographs. The text model would need new measurements, and the scene is the same.
+- Refusing odd colours. Dyed hair is common in real photographs.
+
+## Consequences
+- **Nothing has been drawn with these words.** They come from the card of the model and from reading, not from a
+  comparison. The owner's renders decide them, and a change needs a new record.
+- The phrases are not in `tags.v1.json`, whose counts come from the real tokenizer. They count two tokens a word, which
+  is more than they need, so the check that the identity fits in the first chunk can fail for a photograph that fits.
+- The list of the words for a young look is best effort, like the others of the policy, and grows through tests. A teacher
+  whose tag is `school uniform` loses it in a photograph; `classroom` stays.
+- The second pass keeps the sampler of the graph, DPM++ 2M Karras. The card names no sampler for it, and it enlarges
+  the picture with a plain resize, not with the upscaler that the card names.
+- The card says nothing about CLIP skip. The value stays 2, the layer that SDXL was trained with.
+- The card warns that its VAE can give black images in half precision. If that happens, the fix is another VAE, which no
+  graph of Lyrveil loads yet.
+- The anime prompts are the same byte for byte: a test compares them with the text that the earlier builder wrote.
+- Tests: the golden anime prompts, the exact photograph and its negative, every age from 18 to 120, the details, the
+  other people, nobody, the clothes, the anime tags and the young words left out, the safeguards, the sampler values and
+  the note of the Creator. They were written and have not run.

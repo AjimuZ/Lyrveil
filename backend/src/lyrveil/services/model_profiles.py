@@ -540,7 +540,7 @@ class ModelProfiles:
         """Returns the settings an image job in `style` draws with (ImageSettingsSource): the checkpoint and the preset
         of the profile `profile_id` when it still exists with its file and draws that style, and otherwise of the
         active profile of the style, with the chosen quality. A custom checkpoint gets the preset of its style in
-        CUSTOM_IMAGE_PRESETS (docs/image-generation.md, Visual PromptBuilder).
+        CUSTOM_IMAGE_PRESETS, with its sampler values (docs/image-generation.md, Visual PromptBuilder).
 
         Raises ProfileUnavailableError when the active profile is needed and its file is missing or of another size:
         a profile of the other style never takes its place (ADR 0104).
@@ -557,12 +557,8 @@ class ModelProfiles:
             if profile is not None:
                 return ImageSettings.for_profile(profile, quality)
             custom = next(item for item in self.customs(connection) if item.id == chosen)
-            return ImageSettings(
-                profile_id=custom.id,
-                checkpoint_file=custom.file,
-                checkpoint_sha256=custom.sha256,
-                preset=CUSTOM_IMAGE_PRESETS[style],
-                quality=quality,
+            return ImageSettings.for_checkpoint(
+                custom.id, custom.file, custom.sha256, preset=CUSTOM_IMAGE_PRESETS[style], quality=quality
             )
 
         return read(self._engine, work)

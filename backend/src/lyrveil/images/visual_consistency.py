@@ -1,4 +1,5 @@
-"""VisualConsistencyService: the Visual PromptBuilder of docs/image-generation.md (ADR 0035, ADR 0036, ADR 0060).
+"""VisualConsistencyService: the Visual PromptBuilder of docs/image-generation.md (ADR 0035, ADR 0036, ADR 0060, ADR
+0105).
 
 It filters the model's structured scene, derives the age band, renders the identity slots in a fixed order and joins
 them with the house style, the outfit, the scene, the card's style and the preset's tags into the final positive and
@@ -7,11 +8,12 @@ other people of the chat, only those people, or no people. Every tag it adds on 
 0062): the positive tags are in lyrveil.policy.allowed, the negative tags in lyrveil.policy.forbidden. What no picture
 draws and no negative holds is judged by lyrveil.images.safeguards (ADR 0103). It is pure and deterministic: the same
 visual profile, age, scene and preset always give the same prompts, byte for byte. No text model writes identity tags,
-weights or prompt syntax, and every tag from a model or a user passes the sanitizer.
+weights or prompt syntax, and every tag from a model or a user passes the sanitizer. A preset of the realistic style
+fills the same slots with the words of a photograph (ADR 0105); the anime ones do not depend on it.
 Prompts are private: the caller stores them but never logs them.
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
@@ -19,10 +21,10 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lyrveil.catalog import ImagePreset
+from lyrveil.catalog import PRESET_STYLES, ImagePreset
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
-from lyrveil.images.safeguards import drawable, is_blocked, may_negate, undrawable
+from lyrveil.images.safeguards import drawable, holds, is_blocked, is_swimwear, may_negate, names_clothes, undrawable
 from lyrveil.images.sanitizer import sanitize_tag
 from lyrveil.images.tags import SCENE_CATEGORIES, TagVocabulary, load_vocabulary
 from lyrveil.policy.allowed import (
@@ -34,16 +36,31 @@ from lyrveil.policy.allowed import (
     HOUSE_STYLE_WITHOUT_HAIR,
     NO_PEOPLE_TAGS,
     OLDEST_BAND,
+    OTHER_PERSON_AGE,
     OTHER_PERSON_BAND,
     PEOPLE_COUNT_TAGS,
+    PHOTO_CLOTHED,
+    PHOTO_COUNTS,
+    PHOTO_FOCUS_TAGS,
+    PHOTO_HOUSE_STYLE,
+    PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
+    PHOTO_NO_PEOPLE_TAGS,
+    PHOTO_PEOPLE,
+    PHOTO_WORDS,
     QUALITY_TAGS,
     RATING_TAGS,
+    STATED_ADULT,
 )
 from lyrveil.policy.forbidden import (
     BASE_NEGATIVE,
     HOUSE_STYLE_NEGATIVE,
     MIN_AGE,
     OVERRIDDEN_STYLE_TAGS,
+    PHOTO_LEFT_OUT_TAGS,
+    PHOTO_MEDIUM_TERMS,
+    PHOTO_NO_PEOPLE_NEGATIVE,
+    PHOTO_STYLE_NEGATIVE,
+    PHOTO_YOUTH_TERMS,
     SAFETY_NEGATIVE,
 )
 
@@ -77,8 +94,14 @@ FREE_TAG_TOKENS_PER_WORD = 2
 # does not wash them out. Without it, one of six seeds drew a silver-haired character with black hair.
 IDENTITY_WEIGHT = 1.1
 
-# A card or scene tag the house style negative names, or a medium the house style overrides, is left out (ADR 0060).
+# A card or scene tag the house style negative names, or a medium the house style overrides, is left out (ADR 0060). A
+# photograph leaves out the Danbooru tags too (ADR 0105).
 _AGAINST_HOUSE_STYLE = frozenset(HOUSE_STYLE_NEGATIVE) | OVERRIDDEN_STYLE_TAGS
+_AGAINST_PHOTO = (
+    frozenset(PHOTO_STYLE_NEGATIVE)
+    | PHOTO_LEFT_OUT_TAGS
+    | frozenset(tag for tags in PEOPLE_COUNT_TAGS.values() for tag in tags)
+)
 
 # The categories a scene can never set: the identity slots own them (scene filter, step 4).
 IDENTITY_CATEGORIES = frozenset(
@@ -94,19 +117,80 @@ _BLOCKED = "La scena dell'immagine contiene un termine non consentito."
 
 
 @dataclass(frozen=True)
+class StyleWording:
+    """How the presets of one style write the parts of a prompt that neither the card nor the scene writes
+    (docs/image-generation.md, Final prompt): the house style, for a person, for a detail and for a photo without
+    people, with its negative and the tags it leaves out, by themselves and by a word they hold; the tags of a detail
+    and of a photo without people, with what the second adds to the negative; what says that a person is dressed when no
+    tag names a garment; the words that replace a tag; and the words that name the medium, which the negative of a card
+    or a scene may not hold."""
+
+    house: tuple[str, ...]
+    house_of_a_detail: tuple[str, ...]
+    house_without_people: tuple[str, ...]
+    house_negative: tuple[str, ...]
+    left_out: frozenset[str]
+    left_out_words: tuple[str, ...]
+    focus: Mapping[str, tuple[str, ...]]
+    no_people: tuple[str, ...]
+    no_people_negative: tuple[str, ...]
+    clothed: tuple[str, ...]
+    words: Mapping[str, str]
+    medium: frozenset[str]
+
+    def leaves_out(self, tag: str) -> bool:
+        """Whether a prompt of this style leaves out a tag of a card or a scene (scene filter, step 6)."""
+        return tag in self.left_out or holds(tag, self.left_out_words)
+
+
+ANIME_WORDING = StyleWording(
+    house=HOUSE_STYLE,
+    house_of_a_detail=HOUSE_STYLE_WITHOUT_HAIR,
+    house_without_people=HOUSE_STYLE_WITHOUT_HAIR,
+    house_negative=HOUSE_STYLE_NEGATIVE,
+    left_out=_AGAINST_HOUSE_STYLE,
+    left_out_words=(),
+    focus=FOCUS_TAGS,
+    no_people=NO_PEOPLE_TAGS,
+    no_people_negative=(),
+    clothed=(),
+    words=MappingProxyType({}),
+    medium=frozenset(),
+)
+PHOTO_WORDING = StyleWording(
+    house=PHOTO_HOUSE_STYLE,
+    house_of_a_detail=PHOTO_HOUSE_STYLE,
+    house_without_people=PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
+    house_negative=PHOTO_STYLE_NEGATIVE,
+    left_out=_AGAINST_PHOTO,
+    left_out_words=PHOTO_YOUTH_TERMS,
+    focus=PHOTO_FOCUS_TAGS,
+    no_people=PHOTO_NO_PEOPLE_TAGS,
+    no_people_negative=PHOTO_NO_PEOPLE_NEGATIVE,
+    clothed=PHOTO_CLOTHED,
+    words=PHOTO_WORDS,
+    medium=PHOTO_MEDIUM_TERMS,
+)
+
+
+@dataclass(frozen=True)
 class PromptPreset:
-    """The tags of an image profile's preset (docs/image-generation.md, Final prompt)."""
+    """The tags of an image profile's preset, and the wording of its style (docs/image-generation.md, Final prompt)."""
 
     quality: tuple[str, ...]
     rating: str
     base_negative: tuple[str, ...]
+    wording: StyleWording
 
 
 # The policy's tags of each preset, keyed by lyrveil.catalog.ImagePreset; a preset the policy lacks fails at import.
 PROMPT_PRESETS: Mapping[ImagePreset, PromptPreset] = MappingProxyType(
     {
         preset: PromptPreset(
-            quality=QUALITY_TAGS[preset], rating=RATING_TAGS[preset], base_negative=BASE_NEGATIVE[preset]
+            quality=QUALITY_TAGS[preset],
+            rating=RATING_TAGS[preset],
+            base_negative=BASE_NEGATIVE[preset],
+            wording=PHOTO_WORDING if PRESET_STYLES[preset] == "realistic" else ANIME_WORDING,
         )
         for preset in get_args(ImagePreset)
     }
@@ -157,7 +241,7 @@ class Removal(StrEnum):
     IN_IDENTITY = "in_identity"  # Step 2: the identity, outfit, style or extra already holds the tag.
     IDENTITY_CATEGORY = "identity_category"  # Step 4: hair, eyes, skin, face, body or marks.
     LOCKED = "locked"  # Step 5: the category of a locked `accessories` or `distinctive_marks` field.
-    HOUSE_STYLE = "house_style"  # Step 6: a tag of the house style negative or a medium it overrides (ADR 0060).
+    HOUSE_STYLE = "house_style"  # Step 6: a tag against the style's house style (ADR 0060, ADR 0105).
     SAFEGUARD = "safeguard"  # A negative that would take away the adult look or the clothes (ADR 0103).
 
 
@@ -234,6 +318,47 @@ def people_tags(people: Iterable[SubjectTag]) -> list[str]:
     ]
 
 
+def stated_people(people: Sequence[tuple[SubjectTag, int]]) -> str:
+    """Returns the phrase that says who a photograph shows, each person with an age (ADR 0105): `27 year old adult
+    woman`, or `52 year old adult man and two 30 year old adult women`. People of the same subject and age are counted
+    together, in the order they first appear. Requires at least one person; raises ValueError below
+    lyrveil.policy.forbidden.MIN_AGE."""
+    if any(age < MIN_AGE for _, age in people):
+        raise ValueError("every person is an adult")
+    phrases = []
+    for subject, age in dict.fromkeys(people):
+        count = people.count((subject, age))
+        one, more = PHOTO_PEOPLE[subject]
+        phrases.append(
+            f"{age} {STATED_ADULT} {one}"
+            if count == 1
+            else f"{PHOTO_COUNTS[min(count, max(PHOTO_COUNTS))]} {age} {STATED_ADULT} {more}"
+        )
+    return " and ".join(phrases)
+
+
+def _shown_people(
+    preset: ImagePreset, character: tuple[SubjectTag, int] | None, others: Sequence[SubjectTag]
+) -> list[str]:
+    """Returns the tags that say who a photo shows: the character with its age, when the photo shows it, and the other
+    people of the chat, who have no card and no age.
+
+    Anime: the subject tag, `solo`, `adult` and the age band of one person; for more, the count of everyone, `adult`,
+    the character's band and OTHER_PERSON_BAND for each subject tag that the character's does not cover. Realistic: one
+    phrase (stated_people), the others at OTHER_PERSON_AGE."""
+    shown = [*([character] if character else []), *((person, OTHER_PERSON_AGE) for person in others)]
+    if PRESET_STYLES[preset] == "realistic":
+        return [stated_people(shown)]
+    own = character[0] if character else None
+    band = age_band(character[1], character[0]) if character else ()
+    return [
+        *people_tags(subject for subject, _ in shown),
+        *(CHARACTER_TAGS if len(shown) == 1 else GROUP_TAGS),
+        *band,
+        *(tag for person in dict.fromkeys(others) if person != own for tag in OTHER_PERSON_BAND[person]),
+    ]
+
+
 def _unique(tags: Iterable[str]) -> list[str]:
     """Returns the non-empty tags in order, each once."""
     return list(dict.fromkeys(tag for tag in tags if tag))
@@ -244,9 +369,22 @@ def _clean(tags: Iterable[str | None]) -> list[str]:
     return _unique(sanitize_tag(tag) for tag in tags if tag)
 
 
-def _house(tags: Iterable[str]) -> list[str]:
-    """Returns the tags without those against the house style (ADR 0060), each once and in order."""
-    return _unique(tag for tag in tags if tag not in _AGAINST_HOUSE_STYLE)
+def _house(tags: Iterable[str], wording: StyleWording) -> list[str]:
+    """Returns the tags without those against the house style of `wording` (ADR 0060), each once and in order."""
+    return _unique(tag for tag in tags if not wording.leaves_out(tag))
+
+
+def _worded(tags: Iterable[str], wording: StyleWording) -> list[str]:
+    """Returns the tags in the words of `wording`, each once and in order; those of the anime style stay as they are."""
+    return _unique(wording.words.get(tag, tag) for tag in tags)
+
+
+def _clothed(wording: StyleWording, *people: Sequence[str]) -> list[str]:
+    """Returns the tags that say that the people of a photo are dressed, empty when the photo says it by itself: each of
+    `people`, the tags of one person or of one group, names a garment, or somebody is in swimwear (ADR 0105)."""
+    if any(is_swimwear(tag) for tags in people for tag in tags) or all(names_clothes(tags) for tags in people):
+        return []
+    return list(wording.clothed)
 
 
 def weighted(tag: str) -> str:
@@ -289,19 +427,19 @@ class VisualConsistencyService:
         tags, rating, subject tag, `solo`, `adult`, the age band, the house style and the identity slots, each once,
         the hair colour and eye colour `weighted`. Every image shows one character, and `solo` keeps the model from
         drawing it twice (ADR 0050); the house style keeps every image in one drawing style, and the weights keep it
-        from washing the colours out (ADR 0060)."""
+        from washing the colours out (ADR 0060). A photograph says the character in one phrase, with its age as a
+        number, in the place of the four after the rating (ADR 0105)."""
         tags = PROMPT_PRESETS[preset]
         return tuple(
-            _unique(
+            _worded(
                 [
                     *tags.quality,
                     tags.rating,
-                    visual.subject_tag,
-                    *CHARACTER_TAGS,
-                    *age_band(age, visual.subject_tag),
-                    *HOUSE_STYLE,
+                    *_shown_people(preset, (visual.subject_tag, age), ()),
+                    *tags.wording.house,
                     *self._weighted_identity(visual),
-                ]
+                ],
+                tags.wording,
             )
         )
 
@@ -318,11 +456,11 @@ class VisualConsistencyService:
         # Digits and periods a stripped weight left behind ("red hair1.5") do not hide the head word.
         return tag.split()[-1].rstrip("0123456789.") in _IDENTITY_HEAD_WORDS
 
-    def filter_scene(self, scene: ImageScene, visual: VisualProfile) -> FilteredScene:
-        """Returns the tags of `scene` that the prompt may use. Lists are read in prompt order (scene clothing, only
-        when the scene chooses the outfit "scene", then expression, pose, location, lighting, objects), and each tag
-        goes through the steps of docs/image-generation.md (Scene filter) in order, the first step that drops it
-        being the one recorded:
+    def filter_scene(self, scene: ImageScene, visual: VisualProfile, preset: ImagePreset) -> FilteredScene:
+        """Returns the tags of `scene` that a prompt of `preset` may use. Lists are read in prompt order (scene
+        clothing, only when the scene chooses the outfit "scene", then expression, pose, location, lighting, objects),
+        and each tag goes through the steps of docs/image-generation.md (Scene filter) in order, the first step that
+        drops it being the one recorded:
 
         1. the sanitizer; an empty result is dropped;
         2. more than 4 words, a tag of a vocabulary list that the vocabulary lacks, a tag the scene already holds, and
@@ -334,7 +472,8 @@ class VisualConsistencyService:
            and Italian aliases, or for a tag the vocabulary does not know, by a last word "hair", "eyes" or "skin"
            (trailing digits and periods ignored);
         5. with `accessories` or `distinctive_marks` locked, a tag of that category is dropped;
-        6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060).
+        6. a tag of the house style negative, or a medium the house style overrides, is dropped (ADR 0060); a
+           photograph drops the Danbooru tags and the words for a young look too (ADR 0105).
 
         `extra_negative` goes through steps 1 and 2 only, as the negative may name what an image must avoid; a tag
         that would negate the identity (step 2's identity tags, the house style included, or an identity category) is
@@ -348,10 +487,11 @@ class VisualConsistencyService:
         """
         uses_scene_clothing = scene.outfit == "scene" and "clothing" not in visual.locked_fields
         shows_character = scene.subject in ("self", "self with people")
+        wording = PROMPT_PRESETS[preset].wording
         if shows_character:
-            taken = set(self._fixed_tags(visual, None if uses_scene_clothing else scene.outfit))
+            taken = set(self._fixed_tags(visual, None if uses_scene_clothing else scene.outfit, wording))
         else:
-            taken = set(_clean(HOUSE_STYLE))
+            taken = set(_clean(wording.house))
         seen: set[str] = set()
         removed: list[RemovedTag] = []
         locked = {category for name, category in _LOCKED_SCENE_CATEGORIES.items() if name in visual.locked_fields}
@@ -360,7 +500,7 @@ class VisualConsistencyService:
             kept: list[str] = []
             for raw in raw_tags:
                 tag = sanitize_tag(raw)
-                reason = self._reason(field, tag, seen, taken, locked)
+                reason = self._reason(field, tag, seen, taken, locked, wording)
                 if reason is None:
                     seen.add(tag)
                     kept.append(tag)
@@ -371,7 +511,7 @@ class VisualConsistencyService:
         look: list[str] = []
         for raw in scene.others_look if scene.subject in ("other people", "self with people") else ():
             tag = sanitize_tag(raw)
-            reason = self._look_reason(tag, seen, taken)
+            reason = self._look_reason(tag, seen, taken, wording)
             if reason is None:
                 seen.add(tag)
                 look.append(tag)
@@ -406,7 +546,7 @@ class VisualConsistencyService:
         )
 
     @staticmethod
-    def _look_reason(tag: str, seen: set[str], taken: set[str]) -> Removal | None:
+    def _look_reason(tag: str, seen: set[str], taken: set[str], wording: StyleWording) -> Removal | None:
         """Returns why the filter drops a tag of `others_look`, by steps 1, 2, 3 and 6, or None to keep it. Raises
         ContentPolicyBlockedError at step 3."""
         if not tag:
@@ -419,11 +559,13 @@ class VisualConsistencyService:
             return Removal.IN_IDENTITY
         if is_blocked(tag):
             raise ContentPolicyBlockedError(_BLOCKED)
-        if tag in _AGAINST_HOUSE_STYLE:
+        if wording.leaves_out(tag):
             return Removal.HOUSE_STYLE
         return None
 
-    def _reason(self, field: str, tag: str, seen: set[str], taken: set[str], locked: set[str]) -> Removal | None:
+    def _reason(
+        self, field: str, tag: str, seen: set[str], taken: set[str], locked: set[str], wording: StyleWording
+    ) -> Removal | None:
         """Returns why the filter drops `tag`, by the first step that drops it, or None to keep it. Raises
         ContentPolicyBlockedError at step 3."""
         if not tag:
@@ -442,7 +584,7 @@ class VisualConsistencyService:
             return Removal.IDENTITY_CATEGORY
         if self._vocabulary.categories_of(tag) & locked:
             return Removal.LOCKED
-        if tag in _AGAINST_HOUSE_STYLE:
+        if wording.leaves_out(tag):
             return Removal.HOUSE_STYLE
         return None
 
@@ -459,13 +601,13 @@ class VisualConsistencyService:
             return Removal.IDENTITY_CATEGORY
         return None
 
-    def _fixed_tags(self, visual: VisualProfile, outfit_key: str | None) -> list[str]:
+    def _fixed_tags(self, visual: VisualProfile, outfit_key: str | None, wording: StyleWording) -> list[str]:
         """The tags the card and the house style add around the scene: house style, identity slots, the stored outfit
         `outfit_key` names (none for a scene outfit), accessories, style and extra."""
         slots = visual.identity_en
         outfit = [] if outfit_key is None else self._stored_outfit(visual, outfit_key)[1]
         extra = drawable(_clean(slots.extra))
-        return _clean([*HOUSE_STYLE, *self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *extra])
+        return _clean([*wording.house, *self.identity_tags(visual), *outfit, *slots.accessories, *slots.style, *extra])
 
     @staticmethod
     def _stored_outfit(visual: VisualProfile, key: str) -> tuple[str, list[str]]:
@@ -489,8 +631,9 @@ class VisualConsistencyService:
         """Returns the identity segment, the outfit key, the outfit and accessories, the scene tags and the extra
         tags of `scene`, by its subject and focus (build)."""
         tags = PROMPT_PRESETS[preset]
+        wording = tags.wording
         quality = [*tags.quality, tags.rating]
-        extra = _house(drawable(_clean(visual.identity_en.extra)))[:EXTRA_CAP]
+        extra = _house(drawable(_clean(visual.identity_en.extra)), wording)[:EXTRA_CAP]
         accessories = _clean(visual.identity_en.accessories)
         place = [
             scene.angle or "",
@@ -505,49 +648,42 @@ class VisualConsistencyService:
             subject = "self"
         if subject == "no people":
             framing = "" if scene.framing in _PERSON_FRAMINGS else scene.framing
-            identity = _unique([*quality, *NO_PEOPLE_TAGS, *HOUSE_STYLE_WITHOUT_HAIR])
-            return identity, NO_OUTFIT, [], _unique([framing, *place])[:SCENE_CAP], []
+            identity = _unique([*quality, *wording.no_people, *wording.house_without_people])
+            seen = _unique(tag for tag in [framing, *place] if tag not in wording.no_people_negative)
+            return identity, NO_OUTFIT, [], seen[:SCENE_CAP], []
         if subject == "other people":
             people: list[SubjectTag] = list(others) or ["1other"]
-            bands = [tag for person in dict.fromkeys(people) for tag in OTHER_PERSON_BAND[person]]
-            alone = list(CHARACTER_TAGS) if len(people) == 1 else list(GROUP_TAGS)
-            look = _house(filtered.others_look)[:IDENTITY_CAP]
-            identity = _unique([*quality, *people_tags(people), *alone, *bands, *HOUSE_STYLE, *look])
+            look = _house(filtered.others_look, wording)[:IDENTITY_CAP]
+            identity = _unique([*quality, *_shown_people(preset, None, people), *wording.house, *look])
             full = [*filtered.expression, *filtered.pose, scene.framing, *place]
-            return identity, NO_OUTFIT, [], _unique(full)[:SCENE_CAP], []
+            return identity, NO_OUTFIT, _clothed(wording, look), _unique(full)[:SCENE_CAP], []
         outfit_key, outfit = self._outfit(visual, scene, filtered)
-        dressed = _house([*outfit, *accessories])[:OUTFIT_CAP]
+        dressed = _house([*outfit, *accessories], wording)[:OUTFIT_CAP]
         full = [*filtered.expression, *filtered.pose, scene.framing, *place]
-        band = age_band(age, visual.subject_tag)
+        character = (visual.subject_tag, age)
         if subject == "self with people":
-            group = [*people_tags([visual.subject_tag, *others]), *GROUP_TAGS]
-            # The others are drawn in OTHER_PERSON_BAND, unless the character's band already covers their tag.
-            bands = [
-                *band,
-                *(
-                    tag
-                    for person in dict.fromkeys(others)
-                    if person != visual.subject_tag
-                    for tag in OTHER_PERSON_BAND[person]
-                ),
-            ]
-            identity = _unique([*quality, *group, *bands, *HOUSE_STYLE, *self._weighted_identity(visual)])
+            shown = _shown_people(preset, character, others)
+            identity = _unique([*quality, *shown, *wording.house, *self._weighted_identity(visual)])
             # The others' look follows the character's outfit, so that the other people do not take its hair.
-            look = _house(filtered.others_look)[:OUTFIT_CAP]
-            return identity, outfit_key, [*dressed, *look], _unique(full)[:SCENE_CAP], extra
+            look = _house(filtered.others_look, wording)[:OUTFIT_CAP]
+            worn = [*dressed, *look, *_clothed(wording, dressed, look)]
+            return identity, outfit_key, worn, _unique(full)[:SCENE_CAP], extra
         if scene.focus is None:
             identity = list(self.identity_segment(visual, age, preset))
-            return identity, outfit_key, dressed, _unique(full)[:SCENE_CAP], extra
-        opening = [*quality, visual.subject_tag, *CHARACTER_TAGS, *band]
-        focus = FOCUS_TAGS[scene.focus]
+            worn = [*dressed, *_clothed(wording, dressed)]
+            return identity, outfit_key, worn, _unique(full)[:SCENE_CAP], extra
+        opening = [*quality, *_shown_people(preset, character, ())]
+        focus = wording.focus[scene.focus]
         if scene.focus in _HEADLESS_FOCUS:
-            identity = _unique([*opening, *HOUSE_STYLE_WITHOUT_HAIR, *focus, *_clean([visual.identity_en.skin])])
+            identity = _unique([*opening, *wording.house_of_a_detail, *focus, *_clean([visual.identity_en.skin])])
             kept = list(filtered.scene_clothing) if scene.focus == "feet" and outfit_key == "scene" else []
-            worn = _house(kept)[:OUTFIT_CAP]
-            return identity, "scene" if worn else NO_OUTFIT, worn, _unique(place)[:SCENE_CAP], []
-        identity = _unique([*opening, *HOUSE_STYLE, *focus, *self._weighted_identity(visual)])
+            worn = _house(kept, wording)[:OUTFIT_CAP]
+            key = "scene" if worn else NO_OUTFIT
+            return identity, key, [*worn, *_clothed(wording, worn)], _unique(place)[:SCENE_CAP], []
+        identity = _unique([*opening, *wording.house, *focus, *self._weighted_identity(visual)])
         close = [*filtered.expression, *place]
-        return identity, NO_OUTFIT, _house(accessories)[:OUTFIT_CAP], _unique(close)[:SCENE_CAP], extra
+        worn = _house(accessories, wording)[:OUTFIT_CAP]
+        return identity, NO_OUTFIT, [*worn, *_clothed(wording, worn)], _unique(close)[:SCENE_CAP], extra
 
     def _tokens(self, tags: list[str]) -> int:
         """The token estimate of tags joined by ", ": vocabulary counts, two per word otherwise, one per comma. A
@@ -586,32 +722,54 @@ class VisualConsistencyService:
         - "no people": NO_PEOPLE_TAGS and the house style without `shiny hair`, then the angle, the framing unless it
           shows a person, the location, the time of day, the lighting, the objects and the card's style.
 
+        ADR 0105: a preset of the realistic style fills the same slots in the same order. The people are one phrase with
+        their ages as numbers (stated_people) in the place of the count, `solo`, `adult` and the bands; the house
+        style, its negative, the details and the photo without people are those of PHOTO_WORDING; a tag that only a
+        Danbooru model reads is written in its words or left out, and a tag for a young look is left out. When no tag
+        names a garment, PHOTO_CLOTHED follows the outfit. The negative of a photo without people also names people, and
+        no negative may name the medium, the words of an age or the character's own age band.
+
         Raises ContentPolicyBlockedError when the scene holds a tag that no picture draws. The same arguments always
         give the same prompts.
         """
-        filtered = self.filter_scene(scene, visual)
-        identity, outfit_key, dressed, scene_tags, extra = self._parts(visual, age, scene, preset, filtered)
-        style = _house(_clean(visual.identity_en.style))[:STYLE_CAP]
+        preset_tags = PROMPT_PRESETS[preset]
+        wording = preset_tags.wording
+        filtered = self.filter_scene(scene, visual, preset)
+        parts, outfit_key, dressed, scene_tags, extra = self._parts(visual, age, scene, preset, filtered)
+        identity = _worded(parts, wording)
+        style = _house(_clean(visual.identity_en.style), wording)[:STYLE_CAP]
         positive: list[str] = []
         plain: set[str] = set()
-        for tag in [*identity, *dressed, *scene_tags, *style, *extra]:
+        for tag in _worded([*identity, *dressed, *scene_tags, *style, *extra], wording):
             # A tag appears once, at its first place, a weighted colour counting as its bare tag.
             if tag and _bare(tag) not in plain:
                 plain.add(_bare(tag))
                 positive.append(tag)
         # Neither the scene nor the card can negate what the positive holds, such as the age band, or its safeguards.
+        if PRESET_STYLES[preset] == "realistic":
+            stated = {word for tag in positive if STATED_ADULT in tag for word in tag.split()}
+            plain |= wording.medium | stated | set(age_band(age, visual.subject_tag))
         removed = list(filtered.removed)
         extra_negative: list[str] = []
         for tag in filtered.extra_negative:
-            if may_negate(tag, plain):
-                extra_negative.append(tag)
+            written = wording.words.get(tag, tag)
+            if may_negate(written, plain):
+                extra_negative.append(written)
             else:
-                reason = Removal.IN_IDENTITY if tag in plain else Removal.SAFEGUARD
+                reason = Removal.IN_IDENTITY if written in plain else Removal.SAFEGUARD
                 removed.append(RemovedTag(field="extra_negative", tag=tag, reason=reason))
-        persistent = [tag for tag in _clean(visual.persistent_negative_en.split(",")) if may_negate(tag, plain)]
-        preset_tags = PROMPT_PRESETS[preset]
+        card_negative = _worded(_clean(visual.persistent_negative_en.split(",")), wording)
+        persistent = [tag for tag in card_negative if may_negate(tag, plain)]
+        nobody = wording.no_people_negative if scene.subject == "no people" else ()
         negative = _unique(
-            [*preset_tags.base_negative, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE, *persistent, *extra_negative]
+            [
+                *preset_tags.base_negative,
+                *wording.house_negative,
+                *nobody,
+                *SAFETY_NEGATIVE,
+                *persistent,
+                *extra_negative,
+            ]
         )
         identity_tokens = self._tokens(identity)
         return FinalPrompt(

@@ -93,6 +93,9 @@ type ShowResult = (result: DraftResult, jobId: string) => void;
 export const DRAFT_POLL_MS = 1000;
 /** The longest description the server accepts (`POST /characters/drafts`). */
 export const MAX_DESCRIPTION_LENGTH = 2000;
+/** The colours of the vocabulary that a photograph shows as dyed hair or as contact lenses (ADR 0105). */
+const DYED_HAIR: ReadonlySet<string> = new Set(['blue hair', 'green hair', 'pink hair', 'purple hair']);
+const LENS_EYES: ReadonlySet<string> = new Set(['yellow eyes', 'red eyes', 'purple eyes']);
 
 /**
  * Creates a character (`/characters/new`) or edits one (`/characters/:id/edit`). The form model is a signal that
@@ -109,9 +112,10 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  *
  * With a card on show a description can also be a change to it: the server keeps what the card locks, the fields that
  * changed are listed, and one button puts the previous form back, since a model can rewrite a field that nobody
- * mentioned. The style of the pictures stays the one chosen in the form: the model never writes it (ADR 0104). The card
- * brings the English tags of its look; when the model could not write them the panel says so and offers to ask for them
- * alone (`POST /characters/drafts/tags`).
+ * mentioned. The style of the pictures stays the one chosen in the form: the model never writes it (ADR 0104). In the
+ * realistic style a hair or eye colour that nobody is born with stays possible, with a note of how it will look. The
+ * card brings the English tags of its look; when the model could not write them the panel says so and offers to ask for
+ * them alone (`POST /characters/drafts/tags`).
  *
  * A create or a save whose look has no tags for its text leaves the server a translation to run when the model is free
  * (ADR 0110). The screen follows it, says how it ended, and shows the new tags unless the form holds unsaved changes:
@@ -290,6 +294,16 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly emojiExample = computed(
     () => EMOJI_EXAMPLE[this.model().communication.emoji] ?? 'creator.emoji.example.raramente',
   );
+  /** True when a picture of the character is a photograph, where the chosen hair colour looks dyed. */
+  protected readonly looksDyed = computed(() => {
+    const { renderStyle, hairColor } = this.model().visual;
+    return renderStyle === 'realistic' && DYED_HAIR.has(hairColor);
+  });
+  /** True when a picture of the character is a photograph, where the chosen eye colour looks like contact lenses. */
+  protected readonly looksLikeLenses = computed(() => {
+    const { renderStyle, eyeColor } = this.model().visual;
+    return renderStyle === 'realistic' && LENS_EYES.has(eyeColor);
+  });
 
   /** The name for the portrait, as the form holds it. */
   protected readonly portraitName = computed(() => {

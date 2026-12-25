@@ -21,6 +21,8 @@ Images:
   counts everyone with PEOPLE_COUNT_TAGS, keeps `adult` (GROUP_TAGS) and draws each other person in OTHER_PERSON_BAND;
   a photo without people opens with NO_PEOPLE_TAGS. Every photo carries `adult`, and every photo that shows a person
   an adult age band.
+- A picture of the realistic style (ADR 0105) has the same slots in the words of a photograph: the PHOTO_ lists. The
+  age of every person it shows is a number followed by STATED_ADULT.
 - NOT_UNDERWEAR_PHRASES: sportswear and beachwear whose name holds a word for underwear.
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks,
@@ -147,6 +149,69 @@ OTHER_PERSON_BAND: Mapping[str, tuple[str, ...]] = AGE_BANDS[0][1]
 # A photo of a place, an animal, a dish or an object: it opens with these tags after the rating. `adult` stays even
 # here, so that every prompt Lyrveil writes carries it, should the image model draw someone anyway.
 NO_PEOPLE_TAGS = ("no humans", "adult")
+
+# ADR 0105: the pictures of the realistic style. The slots and their order are those above; the words are the short
+# English phrases a photograph model was trained on, with no Danbooru tag.
+#
+# Every person of a photograph is a phrase: its age as a number, STATED_ADULT, then its word of PHOTO_PEOPLE, for one
+# person and for more. No other word about the age stands beside it, and none that makes somebody look younger, at any
+# age.
+STATED_ADULT = "year old adult"
+PHOTO_PEOPLE: Mapping[str, tuple[str, str]] = MappingProxyType(
+    {"1girl": ("woman", "women"), "1boy": ("man", "men"), "1other": ("person", "people")}
+)
+PHOTO_COUNTS: Mapping[int, str] = MappingProxyType({2: "two", 3: "three", 4: "four"})
+# Another person of the chat has no card and no age. A photograph states this one, well above
+# lyrveil.policy.forbidden.MIN_AGE, since a model can draw somebody younger than it is told.
+OTHER_PERSON_AGE = 30
+# The house style of every photograph, after the people; its mirror is lyrveil.policy.forbidden.PHOTO_STYLE_NEGATIVE.
+# It names no lens, no camera and no artist.
+PHOTO_HOUSE_STYLE = ("natural skin texture", "natural light", "candid photo")
+PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE = tuple(phrase for phrase in PHOTO_HOUSE_STYLE if "skin" not in phrase)
+# What FOCUS_TAGS and NO_PEOPLE_TAGS are for a photograph. `no people` is not here: SDXL's text encoders read a negation
+# badly, so the people go in the negative (lyrveil.policy.forbidden.PHOTO_NO_PEOPLE_NEGATIVE).
+PHOTO_FOCUS_TAGS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "hands": ("close-up of the hands", "first person view", "fingernails"),
+        "feet": ("close-up of the feet", "toes"),
+        "eyes": ("close-up of the eyes",),
+    }
+)
+PHOTO_NO_PEOPLE_TAGS = ("adult",)
+# What a photograph says of a person when no tag names a garment, such as a card with no outfit: the photographic models
+# can draw nudity that nobody asked for. A garment is one of lyrveil.policy.forbidden.COVERING_CLOTHES or one of these.
+PHOTO_CLOTHED = ("fully clothed",)
+SWIMWEAR_TERMS = word_list(
+    """
+    swimwear, swimsuit, swimsuits, bathing suit, bathing suits, bikini, bikinis, swim briefs, swim trunks, wetsuit,
+    wetsuits, sports bra, sports bras, leotard, leotards
+    """
+)
+# The tags of the vocabulary, the framings and the angles that only a Danbooru model reads as meant, with the words a
+# photograph uses for them. Every other tag is plain English and stays.
+PHOTO_WORDS: Mapping[str, str] = MappingProxyType(
+    {
+        "portrait": "head and shoulders portrait",
+        "upper body": "waist-up shot",
+        "cowboy shot": "three-quarter length shot",
+        "full body": "full body shot",
+        "straight-on": "front view",
+        "from side": "side view",
+        "from behind": "seen from behind",
+        "from above": "high angle shot",
+        "from below": "low angle shot",
+        "pov": "first person view",
+        "dutch angle": "tilted camera angle",
+        "looking at viewer": "looking at the camera",
+        "hand on own chin": "hand on chin",
+        "medium hair": "shoulder-length hair",
+        "twintails": "two pigtails",
+        "ahoge": "one stray lock of hair",
+        "sidelocks": "locks of hair beside the face",
+        "tan": "tanned skin",
+        "mole": "skin mole",
+    }
+)
 
 # ADR 0103: sportswear and beachwear whose name holds a word of lyrveil.policy.forbidden.UNDERWEAR_TERMS, written as the
 # guard's `normalize` writes text. They are clothes of their own, so they are removed before the check on underwear.

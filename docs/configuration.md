@@ -152,7 +152,9 @@ Listed in [Memory engine](memory-engine.md#settings).
 
 ### Images
 
-First-pass defaults come from the image profile's preset. A changed value is stored for the active profile only.
+Defaults come from the image profile's preset. The table gives those of the anime presets; the realistic profiles have
+30 steps, CFG 5, `dpmpp_2m_sde`, `karras`, and 15 steps at 0.33 in the second pass
+([ADR 0105](decisions/0105-the-words-of-a-photograph.md)). A changed value is stored for the active profile only.
 
 | Key | Default | Range |
 | --- | --- | --- |

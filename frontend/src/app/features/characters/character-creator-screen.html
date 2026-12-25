@@ -625,9 +625,18 @@
           </span>
         </lyr-field>
         <div class="grid">
-          <lyr-field [label]="'creator.hairColor' | t" fid="creator-hair-color" [field]="f.visual.hairColor">
+          <lyr-field
+            [label]="'creator.hairColor' | t"
+            fid="creator-hair-color"
+            [field]="f.visual.hairColor"
+            [hint]="looksDyed() ? ('creator.hairColor.photo' | t) : ''"
+          >
             <span class="ob-select">
-              <select id="creator-hair-color" [formField]="f.visual.hairColor">
+              <select
+                id="creator-hair-color"
+                [formField]="f.visual.hairColor"
+                [attr.aria-describedby]="looksDyed() ? 'creator-hair-color-hint' : null"
+              >
                 <option value="">{{ 'creator.none' | t }}</option>
                 @for (entry of vocabulary().entries('hair_color'); track entry.tag) {
                   <option [value]="entry.tag">{{ entry.aliases_it[0] }} ({{ entry.tag }})</option>
@@ -647,9 +656,18 @@
               <ob-icon name="chevron-down" [size]="18" />
             </span>
           </lyr-field>
-          <lyr-field [label]="'creator.eyeColor' | t" fid="creator-eye-color" [field]="f.visual.eyeColor">
+          <lyr-field
+            [label]="'creator.eyeColor' | t"
+            fid="creator-eye-color"
+            [field]="f.visual.eyeColor"
+            [hint]="looksLikeLenses() ? ('creator.eyeColor.photo' | t) : ''"
+          >
             <span class="ob-select">
-              <select id="creator-eye-color" [formField]="f.visual.eyeColor">
+              <select
+                id="creator-eye-color"
+                [formField]="f.visual.eyeColor"
+                [attr.aria-describedby]="looksLikeLenses() ? 'creator-eye-color-hint' : null"
+              >
                 <option value="">{{ 'creator.none' | t }}</option>
                 @for (entry of vocabulary().entries('eye_color'); track entry.tag) {
                   <option [value]="entry.tag">{{ entry.aliases_it[0] }} ({{ entry.tag }})</option>

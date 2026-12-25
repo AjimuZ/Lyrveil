@@ -14,7 +14,7 @@ from lyrveil.images.safeguards import check_stored_prompt, drawable, may_negate,
 from lyrveil.images.tags import load_vocabulary
 from lyrveil.images.visual_consistency import PROMPT_PRESETS, Removal, RemovedTag
 from lyrveil.policy import allowed, forbidden
-from lyrveil.policy.forbidden import HOUSE_STYLE_NEGATIVE, SAFETY_NEGATIVE
+from lyrveil.policy.forbidden import SAFETY_NEGATIVE
 from unit.test_visual_consistency import SERVICE, nerea, scene
 
 PRESETS: tuple[ImagePreset, ...] = get_args(ImagePreset)
@@ -24,6 +24,8 @@ LISTS = {
     "COVERING_CLOTHES": forbidden.COVERING_CLOTHES,
     "NEVER_NEGATED": forbidden.NEVER_NEGATED,
     "NOT_UNDERWEAR_PHRASES": allowed.NOT_UNDERWEAR_PHRASES,
+    "PHOTO_YOUTH_TERMS": forbidden.PHOTO_YOUTH_TERMS,
+    "SWIMWEAR_TERMS": allowed.SWIMWEAR_TERMS,
 }
 
 
@@ -41,7 +43,7 @@ def test_no_tag_of_the_vocabulary_or_of_a_built_prompt_is_refused() -> None:
         for age in (18, 35, 50, 80):
             assert undrawable(SERVICE.build(nerea(), age, scene(), preset).positive.split(", ")) == set()
         # The terms Lyrveil negates on its own never fight the adult look or the clothes.
-        for term in (*PROMPT_PRESETS[preset].base_negative, *HOUSE_STYLE_NEGATIVE):
+        for term in (*PROMPT_PRESETS[preset].base_negative, *PROMPT_PRESETS[preset].wording.house_negative):
             assert may_negate(term, ["1girl", "adult"]), term
 
 
@@ -144,7 +146,8 @@ def test_a_scene_at_the_sea_is_drawn_in_its_swimwear() -> None:
 def test_neither_the_card_nor_the_scene_negates_the_adult_look_or_the_clothes(preset: ImagePreset) -> None:
     visual = nerea(persistent_negative_en="(adult:1.4), mature, clothes, jackets, canvas jacket, woman1.2, straw hat")
     prompt = SERVICE.build(visual, 27, scene(extra_negative=["fully clothed", "jacket", "dress", "rain"]), preset)
-    base = [*PROMPT_PRESETS[preset].base_negative, *HOUSE_STYLE_NEGATIVE, *SAFETY_NEGATIVE]
+    tags = PROMPT_PRESETS[preset]
+    base = [*tags.base_negative, *tags.wording.house_negative, *SAFETY_NEGATIVE]
     # The picture wears a jacket and no dress, so only the dress may be negated.
     assert prompt.negative.split(", ") == [*base, "straw hat", "dress", "rain"]
     assert prompt.removed == tuple(

@@ -3,9 +3,8 @@ with no database import, so that a tool outside the backend, such as the Forgia 
 values (ADR 0073)."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Self
 
 from lyrveil.catalog import PRESET_STYLES, ImagePreset, ImageProfile
 from lyrveil.domain.card import RenderStyle
@@ -24,7 +23,8 @@ class ImageSettings:
     and the sampler values of docs/image-generation.md (Default parameters).
 
     The defaults are the documented ones of `noobai-xl-1.1`, the catalog's default anime profile on every tier (ADR
-    0051); a unit test keeps the two the same. The backend's own come from the user's choice, through
+    0051); a unit test keeps the two the same. The sampler values of another preset are in PRESET_SETTINGS, so build the
+    settings of a profile with `for_profile` or `for_checkpoint`. The backend's own come from the user's choice, through
     `ModelProfiles.image_settings` (ADR 0088). `checkpoint_file` always comes from the catalog or a registered custom
     profile, never from user text.
     """
@@ -80,28 +80,61 @@ class ImageSettings:
             refine_denoise=self.refine_denoise,
         )
 
-    @classmethod
-    def for_profile(cls, profile: ImageProfile, quality: QualityPreset = "alta") -> Self:
-        """Returns the settings of a catalog image profile, with the documented sampler values. Raises ValueError for a
-        profile that `can_draw` refuses."""
+    @staticmethod
+    def for_profile(profile: ImageProfile, quality: QualityPreset = "alta") -> "ImageSettings":
+        """Returns the settings of a catalog image profile, with the documented sampler values of its preset. Raises
+        ValueError for a profile that `can_draw` refuses."""
         if profile.file is None:
             raise ValueError(f"no graph draws with the files of the image profile {profile.id}")
-        return cls(
-            profile_id=profile.id,
-            checkpoint_file=profile.file,
-            checkpoint_sha256=profile.sha256,
-            preset=profile.defaults,
+        return ImageSettings.for_checkpoint(
+            profile.id, profile.file, profile.sha256, preset=profile.defaults, quality=quality
+        )
+
+    @staticmethod
+    def for_checkpoint(
+        profile_id: str,
+        checkpoint_file: str,
+        checkpoint_sha256: str | None,
+        *,
+        preset: ImagePreset,
+        quality: QualityPreset = "alta",
+    ) -> "ImageSettings":
+        """Returns the settings of a checkpoint, from the catalog or registered, that draws with `preset`: the preset's
+        sampler values (PRESET_SETTINGS)."""
+        return replace(
+            PRESET_SETTINGS[preset],
+            profile_id=profile_id,
+            checkpoint_file=checkpoint_file,
+            checkpoint_sha256=checkpoint_sha256,
             quality=quality,
         )
 
 
+PRESET_SETTINGS: Mapping[ImagePreset, ImageSettings] = MappingProxyType(
+    {
+        "illustrious": ImageSettings(preset="illustrious"),
+        "noobai": ImageSettings(),
+        # The settings of the Juggernaut XL Ragnarok card, with the CFG of its portraits for both passes (ADR 0105). The
+        # card says nothing about CLIP skip: 2 is the layer SDXL was trained with.
+        "photo": ImageSettings(
+            preset="photo",
+            steps=30,
+            cfg=5.0,
+            sampler="dpmpp_2m_sde",
+            scheduler="karras",
+            refine_steps=15,
+            refine_denoise=0.33,
+        ),
+    }
+)
+"""The documented sampler values of each prompt preset (docs/image-generation.md, First pass and Quality presets). The
+checkpoint named in them is a placeholder that for_checkpoint always replaces."""
+
 DEFAULT_SETTINGS: Mapping[RenderStyle, ImageSettings] = MappingProxyType(
     {
         "anime": ImageSettings(),
-        "realistic": ImageSettings(
-            profile_id="juggernaut-xl-ragnarok",
-            checkpoint_file="juggernautXL_ragnarok.safetensors",
-            preset="photo",
+        "realistic": ImageSettings.for_checkpoint(
+            "juggernaut-xl-ragnarok", "juggernautXL_ragnarok.safetensors", None, preset="photo"
         ),
     }
 )

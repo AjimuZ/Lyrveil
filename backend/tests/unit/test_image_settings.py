@@ -1,8 +1,18 @@
 """The image settings of each style (ADR 0104): a source that follows the user's choice is asked for the profile and the
-style of the picture, and a fixed value never draws the other style."""
+style of the picture, and a fixed value never draws the other style. And the sampler values of each prompt preset (ADR
+0105): the anime ones are those of before, and a photograph has its own in both passes."""
 
+from typing import Any, get_args
+
+from lyrveil.catalog import ImagePreset
 from lyrveil.domain.card import RenderStyle
-from lyrveil.images.settings import DEFAULT_SETTINGS, ImageSettings, current_image_settings
+from lyrveil.images.settings import DEFAULT_SETTINGS, PRESET_SETTINGS, ImageSettings, current_image_settings
+from lyrveil.images.workflows import build_workflow
+
+
+def sampler_values(settings: ImageSettings) -> dict[str, Any]:
+    names = ("steps", "cfg", "sampler", "scheduler", "clip_skip", "refine_steps", "refine_denoise")
+    return {name: getattr(settings, name) for name in names}
 
 
 def test_a_callable_source_gets_the_profile_and_the_style_of_the_picture() -> None:
@@ -21,3 +31,45 @@ def test_a_fixed_value_gives_way_to_the_defaults_of_the_other_style() -> None:
     fixed = ImageSettings(steps=20)
     assert current_image_settings(fixed, None, "anime") is fixed
     assert current_image_settings(fixed, None, "realistic") == DEFAULT_SETTINGS["realistic"]
+
+
+def test_every_preset_has_its_documented_sampler_values() -> None:
+    assert set(PRESET_SETTINGS) == set(get_args(ImagePreset))
+    assert all(settings.preset == preset for preset, settings in PRESET_SETTINGS.items())
+    anime = {
+        "steps": 28,
+        "cfg": 5.5,
+        "sampler": "euler_ancestral",
+        "scheduler": "normal",
+        "clip_skip": 2,
+        "refine_steps": 14,
+        "refine_denoise": 0.45,
+    }
+    assert sampler_values(PRESET_SETTINGS["noobai"]) == sampler_values(PRESET_SETTINGS["illustrious"]) == anime
+    assert sampler_values(PRESET_SETTINGS["photo"]) == {
+        "steps": 30,
+        "cfg": 5.0,
+        "sampler": "dpmpp_2m_sde",
+        "scheduler": "karras",
+        "clip_skip": 2,
+        "refine_steps": 15,
+        "refine_denoise": 0.33,
+    }
+
+
+def test_a_checkpoint_draws_both_passes_with_the_values_of_its_preset() -> None:
+    settings = ImageSettings.for_checkpoint("custom-1", "mine.safetensors", "ab" * 32, preset="photo", quality="rapida")
+    assert (settings.profile_id, settings.checkpoint_file, settings.checkpoint_sha256, settings.quality) == (
+        "custom-1",
+        "mine.safetensors",
+        "ab" * 32,
+        "rapida",
+    )
+    assert sampler_values(settings) == sampler_values(PRESET_SETTINGS["photo"])
+    spec = settings.workflow_spec(quality="alta", aspect="portrait", positive="photograph", negative="child", seed=7)
+    graph = build_workflow(spec)
+    first, second = graph["6"]["inputs"], graph["11"]["inputs"]
+    assert graph["1"]["inputs"]["ckpt_name"] == "mine.safetensors"
+    assert (first["steps"], first["cfg"]) == (30, 5.0)
+    assert (first["sampler_name"], first["scheduler"]) == ("dpmpp_2m_sde", "karras")
+    assert (second["steps"], second["cfg"], second["denoise"]) == (15, 5.0, 0.33)

@@ -63,7 +63,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0057](0057-obsidian-bloom-2.md) | Obsidian Bloom 2: the mockup's palette, Inter, Lucide icons and WhatsApp's structure on phones | Accepted, delivered (P13.1 to P13.12); the proactive controls it left out added by [0086](0086-proactive-settings-in-the-api-and-the-screens.md), the search on the server added by [0087](0087-the-find-bar-searches-the-whole-chat.md) |
 | [0058](0058-showcase-screenshots-from-real-models.md) | README screenshots from the real models, on a separate data volume | Accepted, delivered (P14.2) |
 | [0059](0059-italian-and-english-interface.md) | The interface in Italian and English | Accepted, delivered (P14.1) |
-| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted; for the anime characters since [0104](0104-the-style-of-a-character-and-its-image-model.md) |
+| [0060](0060-one-anime-house-style.md) | One anime house style for every image | Accepted; for the anime characters since [0104](0104-the-style-of-a-character-and-its-image-model.md), a photograph has the words of [0105](0105-the-words-of-a-photograph.md) |
 | [0061](0061-real-time-on-by-default.md) | Real time on by default, with a switch to turn it off | Accepted |
 | [0062](0062-content-policy-in-two-mirrored-files.md) | The content policy in two mirrored files: what is forbidden, what is allowed or always added | Accepted; its image lists amended by [0103](0103-nothing-switches-off-an-image-safeguard.md) |
 | [0063](0063-definitive-deletion-and-debug-mode.md) | Deleting a chat or a character is definitive and leaves no trace; a per-chat debug mode, off by default | Accepted; its debug texts amended by [0075](0075-the-debug-mode-keeps-the-phone-rule.md) |
@@ -73,8 +73,8 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0068](0068-the-character-writes-from-the-phone.md) | The character writes from the phone, never in the same place as the user | Accepted; its rule extended by [0074](0074-the-phone-rule-outlasts-the-chat.md) |
 | [0069](0069-asking-to-see-is-asking-for-a-photo.md) | Asking to see is asking for a photo: the view rule of the image request detector | Accepted |
 | [0070](0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md) | A photo keeps the place and clothes of the chat: the scene reads the caption and the previous photo | Accepted |
-| [0071](0071-a-photo-shows-what-was-asked.md) | A photo shows what was asked: its subject (the character, with others, others, no people) and its detail | Accepted |
-| [0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md) | The hands seen by the character, the toes in the feet, `bad feet` in the NoobAI negative | Accepted |
+| [0071](0071-a-photo-shows-what-was-asked.md) | A photo shows what was asked: its subject (the character, with others, others, no people) and its detail | Accepted; its tags in a photograph are those of [0105](0105-the-words-of-a-photograph.md) |
+| [0072](0072-hands-seen-by-the-character-and-toes-in-the-feet.md) | The hands seen by the character, the toes in the feet, `bad feet` in the NoobAI negative | Accepted; its tags in a photograph are those of [0105](0105-the-words-of-a-photograph.md) |
 | [0073](0073-the-character-picture-replaces-character-cards.md) | The character picture replaces the Character Cards | Accepted |
 | [0074](0074-the-phone-rule-outlasts-the-chat.md) | The phone rule outranks the memories, the summary and the earlier messages, and covers the gestures the user writes | Accepted |
 | [0075](0075-the-debug-mode-keeps-the-phone-rule.md) | The debug mode says yes to everything, by message: it keeps the phone rule | Accepted |
@@ -109,3 +109,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0097](0097-a-short-profile-of-the-user.md) | A short profile of the user, chosen by code from the sure memories, closes the stable text of every prompt | Accepted |
 | [0098](0098-the-users-own-words-beside-a-memory.md) | The best recalled memories bring the user's own words, with their day, from messages that the history no longer holds | Accepted |
 | [0096](0096-no-message-is-forgotten-in-silence.md) | A chat that goes quiet is read after 15 minutes; a message that the last prompt left out gets a summary at once | Accepted |
+| [0105](0105-the-words-of-a-photograph.md) | The words of a photograph: the age as a number, clothes always said, its own house style, negative and sampler values | Accepted |

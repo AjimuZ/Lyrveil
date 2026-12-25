@@ -1,0 +1,331 @@
+[
+  {
+    "name": "usual",
+    "age": 27,
+    "visual": {},
+    "scene": {},
+    "outfit_key": "usual",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, woman, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "man_named_outfit",
+    "age": 52,
+    "visual": {
+      "subject_tag": "1boy",
+      "identity_en": {
+        "hair_color": "brown hair",
+        "hair_length": "medium hair",
+        "eye_color": "grey eyes",
+        "skin": "tan",
+        "hairstyle": [
+          "undercut",
+          "sidelocks"
+        ],
+        "face": [
+          "beard",
+          "strong jaw"
+        ],
+        "body": [
+          "broad shoulders"
+        ],
+        "marks": [
+          "scar on cheek",
+          "mole"
+        ],
+        "accessories": [
+          "glasses"
+        ],
+        "style": [
+          "muted colors",
+          "watercolor"
+        ],
+        "extra": [
+          "silver ring"
+        ]
+      },
+      "usual_outfit_en": [
+        "white shirt",
+        "black vest"
+      ],
+      "persistent_negative_en": "blurry, photo, mature male"
+    },
+    "scene": {
+      "framing": "full body",
+      "angle": "from behind",
+      "expression": [],
+      "pose": [
+        "standing",
+        "hand in pocket"
+      ],
+      "outfit": "festa",
+      "location": [
+        "city street"
+      ],
+      "time_of_day": "night",
+      "lighting": [
+        "neon lights"
+      ],
+      "objects": [],
+      "extra_negative": [
+        "rain",
+        "glasses",
+        "crowd"
+      ]
+    },
+    "outfit_key": "festa",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1boy, solo, adult, mature male, middle-aged, official art, anime coloring, shiny hair, depth of field, blurry background, (brown hair:1.1), medium hair, undercut, sidelocks, (grey eyes:1.1), tan, beard, strong jaw, broad shoulders, scar on cheek, mole, green dress, silver earrings, glasses, standing, hand in pocket, full body, from behind, city street, night, neon lights, muted colors, silver ring",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude, blurry, photo, rain, crowd"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1boy, solo, adult, mature male, middle-aged, official art, anime coloring, shiny hair, depth of field, blurry background, (brown hair:1.1), medium hair, undercut, sidelocks, (grey eyes:1.1), tan, beard, strong jaw, broad shoulders, scar on cheek, mole, green dress, silver earrings, glasses, standing, hand in pocket, full body, from behind, city street, night, neon lights, muted colors, silver ring",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude, blurry, photo, rain, crowd"
+      }
+    }
+  },
+  {
+    "name": "person_of_70",
+    "age": 70,
+    "visual": {
+      "subject_tag": "1other"
+    },
+    "scene": {
+      "framing": "cowboy shot",
+      "angle": "from above",
+      "expression": [
+        "looking at viewer",
+        "light smile"
+      ],
+      "time_of_day": null
+    },
+    "outfit_key": "usual",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1other, solo, adult, elderly, wrinkles, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, looking at viewer, light smile, sitting, cowboy shot, from above, harbor, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1other, solo, adult, elderly, wrinkles, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, looking at viewer, light smile, sitting, cowboy shot, from above, harbor, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "hands",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "focus": "hands"
+    },
+    "outfit_key": "none",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, official art, anime coloring, depth of field, blurry background, pov hands, hand focus, fingernails, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, woman, official art, anime coloring, depth of field, blurry background, pov hands, hand focus, fingernails, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "feet",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "focus": "feet",
+      "outfit": "scene",
+      "scene_clothing": [
+        "barefoot"
+      ]
+    },
+    "outfit_key": "scene",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, official art, anime coloring, depth of field, blurry background, close-up, foot focus, feet, toes, head out of frame, barefoot, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, woman, official art, anime coloring, depth of field, blurry background, close-up, foot focus, feet, toes, head out of frame, barefoot, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "eyes",
+    "age": 35,
+    "visual": {},
+    "scene": {
+      "focus": "eyes"
+    },
+    "outfit_key": "none",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, mature female, official art, anime coloring, shiny hair, depth of field, blurry background, close-up, eye focus, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, necklace, smile, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, mature female, official art, anime coloring, shiny hair, depth of field, blurry background, close-up, eye focus, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, necklace, smile, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "with_a_man",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "subject": "self with people",
+      "others": [
+        "1boy"
+      ],
+      "others_look": [
+        "beard",
+        "glasses"
+      ]
+    },
+    "outfit_key": "usual",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, 1boy, adult, woman, man, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, beard, glasses, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, 1boy, adult, woman, man, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, beard, glasses, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "other_people",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "subject": "other people",
+      "others": [
+        "1girl",
+        "1girl",
+        "1boy"
+      ],
+      "others_look": [
+        "black dress"
+      ]
+    },
+    "outfit_key": "none",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 2girls, 1boy, adult, woman, man, official art, anime coloring, shiny hair, depth of field, blurry background, black dress, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 2girls, 1boy, adult, woman, man, official art, anime coloring, shiny hair, depth of field, blurry background, black dress, smile, sitting, upper body, harbor, sunset, warm lighting, old map, table, soft colors",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "nobody",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "subject": "no people",
+      "framing": "close-up",
+      "location": [
+        "kitchen"
+      ],
+      "objects": [
+        "cake",
+        "candles"
+      ]
+    },
+    "outfit_key": "none",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, no humans, adult, official art, anime coloring, depth of field, blurry background, close-up, kitchen, sunset, warm lighting, cake, candles, soft colors",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, no humans, adult, official art, anime coloring, depth of field, blurry background, close-up, kitchen, sunset, warm lighting, cake, candles, soft colors",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  },
+  {
+    "name": "scene_outfit",
+    "age": 31,
+    "visual": {
+      "locked_fields": [
+        "accessories"
+      ],
+      "persistent_negative_en": "(blurry:1.4), extra arms, jacket"
+    },
+    "scene": {
+      "outfit": "scene",
+      "scene_clothing": [
+        "raincoat",
+        "rubber boots"
+      ],
+      "location": [
+        "harbor",
+        "blonde hair",
+        "3d"
+      ],
+      "objects": [
+        "umbrella",
+        "sunglasses"
+      ]
+    },
+    "outfit_key": "scene",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, mature female, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, raincoat, rubber boots, necklace, smile, sitting, upper body, harbor, sunset, warm lighting, umbrella, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude, blurry1.4, extra arms, jacket"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, mature female, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, raincoat, rubber boots, necklace, smile, sitting, upper body, harbor, sunset, warm lighting, umbrella, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude, blurry1.4, extra arms, jacket"
+      }
+    }
+  },
+  {
+    "name": "portrait",
+    "age": 27,
+    "visual": {},
+    "scene": {
+      "framing": "close-up",
+      "expression": [
+        "smile",
+        "looking at viewer"
+      ],
+      "pose": [],
+      "location": [],
+      "time_of_day": null,
+      "lighting": [
+        "soft lighting"
+      ],
+      "objects": []
+    },
+    "outfit_key": "usual",
+    "prompts": {
+      "illustrious": {
+        "positive": "masterpiece, best quality, amazing quality, absurdres, general, 1girl, solo, adult, woman, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, looking at viewer, close-up, soft lighting, soft colors, brass compass pendant",
+        "negative": "worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      },
+      "noobai": {
+        "positive": "masterpiece, best quality, newest, absurdres, highres, safe, 1girl, solo, adult, woman, official art, anime coloring, shiny hair, depth of field, blurry background, (red hair:1.1), short hair, messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, looking at viewer, close-up, soft lighting, soft colors, brass compass pendant",
+        "negative": "worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro, realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch, child, loli, shota, toddler, underage, minor, nsfw, explicit, nude"
+      }
+    }
+  }
+]

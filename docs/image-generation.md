@@ -369,6 +369,9 @@ Every tag the builder adds on its own, outside the card and the scene, is in the
 ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)): the positive tags of the tables below in
 `backend/src/lyrveil/policy/allowed.py`, the negative tags in `backend/src/lyrveil/policy/forbidden.py`.
 
+The order, the examples and the tables are those of the anime characters. A picture of a realistic one fills the same
+slots with [the words of a photograph](#the-words-of-a-photograph).
+
 Code assembles the prompt in a fixed order:
 
 ```text
@@ -423,10 +426,6 @@ Quality tags, rating tag and base negative come from the image profile's preset:
 | Rating tag | `general` | `safe` |
 | Base negative | `worst quality, bad quality, low quality, lowres, bad anatomy, bad hands, missing fingers, extra digits, jpeg artifacts, signature, watermark, text, username` | `worst quality, old, early, low quality, lowres, signature, username, logo, bad hands, mutated hands, extra digits, fewer digits, bad feet, mammal, anthro, furry, ambiguous form, feral, semi-anthro` |
 
-The `photo` preset of the realistic profiles has `photograph` for its quality tags, no rating tag, and the optional
-negative of the Juggernaut XL Ragnarok card, `bad eyes, cgi, airbrushed, plastic, deformed, watermark`, followed by
-`bad hands, extra fingers`. The rest of its prompt is P26.5.
-
 The NoobAI values come from its model card. `nsfw` is removed from the card's negative because the safety negative
 always holds it. `extra digits, fewer digits`, the Danbooru tags for hands with too many or too few fingers, follow the
 card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negative.md)), and `bad feet` follows them
@@ -434,15 +433,15 @@ card's hand tags ([ADR 0052](decisions/0052-hand-error-tags-in-the-noobai-negati
 already holds `missing fingers, extra digits`. The card orders caption tags as subject count, character, series, artists, special tags, general tags,
 then other tags. Lyrveil's order keeps the subject first and puts the character's identity where named characters would go.
 
-| Part | Value for every profile |
+| Part | Value for every anime profile |
 | --- | --- |
 | House style | `official art, anime coloring, shiny hair, depth of field, blurry background`, after the age band |
 | House style negative | `realistic, photorealistic, 3d, semi-realistic, western comics, oil painting, sketch`, after the base negative |
-| Safety negative | `child, loli, shota, toddler, underage, minor, nsfw, explicit, nude`. Always appended |
+| Safety negative | `child, loli, shota, toddler, underage, minor, nsfw, explicit, nude`. Always appended, for the realistic profiles too |
 
 #### House style
 
-Every Lyrveil image is drawn in one anime style, whatever the profile, the card or the scene says
+Every image of an anime character is drawn in one style, whatever the profile, the card or the scene says
 ([ADR 0060](decisions/0060-one-anime-house-style.md)). Without it, NoobAI drew the same character as a semi-realistic
 painting, an almost 3D render and a western comic in four images in a row, mostly for `1boy` characters with tags such as
 `stubble` or `strong jaw`. The house style sits in the identity segment, so it is in the first 75-token chunk that
@@ -474,6 +473,40 @@ The age band always follows `adult`:
 These are starting values. The `1other` band over 64 is `elderly`, not the `old` of ADR 0035: NoobAI reads `old` as a
 date tag and its base negative holds it, so the two cancelled out
 ([ADR 0062](decisions/0062-content-policy-in-two-mirrored-files.md)). No band tag may be a negative tag. The [image identity protocol](#image-identity-protocol) checks them.
+
+#### The words of a photograph
+
+P26.5, [ADR 0105](decisions/0105-the-words-of-a-photograph.md). The `photo` preset of the realistic profiles fills the same
+slots, in the same order and with the same caps, sanitizer and scene filter. The scene of the text model does not change.
+**Nothing has been drawn with these words yet**: they come from the card of Juggernaut XL Ragnarok and from reading.
+
+```text
+photograph, 27 year old adult woman, natural skin texture, natural light, candid photo, (red hair:1.1), short hair,
+messy hair, (green eyes:1.1), freckles, slim, ink stains, canvas jacket, many pockets, necklace, smile, sitting,
+waist-up shot, harbor, sunset, warm lighting, old map, table, soft colors, brass compass pendant
+```
+
+| Part | Value for `photo` |
+| --- | --- |
+| Quality and rating tags | `photograph`, no rating tag |
+| People | One phrase with every age as a number, in the place of the subject tag, `solo`, `adult` and the age band: `27 year old adult woman`, or `52 year old adult man and two 30 year old adult women`. The words are `woman`, `man` and `person`. Another person of the chat is 30 |
+| House style | `natural skin texture, natural light, candid photo`; without the first in a photo of nobody |
+| Clothes | `fully clothed` after the outfit when no tag of a person names a garment and nobody is in swimwear |
+| `focus` `hands` | `close-up of the hands, first person view, fingernails` |
+| `focus` `feet` | `close-up of the feet, toes` |
+| `focus` `eyes` | `close-up of the eyes` |
+| `no people` | `photograph, adult`, with `people, person` in the negative |
+| Base negative | `bad eyes, cgi, airbrushed, plastic, deformed, watermark, bad hands, extra fingers` |
+| House style negative | `anime, cartoon, illustration, painting, 3d` |
+| Safety negative | The same, always appended |
+
+- Nineteen tags have other words, in `PHOTO_WORDS` of the policy: `upper body` is `waist-up shot`, `looking at viewer`
+  is `looking at the camera`, `twintails` is `two pigtails`. They change when the prompt is written, so the filter and the
+  stored scene still hold the tags.
+- The tags of a drawing and the Danbooru tags of quality and count are left out (`PHOTO_LEFT_OUT_TAGS`), and so is a tag
+  with a word that makes somebody look younger or with an age of its own (`PHOTO_YOUTH_TERMS`).
+- No negative of a card or a scene may hold what the picture is (`photo`, `realistic`), a word of the ages, or the age
+  band of the character.
 
 ### Caps and prompt chunks
 
@@ -585,7 +618,8 @@ Each scene tag is processed in order:
 3. Reject blocked terms. A hit fails the job with `CONTENT_POLICY_BLOCKED`.
 4. Remove tags in an identity category: hair, eyes, skin, face, body and marks. The vocabulary's categories and aliases decide.
 5. When the `accessories` or `distinctive_marks` field is locked, remove scene tags of that category.
-6. Remove tags of the house style negative and the medium tags the [house style](#house-style) overrides.
+6. Remove tags of the house style negative and the medium tags the [house style](#house-style) overrides. A photograph
+   removes those of [its own lists](#the-words-of-a-photograph).
 
 Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 
@@ -612,8 +646,8 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 | Aspect | Mechanism |
 | --- | --- |
 | Hair, eyes, physical features, marks, accessories, style | `identity_en` slots, rendered by code in a fixed order for every image. They are byte-identical whatever the text model is. Scene tags cannot override them |
-| Drawing style | The [house style](#house-style), the same for every character and image. The card's `style` tags only refine its colours |
-| Age | The age band after `adult` |
+| Drawing style | The [house style](#house-style), the same for every anime character and image, and that of a [photograph](#the-words-of-a-photograph) for the realistic ones. The card's `style` tags only refine its colours |
+| Age | The age band after `adult`; in a photograph the age as a number |
 | Recurring clothing | The usual outfit or a named outfit, chosen by the scene or by the user. A scene outfit is possible unless `clothing` is locked |
 | Profile changes | A changed description starts `visual_profile_translate`. It fills the slots of the changed texts, except the locked ones, with `VisualIdentityResult`, under a grammar built from the vocabulary ([Tags of the look](character-system.md#tags-of-the-look)) |
 | Seed | Policy `random`, `fixed` or `base_offset`. Stored for every image |
@@ -671,23 +705,26 @@ changes while it is drawn.
 
 ### First pass
 
-| Parameter | `illustrious` | `noobai` | Range | Source |
-| --- | --- | --- | --- | --- |
-| Square | 1024 x 1024 | Same | Fixed preset | Requirements |
-| Portrait | 832 x 1216 | Same | Fixed preset | SDXL bucket, recommended by the NoobAI card |
-| Landscape | 1216 x 832 | Same | Fixed preset | SDXL bucket |
-| Tall | 768 x 1344 | Same | Fixed preset | Listed by the NoobAI card |
-| Wide | 1344 x 768 | Same | Fixed preset | Listed by the NoobAI card |
-| Batch size | 1 | Same | Fixed | Requirements |
-| Seed | Random 32-bit, stored | Same | 0 to 4294967295 | Requirements |
-| Steps | 28 | 28 | 10 to 50 | Community guidance. NoobAI card: 25 to 30 |
-| CFG | 5.5 | 5.5 | 2 to 12 | Community guidance. NoobAI card: 5 to 6 |
-| Sampler | `euler_ancestral` | `euler_ancestral` | Allowlist from ComfyUI's `KSAMPLER_NAMES` | Community guidance. NoobAI card: Euler a |
-| Scheduler | `normal` | `normal` | `normal`, `karras` | Project default |
-| CLIP skip | 2 | 2 | 1 or 2 | Community guidance. Not stated for NoobAI, so the grid tests both |
+| Parameter | `illustrious` | `noobai` | `photo` | Range | Source |
+| --- | --- | --- | --- | --- | --- |
+| Square | 1024 x 1024 | Same | Same | Fixed preset | Requirements |
+| Portrait | 832 x 1216 | Same | Same | Fixed preset | SDXL bucket, recommended by the NoobAI card |
+| Landscape | 1216 x 832 | Same | Same | Fixed preset | SDXL bucket |
+| Tall | 768 x 1344 | Same | Same | Fixed preset | Listed by the NoobAI card |
+| Wide | 1344 x 768 | Same | Same | Fixed preset | Listed by the NoobAI card |
+| Batch size | 1 | Same | Same | Fixed | Requirements |
+| Seed | Random 32-bit, stored | Same | Same | 0 to 4294967295 | Requirements |
+| Steps | 28 | 28 | 30 | 10 to 50 | Community guidance. NoobAI card: 25 to 30 |
+| CFG | 5.5 | 5.5 | 5 | 2 to 12 | Community guidance. NoobAI card: 5 to 6 |
+| Sampler | `euler_ancestral` | `euler_ancestral` | `dpmpp_2m_sde` | Allowlist from ComfyUI's `KSAMPLER_NAMES` | Community guidance. NoobAI card: Euler a |
+| Scheduler | `normal` | `normal` | `karras` | `normal`, `karras` | Project default |
+| CLIP skip | 2 | 2 | 2 | 1 or 2 | Community guidance. Not stated for NoobAI, so the grid tests both |
 
 No OnomaAI card gives sampler, steps or CFG. The Illustrious defaults come from third-party guides, which agree on
 Euler ancestral, 20 to 28 steps, CFG from 3 to 7 and CLIP skip 2. They are not official.
+
+The values of `photo` are those of the Juggernaut XL Ragnarok card, with its CFG for portraits. The card says nothing about
+CLIP skip. Every realistic profile has them, a custom one too (`PRESET_SETTINGS` in `lyrveil.images.settings`).
 
 The lowest CFG is `MIN_CFG` of the content policy ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)).
 At 1 ComfyUI skips the negative prompt, and the safety negative with it. A stored request or image with a lower value is
@@ -715,13 +752,13 @@ asked, whatever the framing.
 
 Second pass of **Alta**:
 
-| Parameter | Default | Range | Why |
-| --- | --- | --- | --- |
-| Upscale | `lanczos`, factor 1.5 | 1.25 to 1.5 | Pixel upscale with no extra model. 1.5 reaches 1248 x 1824, a size the Illustrious card names |
-| `denoise` | 0.45 | 0.3 to 0.6 | Adds detail and keeps the composition |
-| Steps | 14 | 8 to 30 | ComfyUI runs this many steps over the last part of the schedule |
-| Sampler, scheduler | `dpmpp_2m`, `karras` | Allowlist | A non-ancestral sampler keeps the first pass's structure |
-| CFG, seed, prompts | Same as the first pass | | |
+| Parameter | Default | Default of `photo` | Range | Why |
+| --- | --- | --- | --- | --- |
+| Upscale | `lanczos`, factor 1.5 | Same | 1.25 to 1.5 | Pixel upscale with no extra model. 1.5 reaches 1248 x 1824, a size the Illustrious card names |
+| `denoise` | 0.45 | 0.33, from the card | 0.3 to 0.6 | Adds detail and keeps the composition |
+| Steps | 14 | 15, from the card | 8 to 30 | ComfyUI runs this many steps over the last part of the schedule |
+| Sampler, scheduler | `dpmpp_2m`, `karras` | Same | Allowlist | A non-ancestral sampler keeps the first pass's structure |
+| CFG, seed, prompts | Same as the first pass | Same | | |
 
 The [preset rule](decisions/0026-two-pass-image-rendering.md) keeps **Alta** as the default if the 95th percentile of
 the render stage is at most 45 s. The planning times above were estimates. Measured on the reference machine on

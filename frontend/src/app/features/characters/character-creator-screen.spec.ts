@@ -19,6 +19,9 @@ class EditStub {}
 const VOCABULARY = {
   items: [
     { tag: 'red hair', category: 'hair_color', aliases_it: ['capelli rossi', 'rosso'] },
+    { tag: 'pink hair', category: 'hair_color', aliases_it: ['capelli rosa'] },
+    { tag: 'green eyes', category: 'eye_color', aliases_it: ['occhi verdi'] },
+    { tag: 'purple eyes', category: 'eye_color', aliases_it: ['occhi viola'] },
     { tag: 'freckles', category: 'face', aliases_it: ['lentiggini'] },
     { tag: 'scar', category: 'face', aliases_it: ['cicatrice'] },
   ],
@@ -341,6 +344,26 @@ describe('CharacterCreatorScreen', () => {
     expect(body['communication']).toMatchObject({ formality: 'formale', address_form: 'lei' });
     request.flush({ id: 'c1' });
     await settle();
+  });
+
+  it('says how a colour that nobody is born with looks in a photo, and only for a realistic character', async () => {
+    const dyed = 'In una foto questo colore sembra una tinta.';
+    const lenses = 'In una foto questo colore sembra dato da lenti a contatto.';
+    await type('#creator-hair-color', 'pink hair');
+    await type('#creator-eye-color', 'purple eyes');
+    expect(root.textContent).not.toContain('In una foto questo colore');
+
+    await chooseRealistic();
+    expect(root.querySelector('#creator-hair-color-hint')?.textContent).toBe(dyed);
+    expect(root.querySelector('#creator-eye-color-hint')?.textContent).toBe(lenses);
+    expect(input('#creator-hair-color').getAttribute('aria-describedby')).toBe('creator-hair-color-hint');
+
+    await type('#creator-hair-color', 'red hair');
+    expect(root.textContent).not.toContain(dyed);
+    expect(input('#creator-hair-color').getAttribute('aria-describedby')).toBeNull();
+    expect(root.textContent).toContain(lenses);
+    await type('#creator-eye-color', 'green eyes');
+    expect(root.textContent).not.toContain(lenses);
   });
 
   it('starts a new character in the interface language', async () => {

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from lyrveil.catalog import Catalog, ImageProfile, Tier, load_catalog
+from lyrveil.domain.card import RenderStyle
 from lyrveil.images.settings import ImageSettings
 from lyrveil.images.visual_consistency import PROMPT_PRESETS
 from lyrveil.images.workflows import TEMPLATES, Aspect, QualityPreset, WorkflowSpec, build_workflow, final_size
@@ -32,11 +33,11 @@ USAGE = "usage: image_presets.py workflow|rule < request.json"
 ALTA_P95_LIMIT_S: Final = 45.0
 RULE_PERCENTILE: Final = 95.0
 
-# A fixed, neutral scene of an adult character, so every profile and preset renders the same request. The preset's
-# quality and rating tags and the negative prompt come from the backend (PROMPT_PRESETS, SAFETY_NEGATIVE).
-SCENE_TAGS: Final = (
-    "1girl, woman, solo, long brown hair, green eyes, cardigan, sitting, reading a book, bookshop, night, warm light"
-)
+# A fixed, neutral scene of an adult character, so every profile of a style and every preset renders the same request.
+# A photograph says the person in its own words (ADR 0105). The preset's quality and rating tags and the negative prompt
+# come from the backend (PROMPT_PRESETS, SAFETY_NEGATIVE).
+PERSON_TAGS: Final[dict[RenderStyle, str]] = {"anime": "1girl, woman, solo", "realistic": "27 year old adult woman"}
+SCENE_TAGS: Final = "long brown hair, green eyes, cardigan, sitting, reading a book, bookshop, night, warm light"
 
 
 def _catalog() -> Catalog:
@@ -69,7 +70,8 @@ def workflow_document(request: dict[str, Any]) -> dict[str, Any]:
     aspect: Aspect = request["aspect"]
     settings = ImageSettings.for_profile(_profile(catalog, str(request["profile"])), quality)
     tags = PROMPT_PRESETS[settings.preset]
-    positive = ", ".join(tag for tag in (*tags.quality, tags.rating, SCENE_TAGS) if tag)
+    person = PERSON_TAGS[settings.render_style]
+    positive = ", ".join(tag for tag in (*tags.quality, tags.rating, person, SCENE_TAGS) if tag)
     negative = ", ".join([*tags.base_negative, *SAFETY_NEGATIVE])
     graphs = []
     for seed in request["seeds"]:
