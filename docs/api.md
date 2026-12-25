@@ -279,7 +279,7 @@ Delivered in P28.1 ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.
   never refuses the save. Its result is `{"version_no"}`, the version with the new tags, or null when it stored none.
 - `PUT /characters/{id}?base_version=N` names the version the body was edited from. Tags that the body holds as version
   N had them take their stored value. `404 NOT_FOUND` when the character has no version N. Without it the body is stored
-  as it is.
+  as it is. It takes `draft_job_id` too, as the create does, for a card edited from a draft over the character.
 - A version that holds only new tags has actor `proposal` and the summary "Tag inglesi ricavati dall'aspetto".
 
 Delivered in P28.4: `POST /characters/drafts` also takes `card`, a card not saved yet, nested or flat as

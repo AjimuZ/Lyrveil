@@ -450,6 +450,47 @@ describe('CharacterCreatorScreen', () => {
 
     expect(root.textContent).toContain('Il modello non ha cambiato nulla.');
     expect(input('#creator-occupation').value).toBe('Comico');
+
+    // The save names the draft whose card the form holds, and the version the draft started from.
+    await save();
+    const saved = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    expect(saved.request.params.get('draft_job_id')).toBe('j6');
+    expect(saved.request.params.get('base_version')).toBe('1');
+    saved.flush({ ...stored('c1', 'Dario', 2), tags_job: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+    await type('#creator-occupation', 'Barman');
+    await save();
+    const next = backend.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/characters/c1');
+    expect(next.request.params.has('draft_job_id')).toBe(false);
+    next.flush({ ...stored('c1', 'Dario', 3), tags_job: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+  });
+
+  it('leaves a draft that was asked for the character of the address before', async () => {
+    await openCharacter(stored('c1', 'Dario'));
+    await type('#creator-assist', 'Fallo più ironico.');
+    press('Cambia questa scheda');
+    await settle();
+    backend
+      .expectOne('/api/v1/characters/drafts')
+      .flush({ id: 'j8', kind: 'character_draft', status: 'queued', queue_position: 1 });
+    await new Promise((resolve) => setTimeout(resolve, DRAFT_POLL_MS + 50));
+    const read = backend.expectOne('/api/v1/jobs/j8');
+
+    fixture.componentRef.setInput('id', 'c2');
+    await settle();
+    (await vi.waitFor(() => backend.expectOne('/api/v1/characters/c2'))).flush(stored('c2', 'Nerea'));
+    await settle();
+    const result = { character_id: 'c1', attempts: 1, tags_error: null, card: DRAFT_CARD, proposed_fields: ['traits'] };
+    read.flush(ended('j8', 'character_draft', 'completed', result));
+    await new Promise((resolve) => setTimeout(resolve));
+    await settle();
+
+    expect(input('#creator-first-name').value).toBe('Nerea');
+    expect(root.textContent).not.toContain('Campi cambiati dal modello');
+    backend.match((request) => request.url.endsWith('/assets')).forEach((request) => request.flush({ items: [] }));
   });
 
   it('follows the tags a save queued and shows them in the form as the saved state', async () => {

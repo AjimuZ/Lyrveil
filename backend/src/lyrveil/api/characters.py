@@ -384,15 +384,18 @@ def save_character(
     body: Annotated[dict[str, Any], Body()],
     request: Request,
     base_version: Annotated[int | None, Query(ge=1)] = None,
+    draft_job_id: Annotated[str | None, Query()] = None,
     service: CharacterService = Service,
 ) -> SavedOut:
     """Saves the whole card, in the same two forms as the create route. It creates a version when anything changed and
     answers the character; a card equal to the stored one creates none. The locks in the body are the new locks.
     `base_version` is the version the user was editing: the English tags that the body still holds as that version had
-    them take their stored value, so tags translated meanwhile are not undone. A look that waits for English tags after
-    the save queues its translation, answered as `tags_job`. Answers 404 `NOT_FOUND` for an unknown character or base
-    version and 422 `VALIDATION_ERROR` or `CONTENT_POLICY_BLOCKED` as the create route does."""
-    saved = _detail(service.update(character_id, _as_card(body), base_version))
+    them take their stored value, so tags translated meanwhile are not undone. `draft_job_id` is as in the create route.
+    A look that waits for English tags after the save queues its translation, answered as `tags_job`. Answers 404
+    `NOT_FOUND` for an unknown character or base version and 422 `VALIDATION_ERROR` or `CONTENT_POLICY_BLOCKED` as the
+    create route does."""
+    drafted = CharacterCreatorService(_engine(request)).drafted_look(draft_job_id)
+    saved = _detail(service.update(character_id, _as_card(body), base_version, drafted))
     return SavedOut(**dict(saved), tags_job=_queue_tags(request, character_id))
 
 

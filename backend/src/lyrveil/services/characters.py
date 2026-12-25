@@ -25,9 +25,10 @@ from lyrveil.domain.card_tags import (
     fields_to_translate,
     keep_newer_tags,
     look_texts,
-    record_after_restore,
+    record_after_replacement,
     record_after_save,
     record_after_translation,
+    record_of_edited_draft,
     record_of_version,
 )
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
@@ -75,11 +76,13 @@ def save_card(
     force_version: bool = False,
     note: str | None = None,
     past_record: TagRecord | None = None,
+    drafted: DraftedLook | None = None,
 ) -> StoredCharacter:
     """Stores `build(current card)` in the caller's write transaction and returns the character. It appends version
     `current + 1` with `actor`, and the tag record that follows from the change, when the card changes or
-    `force_version` is set, and otherwise writes nothing. The record is record_after_save, or record_after_restore when
-    the built card is an older version, whose record was `past_record`.
+    `force_version` is set, and otherwise writes nothing. The record is record_after_save, or record_after_replacement
+    when the built card is an older version, whose record was `past_record`, or was edited from the draft that proposed
+    `drafted`.
 
     Raises NotFoundError for an unknown character and ContentPolicyBlockedError when a text of the built card describes
     a minor; what `build` raises passes through. The caller's transaction must roll back then.
@@ -94,10 +97,11 @@ def save_card(
         return current
     version_no = current.current_version_no + 1
     stored = repository.get_tag_record(connection, character_id)
-    if past_record is None:
+    own = past_record if drafted is None else record_of_edited_draft(drafted, card.visual)
+    if own is None:
         record = record_after_save(stored, current.card.visual, card.visual)
     else:
-        record = record_after_restore(stored, current.card.visual, card.visual, past_record)
+        record = record_after_replacement(stored, current.card.visual, card.visual, own)
     repository.replace_card(connection, character_id=character_id, card=card, version_no=version_no, now=now)
     repository.set_tag_record(connection, character_id, record)
     repository.insert_version(
@@ -153,7 +157,7 @@ class CharacterService:
         minor or a free tag is one that no picture draws. Nothing is written in either case.
         """
         card = validate_card(raw_card)
-        record = None if drafted is None else record_after_save(drafted.record, drafted.visual, card.visual)
+        record = None if drafted is None else record_of_edited_draft(drafted, card.visual)
         return self._insert_new(card, actor="user", summary="Creazione", tag_record=record)
 
     def create_imported(self, card: CharacterCard) -> CharacterSummary:
@@ -303,14 +307,18 @@ class CharacterService:
         return found
 
     def update(
-        self, character_id: str, raw_card: Mapping[str, Any], base_version_no: int | None = None
+        self,
+        character_id: str,
+        raw_card: Mapping[str, Any],
+        base_version_no: int | None = None,
+        drafted: DraftedLook | None = None,
     ) -> StoredCharacter:
         """Saves `raw_card` as the character's card, the user's own edit. It is authoritative: the locks it carries
         are the new locks, so a locked trait or field changes only when the same save unlocks it.
 
         `base_version_no` is the version the user was editing. With it, the English tags that `raw_card` still holds
         as that version had them take their current value, so a save does not undo the tags that a translation stored
-        meanwhile (keep_newer_tags).
+        meanwhile (keep_newer_tags). `drafted` is the look of the draft that the card was edited from, as in `create`.
 
         Returns the character. A card equal to the stored one writes nothing and keeps the version number; any other
         appends a version with actor `user` and a summary of the sections that changed.
@@ -321,13 +329,13 @@ class CharacterService:
         """
         card = validate_card(raw_card)
         if base_version_no is None:
-            return self._save(character_id, lambda _current: card, actor="user")
+            return self._save(character_id, lambda _current: card, actor="user", drafted=drafted)
         base = self.get_version(character_id, base_version_no).card.visual
 
         def with_newer_tags(current: CharacterCard) -> CharacterCard:
             return card.model_copy(update={"visual": keep_newer_tags(base, current.visual, card.visual)})
 
-        return self._save(character_id, with_newer_tags, actor="user")
+        return self._save(character_id, with_newer_tags, actor="user", drafted=drafted)
 
     def store_tags(
         self, character_id: str, read_look: VisualProfile, translated: VisualProfile, fields: Sequence[str]
@@ -445,6 +453,7 @@ class CharacterService:
         force_version: bool = False,
         note: str | None = None,
         past_record: TagRecord | None = None,
+        drafted: DraftedLook | None = None,
     ) -> StoredCharacter:
         """Runs `save_card` in a write transaction of its own, at the clock's time."""
         now = to_utc_text(self._clock())
@@ -459,6 +468,7 @@ class CharacterService:
                 force_version=force_version,
                 note=note,
                 past_record=past_record,
+                drafted=drafted,
             )
 
         return write(self._engine, work)

@@ -204,8 +204,7 @@ of an outfit that has no description. `lyrveil.domain.card_tags` decides which f
 
 The translation runs in three places:
 
-- **A draft**, in the same job, before the user sees the card ([Assisted creation](#assisted-creation)). The create names
-  that draft, so a text that the user rewrote before the first save waits for new tags.
+- **A draft**, in the same job, before the user sees the card ([Assisted creation](#assisted-creation)).
 - **A save.** `POST /characters` and `PUT /characters/{id}` queue `visual_profile_translate` when a field waits and answer
   the job as `tags_job`. It runs when nobody is chatting. It reads the look again when it starts, so one job serves
   several saves, and it stores nothing when the look changed while the model was writing: that save has its own job.
@@ -218,7 +217,8 @@ A character without any tag is not drawn then: the picture would show someone el
 
 The Creator fills its form once. `PUT` takes `base_version`, the version the form was filled from: the tags that the
 body holds as that version had them take their stored value, so a save does not undo a translation that ended
-meanwhile.
+meanwhile. Both the create and the save name the draft whose tags the form holds (`draft_job_id`), so a text that the
+user rewrote after the draft waits for its own.
 
 ## Assisted creation
 
@@ -267,7 +267,7 @@ Delivered in P03.3, with these limits and choices:
   and the fields that waited have no tags. `POST /characters/drafts/tags` takes the unsaved card and queues the same kind
   of job for its tags alone; its result has the same shape, with `attempts` 0.
 - `tag_record` says which text each tag was written for. The server reads it back from the job that `draft_job_id` names,
-  in `POST /characters` and in `POST /characters/drafts/tags`; a job that is gone is ignored.
+  in `POST /characters`, in `PUT /characters/{id}` and in `POST /characters/drafts/tags`; a job that is gone is ignored.
 - With `character_id`, the model sees the current card as data and the draft replaces it: `keep_locked` puts back the
   locked traits and visual fields, and the locks, the seed policy, the English slots, the negative prompt and the
   English tags of an outfit whose key stays are kept from the stored card. Since P28.1 the fields whose text the draft

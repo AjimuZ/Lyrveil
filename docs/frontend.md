@@ -668,8 +668,8 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   dropped when the user changed the look meanwhile. After a create or a save, the screen reads the `tags_job` of the
   answer every second and says that the model is working, then that the tags are in (**versione N**) or that the model
   could not write them. New tags fill the form when it has no unsaved change. Otherwise the form stays as it is, and the
-  next save keeps them, because it sends the version the form was filled from (`base_version`). The create sends the job
-  that wrote the tags (`draft_job_id`), which the local draft remembers too.
+  next save keeps them, because it sends the version the form was filled from (`base_version`). The create and the save
+  send the job that wrote the tags in the form (`draft_job_id`), which the local draft remembers too.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags). The
   new-chat dialog and, since P13.10, the characters list link to the Creator.

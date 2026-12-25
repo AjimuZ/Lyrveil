@@ -26,8 +26,8 @@ Status: accepted (2026-12-24). Amends: [ADR 0035](0035-structured-visual-identit
 - **Who runs it.**
   - The assisted draft translates its card in the same lease, so the user sees the tags before saving. When the tags are
     refused twice the draft still succeeds and says so (`tags_error`), and `POST /characters/drafts/tags` asks for them
-    alone. The result keeps the tag record. The create names the draft it comes from (`draft_job_id`), so a text that
-    the user rewrote before the first save gets new tags too.
+    alone. The result keeps the tag record. The create and the save name the draft that the card comes from
+    (`draft_job_id`), so a text that the user rewrote after the draft gets new tags too.
   - A create or a save queues `visual_profile_translate` when a field waits. Its class becomes Background: it starts when
     nobody is chatting and gives way to a reply.
   - An image whose character still waits translates first, in its `prompt` stage, with the text model that is loaded

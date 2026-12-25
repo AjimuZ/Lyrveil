@@ -380,8 +380,11 @@ async def test_a_draft_over_a_character_renews_only_the_tags_of_the_texts_it_cha
     assert slots["eye_color"] == "brown eyes", "the draft wrote other eyes"
     assert (slots["hair_color"], slots["extra"], slots["body"]) == ("black hair", ["mole"], ["slim"])
     assert result["card"]["visual"]["outfits"][0]["tags_en"] == ["grey sweater", "jeans"], "a new outfit"
-    saved = client.put(f"{API}/characters/{created['id']}", json=result["card"]).json()
-    assert (saved["current_version_no"], saved["tags_job"]) == (2, None)
+    url = f"{API}/characters/{created['id']}"
+    result["card"]["visual"]["eyes"] = "Occhi viola."
+    saved = client.put(url, json=result["card"], params={"base_version": 1, "draft_job_id": job["id"]}).json()
+    assert saved["current_version_no"] == 2
+    assert saved["tags_job"]["kind"] == "visual_profile_translate", "brown eyes are for the text of the draft"
 
 
 def test_a_blank_or_long_description_and_an_unknown_character_queue_nothing(client: TestClient) -> None:

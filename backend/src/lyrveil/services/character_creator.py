@@ -34,6 +34,7 @@ from lyrveil.domain.card_tags import (
     fields_to_translate,
     record_after_save,
     record_after_translation,
+    record_of_edited_draft,
     record_of_present_tags,
     without_tags,
 )
@@ -192,7 +193,7 @@ class CharacterCreatorService:
     def _record(self, card: CharacterCard, draft_job_id: str | None) -> TagRecord | None:
         """The tag record of `card`, which the user edited from the draft of `draft_job_id`; None without that draft."""
         drafted = self.drafted_look(draft_job_id)
-        return None if drafted is None else record_after_save(drafted.record, drafted.visual, card.visual)
+        return None if drafted is None else record_of_edited_draft(drafted, card.visual)
 
     def drafted_look(self, job_id: str | None) -> DraftedLook | None:
         """Returns the look that the completed draft job `job_id` proposed, or None when `job_id` is None or names no

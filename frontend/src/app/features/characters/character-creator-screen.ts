@@ -221,7 +221,8 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
    */
   private draftJobId: string | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | undefined;
-  private destroyed = false;
+  /** Raised whenever the screen asks for another draft or leaves the card it was for, so that an older one stops. */
+  private latestAssist = 0;
   protected readonly tagsState = signal<TagsState | null>(null);
   /** The version that a translation stored its tags as. */
   protected readonly tagsVersionNo = signal(0);
@@ -290,8 +291,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
       });
     });
     this.destroyRef.onDestroy(() => {
-      this.destroyed = true;
-      clearTimeout(this.pollTimer);
+      this.stopAssist();
       this.stopTags();
     });
   }
@@ -332,7 +332,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
 
   /** Shows the stored character `id` in place of the previous one, forgetting the previous one's draft and refusals. */
   private async reopen(id: string): Promise<void> {
-    clearTimeout(this.pollTimer);
+    this.stopAssist();
     this.stopTags();
     this.phase.set('loading');
     this.saveError.set(null);
@@ -557,29 +557,29 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
 
   /** Queues an assist job with `start` and follows it; `show` gets its result, and a refusal stays in the panel. */
   private async ask(start: () => Promise<QueuedJob>, show: ShowResult): Promise<void> {
+    this.stopAssist();
+    const ticket = this.latestAssist;
     this.assistState.set('waiting');
     this.assistError.set('');
     try {
       const job = await start();
-      this.assistJob.set(job);
-      this.followDraft(job.id, show);
+      if (ticket === this.latestAssist) {
+        this.assistJob.set(job);
+        this.followDraft(job.id, show, ticket);
+      }
     } catch (failure) {
-      const error = toApiError(failure);
-      this.failDraft(error.detail ?? this.translator.t(error.textKey));
+      this.refuseDraft(failure, ticket);
     }
   }
 
-  private followDraft(jobId: string, show: ShowResult): void {
-    this.pollTimer = setTimeout(() => void this.readDraft(jobId, show), DRAFT_POLL_MS);
+  private followDraft(jobId: string, show: ShowResult, ticket: number): void {
+    this.pollTimer = setTimeout(() => void this.readDraft(jobId, show, ticket), DRAFT_POLL_MS);
   }
 
-  private async readDraft(jobId: string, show: ShowResult): Promise<void> {
-    if (this.destroyed) {
-      return;
-    }
+  private async readDraft(jobId: string, show: ShowResult, ticket: number): Promise<void> {
     try {
       const job = await this.store.draftJob(jobId);
-      if (this.destroyed) {
+      if (ticket !== this.latestAssist) {
         return;
       }
       if (job.status === 'completed' && job.result !== null) {
@@ -588,12 +588,24 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         this.failDraft(job.error_detail ?? this.translator.t('creator.assist.failed'));
       } else {
         this.assistJob.set(job);
-        this.followDraft(jobId, show);
+        this.followDraft(jobId, show, ticket);
       }
     } catch (failure) {
+      this.refuseDraft(failure, ticket);
+    }
+  }
+
+  /** Shows why the request `ticket` failed, unless the screen has left it. */
+  private refuseDraft(failure: unknown, ticket: number): void {
+    if (ticket === this.latestAssist) {
       const error = toApiError(failure);
       this.failDraft(error.detail ?? this.translator.t(error.textKey));
     }
+  }
+
+  private stopAssist(): void {
+    this.latestAssist += 1;
+    clearTimeout(this.pollTimer);
   }
 
   /**
@@ -777,7 +789,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
         clearDraft();
         await this.router.navigate(['/characters', created.id, 'edit']);
       } else {
-        const stored = await this.store.update(id, body, this.versionNo());
+        const stored = await this.store.update(id, body, this.versionNo(), this.draftJobId);
         this.notice.set(stored.current_version_no === this.versionNo() ? 'unchanged' : 'saved');
         this.versionNo.set(stored.current_version_no);
         this.fullName.set(stored.full_name);

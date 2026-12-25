@@ -7,13 +7,15 @@ import pytest
 
 from lyrveil.domain.card import VisualProfile
 from lyrveil.domain.card_tags import (
+    DraftedLook,
     PastLook,
     copy_tags,
     fields_to_translate,
     keep_newer_tags,
-    record_after_restore,
+    record_after_replacement,
     record_after_save,
     record_after_translation,
+    record_of_edited_draft,
     record_of_present_tags,
     record_of_version,
     without_tags,
@@ -164,8 +166,44 @@ def test_a_restore_brings_back_the_tags_with_the_text_they_were_made_for() -> No
     record = record_of_version(history, 2)
     for position, waiting in ((0, []), (1, ["hair", "extra"]), (2, [])):
         look = history[position].visual
-        restored = record_after_restore(record, TRANSLATED, look, record_of_version(history, position))
+        restored = record_after_replacement(record, TRANSLATED, look, record_of_version(history, position))
         assert fields_to_translate(look, restored) == waiting
+
+
+# The assisted draft changed the hair of TAGGED and gave it new tags.
+DRAFTED = DraftedLook(TRANSLATED, record_of_present_tags(TRANSLATED))
+GREY_HAIR = edited(TRANSLATED, hair="Capelli grigi.")
+
+
+@pytest.mark.parametrize(
+    ("saved", "waiting"),
+    [
+        pytest.param(TRANSLATED, [], id="the draft as it came"),
+        pytest.param(GREY_HAIR, ["hair", "extra"], id="a text rewritten after the draft"),
+        pytest.param(edited(GREY_HAIR, tags={"hair_color": "grey hair"}), [], id="rewritten with tags of its own"),
+        pytest.param(TAGGED, [], id="put back as it was stored"),
+    ],
+)
+def test_a_draft_over_a_stored_look_does_not_choose_its_tags_for_a_text_rewritten_since(
+    saved: VisualProfile, waiting: list[str]
+) -> None:
+    record = record_after_replacement(None, TAGGED, saved, record_of_edited_draft(DRAFTED, saved))
+    assert fields_to_translate(saved, record) == waiting
+
+
+def test_a_draft_does_not_settle_a_stored_text_that_still_waits() -> None:
+    stored = record_after_save(None, TAGGED, BLACK_HAIR)
+    drafted = DraftedLook(BLACK_HAIR, record_of_present_tags(BLACK_HAIR))
+    saved = edited(BLACK_HAIR, tags={"eye_color": "grey eyes"})
+    record = record_after_replacement(stored, BLACK_HAIR, saved, record_of_edited_draft(drafted, saved))
+    assert fields_to_translate(saved, record) == ["hair", "extra"]
+
+
+def test_a_version_saved_from_a_draft_waited_for_the_text_rewritten_before_the_save() -> None:
+    tagged = edited(GREY_HAIR, tags={"hair_color": "grey hair"})
+    history = [PastLook(TAGGED), PastLook(GREY_HAIR), PastLook(tagged, translated=True)]
+    assert fields_to_translate(GREY_HAIR, record_of_version(history, 1)) == ["hair", "extra"]
+    assert fields_to_translate(tagged, record_of_version(history, 2)) == []
 
 
 @pytest.mark.parametrize(

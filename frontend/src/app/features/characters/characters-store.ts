@@ -106,13 +106,17 @@ export class CharactersStore {
 
   /**
    * Saves the whole card. The server adds a version only when something changed. `baseVersion` is the version the form
-   * was filled from: the tags a translation stored after it stay, unless the form changed them. `tagsJob` then returns
-   * the translation that waits for the saved look, if one does.
+   * was filled from: the tags a translation stored after it stay, unless the form changed them. `draftJobId` is as in
+   * `create`. `tagsJob` then returns the translation that waits for the saved look, if one does.
    */
-  async update(id: string, card: Record<string, unknown>, baseVersion: number | null): Promise<StoredCharacter> {
-    const saved = await firstValueFrom(
-      this.api.put<StoredCharacter & WithTagsJob>(this.path(id), card, { base_version: baseVersion }),
-    );
+  async update(
+    id: string,
+    card: Record<string, unknown>,
+    baseVersion: number | null,
+    draftJobId: string | null,
+  ): Promise<StoredCharacter> {
+    const query = { base_version: baseVersion, draft_job_id: draftJobId };
+    const saved = await firstValueFrom(this.api.put<StoredCharacter & WithTagsJob>(this.path(id), card, query));
     this.rememberTagsJob(id, saved.tags_job);
     return saved;
   }

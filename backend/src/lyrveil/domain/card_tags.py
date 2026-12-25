@@ -28,7 +28,7 @@ TagRecord = Mapping[str, str]
 @dataclass(frozen=True)
 class DraftedLook:
     """The look that an assisted draft proposed, with the record of its tags. A card that was edited from it, and is not
-    stored yet, has no record of its own: record_after_save(record, visual, the edited look) gives it one."""
+    stored yet, has no record of its own: record_of_edited_draft gives it one."""
 
     visual: VisualProfile
     record: TagRecord
@@ -149,6 +149,12 @@ def record_after_save(record: TagRecord | None, before: VisualProfile, after: Vi
     return saved
 
 
+def record_of_edited_draft(drafted: DraftedLook, edited: VisualProfile) -> TagRecord:
+    """Returns the record of `edited`, the look of a card that the user edited from `drafted` and has not stored: a text
+    that the user rewrote after the draft waits, unless the user chose its tags too."""
+    return record_after_save(drafted.record, drafted.visual, edited)
+
+
 def record_after_translation(
     record: TagRecord | None, before: VisualProfile, after: VisualProfile, fields: Collection[str]
 ) -> TagRecord:
@@ -160,36 +166,40 @@ def record_after_translation(
     return {**_known(before, record), **written}
 
 
-def record_after_restore(
-    record: TagRecord | None, before: VisualProfile, after: VisualProfile, past: TagRecord
+def record_after_replacement(
+    record: TagRecord | None, before: VisualProfile, after: VisualProfile, own: TagRecord
 ) -> TagRecord:
-    """Returns the record of `after`, the look of an older version whose record was `past`, brought back in place of
-    `before`, whose record is `record`. Unlike the tags a save changes, those that come back are no new choice: they
-    belong to the text they were made for then, which may not be the one beside them."""
+    """Returns the record of `after`, a look with a record of its own, `own`, that takes the place of `before`, whose
+    record is `record`: the look of an older version that is restored, or one that record_of_edited_draft judged.
+
+    Unlike the tags of any other save, those it changes are no new choice: they belong to the text they were made for,
+    which may not be the one beside them."""
     tags, replaced = _tags(after), _tags(before)
     kept = {field for field in tags if tags[field] == replaced.get(field)}
     current = record_after_save(record, before, after)
     return {field: digest for field, digest in current.items() if field in kept} | {
-        field: digest for field, digest in past.items() if field not in kept
+        field: digest for field, digest in own.items() if field not in kept
     }
 
 
-def _record_of_first(history: Sequence[PastLook]) -> TagRecord:
-    """The record of the first look of `history`. Its tags belong to its texts, except the ones that a translation of
-    the same text was the first to replace: the user had rewritten that text of a draft before saving the card. When
-    a translation was the first to replace `extra`, the draft had written it."""
-    first = history[0].visual
-    tags, texts = _tags(first), look_texts(first)
+def _with_later_signs(record: TagRecord, history: Sequence[PastLook], position: int) -> TagRecord:
+    """Returns `record`, what a save alone tells of the look at `position`, with what the later versions tell of it. A
+    draft is in no version, but its tags show: when a translation of the same text was the first to replace them, the
+    user had rewritten that text of the draft before the save, so it waited. When a translation was the first to replace
+    `extra`, the draft had written it."""
+    look = history[position].visual
+    tags, texts = _tags(look), look_texts(look)
 
     def translated_over(field: str) -> bool:
-        later = next((past for past in history if _tags(past.visual).get(field) != tags[field]), None)
+        later = next((past for past in history[position:] if _tags(past.visual).get(field) != tags.get(field)), None)
         return later is not None and later.translated and look_texts(later.visual).get(field) == texts.get(field)
 
     # An empty string is the digest of no text, so the field waits.
-    record = {
-        field: "" if translated_over(field) else digest for field, digest in record_of_present_tags(first).items()
+    seen = {
+        field: "" if digest == _digest(texts.get(field)) and translated_over(field) else digest
+        for field, digest in record.items()
     }
-    return {**record, EXTRA: _digest(first.identity_en.extra)} if translated_over(EXTRA) else record
+    return {**seen, EXTRA: _digest(look.identity_en.extra)} if translated_over(EXTRA) else seen
 
 
 def record_of_version(history: Sequence[PastLook], position: int) -> TagRecord:
@@ -198,7 +208,7 @@ def record_of_version(history: Sequence[PastLook], position: int) -> TagRecord:
 
     A translation that changed no tag left no version, so its text waits once more.
     """
-    records = [_record_of_first(history)]
+    records = [_with_later_signs(record_of_present_tags(history[0].visual), history, 0)]
     for before, after in pairwise(history[: position + 1]):
         record = records[-1]
         same = [known for past, known in zip(history, records, strict=False) if past.visual == after.visual]
@@ -206,9 +216,10 @@ def record_of_version(history: Sequence[PastLook], position: int) -> TagRecord:
             fields = fields_to_translate(before.visual, record)
             records.append(record_after_translation(record, before.visual, after.visual, fields))
         elif after.restored and same:
-            records.append(record_after_restore(record, before.visual, after.visual, same[-1]))
+            records.append(record_after_replacement(record, before.visual, after.visual, same[-1]))
         else:
-            records.append(record_after_save(record, before.visual, after.visual))
+            saved = record_after_save(record, before.visual, after.visual)
+            records.append(_with_later_signs(saved, history, len(records)))
     return records[position]
 
 
