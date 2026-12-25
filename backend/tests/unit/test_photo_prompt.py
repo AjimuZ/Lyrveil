@@ -235,9 +235,44 @@ def test_the_safeguards_hold_for_a_photograph(fields: dict[str, Any]) -> None:
 
 
 def test_no_negative_fights_the_words_of_an_age() -> None:
-    built = photo(35, {"persistent_negative_en": "old, woman, blurry"}, extra_negative=["year", "rain"])
+    negated = {"persistent_negative_en": "old, woman, 20 year old, 19yo, blurry"}
+    built = photo(35, negated, extra_negative=["year", "50 years old", "rain"])
     assert built.negative == f"{NEGATIVE}, blurry, rain"
-    assert [(removed.tag, removed.reason) for removed in built.removed] == [("year", Removal.IN_IDENTITY)]
+    assert [(removed.tag, removed.reason) for removed in built.removed] == [
+        ("year", Removal.IN_IDENTITY),
+        ("50 years old", Removal.SAFEGUARD),
+    ]
+
+
+def test_a_photograph_does_not_negate_the_swimwear_it_shows() -> None:
+    negated = {"persistent_negative_en": "bikini, blurry"}
+    beach = photo(27, negated, outfit="scene", scene_clothing=["red bikini"], extra_negative=["swimsuit", "rain"])
+    assert beach.negative == f"{NEGATIVE}, blurry, rain"
+    # Beside other clothes it may.
+    assert photo(27, negated).negative == f"{NEGATIVE}, bikini, blurry"
+
+
+def test_a_photograph_shows_underwear_only_under_the_clothes_of_its_outfit() -> None:
+    built = photo(location=["harbor", "underwear"], objects=["old map", "lace bra", "table"])
+    assert built.positive == photo().positive
+    assert [(removed.tag, removed.reason) for removed in built.removed] == [
+        ("underwear", Removal.SAFEGUARD),
+        ("lace bra", Removal.SAFEGUARD),
+    ]
+    assert (
+        "canvas jacket, lace bra, necklace" in photo(visual={"usual_outfit_en": ["canvas jacket", "lace bra"]}).positive
+    )
+    # The garment over it is left out for a word of its own: the underwear goes with it.
+    alone = {
+        "identity_en": {"extra": ["giulia jacket", "panties", "silver ring"]},
+        "usual_outfit_en": ["young dress", "lace bra"],
+    }
+    assert photo(visual=alone).positive == (
+        f"{OPENING}, fully clothed, smile, sitting, waist-up shot, harbor, sunset, warm lighting, old map, table, "
+        "silver ring"
+    )
+    with pytest.raises(ContentPolicyBlockedError):
+        photo(subject="other people", others=["1girl"], others_look=["young dress", "lace bra"])
 
 
 @pytest.mark.parametrize("tag", ["nude", "topless", "little girl"])

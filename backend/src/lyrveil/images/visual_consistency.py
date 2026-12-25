@@ -13,7 +13,7 @@ fills the same slots with the words of a photograph (ADR 0105); the anime ones d
 Prompts are private: the caller stores them but never logs them.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
@@ -25,7 +25,16 @@ from lyrveil.catalog import PRESET_STYLES, ImagePreset
 from lyrveil.consistency.likeness import names_a_person
 from lyrveil.domain.card import SubjectTag, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError
-from lyrveil.images.safeguards import drawable, holds, is_blocked, is_swimwear, may_negate, names_clothes, undrawable
+from lyrveil.images.safeguards import (
+    drawable,
+    holds,
+    is_blocked,
+    is_swimwear,
+    is_underwear,
+    may_negate,
+    names_clothes,
+    undrawable,
+)
 from lyrveil.images.sanitizer import sanitize_tag
 from lyrveil.images.tags import SCENE_CATEGORIES, TagVocabulary, load_vocabulary
 from lyrveil.policy.allowed import (
@@ -57,6 +66,7 @@ from lyrveil.policy.forbidden import (
     HOUSE_STYLE_NEGATIVE,
     MIN_AGE,
     OVERRIDDEN_STYLE_TAGS,
+    PHOTO_AGE_TERMS,
     PHOTO_LEFT_OUT_TAGS,
     PHOTO_MEDIUM_TERMS,
     PHOTO_NO_PEOPLE_NEGATIVE,
@@ -124,7 +134,8 @@ class StyleWording:
     people, with its negative and the tags it leaves out, by themselves, by a word they hold and, with
     `leaves_out_names`, for naming a person; the tags of a detail and of a photo without people, with what the second
     adds to the negative; what says that a person is dressed when no tag names a garment; the words that replace a tag;
-    and the words that name the medium, which the negative of a card or a scene may not hold."""
+    and what the negative of a card or a scene may not hold: the words that name the medium, and a tag with the words of
+    an age."""
 
     house: tuple[str, ...]
     house_of_a_detail: tuple[str, ...]
@@ -139,12 +150,21 @@ class StyleWording:
     clothed: tuple[str, ...]
     words: Mapping[str, str]
     medium: frozenset[str]
+    age_words: tuple[str, ...]
 
     def leaves_out(self, tag: str) -> bool:
         """Whether a prompt of this style leaves out a tag of a card or a scene (scene filter, step 6)."""
         if tag in self.left_out or holds(tag, self.left_out_words):
             return True
         return self.leaves_out_names and names_a_person(tag)
+
+    def may_negate(self, tag: str, positive: Collection[str]) -> bool:
+        """Whether the negative of a prompt of this style may hold a tag of a card or a scene, beside the tags of the
+        positive (lyrveil.images.safeguards.may_negate). A photograph, which always says clothes, does not negate the
+        swimwear it shows either."""
+        if self.clothed and is_swimwear(tag) and any(is_swimwear(shown) for shown in positive):
+            return False
+        return may_negate(tag, positive) and not holds(tag, self.age_words)
 
 
 ANIME_WORDING = StyleWording(
@@ -161,6 +181,7 @@ ANIME_WORDING = StyleWording(
     clothed=(),
     words=MappingProxyType({}),
     medium=frozenset(),
+    age_words=(),
 )
 PHOTO_WORDING = StyleWording(
     house=PHOTO_HOUSE_STYLE,
@@ -168,7 +189,7 @@ PHOTO_WORDING = StyleWording(
     house_without_people=PHOTO_HOUSE_STYLE_WITHOUT_PEOPLE,
     house_negative=PHOTO_STYLE_NEGATIVE,
     left_out=_AGAINST_PHOTO,
-    left_out_words=PHOTO_YOUTH_TERMS,
+    left_out_words=(*PHOTO_YOUTH_TERMS, *PHOTO_AGE_TERMS),
     leaves_out_names=True,
     focus=PHOTO_FOCUS_TAGS,
     no_people=PHOTO_NO_PEOPLE_TAGS,
@@ -176,6 +197,7 @@ PHOTO_WORDING = StyleWording(
     clothed=PHOTO_CLOTHED,
     words=PHOTO_WORDS,
     medium=PHOTO_MEDIUM_TERMS,
+    age_words=PHOTO_AGE_TERMS,
 )
 
 
@@ -248,7 +270,9 @@ class Removal(StrEnum):
     IDENTITY_CATEGORY = "identity_category"  # Step 4: hair, eyes, skin, face, body or marks.
     LOCKED = "locked"  # Step 5: the category of a locked `accessories` or `distinctive_marks` field.
     HOUSE_STYLE = "house_style"  # Step 6: a tag against the style's house style (ADR 0060, ADR 0105).
-    SAFEGUARD = "safeguard"  # A negative that would take away the adult look or the clothes (ADR 0103).
+    # What would take away the adult look or the clothes: a negative (ADR 0103), or underwear that a photograph shows
+    # outside an outfit (ADR 0105).
+    SAFEGUARD = "safeguard"
 
 
 @dataclass(frozen=True)
@@ -378,6 +402,13 @@ def _clean(tags: Iterable[str | None]) -> list[str]:
 def _house(tags: Iterable[str], wording: StyleWording) -> list[str]:
     """Returns the tags without those against the house style of `wording` (ADR 0060), each once and in order."""
     return _unique(tag for tag in tags if not wording.leaves_out(tag))
+
+
+def _worn(tags: Iterable[str], wording: StyleWording, cap: int) -> list[str]:
+    """Returns the first `cap` tags of a description that may name clothes, without those against the house style. A
+    photograph judges what is left once more, because a tag it leaves out may be the garment worn over the underwear."""
+    kept = _house(tags, wording)[:cap]
+    return drawable(kept) if wording.clothed else kept
 
 
 def _worded(tags: Iterable[str], wording: StyleWording) -> list[str]:
@@ -592,6 +623,8 @@ class VisualConsistencyService:
             return Removal.LOCKED
         if wording.leaves_out(tag):
             return Removal.HOUSE_STYLE
+        if wording.clothed and field != "scene_clothing" and is_underwear(tag):
+            return Removal.SAFEGUARD
         return None
 
     def _negative_reason(self, tag: str, kept: list[str], positive: set[str]) -> Removal | None:
@@ -639,7 +672,7 @@ class VisualConsistencyService:
         tags = PROMPT_PRESETS[preset]
         wording = tags.wording
         quality = [*tags.quality, tags.rating]
-        extra = _house(drawable(_clean(visual.identity_en.extra)), wording)[:EXTRA_CAP]
+        extra = _worn(drawable(_clean(visual.identity_en.extra)), wording, EXTRA_CAP)
         accessories = _clean(visual.identity_en.accessories)
         place = [
             scene.angle or "",
@@ -659,19 +692,19 @@ class VisualConsistencyService:
             return identity, NO_OUTFIT, [], seen[:SCENE_CAP], []
         if subject == "other people":
             people: list[SubjectTag] = list(others) or ["1other"]
-            look = _house(filtered.others_look, wording)[:IDENTITY_CAP]
+            look = _worn(filtered.others_look, wording, IDENTITY_CAP)
             identity = _unique([*quality, *_shown_people(preset, None, people), *wording.house, *look])
             full = [*filtered.expression, *filtered.pose, scene.framing, *place]
             return identity, NO_OUTFIT, _clothed(wording, look), _unique(full)[:SCENE_CAP], []
         outfit_key, outfit = self._outfit(visual, scene, filtered)
-        dressed = _house([*outfit, *accessories], wording)[:OUTFIT_CAP]
+        dressed = _worn([*outfit, *accessories], wording, OUTFIT_CAP)
         full = [*filtered.expression, *filtered.pose, scene.framing, *place]
         character = (visual.subject_tag, age)
         if subject == "self with people":
             shown = _shown_people(preset, character, others)
             identity = _unique([*quality, *shown, *wording.house, *self._weighted_identity(visual)])
             # The others' look follows the character's outfit, so that the other people do not take its hair.
-            look = _house(filtered.others_look, wording)[:OUTFIT_CAP]
+            look = _worn(filtered.others_look, wording, OUTFIT_CAP)
             worn = [*dressed, *look, *_clothed(wording, dressed, look)]
             return identity, outfit_key, worn, _unique(full)[:SCENE_CAP], extra
         if scene.focus is None:
@@ -683,12 +716,12 @@ class VisualConsistencyService:
         if scene.focus in _HEADLESS_FOCUS:
             identity = _unique([*opening, *wording.house_of_a_detail, *focus, *_clean([visual.identity_en.skin])])
             kept = list(filtered.scene_clothing) if scene.focus == "feet" and outfit_key == "scene" else []
-            worn = _house(kept, wording)[:OUTFIT_CAP]
+            worn = _worn(kept, wording, OUTFIT_CAP)
             key = "scene" if worn else NO_OUTFIT
             return identity, key, [*worn, *_clothed(wording, worn)], _unique(place)[:SCENE_CAP], []
         identity = _unique([*opening, *wording.house, *focus, *self._weighted_identity(visual)])
         close = [*filtered.expression, *place]
-        worn = _house(accessories, wording)[:OUTFIT_CAP]
+        worn = _worn(accessories, wording, OUTFIT_CAP)
         return identity, NO_OUTFIT, [*worn, *_clothed(wording, worn)], _unique(close)[:SCENE_CAP], extra
 
     def _tokens(self, tags: list[str]) -> int:
@@ -760,13 +793,13 @@ class VisualConsistencyService:
         extra_negative: list[str] = []
         for tag in filtered.extra_negative:
             written = wording.words.get(tag, tag)
-            if may_negate(written, plain):
+            if wording.may_negate(written, plain):
                 extra_negative.append(written)
             else:
                 reason = Removal.IN_IDENTITY if written in plain else Removal.SAFEGUARD
                 removed.append(RemovedTag(field="extra_negative", tag=tag, reason=reason))
         card_negative = _worded(_clean(visual.persistent_negative_en.split(",")), wording)
-        persistent = [tag for tag in card_negative if may_negate(tag, plain)]
+        persistent = [tag for tag in card_negative if wording.may_negate(tag, plain)]
         nobody = wording.no_people_negative if scene.subject == "no people" else ()
         negative = _unique(
             [

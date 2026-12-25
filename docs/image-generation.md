@@ -507,10 +507,13 @@ waist-up shot, harbor, sunset, warm lighting, old map, table, soft colors, brass
   is `looking at the camera`, `twintails` is `two pigtails`. They change when the prompt is written, so the filter and the
   stored scene still hold the tags.
 - The tags of a drawing and the Danbooru tags of quality and count are left out (`PHOTO_LEFT_OUT_TAGS`), and so is a tag
-  with a word that makes somebody look younger or with an age of its own (`PHOTO_YOUTH_TERMS`), or with the name of a
-  person: an ordinary first name (`FIRST_NAMES`), somebody famous, `celebrity` ([Real people](security.md#real-people)).
-- No negative of a card or a scene may hold what the picture is (`photo`, `realistic`), a word of the ages, or the age
-  band of the character.
+  with a word that makes somebody look younger (`PHOTO_YOUTH_TERMS`) or with an age of its own (`PHOTO_AGE_TERMS`), or
+  with the name of a person: an ordinary first name (`FIRST_NAMES`), somebody famous, `celebrity`
+  ([Real people](security.md#real-people)).
+- Underwear stays only in an outfit, in the extra tags or in the look of other people, and only when a garment over it
+  is still there after these rules. As a place, an object or a pose it is left out.
+- No negative of a card or a scene may hold what the picture is (`photo`, `realistic`), a word of the ages, a tag with
+  an age of its own, the age band of the character, or swimwear while the picture shows swimwear.
 
 ### Caps and prompt chunks
 

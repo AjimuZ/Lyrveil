@@ -192,14 +192,17 @@ PHOTO_LEFT_OUT_TAGS = OVERRIDDEN_STYLE_TAGS | frozenset(
     )
 )
 # A tag of a card or a scene that holds one of these words is left out of a photograph too, written as the guard's
-# `normalize` writes text: it would make somebody look younger, or say an age beside the one of the prompt.
+# `normalize` writes text: it would make somebody look younger.
 PHOTO_YOUTH_TERMS = word_list(
     """
     young, younger, youngest, youngish, youth, youths, youthful, girl, girls, girlish, girly, boy, boys, boyish,
     childish, childlike, juvenile, baby face, baby faced, babyface, babyfaced, barely legal, school uniform,
-    school uniforms, school swimsuit, school swimsuits, serafuku, randoseru, year old, years old, yo
+    school uniforms, school swimsuit, school swimsuits, serafuku, randoseru
     """
 )
+# The words of an age, which only the builder says. A tag that holds one is left out of a photograph, where it would be
+# a second age, and of its negative, where it would fight the first.
+PHOTO_AGE_TERMS = word_list("year old, years old, yo")
 # What a photograph is. Its negative cannot hold one of these, which an anime character's own negative may well name.
 PHOTO_MEDIUM_TERMS = frozenset(
     word_list("photo, photograph, photography, photorealistic, realistic, realism, real life")

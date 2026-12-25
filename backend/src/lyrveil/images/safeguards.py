@@ -57,7 +57,8 @@ def names_clothes(tags: Iterable[str]) -> bool:
     return any(holds(tag, COVERING_CLOTHES) or is_swimwear(tag) for tag in tags)
 
 
-def _is_underwear(tag: str) -> bool:
+def is_underwear(tag: str) -> bool:
+    """Whether `tag` names underwear (UNDERWEAR_TERMS), sportswear and beachwear aside."""
     text = f" {normalize(tag)} "
     for phrase in NOT_UNDERWEAR_PHRASES:
         text = text.replace(f" {phrase} ", " ")
@@ -73,7 +74,7 @@ def is_blocked(tag: str) -> bool:
 def undrawable(tags: Collection[str]) -> set[str]:
     """Returns the tags of one description, such as an outfit, that no picture may draw: the blocked ones, and the
     underwear when no other tag names clothes worn over it (COVERING_CLOTHES)."""
-    underwear = {tag for tag in tags if _is_underwear(tag)}
+    underwear = {tag for tag in tags if is_underwear(tag)}
     covered = any(_held(tag, COVERING_CLOTHES) for tag in tags if tag not in underwear)
     return {tag for tag in tags if is_blocked(tag)} | (set() if covered else underwear)
 

@@ -39,8 +39,10 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - **Nobody in the photo.** The text encoders of SDXL read a negation badly, so `no people` is not written: `people,
   person` go in the negative. `adult` stays, as in every prompt, should the model draw somebody anyway.
 - **What no negative may hold**, besides the words of [ADR 0103](0103-nothing-switches-off-an-image-safeguard.md): what
-  the picture is, such as `photo` or `realistic`, which the negative of a character that was anime may well name, and the
-  words of the ages.
+  the picture is, such as `photo` or `realistic`, which the negative of a character that was anime may well name, the
+  words of the ages, a tag with an age of its own, and swimwear while the photograph shows swimwear.
+- **Underwear only under the clothes of its own outfit.** A photograph leaves it out as a place, an object or a pose, and
+  judges the tags of a card once more after its own rules, because the garment over it may be one that they take away.
 - **Sampler values belong to the preset.** For `photo`: DPM++ 2M SDE, Karras, 30 steps, CFG 5, and a second pass of 15
   steps at 0.33. They are those of the card, with its CFG for portraits in both passes. Custom realistic checkpoints
   get them too.
@@ -89,6 +91,8 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - The card says nothing about CLIP skip. The value stays 2, the layer that SDXL was trained with.
 - The card warns that its VAE can give black images in half precision. If that happens, the fix is another VAE, which no
   graph of Lyrveil loads yet.
+- An anime picture still draws underwear named among the objects or the places of a scene, as before this record. Its
+  prompts do not change here, so that gap of ADR 0103 stays open.
 - The anime prompts are the same byte for byte: a test compares them with the text that the earlier builder wrote.
 - **The rule on real people is best effort.** A complete list of names is impossible. A private name in small letters, a
   famous person who is not in the list or is written with a mistake, and a description without a name all pass. The list
