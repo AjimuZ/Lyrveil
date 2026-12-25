@@ -734,6 +734,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Fixed
 
+- A sound file that cannot be sent as a voice message always says why. When the file was refused at once, the reason
+  could close by itself before you read it, because the browser tells of the close of a dialog a moment late. This holds
+  for every dialog that opens again right after it closed. Written, and its new unit test has not run on this computer.
 - A reply that begins by writing your own message for you is discarded and written again also when the model puts a
   space before your name, and a reply that is tried again after an error comes before the answer to a later message of
   the same chat. Written, not yet run.

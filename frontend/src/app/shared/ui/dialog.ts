@@ -74,8 +74,14 @@ export class ObDialog {
   /**
    * The dialog closed, by any route. Browsers that restore focus themselves leave it on the opener already; otherwise
    * focus is on the body or still inside the closed dialog, and goes back to the opener if it is still on the page.
+   *
+   * A browser queues the event, so its owner may have opened the dialog again before it arrives. Such an event is about
+   * the time before, and changes nothing: otherwise it would close what the user has just been shown.
    */
   protected onClose(): void {
+    if (this.dialog()?.nativeElement.open) {
+      return;
+    }
     this.open.set(false);
     const opener = this.opener;
     this.opener = null;

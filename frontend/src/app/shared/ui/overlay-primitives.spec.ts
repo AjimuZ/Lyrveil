@@ -156,6 +156,33 @@ describe('ob-dialog', () => {
     elsewhere.remove();
   });
 
+  it('stays open when the browser tells late of a close from before it opened again', () => {
+    const { fixture, dialog } = setup();
+    const opener = find<HTMLButtonElement>(root(fixture), '.opener');
+    opener.focus();
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    // A browser queues the event, so for this one close the stub only takes the attribute away.
+    vi.spyOn(dialog, 'close').mockImplementationOnce(() => dialog.removeAttribute('open'));
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(dialog.open).toBe(false);
+
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+    find<HTMLButtonElement>(root(fixture), '.inside').focus();
+    dialog.dispatchEvent(new Event('close'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(dialog.open).toBe(true);
+
+    // The next close is its own, and still gives the focus back.
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('ignores the backdrop when it is not dismissable', () => {
     const { fixture, dialog } = setup();
     fixture.componentInstance.dismissable.set(false);
