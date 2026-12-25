@@ -1453,6 +1453,7 @@
   "memory.diag.promptText": "Full prompt text",
   "memory.diag.promptText.none": "The prompt text wasn't kept: diagnostic mode was off when this reply was written.",
   "shell.skip": "Skip to content",
+  "shell.download.label": "Download progress",
   "shell.download.working": "Downloading models",
   "shell.download.paused": "Download paused",
   "shell.download.interrupted": "Download interrupted",

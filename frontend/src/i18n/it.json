@@ -1453,6 +1453,7 @@
   "memory.diag.promptText": "Testo completo del prompt",
   "memory.diag.promptText.none": "Il testo del prompt non è stato conservato: la modalità diagnostica era disattiva quando è stata scritta questa risposta.",
   "shell.skip": "Vai al contenuto",
+  "shell.download.label": "Avanzamento del download",
   "shell.download.working": "Scarico i modelli",
   "shell.download.paused": "Download in pausa",
   "shell.download.interrupted": "Download interrotto",

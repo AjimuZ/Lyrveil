@@ -217,7 +217,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   wide. It reuses no region or meter name of the Risorse AI screen.
 - **Model download** (`lyr-download-status`, P27.4): nothing while no download is open. Otherwise a link to **Modelli
   AI** from every screen, with **Scarico i modelli**, **Download in pausa**, **Download interrotto**, **Download non
-  riuscito** or **Annullo il download…**, the percent and a thin bar. In the sidebar it is a row above the status block;
+  riuscito** or **Annullo il download…**, the percent and a thin bar, in a region named **Avanzamento del download**, since
+  the shell places it between the landmarks. In the sidebar it is a row above the status block;
   in the rail the percent stands under an icon and the words are in a tooltip and in the link's name; on phones it is a
   line above the bottom navigation, hidden with it in a conversation, and `--ob-navline-h` lifts the floating buttons and
   the toasts over it. It keeps `ModelDownloadsStore` following the events, and it is the one place that announces, once,

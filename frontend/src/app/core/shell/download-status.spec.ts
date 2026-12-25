@@ -69,6 +69,8 @@ describe('DownloadStatus', () => {
     await answer(download());
     expect(name()).toBe('Scarico i modelli 25%');
     expect(find(root, 'a').getAttribute('href')).toBe('/settings/models');
+    // The shell puts the line between the landmarks, so it is one itself.
+    expect(find(root, 'section').getAttribute('aria-label')).toBe('Avanzamento del download');
     expect(root.classList).toContain('shown');
     socket.tell(download({ done_bytes: 2 * 1024 ** 3 }));
     fixture.detectChanges();
