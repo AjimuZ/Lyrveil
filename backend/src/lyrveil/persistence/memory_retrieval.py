@@ -15,7 +15,8 @@ from datetime import datetime
 from sqlalchemy import BindParameter, Connection, RowMapping, bindparam, text
 
 from lyrveil.domain.identifiers import from_utc_text
-from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE, USER_KINDS
+from lyrveil.memory.consistency import SINGLE_VALUED_SUBJECTS, USER_IMPORTANCE
+from lyrveil.memory.profile import PROFILE_KINDS
 from lyrveil.memory.quotes import SourceMessage
 from lyrveil.memory.retrieval import EPISODE_KIND, IN_USE_STATUSES, PAST_STATUS, Candidate
 from lyrveil.memory.text import negated_stems
@@ -121,7 +122,7 @@ AND m.subject_key IN ({", ".join(f"'{subject}'" for subject in sorted(SINGLE_VAL
 # the memories in doubt, which can hold a fact back, so that the limit never leaves out one that decides.
 _USER_FACTS = f"""
 SELECT {_MEMORY_COLUMNS} FROM memories AS m WHERE {_MEMORY_FILTER} AND m.durability = 'lasting'
-AND (m.kind IN ({", ".join(f"'{kind}'" for kind in sorted(USER_KINDS))}) OR ({_ONE_VALUE}))
+AND (m.kind IN ({", ".join(f"'{kind}'" for kind in sorted(PROFILE_KINDS))}) OR ({_ONE_VALUE}))
 ORDER BY coalesce({_ONE_VALUE}, 0) DESC, m.status = 'uncertain' DESC, m.locked DESC, m.importance DESC, m.id DESC
 LIMIT :limit
 """

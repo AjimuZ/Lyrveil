@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from lyrveil.domain.personas import ChatPersona
-from lyrveil.memory.consistency import PROTECTED_PROVENANCES, SINGLE_VALUED_SUBJECTS, USER_KINDS
+from lyrveil.memory.consistency import PROTECTED_PROVENANCES, SINGLE_VALUED_SUBJECTS
 from lyrveil.memory.retrieval import Candidate, doubted_subjects, estimate_tokens, has_relative_date, is_contested
 from lyrveil.memory.text import negated_stems, stems
 from lyrveil.memory.window import is_significant, phrase_patterns
@@ -18,6 +18,10 @@ PROFILE_MAX_TOKENS = 150
 MAX_FACT_CHARS = 120
 # Only the tastes that matter: extraction gives less to a passing one.
 MIN_TASTE_IMPORTANCE = 3
+
+# The kinds that tell a basic fact. What the user asks not to say or do, a `boundary`, is about the user too, but it is
+# no fact: the retrieval brings it to every prompt by itself.
+PROFILE_KINDS = frozenset({"user_fact", "user_preference"})
 
 WORK, HOME, FAMILY, ANIMALS, HEALTH, TASTES = "work", "home", "family", "animals", "health", "tastes"
 # The order in which the block shows the facts, with the most facts of each category.
@@ -73,7 +77,7 @@ def category_of(candidate: Candidate) -> str | None:
     The subject decides, by its first word (`user.sister_job` is about the family), then the phrase lists of the
     memory's language. A preference is a taste unless it is about health.
     """
-    if candidate.kind not in USER_KINDS or candidate.subject_key in _NOT_IN_PROFILE:
+    if candidate.kind not in PROFILE_KINDS or candidate.subject_key in _NOT_IN_PROFILE:
         return None
     category = _subject_category(candidate.subject_key) or _cue_category(candidate)
     if candidate.kind == "user_preference" and category != HEALTH:

@@ -1056,7 +1056,8 @@ profile of the user. Its text is in [Prompting](prompting.md#block-13-profile-of
 
 - **Choice.** `user_profile` (`services/memory_retrieval.py`) reads the lasting memories about the user in the scope of
   the retriever, settles them across the chats that share, and `choose_profile` (`memory/profile.py`) takes the few sure
-  ones that tell a basic fact, up to 150 tokens by `estimate_tokens`, heading included. `load_context_request` puts them
+  ones that tell a basic fact, of kind `user_fact` or `user_preference` (a `boundary` reaches every prompt as a standing
+  memory instead), up to 150 tokens by `estimate_tokens`, heading included. `load_context_request` puts them
   in `ContextRequest.profile` for replies, proactive messages and image captions. The proactive decision has no
   profile, so there the same facts are recalled like the others.
 - **Place.** It closes the stable text, after block 6. Its text depends on nothing that changes at a reply.
