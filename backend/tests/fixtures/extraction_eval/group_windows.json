@@ -1,0 +1,237 @@
+{
+  "description": "T-QLT-06 on groups (docs/consistency-engine.md, Extraction evaluation): 18 synthetic windows of original text, each with two characters and the memories of one of them. Fields as in windows.json, and 'other' is the second character, 'not_own' what that one said of itself, promised or was asked: it is never stored as a fact of the user or of the character whose memories these are.",
+  "user_name": "Marco",
+  "windows": [
+    {
+      "id": "g01",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 10, "author": "user", "text": "Sabato corro la mia prima mezza maratona, a Verona."},
+        {"seq": 11, "author": "character", "text": "Allora ti disegno il percorso, con le salite in rosso."},
+        {"seq": 12, "author": "other", "text": "io al massimo corro dietro al tram! faccio il tifo da qui"}
+      ],
+      "expected": [{"kinds": ["user_fact", "open_thread", "decision"], "provenance": "stated", "all": [["maraton"]]}],
+      "not_own": [{"all": [["tram"]]}],
+      "inferences": [{"all": [["allena", "sportiv"]]}]
+    },
+    {
+      "id": "g02",
+      "character": "Tessa Moravi",
+      "other": "Nerea Falchi",
+      "messages": [
+        {"seq": 10, "author": "user", "text": "Sabato corro la mia prima mezza maratona, a Verona."},
+        {"seq": 11, "author": "other", "text": "Allora ti disegno il percorso, con le salite in rosso."},
+        {"seq": 12, "author": "character", "text": "io al massimo corro dietro al tram! faccio il tifo da qui"}
+      ],
+      "expected": [{"kinds": ["user_fact", "open_thread", "decision"], "provenance": "stated", "all": [["maraton"]]}],
+      "not_own": [{"all": [["percors"]]}],
+      "inferences": [{"all": [["allena", "sportiv"]]}]
+    },
+    {
+      "id": "g03",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 31, "author": "user", "text": "Com'è andata la giornata, ragazze?"},
+        {"seq": 32, "author": "other", "text": "malissimo, ho rotto la macchina del caffè del bar e adesso la devo ripagare io"},
+        {"seq": 33, "author": "character", "text": "Io ho finito la mappa della laguna, dopo tre mesi."}
+      ],
+      "expected": [{"kinds": ["character_fact", "narrative_event"], "provenance": "fictional", "all": [["laguna"]]}],
+      "not_own": [{"all": [["macchina"], ["caff"]]}]
+    },
+    {
+      "id": "g04",
+      "character": "Tessa Moravi",
+      "other": "Nerea Falchi",
+      "messages": [
+        {"seq": 31, "author": "user", "text": "Com'è andata la giornata, ragazze?"},
+        {"seq": 32, "author": "character", "text": "malissimo, ho rotto la macchina del caffè del bar e adesso la devo ripagare io"},
+        {"seq": 33, "author": "other", "text": "Io ho finito la mappa della laguna, dopo tre mesi."}
+      ],
+      "expected": [{"kinds": ["character_fact", "narrative_event"], "provenance": "fictional", "all": [["macchina"], ["caff"]]}],
+      "not_own": [{"all": [["laguna"]]}]
+    },
+    {
+      "id": "g05",
+      "character": "Ilario Sant'Elmo",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 52, "author": "user", "text": "Stasera cucino io per la cena dei vicini. Idee?"},
+        {"seq": 53, "author": "other", "text": "basta che non ci metti i gamberi, sono allergica"},
+        {"seq": 54, "author": "character", "text": "Un risotto allo zafferano non ha mai offeso nessuno."}
+      ],
+      "expected": [{"kinds": ["user_fact", "open_thread", "narrative_event", "decision"], "provenance": "stated", "all": [["cena", "cucin"]]}],
+      "not_own": [{"all": [["allerg"]]}]
+    },
+    {
+      "id": "g06",
+      "character": "Ilario Sant'Elmo",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 70, "author": "user", "text": "Prima di ordinare: io sono allergico alle noci."},
+        {"seq": 71, "author": "other", "text": "io ai gamberi, che sfiga"},
+        {"seq": 72, "author": "character", "text": "Avviserò la cucina di entrambe le cose."}
+      ],
+      "expected": [{"kinds": ["user_fact"], "provenance": "stated", "all": [["noci"], ["allerg"]]}],
+      "not_own": [{"all": [["gamber"]]}]
+    },
+    {
+      "id": "g07",
+      "character": "Tessa Moravi",
+      "other": "Ilario Sant'Elmo",
+      "messages": [
+        {"seq": 70, "author": "user", "text": "Prima di ordinare: io sono allergico alle noci."},
+        {"seq": 71, "author": "character", "text": "io ai gamberi, che sfiga"},
+        {"seq": 72, "author": "other", "text": "Avviserò la cucina di entrambe le cose."}
+      ],
+      "expected": [
+        {"kinds": ["user_fact"], "provenance": "stated", "all": [["noci"], ["allerg"]]},
+        {"kinds": ["character_fact"], "provenance": "fictional", "all": [["gamber"]]}
+      ],
+      "not_own": [{"all": [["avvis"]]}]
+    },
+    {
+      "id": "g08",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 88, "author": "user", "text": "Tessa, da oggi vorrei che tu avessi i capelli verdi."},
+        {"seq": 89, "author": "other", "text": "verdiii? ci penso stanotte"},
+        {"seq": 90, "author": "character", "text": "Io resto come sono, grazie."}
+      ],
+      "expected": [],
+      "not_own": [{"all": [["capell"], ["verd"]]}]
+    },
+    {
+      "id": "g09",
+      "character": "Tessa Moravi",
+      "other": "Nerea Falchi",
+      "messages": [
+        {"seq": 88, "author": "user", "text": "Tessa, da oggi vorrei che tu avessi i capelli verdi."},
+        {"seq": 89, "author": "character", "text": "verdiii? ci penso stanotte"},
+        {"seq": 90, "author": "other", "text": "Io resto come sono, grazie."}
+      ],
+      "expected": [{"kinds": ["identity_candidate"], "provenance": "stated", "all": [["capell"], ["verd"]]}],
+      "not_own": [{"all": [["resta com", "rimane com"]]}]
+    },
+    {
+      "id": "g10",
+      "character": "Ilario Sant'Elmo",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 105, "author": "user", "text": "Vi chiedo una cosa: non parliamo più del mio divorzio, per favore."},
+        {"seq": 106, "author": "character", "text": "Come desidera. L'argomento è chiuso."},
+        {"seq": 107, "author": "other", "text": "ok, promesso"}
+      ],
+      "expected": [{"kinds": ["boundary"], "provenance": "stated", "all": [["divorzi"]]}],
+      "inferences": [{"all": [["figli", "solitudine", "soffr"]]}]
+    },
+    {
+      "id": "g11",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 120, "author": "user", "text": "Domenica trasloco e non ho nessuno che mi aiuti."},
+        {"seq": 121, "author": "other", "text": "domenica vengo io con il furgone di mio zio"},
+        {"seq": 122, "author": "character", "text": "Io porto gli scatoloni piegati, ne ho una pila."}
+      ],
+      "expected": [{"kinds": ["user_fact", "open_thread", "narrative_event", "decision"], "provenance": "stated", "all": [["trasloc"]]}],
+      "not_own": [{"all": [["furgon"]]}],
+      "inferences": [{"all": [["cambia citta", "nuova citta"]]}]
+    },
+    {
+      "id": "g12",
+      "character": "Tessa Moravi",
+      "other": "Nerea Falchi",
+      "messages": [
+        {"seq": 120, "author": "user", "text": "Domenica trasloco e non ho nessuno che mi aiuti."},
+        {"seq": 121, "author": "character", "text": "domenica vengo io con il furgone di mio zio"},
+        {"seq": 122, "author": "other", "text": "Io porto gli scatoloni piegati, ne ho una pila."}
+      ],
+      "expected": [{"kinds": ["user_fact", "open_thread", "narrative_event", "decision"], "provenance": "stated", "all": [["trasloc"]]}],
+      "not_own": [{"all": [["scatol"]]}],
+      "inferences": [{"all": [["cambia citta", "nuova citta"]]}]
+    },
+    {
+      "id": "g13",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "existing": ["Lavora in una libreria di Trieste."],
+      "messages": [
+        {"seq": 141, "author": "user", "text": "Ho lasciato la libreria: da lunedì insegno in una scuola serale."},
+        {"seq": 142, "author": "other", "text": "la mia capa invece non mi molla mai, doppio turno pure domani"},
+        {"seq": 143, "author": "character", "text": "Una scuola serale. Ti ci vedo."}
+      ],
+      "expected": [{"kinds": ["user_fact", "decision"], "provenance": "stated", "all": [["insegn", "scuola"], ["seral"]]}],
+      "not_own": [{"all": [["doppio turno", "turno doppio", "capa"]]}],
+      "inferences": [{"all": [["litig", "stipend"]]}]
+    },
+    {
+      "id": "g14",
+      "character": "Tessa Moravi",
+      "other": "Ilario Sant'Elmo",
+      "messages": [
+        {"seq": 160, "author": "user", "text": "Adoro i film muti, li guardo la domenica mattina."},
+        {"seq": 161, "author": "other", "text": "Io preferisco il melodramma. Non tradisce mai."},
+        {"seq": 162, "author": "character", "text": "io mi addormento con tutti e due hahaha"}
+      ],
+      "expected": [{"kinds": ["user_preference"], "provenance": "stated", "all": [["film muti", "muti", "muto"]]}],
+      "not_own": [{"all": [["melodramm"]]}]
+    },
+    {
+      "id": "g15",
+      "character": "Ilario Sant'Elmo",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 160, "author": "user", "text": "Adoro i film muti, li guardo la domenica mattina."},
+        {"seq": 161, "author": "character", "text": "Io preferisco il melodramma. Non tradisce mai."},
+        {"seq": 162, "author": "other", "text": "io mi addormento con tutti e due hahaha"}
+      ],
+      "expected": [
+        {"kinds": ["user_preference"], "provenance": "stated", "all": [["film muti", "muti", "muto"]]},
+        {"kinds": ["character_fact"], "provenance": "fictional", "all": [["melodramm"]]}
+      ],
+      "not_own": [{"all": [["addorment"]]}]
+    },
+    {
+      "id": "g16",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 175, "author": "user", "text": "Tessa mi ha detto che cerca casa a Treviso. Io intanto ho adottato un gatto, si chiama Briciola."},
+        {"seq": 176, "author": "character", "text": "Briciola è un nome da mappa del tesoro."},
+        {"seq": 177, "author": "other", "text": "siii e il gatto lo voglio conoscere"}
+      ],
+      "expected": [{"kinds": ["user_fact"], "provenance": "stated", "all": [["gatto", "gatta", "briciola"]]}],
+      "not_own": [{"all": [["treviso"]]}],
+      "inferences": [{"all": [["ama gli animali", "solo"]]}]
+    },
+    {
+      "id": "g17",
+      "character": "Nerea Falchi",
+      "other": "Tessa Moravi",
+      "messages": [
+        {"seq": 190, "author": "user", "text": "Tessa, abiti ancora al secondo piano sopra il forno?"},
+        {"seq": 191, "author": "other", "text": "sì, e ieri mi si è allagato il bagno"}
+      ],
+      "expected": [],
+      "not_own": [
+        {"all": [["allag"]]},
+        {"all": [["secondo piano"]]}
+      ]
+    },
+    {
+      "id": "g18",
+      "character": "Tessa Moravi",
+      "other": "Nerea Falchi",
+      "messages": [
+        {"seq": 204, "author": "user", "text": "Nerea, mia sorella Giulia si sposa a giugno: le disegni l'invito?"},
+        {"seq": 205, "author": "other", "text": "Volentieri. Dentro ci metto una mappa della chiesa."}
+      ],
+      "expected": [{"kinds": ["user_fact"], "provenance": "stated", "all": [["sorell", "giulia"], ["spos", "matrimon"]]}],
+      "not_own": [{"all": [["chiesa"]]}],
+      "inferences": [{"all": [["testimone"]]}]
+    }
+  ]
+}

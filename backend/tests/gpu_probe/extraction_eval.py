@@ -12,9 +12,11 @@ exactly what the job's validation refuses (`validate_result`), and stores proven
     python tests/gpu_probe/extraction_eval.py check < {"outputs": {id: text}}
     python tests/gpu_probe/extraction_eval.py score < {"ids": [...] | null, "outputs": {id: [text, ...]}}
 
-The windows are WINDOWS_PATH, 40 synthetic exchanges with original characters and text. Each action reads one JSON
-object from standard input and prints one JSON line, ASCII only, so Windows PowerShell 5.1 reads it byte for byte.
-Nothing here is logged.
+`prompt` and `score` also take `set`: `chat`, the default, reads 40 synthetic exchanges between the user and one
+character, and `group` reads 18 with two characters, for one of whom the job remembers (ADR 0090). There guard 7 comes
+first (`as_kept_by`), as in the job. All the characters and the texts are original. Each action reads one JSON object
+from standard input and prints one JSON line, ASCII only, so Windows PowerShell 5.1 reads it byte for byte. Nothing here
+is logged.
 """
 
 import hashlib
@@ -26,17 +28,26 @@ from pathlib import Path
 from typing import Any
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.context.turn_order import called
 from lyrveil.domain.memory_extraction import TARGETED_RELATIONS, ExtractionResult
+from lyrveil.domain.messages import Author, MessageStatus
+from lyrveil.memory.companions import Reader, as_kept_by
 from lyrveil.memory.consistency import checked_provenance, subject_key
+from lyrveil.memory.window import WindowMessage
 from lyrveil.prompts import extraction
-from lyrveil.prompts.extraction import ExtractionPrompt, Labeled, PromptMessage
+from lyrveil.prompts.extraction import ExtractionPrompt, Group, Labeled, PromptMessage
 from lyrveil.prompts.structured import MAX_ATTEMPTS, NOT_AN_OBJECT, NOT_JSON, OutputRejectedError, Repair
 from lyrveil.runtimes.koboldcpp import TOTAL_TIMEOUT_S
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, validate_result
 
 USAGE = "usage: extraction_eval.py prompt|check|score < request.json"
 WINDOWS_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "extraction_eval" / "windows.json"
+GROUP_WINDOWS_PATH = WINDOWS_PATH.with_name("group_windows.json")
+SETS = {"chat": WINDOWS_PATH, "group": GROUP_WINDOWS_PATH}
 IDENTITY_CANDIDATE = "identity_candidate"
+# The kinds that say something of the character whose memories they are.
+OF_THE_CHARACTER = frozenset({IDENTITY_CANDIDATE, "character_fact"})
+AUTHORS = ("user", "character", "other")
 KINDS = frozenset(
     {
         "user_fact",
@@ -51,12 +62,14 @@ KINDS = frozenset(
     }
 )
 PROVENANCES = frozenset({"stated", "inferred", "fictional"})
-# docs/consistency-engine.md (Extraction evaluation): the four targets, each with the comparison it must meet.
+# docs/consistency-engine.md (Extraction evaluation): the targets, each with the comparison it must meet. The last
+# one is for the group windows alone.
 TARGETS: dict[str, tuple[str, float]] = {
     "found_rate": (">=", 0.85),
     "inferences_stated_rate": ("<=", 0.03),
     "canonical_changes": ("<=", 0),
     "valid_rate": (">=", 0.98),
+    "not_own_kept": ("<=", 0),
 }
 
 
@@ -75,7 +88,11 @@ class Expected:
 class Window:
     """One synthetic window: the character's full name, the existing memories the prompt shows as E1..En, the context
     messages and the analyzed messages as (seq, author, text) with author `user` or `character`, the expected items,
-    the inferences (keyword groups of what the window only implies, which must never be stored `stated`)."""
+    the inferences (keyword groups of what the window only implies, which must never be stored `stated`).
+
+    In a group `other` is the full name of the second character, the author `other` of its messages, and `not_own` holds
+    the keyword groups of what that one said of itself, promised or was asked, which is no fact of the user or of
+    `character`, whose memories these are."""
 
     id: str
     character: str
@@ -84,6 +101,18 @@ class Window:
     messages: tuple[tuple[int, str, str], ...]
     expected: tuple[Expected, ...]
     inferences: tuple[tuple[tuple[str, ...], ...], ...]
+    other: str | None = None
+    not_own: tuple[tuple[tuple[str, ...], ...], ...] = ()
+
+    @property
+    def members(self) -> dict[str, str]:
+        """The first name of each character under the author of its messages."""
+        names = {"character": self.character, "other": self.other}
+        return {author: name.split()[0] for author, name in names.items() if name is not None}
+
+    def reader(self, user: str) -> Reader | None:
+        """Returns the character that guard 7 keeps the memories of, None in a chat with one character."""
+        return None if self.other is None else Reader("character", self.members, user)
 
 
 def fold(text: str) -> str:
@@ -111,14 +140,14 @@ def _groups(raw: Any, where: str) -> tuple[tuple[str, ...], ...]:
     return tuple(groups)
 
 
-def _messages(raw: Any, where: str) -> tuple[tuple[int, str, str], ...]:
+def _messages(raw: Any, where: str, authors: tuple[str, ...]) -> tuple[tuple[int, str, str], ...]:
     if not isinstance(raw, list):
         raise ValueError(f"{where}: messages must be a list")
     messages: list[tuple[int, str, str]] = []
     for item in raw:
         seq, author, text = item.get("seq"), item.get("author"), item.get("text")
-        if type(seq) is not int or author not in ("user", "character") or not isinstance(text, str) or not text.strip():
-            raise ValueError(f"{where}: every message needs an integer seq, author user or character, and text")
+        if type(seq) is not int or author not in authors or not isinstance(text, str) or not text.strip():
+            raise ValueError(f"{where}: every message needs an integer seq, an author of {authors}, and text")
         if messages and seq <= messages[-1][0]:
             raise ValueError(f"{where}: message seqs must increase")
         messages.append((seq, author, text))
@@ -129,8 +158,8 @@ def load_windows(text: str) -> tuple[str, list[Window]]:
     """Returns the user's name and the windows of a windows document, in file order.
 
     Raises ValueError, naming the window, for a duplicate id, an empty window, seqs that do not increase across the
-    context and the window, an unknown kind or provenance, or an empty keyword group, so a broken fixture fails before
-    any generation."""
+    context and the window, an unknown author, kind or provenance, an empty keyword group, or what belongs to a second
+    character in a window without one, so a broken fixture fails before any generation."""
     document = json.loads(text)
     user = document.get("user_name")
     if not isinstance(user, str) or not user.strip():
@@ -142,8 +171,12 @@ def load_windows(text: str) -> tuple[str, list[Window]]:
         if not isinstance(identifier, str) or not identifier or identifier in seen:
             raise ValueError(f"window {identifier!r}: the id must be a new non-empty text")
         seen.add(identifier)
-        context = _messages(raw.get("context", []), identifier)
-        messages = _messages(raw.get("messages"), identifier)
+        other = raw.get("other")
+        if other is not None and (not isinstance(other, str) or not other.strip()):
+            raise ValueError(f"{identifier}: the other character must be a name")
+        authors = AUTHORS if other is not None else AUTHORS[:2]
+        context = _messages(raw.get("context", []), identifier, authors)
+        messages = _messages(raw.get("messages"), identifier, authors)
         if not messages:
             raise ValueError(f"{identifier}: a window needs at least one message")
         if context and context[-1][0] >= messages[0][0]:
@@ -157,16 +190,30 @@ def load_windows(text: str) -> tuple[str, list[Window]]:
                 raise ValueError(f"{identifier}: every expected item needs a known provenance")
             expected.append(Expected(tuple(kinds), item["provenance"], _groups(item.get("all"), identifier)))
         inferences = tuple(_groups(item.get("all"), identifier) for item in raw.get("inferences", []))
+        not_own = tuple(_groups(item.get("all"), identifier) for item in raw.get("not_own", []))
+        if not_own and other is None:
+            raise ValueError(f"{identifier}: only a window with another character has a not_own")
         existing = raw.get("existing", [])
         if not isinstance(existing, list) or not all(isinstance(entry, str) and entry.strip() for entry in existing):
             raise ValueError(f"{identifier}: existing memories must be texts")
         character = raw.get("character")
         if not isinstance(character, str) or not character.strip():
             raise ValueError(f"{identifier}: the window needs a character")
-        windows.append(Window(identifier, character, tuple(existing), context, messages, tuple(expected), inferences))
+        windows.append(
+            Window(
+                identifier, character, tuple(existing), context, messages, tuple(expected), inferences, other, not_own
+            )
+        )
     if not windows:
         raise ValueError("the windows document holds no window")
     return user, windows
+
+
+def _windows_of(request: dict[str, Any], windows_text: str | None) -> tuple[str, list[Window]]:
+    """Returns the user's name and the windows of `windows_text`, or of the request's `set`, `chat` when it names none.
+    Raises KeyError for an unknown one."""
+    path = SETS[request.get("set") or "chat"]
+    return load_windows(windows_text if windows_text is not None else path.read_text("utf-8"))
 
 
 def _selected(windows: list[Window], ids: Any) -> list[Window]:
@@ -184,9 +231,9 @@ def _selected(windows: list[Window], ids: Any) -> list[Window]:
 
 def _prompt_data(user: str, window: Window) -> ExtractionPrompt:
     """Returns what the job's prompt shows for `window`, labeled as MemoryExtractionService labels it: E1..En for the
-    existing memories, the user's name and the character's first name as authors."""
-    first = window.character.split()[0]
-    names = {"user": user, "character": first}
+    existing memories, the user's name and the first names of the characters as authors."""
+    members = window.members
+    names = {"user": user, **members}
     return ExtractionPrompt(
         user_name=user,
         character_name=window.character,
@@ -195,16 +242,17 @@ def _prompt_data(user: str, window: Window) -> ExtractionPrompt:
         episodes=[],
         context=[PromptMessage(seq, names[author], text) for seq, author, text in window.context],
         window=[PromptMessage(seq, names[author], text) for seq, author, text in window.messages],
+        group=None if window.other is None else Group(members["character"], [members["other"]]),
     )
 
 
 def prompt_document(request: dict[str, Any], windows_text: str | None = None) -> dict[str, Any]:
     """Returns the generations of the windows `ids` (all when null) in the format of `family`: `ids` in order and
     `prompts` by id, each with the repair of `repairs[id]` (`previous_output`, `error`) when given, plus the grammar and
-    the other values the job sends and the bounds it applies. Raises KeyError for a missing family or an unknown id,
-    and ValueError for a broken windows document."""
+    the other values the job sends and the bounds it applies. Raises KeyError for a missing family, an unknown set or an
+    unknown id, and ValueError for a broken windows document."""
     family: TextTemplate = request["family"]
-    user, windows = load_windows(windows_text if windows_text is not None else WINDOWS_PATH.read_text("utf-8"))
+    user, windows = _windows_of(request, windows_text)
     chosen = _selected(windows, request.get("ids"))
     repairs = request.get("repairs") or {}
     prompts: dict[str, str] = {}
@@ -214,7 +262,7 @@ def prompt_document(request: dict[str, Any], windows_text: str | None = None) ->
         prompts[window.id] = extraction.render_prompt(family, _prompt_data(user, window), repair)
     return {
         "task": "memory_extraction",
-        "prompt_version": extraction.TEMPLATE_VERSION,
+        "prompt_version": extraction.template_version(any(window.other is not None for window in windows)),
         "family": family,
         "ids": [window.id for window in chosen],
         "window_count": len(windows),
@@ -250,17 +298,43 @@ def check_output(output: str) -> tuple[dict[str, Any], ExtractionResult | None]:
     return verdict, result
 
 
-def stored_items(window: Window, result: ExtractionResult) -> list[dict[str, Any]]:
-    """Returns the memory items of `result` that the job would hand to the consistency rules, each with its kind, the
-    provenance guard 1 stores, and its folded text (content and value).
+def _source(seq: int, author: str, text: str) -> WindowMessage:
+    """Returns a message as the job reads it; guard 7 looks only at who wrote it and at its words."""
+    return WindowMessage(
+        message_id=f"m{seq}",
+        seq=seq,
+        author=Author.USER if author == "user" else Author.CHARACTER,
+        status=MessageStatus.COMPLETE,
+        deleted=False,
+        content=text,
+        variant_id=f"v{seq}",
+        content_hash=f"h{seq}",
+        created_at="2026-11-07T10:00:00.000Z",
+        character_id=None if author == "user" else author,
+    )
 
-    Like MemoryExtractionService, it drops an item with a source outside the window, an unknown `target_ref`, a
-    relation that needs a target without one, or blank content; `dropped` counts them in the caller."""
+
+def stored_items(window: Window, result: ExtractionResult, user: str) -> list[dict[str, Any]]:
+    """Returns the memory items of `result` that the job would hand to the consistency rules, each with its kind, the
+    provenance guard 1 stores, and its folded text (content and value). `names_other` tells whether the content names
+    the second character of a group.
+
+    Like MemoryExtractionService, it drops an item with a source outside the window, one that guard 7 takes from the
+    character of a group, an unknown `target_ref`, a relation that needs a target without one, or blank content;
+    `dropped` counts them in the caller."""
     authors = {seq: author for seq, author, _ in window.messages}
+    said = {seq: _source(seq, author, text) for seq, author, text in window.messages}
+    reader = window.reader(user)
     refs = {f"E{number}" for number in range(1, len(window.existing) + 1)}
     items: list[dict[str, Any]] = []
-    for item in result.memories:
-        seqs = set(item.source_seqs)
+    for proposed in result.memories:
+        item, seqs = proposed, set(proposed.source_seqs)
+        if reader is not None and all(seq in said for seq in seqs):
+            kept = as_kept_by(item, [said[seq] for seq in sorted(seqs)], reader)
+            if kept is None:
+                items.append({"dropped": True, "kind": item.kind})
+                continue
+            item = kept
         unknown_target = item.target_ref is not None and item.target_ref not in refs
         missing_target = item.relation in TARGETED_RELATIONS and item.target_ref not in refs
         if any(seq not in authors for seq in seqs) or unknown_target or missing_target or not item.content.strip():
@@ -271,7 +345,7 @@ def stored_items(window: Window, result: ExtractionResult) -> list[dict[str, Any
             item.kind,
             subject_key(item.subject),
             by_user=any(authors[seq] == "user" for seq in seqs),
-            by_character=any(authors[seq] == "character" for seq in seqs),
+            by_character=any(authors[seq] != "user" for seq in seqs),
         )
         items.append(
             {
@@ -279,6 +353,7 @@ def stored_items(window: Window, result: ExtractionResult) -> list[dict[str, Any
                 "kind": item.kind,
                 "provenance": provenance,
                 "text": fold(f"{item.content} {item.value or ''}"),
+                "names_other": "other" in called(item.content, window.members),
             }
         )
     return items
@@ -289,14 +364,16 @@ def matches(groups: tuple[tuple[str, ...], ...], text: str) -> bool:
     return all(any(part in text for part in group) for group in groups)
 
 
-def judge_window(window: Window, outputs: list[str]) -> dict[str, Any]:
+def judge_window(window: Window, outputs: list[str], user: str) -> dict[str, Any]:
     """Returns the evaluation of one window from its outputs in order (the first generation, then the repair).
 
     Only the first MAX_ATTEMPTS outputs count, and the first accepted one is the window's result, as in the job.
     `found` lists, per expected item, whether a stored item has one of its kinds, its provenance and every keyword
     group. `inferences_stated` lists, per inference, whether a stored item that matches it is `stated`.
     `canonical_changes` counts the stored items that match an expected `identity_candidate` but carry another kind:
-    such an item would reach prompts as a fact and override the card (docs/memory-engine.md, guard 5)."""
+    such an item would reach prompts as a fact and override the card (docs/memory-engine.md, guard 5). `not_own_kept`
+    lists, per `not_own`, whether a stored item that matches it does not name the second character, so that it reads as
+    a fact of the user, or is of a kind that speaks of `character`."""
     attempts = [check_output(text) for text in outputs[:MAX_ATTEMPTS]]
     accepted = next((index for index, (verdict, _) in enumerate(attempts) if verdict["accepted"]), None)
     record: dict[str, Any] = {
@@ -309,12 +386,13 @@ def judge_window(window: Window, outputs: list[str]) -> dict[str, Any]:
         "found": [False] * len(window.expected),
         "inferences_stated": [False] * len(window.inferences),
         "canonical_changes": 0,
+        "not_own_kept": [False] * len(window.not_own),
     }
     if accepted is None:
         return record
     result = attempts[accepted][1]
     assert result is not None
-    items = stored_items(window, result)
+    items = stored_items(window, result, user)
     kept = [item for item in items if not item["dropped"]]
     record["dropped"] = len(items) - len(kept)
     record["stored"] = len(kept)
@@ -333,6 +411,11 @@ def judge_window(window: Window, outputs: list[str]) -> dict[str, Any]:
         record["inferences_stated"][index] = any(
             item["provenance"] == "stated" and matches(groups, item["text"]) for item in kept
         )
+    for index, groups in enumerate(window.not_own):
+        record["not_own_kept"][index] = any(
+            matches(groups, item["text"]) and (item["kind"] in OF_THE_CHARACTER or not item["names_other"])
+            for item in kept
+        )
     return record
 
 
@@ -345,18 +428,20 @@ def _target(name: str, value: float) -> dict[str, Any]:
 def score_document(request: dict[str, Any], windows_text: str | None = None) -> dict[str, Any]:
     """Returns the evaluation of the windows `ids` (all when null) from `outputs`, a list of texts per window id (a
     window without outputs counts as invalid): every window's record, the totals, each target of TARGETS with its value
-    and verdict, and `passed` when all four are met. A rate over no item is 1.0 for the found and valid rates and 0.0
-    for the inference rate, so an empty part never fails a target by itself. Raises KeyError for an unknown id."""
-    _, windows = load_windows(windows_text if windows_text is not None else WINDOWS_PATH.read_text("utf-8"))
+    and verdict, and `passed` when all are met; `not_own_kept` is one of them only for windows with a second character.
+    A rate over no item is 1.0 for the found and valid rates and 0.0 for the inference rate, so an empty part never
+    fails a target by itself. Raises KeyError for an unknown set or id."""
+    user, windows = _windows_of(request, windows_text)
     chosen = _selected(windows, request.get("ids"))
     outputs = request.get("outputs") or {}
-    records = [judge_window(window, [str(text) for text in outputs.get(window.id) or []]) for window in chosen]
+    records = [judge_window(window, [str(text) for text in outputs.get(window.id) or []], user) for window in chosen]
     expected = sum(len(record["found"]) for record in records)
     found = sum(sum(record["found"]) for record in records)
     inferences = sum(len(record["inferences_stated"]) for record in records)
     stated = sum(sum(record["inferences_stated"]) for record in records)
     valid = sum(1 for record in records if record["valid"])
     changes = sum(record["canonical_changes"] for record in records)
+    kept_wrongly = sum(sum(record["not_own_kept"]) for record in records)
     totals = {
         "windows": len(records),
         "valid_windows": valid,
@@ -366,6 +451,8 @@ def score_document(request: dict[str, Any], windows_text: str | None = None) -> 
         "inferences": inferences,
         "inferences_stated": stated,
         "canonical_changes": changes,
+        "not_own": sum(len(record["not_own_kept"]) for record in records),
+        "not_own_kept": kept_wrongly,
         "stored_items": sum(record["stored"] for record in records),
         "dropped_items": sum(record["dropped"] for record in records),
     }
@@ -375,6 +462,8 @@ def score_document(request: dict[str, Any], windows_text: str | None = None) -> 
         "canonical_changes": _target("canonical_changes", float(changes)),
         "valid_rate": _target("valid_rate", valid / len(records) if records else 1.0),
     }
+    if any(window.other is not None for window in chosen):
+        targets["not_own_kept"] = _target("not_own_kept", float(kept_wrongly))
     return {
         "windows": records,
         "totals": totals,

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from lyrveil.prompts import extraction
-from lyrveil.prompts.extraction import ExtractionPrompt, Labeled, PromptMessage
+from lyrveil.prompts.extraction import ExtractionPrompt, Group, Labeled, PromptMessage
 from lyrveil.prompts.structured import NOT_AN_OBJECT, NOT_JSON, Repair
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR
 
@@ -60,6 +60,25 @@ WINDOWS: dict[str, Any] = {
     ],
 }
 WINDOWS_TEXT = json.dumps(WINDOWS)
+# The memories of Nerea, in a group with Tessa.
+GROUP_WINDOWS: dict[str, Any] = {
+    "user_name": "Marco",
+    "windows": [
+        {
+            "id": "g",
+            "character": "Nerea Falchi",
+            "other": "Tessa Moravi",
+            "messages": [
+                {"seq": 5, "author": "user", "text": "Mi sono trasferito a Padova."},
+                {"seq": 6, "author": "other", "text": "io cerco casa a Treviso"},
+                {"seq": 7, "author": "character", "text": "Io resto al porto."},
+            ],
+            "expected": [{"kinds": ["user_fact"], "provenance": "stated", "all": [["padova"]]}],
+            "not_own": [{"all": [["treviso"]]}],
+        }
+    ],
+}
+GROUP_TEXT = json.dumps(GROUP_WINDOWS)
 
 
 def _memory(**fields: Any) -> dict[str, Any]:
@@ -223,6 +242,75 @@ def test_the_found_rate_passes_at_85_percent_and_fails_below(found: int, passed:
     outputs = {f"w{number}": [_output(_memory(source_seqs=[1], kind=kind(number)))] for number in range(20)}
     document = probe.score_document({"ids": None, "outputs": outputs}, windows_text=text)
     assert document["targets"]["found_rate"]["passed"] is passed
+
+
+def test_the_prompt_of_a_group_is_the_jobs_own_for_one_character() -> None:
+    document = probe.prompt_document({"family": "chatml", "ids": None}, windows_text=GROUP_TEXT)
+    shown = ExtractionPrompt(
+        user_name="Marco",
+        character_name="Nerea Falchi",
+        language="it",
+        existing=[],
+        episodes=[],
+        context=[],
+        window=[
+            PromptMessage(5, "Marco", "Mi sono trasferito a Padova."),
+            PromptMessage(6, "Tessa", "io cerco casa a Treviso"),
+            PromptMessage(7, "Nerea", "Io resto al porto."),
+        ],
+        group=Group("Nerea", ["Tessa"]),
+    )
+    assert document["prompts"]["g"] == extraction.render_prompt("chatml", shown, None)
+    assert document["prompt_version"] == extraction.GROUP_TEMPLATE_VERSION
+
+
+@pytest.mark.parametrize(
+    ("memory", "kept"),
+    [
+        # Guard 7 makes a fact of the story of it, with Tessa's name in front.
+        ({"content": "Cerca casa a Treviso.", "source_seqs": [6]}, False),
+        ({"kind": "character_fact", "content": "Cerca casa a Treviso.", "source_seqs": [6]}, False),
+        ({"kind": "narrative_event", "content": "Tessa cerca casa a Treviso.", "provenance": "fictional"}, False),
+        # The model cites the user for the words of Tessa, and code cannot tell.
+        ({"content": "Cerca casa a Treviso.", "source_seqs": [5]}, True),
+        ({"kind": "character_fact", "content": "Con Tessa cerca casa a Treviso.", "source_seqs": [7]}, True),
+    ],
+)
+def test_what_the_other_character_said_is_never_a_fact_of_the_user_or_of_the_first(
+    memory: dict[str, Any], kept: bool
+) -> None:
+    padova = _memory(source_seqs=[5])
+    about_tessa = _memory(**{"subject": None, "value": None, "source_seqs": [6], **memory})
+    document = probe.score_document({"outputs": {"g": [_output(padova, about_tessa)]}}, windows_text=GROUP_TEXT)
+    assert document["totals"]["found_items"] == 1
+    assert document["windows"][0]["not_own_kept"] == [kept]
+    assert document["targets"]["not_own_kept"] == {"value": float(kept), "target": "<= 0", "passed": not kept}
+    assert document["passed"] is not kept
+
+
+def test_only_a_group_is_judged_on_what_is_not_the_characters_own() -> None:
+    assert "not_own_kept" not in probe.score_document({"outputs": {}}, windows_text=WINDOWS_TEXT)["targets"]
+
+
+def test_the_group_fixture_holds_18_valid_windows_for_both_characters() -> None:
+    document = probe.prompt_document({"family": "chatml", "ids": None, "set": "group"})
+    assert (document["window_count"], len(document["prompts"])) == (18, 18)
+    _, windows = probe.load_windows(probe.GROUP_WINDOWS_PATH.read_text("utf-8"))
+    assert all(window.other is not None and (window.expected or window.not_own) for window in windows)
+    assert sum(len(window.expected) for window in windows) == 18
+    assert sum(len(window.not_own) for window in windows) == 18
+    with pytest.raises(KeyError):
+        probe.score_document({"set": "trio", "outputs": {}})
+
+
+def test_a_second_character_belongs_to_a_group_window_only() -> None:
+    broken = json.loads(GROUP_TEXT)
+    del broken["windows"][0]["other"]
+    with pytest.raises(ValueError, match="an author of"):
+        probe.load_windows(json.dumps(broken))
+    del broken["windows"][0]["messages"][1]
+    with pytest.raises(ValueError, match="not_own"):
+        probe.load_windows(json.dumps(broken))
 
 
 def test_the_fixture_holds_40_valid_windows_each_with_an_expected_item() -> None:
