@@ -1404,6 +1404,47 @@ describe('ConversationScreen', () => {
       expect(words()).toContain('Il testo deve avere tra 1 e 280 caratteri.');
     });
 
+    it('is for the character of a group that wrote the message, and for everybody when the user did (T-GRP-11)', async () => {
+      const group: Conversation = {
+        ...named,
+        title: 'Alba, Dario',
+        members: [
+          { character_id: 'ch1', first_name: 'Alba', name: 'Alba Neri', avatar_url: null },
+          { character_id: 'ch2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null },
+        ],
+      };
+      const said = () => root().querySelector('[data-testid="remembered"]')?.textContent;
+      await open([message('u1', 1, now, { author: 'user' }), message('d1', 2, now, { character_id: 'ch2' })], group);
+
+      asks('d1')?.click();
+      const read = backend.expectOne((request) => request.url === '/api/v1/memories');
+      expect(read.request.params.get('character_id')).toBe('ch2');
+      read.flush({ items: [{ ...given, status: 'uncertain' }], next_cursor: null });
+      await settle();
+      await settle();
+      expect(field().value).toBe('Dario: «Testo d1»');
+      expect(words()).toContain('Per Dario è un fatto sicuro');
+      expect(sheet().querySelector('a')?.getAttribute('href')).toBe('/characters/ch2/memory?conversation=c1&memory=r1');
+      button('Ricorda').click();
+      const own = { content: 'Dario: «Testo d1»', kind: 'character_fact' };
+      await answer('d1', own, { created: true, memory: { status: 'active' } });
+      expect(said()).toBe('Dario lo ricorderà.');
+
+      await remember('u1');
+      expect(words()).toContain('Per tutti nel gruppo è un fatto sicuro');
+      button('Ricorda').click();
+      const shared = { content: 'Marta: «Testo u1»', kind: 'user_fact' };
+      await answer('u1', shared, { created: true, memory: { status: 'active' } });
+      expect(said()).toBe('Nel gruppo lo ricorderanno tutti.');
+
+      root().querySelector<HTMLButtonElement>('#msg-d1 button[aria-label="Perché questa risposta"]')?.click();
+      backend.expectOne('/api/v1/messages/d1/memories').flush({ recorded: true, memories: [] });
+      await settle();
+      await settle();
+      const why = root().querySelector('lyr-reply-memories')?.textContent;
+      expect(why).toContain('Per questa risposta Dario non aveva davanti nessun ricordo.');
+    });
+
     it('is offered on every finished text', async () => {
       await open([
         message('m1', 1, now, { author: 'user' }),

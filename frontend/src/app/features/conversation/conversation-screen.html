@@ -260,7 +260,7 @@
                           <lyr-regenerate-menu compact (picked)="regenerateWith(row.message, $event)" />
                         }
                         @if (row.canExplain) {
-                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.why.title' | t" (click)="why.open(row.message.id)">
+                          <button type="button" class="ob-icon-btn ob-icon-btn--ghost ob-icon-btn--xs" [attr.aria-label]="'conv.why.title' | t" (click)="why.open(row.message)">
                             <ob-icon name="info" [size]="16" />
                           </button>
                         }

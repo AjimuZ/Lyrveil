@@ -760,8 +760,9 @@ measurement, which still decides whether groups stay as they are.
   level.
 - [ ] P23.11 The details, the memories and the state of each member in the app. Written: the Memory Studio
   reads the relationship of its own character in a group, and a memory added there is of that one alone; the details of
-  the chat show one character at a time, chosen by name. Planned: **Perché questa risposta** and **Ricorda questo**.
-  The linters and the strict build ran; waiting on T-GRP-11 in the `unit` level.
+  the chat show one character at a time, chosen by name; **Perché questa risposta** and **Ricorda questo** are about the
+  character that wrote the message, and a message of the user is remembered by everybody. The linters and the strict
+  build ran; waiting on T-GRP-11 in the `unit` level.
 
 Exit: T-GRP-01 to T-GRP-11 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
 catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.

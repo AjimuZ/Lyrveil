@@ -1,4 +1,3 @@
-@let chat = store.conversation();
 <ob-dialog [label]="'conv.why.title' | t" [(open)]="isOpen">
   @if (isOpen()) {
     <h2 class="title">{{ 'conv.why.title' | t }}</h2>
@@ -11,9 +10,9 @@
       @if (!found.recorded) {
         <p class="text">{{ 'conv.why.nothingStored' | t }}</p>
       } @else if (rows().length === 0) {
-        <p class="text">{{ 'conv.why.none' | t: { name: chat?.character_name ?? '' } }}</p>
+        <p class="text">{{ 'conv.why.none' | t: { name: who().name } }}</p>
       } @else {
-        <p class="text">{{ 'conv.why.text' | t: { name: chat?.character_name ?? '' } }}</p>
+        <p class="text">{{ 'conv.why.text' | t: { name: who().name } }}</p>
         <ul class="list">
           @for (memory of rows(); track memory.id) {
             <li class="memory">
@@ -35,7 +34,7 @@
                 <p class="content" [id]="'why-' + memory.id">{{ memory.content }}</p>
                 <a
                   class="ob-link"
-                  [routerLink]="['/characters', chat?.character_id, 'memory']"
+                  [routerLink]="['/characters', who().id, 'memory']"
                   [queryParams]="memory.target"
                   [attr.aria-describedby]="'why-' + memory.id"
                   >{{ 'conv.why.open' | t }}</a

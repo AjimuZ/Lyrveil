@@ -1,8 +1,7 @@
-@let chat = store.conversation();
 <ob-dialog [label]="'conv.remember.title' | t" [(open)]="isOpen">
   @if (isOpen()) {
     <h2 class="title">{{ 'conv.remember.title' | t }}</h2>
-    <p class="text">{{ 'conv.remember.note' | t: { name: name() } }}</p>
+    <p class="text">{{ (all() ? 'conv.remember.noteAll' : 'conv.remember.note') | t: { name: who().name } }}</p>
     <form novalidate (submit)="submit($event)">
       <div class="field">
         <label for="remember-text">{{ 'memory.edit.text' | t }}</label>
@@ -33,7 +32,7 @@
       </div>
       <p class="text known" role="status">
         @if (known().length > 0) {
-          {{ 'conv.remember.known' | t: { name: name() } }}
+          {{ 'conv.remember.known' | t: { name: who().name } }}
         }
       </p>
       @if (known().length > 0) {
@@ -55,7 +54,7 @@
               } @else {
                 <a
                   class="ob-link"
-                  [routerLink]="['/characters', chat?.character_id, 'memory']"
+                  [routerLink]="['/characters', who().id, 'memory']"
                   [queryParams]="{ conversation: memory.conversation_id, memory: memory.id }"
                   [attr.aria-describedby]="'given-' + memory.id"
                   >{{ 'conv.why.open' | t }}</a

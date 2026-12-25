@@ -10,6 +10,7 @@ import { TextKey } from '../../core/i18n/translator';
 import { ObDialog } from '../../shared/ui/dialog';
 import { MEMORY_KINDS } from '../memory/memory.model';
 import { ConversationStore } from './conversation-store';
+import { Message } from './conversation.model';
 
 /** One memory of `GET /messages/{id}/memories`. `content` is its text now, null once it was deleted. */
 interface MemoryBehind {
@@ -33,7 +34,7 @@ interface ReplyMemoriesAnswer {
 }
 
 /**
- * A modal `ob-dialog` that `open(messageId)` fills with the memories that were in the prompt of the version of the reply
+ * A modal `ob-dialog` that `open(message)` fills with the memories that were in the prompt of the version of the reply
  * on screen (`GET /messages/{id}/memories`): each one's kind, its text as it is now, whether the character always has it
  * at hand, whether it had the user's words of then beside it and, when it was learned in another chat, which one.
  * **Apri nella memoria** goes to it in the Memory Studio; an event goes to the Eventi tab. The text says that these are
@@ -49,12 +50,14 @@ interface ReplyMemoriesAnswer {
 })
 export class ReplyMemories {
   private readonly api = inject(ApiClient);
-  protected readonly store = inject(ConversationStore);
+  private readonly store = inject(ConversationStore);
 
   private messageId = '';
   private ticket = 0;
 
   protected readonly isOpen = signal(false);
+  /** The character that wrote the reply: the memories are its own. */
+  protected readonly who = signal(this.store.character(null));
   protected readonly answer = signal<ReplyMemoriesAnswer | null>(null);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly rows = computed(() =>
@@ -68,8 +71,9 @@ export class ReplyMemories {
     })),
   );
 
-  open(messageId: string): void {
-    this.messageId = messageId;
+  open(message: Message): void {
+    this.messageId = message.id;
+    this.who.set(this.store.characterOf(message));
     this.isOpen.set(true);
     void this.load();
   }

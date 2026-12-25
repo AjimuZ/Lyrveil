@@ -52,6 +52,9 @@ export function excerpt(text: string, room: number): string {
  * remembered twice: **Tieni questo** remembers one with its own words, and one in doubt, or of a kind this message
  * cannot give, has a link to its place in the Memory Studio. The dialog works without that list when it cannot be read.
  *
+ * In a group a message of a character is remembered by that one alone, and a message of the user by everybody: the list
+ * is then that of the first character, like the memory in the answer.
+ *
  * `remembered` gives the sentence that tells what happened, also when the dialog was closed before the answer arrived.
  */
 @Component({
@@ -66,7 +69,7 @@ export class RememberMessage {
 
   private readonly api = inject(ApiClient);
   private readonly translator = inject(Translator);
-  protected readonly store = inject(ConversationStore);
+  private readonly store = inject(ConversationStore);
 
   protected readonly maxChars = MAX_MEMORY_CHARS;
   private messageId = '';
@@ -74,8 +77,13 @@ export class RememberMessage {
   private ticket = 0;
 
   protected readonly isOpen = signal(false);
-  /** The character's name when the dialog opened: the sentence of `remembered` is about it whatever chat is open then. */
-  protected readonly name = signal('');
+  /**
+   * The character that will remember, the first when `all` do. The sentence of `remembered` is about it whatever chat is
+   * open then.
+   */
+  protected readonly who = signal(this.store.character(null));
+  /** Every character of a group will remember it. */
+  protected readonly all = signal(false);
   protected readonly content = signal('');
   protected readonly kind = signal<MemoryKind>('user_fact');
   protected readonly kinds = signal<readonly MemoryKind[]>(USER_KINDS);
@@ -97,11 +105,13 @@ export class RememberMessage {
       return;
     }
     const mine = message.author === 'user';
-    const author = mine ? (chat.persona_name ?? this.translator.t('conv.remember.user')) : chat.character_name;
+    const who = this.store.characterOf(message);
+    const author = mine ? (chat.persona_name ?? this.translator.t('conv.remember.user')) : who.name;
     const frame = this.translator.t('conv.remember.quote', { name: author, text: '' });
     const text = excerpt(message.content, MAX_MEMORY_CHARS - frame.length);
     this.messageId = message.id;
-    this.name.set(chat.character_name);
+    this.who.set(who);
+    this.all.set(mine && this.store.group().length > 0);
     this.content.set(this.translator.t('conv.remember.quote', { name: author, text }));
     this.kinds.set(mine ? USER_KINDS : CHARACTER_KINDS);
     this.kind.set(mine ? 'user_fact' : 'character_fact');
@@ -110,7 +120,7 @@ export class RememberMessage {
     this.error.set(null);
     this.given.set([]);
     this.isOpen.set(true);
-    void this.readGiven(++this.ticket, chat.character_id);
+    void this.readGiven(++this.ticket, who.id);
   }
 
   protected kindLabel(kind: MemoryKind): TextKey {
@@ -139,7 +149,8 @@ export class RememberMessage {
       return;
     }
     const ticket = this.ticket;
-    const name = this.name();
+    const { name } = this.who();
+    const all = this.all();
     this.busy.set(true);
     this.error.set(null);
     try {
@@ -148,7 +159,7 @@ export class RememberMessage {
       if (ticket === this.ticket) {
         this.isOpen.set(false);
       }
-      this.remembered.emit(this.translator.t(outcome(answer), { name }));
+      this.remembered.emit(this.translator.t(outcome(answer, all), { name }));
     } catch (failure) {
       if (ticket === this.ticket) {
         this.error.set(toApiError(failure));
@@ -173,9 +184,13 @@ export class RememberMessage {
   }
 }
 
-function outcome(answer: Remembered): TextKey {
+/** `all`: everybody in a group was asked, not one character. A memory in doubt is the first one's in both cases. */
+function outcome(answer: Remembered, all: boolean): TextKey {
   if (answer.created) {
-    return 'conv.remember.done.new';
+    return all ? 'conv.remember.done.newAll' : 'conv.remember.done.new';
   }
-  return answer.memory.status === 'uncertain' ? 'conv.remember.done.doubt' : 'conv.remember.done.known';
+  if (answer.memory.status === 'uncertain') {
+    return 'conv.remember.done.doubt';
+  }
+  return all ? 'conv.remember.done.knownAll' : 'conv.remember.done.known';
 }

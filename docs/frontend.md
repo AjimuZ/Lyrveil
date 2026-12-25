@@ -607,7 +607,8 @@ provides its own `ConversationStore` and opens the chat named by the route.
   **Apri nella memoria** opens that memory alone in the Memory Studio, whatever its state, or the **Eventi** tab
   for an event. It works without diagnostic mode, and shows no score and no prompt. The text says that the character had
   these memories at hand, not that each one made the reply. A reply without memories says so, and so does a text with
-  nothing stored: an old reply, a stopped one or one edited by hand. Tests: `conversation-screen.spec.ts`,
+  nothing stored: an old reply, a stopped one or one edited by hand. In a group the memories, the name in the texts and
+  the links are those of the character that wrote the reply (P23.11). Tests: `conversation-screen.spec.ts`,
   `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit). Written, not yet run.
 - **Ricorda questo (P25.7, T-MEM-34)** (`remember-message.ts`). Every finished text, of the user or of the character, has
   it among its actions (`bookmark`) and in the selection bar of a phone. It opens a sheet with **Testo del ricordo**,
@@ -618,10 +619,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
   its reason. Under the fields are the memories the message has already given (`GET /memories?message_id=`), each with
   **Tieni questo**, or **Apri nella memoria** when it is in doubt or of a kind the message cannot give; the sheet works
   without them when they cannot be read. The newest reply now has up to eight buttons and the directions in the
-  selection bar. On a phone they stay on one line: the directions are narrower, on the narrowest phones all shrink a
-  little in width and none in height, and under 375 px the number beside them is not drawn. Tests:
-  `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in
-  `tests/e2e/specs` (end to end). Written, not yet run.
+  selection bar. In a group (P23.11) a message of a character is remembered by that one alone, and the sheet and the
+  banner name it; a message of the user is remembered by everybody, and they say so, while the memories under the fields
+  are those of the first character. On a phone the buttons stay on one line: the directions are narrower, on the
+  narrowest phones all shrink a little in width and none in height, and under 375 px the number beside them is not
+  drawn. Tests: `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and
+  `phone.spec.mjs` in `tests/e2e/specs` (end to end). Written, not yet run.
 - **Voice messages (P24.8, T-VOC-12, [ADR 0094](decisions/0094-voice-notes-in-the-chat.md))** (`voice-note.ts`,
   `voice-message.ts`). A message with a sound shows its player above its text:
   - **The player** (`lyr-voice-note`): **Riproduci** or **Pausa**, the waveform, the speed and the time. Nothing plays by
