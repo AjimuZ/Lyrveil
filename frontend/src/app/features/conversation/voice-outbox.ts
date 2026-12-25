@@ -7,6 +7,7 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import type { VoiceTake } from '../../core/audio/wav-encoder';
 import { randomId } from '../../core/random-id';
 import { warnBeforeUnload } from '../../core/shell/unload-warning';
+import { ChatsStore } from '../chats/chats-store';
 import { NoteResult } from './conversation.model';
 
 /** An upload that says nothing for this long has failed: a phone that lost its network can wait for ever. */
@@ -39,6 +40,9 @@ export interface DeliveredVoice {
  * Uploads run one at a time, in the order in which they were sent, because the server numbers the messages as they
  * arrive. A failed one stays with its reason and does not hold up the others. `retry` sends it with the same client id,
  * which the server treats as the same message, so an answer that got lost makes no second one.
+ *
+ * The recordings of a chat go with it: the chat list tells which chats are deleted (`ChatsStore.removed`). The list does
+ * not know this class, which would otherwise be in the initial bundle.
  */
 @Injectable({ providedIn: 'root' })
 export class VoiceOutbox {
@@ -60,6 +64,8 @@ export class VoiceOutbox {
   constructor() {
     const unsent = computed(() => this.draftsState().size > 0 || this.outgoingState().length > 0);
     warnBeforeUnload(unsent, inject(Injector));
+    // Both live as long as the app, so there is nothing to unsubscribe.
+    inject(ChatsStore).removed.subscribe((conversationId) => this.forget(conversationId));
   }
 
   /** Keeps `take` as the recording that waits in the chat, in place of the one before. */

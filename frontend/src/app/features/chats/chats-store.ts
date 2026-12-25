@@ -1,12 +1,11 @@
 // Conversation list state: the list for a tab and a search, the actions on a row, and the characters a chat starts from.
 import { Injectable, inject, signal } from '@angular/core';
-import { Subscription, firstValueFrom } from 'rxjs';
+import { Observable, Subject, Subscription, firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket } from '../../core/realtime/events-socket';
 import { clearDraft } from '../conversation/draft-storage';
-import { VoiceOutbox } from '../conversation/voice-outbox';
 import { clearDismissedLanguage } from '../conversation/language-notice-storage';
 import {
   Character,
@@ -52,7 +51,6 @@ export class ChatsStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
   private readonly unreadTotal = inject(UnreadTotal);
-  private readonly outbox = inject(VoiceOutbox);
   private latestReload = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private liveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,6 +62,7 @@ export class ChatsStore {
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly tabState = signal<ConversationStatus>('active');
   private readonly queryState = signal('');
+  private readonly removedSubject = new Subject<string>();
 
   readonly items = this.itemsState.asReadonly();
   /** True until the first answer of the current tab and search arrives. */
@@ -74,6 +73,8 @@ export class ChatsStore {
   readonly actionError = this.actionErrorState.asReadonly();
   readonly tab = this.tabState.asReadonly();
   readonly query = this.queryState.asReadonly();
+  /** The id of each chat deleted here, once the server has done it: whoever keeps something for the chat drops it. */
+  readonly removed: Observable<string> = this.removedSubject.asObservable();
 
   /** Requests the list for the current tab and search. */
   async reload(): Promise<void> {
@@ -165,16 +166,16 @@ export class ChatsStore {
   /**
    * Deletes the chat for good (`DELETE /conversations/{id}`); nothing can restore it. With `deleteImages` the server
    * also removes the chat's pictures from the gallery and the disk. On success the row leaves the list at once, the
-   * unsent text, the unsent recordings and the dismissed language kept for the chat in this browser are forgotten, the
-   * navigation's unread total is read again and so is the list. Rejects with an ApiError and changes nothing on
+   * unsent text and the dismissed language kept for the chat in this browser are forgotten, `removed` tells the others,
+   * the navigation's unread total is read again and so is the list. Rejects with an ApiError and changes nothing on
    * failure, for example a 409 while a reply or a picture of the chat is being made.
    */
   async remove(conversation: Conversation, deleteImages: boolean): Promise<void> {
     await firstValueFrom(this.api.delete<null>(`/conversations/${conversation.id}`, { delete_images: deleteImages }));
     this.itemsState.update((items) => items.filter((item) => item.id !== conversation.id));
     clearDraft(conversation.id);
-    this.outbox.forget(conversation.id);
     clearDismissedLanguage(conversation.id);
+    this.removedSubject.next(conversation.id);
     this.unreadTotal.changed();
     await this.reload();
   }
