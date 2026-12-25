@@ -86,6 +86,13 @@ export class DownloadDialog {
     }
   }
 
+  /** **Annulla**. It waits while the start is on its way: the download would open all the same. */
+  protected dismiss(): void {
+    if (!this.store.busy()) {
+      this.openChanged(false);
+    }
+  }
+
   protected async accept(): Promise<void> {
     if (!this.ready()) {
       return;

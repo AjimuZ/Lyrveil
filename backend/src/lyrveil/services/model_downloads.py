@@ -88,11 +88,12 @@ _DETAILS: Mapping[FailureCode, str] = MappingProxyType(
     {
         "NO_INTERNET": "Non c'è connessione a Internet, oppure si è interrotta. Quello che è già arrivato resta: "
         "riprova quando la connessione è tornata.",
-        "SERVER_ERROR": "Il sito dei modelli ha risposto con un errore. Riprova più tardi.",
+        "SERVER_ERROR": "Il sito dei modelli ha risposto con un errore. Quello che è già arrivato resta: riprova più "
+        "tardi.",
         "REDIRECT_REFUSED": "Il sito dei modelli ha rimandato a un indirizzo che Lyrveil non accetta, quindi il "
-        "download è stato fermato. Riprova più tardi.",
+        "download è stato fermato. Quello che è già arrivato resta: riprova più tardi.",
         "CERTIFICATE_REFUSED": "Il certificato del sito dei modelli non è valido. Può dipendere da un antivirus o da "
-        "una rete che controlla le connessioni sicure.",
+        "una rete che controlla le connessioni sicure. Quello che è già arrivato resta.",
         "WRONG_FILE": "Il file arrivato non è quello atteso ed è stato eliminato. Riprova.",
         "NO_SPACE": "Nel disco di Docker non c'è abbastanza spazio. Libera spazio e riprova.",
         "UNKNOWN_PROFILE": "Il programma che scarica i modelli è di un'altra versione e non conosce questo modello. "

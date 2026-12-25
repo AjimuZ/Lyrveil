@@ -107,6 +107,12 @@ describe('DownloadDialog', () => {
     expect(post.request.body).toEqual({ profiles: ['piccolo', 'img'], accept_licenses: true });
     fixture.detectChanges();
     expect(accept().getAttribute('aria-busy')).toBe('true');
+    // The download opens whatever is pressed now, so the dialog does not pretend to go back.
+    const cancel = find<HTMLButtonElement>(root, '.ob-btn--secondary');
+    expect(cancel.getAttribute('aria-disabled')).toBe('true');
+    cancel.click();
+    fixture.detectChanges();
+    expect(isOpen()).toBe(true);
 
     post.flush({ ...TWO, download: download({ state: 'starting' }) });
     await settle();

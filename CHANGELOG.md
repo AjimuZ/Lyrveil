@@ -136,7 +136,8 @@ an entry says "not yet run", the test was written and has not run.
   **File non valido**, and the default one is marked **Consigliato**. Written, not yet run.
 - The app can download the models itself ([ADR 0107](docs/decisions/0107-download-models-from-the-app.md), P27.3): one
   download at a time, of one or more models of the catalog, after their licenses are accepted. It can be paused, resumed
-  after a restart of the computer, and cancelled, which deletes what is unfinished. The chats go on meanwhile, and they
+  after a restart of the computer, and cancelled, which deletes what is unfinished. A lost connection or an error of the
+  site keeps what arrived, also for `scripts\lyrveil.cmd models`. The chats go on meanwhile, and they
   still have no way to the Internet: a container apart downloads, and it sees only the models. Written, not yet run.
 - Chats can share their memories ([ADR 0079](docs/decisions/0079-chats-that-share-their-memories.md), P21.6): with
   **Memoria condivisa** on, in the chat details or when a chat starts, the chats of one character with the same

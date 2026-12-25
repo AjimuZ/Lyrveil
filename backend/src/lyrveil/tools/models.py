@@ -187,7 +187,7 @@ class DownloadError(ToolError):
 
 
 class ConnectionLostError(DownloadError):
-    """Every retry ended before the whole file arrived. The `.part` file is kept, because a later run resumes it."""
+    """Every retry ended before the whole file arrived."""
 
 
 class MismatchError(ToolError):
@@ -715,7 +715,11 @@ def _transfer_once(file: ModelFile, part: Path, fetch: Fetch, observe: Observe) 
         if status == 206:
             start = _range_start(response.headers.get("Content-Range"))
             if start != offset:
-                raise DownloadError(f"{file.label}: the server resumed at byte {start}, not at byte {offset}.")
+                # It would answer the same to the next request for the rest, so that one asks for the whole file.
+                part.unlink(missing_ok=True)
+                raise _InterruptedError(
+                    f"the server resumed at byte {start}, not at byte {offset}, so it starts again", CODE_SERVER_ERROR
+                )
             mode = "ab"
         elif status == 200:
             offset, mode = 0, "wb"
@@ -764,8 +768,9 @@ def download_file(
     On return the file is at its final path with the catalog's size and SHA-256; an older file there is replaced in one
     rename. An interrupted transfer is resumed with a Range request up to `retries` times, `retry_delay` seconds apart.
     Raises MismatchError (status 4) when the size or SHA-256 differ, ConnectionLostError when the retries are over, and
-    DownloadError or OSError for other failures. ConnectionLostError, a signal and KeyboardInterrupt leave the `.part`
-    file, and the next run resumes from it; every other failure deletes it, because it would fail again.
+    DownloadError or OSError for other failures. A mismatch and a failure of the volume, such as a full disk, delete the
+    `.part` file. Whatever the server or the network did leaves it, as a signal does, and the next run resumes from it:
+    no byte of it was wrong, and it can be gigabytes.
     """
     final = root / file.relative_path
     part = final.with_name(final.name + PART_SUFFIX)
@@ -800,9 +805,8 @@ def download_file(
         with part.open("r+b") as written:
             os.fsync(written.fileno())
         os.replace(part, final)
-    except ConnectionLostError:
-        raise
-    except Exception:
+    except (MismatchError, OSError):
+        # _transfer_once turns the failures of the connection into errors of its own, so an OSError is of the volume.
         part.unlink(missing_ok=True)
         raise
 

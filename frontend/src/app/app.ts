@@ -26,7 +26,8 @@ import { ShortcutService } from './features/shortcuts/shortcut-service';
  * sidebar with labels from 1280 px. Under 640 px the navigation is a bottom bar; the chat list adds an app bar with the
  * brand, the bell and the menu `lyr-app-menu`, other screens bring their own header, and a conversation takes the whole
  * screen (`immersive`) with neither bar. While models are downloaded, `lyr-download-status` stands between the navigation
- * and the status block, or above the bottom bar. The bell is one `lyr-notification-center`, placed by the stylesheet. The shell
+ * and the status block, or above the bottom bar.
+ * The bell is one `lyr-notification-center`, placed by the stylesheet. The shell
  * is as tall as the visible viewport, so the screens scroll inside it and the composer stays above the on-screen
  * keyboard.
  *

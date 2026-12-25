@@ -236,6 +236,24 @@ def test_a_part_file_left_by_an_interruption_is_resumed(tmp_path: Path) -> None:
     assert (tmp_path / "llm" / "model.gguf").read_bytes() == CONTENT
 
 
+@pytest.mark.parametrize("answered", ["bytes 500-999/*", None], ids=["another-byte", "no-range"])
+def test_a_server_that_goes_on_from_another_byte_starts_again(tmp_path: Path, answered: str | None) -> None:
+    part = tmp_path / "llm" / "model.gguf.part"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(CONTENT[:1000])
+    ranges: list[str | None] = []
+
+    def fetch(request: urllib.request.Request) -> FakeResponse:
+        ranges.append(request.get_header("Range"))
+        if len(ranges) == 1:
+            return FakeResponse(206, CONTENT[500:], {} if answered is None else {"Content-Range": answered})
+        return FakeResponse(200, CONTENT, {"Content-Length": str(len(CONTENT))})
+
+    download_file(make_file(), tmp_path, fetch, sleep=lambda _seconds: None)
+    assert ranges == ["bytes=1000-", None]
+    assert (tmp_path / "llm" / "model.gguf").read_bytes() == CONTENT
+
+
 @pytest.mark.parametrize(
     "file",
     [
@@ -269,6 +287,17 @@ def test_exhausted_retries_fail_and_keep_the_part_file(tmp_path: Path) -> None:
     # A home connection that goes away for a while must not cost the gigabytes that arrived.
     (part,) = (tmp_path / "llm").iterdir()
     assert (part.name, part.read_bytes()) == ("model.gguf.part", CONTENT[:10])
+
+
+def test_a_volume_that_cannot_be_written_keeps_no_part_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The disk of the models is that of the chats, so a download that filled it gives the space back.
+    def full(*_args: Any) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr("lyrveil.tools.models.os.fsync", full)
+    with pytest.raises(OSError, match=os.strerror(errno.ENOSPC)):
+        download_file(make_file(), tmp_path, serve(CONTENT), sleep=no_sleep)
+    assert list((tmp_path / "llm").iterdir()) == []
 
 
 def test_redirects_are_followed_only_to_https() -> None:
@@ -676,9 +705,9 @@ def to_plain_http(request: urllib.request.Request) -> Any:
     [
         (failing(urllib.error.URLError(ConnectionRefusedError("refused"))), "NO_INTERNET", 1000),
         (failing(http_error(503)), "SERVER_ERROR", 1000),
-        (failing(http_error(404)), "SERVER_ERROR", 0),
-        (to_plain_http, "REDIRECT_REFUSED", 0),
-        (failing(urllib.error.URLError(ssl.SSLCertVerificationError("unknown"))), "CERTIFICATE_REFUSED", 0),
+        (failing(http_error(404)), "SERVER_ERROR", 1000),
+        (to_plain_http, "REDIRECT_REFUSED", 1000),
+        (failing(urllib.error.URLError(ssl.SSLCertVerificationError("unknown"))), "CERTIFICATE_REFUSED", 1000),
         (serve(bytes(reversed(CONTENT))), "WRONG_FILE", 0),
     ],
     ids=["no-internet", "busy-server", "no-such-file", "plain-http", "certificate", "wrong-content"],
@@ -693,7 +722,7 @@ def test_the_app_learns_why_a_download_failed(
     assert run(["requested"], asked) in (1, EXIT_INVALID_FILE)
     last = progress_of(context)
     assert (last["state"], last["error"]) == ("failed", code)
-    # What is still there counts: a file that would fail again was deleted.
+    # What arrived stays, unless it was wrong.
     assert profile_progress(last) == [("text-model", "failed", kept), ("image-model", "waiting", 0)]
     assert (part.stat().st_size if part.exists() else 0) == kept
     assert not (context.root / "llm" / "text.gguf").exists()

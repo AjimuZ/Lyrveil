@@ -50,7 +50,12 @@
     }
 
     <div class="actions">
-      <button type="button" class="ob-btn ob-btn--secondary" (click)="openChanged(false)">
+      <button
+        type="button"
+        class="ob-btn ob-btn--secondary"
+        [attr.aria-disabled]="store.busy() ? 'true' : null"
+        (click)="dismiss()"
+      >
         {{ 'models.dialog.cancel' | t }}
       </button>
       <button

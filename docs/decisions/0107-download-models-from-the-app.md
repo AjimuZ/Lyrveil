@@ -35,8 +35,9 @@ gate), [ADR 0017](0017-local-only-security-model.md) (what the app can cause out
   the computer the request is there and the container does not run: the app says that the download was interrupted.
 - **Cancel leaves nothing behind.** It asks the tool for `discard`, which deletes the `.part` files, and the finished
   files of a profile that is still incomplete. A profile that is whole stays.
-- **A lost connection keeps what arrived.** After its retries the tool used to delete the `.part` file. It now keeps it.
-  A wrong size or hash, a refused redirect or certificate, a final HTTP error and a full disk still delete it.
+- **A failure keeps what arrived.** The tool used to delete the `.part` file after its retries, and when the site or the
+  network refused. It now keeps it: a hotel network with a page of its own must not cost gigabytes that were right. Only
+  a wrong size or hash and a full disk still delete it.
 - **The user accepts each license first.** The app refuses a download without it and records the profile, the license,
   its link and the day in `application_settings`.
 

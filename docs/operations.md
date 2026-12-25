@@ -406,9 +406,9 @@ against the real catalog: the behavior below was verified only with a test catal
 - Only `https://` URLs are opened, with certificate and host name checks; the opener has no handler for other schemes,
   and the tool follows up to 10 redirects itself, each only to HTTPS, keeping the `Range` header. A server that
   ignores the range restarts the file. An HTTP status other than 408, 429 or 5xx, a refused redirect or a certificate
-  error fails at once with exit status 1. These failures, a wrong size or hash and a full disk delete the `.part` file.
-  An interrupted process leaves it, and so does a connection that is still lost after the last retry (P27.3): the next
-  run resumes from it, and `-List` says how much is there.
+  error fails at once with exit status 1. A server that refuses the range, or goes on from another byte, restarts the
+  file too. A wrong size or hash and a full disk delete the `.part` file. Every other failure leaves it (P27.3), an
+  interrupted process included: the next run resumes from it, and `-List` says how much is there.
 - One command at a time changes the volume (P27.3). A download, `-Verify` and `-Remove` hold a lock on
   `/models/.lock`, and so does a download from the app. The other one exits 1 and says so. The kernel ends the lock with
   the process, so there is nothing to clean after a crash. Written, not yet run.
