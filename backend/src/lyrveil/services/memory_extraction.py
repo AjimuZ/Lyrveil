@@ -44,13 +44,13 @@ from lyrveil.domain.memory_extraction import (
     RelationshipEvent,
     StateUpdate,
 )
-from lyrveil.domain.messages import Author
 from lyrveil.events.hub import EventHub
 from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import write
 from lyrveil.logs import get_logger
+from lyrveil.memory.companions import Reader, as_kept_by, concerns
 from lyrveil.memory.text import fingerprint, match_query
 from lyrveil.memory.window import (
     CONTEXT_MESSAGES,
@@ -71,7 +71,7 @@ from lyrveil.persistence import relationship as state_repository
 from lyrveil.persistence.memory_index import index_episode
 from lyrveil.ports.text_runtime import TextRuntime, TextRuntimeError
 from lyrveil.prompts import extraction
-from lyrveil.prompts.extraction import ExtractionPrompt, Labeled, PromptMessage
+from lyrveil.prompts.extraction import ExtractionPrompt, Group, Labeled, prompt_messages, template_version
 from lyrveil.prompts.gbnf import schema_to_gbnf
 from lyrveil.prompts.structured import (
     STRUCTURED_OUTPUT_INVALID,
@@ -85,7 +85,6 @@ from lyrveil.services.memory_consistency import Blocked, MemoryConsistencyServic
 
 # Generated once from the schema, so the grammar always follows the model.
 EXTRACTION_GRAMMAR = schema_to_gbnf(ExtractionResult)
-PROMPT_VERSION = extraction.TEMPLATE_VERSION
 # The existing memories and recent episodes a prompt shows as E1..En and P1..Pn.
 MAX_EXISTING_MEMORIES = 12
 MAX_RECENT_EPISODES = 5
@@ -299,7 +298,8 @@ class _Skipped:
 @dataclass(frozen=True)
 class _Prepared:
     """A started run: its window, what its prompt shows, and the labels the model may use. `reevaluation` is true for
-    a `memory_reevaluation` run, whose window lies before the cursor and never moves it."""
+    a `memory_reevaluation` run, whose window lies before the cursor and never moves it. `reader` is set in a group
+    only, for what the member takes from the words of the others (lyrveil.memory.companions)."""
 
     run_id: str
     run_attempt: int
@@ -311,6 +311,7 @@ class _Prepared:
     memory_refs: Mapping[str, repository.ShownMemory]
     episode_refs: Mapping[str, repository.ShownEpisode]
     reevaluation: bool = False
+    reader: Reader | None = None
 
     @property
     def member(self) -> MemberKey:
@@ -488,8 +489,8 @@ class MemoryExtractionService:
                 window = select_window(found, first - 1)
             if window is None:
                 return _Skipped("nothing_to_extract")
-            run_key = _run_key(conversation, member, window)
-            run = repository.find_run(connection, conversation_id, run_key, PROMPT_VERSION, SCHEMA_VERSION)
+            run_key, version = _run_key(conversation, member, window), template_version(conversation.is_group)
+            run = repository.find_run(connection, conversation_id, run_key, version, SCHEMA_VERSION)
             if run is not None and run.status == "completed" and named is None:
                 repository.advance_cursor(connection, member, window.to_seq)
                 queue_extraction_if_due(connection, self._queue, conversation_id, self._settings, exclude_job_id=job.id)
@@ -504,7 +505,7 @@ class MemoryExtractionService:
                     member=member,
                     window=window,
                     window_hash=run_key,
-                    prompt_version=PROMPT_VERSION,
+                    prompt_version=version,
                     schema_version=SCHEMA_VERSION,
                     now=now,
                 )
@@ -521,7 +522,8 @@ class MemoryExtractionService:
             memory_refs = {f"E{number}": memory for number, memory in enumerate(existing, 1)}
             episode_refs = {f"P{number}": episode for number, episode in enumerate(episodes, 1)}
             user_name = persona_repository.chat_persona(connection, conversation_id).name
-            names = {Author.USER: user_name, Author.CHARACTER: character.first_name}
+            first_name, names = character.first_name, {m.character_id: m.first_name for m in conversation.members}
+            others = [name for member_id, name in names.items() if member_id != member.character_id]
             prompt = ExtractionPrompt(
                 user_name=user_name,
                 character_name=character.full_name,
@@ -531,9 +533,10 @@ class MemoryExtractionService:
                     for ref, memory in memory_refs.items()
                 ],
                 episodes=[Labeled(ref, episode.title) for ref, episode in episode_refs.items()],
-                context=_prompt_messages(context, names),
-                window=_prompt_messages(window.messages, names),
+                context=prompt_messages(context, user_name, first_name, names),
+                window=prompt_messages(window.messages, user_name, first_name, names),
                 open_threads=() if state is None else state.open_threads,
+                group=Group(first_name, others) if others else None,
             )
             return _Prepared(
                 run_id=run_id,
@@ -546,6 +549,7 @@ class MemoryExtractionService:
                 memory_refs=memory_refs,
                 episode_refs=episode_refs,
                 reevaluation=named is not None,
+                reader=Reader(member.character_id, names, user_name) if others else None,
             )
 
         return write(self._engine, work)
@@ -658,7 +662,7 @@ class MemoryExtractionService:
         events: list[tuple[RelationshipEvent, list[str]]] = []
         for event in result.relationship_events:
             sources = _sources(event.source_seqs, by_seq)
-            if sources is None:
+            if sources is None or not (prepared.reader is None or concerns(sources, prepared.reader)):
                 counts.dropped_items += 1
             elif any(source.message_id in cited for source in sources):
                 counts.state_skipped += 1
@@ -688,9 +692,16 @@ class MemoryExtractionService:
         by_seq: Mapping[int, WindowMessage],
         counts: _Counts,
     ) -> None:
-        """Drops an item with a source outside the window, an unknown label, a missing target or blank text, and
-        hands the others to MemoryConsistencyService, which decides what is stored."""
+        """Drops an item with a source outside the window, an unknown label, a missing target or blank text, and in a
+        group one that is not the member's to keep. Hands the others to MemoryConsistencyService, which decides what is
+        stored."""
         sources = _sources(item.source_seqs, by_seq)
+        if sources is not None and prepared.reader is not None:
+            kept = as_kept_by(item, sources, prepared.reader)
+            if kept is None:
+                counts.dropped_items += 1
+                return
+            item = kept
         target = None if item.target_ref is None else prepared.memory_refs.get(item.target_ref)
         unknown_target = item.target_ref is not None and target is None
         missing_target = item.relation in TARGETED_RELATIONS and target is None
@@ -717,10 +728,6 @@ class MemoryExtractionService:
         counts.memory_ids.append(applied.memory_id)
         if applied.conflict:
             counts.conflict_ids.append(applied.memory_id)
-
-
-def _prompt_messages(messages: Sequence[WindowMessage], names: Mapping[Author, str]) -> list[PromptMessage]:
-    return [PromptMessage(m.seq, names.get(m.author, m.author.value), m.content) for m in messages]
 
 
 def _existing(connection: Connection, member: MemberKey, window: Window, language: str) -> list[repository.ShownMemory]:

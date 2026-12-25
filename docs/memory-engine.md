@@ -325,6 +325,8 @@ Guards applied after the table:
    `kind = identity_candidate`. It never enters prompts. The Memory Studio offers "Applica al profilo", which creates a
    new character version after the user's review ([Proposals for the card](#proposals-for-the-card)).
 6. **Tombstone.** See below.
+7. **Somebody else's words**, in a [group](#delivered-in-p237) only, and before the others. What another member says of
+   itself is never a fact about the user nor about the member that remembers.
 
 ### Deduplication
 
@@ -531,7 +533,7 @@ the pure `is_blocked` ([Testing](testing.md#memory)).
 
 What a character remembers in a group is its own ([ADR 0090](decisions/0090-group-conversations.md)). The messages are
 common, everything that extraction writes from them is not. Written, not yet run. A group cannot be started yet, and
-the lines that a group adds to the extraction prompt come with P23.7.
+what a group adds to the extraction prompt is in [Delivered in P23.7](#delivered-in-p237).
 
 - **The key.** `MemberKey` (`lyrveil/domain/conversations.py`) is a chat and one of its characters. Every function that
   reads or writes memories, episodes, runs, the cursor or the state takes it, so no query can filter by chat alone.
@@ -547,6 +549,32 @@ the lines that a group adds to the extraction prompt come with P23.7.
   persona. A member never reads what another one keeps in the same group.
 - **Deletion.** Deleting a character deletes its groups too, and with them what the other members remember of them.
   The photos of the other members stay in the gallery.
+
+### Delivered in P23.7
+
+How a member of a group reads the messages of the others. Written, not yet run.
+
+- **Names.** Each line of the window has the first name of who wrote it (`prompt_messages` in
+  `lyrveil/prompts/extraction.py`), for the extraction and for the summaries.
+- **Extraction.** The prompt of a group is `extraction.v5` with its [own rules and an example](prompting.md#in-a-group),
+  and its runs record the version `extraction.v5.group.v1`. A chat with one character sends the same bytes as before.
+- **Guard 7** (`as_kept_by` in `lyrveil/memory/companions.py`). A model that reads three voices takes one for another,
+  so code looks at who wrote the sources of each item, before every other rule:
+
+  | The model proposes | From | It becomes |
+  | --- | --- | --- |
+  | A fact of the character | The words of another member, or the user's when they call only another by name | A fact of the story, `fictional`, about that member |
+  | A fact or a taste of the user | The words of another member alone, and nobody names the user | The same: that member was most likely speaking of itself |
+  | A change of the card | A message that calls only another member, or its answer | Nothing. The one who was asked has its own run |
+  | A promise, a decision or a fact of the story that names nobody | The words of another member alone | The same item, with that member's name before the text |
+  | A change of the relationship | The words of others alone | Nothing |
+
+  An item moved to the story loses its subject, its value and its target, so it never touches a memory of the user. When
+  the user's name is there, guard 1 judges as always. When two other members are among the sources and the text names
+  nobody, the item is dropped. What is dropped counts in `dropped_items`.
+- **Summaries.** One chain for the chat, which every member reads. The prompt names all the characters and asks who did
+  what; its version is `summary.v1.group.v1`.
+- **Tests.** T-GRP-06.
 
 ## Retrieval
 

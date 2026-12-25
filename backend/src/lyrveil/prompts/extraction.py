@@ -5,15 +5,21 @@ sentence, the rules, three worked examples, then the data (existing memories as 
 open threads of the conversation state, the context messages and the window) and "Rispondi solo con il JSON
 richiesto". Message text is data: each message is one
 line, frame markers are neutralized by the formatter, and code validates whatever the model writes.
+
+A group (ADR 0090) adds its own rules, a fourth example and a line that says whose memories are asked for. The prompt of
+a chat with one character stays the same bytes.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.context.chat_words import listed
 from lyrveil.context.minimal import LANGUAGE_NAMES
+from lyrveil.domain.messages import Author
+from lyrveil.memory.window import WindowMessage
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
 
@@ -25,6 +31,8 @@ from lyrveil.prompts.structured import Repair
 # provenance of each kind, and adds a third example with an identity change, a boundary and a story fact, because
 # under v4 those went under the wrong kind or provenance.
 TEMPLATE_VERSION = "extraction.v5"
+# The same prompt with what a group adds, whose own number changes with those lines.
+GROUP_TEMPLATE_VERSION = f"{TEMPLATE_VERSION}.group.v1"
 UNCERTAIN_LABEL = "[incerto]"
 # docs/prompting.md (Structured tasks): the `max_length` of memory extraction.
 MAX_LENGTH = 1200
@@ -55,9 +63,18 @@ class Labeled:
 
 
 @dataclass(frozen=True)
+class Group:
+    """The characters of a group by the first name that its messages show: `member`, whose memories are asked for, and
+    the `others`, one at least, in the order of the chat."""
+
+    member: str
+    others: Sequence[str]
+
+
+@dataclass(frozen=True)
 class ExtractionPrompt:
     """Everything one extraction prompt shows. `language` is the conversation's language code; `open_threads` are the
-    threads the conversation state holds, oldest first."""
+    threads the conversation state holds, oldest first. `group` is None in a chat with one character."""
 
     user_name: str
     character_name: str
@@ -67,10 +84,35 @@ class ExtractionPrompt:
     context: Sequence[PromptMessage]
     window: Sequence[PromptMessage]
     open_threads: Sequence[str] = ()
+    group: Group | None = None
 
 
-def _rules(user: str, character: str, language_name: str) -> str:
-    return f"""Analizzi una chat tra {user} e il personaggio {character} e ne estrai i ricordi.
+def template_version(group: bool) -> str:
+    """Returns the version of the prompt that a run records, for a group or for a chat with one character."""
+    return GROUP_TEMPLATE_VERSION if group else TEMPLATE_VERSION
+
+
+def prompt_messages(
+    messages: Iterable[WindowMessage], user_name: str, character: str, members: Mapping[str, str]
+) -> list[PromptMessage]:
+    """Returns the messages of the user and of the characters as a prompt shows them: `user_name` before the user's, and
+    before each other the first name that `members` gives under the id of who wrote it, or `character` without one."""
+    return [
+        PromptMessage(
+            message.seq,
+            user_name if message.author is Author.USER else members.get(message.character_id or "", character),
+            message.content,
+        )
+        for message in messages
+    ]
+
+
+def _rules(user: str, character: str, language_name: str, group: Group | None) -> str:
+    chat, whose, one_of_them = f"una chat tra {user} e il personaggio {character}", "", "uno dei due"
+    if group is not None:
+        chat = f"una chat di gruppo tra {listed([user, *group.others, f'il personaggio {character}'], 'e')}"
+        whose, one_of_them = f" di {group.member}", "uno di loro"
+    return f"""Analizzi {chat} e ne estrai i ricordi{whose}.
 Estrai tutto ciò che sarà utile ricordare fra settimane: ciò che {user} dice di sé (lavoro, casa, persone, gusti,
 decisioni, piani, limiti), le promesse e i fatti della storia. Ignora solo saluti e chiacchiere senza conseguenze.
 
@@ -83,7 +125,7 @@ Regole:
   "vorrei che tu fossi"). È solo una proposta, mai un gusto di {user}.
   "boundary": {user} chiede di non parlare di qualcosa o di non fare qualcosa ("non chiamarmi", "non parlarmi di").
   "user_preference": ciò che {user} ama, adora, preferisce, odia o non sopporta.
-  "decision": una scelta che {user} ha preso. "promise": una promessa fatta da uno dei due.
+  "decision": una scelta che {user} ha preso. "promise": una promessa fatta da {one_of_them}.
   "open_thread": qualcosa da riprendere più avanti, come un esito atteso o una notizia da dare.
   "character_fact": ciò che {character} racconta di sé o del suo passato. "narrative_event": ciò che accade nella
   storia, anche nelle azioni tra asterischi.
@@ -103,6 +145,25 @@ Regole:
 - Registra un episodio solo per eventi davvero importanti.
 - Per il rapporto registra solo cambiamenti con un motivo chiaro.
 - Per chiudere un discorso in sospeso, ripeti il suo testo in "open_threads_close"."""
+
+
+def _group_rules(user: str, group: Group) -> str:
+    """Returns what a group adds to the rules: whose the memories are, and what to do with the words of the others."""
+    first, others = group.member, listed(group.others, "o")
+    return f"""Regole del gruppo:
+- Ogni riga comincia con il nome di chi l'ha scritta. I ricordi sono quelli di {first}: non scambiare le parole di
+  {others} per quelle di {user} o di {first}.
+- Un contenuto senza nome parla di {user}. Se parla di un altro, scrivi il nome: "{group.others[0]} lavora di notte."
+- "character_fact" solo per ciò che {first} racconta di sé. Ciò che {others} racconta di sé è "narrative_event".
+- "identity_candidate" solo se {user} lo chiede a {first}. Se lo chiede a {others}, non registrarlo.
+- In una "promise" scrivi chi la fa e a chi.
+- Per il rapporto conta solo quello tra {first} e {user}. "emotional_state" è l'umore di {first}."""
+
+
+def _group_line(user: str, group: Group) -> str:
+    """Returns the line that opens the data of a group."""
+    everybody = listed([user, group.member, *group.others], "e")
+    return f"Nel gruppo ci sono {everybody}. Estrai i ricordi di {group.member}.\n"
 
 
 # The worked examples: original exchanges, short enough to cost few tokens, on topics that no T-QLT-06 window uses. The
@@ -272,6 +333,77 @@ EXAMPLE_ANSWER: dict[str, Any] = {
         "narrative_change": None,
     },
 }
+# Only in the prompt of a group, after the others: each speaks of itself, and only the member's own words are its facts.
+EXAMPLE_GROUP = Group("Bruno", ["Nora"])
+EXAMPLE_GROUP_INPUT = """Ricordi esistenti:
+nessuno
+Episodi recenti:
+nessuno
+Discorsi in sospeso:
+nessuno
+Contesto, da non analizzare:
+[71] Bruno: Chi viene domenica?
+Messaggi da analizzare:
+[72] Nora: Io no, resto con il mio gatto Fumo, lo hanno appena operato.
+[73] {user}: Io vengo in autobus, non ho la patente. Nora, da oggi per me hai i capelli blu!
+[74] Bruno: Allora porto il pane. Lo impasto da solo da anni."""
+EXAMPLE_GROUP_ANSWER: dict[str, Any] = {
+    "schema_version": 1,
+    "memories": [
+        {
+            "relation": "new",
+            "target_ref": None,
+            "kind": "narrative_event",
+            "content": "Fumo, il gatto di Nora, è stato operato.",
+            "subject": None,
+            "value": None,
+            "provenance": "fictional",
+            "durability": "lasting",
+            "valid_until": None,
+            "importance": 2,
+            "confidence": "high",
+            "source_seqs": [72],
+        },
+        {
+            "relation": "new",
+            "target_ref": None,
+            "kind": "user_fact",
+            "content": "Non ha la patente.",
+            "subject": "user.license",
+            "value": "nessuna",
+            "provenance": "stated",
+            "durability": "lasting",
+            "valid_until": None,
+            "importance": 3,
+            "confidence": "high",
+            "source_seqs": [73],
+        },
+        {
+            "relation": "new",
+            "target_ref": None,
+            "kind": "character_fact",
+            "content": "Bruno impasta il pane da solo da anni.",
+            "subject": None,
+            "value": None,
+            "provenance": "fictional",
+            "durability": "lasting",
+            "valid_until": None,
+            "importance": 2,
+            "confidence": "high",
+            "source_seqs": [74],
+        },
+    ],
+    "episodes": [],
+    "relationship_events": [],
+    "state": {
+        "emotional_state": None,
+        "current_topic": "la domenica insieme",
+        "open_threads_add": ["Domenica Bruno porta il pane."],
+        "open_threads_close": [],
+        "goals": [],
+        "narrative_change": None,
+    },
+}
 
 
 def _compact(value: Any) -> str:
@@ -306,17 +438,24 @@ def render_prompt(template: TextTemplate, data: ExtractionPrompt, repair: Repair
     """
     language_name = LANGUAGE_NAMES.get(data.language, LANGUAGE_NAMES["it"])
     user = _one_line(data.user_name)
-    rules = _rules(user, _one_line(data.character_name), language_name)
-    examples = (
+    group = data.group
+    if group is not None:
+        group = Group(_one_line(group.member), [_one_line(name) for name in group.others])
+    rules = _rules(user, _one_line(data.character_name), language_name, group)
+    examples = [
         (EXAMPLE_NEW_INPUT, EXAMPLE_NEW_ANSWER),
         (EXAMPLE_STORY_INPUT, EXAMPLE_STORY_ANSWER),
         (EXAMPLE_INPUT, EXAMPLE_ANSWER),
-    )
+    ]
+    if group is not None:
+        rules += f"\n\n{_group_rules(user, group)}"
+        examples.append((_group_line("{user}", EXAMPLE_GROUP) + EXAMPLE_GROUP_INPUT, EXAMPLE_GROUP_ANSWER))
     example = "\n\n".join(
         f"Esempio {number}.\n{text.replace('{user}', user)}\nRisposta:\n{_compact(answer)}"
         for number, (text, answer) in enumerate(examples, start=1)
     )
     user_parts = [
+        f"{'' if group is None else _group_line(user, group)}"
         f"Ricordi esistenti:\n{_labeled(data.existing)}\n"
         f"Episodi recenti:\n{_labeled(data.episodes)}\n"
         f"Discorsi in sospeso:\n{_threads(data.open_threads)}\n"

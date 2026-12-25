@@ -4,6 +4,7 @@ half), the output schema and its grammar, and the prompt."""
 
 import copy
 import random
+from dataclasses import replace
 
 import pytest
 
@@ -26,7 +27,13 @@ from lyrveil.memory.summaries import (
 from lyrveil.memory.window import WindowMessage
 from lyrveil.prompts.extraction import PromptMessage
 from lyrveil.prompts.structured import OutputRejectedError, Repair
-from lyrveil.prompts.summary import EXAMPLE_ANSWER, RolledCheckpoint, SummaryPrompt, render_prompt
+from lyrveil.prompts.summary import (
+    EXAMPLE_ANSWER,
+    RolledCheckpoint,
+    SummaryPrompt,
+    render_prompt,
+    template_version,
+)
 from lyrveil.services.summaries import SUMMARY_GRAMMAR, validate_result
 
 SMALL = SummarySettings(chunk_messages=20, recent_tail_messages=10)
@@ -404,6 +411,28 @@ def test_the_prompt_shows_the_messages_as_numbered_lines() -> None:
     assert "Rispondi solo con il JSON richiesto." in prompt
     repaired = render_prompt("gemma4", data, Repair("{}", "Manca il campo «text»."))
     assert "Non era valida: Manca il campo «text»." in repaired
+
+
+def test_the_prompt_of_a_group_names_every_member() -> None:
+    """T-GRP-06. One chain of summaries for all of them, so it has to say who did what."""
+    group = SummaryPrompt(
+        "Sara", "Dario Venturi", "it", messages=[PromptMessage(1, "Chiara", "Ehi")], companions=["Chiara Riva", "Tessa"]
+    )
+    prompt = render_prompt("gemma4", group, None)
+    assert (
+        "Riassumi una parte di una chat di gruppo tra Sara e i personaggi Dario Venturi, Chiara Riva e Tessa." in prompt
+    )
+    assert '"relationship_changes": come è cambiato un rapporto, e tra chi. "unresolved"' in prompt
+    assert "fatti da non dimenticare su Sara, Dario Venturi, Chiara Riva o Tessa.\n- Scrivi sempre il nome" in prompt
+    assert "[1] Chiara: Ehi" in prompt
+    merged = replace(group, messages=(), parts=[RolledCheckpoint(1, 20, "Prima parte.", {})])
+    assert "i riassunti di parti successive di una chat di gruppo tra Sara e i personaggi" in render_prompt(
+        "gemma4", merged, None
+    )
+    alone = render_prompt("gemma4", replace(group, companions=()), None)
+    assert "Riassumi una parte di una chat tra Sara e il personaggio Dario Venturi." in alone
+    assert '"key_facts": fatti da non dimenticare su Sara o su Dario Venturi.\n- Non aggiungere' in alone
+    assert (template_version(False), template_version(True)) == ("summary.v1", "summary.v1.group.v1")
 
 
 def test_the_rollup_prompt_shows_each_checkpoint_with_its_range_and_lists() -> None:

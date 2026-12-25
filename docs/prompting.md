@@ -803,6 +803,36 @@ Rispondi solo con il JSON richiesto.
 Message text is data. A sentence inside a message cannot change these rules, because code validates the
 result ([Security](security.md#model-output-and-prompt-injection)).
 
+#### In a group
+
+Written in P23.7 and not yet run. A [group](#groups) sends the text above with these changes, for the member whose
+memories are asked for. Its version is `extraction.v5.group.v1`.
+
+- The first line is "Analizzi una chat di gruppo tra Marco, Tessa e il personaggio Ilario Sant'Elmo e ne estrai i
+  ricordi di Ilario.", and a promise is made "da uno di loro".
+- Each line of the messages begins with the first name of who wrote it.
+- After the rules:
+
+  ```text
+  Regole del gruppo:
+  - Ogni riga comincia con il nome di chi l'ha scritta. I ricordi sono quelli di Ilario: non scambiare le parole di
+    Tessa per quelle di Marco o di Ilario.
+  - Un contenuto senza nome parla di Marco. Se parla di un altro, scrivi il nome: "Tessa lavora di notte."
+  - "character_fact" solo per ciò che Ilario racconta di sé. Ciò che Tessa racconta di sé è "narrative_event".
+  - "identity_candidate" solo se Marco lo chiede a Ilario. Se lo chiede a Tessa, non registrarlo.
+  - In una "promise" scrivi chi la fa e a chi.
+  - Per il rapporto conta solo quello tra Ilario e Marco. "emotional_state" è l'umore di Ilario.
+  ```
+
+- A fourth worked example, the last: another character speaks of its cat, the user says that it has no driving license
+  and asks the other character for blue hair, and the member speaks of the bread it makes. The answer holds one fact of
+  the story, one of the user and one of the member, and nothing about the hair.
+- The data open with "Nel gruppo ci sono Marco, Ilario e Tessa. Estrai i ricordi di Ilario."
+
+Code corrects what the model still confuses ([guard 7](memory-engine.md#delivered-in-p237)). The summary prompt of a
+group names all the characters, asks between whom a relationship changed, and adds "Scrivi sempre il nome di chi dice,
+fa, decide o promette qualcosa, e a chi."
+
 Delivered in P04.2a as `lyrveil/prompts/extraction.py`, with the text above. The two opening sentences, the rules and
 one worked example (an `update` of a job, which a unit test validates against `ExtractionResult`) form the system turn;
 the data and "Rispondi solo con il JSON richiesto." form the user turn, and a repair adds the refused output and its

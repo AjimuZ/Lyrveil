@@ -26,7 +26,6 @@ from sqlalchemy import Connection, Engine
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.domain.conversations import ConversationStatus
 from lyrveil.domain.identifiers import new_id, to_utc_text
-from lyrveil.domain.messages import Author
 from lyrveil.domain.summaries import SummaryResult
 from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext
 from lyrveil.jobs.policy import JobKind
@@ -49,7 +48,7 @@ from lyrveil.persistence import personas as persona_repository
 from lyrveil.persistence import summaries as repository
 from lyrveil.ports.text_runtime import TextRuntime
 from lyrveil.prompts import summary
-from lyrveil.prompts.extraction import PromptMessage
+from lyrveil.prompts.extraction import prompt_messages
 from lyrveil.prompts.gbnf import schema_to_gbnf
 from lyrveil.prompts.structured import (
     STRUCTURED_OUTPUT_INVALID,
@@ -61,7 +60,6 @@ from lyrveil.prompts.summary import RolledCheckpoint, SummaryPrompt
 
 # Generated once from the schema, so the grammar always follows the model.
 SUMMARY_GRAMMAR = schema_to_gbnf(SummaryResult)
-PROMPT_VERSION = summary.TEMPLATE_VERSION
 # Messages read after the cursor to find a chunk: the most one holds (settings allow 100) and room for passed-over ones.
 SCAN_LIMIT = 400
 _LIST_FIELDS = ("events", "decisions", "relationship_changes", "unresolved", "key_facts")
@@ -296,20 +294,24 @@ class SummaryService:
             assert character is not None, "a conversation's character cannot be removed while the chat exists"
             language = conversation.effective_language
             user_name = persona_repository.chat_persona(connection, conversation_id).name
-            names = {Author.USER: user_name, Author.CHARACTER: character.first_name}
+            names = {member.character_id: member.first_name for member in conversation.members}
+            companions = [m.name for m in conversation.members if m.character_id != conversation.character_id]
 
-            def prompt(**parts: Any) -> SummaryPrompt:
-                return SummaryPrompt(user_name, character.full_name, language, **parts)
+            def prompt(messages: Sequence[WindowMessage] = (), **parts: Any) -> SummaryPrompt:
+                shown = prompt_messages(messages, user_name, character.first_name, names)
+                return SummaryPrompt(
+                    user_name, character.full_name, language, messages=shown, companions=companions, **parts
+                )
 
             if named is not None:
                 found = self._range_messages(connection, conversation_id, *named)
                 if not found:
                     return _Skipped("nothing_to_summarize")
-                return self._for_messages(conversation_id, named, found, names, prompt, resummarize=True)
+                return self._for_messages(conversation_id, named, found, prompt, resummarize=True)
             chunk = _chunk_due(connection, conversation_id, self._settings)
             if chunk is not None:
                 span = (chunk.from_seq, chunk.to_seq)
-                return self._for_messages(conversation_id, span, chunk.messages, names, prompt, resummarize=False)
+                return self._for_messages(conversation_id, span, chunk.messages, prompt, resummarize=False)
             rollup = next_rollup(repository.checkpoints(connection, conversation_id))
             if rollup is None:
                 return _Skipped("nothing_to_summarize")
@@ -350,20 +352,18 @@ class SummaryService:
         conversation_id: str,
         span: tuple[int, int],
         messages: Sequence[WindowMessage],
-        names: Mapping[Author, str],
         prompt: Callable[..., SummaryPrompt],
         *,
         resummarize: bool,
     ) -> _Prepared:
         """Returns the run for a level-0 range `span` (first and last seq) whose readable messages are `messages`."""
-        shown = [PromptMessage(m.seq, names.get(m.author, m.author.value), m.content) for m in messages]
         return _Prepared(
             conversation_id=conversation_id,
             level=0,
             from_seq=span[0],
             to_seq=span[1],
             source_hash=window_hash(messages),
-            prompt=prompt(messages=shown),
+            prompt=prompt(messages=messages),
             messages=tuple(messages),
             resummarize=resummarize,
         )
@@ -403,7 +403,7 @@ class SummaryService:
                     content=content,
                     text=result.text.strip(),
                     source_hash=prepared.source_hash,
-                    prompt_version=PROMPT_VERSION,
+                    prompt_version=summary.template_version(bool(prepared.prompt.companions)),
                     token_count=tokens,
                 ),
                 now,

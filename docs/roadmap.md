@@ -736,13 +736,17 @@ measurement, which still decides whether groups stay as they are.
   is compared only with its own member's replies. The probe of T-QLT-11 uses the same turns and the same cut. Only the
   static checks ran, and the functions without a database were called by hand; waiting on T-GRP-05 in the `unit` and
   `integration` levels.
-- [ ] P23.7 Planned: extraction and summaries of a group.
+- [ ] P23.7 Extraction and summaries of a group ([Delivered in P23.7](memory-engine.md#delivered-in-p237)): the prompts
+  show who wrote each line and say whose memories are asked for, with rules and an example of their own; code keeps the
+  words of another member out of the facts about the user and about the member that remembers; the one summary names
+  everybody. A chat with one character sends the same bytes, compared before and after. Only the static checks ran, and
+  the functions without a database were called by hand; waiting on T-GRP-06 in the `unit` and `integration` levels.
 - [ ] P23.8 Planned: photos and voice messages of the right member.
 - [ ] P23.9 Planned: starting a group from the API, and what a group cannot do yet.
 - [ ] P23.10 Planned: starting a group from the app, with names and pictures in the chat and in the list.
 - [ ] P23.11 Planned: the details, the memories and the state of each member in the app.
 
-Exit: T-GRP-01 to T-GRP-05 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
+Exit: T-GRP-01 to T-GRP-06 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
 catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages

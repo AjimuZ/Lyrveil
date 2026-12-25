@@ -29,6 +29,7 @@ Confidence = Literal["low", "medium", "high"]
 # docs/memory-engine.md (The memory record): the stored value of each confidence word, and the cap of an inference.
 CONFIDENCE_VALUES: Mapping[str, float] = MappingProxyType({"low": 0.4, "medium": 0.7, "high": 0.95})
 INFERRED_MAX_CONFIDENCE = 0.6
+MAX_CONTENT_CHARS = 280
 # The relations that act on an existing memory and therefore need a `target_ref`.
 TARGETED_RELATIONS = frozenset({"duplicate", "update", "contradiction", "correction"})
 
@@ -42,7 +43,7 @@ class ExtractedMemory(BaseModel):
     relation: Relation
     target_ref: str | None = None
     kind: MemoryKind
-    content: Annotated[str, StringConstraints(min_length=3, max_length=280)]
+    content: Annotated[str, StringConstraints(min_length=3, max_length=MAX_CONTENT_CHARS)]
     subject: str | None = None
     value: str | None = None
     provenance: Literal["stated", "inferred", "fictional"]

@@ -32,7 +32,7 @@ from lyrveil.prompts import extraction
 from lyrveil.prompts.extraction import ExtractionPrompt, Labeled, PromptMessage
 from lyrveil.prompts.structured import MAX_ATTEMPTS, NOT_AN_OBJECT, NOT_JSON, OutputRejectedError, Repair
 from lyrveil.runtimes.koboldcpp import TOTAL_TIMEOUT_S
-from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, PROMPT_VERSION, validate_result
+from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, validate_result
 
 USAGE = "usage: extraction_eval.py prompt|check|score < request.json"
 WINDOWS_PATH = Path(__file__).resolve().parents[1] / "fixtures" / "extraction_eval" / "windows.json"
@@ -214,7 +214,7 @@ def prompt_document(request: dict[str, Any], windows_text: str | None = None) ->
         prompts[window.id] = extraction.render_prompt(family, _prompt_data(user, window), repair)
     return {
         "task": "memory_extraction",
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": extraction.TEMPLATE_VERSION,
         "family": family,
         "ids": [window.id for window in chosen],
         "window_count": len(windows),

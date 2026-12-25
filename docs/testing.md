@@ -1693,6 +1693,7 @@ chat on the real model is [T-QLT-11](#the-quality-level).
 | T-GRP-03 | A group is listed with each of its characters, hidden when one is archived and deleted with any of them, and the other chats stay (`test_group_members.py`) | Integration | P23 |
 | T-GRP-04 | The prompt of a member: only the sentences about two people change, the transcript has the same bytes for every member, the messages that the reply answers survive every cut, and the card, the notes and the last photo are its own (`test_group_prompt.py`, `test_group_replies.py`) | Unit, integration | P23 |
 | T-GRP-05 | A round: the members that a message names answer in that order, or everybody in turns (`test_turn_order.py`). Each gets one reply and one job, also after a retry or a full queue; a message goes before the replies that still wait; a reply waits for the one before it, also while that one waits to run again; it is cut at the names of the others and checked against its own member's replies; only the last one is written again (`test_group_rounds.py`, `test_group_prompt.py`) | Unit, integration | P23 |
+| T-GRP-06 | What a group leaves in the memory: the extraction prompt says whose memories it wants and who wrote each line, code keeps the words of another member out of the facts about the user and about the member (guard 7), the one summary names everybody, and a chat with one character keeps its prompt (`test_companions.py`, `test_memory_extraction.py`, `test_summaries.py`, `test_group_memory.py`) | Unit, integration | P23 |
 
 ### Proactive messages
 

@@ -2,14 +2,14 @@
 
 import pytest
 
-from lyrveil.context.turn_order import who_answers
+from lyrveil.context.turn_order import called, who_answers
 
 PAIR = {"d": "Dario", "c": "Chiara"}
 THREE = {"n": "Nerea", "i": "Ilario", "t": "Tessa"}
 
 
 @pytest.mark.parametrize(
-    ("text", "called"),
+    ("text", "order"),
     [
         ("Dario, ci sei?", ("d",)),
         ("chiara e DARIO, che fate?", ("c", "d")),
@@ -21,11 +21,17 @@ THREE = {"n": "Nerea", "i": "Ilario", "t": "Tessa"}
         ("", ("d", "c")),
     ],
 )
-def test_the_named_members_answer_in_the_order_of_the_message(text: str, called: tuple[str, ...]) -> None:
-    assert who_answers(text, PAIR, None) == called
+def test_the_named_members_answer_in_the_order_of_the_message(text: str, order: tuple[str, ...]) -> None:
+    assert who_answers(text, PAIR, None) == order
     # Who opened the round before changes nothing when somebody is named.
-    if len(called) == 1:
-        assert who_answers(text, PAIR, "d") == called
+    if len(order) == 1:
+        assert who_answers(text, PAIR, "d") == order
+
+
+def test_only_the_names_that_are_there_are_called() -> None:
+    assert called("Tessa, chiama NEREA. Tessa?", THREE) == ("t", "n")
+    assert called("Che bella serata.", THREE) == ()
+    assert called("Ciao Dario", {}) == ()
 
 
 def test_with_no_name_the_first_word_changes_hands() -> None:

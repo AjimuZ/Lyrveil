@@ -1049,8 +1049,8 @@ overwritten: re-summarizing a range inserts the next `version` and marks the old
 `ix_conversation_summaries_active` is on `(conversation_id, level, from_seq)` for `active` rows.
 `lyrveil.persistence.summaries` writes the table and `conversations.last_summarized_seq` in one transaction per run
 ([Delivered in P04.4](memory-engine.md#delivered-in-p044)); `content_json` holds `events`, `decisions`,
-`relationship_changes`, `unresolved`, `key_facts` and `source_seqs`, and `prompt_version` is `summary.v1`. `purge` deletes
-the checkpoints too.
+`relationship_changes`, `unresolved`, `key_facts` and `source_seqs`, and `prompt_version` is `summary.v1`, or
+`summary.v1.group.v1` in a group (P23.7). `purge` deletes the checkpoints too.
 
 Delivered in P04.9b (revision `0012`): `prompt_assemblies` as in [`prompt_assemblies`](#prompt_assemblies), written by
 `lyrveil.persistence.assemblies` and read by `DiagnosticsService` ([Delivered in P04.9b](memory-engine.md#delivered-in-p049b)).

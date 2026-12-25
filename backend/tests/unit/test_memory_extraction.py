@@ -3,6 +3,7 @@ worked example, window selection and its hash, the triggers, the fingerprint and
 
 import copy
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -24,15 +25,19 @@ from lyrveil.memory.window import (
 )
 from lyrveil.prompts.extraction import (
     EXAMPLE_ANSWER,
+    EXAMPLE_GROUP_ANSWER,
     EXAMPLE_NEW_ANSWER,
     EXAMPLE_NEW_INPUT,
     EXAMPLE_STORY_ANSWER,
     EXAMPLE_STORY_INPUT,
     MAX_MESSAGE_CHARS,
     ExtractionPrompt,
+    Group,
     Labeled,
     PromptMessage,
+    prompt_messages,
     render_prompt,
+    template_version,
 )
 from lyrveil.prompts.structured import OutputRejectedError, Repair
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, validate_result
@@ -103,8 +108,9 @@ def test_the_examples_without_existing_memories_show_new_items_of_several_kinds(
 def test_every_example_answer_matches_the_grammar_keys() -> None:
     """The grammar fixes the key order, so each example must list its keys as ExtractionResult declares them."""
     expected = list(ExtractionResult.model_fields)
-    for example in (EXAMPLE_NEW_ANSWER, EXAMPLE_STORY_ANSWER, EXAMPLE_ANSWER):
+    for example in (EXAMPLE_NEW_ANSWER, EXAMPLE_STORY_ANSWER, EXAMPLE_ANSWER, EXAMPLE_GROUP_ANSWER):
         assert list(example) == expected
+        validate_result(example)
         for memory in example["memories"]:
             assert list(memory) == list(ExtractedMemory.model_fields)
 
@@ -291,3 +297,42 @@ def test_the_prompt_shows_labels_and_one_line_messages_and_carries_the_repair() 
     assert prompt.index("[4] Sara:") < prompt.rindex("Rispondi solo con il JSON richiesto.")
     repaired = render_prompt("gemma4", data, Repair(previous_output="{nope", error="Manca il campo «state»."))
     assert "La tua risposta precedente:\n{nope\nNon era valida: Manca il campo «state»." in repaired
+
+
+def test_the_prompt_of_a_group_says_whose_memories_it_wants() -> None:
+    """T-GRP-06. What a group adds: who writes, whose the memories are, and an example with another character in it."""
+    private = ExtractionPrompt("Sara", "Dario Venturi", "it", [], [], [], [PromptMessage(4, "Chiara", "Eccomi.")])
+    group = replace(private, group=Group("Dario", ["Chiara", "Tessa"]))
+    prompt = render_prompt("gemma4", group, None)
+    assert (
+        "Analizzi una chat di gruppo tra Sara, Chiara, Tessa e il personaggio Dario Venturi e ne estrai i ricordi di "
+        "Dario.\n"
+    ) in prompt
+    assert '"promise": una promessa fatta da uno di loro.' in prompt
+    assert "non scambiare le parole di\n  Chiara o Tessa per quelle di Sara o di Dario." in prompt
+    assert '- "identity_candidate" solo se Sara lo chiede a Dario. Se lo chiede a Chiara o Tessa, non' in prompt
+    order = [
+        "\nRegole:",
+        "\nRegole del gruppo:",
+        "Esempio 1.",
+        "Esempio 3.",
+        "Esempio 4.\nNel gruppo ci sono Sara, Bruno",
+    ]
+    order += ["Nel gruppo ci sono Sara, Dario, Chiara e Tessa. Estrai i ricordi di Dario.\nRicordi esistenti:"]
+    places = [prompt.index(text) for text in order]
+    assert places == sorted(places)
+    assert json.dumps(EXAMPLE_GROUP_ANSWER, ensure_ascii=False, separators=(",", ":")) in prompt
+    assert "{user}" not in prompt
+
+    alone = render_prompt("gemma4", private, None)
+    assert "gruppo" not in alone
+    assert "Esempio 4." not in alone
+    assert (template_version(False), template_version(True)) == ("extraction.v5", "extraction.v5.group.v1")
+
+
+def test_a_prompt_shows_who_wrote_each_message() -> None:
+    written = [message(1), message(2, Author.CHARACTER), message(3, Author.CHARACTER), message(4, Author.CHARACTER)]
+    written[1] = replace(written[1], character_id="d")
+    written[2] = replace(written[2], character_id="c")
+    shown = prompt_messages(written, "Sara", "Dario", {"d": "Dario", "c": "Chiara"})
+    assert [(line.seq, line.author) for line in shown] == [(1, "Sara"), (2, "Dario"), (3, "Chiara"), (4, "Dario")]

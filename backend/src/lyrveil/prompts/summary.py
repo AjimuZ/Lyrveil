@@ -4,6 +4,9 @@
 Both follow the shape of the extraction prompt: a role sentence, the rules, one worked example, then the data and
 "Rispondi solo con il JSON richiesto". Message and checkpoint text is data: each message is one line, frame markers are
 neutralized by the formatter, and code validates whatever the model writes.
+
+A group (ADR 0090) has one chain of summaries, which every member reads, so its prompt names all of them and asks who
+did what. The prompt of a chat with one character stays the same bytes.
 """
 
 import json
@@ -12,12 +15,15 @@ from dataclasses import dataclass
 from typing import Any
 
 from lyrveil.catalog import TextTemplate
+from lyrveil.context.chat_words import listed
 from lyrveil.context.minimal import LANGUAGE_NAMES
 from lyrveil.prompts.extraction import PromptMessage
 from lyrveil.prompts.formatter import formatter_for
 from lyrveil.prompts.structured import Repair
 
 TEMPLATE_VERSION = "summary.v1"
+# The same prompt with what a group adds, whose own number changes with those lines.
+GROUP_TEMPLATE_VERSION = f"{TEMPLATE_VERSION}.group.v1"
 # docs/prompting.md (Structured tasks): the `max_length` of a summary checkpoint.
 MAX_LENGTH = 700
 # docs/prompting.md (Sampler presets): the structured temperature.
@@ -41,27 +47,41 @@ class RolledCheckpoint:
 @dataclass(frozen=True)
 class SummaryPrompt:
     """What one summary prompt shows: `messages` for a level-0 range, or `parts` for a rollup (exactly one of the two is
-    not empty). `language` is the conversation's language code."""
+    not empty). `language` is the conversation's language code. `companions` are the full names of the other characters
+    of a group, in the order of the chat, and empty in a chat with one."""
 
     user_name: str
     character_name: str
     language: str
     messages: Sequence[PromptMessage] = ()
     parts: Sequence[RolledCheckpoint] = ()
+    companions: Sequence[str] = ()
 
 
-def _rules(user: str, character: str, language_name: str, rollup: bool) -> str:
+def template_version(group: bool) -> str:
+    """Returns the version of the prompt that a checkpoint records, for a group or for a chat with one character."""
+    return GROUP_TEMPLATE_VERSION if group else TEMPLATE_VERSION
+
+
+def _rules(user: str, characters: Sequence[str], language_name: str, rollup: bool) -> str:
     source = "i riassunti di parti successive di una chat" if rollup else "una parte di una chat"
     cited = "dei messaggi che i riassunti citano" if rollup else "dei messaggi che lo provano"
-    return f"""Riassumi {source} tra {user} e il personaggio {character}.
+    who, change = f"il personaggio {characters[0]}", "come è cambiato il rapporto."
+    about, group = f"{user} o su {characters[0]}", ""
+    if len(characters) > 1:
+        source += " di gruppo"
+        who, change = f"i personaggi {listed(characters, 'e')}", "come è cambiato un rapporto, e tra chi."
+        about = listed([user, *characters], "o")
+        group = "\n- Scrivi sempre il nome di chi dice, fa, decide o promette qualcosa, e a chi."
+    return f"""Riassumi {source} tra {user} e {who}.
 Scrivi per chi dovrà riprendere la storia fra settimane: conta ciò che è successo e ciò che resta aperto.
 
 Regole:
 - "text": un breve racconto continuo, in terza persona, al passato, al massimo 900 caratteri.
 - Gli elenchi hanno al massimo 3 voci brevi ciascuno e possono essere vuoti.
 - "events": cosa è successo. "decisions": cosa è stato deciso o promesso.
-- "relationship_changes": come è cambiato il rapporto. "unresolved": cosa resta in sospeso.
-- "key_facts": fatti da non dimenticare su {user} o su {character}.
+- "relationship_changes": {change} "unresolved": cosa resta in sospeso.
+- "key_facts": fatti da non dimenticare su {about}.{group}
 - Non aggiungere nulla che non sia nel testo. Non trasformare una deduzione in un fatto.
 - "source_seqs": i numeri {cited}, al massimo 24.
 - Scrivi in {language_name}."""
@@ -118,7 +138,8 @@ def render_prompt(template: TextTemplate, data: SummaryPrompt, repair: Repair | 
     """
     language_name = LANGUAGE_NAMES.get(data.language, LANGUAGE_NAMES["it"])
     rollup = bool(data.parts)
-    rules = _rules(_one_line(data.user_name), _one_line(data.character_name), language_name, rollup)
+    characters = [_one_line(name) for name in (data.character_name, *data.companions)]
+    rules = _rules(_one_line(data.user_name), characters, language_name, rollup)
     example = f"Esempio.\n{EXAMPLE_INPUT}\nRisposta:\n{_compact(EXAMPLE_ANSWER)}"
     body = "\n\n".join(_part(part) for part in data.parts) if rollup else _messages(data.messages)
     heading = "Riassunti da unire" if rollup else "Messaggi da riassumere"
