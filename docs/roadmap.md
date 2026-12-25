@@ -33,7 +33,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P24 | Voice messages | In progress: P24.1 to P24.5 and P24.8 written, not yet run; the character's voice (P24.6, P24.7) and the rest of the settings (P24.9) are next |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
 | P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
-| P27 | Models chosen and downloaded inside the app | In progress: P27.1, P27.3 and P27.4 written, not yet run; the second models (P27.2) and the smaller files (P27.5) are next |
+| P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written, not yet run; smaller files (rest of P27.5) wait for a measurement |
 | P28 | A character from a few words, with its portrait | In progress: P28.1 to P28.5 written, not yet run |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
@@ -944,7 +944,7 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
 
 - [ ] P27.1 A profile of the image list can have several files instead of one checkpoint: a diffusion model, a text
   encoder and a VAE, each with its folder, size and hash ([Model catalog](models.md#image-profiles-with-several-files)).
-  The download command, the states and the mounts of the image runtime know them; no profile of the catalog uses it yet.
+  The download command, the states and the mounts of the image runtime know them; the two models of P27.2 use it.
   Only the static checks ran; waiting on the tests of T-MOD-07 and on a start of the image runtime with the new mounts.
 - [ ] P27.2 Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt
   ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)): each profile with its three files, a graph of one
