@@ -30,7 +30,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written, not yet run |
 | P22 | Backend functions that no screen offers | In progress: P22.1 to P22.8 written, not yet run |
 | P23 | Group conversations | In progress: the proposed decision and its measurement written, not yet run; no product code before the result |
-| P24 | Voice messages | In progress: P24.1 to P24.5 written, not yet run; the character's voice, the recorder and the settings are next |
+| P24 | Voice messages | In progress: P24.1 to P24.5 and P24.8 written, not yet run; the character's voice (P24.6, P24.7) and the rest of the settings (P24.9) are next |
 | P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
 | P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
 | P27 | Models chosen and downloaded inside the app | In progress: P27.1, P27.3 and P27.4 written, not yet run; the second models (P27.2) and the smaller files (P27.5) are next |
@@ -740,13 +740,13 @@ The user records, also from the phone, and the character can answer with its own
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: the service in `speech/`, with its
   routes for a recording and for a text, its limits, a model that loads when needed and leaves the memory after 5
   minutes, and its image; Compose, `setup.cmd`, `start.cmd` and `status.cmd` know it as optional, so a missing image or
-  a container that does not start is only a warning. Nothing in the backend uses it yet. Only the static checks ran;
+  a container that does not start is only a warning. Only the static checks ran;
   waiting on T-VOC-02, on the T-VOC-03 tests of the scripts, on a build of the image and on the two real models.
 - [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
   ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
   profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and
   nothing else does unless they are named or `-All` is given. The backend has the port `SpeechRuntime`, its client and a
-  fake service for the tests; nothing in the backend uses the port yet. Only the static checks ran; waiting on T-VOC-03
+  fake service for the tests. Only the static checks ran; waiting on T-VOC-03
   and on a download of the real files.
 - [ ] P24.4 A recording is stored, shown and played, and deleted with its message
   ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: migration `0031`; the reader of the one WAV format, with

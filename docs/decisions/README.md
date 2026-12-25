@@ -112,5 +112,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0109](0109-a-portrait-before-the-character-is-saved.md) | A portrait before the character is saved: drawn from the card in the form with a fixed scene, private to its job, an avatar once the character is saved and gone after a day otherwise | Accepted |
 | [0110](0110-tags-that-follow-the-written-look.md) | Tags that follow the written look: when the translation runs, what it leaves to the user, and how a save keeps it | Accepted; a portrait carries tags too since [0109](0109-a-portrait-before-the-character-is-saved.md) |
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
-| [0094](0094-voice-notes-in-the-chat.md) | Voice notes in the chat: a text message with a sound, a reply that waits for the transcripts of its chat, and a second worker for speech | Accepted |
 | [0113](0113-recording-a-voice-message-in-the-browser.md) | One tap records with free hands; the microphone is on only while the page shows it, and what was said is always kept | Accepted |

@@ -46,14 +46,12 @@ an entry says "not yet run", the test was written and has not run.
 - Lyrveil can take a voice note ([ADR 0094](docs/decisions/0094-voice-notes-in-the-chat.md), P24.5): the computer writes what
   it hears, on the processor and without the internet, and the character answers it like any message. The note keeps its
   sound, also when nothing could be understood: then it can be transcribed again, or typed. A photo can be asked by
-  voice, and a downloaded chat shows each note with its length. It needs the speech service and its model. Nothing
-  records a note yet: the button in the chat comes with P24.8. Written, not yet run.
+  voice, and a downloaded chat shows each note with its length. It needs the speech service and its model. Written, not
+  yet run.
 - **Modelli AI** lists the two optional models of the voice messages (P24.9), says what each is for and downloads it.
   Before, only a PowerShell command could. Written, not yet run.
 - **Impostazioni** has **Messaggi vocali** (P24.9): a switch, and when the characters answer with their voice: never, after
   a voice message of yours, or now and then too. Written, not yet run.
-  voice, and a downloaded chat shows each note with its length. It needs the speech service and its model. Written, not
-  yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it
   cannot, for example for lack of space, Lyrveil does not start, says why and leaves the data as it was. The first start
@@ -229,13 +227,13 @@ an entry says "not yet run", the test was written and has not run.
   certificate, `-Status` tells the state and `-Off` turns it off. The address over HTTP stays, and so do the phones paired
   there. Start warns 30 days before the certificate ends. The new page **Microfono dal telefono** in **Impostazioni** shows the
   state, the address, the fingerprint, the certificate to download and the steps for iPhone and Android; the longer guide,
-  with what to check when it does not work, is in [Operations](docs/operations.md#4-turn-on-the-microphone). Nothing
-  records yet. Written, not yet run.
+  with what to check when it does not work, is in [Operations](docs/operations.md#4-turn-on-the-microphone). Written,
+  not yet run.
 - An optional speech service comes with Lyrveil ([ADR 0092](docs/decisions/0092-voice-messages-with-two-local-speech-models.md),
   P24.2): `setup.cmd` builds its image after the others and `start.cmd` starts it after Lyrveil answers. It runs the two
   speech models on the processor, without the graphics card, with at most 4 processors and 3 GB of memory, and frees a
   model after 5 minutes without use. Lyrveil works without it: after an update without `setup.cmd`, or when it does not
-  start, `start.cmd` prints a warning and goes on. `status.cmd` shows it as optional. The app does not use it yet.
+  start, `start.cmd` prints a warning and goes on. `status.cmd` shows it as optional.
   Written, not yet run.
 - The two speech models can be downloaded ([ADR 0092](docs/decisions/0092-voice-messages-with-two-local-speech-models.md),
   P24.3): `scripts\lyrveil.cmd models -Speech` shows the licenses of Cohere Transcribe 2 Nano and Supertonic 3, 0.67 GB
