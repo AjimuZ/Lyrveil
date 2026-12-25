@@ -626,7 +626,7 @@ Since P13.11 the Creator uses the global primitives (`ob-btn`, `ob-input`, `ob-t
   while the text runtime is off.
   **Da evitare** takes up to 8 phrases.
 - **Aspetto** starts with **Stile delle immagini** (**Anime** or **Realistico**, P26.3; with **Realistico** a line names
-  the image model and its download command while the file is not in place, P26.4), and
+  the image model and the way to its download while the file is not in place, P26.4), and
   handles upload, generate, regenerate, crop, variants and primary avatar. It also edits the identity slots:
   closed choices for hair color, length, eyes and skin, vocabulary chips with Italian search for the other slots, and free
   extra tags. Below them, the usual outfit and up to 5 named outfits. **Prompt persistente** shows the rendered English
@@ -1022,9 +1022,9 @@ the three addresses), and `/settings/phone` in `accessibility.spec.mjs`, `respon
 ### 9. Model settings
 
 Two lists, **Modello di testo** and **Modello per immagini**, show every [profile](models.md) with its short purpose,
-size, license, tier and state: **Verificato**, **Dimensione errata** or **Da scaricare**. A text profile that passed the
-quality protocols also shows **Qualità verificata**, which links to a short summary of its results. A missing profile shows the
-exact download command with a copy button. Profiles above the machine's tier are listed but disabled, with the memory
+size, license, tier and state: **Pronto**, **File non valido** or **Da scaricare**. A text profile that passed the
+quality protocols also shows **Qualità verificata**, which links to a short summary of its results. A missing profile has
+**Scarica**, which downloads it from the app. Profiles above the machine's tier are listed but disabled, with the memory
 they need. Choosing a text profile shows **Applica ora**, which reloads the model after the running reply.
 
 Below the lists: **Qualità immagini** (**Alta** or **Rapida**), and **Aggiungi file locale** for a custom profile,
@@ -1040,7 +1040,7 @@ Delivered in P06.6b (`features/models/`): the route `/settings/models` loads `mo
 registered custom file with its size in GB, licence, minimum tier (**Completo** or **Ridotto**) and state (**Verificato**,
 **Dimensione errata**, **Da scaricare**); the active one is marked **In uso**, a custom one **non verificato**, and a
 text profile with `quality_evidence` **Qualità verificata** (a badge only: the evidence is a repository file the
-application does not serve). A profile whose file is not verified shows its download command with **Copia il comando**.
+application does not serve). A profile whose file is not verified is downloaded from its row (since P27.4, below).
 A text profile above the machine's tier shows the memory it needs (20 GB for **Completo**) and its **Usa questo modello**
 button is disabled, as it is for a profile whose file is missing. **Usa questo modello** sends `PATCH /settings/models`;
 a refusal (`MODEL_PROFILE_UNAVAILABLE`) shows the server's reason and changes nothing. After a choice, **Applica ora**
@@ -1070,16 +1070,38 @@ chosen one gives and that **Rigenera** keeps the model and the quality of its im
 /settings/models` and hold from the next image, so **Applica ora** appears only after a text profile is chosen. While a
 change is sent the chips fade, stay focusable and ignore a click. A reload or the registration of a file, whose job can
 wait in the queue for minutes, does not stop them.
-
 Since P26.4 ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)) there are three
 lists: **Modello di testo**, **Modello per immagini anime** and **Modello per immagini realistiche**. Each image list has
 its own profile in use and its own **Usa**, and holds only the profiles of its style. A line says that the realistic
 model is downloaded only on request. While its file is missing, its card says **Scelto** in the place of **In uso** and
-shows the state of the file; the row has the download command. **Aggiungi file locale** asks **Stile delle immagini**
-for a checkpoint. **Qualità immagini** holds for both styles.
+shows the state of the file. **Aggiungi file locale** asks **Stile delle immagini** for a checkpoint. **Qualità
+immagini** holds for both styles.
 
-**Tests:** `model-settings-store.spec.ts` and `model-settings-screen.spec.ts` (unit) and `models.spec.mjs` (e2e), written
-and not yet run.
+Since P27.4 ([ADR 0107](decisions/0107-download-models-from-the-app.md)) a model is downloaded from its row. The states
+of a file are **Pronto**, **File non valido** and **Da scaricare**, and the command with **Copia il comando** is gone: it
+stays in [Operations](operations.md). A catalog profile whose files are not there has **Scarica** (named **Scarica** and
+the profile's name) in the place of **Usa**; one above the machine's tier keeps its disabled **Usa** and is not offered.
+The default of the tier is marked **Consigliato**.
+
+- **Scarica** opens `lyr-download-dialog`: **Scaricare da Internet?**, then for each model its name, the bytes that are
+  still missing, its license with the link of the catalog, and one line of what the license forbids. That line comes from
+  `model-license.ts`, which holds the summaries of [Licensing](licensing.md); a license without one says to read it. Below
+  are the bytes to fetch and the space of Docker's disk that a download may use. Without the space **Accetto e scarico**
+  does nothing and a line says why. Nothing is fetched and no license is recorded before that button.
+- While a download is open, `lyr-model-download-card` stands above the lists: what happens in words, the percent, the
+  bytes, the speed and the time left while they are known, each model when there are more, and the reason of a failure in
+  the server's words. **Pausa** becomes **Riprendi** after a pause or an interruption and **Riprova** after a failure.
+  **Annulla** asks once, because the unfinished files are deleted.
+- The row of a model in the open download shows its part of it: **In attesa**, **In download 43%**, **Controllo il
+  file…**, **In pausa**, **Interrotto**, **Non riuscito**, **Annullo…**. The other **Scarica** wait, stay focusable and
+  point to the line that says why: one download is open at a time.
+- `ModelDownloadsStore` holds the overview and the download for every view. It is reference-counted like
+  `ResourcesStore`, follows the `model.download` event and never polls. When the file states of the download and of the
+  settings differ, the screen reads the settings again, so a model that arrived can be chosen at once.
+
+**Tests:** `model-settings-store.spec.ts`, `model-settings-screen.spec.ts`, `model-downloads-store.spec.ts`,
+`download-dialog.spec.ts`, `model-download-card.spec.ts` and `model-license.spec.ts` (unit) and `models.spec.mjs` (e2e),
+written and not yet run.
 
 ### 10. AI resources
 

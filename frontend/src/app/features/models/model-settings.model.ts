@@ -18,7 +18,8 @@ export type CustomTemplate = (typeof CUSTOM_TEMPLATES)[number];
 /**
  * One profile of `GET /settings/models`. `selectable` says whether it runs on this machine with its file in place;
  * `template` and `quality_evidence` are present on text profiles only, `style` on image profiles only, `sha256` on custom
- * ones only. `download_command` is null once the file is verified and for custom files.
+ * ones only. `download_command` is null once the file is verified and for custom files; the screen offers the download
+ * itself (ADR 0107).
  */
 export interface ModelProfile {
   readonly id: string;

@@ -3,9 +3,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
-import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
+import { EVENTS_SOCKET_FACTORY } from '../../core/realtime/events-socket';
 import { Resources } from '../resources/resources.model';
 import { ResourcesStore } from '../resources/resources-store';
+import { ModelDownloadsStore } from './model-downloads-store';
+import { DownloadOverview } from './model-downloads.model';
+import { TestSocket, download, downloadable, item, overview } from './model-downloads.testing';
 import { ModelSettingsScreen } from './model-settings-screen';
 import { ModelProfile, ModelSettings } from './model-settings.model';
 
@@ -65,14 +68,23 @@ function settings(active: string, overrides: Partial<ModelSettings> = {}): Model
   };
 }
 
-const idleSocket: SocketLike = {
-  onopen: null,
-  onmessage: null,
-  onclose: null,
-  onerror: null,
-  send: () => undefined,
-  close: () => undefined,
-};
+const DOWNLOAD = '/api/v1/settings/models/download';
+
+/** The same files as `settings`: two text models and two image models are there, `grande` and `assente` are not. */
+function files(overrides: Partial<DownloadOverview> = {}): DownloadOverview {
+  const ready = { state: 'verified', present_bytes: 4 * 1024 ** 3 } as const;
+  return overview({
+    profiles: [
+      downloadable('piccolo', { ...ready, default: true }),
+      downloadable('altro', ready),
+      downloadable('grande', { runs_here: false }),
+      downloadable('img', { ...ready, kind: 'image' }),
+      downloadable('disegno', { ...ready, kind: 'image' }),
+      downloadable('assente', { kind: 'image' }),
+    ],
+    ...overrides,
+  });
+}
 
 function resources(state: string, model: Resources['model']): Resources {
   return {
@@ -88,6 +100,8 @@ function resources(state: string, model: Resources['model']): Resources {
 }
 
 describe('ModelSettingsScreen', () => {
+  const original = { showModal: HTMLDialogElement.prototype.showModal, close: HTMLDialogElement.prototype.close };
+  let socket: TestSocket;
   let backend: HttpTestingController;
   let fixture: ComponentFixture<ModelSettingsScreen>;
   let root: HTMLElement;
@@ -121,13 +135,30 @@ describe('ModelSettingsScreen', () => {
     return found;
   };
 
+  beforeAll(() => {
+    // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
+
+  afterAll(() => {
+    HTMLDialogElement.prototype.showModal = original.showModal;
+    HTMLDialogElement.prototype.close = original.close;
+  });
+
   beforeEach(async () => {
+    socket = new TestSocket();
     TestBed.configureTestingModule({
       providers: [
         provideApi(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+        { provide: EVENTS_SOCKET_FACTORY, useValue: () => socket },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -135,6 +166,7 @@ describe('ModelSettingsScreen', () => {
     root = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
     backend.expectOne('/api/v1/settings/models').flush(settings('piccolo'));
+    backend.expectOne(DOWNLOAD).flush(files());
     backend
       .expectOne('/api/v1/system/resources')
       .flush(resources('LLM_READY', { profile_id: 'piccolo', display_name: 'Profilo piccolo', level: 'A', context_size: 8192 }));
@@ -146,18 +178,21 @@ describe('ModelSettingsScreen', () => {
     backend.verify();
   });
 
-  it('lists each profile with its size, licence, tier and state, and the download command of a missing one', () => {
+  it('lists each profile with its size, licence, tier and state, and marks the recommended one', () => {
     const active = card('Profilo piccolo');
     expect(active.textContent).toContain('In uso');
-    expect(active.textContent).toContain('Verificato');
+    expect(active.textContent).toContain('Pronto');
+    expect(active.textContent).toContain('Consigliato');
     expect(active.textContent).toContain('6,5 GB');
     expect(active.textContent).toContain('Licenza Apache-2.0');
     expect(active.textContent).toContain('Livello minimo: Ridotto');
 
     const missing = card('Profilo grande');
     expect(missing.textContent).toContain('Da scaricare');
-    expect(missing.textContent).toContain('.\\scripts\\lyrveil.cmd models -Model grande');
+    expect(missing.textContent).not.toContain('Consigliato');
     expect(missing.textContent).toContain('Serve un computer di livello Completo');
+    // A model this computer cannot run is not offered for download either.
+    expect(missing.querySelector('[aria-label^="Scarica"]')).toBeNull();
     expect(button(missing, 'Usa questo modello').disabled).toBe(true);
     expect(root.querySelector('.apply')).toBeNull();
   });
@@ -185,7 +220,74 @@ describe('ModelSettingsScreen', () => {
     const describedImage = root.querySelector(`#${useImage.getAttribute('aria-describedby') ?? 'none'}`);
     expect(describedImage?.textContent?.trim()).toBe('Profilo disegno');
     expect(useImage.disabled).toBe(false);
+  });
+
+  it('downloads a missing model: the license dialog, then the card and the state of the row', async () => {
+    const offered = button(card('Profilo assente'), 'Scarica Profilo assente');
+    expect(card('Profilo assente').querySelectorAll('.profile-actions button')).toHaveLength(1);
+    offered.click();
+    backend.expectOne(DOWNLOAD).flush(files());
+    await settle();
+    expect(root.querySelector('dialog')?.open).toBe(true);
+    expect(root.querySelector('dialog')?.textContent).toContain('Scaricare da Internet?');
+    button(root, 'Accetto e scarico').click();
+    const post = backend.expectOne(DOWNLOAD);
+    expect(post.request.body).toEqual({ profiles: ['assente'], accept_licenses: true });
+    const part = item('assente', { state: 'waiting' });
+    post.flush(files({ download: download({ state: 'starting', profiles: [part] }) }));
+    await settle();
+
+    expect(root.querySelector('dialog')?.open).toBe(false);
+    expect(document.activeElement?.id).toBe('models-download-title');
+    expect(card('Profilo assente').textContent).toContain('In attesa');
+    socket.tell(download({ profiles: [item('assente')] }));
+    await settle();
+    expect(card('Profilo assente').textContent).toContain('In download 25%');
+    // The row waits with **Usa**, which the server does not accept yet.
     expect(button(card('Profilo assente'), 'Usa questo modello').disabled).toBe(true);
+  });
+
+  it('reads the settings again when a model arrives, so it can be chosen', async () => {
+    socket.tell(download({ profiles: [item('assente')] }));
+    backend.expectOne(DOWNLOAD).flush(files({ download: download({ profiles: [item('assente')] }) }));
+    await settle();
+    socket.tell(download({ state: 'completed', profiles: [item('assente', { state: 'ready' })] }));
+    const arrived = files();
+    backend.expectOne(DOWNLOAD).flush({
+      ...arrived,
+      profiles: arrived.profiles.map((one) => (one.id === 'assente' ? { ...one, state: 'verified' } : one)),
+    });
+    await settle();
+    const now = settings('piccolo');
+    backend.expectOne('/api/v1/settings/models').flush({
+      ...now,
+      image: now.image.map((one) => (one.id === 'assente' ? { ...one, state: 'verified', selectable: true } : one)),
+    });
+    await settle();
+    expect(card('Profilo assente').textContent).toContain('Pronto');
+    expect(button(card('Profilo assente'), 'Usa questo modello').disabled).toBe(false);
+  });
+
+  it('asks for the settings once when the two reads keep telling different states', async () => {
+    socket.resync();
+    backend.expectOne(DOWNLOAD).flush(files({ profiles: [downloadable('altro')] }));
+    await settle();
+    backend.expectOne('/api/v1/settings/models').flush(settings('piccolo'));
+    await settle();
+    backend.expectNone('/api/v1/settings/models');
+  });
+
+  it('holds the other downloads while one is open, and says why', async () => {
+    socket.tell(download({ profiles: [item('disegno')] }));
+    backend.expectOne(DOWNLOAD).flush(files({ download: download({ profiles: [item('disegno')] }) }));
+    await settle();
+    const other = button(card('Profilo assente'), 'Scarica Profilo assente');
+    expect(other.getAttribute('aria-disabled')).toBe('true');
+    const reason = root.querySelector(`#${other.getAttribute('aria-describedby') ?? 'none'}`);
+    expect(reason?.textContent).toContain('aspetta la fine di questo download');
+    other.click();
+    backend.expectNone(DOWNLOAD);
+    expect(root.querySelector('dialog')?.open).toBe(false);
   });
 
   it('chooses an image profile, which has nothing to apply', async () => {
@@ -216,7 +318,7 @@ describe('ModelSettingsScreen', () => {
     expect(hero?.textContent).not.toContain('In uso');
     const missing = card('Profilo foto');
     expect(missing.textContent).toContain('Scelto');
-    expect(missing.textContent).toContain('.\\scripts\\lyrveil.cmd models -Model foto');
+    expect(button(missing, 'Scarica Profilo foto').textContent).toContain('Scarica');
 
     button(card('Profilo ritratti'), 'Usa questo modello').click();
     const patch = backend.expectOne('/api/v1/settings/models');
@@ -281,10 +383,12 @@ describe('ModelSettingsScreen', () => {
     expect(button(card('Profilo disegno'), 'Usa questo modello').disabled).toBe(true);
   });
 
-  it('releases the resources store when it goes', () => {
+  it('releases the shared stores when it goes', () => {
     const release = vi.spyOn(TestBed.inject(ResourcesStore), 'release');
+    const releaseDownloads = vi.spyOn(TestBed.inject(ModelDownloadsStore), 'release');
     fixture.destroy();
     expect(release).toHaveBeenCalledTimes(1);
+    expect(releaseDownloads).toHaveBeenCalledTimes(1);
   });
 
   it('chooses a profile, then shows Applica ora, which queues the reload', async () => {

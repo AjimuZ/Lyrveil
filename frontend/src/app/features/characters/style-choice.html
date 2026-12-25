@@ -21,11 +21,7 @@
   @if (notReady(); as profile) {
     <p class="ob-field__hint" role="status">
       {{ 'creator.renderStyle.notReady' | t: { name: profile.display_name } }}
-      @if (profile.download_command; as command) {
-        {{ 'models.download' | t }} <code class="command">{{ command }}</code>
-      } @else {
-        {{ 'creator.renderStyle.checkModels' | t }}
-      }
+      <a class="ob-link" routerLink="/settings/models">{{ 'models.open' | t }}</a>
     </p>
   }
 </div>

@@ -34,7 +34,9 @@ it does not use the catalog, which is in the image since P02.1a.
 
 Built for the app (P27.3, not yet run): a download is refused without the acceptance of the licenses, and the setting
 `models.accepted_licenses` records the profile, the license, its link and the day. A profile whose license changed in the
-catalog counts as not accepted. The dialog that shows them comes with P27.4.
+catalog counts as not accepted. The dialog of the app shows the license with its link and one line
+of what it forbids, from `frontend/src/app/features/models/model-license.ts`: a model that enters the catalog under a new
+license gets its line there.
 
 | Profile | Author | License | Base model and its license |
 | --- | --- | --- | --- |

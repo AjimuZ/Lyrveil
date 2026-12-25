@@ -254,8 +254,8 @@ A profile whose files are missing is downloaded in one of two ways, by the same 
 
 - `.\scripts\lyrveil.cmd models`, from PowerShell ([Model downloads](operations.md#model-downloads));
 - the app, through the routes of [ADR 0107](decisions/0107-download-models-from-the-app.md): the user accepts the
-  license, and a container apart downloads while the chats go on. Built in P27.3 and not yet run; the screens come with
-  P27.4.
+  license, and a container apart downloads while the chats go on. Built in P27.3, with
+  the buttons of **Modelli AI** in P27.4, and not yet run.
 
 Either way only the profiles of the catalog can be named, and an unfinished download goes on from what arrived. A
 finished one is used without a restart: images take it from the next picture, voice messages from the next one, and the

@@ -2,6 +2,7 @@
 // form of a new character.
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, untracked } from '@angular/core';
 import { FormValueControl } from '@angular/forms/signals';
+import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey } from '../../core/i18n/translator';
@@ -19,13 +20,13 @@ export const RENDER_STYLES: readonly { readonly value: RenderStyle; readonly lab
  * value is the style; without a form, `[(value)]` binds a signal. `idPrefix` starts the ids of the title and of the
  * line, so two choices on one page stay apart.
  *
- * **Realistico** needs a model that setup does not download. The choice works without it, and a line then names the
- * model and the command that downloads it. The state of the models is read each time the style becomes realistic; when
- * it cannot be read there is no line, and a picture that needs the model says so when it stops.
+ * **Realistico** needs a model that comes only on request. The choice works without it, and a line then names the model
+ * and leads to **Modelli AI**, where it is downloaded (ADR 0107). The state of the models is read each time the style
+ * becomes realistic; when it cannot be read there is no line, and a picture that needs the model says so when it stops.
  */
 @Component({
   selector: 'lyr-style-choice',
-  imports: [TranslatePipe],
+  imports: [RouterLink, TranslatePipe],
   templateUrl: './style-choice.html',
   styleUrl: './style-choice.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -1,0 +1,104 @@
+// The card of the open model download: the head with the percent, the bar, the numbers, and the buttons at the end.
+:host {
+  display: contents;
+}
+
+.download {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-2);
+  padding: var(--ob-sp-4);
+  border-color: color-mix(in srgb, var(--ob-primary) 45%, transparent);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-sp-3);
+}
+
+.head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.state,
+.numbers,
+.error,
+.hint,
+.question {
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+  line-height: var(--ob-lh-normal);
+}
+
+.percent {
+  flex: none;
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+}
+
+.bar {
+  --value: var(--downloaded, 0%);
+}
+
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--ob-sp-1-5);
+}
+
+.error {
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.models {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--ob-sp-3);
+  }
+}
+
+.model-name {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+  overflow-wrap: anywhere;
+}
+
+.model-state {
+  flex: none;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-small);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+}
+
+.question {
+  flex: 1 1 220px;
+  color: var(--ob-text);
+}

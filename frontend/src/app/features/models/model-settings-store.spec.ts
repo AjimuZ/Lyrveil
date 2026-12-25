@@ -78,6 +78,28 @@ describe('ModelSettingsStore', () => {
     expect(store.settings()?.text).toHaveLength(2);
   });
 
+  it('drops the answer of a load that a newer one overtook', async () => {
+    const first = store.load();
+    const older = backend.expectOne(isSettings);
+    const second = store.load();
+    backend.expectOne(isSettings).flush(settings('b'));
+    older.flush(settings('a'));
+    await Promise.all([first, second]);
+    expect(store.settings()?.active.text).toBe('b');
+  });
+
+  it('reads the settings again when a load was under way while a choice was saved', async () => {
+    const loaded = store.load();
+    const older = backend.expectOne(isSettings);
+    const chosen = store.select('text', 'b');
+    backend.expectOne((request) => isSettings(request) && request.method === 'PATCH').flush(settings('b'));
+    expect(await chosen).toBe(true);
+    backend.expectOne(isSettings).flush(settings('b'));
+    older.flush(settings('a'));
+    await loaded;
+    expect(store.settings()?.active.text).toBe('b');
+  });
+
   it('patches the chosen text profile, shows the new settings and offers Applica ora', async () => {
     const chosen = store.select('text', 'b');
     const request = backend.expectOne(isSettings);
@@ -134,7 +156,7 @@ describe('ModelSettingsStore', () => {
     expect(store.actionError()?.code).toBe('INTERNAL');
   });
 
-  it('shows the refusal of a profile and changes nothing', async () => {
+  it('shows the refusal of a profile whose file is gone, and reads the settings again', async () => {
     const chosen = store.select('text', 'b');
     backend
       .expectOne(isSettings)
@@ -144,6 +166,10 @@ describe('ModelSettingsStore', () => {
     expect(store.actionError()?.code).toBe('MODEL_PROFILE_UNAVAILABLE');
     expect(store.actionError()?.detail).toBe('Manca il file.');
     expect(store.changed()).toBe(false);
+    backend.expectOne(isSettings).flush(settings('a', { text: [profile('a'), profile('b', { state: 'missing' })] }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.settings()?.text[1]?.state).toBe('missing');
+    expect(store.actionError()?.detail).toBe('Manca il file.');
   });
 
   it('applies now: queues the reload and follows its job until it completes', async () => {

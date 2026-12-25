@@ -1,0 +1,101 @@
+// The license dialog: an ob-dialog as narrow as a confirmation, one block for each model, the two sizes beside each
+// other, and the buttons of the other dialogs.
+ob-dialog {
+  --dialog-w: 480px;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text,
+.model-license,
+.model-terms {
+  margin: 0;
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.models {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-3);
+  margin: var(--ob-sp-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-1);
+  padding: var(--ob-sp-3);
+  border: 1px solid var(--ob-line-soft);
+  border-radius: var(--ob-r-lg);
+  background: var(--ob-row);
+}
+
+.model-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ob-sp-3);
+  margin: 0;
+}
+
+.model-name {
+  min-width: 0;
+  font-size: var(--ob-fs-heading);
+  font-weight: var(--ob-fw-medium);
+  line-height: var(--ob-lh-snug);
+  overflow-wrap: anywhere;
+}
+
+.model-size {
+  flex: none;
+  font-size: var(--ob-fs-ui);
+}
+
+.model-license {
+  color: var(--ob-text);
+}
+
+.space {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-sp-1);
+  margin: 0;
+  font-size: var(--ob-fs-ui);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--ob-sp-3);
+  }
+
+  dt {
+    color: var(--ob-text-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.error {
+  margin: var(--ob-sp-3) 0 0;
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-ui);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ob-sp-2);
+  margin-top: var(--ob-sp-5);
+}

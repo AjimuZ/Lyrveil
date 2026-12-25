@@ -35,7 +35,7 @@ const SLOT_KEYS = {
  * reloads the settings, because the server is the source of truth (docs/frontend.md, State). **Applica ora** and a
  * custom registration are queued jobs: the store polls `GET /jobs/{id}` every JOB_POLL_MS until the job ends, since
  * the backend publishes no job event yet. A failed load keeps the previous settings and sets `error`; a failed action
- * sets `actionError` and changes nothing.
+ * sets `actionError` and changes nothing, and one refused because the model is not there reads the settings again.
  */
 @Injectable({ providedIn: 'root' })
 export class ModelSettingsStore {
@@ -45,6 +45,9 @@ export class ModelSettingsStore {
   private readonly generations: Record<JobPurpose, number> = { reload: 0, register: 0 };
   private readonly wakes = new Map<JobPurpose, () => void>();
   private readonly timers = new Map<JobPurpose, ReturnType<typeof setTimeout>>();
+  /** The newest load, so that the answer of an older one is dropped. */
+  private latestLoad = 0;
+  private reading = false;
 
   private readonly settingsState = signal<ModelSettings | null>(null);
   private readonly loadingState = signal(true);
@@ -67,16 +70,26 @@ export class ModelSettingsStore {
   /** True once a text profile was chosen in this visit and no reload has been applied since: **Applica ora** shows. */
   readonly changed = this.changedState.asReadonly();
 
-  /** Requests the settings. */
+  /** Requests the settings. An answer that a newer load overtook is dropped. */
   async load(): Promise<void> {
+    const ticket = ++this.latestLoad;
+    this.reading = true;
+    let settings: ModelSettings | null = null;
+    let error: ApiError | null = null;
     try {
-      this.settingsState.set(await firstValueFrom(this.api.get<ModelSettings>('/settings/models')));
-      this.errorState.set(null);
+      settings = await firstValueFrom(this.api.get<ModelSettings>('/settings/models'));
     } catch (failure) {
-      this.errorState.set(toApiError(failure));
-    } finally {
-      this.loadingState.set(false);
+      error = toApiError(failure);
     }
+    if (ticket !== this.latestLoad) {
+      return;
+    }
+    this.reading = false;
+    if (settings !== null) {
+      this.settingsState.set(settings);
+    }
+    this.errorState.set(error);
+    this.loadingState.set(false);
   }
 
   /** Makes the profile the active one of `slot`. A text profile rewrites the launch file, which the runtime loads at
@@ -159,8 +172,17 @@ export class ModelSettingsStore {
     try {
       this.settingsState.set(await firstValueFrom(this.api.patch<ModelSettings>('/settings/models', patch)));
     } catch (failure) {
-      this.actionErrorState.set(toApiError(failure));
+      const error = toApiError(failure);
+      this.actionErrorState.set(error);
+      if (error.code === 'MODEL_PROFILE_UNAVAILABLE') {
+        // The files changed since the last read, so the list offers a choice that is not there any more.
+        void this.load();
+      }
       return false;
+    }
+    if (this.reading) {
+      // That load may have read the settings from before the change.
+      void this.load();
     }
     return true;
   }

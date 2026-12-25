@@ -33,7 +33,7 @@ test('the profiles show tier, licence and state, a profile is chosen and applied
     await expect(row).toBeVisible();
     await expect(row).toContainText(`Licenza ${profile.license}`);
     await expect(row).toContainText(profile.min_tier === 'target' ? 'Livello minimo: Completo' : 'Livello minimo: Ridotto');
-    await expect(row).toContainText('Verificato');
+    await expect(row).toContainText('Pronto');
   }
   await expect(card(page, original.display_name)).toContainText('In uso');
   await expect(page.getByRole('button', { name: 'Applica ora' })).toHaveCount(0);
@@ -122,8 +122,7 @@ test('an image profile and the quality are chosen and hold after a reload of the
 // always present, instead of depending on the host or on the catalog; the real backend still answers every other call.
 const ABOVE_TIER_NAME = 'Profilo e2e di livello Completo';
 
-test('a profile above the machine tier or without its file cannot be chosen and shows how to get it', async ({ page }) => {
-  const command = '.\\scripts\\lyrveil.cmd models -Model e2e';
+test('a profile above the machine tier cannot be chosen, and one without its file has its download', async ({ page }) => {
   await page.route('**/api/v1/settings/models', async (route) => {
     if (route.request().method() !== 'GET') {
       await route.continue();
@@ -135,7 +134,7 @@ test('a profile above the machine tier or without its file cannot be chosen and 
     const active = body.active.text;
     const template = body.text.find((profile) => profile.id !== active);
     body.text = body.text.map((profile) =>
-      profile.id === active ? profile : { ...profile, state: 'missing', selectable: true, download_command: command },
+      profile.id === active ? profile : { ...profile, state: 'missing', selectable: false },
     );
     body.text.push({
       ...template,
@@ -156,8 +155,10 @@ test('a profile above the machine tier or without its file cannot be chosen and 
   const aboveRow = card(page, ABOVE_TIER_NAME);
   await expect(aboveRow).toContainText('Serve un computer di livello Completo');
   await expect(aboveRow.getByRole('button', { name: 'Usa questo modello' })).toBeDisabled();
+  await expect(aboveRow.getByRole('button', { name: /^Scarica/ })).toHaveCount(0);
 
   const missingRow = card(page, missing.display_name);
   await expect(missingRow).toContainText('Da scaricare');
-  await expect(missingRow).toContainText(command);
+  await expect(missingRow.getByRole('button', { name: `Scarica ${missing.display_name}` })).toBeVisible();
+  await expect(missingRow.getByRole('button', { name: 'Usa questo modello' })).toHaveCount(0);
 });

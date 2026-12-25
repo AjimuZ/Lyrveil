@@ -1,0 +1,68 @@
+<ob-dialog
+  [label]="'models.dialog.title' | t"
+  [open]="ids().length > 0"
+  [dismissable]="!store.busy()"
+  (openChange)="openChanged($event)"
+>
+  @if (ids().length > 0) {
+    <h2 class="title">{{ 'models.dialog.title' | t }}</h2>
+    <p class="text">{{ 'models.dialog.text' | t }}</p>
+
+    <ul class="models" role="list">
+      @for (model of models(); track model.id) {
+        <li class="model">
+          <p class="model-head">
+            <span class="model-name">{{ model.name }}</span>
+            <span class="model-size ob-tnum">{{ model.size }}</span>
+          </p>
+          <p class="model-license">
+            @if (model.license; as license) {
+              {{ 'models.dialog.license' | t }}
+              <a class="ob-link" [href]="model.url" target="_blank" rel="noopener noreferrer">{{ license }}</a>
+            } @else {
+              {{ 'models.license.none' | t }}:
+              <a class="ob-link" [href]="model.url" target="_blank" rel="noopener noreferrer">{{
+                'models.dialog.card' | t
+              }}</a>
+            }
+          </p>
+          <p class="model-terms">{{ model.terms | t }}</p>
+        </li>
+      }
+    </ul>
+
+    <dl class="space">
+      <div>
+        <dt>{{ 'models.dialog.needed' | t }}</dt>
+        <dd class="ob-tnum">{{ size(needed()) }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'models.dialog.available' | t }}</dt>
+        <dd class="ob-tnum">{{ availableText() }}</dd>
+      </div>
+    </dl>
+
+    @if (noSpace()) {
+      <p class="error" id="download-no-space" role="alert">{{ 'models.dialog.noSpace' | t }}</p>
+    }
+    @if (store.actionError() ?? store.error(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+
+    <div class="actions">
+      <button type="button" class="ob-btn ob-btn--secondary" (click)="openChanged(false)">
+        {{ 'models.dialog.cancel' | t }}
+      </button>
+      <button
+        type="button"
+        class="ob-btn ob-btn--primary"
+        [attr.aria-disabled]="ready() ? null : 'true'"
+        [attr.aria-busy]="store.busy() ? 'true' : null"
+        [attr.aria-describedby]="noSpace() ? 'download-no-space' : null"
+        (click)="accept()"
+      >
+        {{ 'models.dialog.accept' | t }}
+      </button>
+    </div>
+  }
+</ob-dialog>

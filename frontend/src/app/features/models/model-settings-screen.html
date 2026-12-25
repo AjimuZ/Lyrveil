@@ -39,6 +39,8 @@
         </div>
       }
 
+      <lyr-model-download-card />
+
       <div class="columns">
         @for (section of sections(); track section.slot) {
           <section class="column" [attr.aria-labelledby]="'models-' + section.slot + '-title'">
@@ -121,14 +123,23 @@
                       @if (profile.quality_evidence) {
                         <span class="ob-pill ob-pill--green ob-pill--sm">{{ 'models.quality' | t }}</span>
                       }
+                      @if (downloads.profile(profile.id)?.default) {
+                        <span class="ob-pill ob-pill--outline ob-pill--sm">{{ 'models.recommended' | t }}</span>
+                      }
                     </div>
                     <p class="profile-meta">
-                      <span class="state" [class.ok]="profile.state === 'verified'">
-                        <ob-icon
-                          [name]="profile.state === 'verified' ? 'circle-check' : 'circle-alert'"
-                          [size]="14"
-                        />{{ stateText(profile) | t }}
-                      </span>
+                      @if (downloadOf(profile); as part) {
+                        <span class="state" [class.ok]="part.ready" [class.moving]="part.moving">
+                          <ob-icon [name]="part.icon" [size]="14" />{{ part.text | t: { percent: part.percent } }}
+                        </span>
+                      } @else {
+                        <span class="state" [class.ok]="profile.state === 'verified'">
+                          <ob-icon
+                            [name]="profile.state === 'verified' ? 'circle-check' : 'circle-alert'"
+                            [size]="14"
+                          />{{ stateText(profile) | t }}
+                        </span>
+                      }
                       <span class="sep" aria-hidden="true">·</span>
                       <span>{{ 'models.size' | t: { size: size(profile.bytes) } }}</span>
                       @if (templateText(profile); as template) {
@@ -149,19 +160,21 @@
                     @if (aboveTier(profile)) {
                       <p class="profile-hint">{{ 'models.tier.above' | t }}</p>
                     }
-                    @if (profile.download_command; as command) {
-                      <div class="download">
-                        <span class="profile-hint">{{ 'models.download' | t }}</span>
-                        <code class="command">{{ command }}</code>
-                        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="copy(profile)">
-                          <ob-icon [name]="copied() === profile.id ? 'check' : 'copy'" [size]="16" />
-                          {{ (copied() === profile.id ? 'models.copied' : 'models.copy') | t }}
-                        </button>
-                      </div>
-                    }
                   </div>
                   <div class="profile-actions">
-                    @if (profile.id !== section.activeId) {
+                    @if (canDownload(profile)) {
+                      <button
+                        type="button"
+                        class="ob-btn ob-btn--primary ob-btn--sm"
+                        [attr.aria-label]="'models.download.getNamed' | t: { name: profile.display_name }"
+                        [attr.aria-disabled]="downloadLocked() ? 'true' : null"
+                        [attr.aria-describedby]="downloads.open() ? 'models-download-hint' : null"
+                        (click)="download(profile)"
+                      >
+                        <ob-icon name="download" [size]="16" />
+                        {{ 'models.download.get' | t }}
+                      </button>
+                    } @else if (profile.id !== section.activeId) {
                       <button
                         type="button"
                         class="ob-btn ob-btn--secondary ob-btn--sm"
@@ -299,3 +312,5 @@
     }
   </div>
 </div>
+
+<lyr-download-dialog (started)="downloadStarted()" />

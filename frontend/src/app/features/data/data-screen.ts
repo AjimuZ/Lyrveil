@@ -4,6 +4,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 
 import { ApiError, toApiError } from '../../core/api/api-error';
+import { sizeText } from '../../core/i18n/size-text';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { Translator } from '../../core/i18n/translator';
 import { PAIRING_LOCATION, isLocalHost } from '../../core/lan/lan-pairing';
@@ -12,8 +13,6 @@ import { ObPill } from '../../shared/ui/pill';
 import { ChatDownload } from '../chats/chat-download';
 import { BackupsStore } from './backups-store';
 
-const MEGABYTE = 1024 ** 2;
-const GIGABYTE = 1024 ** 3;
 /** Where Lyrveil copies the backups on Windows when `LYRVEIL_BACKUP_DIR` is empty (docs/operations.md). */
 const WINDOWS_FOLDER = 'Documents\\Lyrveil\\backups';
 
@@ -87,10 +86,4 @@ export class DataScreen implements OnInit {
       this.downloading.set(false);
     }
   }
-}
-
-/** The size in megabytes, or in gigabytes from 1024 MB on, as Windows counts them, with at most one decimal. */
-function sizeText(bytes: number, locale: string): string {
-  const [value, unit] = bytes < GIGABYTE ? [bytes / MEGABYTE, 'megabyte'] : [bytes / GIGABYTE, 'gigabyte'];
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }

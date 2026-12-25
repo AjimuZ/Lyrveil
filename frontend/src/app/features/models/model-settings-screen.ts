@@ -1,7 +1,20 @@
 // Screen 9 of docs/frontend.md: **Modelli AI**, the model profiles with their local state, the choice of the text
-// profile and of the image profile of each style, **Applica ora**, the image quality, and the registration of a custom
-// file.
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+// profile and of the image profile of each style, their download, **Applica ora**, the image quality, and the
+// registration of a custom file.
+import {
+  ChangeDetectionStrategy,
+  Component,
+  Injector,
+  OnDestroy,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 
 import { RouterLink } from '@angular/router';
 
@@ -9,9 +22,15 @@ import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { RUNTIME_DOTS, RUNTIME_WORDS, runtimeStatus } from '../../core/shell/runtime-status';
 import { ObIcon } from '../../shared/ui/icon';
+import { IconName } from '../../shared/ui/icon-names';
 import { RENDER_STYLES } from '../characters/style-choice';
 import { RenderStyle } from '../chats/chats.model';
 import { ResourcesStore } from '../resources/resources-store';
+import { DownloadDialog } from './download-dialog';
+import { ModelDownloadCard } from './model-download-card';
+import { itemText } from './model-download-text';
+import { ModelDownloadsStore } from './model-downloads-store';
+import { percentOf } from './model-downloads.model';
 import { FollowedJob, ModelSettingsStore } from './model-settings-store';
 import {
   CUSTOM_TEMPLATES,
@@ -57,6 +76,16 @@ interface Section {
   readonly activeId: string;
 }
 
+/** What the row of a model shows while the open download holds the model. */
+interface DownloadPart {
+  readonly text: TextKey;
+  readonly percent: number;
+  readonly icon: IconName;
+  readonly ready: boolean;
+  /** Nothing went wrong with it: the row does not warn. */
+  readonly moving: boolean;
+}
+
 const GIGABYTE = 1024 ** 3;
 
 /**
@@ -65,26 +94,32 @@ const GIGABYTE = 1024 ** 3;
  * from the shared resources store (**Pronto**, **Si avvia…**, **In pausa**), its size and, for text, the context the
  * launch file gives it. While its file is not in place the card says **Scelto** and the state of the file, since nothing
  * can use it. Below it the list holds every profile of the catalog and every registered custom file with its size,
- * licence, tier and local state; a missing or wrong-size file shows its exact download command with a copy button. A
- * profile above the machine's tier is listed but cannot be chosen. **Usa** (named **Usa questo modello**, described by
- * the profile's name) makes a profile the active one of its list through `PATCH /settings/models`. For text that writes
- * the launch file and shows **Applica ora**, which reloads the model once the running reply ends; the job is followed
- * until it ends. An image profile and **Qualità immagini** (**Alta** or **Rapida**, for both styles) hold from the next
- * image, so they have nothing to apply (ADR 0088). The video memory one model uses is not shown: no API gives it.
- * **Aggiungi file locale** registers a file already in a model folder as a custom profile, marked **non verificato**; a
- * checkpoint asks which style it draws.
+ * licence, tier and local state. A missing or wrong-size file has **Scarica** in the place of **Usa**: it opens the
+ * license dialog, and once accepted the download shows in a card above the lists and as the state of its rows (ADR
+ * 0107). One download is open at a time, so the other **Scarica** wait and say why. A profile above the machine's tier
+ * is listed but cannot be chosen or downloaded. **Usa** (named **Usa questo modello**, described by the profile's name)
+ * makes a profile the active one of its list through `PATCH /settings/models`. For text that writes the launch file and
+ * shows **Applica ora**, which reloads the model once the running reply ends; the job is followed until it ends. An
+ * image profile and **Qualità immagini** (**Alta** or **Rapida**, for both styles) hold from the next image, so they
+ * have nothing to apply (ADR 0088). The video memory one model uses is not shown: no API gives it. **Aggiungi file
+ * locale** registers a file already in a model folder as a custom profile, marked **non verificato**; a checkpoint asks
+ * which style it draws.
  */
 @Component({
   selector: 'lyr-model-settings-screen',
-  imports: [RouterLink, TranslatePipe, ObIcon],
+  imports: [RouterLink, TranslatePipe, ObIcon, ModelDownloadCard, DownloadDialog],
   templateUrl: './model-settings-screen.html',
   styleUrl: './model-settings-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected readonly store = inject(ModelSettingsStore);
+  protected readonly downloads = inject(ModelDownloadsStore);
   private readonly resources = inject(ResourcesStore);
   private readonly translator = inject(Translator);
+  private readonly injector = inject(Injector);
+  private readonly dialog = viewChild(DownloadDialog);
+  private readonly card = viewChild(ModelDownloadCard);
   private readonly sizes = new Intl.NumberFormat(this.translator.locale(), { maximumFractionDigits: 1 });
   private readonly counts = new Intl.NumberFormat(this.translator.locale());
 
@@ -96,8 +131,6 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   protected readonly busy = signal(false);
   /** A chosen profile or quality is on its way to the server. The quality waits for that only: no job depends on it. */
   protected readonly saving = signal(false);
-  /** The id of the profile whose download command was just copied, or null. */
-  protected readonly copied = signal<string | null>(null);
   /** The id of the custom profile whose removal waits for a confirmation, or null. */
   protected readonly confirmingRemove = signal<string | null>(null);
 
@@ -152,15 +185,41 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
   /** What the text and image runtimes are doing now, from the last GPU state the resources store holds. */
   private readonly runtimes = computed(() => runtimeStatus(this.resources.gpuState()));
 
+  /** Whether **Scarica** waits: a download is open, or a command about one is on its way. */
+  protected readonly downloadLocked = computed(() => this.downloads.open() !== null || this.downloads.busy());
+  /** The file states of the last download overview that the settings were read again for. */
+  private comparedStates = '';
+
+  constructor() {
+    // External sync: a download changes the files on the server, and the settings say which model can be chosen. When the
+    // two reads disagree the settings are read again, once for each set of states, so a lasting difference cannot loop.
+    effect(() => {
+      const known = this.downloads.profiles() ?? [];
+      const settings = this.store.settings();
+      if (settings === null) {
+        return;
+      }
+      const shown = new Map([...settings.text, ...settings.image].map((profile) => [profile.id, profile.state]));
+      const differ = known.some((profile) => shown.has(profile.id) && shown.get(profile.id) !== profile.state);
+      const states = known.map((profile) => `${profile.id}:${profile.state}`).join(' ');
+      if (differ && states !== this.comparedStates) {
+        this.comparedStates = states;
+        untracked(() => void this.store.load());
+      }
+    });
+  }
+
   ngOnInit(): void {
     this.store.clearActionError();
     void this.store.load();
     this.resources.acquire();
+    this.downloads.acquire();
   }
 
   ngOnDestroy(): void {
     this.store.stopFollowing();
     this.resources.release();
+    this.downloads.release();
   }
 
   /** The profile of the section that is in use, or undefined when the list does not hold it. */
@@ -217,6 +276,38 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
     return this.store.settings()?.tier === 'reduced' && profile.min_tier === 'target';
   }
 
+  /** The state of the profile in the open download, or null when the download does not hold it. */
+  protected downloadOf(profile: ModelProfile): DownloadPart | null {
+    const download = this.downloads.open();
+    const item = download?.profiles.find((one) => one.id === profile.id);
+    if (!download || item === undefined) {
+      return null;
+    }
+    const ready = item.state === 'ready';
+    const text = itemText(download, item);
+    const moving = text !== 'models.state.failed' && text !== 'models.state.interrupted';
+    return { text, percent: percentOf(item), icon: ready ? 'circle-check' : moving ? 'download' : 'circle-alert', ready, moving };
+  }
+
+  /** Whether the row offers **Scarica**: a catalog model that this computer can run and whose files are not there. */
+  protected canDownload(profile: ModelProfile): boolean {
+    return (
+      !profile.custom && profile.state !== 'verified' && !this.aboveTier(profile) && this.downloadOf(profile) === null
+    );
+  }
+
+  /** Opens the license dialog. The button is never natively disabled, so the keyboard can reach its reason. */
+  protected download(profile: ModelProfile): void {
+    if (!this.downloadLocked()) {
+      this.dialog()?.open([profile.id]);
+    }
+  }
+
+  /** The button that opened the dialog is gone with the start, so the focus goes to the card of the download. */
+  protected downloadStarted(): void {
+    afterNextRender(() => this.card()?.focus(), { injector: this.injector });
+  }
+
   protected async choose(slot: ProfileSlot, profile: ModelProfile): Promise<void> {
     this.saving.set(true);
     try {
@@ -246,19 +337,6 @@ export class ModelSettingsScreen implements OnInit, OnDestroy {
       await this.store.applyNow();
     } finally {
       this.busy.set(false);
-    }
-  }
-
-  protected async copy(profile: ModelProfile): Promise<void> {
-    if (profile.download_command === null) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(profile.download_command);
-      this.copied.set(profile.id);
-    } catch {
-      // The command stays on screen for a manual copy; the button simply does not confirm.
-      this.copied.set(null);
     }
   }
 

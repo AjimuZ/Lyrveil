@@ -1,0 +1,95 @@
+@if (store.open(); as download) {
+  <section class="ob-card download" aria-labelledby="models-download-title">
+    <div class="head">
+      <span class="ob-icon-tile"><ob-icon name="download" /></span>
+      <div class="head-text">
+        <h2 #title class="title" id="models-download-title" tabindex="-1">{{ 'models.download.title' | t }}</h2>
+        <p class="state">{{ stateText(download) | t }}</p>
+      </div>
+      <span class="percent ob-tnum">{{ 'models.download.percent' | t: { percent: percent() } }}</span>
+    </div>
+
+    <div
+      class="ob-bar bar"
+      role="progressbar"
+      aria-labelledby="models-download-title"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      [attr.aria-valuenow]="percent()"
+    >
+      <span class="ob-bar__fill"></span>
+    </div>
+
+    <p class="numbers ob-tnum">
+      <span>{{ 'models.download.amount' | t: { done: size(download.done_bytes), total: size(download.total_bytes) } }}</span>
+      @if (speed(); as value) {
+        <span class="sep" aria-hidden="true">·</span>
+        <span>{{ value }}</span>
+      }
+      @if (timeLeft(); as value) {
+        <span class="sep" aria-hidden="true">·</span>
+        <span>{{ value }}</span>
+      }
+    </p>
+
+    @if (download.error; as failure) {
+      <p class="error">{{ failure.detail }}</p>
+    }
+
+    @if (download.profiles.length > 1) {
+      <ul class="models" role="list">
+        @for (item of download.profiles; track item.id) {
+          <li>
+            <span class="model-name">{{ item.display_name }}</span>
+            <span class="model-state">{{ itemText(download, item) | t: { percent: percentOf(item) } }}</span>
+          </li>
+        }
+      </ul>
+    } @else if (download.profiles[0]; as item) {
+      <p class="model-name">{{ item.display_name }}</p>
+    }
+
+    <p class="hint" id="models-download-hint">{{ 'models.download.hint' | t }}</p>
+
+    @if (store.actionError(); as failure) {
+      <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+    }
+
+    @if (confirming()) {
+      <div class="actions" role="group" aria-labelledby="models-download-cancel">
+        <p class="question" id="models-download-cancel">{{ 'models.download.cancel.question' | t }}</p>
+        <button #keep type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="keepGoing()">
+          {{ 'models.download.cancel.no' | t }}
+        </button>
+        <button
+          type="button"
+          class="ob-btn ob-btn--danger ob-btn--sm"
+          [attr.aria-disabled]="store.busy() ? 'true' : null"
+          (click)="cancel()"
+        >
+          {{ 'models.download.cancel.yes' | t }}
+        </button>
+      </div>
+    } @else {
+      <div class="actions">
+        <button
+          type="button"
+          class="ob-btn ob-btn--primary ob-btn--sm"
+          [attr.aria-disabled]="locked() ? 'true' : null"
+          (click)="toggle()"
+        >
+          {{ toggleText(download) | t }}
+        </button>
+        <button
+          #ask
+          type="button"
+          class="ob-btn ob-btn--secondary ob-btn--sm"
+          [attr.aria-disabled]="locked() ? 'true' : null"
+          (click)="askCancel()"
+        >
+          {{ 'models.download.cancel' | t }}
+        </button>
+      </div>
+    }
+  </section>
+}

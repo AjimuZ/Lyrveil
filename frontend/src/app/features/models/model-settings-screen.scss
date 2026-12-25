@@ -245,6 +245,10 @@
   gap: var(--ob-sp-1);
   color: var(--ob-amber);
 
+  &.moving {
+    color: var(--ob-text-2);
+  }
+
   &.ok {
     color: var(--ob-green-text);
   }
@@ -254,25 +258,6 @@
   margin: 0;
   color: var(--ob-text-muted);
   font-size: var(--ob-fs-small);
-}
-
-.download {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ob-sp-2);
-  margin-top: var(--ob-sp-1);
-}
-
-.command {
-  max-width: 100%;
-  padding: var(--ob-sp-1) var(--ob-sp-2);
-  border-radius: var(--ob-r-sm);
-  background: var(--ob-row);
-  color: var(--ob-text);
-  font-family: var(--ob-font-mono);
-  font-size: var(--ob-fs-meta);
-  overflow-wrap: anywhere;
 }
 
 .profile-actions {
