@@ -997,6 +997,44 @@ async def test_the_character_alone_never_brings_back_what_the_user_put_away(migr
     assert (said["memories_added"], said["blocked_items"]) == (2, 0)
 
 
+@pytest.mark.anyio
+async def test_the_character_alone_never_brings_back_what_the_user_refuted(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-30: the user settled a contradiction and said which of the two facts is false. The character read both, so
+    it can repeat the false one, in the same words or in others: its words store nothing. The user's do."""
+    chat = Chat(migrated, clock)
+    rossi = memory()
+    bianchi = memory(content="Lavora allo Studio Bianchi.", value="Studio Bianchi", source_seqs=[11])
+    await chat.extract(output([rossi]))
+    await chat.extract(
+        output([{**bianchi, "relation": "contradiction", "target_ref": "E1"}]),
+        (Author.USER, "Mi ha preso lo Studio Bianchi, credo. O era Rossi?"),
+        (Author.CHARACTER, "Non ti seguo più."),
+    )
+    stored = chat.memories()
+    true, false = stored[bianchi["content"]]["id"], stored[rossi["content"]]["id"]
+    MemoryStudioService(migrated, clock).resolve(true, keep=[true], refute=[false])
+
+    reworded = {**rossi, "content": "È impiegato presso lo Studio Rossi."}
+    repeated = await chat.extract(
+        output([{**item, "source_seqs": [14]} for item in (rossi, reworded)]),
+        (Author.USER, "Oggi sono stanco."),
+        (Author.CHARACTER, "Allo Studio Rossi ti fanno lavorare troppo."),
+    )
+
+    assert (repeated["memories_added"], repeated["blocked_items"]) == (0, 2)
+    assert {content: row["status"] for content, row in chat.memories().items()} == {
+        rossi["content"]: "contradicted",
+        bianchi["content"]: "active",
+    }
+
+    said = await chat.extract(
+        output([{**rossi, "source_seqs": [15]}]),
+        (Author.USER, "Mi sbagliavo: lavoro proprio allo Studio Rossi."),
+        (Author.CHARACTER, "Allora avevo ragione."),
+    )
+    assert (said["memories_added"], said["blocked_items"]) == (1, 0)
+
+
 def history(engine: Engine, memory_id: str) -> list[tuple[Any, ...]]:
     """Returns `(version, actor, reason)` of each revision of the memory, oldest first."""
     sql = "SELECT version, actor, reason FROM memory_revisions WHERE memory_id = :id ORDER BY version"
