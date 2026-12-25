@@ -16,6 +16,7 @@ import {
   Direction,
   Message,
   MessagePage,
+  NoteResult,
   PendingSend,
   RegenerateResult,
   SendResult,
@@ -124,6 +125,8 @@ export class ConversationStore {
   private gaps = new Map<string, Delta[]>();
   private cancelFrame: (() => void) | null = null;
   private catchUpTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The recordings whose second chance was asked for and has no answer yet. */
+  private readonly transcribing = new Set<string>();
 
   private readonly conversationState = signal<Conversation | null>(null);
   private readonly messagesState = signal<readonly Message[]>([]);
@@ -174,8 +177,8 @@ export class ConversationStore {
   );
   /** True while the character is generating: a `typing` event, or a reply the server marks streaming. */
   readonly typing = computed(() => this.typingState() || this.messagesState().some((m) => m.status === 'streaming'));
-  /** True while the newest reply waits in the queue. */
-  readonly queued = computed(() => this.messagesState().some((m) => m.status === 'queued'));
+  /** True while the newest reply waits in the queue. A recording of the user is queued too, until it is transcribed. */
+  readonly queued = computed(() => this.messagesState().some((m) => m.status === 'queued' && m.author !== 'user'));
   /** The proactive settings of the open chat, or null until `loadProactive` has read them. */
   readonly proactive = this.proactiveState.asReadonly();
   /** The latest progress of each image being drawn, by message id. It is dropped once the message is final. */
@@ -296,14 +299,14 @@ export class ConversationStore {
   /** Reloads the newest page through REST and settles the streaming state against it. Never rejects. */
   async refresh(): Promise<void> {
     const ticket = this.generation;
-    // The server knew these before this read began, so one that the page lacks has been removed.
-    const stopping = this.stoppingState();
+    // The server knew these, with these numbers, before this read began, so one that the page lacks has been removed.
+    const before = new Map(this.messagesState().map((item) => [item.id, item.seq]));
     try {
       const page = await firstValueFrom(
         this.api.get<MessagePage>(`/conversations/${this.conversationId}/messages`, { limit: PAGE_SIZE }),
       );
       if (ticket === this.generation) {
-        this.mergeNewest(page, stopping);
+        this.mergeNewest(page, before);
         this.typingState.set(false);
         this.afterChange();
       }
@@ -374,9 +377,11 @@ export class ConversationStore {
     this.backTo = null;
     if (pages.length > 0) {
       around(() => {
-        const older = pages.flat();
-        const known = new Set(older.map((item) => item.id));
-        this.messagesState.update((list) => [...older, ...list.filter((item) => !known.has(item.id))]);
+        this.messagesState.update((list) => {
+          // One that moved to the end of the chat after its page was read is in the list already, where it is now.
+          const known = new Set(list.map((item) => item.id));
+          return [...pages.flat().filter((item) => !known.has(item.id)), ...list];
+        });
         this.nextBeforeState.set(before);
       });
     }
@@ -633,6 +638,30 @@ export class ConversationStore {
         this.actionErrorState.set(toApiError(failure));
       }
       return null;
+    }
+  }
+
+  /**
+   * Gives a recording without a text its second chance (`POST /messages/{id}/transcript`): it is transcribed once more,
+   * or takes `content`, which the user typed. The server sends it now, so the message moves to the end of the chat, with
+   * the reply it waits for. Resolves false and sets `actionError` on failure; false too while the same request is on
+   * its way.
+   */
+  async transcribe(message: Message, content?: string): Promise<boolean> {
+    if (this.transcribing.has(message.id)) {
+      return false;
+    }
+    this.transcribing.add(message.id);
+    try {
+      return await this.act(async () => {
+        const result = await firstValueFrom(
+          this.api.post<NoteResult>(`/messages/${message.id}/transcript`, content === undefined ? {} : { content }),
+        );
+        this.receive(result.message);
+        this.receive(result.reply);
+      });
+    } finally {
+      this.transcribing.delete(message.id);
     }
   }
 
@@ -960,24 +989,24 @@ export class ConversationStore {
 
   /**
    * Merges the newest page into the list: the messages in the page's `seq` range are replaced by the page's, older
-   * ones stay, and newer ones that an event delivered stay, except those in `stopped`, which the server removed. Then
-   * it settles the streaming state against the new text.
+   * ones stay, and newer ones that an event delivered stay. A newer one that is in `before` with the same number was
+   * there when the page was asked for, so the server has removed it: a stopped reply, or one whose recording got no
+   * text. Then it settles the streaming state against the new text.
    *
-   * A reply that waits takes a higher number when a message joins it (ADR 0100), so a page read before that shows it
-   * where the joined message now stands: the page's older copy is left out.
+   * A message can take a higher number: a reply that waits when a message joins it (ADR 0100), and a recording that gets
+   * its second chance (ADR 0094). A page read before that shows it where it was, and that older copy is left out; a page
+   * read after it replaces the copy in the list, wherever that one is.
    */
-  private mergeNewest(page: MessagePage, stopped: ReadonlySet<string> = new Set()): void {
+  private mergeNewest(page: MessagePage, before: ReadonlyMap<string, number> = new Map()): void {
     const known = new Map(this.messagesState().map((item) => [item.id, item.seq]));
     const items = page.items.filter((item) => item.seq >= (known.get(item.id) ?? 0));
-    const first = items[0];
-    const last = items.at(-1);
-    const kept =
-      first === undefined || last === undefined
-        ? []
-        : this.messagesState().filter(
-            (item) => item.seq < first.seq || (item.seq > last.seq && !stopped.has(item.id)),
-          );
-    const hasOlderLoaded = kept.some((item) => first !== undefined && item.seq < first.seq);
+    const inPage = new Set(items.map((item) => item.id));
+    const first = items[0]?.seq ?? 0;
+    const last = items.at(-1)?.seq ?? 0;
+    const kept = this.messagesState().filter(
+      (item) => !inPage.has(item.id) && (item.seq < first || (item.seq > last && before.get(item.id) !== item.seq)),
+    );
+    const hasOlderLoaded = kept.some((item) => item.seq < first);
     this.messagesState.set([...kept, ...items].sort((a, b) => a.seq - b.seq));
     if (!hasOlderLoaded) {
       this.nextBeforeState.set(page.next_before_seq);

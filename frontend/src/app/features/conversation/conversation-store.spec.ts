@@ -5,7 +5,7 @@ import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core/realtime/events-socket';
 import { Conversation } from '../chats/chats.model';
 import { CATCH_UP_MS, ConversationStore, JUMP_PAGE_SIZE, PAGE_SIZE, applyDelta } from './conversation-store';
-import { Message, MessagePage, Variant } from './conversation.model';
+import { Message, MessagePage, Variant, Voice } from './conversation.model';
 import { ProactiveSettings } from './proactive-settings.model';
 
 class FakeSocket implements SocketLike {
@@ -570,6 +570,101 @@ describe('ConversationStore', () => {
       await openWith([message('r1', 1)]);
       expect(await store.stop(store.messages()[0] as Message)).toBeNull();
       expect(store.stopping().size).toBe(0);
+    });
+  });
+
+  describe('voice messages (T-VOC-12)', () => {
+    const voice = (overrides: Partial<Voice> = {}): Voice => ({
+      id: 'a1',
+      source: 'recorded',
+      status: 'failed',
+      duration_ms: 4200,
+      waveform: [],
+      truncated: false,
+      error_code: 'TRANSCRIPT_EMPTY',
+      ...overrides,
+    });
+    const failed = (seq: number): Message =>
+      message('n1', seq, { author: 'user', status: 'failed', content: '', job_id: null, voice: voice() });
+    const waiting = (seq: number): Message =>
+      message('n1', seq, {
+        author: 'user',
+        status: 'queued',
+        content: '',
+        job_id: 'j1',
+        voice: voice({ status: 'queued', error_code: null }),
+      });
+    const reply = (seq: number): Message => message('r1', seq, { status: 'queued', content: '' });
+    const list = (): [string, number][] => store.messages().map((item) => [item.id, item.seq]);
+    const isTranscript = (request: { method: string; url: string }): boolean =>
+      request.method === 'POST' && request.url === '/api/v1/messages/n1/transcript';
+
+    it('sends a recording without a text again, transcribed or typed: it moves to the end with its reply', async () => {
+      await openWith([failed(1), message('m2', 2)]);
+      const again = store.transcribe(failed(1));
+      expect(await store.transcribe(failed(1))).toBe(false);
+      const first = backend.expectOne(isTranscript);
+      expect(first.request.body).toEqual({});
+      first.flush({ message: waiting(3), reply: reply(4), job: null });
+      expect(await again).toBe(true);
+      expect(list()).toEqual([['m2', 2], ['n1', 3], ['r1', 4]]);
+
+      socket.receive(event('message.updated', { message: failed(3) }));
+      socket.receive(event('message.deleted', { message: reply(4) }));
+      const typed = store.transcribe(failed(3), 'Ciao!');
+      const second = backend.expectOne(isTranscript);
+      expect(second.request.body).toEqual({ content: 'Ciao!' });
+      second.flush({ message: message('n1', 5, { author: 'user', content: 'Ciao!', voice: voice() }), reply: null, job: null });
+      expect(await typed).toBe(true);
+      expect(list()).toEqual([['m2', 2], ['n1', 5]]);
+    });
+
+    it('says why a second chance was refused, and can ask again', async () => {
+      await openWith([failed(1)]);
+      const refused = store.transcribe(failed(1));
+      backend.expectOne(isTranscript).flush({ code: 'CONFLICT', detail: 'La coda è piena.' }, { status: 409, statusText: 'Conflict' });
+      expect(await refused).toBe(false);
+      expect(store.actionError()?.detail).toBe('La coda è piena.');
+      const again = store.transcribe(failed(1));
+      backend.expectOne(isTranscript).flush({ message: waiting(2), reply: null, job: null });
+      expect(await again).toBe(true);
+    });
+
+    it('shows a recording that moved once, also when a page or the history holds its old place', async () => {
+      await openWith([message('m8', 8), message('m9', 9)], 8);
+      const older = store.loadOlder();
+      const history = backend.expectOne((request) => request.params.get('before_seq') === '8');
+      // It moved after the page of the history was read.
+      socket.receive(event('message.updated', { message: waiting(10) }));
+      history.flush(page([failed(3), message('m7', 7)], 3));
+      await older;
+      expect(list()).toEqual([['m7', 7], ['m8', 8], ['m9', 9], ['n1', 10]]);
+
+      // It moves again, and this time only the newest page tells.
+      socket.receive({ v: 1, id: 99, type: 'resync.required', ts: '2026-11-07T10:00:00Z', data: {} });
+      backend.expectOne(isNewest).flush(page([message('m20', 20), waiting(21)], 20));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(list().filter(([id]) => id === 'n1')).toEqual([['n1', 21]]);
+    });
+
+    it('takes away the reply of a recording that got no text, also when its event never arrives', async () => {
+      await openWith([waiting(1), reply(2)]);
+      expect(store.queued()).toBe(true);
+      const read = store.refresh();
+      backend.expectOne(isNewest).flush(page([failed(1)]));
+      await read;
+      expect(list()).toEqual([['n1', 1]]);
+    });
+
+    it('does not say that a reply is queued while only a recording waits', async () => {
+      await openWith([waiting(1)]);
+      expect(store.queued()).toBe(false);
+    });
+
+    it('shows the photo that a recording asked for, which only an update tells', async () => {
+      await openWith([message('n1', 1, { author: 'user', voice: voice({ status: 'ready' }) })]);
+      socket.receive(event('message.updated', { message: message('i1', 2, { kind: 'image', status: 'queued', content: '' }) }));
+      expect(list()).toEqual([['n1', 1], ['i1', 2]]);
     });
   });
 

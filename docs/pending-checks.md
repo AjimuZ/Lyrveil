@@ -704,6 +704,10 @@ These need the recorder of [P24.8](roadmap.md#p24-voice-messages), except the fi
   ([P24.4](roadmap.md#p24-voice-messages), [T-VOC-06](testing.md#voice-messages)).
 - [ ] **Three notes in a row, with a written message among them.** One reply answers them all, in their order
   ([P24.5](roadmap.md#p24-voice-messages)).
+- [ ] **Play notes with the keyboard and with a screen reader.** Tab reaches the button, the position and the speed, the
+  arrow keys move one second, and the reader says the length, the position and the text. Two notes are never heard
+  together. In a chat of more than 200 messages a note goes on while you scroll far from it, and stops when you delete it
+  or leave the chat ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
 - [ ] **Silence, and only noise.** The note says that it got no text, and the character does not answer. If the text
   holds words that nobody said, the limit of the speech service must change
   ([limits](runtime-contracts.md#speech-limits)).
@@ -792,8 +796,10 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
 
 **The new screens on both phones.**
 
-- [ ] Play a voice note and jump ahead in it: the sound starts at once, also on the iPhone. Recording one waits for the
-  recorder ([P24.8](roadmap.md#p24-voice-messages)).
+- [ ] Play a voice note, tap in the middle of the waveform, then slide a finger along it: the sound starts at once and
+  jumps there, also on the iPhone. A finger that slides up or down over it scrolls the chat and changes nothing. With the
+  side switch of the iPhone on silent the note is heard. Recording one waits for the recorder
+  ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
 - [ ] Search an old word, then flick up while older messages load: the page does not jump
   ([P22.1](roadmap.md#p22-functions-without-a-screen)).
 - [ ] Back closes only the open photo, in the browser and from the icon

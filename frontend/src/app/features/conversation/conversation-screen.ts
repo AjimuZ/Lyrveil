@@ -19,6 +19,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 
+import { VoicePlayer } from '../../core/audio/voice-player';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { ObDialog } from '../../shared/ui/dialog';
 import { ObEmptyState } from '../../shared/ui/empty-state';
@@ -26,9 +27,10 @@ import { ObIcon } from '../../shared/ui/icon';
 import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
 import { hasOpenPopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
-import { Translator } from '../../core/i18n/translator';
+import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watchMedia } from '../../core/shell/viewport';
+import { DownloadDialog } from '../models/download-dialog';
 import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { ShortcutService } from '../shortcuts/shortcut-service';
 import { ChatFind } from './chat-find';
@@ -37,7 +39,7 @@ import { ChatPhotos } from './chat-photos';
 import { ConversationComposer } from './conversation-composer';
 import { ConversationHeader, SelectionAction, SelectionTools } from './conversation-header';
 import { ConversationStore, isActive, isDrawing } from './conversation-store';
-import { MAX_MESSAGE_CHARS, Message, imageThumbnailUrl } from './conversation.model';
+import { MAX_MESSAGE_CHARS, Message, TRANSCRIPTION_MODEL, imageThumbnailUrl } from './conversation.model';
 import { dayKey, formatClock, formatDayLabel, relativeDay } from './day-label';
 import { ConversationDetails } from './details/conversation-details';
 import { ConversationDetailsStore } from './details/conversation-details-store';
@@ -51,6 +53,8 @@ import { ReplyMemories } from './reply-memories';
 import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
+import { VoiceView, canTranscribeAgain, isRecording, lacksTranscript, noTranscriptReason, voiceView } from './voice-message';
+import { VoiceNote } from './voice-note';
 
 /**
  * Where a long press on a message opens the selection bar: phones, and touch screens of any width, which have no hover
@@ -126,6 +130,15 @@ export interface MessageRow {
   readonly canStop: boolean;
   /** The user asked to stop it and the server has not ended it yet. */
   readonly stopping: boolean;
+  /** What the bubble plays, or null for a message without a sound. */
+  readonly sound: VoiceView | null;
+  /** The user recorded it and its text is on its way. */
+  readonly transcribing: boolean;
+  /** Why a recording has no text, or null. The user then types it or, with `canRepeat`, asks for it again. */
+  readonly noText: TextKey | null;
+  readonly canRepeat: boolean;
+  /** It has no text because the model that writes it is not on this computer: offer the download. */
+  readonly offersModel: boolean;
 }
 
 export interface DayRow {
@@ -150,6 +163,11 @@ export interface DayRow {
  * The text typed and not sent is kept per chat (`draft-storage.ts`), the user's messages show one check or two (the
  * character started answering), and the newest finished reply is reported read to the server. A thumbnail opens the
  * photo full screen (`lyr-chat-photos`), where an image can also be regenerated.
+ *
+ * Voice messages (ADR 0094): a message with a sound shows its player (`lyr-voice-note`) above its text, which is always
+ * there. A recording of the user waits for its transcript, with **Ferma**; one that got none says why, and can be
+ * transcribed again or typed, which sends it again at the end of the chat. It can be deleted in every state. The sound
+ * stops when its message leaves the chat, and with the screen.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -182,6 +200,7 @@ export interface DayRow {
     ConversationDetails,
     ConversationHeader,
     DirectionDialog,
+    DownloadDialog,
     LanguageNotice,
     ObDialog,
     ObEmptyState,
@@ -192,6 +211,7 @@ export interface DayRow {
     ReplyMemories,
     RegenerateMenu,
     VirtualSpacer,
+    VoiceNote,
   ],
   providers: [ConversationStore, ConversationDetailsStore, ChatFindStore],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
@@ -218,9 +238,11 @@ export class ConversationScreen {
   private readonly why = viewChild.required(ReplyMemories);
   private readonly directionDialog = viewChild(DirectionDialog);
   private readonly rememberDialog = viewChild.required(RememberMessage);
+  private readonly modelDialog = viewChild.required(DownloadDialog);
   private readonly shortcuts = inject(ShortcutService);
   private readonly announcer = inject(Announcer);
   private readonly downloads = inject(ModelDownloadsStore);
+  private readonly player = inject(VoicePlayer);
   /** Whether new text scrolls into view: true until the user scrolls up. A virtual list draws the bottom while it is. */
   private readonly follow = signal(true);
   /** Pixels the viewport's top is below the top of the message list (virtual list only), and the viewport's height. */
@@ -240,6 +262,8 @@ export class ConversationScreen {
   private rewriting: string | null = null;
   /** The messages the user asked to stop, as they were then, until each one has ended. */
   private readonly ending = new Map<string, Message>();
+  /** The recordings seen without their transcript, which is news once it is there. */
+  private readonly untranscribed = new Set<string>();
 
   protected readonly draft = signal('');
   /** The message being edited and the text in its editor, or null. */
@@ -266,6 +290,10 @@ export class ConversationScreen {
   protected readonly name = computed(() => this.store.conversation()?.character_name ?? '');
   /** Whether the replies wait for a text model that is not on this computer. The shell keeps the store up to date. */
   protected readonly noTextModel = computed(() => this.downloads.missing().some((model) => model.kind === 'text'));
+  /** Whether the model that transcribes can be downloaded: the catalog has it and this computer has not. */
+  private readonly transcriptionMissing = computed(
+    () => (this.downloads.profiles() ?? []).some((model) => model.id === TRANSCRIPTION_MODEL && model.state !== 'verified'),
+  );
 
   /** Day separators and messages in display order. */
   protected readonly rows = computed<readonly (DayRow | MessageRow)[]>(() => {
@@ -275,6 +303,7 @@ export class ConversationScreen {
     const imageProgress = this.store.imageProgress();
     const waitingForImage = this.store.waitingForImage();
     const stopping = this.store.stopping();
+    const transcriptionMissing = this.transcriptionMissing();
     const locale = this.translator.locale();
     const now = new Date();
     const rows: (DayRow | MessageRow)[] = [];
@@ -300,6 +329,9 @@ export class ConversationScreen {
       const drawing = isDrawing(message);
       const progress = drawing ? (imageProgress[message.id] ?? null) : null;
       const fraction = progress === null ? null : progressFraction(progress);
+      const recording = isRecording(message);
+      const waiting = active && text === '' && !recording;
+      const noText = lacksTranscript(message) ? noTranscriptReason(message) : null;
       rows.push({
         kind: 'message',
         key: message.id,
@@ -307,17 +339,21 @@ export class ConversationScreen {
         text,
         clock,
         mine: message.author === 'user',
-        waiting: active && text === '',
+        waiting,
         afterImage: waitingForImage.has(message.id),
-        canEdit: message.author !== 'system' && !active,
-        canDelete: !active,
+        // A recording without a text has none to correct: it is typed, which is another request (`saveEdit`).
+        canEdit: message.author !== 'system' && !active && noText === null,
+        canDelete: !active || recording,
         // An image is regenerated from the photo viewer (`lyr-chat-photos`); the text route does not apply to it.
         canRegenerate: latestReply?.id === message.id && !active && message.kind !== 'image' && message.kind !== 'mixed',
         canExplain: message.author === 'character' && message.kind === 'text' && !active && message.status !== 'failed',
         canRemember: message.author !== 'system' && !active && message.status !== 'failed' && message.content.trim() !== '',
         isLast: index === messages.length - 1,
         groupStart,
-        read: message.author === 'user' && (message.read_state === 'read' || message.seq < answeredUpTo),
+        // The character has not read a recording that has no text, whatever it wrote after it.
+        read:
+          message.author === 'user' &&
+          (message.read_state === 'read' || (message.seq < answeredUpTo && (!recording || message.status === 'complete'))),
         image:
           typeof message.image_id === 'string'
             ? { id: message.image_id, thumbnailUrl: imageThumbnailUrl(message.image_id) }
@@ -327,6 +363,11 @@ export class ConversationScreen {
         percent: fraction === null ? null : Math.round(fraction * 100),
         canStop: active && typeof message.job_id === 'string' && imageProgress[message.id]?.phase !== 'saving',
         stopping: stopping.has(message.id),
+        sound: waiting ? null : voiceView(message),
+        transcribing: recording && active && noText === null,
+        noText,
+        canRepeat: canTranscribeAgain(message),
+        offersModel: noText === 'conv.voice.noText.noModel' && transcriptionMissing,
       });
     });
     return rows;
@@ -517,7 +558,44 @@ export class ConversationScreen {
         }
       });
     });
+    // A recording that gets its text, or ends without one, is told once: it can take a while, and the log is not live.
+    effect(() => {
+      const recordings = this.store.messages().filter(isRecording);
+      untracked(() => {
+        for (const recording of recordings) {
+          if (recording.status === 'queued' && !lacksTranscript(recording)) {
+            this.untranscribed.add(recording.id);
+          } else if (this.untranscribed.delete(recording.id)) {
+            this.announcer.announce(
+              recording.status === 'complete'
+                ? this.translator.t('conv.announce.transcript', { text: recording.content })
+                : this.translator.t(noTranscriptReason(recording)),
+            );
+          }
+        }
+      });
+    });
+    // A sound ends with what shows it: a deleted message, another chat, another screen. The player serves the whole app,
+    // so only a sound that this screen has shown is stopped.
+    let heard: string | null = null;
+    effect(() => {
+      const current = this.player.current();
+      const shown = current !== null && this.store.messages().some((message) => message.voice?.id === current);
+      untracked(() => {
+        if (shown) {
+          heard = current;
+        } else if (heard !== null) {
+          this.player.stop(heard);
+          heard = null;
+        }
+      });
+    });
     const destroy = inject(DestroyRef);
+    destroy.onDestroy(() => {
+      if (heard !== null) {
+        this.player.stop(heard);
+      }
+    });
     destroy.onDestroy(watchMedia(LIST_QUERY, (matches) => this.listBeside.set(matches)));
     destroy.onDestroy(
       watchMedia(SELECT_QUERY, (matches) => {
@@ -545,6 +623,7 @@ export class ConversationScreen {
         this.announcedReply = undefined;
         this.rewriting = null;
         this.ending.clear();
+        this.untranscribed.clear();
         this.heights.clear();
         this.listScroll.set(0);
         this.follow.set(true);
@@ -820,14 +899,40 @@ export class ConversationScreen {
     this.editing.set(null);
   }
 
+  /** Saves the editor. For a recording without a text it is the text, and sends the message again at the end. */
   protected async saveEdit(message: Message): Promise<void> {
     const current = this.editing();
     if (current === null || current.text.trim() === '') {
       return;
     }
-    if (await this.store.edit(message, current.text)) {
+    const typed = lacksTranscript(message);
+    if (await (typed ? this.store.transcribe(message, current.text) : this.store.edit(message, current.text))) {
       this.editing.set(null);
+      if (typed) {
+        this.follow.set(true);
+      }
     }
+  }
+
+  /**
+   * **Trascrivi di nuovo**. The message moves to the end of the chat and the control leaves with it, so the focus goes
+   * back to the composer at once.
+   */
+  protected async repeat(message: Message): Promise<void> {
+    this.returnToComposer();
+    if (await this.store.transcribe(message)) {
+      this.follow.set(true);
+    }
+  }
+
+  /** **Scarica il modello**: the license and the size of the model that transcribes, then its download. */
+  protected getModel(): void {
+    this.modelDialog().open([TRANSCRIPTION_MODEL]);
+  }
+
+  /** The download is open and the shell shows it. The dialog has closed, so the focus goes to the composer. */
+  protected downloadStarted(): void {
+    afterNextRender(() => this.returnToComposer(), { injector: this.injector });
   }
 
   /** The edit warning applies to any message that is not the newest one. */
@@ -845,13 +950,16 @@ export class ConversationScreen {
   }
 
   /**
-   * **Ferma**: stops the reply or the drawing the message waits for. A screen reader hears that a running one is
-   * stopping, and then how each one ended. The control leaves with what it stops, so the focus goes back to the composer
-   * at once.
+   * **Ferma**: stops the reply, the drawing or the transcription the message waits for. A screen reader hears that a
+   * running one is stopping, and then how each one ended. The control leaves with what it stops, so the focus goes back
+   * to the composer at once.
    */
   protected async stop(message: Message): Promise<void> {
     this.returnToComposer();
-    this.ending.set(message.id, message);
+    // A stopped transcription says so itself, as the reason why the recording has no text.
+    if (!isRecording(message)) {
+      this.ending.set(message.id, message);
+    }
     if ((await this.store.stop(message)) === 'stopping') {
       this.announcer.announce(this.translator.t('conv.stopping'));
     }
@@ -907,6 +1015,14 @@ export class ConversationScreen {
 
   protected phaseText(progress: ImageProgress): string {
     return this.translator.t(PHASE_TEXT[progress.phase]);
+  }
+
+  /** What **Ferma** stops, in words: the visible label is the same for all. */
+  protected stopLabel(row: MessageRow): string {
+    if (row.transcribing) {
+      return this.translator.t('conv.voice.stopTranscript');
+    }
+    return this.translator.t(row.message.kind === 'text' ? 'conv.stop.reply' : 'conv.stop.image');
   }
 
   protected stepText(progress: ImageProgress): string {

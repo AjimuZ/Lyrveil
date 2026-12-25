@@ -7,6 +7,23 @@ export type MessageStatus = 'queued' | 'streaming' | 'complete' | 'failed' | 'in
 
 export type MessageAuthor = 'user' | 'character' | 'system';
 
+/**
+ * The sound of a voice message (docs/api.md, Voice messages): `recorded` by the user, with the transcript as the text of
+ * the message, or `synthesized` from the text of a character. A recording plays in every status, which tells how its
+ * transcript stands; a synthesized voice plays once it is `ready`.
+ */
+export interface Voice {
+  readonly id: string;
+  readonly source: 'recorded' | 'synthesized';
+  readonly status: 'queued' | 'ready' | 'failed';
+  readonly duration_ms: number | null;
+  /** 64 peaks, 0 to 100, or none while there is no sound. */
+  readonly waveform: readonly number[];
+  /** The transcript lacks some of the recording. */
+  readonly truncated: boolean;
+  readonly error_code: string | null;
+}
+
 /** One message as REST and the `message.*` events carry it. `content` is the active variant's text. */
 export interface Message {
   readonly id: string;
@@ -25,6 +42,8 @@ export interface Message {
   readonly image_id?: string | null;
   /** The job that still produces the message, which `POST /jobs/{id}/cancel` stops; null or absent once it is final. */
   readonly job_id?: string | null;
+  /** The sound of a voice message; null or absent for every other message. */
+  readonly voice?: Voice | null;
 }
 
 /** `items` ascend by `seq`; `next_before_seq` is the `before_seq` of the next older page, null at the start. */
@@ -43,6 +62,18 @@ export interface SendResult {
   readonly message: Message;
   readonly reply: Message;
 }
+
+/** The answer of the routes that take a voice message, or its text. A message that gets no reply yet has a null one. */
+export interface NoteResult {
+  readonly message: Message;
+  readonly reply: Message | null;
+}
+
+/** Where the sound of a voice message is served from, by the id of its `voice`. */
+export const voiceUrl = (voiceId: string): string => `/media/voice/${encodeURIComponent(voiceId)}`;
+
+/** The catalog's model that writes down what a recording says (docs/models.md). */
+export const TRANSCRIPTION_MODEL = 'cohere-transcribe-2.0-nano';
 
 /** Where the thumbnail of a generated image is served from; the file is on disk, so it loads with ComfyUI off. */
 export const imageThumbnailUrl = (imageId: string): string => `/media/images/${encodeURIComponent(imageId)}/thumbnail`;

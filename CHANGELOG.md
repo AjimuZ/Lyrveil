@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- A voice message plays in the chat (P24.8, [ADR 0094](docs/decisions/0094-voice-notes-in-the-chat.md)): a button, a
+  waveform to jump in, three speeds, and always the text below. Nothing plays by itself, and two are never heard
+  together. A recording that got no text says why: ask for it again, or type it. A character's voice says that it is
+  generated. Written, not yet run.
 - **Ricorda questo** (P25.7), among the actions of a message, makes a memory of it at once. You see the text first and can
   correct it. The memory is certain, stays even if you later edit or delete the message, and asking twice does not
   store it twice. The sheet also shows what the character already remembers from that message. A message of the

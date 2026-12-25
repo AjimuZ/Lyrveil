@@ -1,0 +1,59 @@
+@if (note().sound === null) {
+  <span class="toggle waits"><ob-icon name="hourglass" [size]="20" /></span>
+} @else {
+  <button
+    type="button"
+    class="ob-icon-btn ob-icon-btn--round toggle"
+    [attr.aria-label]="(running() ? 'conv.voice.pause' : 'conv.voice.play') | t"
+    (click)="toggle()"
+  >
+    <ob-icon [name]="running() ? 'pause' : 'play'" [size]="22" />
+  </button>
+}
+
+<div class="wave">
+  <svg viewBox="0 0 64 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="rest" [attr.d]="rest()" />
+    <path class="played" [attr.d]="played()" />
+  </svg>
+  @if (note().sound !== null) {
+    <input
+      type="range"
+      min="0"
+      step="any"
+      [max]="note().durationMs"
+      [value]="position()"
+      [attr.aria-label]="'conv.voice.position' | t"
+      [attr.aria-valuetext]="positionText()"
+      (input)="moved($event)"
+      (keydown)="keyed($event)"
+      (pointermove)="slid($event)"
+      (click)="seekTo($event)"
+    />
+  }
+</div>
+
+@if (note().sound !== null) {
+  <button type="button" class="speed" [attr.aria-label]="'conv.voice.speed' | t: { rate: rate() }" (click)="player.cycleRate()">
+    <span>{{ rate() }}×</span>
+  </button>
+}
+
+<p class="line">
+  @if (note().sound === null) {
+    <span>{{ 'conv.voice.making' | t }}</span>
+  } @else {
+    <span role="status">
+      @if (failed()) {
+        {{ 'conv.voice.gone' | t }}
+      }
+    </span>
+    @if (!failed()) {
+      <span class="ob-tnum" aria-hidden="true">{{ time() }}</span>
+    }
+  }
+</p>
+
+@if (note().synthesized) {
+  <p class="line">{{ 'conv.voice.generated' | t }}</p>
+}

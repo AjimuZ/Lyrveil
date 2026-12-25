@@ -575,6 +575,31 @@ provides its own `ConversationStore` and opens the chat named by the route.
   width and none in height, and under 375 px the number beside them is not drawn. Tests: `conversation-screen.spec.ts`
   and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and `phone.spec.mjs` in `tests/e2e/specs` (end to end).
   Written, not yet run.
+- **Voice messages (P24.8, T-VOC-12, [ADR 0094](decisions/0094-voice-notes-in-the-chat.md))** (`voice-note.ts`,
+  `voice-message.ts`). A message with a sound shows its player above its text:
+  - **The player** (`lyr-voice-note`): **Riproduci** or **Pausa**, the waveform, the speed and the time. Nothing plays by
+    itself. The waveform is a drawing with a range over it, **Posizione**, which says "0:05 di 0:18": a tap or a finger that
+    slides sideways moves it, the arrow keys move one second and the page keys five. The played part differs in color and
+    ends at a line. **Audio non disponibile** takes the place of the time when the sound cannot be had, and the button
+    tries again. The height is the same in every state, so a long chat does not move. The sound stops when its message
+    leaves the chat.
+  - **The text is always there**, under the sound: no button hides it, because it is what a person who does not hear the
+    sound reads. **Copia**, **Modifica**, **Ricorda questo** and the search work on it as on any text.
+  - **A recording that waits** says **Trascrivo il messaggio…** and has **Ferma**. When the text arrives a screen reader
+    hears it once.
+  - **A recording without a text** says why (`voice.error_code`) and offers **Trascrivi di nuovo** and **Scrivi il testo**,
+    which opens the editor. Either one sends the message again now, so it moves to the end of the chat
+    (`ConversationStore.transcribe`). The first is missing where the same sound would fail again: an unreadable file, or a
+    photo that the safeguards refuse. Without the model there is **Scarica il modello** too, which opens the dialog of
+    [Model settings](#9-model-settings). A recording that is queued with no job left counts as one without a text. It
+    shows one check until it has a text, and can be deleted in every state.
+  - **A generated voice** always says **Voce generata dall'IA**. While it is made the text is there with **Preparo la
+    voce…**, and when it fails the text stays with the reason. Which replies are spoken is P24.7.
+  - **One copy in the list.** A recording that moved is shown once, also when a page or the history read earlier still
+    holds its old place, and the reply that waited for a recording without a text goes even when no event says so
+    (`mergeNewest`, `loadHistory`).
+  - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `conversation-store.spec.ts` and `conversation-screen.spec.ts`
+    (unit). Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
@@ -1319,6 +1344,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
 | `↑` in an empty composer | Edit the last user message |
 | `Esc` | Close a dialog or panel, leave search |
 | `←`, `→` in a photo full screen | Previous, next photo |
+| `←`, `→` on the waveform of a voice message | Back, ahead one second |
 
 A help dialog under `?` lists them. Browser shortcuts stay intact when focus is outside the chat.
 

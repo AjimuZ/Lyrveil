@@ -89,6 +89,9 @@
                   <div class="main">
                     <div class="bubble" [class.pictured]="row.image !== null && !editingThis" [class.edited]="row.message.edited_at !== null">
                       <span class="ob-sr-only">{{ row.mine ? ('conv.you' | t) : name() }}:</span>
+                      @if (row.sound; as sound) {
+                        <lyr-voice-note [note]="sound" />
+                      }
                       @if (edit !== null && editingThis) {
                         <textarea
                           #editor
@@ -98,12 +101,12 @@
                           [value]="edit.text"
                           (input)="editTyped($event)"
                         ></textarea>
-                        @if (isOlder(row.message)) {
+                        @if (row.noText === null && isOlder(row.message)) {
                           <p class="hint warn">{{ 'conv.edit.warning' | t }}</p>
                         }
                         <div class="buttons">
                           <button type="button" class="ob-btn ob-btn--primary ob-btn--sm" [disabled]="edit.text.trim() === ''" (click)="saveEdit(row.message)">
-                            {{ 'conv.edit.save' | t }}
+                            {{ (row.noText === null ? 'conv.edit.save' : 'conv.composer.send') | t }}
                           </button>
                           <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="cancelEdit()">{{ 'conv.edit.cancel' | t }}</button>
                         </div>
@@ -141,15 +144,26 @@
                               <span class="typing-text">{{ typingLabel() }}</span>
                             </span>
                           }
+                        } @else if (row.transcribing) {
+                          <p class="hint">{{ 'conv.voice.transcribing' | t }}</p>
+                        } @else if (row.noText; as reason) {
+                          <p class="hint warn">{{ reason | t }}</p>
                         } @else if (row.text !== '' || row.image === null) {
                           <p class="text">{{ row.text }}</p>
+                        }
+                        @if (row.message.voice; as voice) {
+                          @if (voice.source === 'synthesized' && voice.status === 'failed') {
+                            <p class="hint warn">{{ 'conv.voice.notMade' | t }}</p>
+                          } @else if (voice.truncated && row.message.status === 'complete' && row.message.edited_at === null) {
+                            <p class="hint">{{ 'conv.voice.incomplete' | t }}</p>
+                          }
                         }
                         @if (row.message.status === 'failed' && store.noModel().has(row.message.id)) {
                           <p class="hint warn">
                             {{ 'conv.image.noModel' | t }}
                             <a class="ob-link" routerLink="/settings/models">{{ 'conv.image.openModels' | t }}</a>
                           </p>
-                        } @else if (row.message.status === 'failed') {
+                        } @else if (row.message.status === 'failed' && row.noText === null) {
                           <p class="hint warn">{{ (row.message.kind === 'text' ? 'conv.failed' : 'conv.image.failed') | t }}</p>
                         } @else if (row.message.status === 'interrupted') {
                           <p class="hint warn">{{ 'conv.interrupted' | t }}</p>
@@ -174,12 +188,24 @@
                         <button
                           type="button"
                           class="ob-btn ob-btn--secondary ob-btn--sm"
-                          [attr.aria-label]="row.stopping ? null : ((row.message.kind === 'text' ? 'conv.stop.reply' : 'conv.stop.image') | t)"
+                          [attr.aria-label]="row.stopping ? null : stopLabel(row)"
                           [attr.aria-disabled]="row.stopping ? 'true' : null"
                           (click)="stop(row.message)"
                         >
                           {{ (row.stopping ? 'conv.stopping' : 'conv.stop') | t }}
                         </button>
+                      </div>
+                    }
+
+                    @if (row.noText !== null && !editingThis) {
+                      <div class="buttons">
+                        @if (row.offersModel) {
+                          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="getModel()">{{ 'conv.voice.getModel' | t }}</button>
+                        }
+                        @if (row.canRepeat) {
+                          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="repeat(row.message)">{{ 'conv.voice.again' | t }}</button>
+                        }
+                        <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="startEdit(row.message)">{{ 'conv.voice.type' | t }}</button>
                       </div>
                     }
 
@@ -295,6 +321,7 @@
 <lyr-chat-photos #chatPhotos (redrawn)="photoRedrawn()" />
 <lyr-reply-memories #why />
 <lyr-remember-message #rememberDialog (remembered)="showRemembered($event)" />
+<lyr-download-dialog (started)="downloadStarted()" />
 
 <lyr-direction-dialog (asked)="directionAsked()" />
 

@@ -1,0 +1,126 @@
+// The sound of a message: the button, the waveform and the speed in one row, then the time, then whose voice it is.
+// Every line keeps its height and never wraps, so the bubble is as tall in every state.
+:host {
+  display: grid;
+  grid-template-columns: var(--ob-target) minmax(0, 1fr) var(--ob-target);
+  column-gap: var(--ob-sp-1-5);
+  width: 270px;
+  max-width: 100%;
+  margin-bottom: 2px;
+}
+
+.toggle {
+  --btn-bg: color-mix(in srgb, var(--ob-text) 16%, transparent);
+  --btn-line: transparent;
+
+  width: var(--ob-target);
+  height: var(--ob-target);
+
+  &.waits {
+    display: grid;
+    place-items: center;
+    color: var(--ob-text-2);
+  }
+}
+
+.wave {
+  position: relative;
+  height: var(--ob-target);
+
+  svg {
+    position: absolute;
+    top: 8px;
+    left: 0;
+    width: 100%;
+    height: 28px;
+  }
+
+  path {
+    fill: none;
+    stroke: var(--ob-text);
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .rest {
+    stroke: color-mix(in srgb, var(--ob-text) 50%, transparent);
+  }
+
+  // The whole waveform can be touched. Only its line shows of the range, and it ends the played part without color.
+  input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+    touch-action: pan-y;
+
+    &::-webkit-slider-runnable-track {
+      height: 100%;
+      background: transparent;
+    }
+
+    &::-webkit-slider-thumb {
+      width: 3px;
+      height: 34px;
+      margin-top: 5px;
+      border: 0;
+      border-radius: 2px;
+      background: var(--ob-text);
+      appearance: none;
+    }
+
+    &::-moz-range-track {
+      background: transparent;
+    }
+
+    &::-moz-range-thumb {
+      width: 3px;
+      height: 34px;
+      border: 0;
+      border-radius: 2px;
+      background: var(--ob-text);
+    }
+  }
+}
+
+// The chip is small, the button around it is not.
+.speed {
+  display: grid;
+  place-items: center;
+  width: var(--ob-target);
+  height: var(--ob-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  span {
+    min-width: 34px;
+    padding: 5px var(--ob-sp-1);
+    border-radius: var(--ob-r-full);
+    background: color-mix(in srgb, var(--ob-text) 14%, transparent);
+    font-size: var(--ob-fs-meta);
+    font-weight: var(--ob-fw-medium);
+    line-height: 1.2;
+    text-align: center;
+  }
+}
+
+.line {
+  grid-column: 2 / -1;
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ob-text-2);
+  font-size: var(--ob-fs-meta);
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

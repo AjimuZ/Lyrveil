@@ -11,6 +11,8 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 
 import { provideApi } from '../../core/api/providers';
+import { AUDIO_ELEMENT_FACTORY, VoicePlayer } from '../../core/audio/voice-player';
+import { FakeAudio } from '../../core/audio/voice-player.testing';
 import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
 import { EVENTS_SOCKET_FACTORY, SocketLike } from '../../core/realtime/events-socket';
@@ -19,7 +21,7 @@ import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { downloadable, overview } from '../models/model-downloads.testing';
 import { FIND_DELAY_MS } from './chat-find-store';
 import { ConversationScreen, SELECT_QUERY } from './conversation-screen';
-import { Message } from './conversation.model';
+import { Message, TRANSCRIPTION_MODEL, Voice } from './conversation.model';
 
 const chat: Conversation = {
   id: 'c1',
@@ -118,6 +120,7 @@ describe('ConversationScreen', () => {
         provideApi(),
         provideHttpClientTesting(),
         { provide: EVENTS_SOCKET_FACTORY, useValue: () => idleSocket },
+        { provide: AUDIO_ELEMENT_FACTORY, useValue: () => new FakeAudio().element },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -553,6 +556,164 @@ describe('ConversationScreen', () => {
         const whole = { ...reply, status: 'complete', content: 'Ciao!', job_id: null };
         expect(await announced(reply, 'message.completed', { message: whole })).toEqual(['Alba ha risposto: Ciao!']);
       });
+    });
+  });
+
+  describe('voice messages (T-VOC-12)', () => {
+    const now = new Date().toISOString();
+    const sound = (overrides: Partial<Voice> = {}): Voice => ({
+      id: 'a1',
+      source: 'recorded',
+      status: 'ready',
+      duration_ms: 4200,
+      waveform: [],
+      truncated: false,
+      error_code: null,
+      ...overrides,
+    });
+    const recording = (overrides: Partial<Message> = {}, voice: Partial<Voice> = {}): Message =>
+      message('n1', 1, now, { author: 'user', read_state: 'sent', voice: sound(voice), ...overrides });
+    const waiting = recording({ status: 'queued', content: '', job_id: 'j1' }, { status: 'queued' });
+    const failed = (code: string): Message =>
+      recording({ status: 'failed', content: '', job_id: null }, { status: 'failed', error_code: code });
+    const reply = (seq: number): Message => message('r1', seq, now, { status: 'queued', content: '', job_id: 'j2' });
+    const row = (): Element => root().querySelector('#msg-n1') as Element;
+    const buttons = (): (string | undefined)[] =>
+      Array.from(row().querySelectorAll('.main > .buttons button')).map((button) => button.textContent?.trim());
+    const press = async (name: string): Promise<void> => {
+      const found = Array.from(row().querySelectorAll('button')).find((button) => button.textContent?.trim() === name);
+      found?.click();
+      await settle();
+    };
+    const isTranscript = (request: { url: string }): boolean => request.url === '/api/v1/messages/n1/transcript';
+
+    it('plays a recording above its text, which can be corrected, and never by itself', async () => {
+      await open([recording({ content: 'Ci vediamo giovedì' })]);
+      expect(row().querySelector('lyr-voice-note')?.getAttribute('aria-label')).toBe('Messaggio vocale, 0:04');
+      expect(row().querySelector('.text')?.textContent).toBe('Ci vediamo giovedì');
+      expect(TestBed.inject(VoicePlayer).state()).toBe('idle');
+      expect(row().querySelector('button[aria-label="Modifica"]')).not.toBeNull();
+      expect(buttons()).toEqual([]);
+    });
+
+    it('waits for the transcript, which can be stopped, and reads it once it is there', async () => {
+      await open([waiting, reply(2)]);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      expect(row().textContent).toContain('Trascrivo il messaggio…');
+      expect(row().querySelector('lyr-voice-note')).not.toBeNull();
+      expect(row().querySelector('.main > .buttons button')?.getAttribute('aria-label')).toBe('Ferma la trascrizione');
+      expect(row().querySelector('button[aria-label="Elimina"]')).not.toBeNull();
+      expect(row().querySelector('button[aria-label="Modifica"]')).toBeNull();
+
+      receive('message.updated', { message: recording({ content: 'Come stai?' }) });
+      await settle();
+      expect(announce.mock.calls).toEqual([['Trascritto: Come stai?']]);
+      expect(row().querySelector('.text')?.textContent).toBe('Come stai?');
+    });
+
+    it('says that a transcription was stopped as the reason, and nothing about a reply', async () => {
+      await open([waiting]);
+      const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+      await press('Ferma');
+      backend.expectOne('/api/v1/jobs/j1/cancel').flush({ id: 'j1', status: 'running' });
+      await settle();
+      receive('message.updated', { message: failed('JOB_CANCELLED') });
+      await settle();
+      expect(announce.mock.calls).toEqual([['Sto fermando…'], ['La trascrizione è stata fermata.']]);
+      expect(row().querySelector('.hint.warn')?.textContent).toBe('La trascrizione è stata fermata.');
+      expect(buttons()).toEqual(['Trascrivi di nuovo', 'Scrivi il testo']);
+    });
+
+    it('transcribes a failed recording again, once, and moves it to the end', async () => {
+      await open([failed('TRANSCRIPT_EMPTY'), message('m2', 2, now)]);
+      expect(row().textContent).toContain('Nella registrazione non si sente nessuna parola.');
+      expect(row().textContent).not.toContain('La risposta non è riuscita');
+      // The character has written after it, but has not read what has no text.
+      expect(row().querySelector('.read')?.getAttribute('aria-label')).toBe('Inviato');
+
+      await press('Trascrivi di nuovo');
+      backend.expectOne(isTranscript).flush({ message: { ...waiting, seq: 3 }, reply: reply(4), job: null });
+      await settle();
+      expect(Array.from(root().querySelectorAll('li.message')).map((item) => item.id)).toEqual(['msg-m2', 'msg-n1', 'msg-r1']);
+      expect(row().textContent).toContain('Trascrivo il messaggio…');
+    });
+
+    it('sends the text that the user types, with the sound still there to listen to', async () => {
+      await open([failed('REAL_PERSON_REFUSED'), message('m2', 2, now)]);
+      // The same recording would be refused again.
+      expect(buttons()).toEqual(['Scrivi il testo']);
+      await press('Scrivi il testo');
+      expect(row().querySelector('lyr-voice-note')).not.toBeNull();
+      expect(row().textContent).not.toContain('I ricordi collegati verranno rivalutati.');
+      const field = row().querySelector('textarea') as HTMLTextAreaElement;
+      field.value = 'Mandami una foto del mare';
+      field.dispatchEvent(new Event('input'));
+      await settle();
+      await press('Invia');
+      const request = backend.expectOne(isTranscript);
+      expect(request.request.body).toEqual({ content: 'Mandami una foto del mare' });
+      request.flush({ message: { ...recording({ content: 'Mandami una foto del mare' }), seq: 3 }, reply: null, job: null });
+      await settle();
+      expect(row().querySelector('textarea')).toBeNull();
+      expect(row().querySelector('.text')?.textContent).toBe('Mandami una foto del mare');
+    });
+
+    it('offers the model that transcribes only while it is not on the computer', async () => {
+      await open([failed('SPEECH_MODEL_MISSING')]);
+      expect(buttons()).toEqual(['Trascrivi di nuovo', 'Scrivi il testo']);
+      const downloads = TestBed.inject(ModelDownloadsStore);
+      const model = downloadable(TRANSCRIPTION_MODEL, { kind: 'speech' });
+      const read = async (state: 'missing' | 'verified'): Promise<void> => {
+        const reading = downloads.refresh();
+        backend
+          .expectOne((request) => request.url === '/api/v1/settings/models/download')
+          .flush(overview({ profiles: [{ ...model, state }] }));
+        await reading;
+        await settle();
+      };
+      await read('missing');
+      expect(buttons()).toEqual(['Scarica il modello', 'Trascrivi di nuovo', 'Scrivi il testo']);
+      await press('Scarica il modello');
+      expect(root().querySelector('lyr-download-dialog dialog')?.hasAttribute('open')).toBe(true);
+      backend.expectOne((request) => request.url === '/api/v1/settings/models/download').flush(overview({ profiles: [model] }));
+      await settle();
+      await read('verified');
+      expect(buttons()).toEqual(['Trascrivi di nuovo', 'Scrivi il testo']);
+    });
+
+    it('shows the text of a character with its generated voice, while it is made and when it fails', async () => {
+      const spoken = (voice: Partial<Voice>): Message =>
+        message('n1', 1, now, { content: 'Arrivo!', voice: sound({ source: 'synthesized', ...voice }) });
+      await open([spoken({ status: 'queued', duration_ms: null })]);
+      expect(row().querySelector('.text')?.textContent).toBe('Arrivo!');
+      expect(row().textContent).toContain('Preparo la voce…');
+
+      receive('message.updated', { message: spoken({}) });
+      await settle();
+      expect(row().textContent).toContain("Voce generata dall'IA");
+      expect(row().querySelector('button[aria-label="Riproduci"]')).not.toBeNull();
+
+      receive('message.updated', { message: spoken({ status: 'failed', error_code: 'SPEECH_FAILED' }) });
+      await settle();
+      expect(row().querySelector('lyr-voice-note')).toBeNull();
+      expect(row().textContent).toContain('La voce non è riuscita: ecco il testo.');
+      expect(row().querySelector('.text')?.textContent).toBe('Arrivo!');
+    });
+
+    it('stops the sound of a message that leaves the chat, and no sound that it does not show', async () => {
+      await open([recording(), message('m2', 2, now)]);
+      const player = TestBed.inject(VoicePlayer);
+      row().querySelector<HTMLButtonElement>('button[aria-label="Riproduci"]')?.click();
+      await settle();
+      expect(player.current()).toBe('a1');
+      receive('message.deleted', { message_id: 'n1' });
+      await settle();
+      expect(player.current()).toBeNull();
+
+      player.toggle({ id: 'elsewhere', sound: '/media/voice/x' });
+      receive('message.deleted', { message_id: 'm2' });
+      await settle();
+      expect(player.current()).toBe('elsewhere');
     });
   });
 
