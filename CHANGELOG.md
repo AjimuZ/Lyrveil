@@ -11,6 +11,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- Write "mandami un vocale", "rispondimi a voce" or "send me a voice note" and the character answers with a voice
+  message (P24.10, [ADR 0114](docs/decisions/0114-a-voice-message-asked-for-in-words.md)). It is read by lists of words,
+  in Italian and in English. Where **Risposte vocali** is **Mai**, every reply stays written. Written, not yet run.
 - The chat list says when the last message is a voice message, with its text once it is there (P24.8). Written, not yet
   run.
 - When the microphone does not open, the chat says why and what to do (P24.8,

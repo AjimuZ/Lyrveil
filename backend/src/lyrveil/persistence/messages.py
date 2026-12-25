@@ -229,6 +229,20 @@ def last_character_seq(connection: Connection, conversation_id: str, before_seq:
     return seq
 
 
+def answered_texts(connection: Connection, conversation_id: str, reply_seq: int) -> list[str]:
+    """Returns the texts of the user's messages that the reply numbered `reply_seq` answers, oldest first: those after
+    the character's message before it, neither deleted nor failed."""
+    since = last_character_seq(connection, conversation_id, reply_seq)
+    rows = connection.execute(
+        text(
+            "SELECT m.content FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'user' "
+            "AND m.deleted_at IS NULL AND m.status != 'failed' AND m.seq > :since AND m.seq < :seq ORDER BY m.seq"
+        ),
+        {"id": conversation_id, "since": since, "seq": reply_seq},
+    )
+    return [row[0] for row in rows]
+
+
 def answers_others(connection: Connection, conversation_id: str, reply_seq: int, message_id: str) -> bool:
     """Tells whether the reply numbered `reply_seq` has another message of the user to answer beside `message_id`: one
     sent after the character's message before it, deleted or not, that is neither deleted nor failed."""

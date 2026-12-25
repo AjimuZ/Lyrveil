@@ -118,7 +118,7 @@ describe('DetailsVoice (T-VOC-12)', () => {
     expect([menu().value, described()]).toEqual(['default', []]);
 
     await abilities(ready);
-    expect(described()).toEqual(['Quando mandi un vocale, ti risponde con la sua voce.']);
+    expect(described()).toEqual(['Quando mandi un vocale, o ne chiedi uno, ti risponde con la sua voce.']);
     await abilities({ ...ready, replies: 'never' });
     expect(described()).toEqual(['Risponde sempre per iscritto.']);
 
@@ -127,7 +127,9 @@ describe('DetailsVoice (T-VOC-12)', () => {
     change.flush({ ...chat, voice_replies: 'sometimes' });
     await settle();
     expect(menu().value).toBe('sometimes');
-    expect(described()).toEqual(['Risponde a voce ai tuoi vocali e, ogni tanto, anche ai messaggi scritti.']);
+    expect(described()).toEqual([
+      'Risponde a voce ai tuoi vocali, quando lo chiedi e, ogni tanto, anche ai messaggi scritti.',
+    ]);
   });
 
   it('puts a refused choice back with the reason under it, and takes one choice at a time', async () => {

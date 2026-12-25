@@ -1,0 +1,14 @@
+# The words that, right before the name of a voice message, speak of one that is there already, for the detector of
+# ADR 0114: "send me a text after the voice note", "answer with a word to my voice message". One word per line.
+the
+that
+this
+those
+these
+my
+your
+his
+her
+their
+our
+last

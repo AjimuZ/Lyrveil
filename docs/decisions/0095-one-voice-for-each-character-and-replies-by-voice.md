@@ -1,7 +1,8 @@
 # ADR 0095: One voice for each character, and replies by voice
 
-Status: accepted (2026-12-25). Supersedes: none. Owner requests of 2026-12-24: the characters answer by voice too,
-always with local models, and each has one coherent voice that suits it.
+Status: accepted (2026-12-25), amended by [ADR 0114](0114-a-voice-message-asked-for-in-words.md). Supersedes: none.
+Owner requests of 2026-12-24: the characters answer by voice too, always with local models, and each has one coherent
+voice that suits it.
 
 ## Context
 - The speech service has ten fixed voices, five female and five male

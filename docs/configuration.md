@@ -126,7 +126,7 @@ P22.3 **Foto su richiesta** writes `images.auto_detect_requests`. The other keys
 | Key | Default | Range |
 | --- | --- | --- |
 | `voice.enabled` | `true` | Boolean. Whether the user can send voice messages, and since P24.7 whether the characters can too. Without the speech models the chat shows no microphone and every reply is written, so the switch starts on |
-| `voice.replies` | `mirror` | `never`, `mirror`, `sometimes`: when a character answers with its own voice. `mirror` answers so after a voice message of the user, `sometimes` also now and then |
+| `voice.replies` | `mirror` | `never`, `mirror`, `sometimes`: when a character answers with its own voice. `mirror` answers so after a voice message of the user or when a message asks for one in words ([ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md)), `sometimes` also now and then |
 
 Since P24.4 `GET` and `PATCH /settings` read and write both
 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Since P24.7 every reply reads `voice.replies`

@@ -97,7 +97,7 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0092](0092-voice-messages-with-two-local-speech-models.md) | Voice messages with two local speech models on the CPU | Accepted |
 | [0093](0093-https-on-the-home-network.md) | HTTPS on the home network, with a certificate made on this computer | Accepted |
 | [0094](0094-voice-notes-in-the-chat.md) | Voice notes in the chat: a text message with a sound, a reply that waits for the transcripts of its chat, and a second worker for speech | Accepted |
-| [0095](0095-one-voice-for-each-character-and-replies-by-voice.md) | One voice for each character, proposed once by rules and changed only by the user; replies by voice as a written text with a sound that can only be added | Accepted |
+| [0095](0095-one-voice-for-each-character-and-replies-by-voice.md) | One voice for each character, proposed once by rules and changed only by the user; replies by voice as a written text with a sound that can only be added | Accepted; its habits amended by [0114](0114-a-voice-message-asked-for-in-words.md) |
 | [0096](0096-no-message-is-forgotten-in-silence.md) | A chat that goes quiet is read after 15 minutes; a message that the last prompt left out gets a summary at once | Accepted |
 | [0097](0097-a-short-profile-of-the-user.md) | A short profile of the user, chosen by code from the sure memories, closes the stable text of every prompt | Accepted |
 | [0098](0098-the-users-own-words-beside-a-memory.md) | The best recalled memories bring the user's own words, with their day, from messages that the history no longer holds | Accepted |
@@ -115,3 +115,4 @@ One record per material decision. Records are never rewritten. A new record supe
 | [0110](0110-tags-that-follow-the-written-look.md) | Tags that follow the written look: when the translation runs, what it leaves to the user, and how a save keeps it | Accepted; a portrait carries tags too since [0109](0109-a-portrait-before-the-character-is-saved.md) |
 | [0111](0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md) | The licenses of numpy and sherpa_onnx are accepted in the speech service | Accepted |
 | [0113](0113-recording-a-voice-message-in-the-browser.md) | One tap records with free hands; the microphone is on only while the page shows it, and what was said is always kept | Accepted |
+| [0114](0114-a-voice-message-asked-for-in-words.md) | A voice message asked for in words: word lists read the request, and every habit but `never` obeys | Accepted |

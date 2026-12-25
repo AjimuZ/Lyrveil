@@ -30,7 +30,8 @@ backend/
     services/            CharacterService, ConversationService, MessageService...
     memory/              MemoryManager, extraction, retrieval, consistency, summaries; text.py and stopwords/*.txt
                          (normalization, stop words, Snowball stems, safe FTS queries; P04.1; fingerprints, P04.2a),
-                         window.py (extraction windows and triggers; P04.2a), consistency.py (the pure consistency
+                         window.py (extraction windows and triggers; P04.2a), request_words.py (reads the word lists of
+                         what a message asks for: a photo, a voice message), consistency.py (the pure consistency
                          rules; P04.2b; the tombstone guard, P04.2c), retrieval.py (scoring, selection, labels
                          and past-intent cues; P04.3), the rest planned
     consistency/         CharacterStateManager, ReplyNormalizer, reply checks, content guard; state.py (the state
@@ -44,7 +45,8 @@ backend/
                          settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073)
     voice/               The voice of a character: catalog.py (the ten voices and how they sound), matching.py (which one
                          suits a card), spoken_text.py and numbers_it.py (the words said for a message), policy.py (when
-                         a reply is spoken); pure (ADR 0095)
+                         a reply is spoken); pure (ADR 0095). request_detector.py: a voice message asked for in words
+                         (ADR 0114)
     jobs/                JobScheduler, job handlers, retry policy
     scheduling/          Proactive evaluation and policies
     persistence/         SQLAlchemy models, repositories, PersistenceService
@@ -95,7 +97,7 @@ speech/
 | `VoiceMessageService`, `VoiceTranscriptionService` | `services` | Delivered in P24.5 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The first saves a voice note with its reply and their two jobs, the second is the handler of `voice_transcription`. What a note without a transcript does to its reply is in `services/voice_notes.py`, and the files are `VoiceClipService`'s. |
 | `CharacterVoiceService` | `services` | Delivered in P24.6 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Shows the voice of a character and the ten it can have, stores the user's choice, and builds the sentence of a preview. `voice_to_speak_with`, beside it, gives a character that speaks for the first time the voice of the rules in `voice/matching.py`, in the transaction of its first sound. |
 | `SpokenMessageService`, `VoiceSynthesisService` | `services` | Delivered in P24.7 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The first queues the sound of a finished message of the character, with the words to say and the voice; the second is the handler of `voice_synthesis`. Neither changes the text of the message. |
-| `SpokenReplies` | `services` | Delivered in P24.7. `ChatInferenceService` asks it whether a reply is a voice message, from the habit of the chat (`voice/policy.py`) and the state of the speech service, and has it queue the sound once the text is stored. |
+| `SpokenReplies` | `services` | Delivered in P24.7. `ChatInferenceService` asks it whether a reply is a voice message, from the habit of the chat (`voice/policy.py`), a request in words (`voice/request_detector.py`, [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md)) and the state of the speech service, and has it queue the sound once the text is stored. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |

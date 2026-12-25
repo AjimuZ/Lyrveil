@@ -365,7 +365,7 @@ describe('SettingsScreen', () => {
       ['sometimes', 'Ogni tanto'],
     ]);
     expect(menu.value).toBe('mirror');
-    expect(hint()).toBe('Quando mandi un vocale, il personaggio ti risponde con la sua voce.');
+    expect(hint()).toBe('Quando mandi un vocale, o ne chiedi uno, il personaggio ti risponde con la sua voce.');
 
     menu.value = 'never';
     menu.dispatchEvent(new Event('change'));

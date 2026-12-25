@@ -1,0 +1,4 @@
+# What makes of the request phrase right after it something not to do, for the detector of ADR 0114: "write to me, rather
+# than send me a voice note". One phrase per line.
+instead of
+rather than

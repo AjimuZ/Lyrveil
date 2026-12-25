@@ -411,7 +411,7 @@ Added on 2026-12-24 at the owner's request ([ADR 0092](decisions/0092-voice-mess
 | --- | --- |
 | R-VOC-01 | The user can record and send a voice message in a chat, from the computer and from a paired phone on the home network. |
 | R-VOC-02 | A voice message is transcribed on this computer. Its text is a normal message for search, memory and replies, can be corrected, and stays beside the sound. |
-| R-VOC-03 | A character can answer with a voice message, when the user chose so. Any text of a character can be listened to on request. |
+| R-VOC-03 | A character can answer with a voice message, when the user chose so or asks for one in words. Any text of a character can be listened to on request. |
 | R-VOC-04 | Each character has one voice that suits its gender, age and temperament. Only the user changes it, and the messages already received keep the voice they had. |
 | R-VOC-05 | Speech uses only local models, on the CPU, and never delays or replaces the text: when it fails, the text remains. |
 | R-VOC-06 | No function accepts a sample of a person's voice. Every voice is adult, and the voice of a character is shown as generated. |

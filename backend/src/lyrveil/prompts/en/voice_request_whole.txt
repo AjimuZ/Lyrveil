@@ -1,0 +1,30 @@
+# Phrases that ask for a voice message by themselves in English, for the detector of ADR 0114. One phrase per line.
+let me hear your voice
+let me hear your beautiful voice
+let me hear that voice
+let me hear what you sound like
+i want to hear your voice
+i wanna hear your voice
+i need to hear your voice
+i d like to hear your voice
+i d love to hear your voice
+i would like to hear your voice
+i would love to hear your voice
+i want to hear what you sound like
+i wanna hear what you sound like
+i d love to hear what you sound like
+can i hear your voice
+could i hear your voice
+may i hear your voice
+can i hear what you sound like
+answer me with your voice
+answer with your voice
+reply with your voice
+reply to me with your voice
+tell me with your voice
+send me your voice
+# Written in a hurry, without the article.
+send voice message
+send voice note
+send voice msg
+send vn

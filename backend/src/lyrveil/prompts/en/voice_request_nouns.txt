@@ -1,0 +1,22 @@
+# The names of a voice message in English, for the detector of ADR 0114. "voice" alone is not here: the phrases of
+# voice_request_whole.txt hold it. One name per line.
+voice message
+voice messages
+voice msg
+voice msgs
+voice note
+voice notes
+voice memo
+voice memos
+voice text
+voice recording
+voicenote
+voicenotes
+voicemail
+audio
+audios
+audio message
+audio messages
+audio note
+audio notes
+vn

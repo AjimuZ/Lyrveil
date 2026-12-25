@@ -88,7 +88,7 @@ Maps each [requirement](requirements.md) group to its design, phase and tests. T
 | R-LOR-05 | Lorebook exchange | [ADR 0049](decisions/0049-worlds-and-lore-entries.md), [API](api.md#lore-planned) | P12, P22 | T-LOR-05, T-LOR-08, T-LOR-09 |
 | R-VOC-01 | Recording, HTTPS on the home network | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-01, T-VOC-12 |
 | R-VOC-02, R-VOC-05 | Transcription on this computer | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md) | P24 | T-VOC-02 to T-VOC-07 |
-| R-VOC-03, R-VOC-04, R-VOC-06 | The voice of a character | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md) | P24 | T-VOC-08 to T-VOC-11 |
+| R-VOC-03, R-VOC-04, R-VOC-06 | The voice of a character | [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md), [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md), [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md) | P24 | T-VOC-08 to T-VOC-11, T-VOC-13 |
 
 ## Acceptance criteria
 

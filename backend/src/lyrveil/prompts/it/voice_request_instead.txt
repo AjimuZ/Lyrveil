@@ -1,0 +1,16 @@
+# What makes of the request phrase right after it something to do no more, or not to do, for the detector of ADR 0114:
+# "scrivimi invece di mandarmi un vocale", "smettila di mandarmi audio". One phrase per line.
+invece di
+anziche
+al posto di
+piuttosto che
+piuttosto di
+smettila di
+smetti di
+smettere di
+smesso di
+finiscila di
+evita di
+evitare di
+basta
+basta di

@@ -783,6 +783,11 @@ The rules are in [ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
   the text and its sound arrive, in the voice of that character. Write down the seconds to the text and to the sound.
   Send a written message: the answer is written, piece by piece, as always
   ([P24.7](roadmap.md#p24-voice-messages), [T-VOC-10](testing.md#voice-messages)).
+- [ ] **"Mandami un vocale", written.** In a chat that follows the settings (**Dopo un vocale**), ask in your own words,
+  ten times on different days, also with "fammi sentire la tua voce" and with two messages in a row. The answer is
+  spoken, it answers what you asked, and the next one is written again. Write down each phrase that got a written
+  answer, and each voice message that you had not asked for: both go into the lists
+  ([P24.10](roadmap.md#p24-voice-messages), [T-VOC-13](testing.md#voice-messages)).
 - [ ] **What the model writes for a voice message.** Read twenty of them. They hold only words to say, no gesture, list
   or emoji, they are not longer than about a minute, and the character does not act as if you were in the same place
   ([spoken reply](prompting.md#spoken-reply), [P24.7](roadmap.md#p24-voice-messages)).

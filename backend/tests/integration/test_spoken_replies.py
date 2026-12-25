@@ -253,6 +253,31 @@ async def test_the_setting_and_the_chat_say_when_the_character_answers_by_voice(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("setting", "messages", "spoken"),
+    [
+        ("mirror", ["Mandami un vocale"], True),
+        ("mirror", ["Send me a voice note"], True),
+        ("never", ["Mandami un vocale"], False),
+        ("mirror", ["Non mandarmi vocali"], False),
+        # Several messages in a row have one reply (ADR 0100): any of them can ask.
+        ("mirror", ["Mandami un vocale", "Dai, per favore"], True),
+    ],
+)
+async def test_a_voice_message_asked_for_in_words_is_the_answer(
+    talk_with: MakeTalk, setting: VoiceReplies, messages: list[str], spoken: bool
+) -> None:
+    chat = talk_with()
+    chat.settings.set_voice_replies(setting)
+    waiting = [chat.write(message) for message in messages]
+    assert len({reply.id for reply in waiting}) == 1
+    reply = await chat.reply(waiting[0].id)
+    assert (reply.status, reply.voice is not None) == (MessageStatus.COMPLETE, spoken)
+    # The request is that of its own reply only: the next message is answered in writing.
+    assert (await chat.reply(chat.write("Grazie").id)).voice is None
+
+
+@pytest.mark.anyio
 @pytest.mark.usefixtures("drawn")
 async def test_no_photo_no_spontaneous_message_and_no_other_language_is_spoken(talk_with: MakeTalk) -> None:
     chat = talk_with()

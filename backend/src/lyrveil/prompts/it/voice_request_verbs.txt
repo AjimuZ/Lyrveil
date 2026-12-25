@@ -1,0 +1,91 @@
+# Request phrases of the detector of a voice message asked for in words (ADR 0114): what the user writes before the name
+# of a voice message. One phrase per line, words separated by spaces. Matching ignores case and accents, and works on
+# whole words.
+mandami
+mandamelo
+mandamela
+inviami
+registrami
+registra
+lasciami
+fammi
+manda
+mandi
+invia
+invii
+fai un
+fai una
+# The polite questions, as one asks a person: "mi mandi un vocale?", "puoi mandarmi un audio?".
+mi mandi
+mi manderesti
+me lo mandi
+me la mandi
+mi invii
+mi invieresti
+mi registri
+mi registreresti
+mi lasci
+mi fai un
+mi fai una
+mi faresti un
+mi faresti una
+mandarmi
+inviarmi
+registrarmi
+lasciarmi
+farmi un
+farmi una
+puoi mandare
+potresti mandare
+sai mandare
+puoi registrare
+potresti registrare
+puoi fare un
+puoi fare una
+mi puoi mandare
+mi potresti mandare
+mi puoi registrare
+mi potresti registrare
+mi puoi fare un
+mi puoi fare una
+# "non" is part of these: they invite, they do not refuse.
+perche non mi mandi
+perche non mi registri
+perche non mi fai un
+perche non mi rispondi con
+# To answer or to tell something by voice. Only with "con" or "in": "rispondi al vocale di ieri" speaks of another one.
+rispondi con
+rispondi in
+rispondimi con
+rispondimi in
+mi rispondi con
+mi rispondi in
+puoi rispondere con
+rispondermi con
+dimmelo con
+dimmelo in
+raccontamelo con
+raccontamelo in
+raccontami tutto con
+raccontami tutto in
+raccontami in
+me lo dici con
+me lo dici in
+me lo racconti con
+me lo racconti in
+# A wish.
+voglio un
+voglio una
+voglio sentire un
+vorrei un
+vorrei una
+vorrei sentire un
+preferirei un
+preferisco un
+voglio che mi mandi
+vorrei che mi mandassi
+voglio che mi rispondi con
+vorrei che mi rispondessi con
+mi piacerebbe un
+mi piacerebbe sentire un
+che ne dici di un

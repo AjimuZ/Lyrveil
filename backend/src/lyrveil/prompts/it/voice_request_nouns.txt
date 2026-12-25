@@ -1,0 +1,15 @@
+# The names of a voice message in Italian, for the detector of ADR 0114. "voce" is not here: the phrases of
+# voice_request_whole.txt hold it. One name per line.
+vocale
+vocali
+vocalino
+vocalini
+audio
+messaggio vocale
+messaggi vocali
+messaggino vocale
+messaggio audio
+messaggi audio
+nota vocale
+note vocali
+nota audio

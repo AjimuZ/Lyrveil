@@ -1,0 +1,80 @@
+# Request phrases of the detector of a voice message asked for in words, in English (ADR 0114): what the user writes
+# before the name of a voice message. One phrase per line, words separated by spaces. Matching ignores case and works on
+# whole words; an apostrophe splits words, so "I'd" is "i d".
+send me
+send a
+send another
+send some
+send one
+record me
+record a
+record another
+leave me a
+drop me a
+shoot me a
+give me a
+make me a
+# The polite questions, as one asks a person.
+can you send
+could you send
+would you send
+will you send
+can u send
+would you mind sending
+do you mind sending
+do you want to send
+do you wanna send
+why don t you send
+why not send
+can you record
+could you record
+would you record
+can you leave me
+could you leave me
+can you do a
+could you do a
+i want you to send
+i d like you to send
+i need you to send
+you should send me
+you could send me
+# To answer or to tell something by voice.
+answer with a
+answer me with a
+answer in a
+answer me in a
+reply with a
+reply to me with a
+reply in a
+respond with a
+respond to me with a
+respond in a
+can you answer with a
+can you reply with a
+can you respond with a
+could you answer with a
+could you reply with a
+tell me in a
+tell me with a
+tell me about it in a
+tell me everything in a
+say it in a
+say it with a
+# A wish.
+i want a
+i want another
+i want to hear a
+i wanna hear a
+i d like a
+i d love a
+i d prefer a
+i d rather have a
+i would like a
+i would love a
+i would prefer a
+can i have a
+can i get a
+could i have a
+could i get a
+how about a
+what about a

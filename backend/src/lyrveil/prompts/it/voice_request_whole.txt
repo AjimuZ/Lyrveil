@@ -1,0 +1,27 @@
+# Phrases that ask for a voice message by themselves in Italian, for the detector of ADR 0114. One phrase per line.
+fammi sentire la tua voce
+fammi sentire la tua bella voce
+fammi sentire un po la tua voce
+fammi sentire la voce
+fammi sentire che voce hai
+mi fai sentire la tua voce
+mi fai sentire la voce
+mi fai sentire che voce hai
+mi faresti sentire la tua voce
+farmi sentire la tua voce
+voglio sentire la tua voce
+voglio sentire che voce hai
+vorrei sentire la tua voce
+vorrei tanto sentire la tua voce
+vorrei sentire che voce hai
+ho voglia di sentire la tua voce
+mi piacerebbe sentire la tua voce
+posso sentire la tua voce
+rispondi a voce
+rispondimi a voce
+mi rispondi a voce
+dimmelo a voce
+me lo dici a voce
+raccontamelo a voce
+raccontami tutto a voce
+me lo racconti a voce

@@ -1,0 +1,41 @@
+# The words that, right before the name of a voice message, speak of one that is there already, for the detector of
+# ADR 0114: "mandami un messaggio dopo il vocale", "nel mio audio". One word per line. "dei" and "degli" stay out:
+# "mandami dei vocali" asks for new ones.
+il
+lo
+l
+la
+i
+gli
+le
+nel
+nello
+nella
+nei
+del
+dello
+della
+al
+allo
+alla
+ai
+dal
+dallo
+dalla
+sul
+sullo
+sulla
+mio
+mia
+miei
+mie
+suo
+sua
+suoi
+quel
+quello
+quella
+quei
+questo
+questa
+questi
