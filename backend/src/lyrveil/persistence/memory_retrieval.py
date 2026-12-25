@@ -76,7 +76,8 @@ _STANDING = (
     "(m.locked = 1 OR m.importance = 5 OR m.kind = 'boundary' "
     "OR (m.status = 'active' AND m.kind IN ('promise', 'open_thread')))"
 )
-# BM25 weights per column: none for the unindexed identifier, then the stemmed subject or title twice the text.
+# BM25 weights per column: none for the unindexed identifier, then twice for the stemmed text of a memory or title of an
+# episode as for the subject or the description after it.
 _MATCHING_MEMORIES = (
     f"SELECT {_MEMORY_COLUMNS}, -bm25(memory_fts, 0.0, 2.0, 1.0) AS relevance FROM memory_fts "
     f"JOIN memories AS m ON m.id = memory_fts.memory_id WHERE memory_fts MATCH :match AND {_MEMORY_FILTER} "
