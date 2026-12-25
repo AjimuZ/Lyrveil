@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from lyrveil.consistency.content_guard import check_card
-from lyrveil.consistency.likeness import check_looks
+from lyrveil.consistency.likeness import check_looks, check_tags
 from lyrveil.domain.card import CharacterCard, VisualIdentityEn, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
 from lyrveil.images.safeguards import undrawable
@@ -122,6 +122,7 @@ def validate_tags(visual: VisualProfile) -> VisualProfile:
     validate_card refuses, with the same errors; the Italian fields are not read."""
     checked = _visual(visual, load_vocabulary())
     _check_drawable(checked)
+    check_tags(visual)
     return checked
 
 

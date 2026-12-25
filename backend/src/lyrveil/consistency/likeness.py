@@ -275,6 +275,12 @@ def check_looks(visual: VisualProfile) -> None:
     for path, written in texts:
         if _asks_for_a_likeness(written) or _names_somebody_famous(written):
             raise RealPersonRefusedError(_CARD_DETAIL.format(path=path))
+    check_tags(visual)
+
+
+def check_tags(visual: VisualProfile) -> None:
+    """Returns when no free tag of a card asks for the likeness of a real person; the Italian looks are not read. Raises
+    as check_looks does."""
     lists = [
         ("visual.identity_en.extra", visual.identity_en.extra),
         ("visual.usual_outfit_en", visual.usual_outfit_en),

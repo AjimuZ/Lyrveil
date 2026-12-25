@@ -120,8 +120,9 @@ async def translate_visual_profile(
     The model reads the whole look and writes under identity_grammar, so its slots can only hold vocabulary tags and its
     outfits only the card's keys. A field whose text is empty loses its tags, unless the look had no tag at all: then
     the model may fill it from another text. The tags taken from the output are still validated by validate_tags, which
-    sanitizes them and refuses a slot outside the vocabulary, a free tag over 4 words and a tag that no picture draws. A
-    refusal gets the one repair of generate_structured, with an Italian reason that names fields and never values.
+    sanitizes them and refuses a slot outside the vocabulary, a free tag over 4 words, a tag that no picture draws and
+    one that names somebody famous or asks for a likeness. A refusal gets the one repair of generate_structured, with an
+    Italian reason that names fields and never values.
     Requires the caller's llm lease. Raises StructuredOutputInvalidError when the output and its repair are both
     refused, and lets a TextRuntimeError through for the scheduler to retry.
     """

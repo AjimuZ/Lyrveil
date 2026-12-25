@@ -17,7 +17,7 @@ from lyrveil.images.portrait import portrait
 from lyrveil.images.tags import load_vocabulary
 from lyrveil.policy import allowed, forbidden
 from lyrveil.prompts.character_draft import EXAMPLE_DESCRIPTION
-from lyrveil.services.card_rules import validate_card
+from lyrveil.services.card_rules import validate_card, validate_tags
 from unit.test_content_guard import ALLOWED_IMPORTS, FORBIDDEN_NAMES, FULL_CARD, imports_of, names_of
 from unit.test_photo_prompt import photo
 from unit.test_photo_subject import tags
@@ -172,6 +172,13 @@ def test_the_looks_and_the_free_tags_of_a_card_are_checked_and_the_detail_names_
             validate_card({"identity": {"first_name": "Alba", "age": 30}, "visual": {**fields, "render_style": style}})
         assert (saved.value.code, saved.value.status, saved.value.detail) == ("REAL_PERSON_REFUSED", 422, detail)
     assert issubclass(RealPersonRefusedError, ContentPolicyBlockedError)
+
+
+def test_the_tags_that_a_translation_writes_are_checked_as_those_of_a_save() -> None:
+    # Otherwise the next save would refuse a tag that the user never wrote.
+    with pytest.raises(RealPersonRefusedError):
+        validate_tags(looks(identity_en={"extra": ["celebrity"]}))
+    assert validate_tags(looks(usual_outfit_en=["Silver Ring"])).usual_outfit_en == ["silver ring"]
 
 
 def test_ordinary_looks_the_negative_and_the_rest_of_a_card_may_hold_a_name() -> None:
