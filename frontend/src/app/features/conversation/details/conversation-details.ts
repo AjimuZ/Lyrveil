@@ -41,6 +41,9 @@ import { DetailsRelationship } from './details-relationship';
  * - the tabs **Profilo**, **Memoria**, **Relazione** and **Chat** (WAI-ARIA tabs, the choice kept by the store). The
  *   tab bar stays under the top bar while the sections scroll.
  *
+ * In a group a row of names under the head chooses the character that all of it is about, except the images and
+ * the **Chat** tab.
+ *
  * Everything shown is data Lyrveil has. The details read their data each time they are shown and again after each finished
  * reply, while they stay shown.
  */
@@ -78,7 +81,9 @@ export class ConversationDetails {
   /** The name has scrolled under the top bar: the bar turns solid and shows the name. */
   protected readonly condensed = signal(false);
 
-  protected readonly name = computed(() => this.conversation.conversation()?.character_name ?? '');
+  /** The character that the details are about. */
+  protected readonly person = computed(() => this.conversation.character(this.details.characterId()));
+  protected readonly name = computed(() => this.person().fullName);
   protected readonly tabs = computed<readonly TabItem[]>(() => [
     { id: 'profile', label: this.translator.t('conv.details.tab.profile'), icon: 'user-round' },
     { id: 'memory', label: this.translator.t('conv.details.tab.memory'), icon: 'brain' },

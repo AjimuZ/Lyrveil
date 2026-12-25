@@ -8,16 +8,16 @@
         </button>
       }
       <div class="bar-title" aria-hidden="true">
-        <ob-avatar [name]="name() || '?'" [src]="chat.avatar_url ?? null" [size]="32" />
+        <ob-avatar [name]="name() || '?'" [src]="person().avatarUrl" [size]="32" />
         <span class="bar-name">{{ name() }}</span>
       </div>
       <div class="bar-actions">
         @if (mode() === 'page') {
-          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', chat.character_id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
+          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', person().id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
             <ob-icon name="pencil" />
           </a>
         } @else {
-          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', chat.character_id]" [attr.aria-label]="'conv.context.profile' | t">
+          <a class="ob-icon-btn ob-icon-btn--md ob-icon-btn--glass" [routerLink]="['/characters', person().id]" [attr.aria-label]="'conv.context.profile' | t">
             <ob-icon name="maximize-2" />
           </a>
         }
@@ -36,7 +36,7 @@
     </div>
 
     <header class="head" #head>
-      <ob-avatar class="avatar" ring [name]="name() || '?'" [src]="chat.avatar_url ?? null" [size]="mode() === 'page' ? 96 : 88" />
+      <ob-avatar class="avatar" ring [name]="name() || '?'" [src]="person().avatarUrl" [size]="mode() === 'page' ? 96 : 88" />
       <div class="id">
         @if (mode() === 'page') {
           <h1 class="name">{{ name() }}</h1>
@@ -48,24 +48,34 @@
         }
       </div>
       @if (mode() !== 'page') {
-        <a class="ob-icon-btn ob-icon-btn--soft edit" [routerLink]="['/characters', chat.character_id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
+        <a class="ob-icon-btn ob-icon-btn--soft edit" [routerLink]="['/characters', person().id, 'edit']" [attr.aria-label]="'conv.details.edit' | t">
           <ob-icon name="pencil" />
         </a>
       }
     </header>
 
+    @if (conversation.group().length > 0) {
+      <div class="ob-chip-row people" role="group" [attr.aria-label]="'conv.details.people' | t">
+        @for (character of conversation.characters(); track character.id) {
+          <button type="button" class="ob-chip" [attr.aria-pressed]="character.id === person().id" (click)="details.choose(character.id)">
+            {{ character.name }}
+          </button>
+        }
+      </div>
+    }
+
     @if (mode() === 'page') {
       <ul class="quick" [attr.aria-label]="'conv.details.quick' | t">
         <li>
-          <a class="tile" [routerLink]="['/characters', chat.character_id]"><ob-icon name="user-round" [size]="22" />{{ 'conv.details.quick.profile' | t }}</a>
+          <a class="tile" [routerLink]="['/characters', person().id]"><ob-icon name="user-round" [size]="22" />{{ 'conv.details.quick.profile' | t }}</a>
         </li>
         <li>
-          <a class="tile" [routerLink]="['/characters', chat.character_id, 'memory']" [queryParams]="{ conversation: chat.id }">
+          <a class="tile" [routerLink]="['/characters', person().id, 'memory']" [queryParams]="{ conversation: chat.id }">
             <ob-icon name="brain" [size]="22" />{{ 'conv.details.quick.memory' | t }}
           </a>
         </li>
         <li>
-          <a class="tile" routerLink="/gallery" [queryParams]="{ character: chat.character_id }"><ob-icon name="image" [size]="22" />{{ 'conv.details.quick.images' | t }}</a>
+          <a class="tile" routerLink="/gallery" [queryParams]="{ character: person().id }"><ob-icon name="image" [size]="22" />{{ 'conv.details.quick.images' | t }}</a>
         </li>
         <li>
           <button type="button" class="tile" (click)="find.emit()"><ob-icon name="search" [size]="22" />{{ 'conv.details.quick.find' | t }}</button>

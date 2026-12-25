@@ -35,7 +35,7 @@
         <h3 class="ob-card__title" id="dtl-changes-title">{{ 'memory.relationship.changes' | t }}</h3>
         <a
           class="ob-card__link"
-          [routerLink]="['/characters', chat.character_id, 'memory']"
+          [routerLink]="['/characters', details.characterId(), 'memory']"
           [queryParams]="{ conversation: chat.id, tab: 'relationship' }"
           aria-describedby="dtl-changes-title"
           >{{ 'conv.details.seeAll' | t }}</a

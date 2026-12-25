@@ -3,7 +3,7 @@
   <section class="ob-card" aria-labelledby="dtl-who-title">
     <div class="ob-card__header">
       <h3 class="ob-card__title" id="dtl-who-title">{{ 'conv.details.who' | t }}</h3>
-      <a class="ob-card__link" [routerLink]="['/characters', chat.character_id]" aria-describedby="dtl-who-title">{{ 'conv.context.profile' | t }}</a>
+      <a class="ob-card__link" [routerLink]="['/characters', person().id]" aria-describedby="dtl-who-title">{{ 'conv.context.profile' | t }}</a>
     </div>
     @if (details.character().error; as failure) {
       <lyr-details-failure [error]="failure" />
@@ -58,7 +58,7 @@
       <h3 class="ob-card__title" id="dtl-events-title">{{ 'conv.details.events' | t }}</h3>
       <a
         class="ob-card__link"
-        [routerLink]="['/characters', chat.character_id, 'memory']"
+        [routerLink]="['/characters', person().id, 'memory']"
         [queryParams]="{ conversation: chat.id, tab: 'events' }"
         aria-describedby="dtl-events-title"
         >{{ 'conv.details.seeAll' | t }}</a
@@ -84,7 +84,7 @@
   <section class="ob-card" aria-labelledby="dtl-images-title">
     <div class="ob-card__header">
       <h3 class="ob-card__title" id="dtl-images-title">{{ 'conv.details.images' | t }}</h3>
-      <a class="ob-card__link" routerLink="/gallery" [queryParams]="{ character: chat.character_id }" aria-describedby="dtl-images-title">{{
+      <a class="ob-card__link" routerLink="/gallery" [queryParams]="{ character: person().id }" aria-describedby="dtl-images-title">{{
         'conv.details.seeAllImages' | t
       }}</a>
     </div>
@@ -110,7 +110,7 @@
       photoAction
       class="ob-btn ob-btn--secondary ob-btn--collapse"
       routerLink="/gallery"
-      [queryParams]="{ character: chat.character_id, image: viewed() }"
+      [queryParams]="{ character: sender(), image: viewed() }"
       replaceUrl
       [attr.aria-label]="'gallery.openIn' | t"
     >

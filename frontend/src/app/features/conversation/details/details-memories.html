@@ -30,7 +30,7 @@
     }
     <a
       class="ob-btn ob-btn--tonal ob-btn--block studio"
-      [routerLink]="['/characters', chat.character_id, 'memory']"
+      [routerLink]="['/characters', details.characterId(), 'memory']"
       [queryParams]="{ conversation: chat.id }"
       ><ob-icon name="brain" [size]="18" />{{ 'conv.context.memory' | t }}</a
     >

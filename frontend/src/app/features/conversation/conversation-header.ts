@@ -57,11 +57,11 @@ export type SelectionAction = keyof SelectionTools;
  * - **Cerca nella chat** (`search`) emits `find`; **Dettagli** (`panel-right`, from 640 px) emits `togglePanel` and
  *   reports `panelShown` as `aria-expanded`;
  * - **Altre azioni** (`ellipsis-vertical`), a WAI-ARIA menu in a native popover: **Apri il profilo**, **Memoria** (the
- *   Memory Studio), **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or **Ripristina dall'archivio**, **Non
- *   scrivermi per primo** while the character may write first in this chat (R-SAF-05), which stops it at once,
- *   **Scarica la chat**, which first says what the file holds (`lyr-download-chat-dialog`), and **Elimina la chat**,
- *   which opens the one confirmation (`lyr-delete-chat-dialog`) and, once the chat is deleted for good, returns to
- *   `/chats`.
+ *   Memory Studio), both for each character in a group, **Fissa in alto** or **Rimuovi dalla cima**, **Archivia** or
+ *   **Ripristina dall'archivio**, **Non scrivermi per primo** while the character may write first in this chat
+ *   (R-SAF-05), which stops it at once, **Scarica la chat**, which first says what the file holds
+ *   (`lyr-download-chat-dialog`), and **Elimina la chat**, which opens the one confirmation (`lyr-delete-chat-dialog`)
+ *   and, once the chat is deleted for good, returns to `/chats`.
  *
  * While `selection` is set (a long press on a message, on phones and touch screens) the bar gives way to the selection
  * bar: **Chiudi la selezione**, then the selected message's actions as icons with their usual names (**Copia**,

@@ -65,7 +65,8 @@ export function isDetailsSection(value: string): value is DetailsSection {
  * Data: `load` reads the character (`GET /characters/{id}`), its primary avatar for the picture at the top
  * (`/characters/{id}/assets`), the chat's relationship and its change log, its newest memories in use and its newest
  * images. Each part keeps its own failure, and a read that a newer one overtook is dropped. Nothing is cached across
- * openings: the details read again each time they are drawn.
+ * openings: the details read again each time they are drawn. In a group every part is about one character, the first
+ * until `choose` names another, except the images, which are those of the chat.
  */
 @Injectable()
 export class ConversationDetailsStore {
@@ -76,6 +77,8 @@ export class ConversationDetailsStore {
 
   private readonly conversationState = signal<string | null>(null);
   private readonly characterIdState = signal<string | null>(null);
+  /** The character of a group that the user chose. */
+  private readonly chosenState = signal<string | null>(null);
   private readonly dockState = signal(matchesMedia(DOCK_QUERY));
   private readonly narrowState = signal(matchesMedia(NARROW_QUERY));
   private readonly collapsedState = signal(loadPanelCollapsed());
@@ -110,10 +113,15 @@ export class ConversationDetailsStore {
   /** The URL is the details page and the screen is narrow: the chat is hidden and the details fill the screen. */
   readonly page = computed(() => this.mode() === 'page' && this.pageState());
   readonly section = this.sectionState.asReadonly();
+  /** The character that the details are about; null before the chat has loaded. */
+  readonly characterId = computed(() => {
+    const first = this.characterIdState();
+    return first === null ? null : (this.chosenState() ?? first);
+  });
   /** The chat and its character once both are known, as one key: what `load` reads for. Null before. */
   readonly subject = computed(() => {
     const conversation = this.conversationState();
-    const character = this.characterIdState();
+    const character = this.characterId();
     return conversation === null || character === null ? null : `${conversation}:${character}`;
   });
 
@@ -145,20 +153,34 @@ export class ConversationDetailsStore {
     );
   }
 
-  /** The screen opened a chat: a new chat starts on the first section, with nothing read yet. */
+  /** The screen opened a chat: a new chat starts on the first section and character, with nothing read yet. */
   follow(conversationId: string, characterId: string | null): void {
     if (conversationId !== this.conversationState()) {
-      this.ticket++;
       this.sectionState.set('profile');
       this.drawerOpen.set(false);
-      this.characterPart.set(part(null, true));
-      this.heroState.set(null);
-      this.relationshipPart.set(part(null, true));
-      this.memoriesPart.set(part([], true));
-      this.imagesPart.set(part([], true));
+      this.chosenState.set(null);
+      this.forget();
     }
     this.conversationState.set(conversationId);
     this.characterIdState.set(characterId);
+  }
+
+  /** Shows another character of a group, on the section that is open. */
+  choose(characterId: string): void {
+    if (characterId !== this.characterId()) {
+      this.chosenState.set(characterId);
+      this.forget();
+    }
+  }
+
+  /** Drops what was read, and the answers on their way: they are about another chat or character. */
+  private forget(): void {
+    this.ticket++;
+    this.characterPart.set(part(null, true));
+    this.heroState.set(null);
+    this.relationshipPart.set(part(null, true));
+    this.memoriesPart.set(part([], true));
+    this.imagesPart.set(part([], true));
   }
 
   /**
@@ -241,26 +263,27 @@ export class ConversationDetailsStore {
   /** Reads every part of the details for the open chat. Does nothing before `follow`. */
   async load(): Promise<void> {
     const conversationId = this.conversationState();
-    const characterId = this.characterIdState();
+    const characterId = this.characterId();
     if (conversationId === null || characterId === null) {
       return;
     }
     const ticket = ++this.ticket;
     const character = encodeURIComponent(characterId);
     const chat = encodeURIComponent(conversationId);
+    const member = { character_id: characterId };
     await Promise.all([
       this.read(ticket, this.characterPart, () => this.get<StoredCharacter>(`/characters/${character}`)),
       this.readHero(ticket, character),
       this.read(ticket, this.relationshipPart, async () => {
         const [state, history] = await Promise.all([
-          this.get<Relationship>(`/conversations/${chat}/relationship`),
-          this.get<{ items: readonly StateChange[] }>(`/conversations/${chat}/relationship/history`),
+          this.get<Relationship>(`/conversations/${chat}/relationship`, member),
+          this.get<{ items: readonly StateChange[] }>(`/conversations/${chat}/relationship/history`, member),
         ]);
         return { state, changes: history.items };
       }),
       this.read(ticket, this.memoriesPart, async () => {
         const page = await this.get<MemoryPage>('/memories', {
-          character_id: characterId,
+          ...member,
           conversation_id: conversationId,
           status: ['active', 'uncertain'],
           limit: DETAILS_MEMORIES,

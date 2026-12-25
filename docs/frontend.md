@@ -563,6 +563,12 @@ provides its own `ConversationStore` and opens the chat named by the route.
     `PATCH /conversations/{id}` with `debug_mode` (`ConversationStore.setDebugMode`) and the chat takes the answer, so
     the header's **Debug** pill follows; the server applies it from the next reply. A refusal puts the switch back and
     shows in the screen's error banner.
+  - **In a group (P23.11)** the details are about one character at a time. A row with the first names, **Di chi sono i
+    dettagli**, chooses it, and the first one is chosen when the chat opens (`ConversationDetailsStore.choose`). The
+    picture, **Chi è**, the state, the events, the memories, the relationship and every link are of that character. The
+    photos are those of the whole chat, each named after who sent it, and the **Chat** tab is the same for everybody,
+    without **Messaggi spontanei**, because nobody writes first in a group. The header's **Altre azioni** has **Profilo
+    di ‹nome›** and **Memoria di ‹nome›** for each one. Written, not yet run.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.

@@ -145,6 +145,10 @@
 }
 
 // ---- Quick actions (phone page): four tiles sharing the row, each one whole touch target. --------------------------
+.people {
+  margin: var(--ob-sp-4) var(--pad) 0;
+}
+
 .quick {
   display: flex;
   gap: var(--ob-sp-2);

@@ -71,12 +71,15 @@ export function isDrawing(message: Message): boolean {
   return isActive(message) && (message.kind === 'image' || message.kind === 'mixed');
 }
 
-/** A character as a chat calls it: by the first name in a group, by the whole name where it is alone. */
+/** A character as a chat calls it: `name` is the first name in a group, and the whole name where it is alone. */
 export interface ShownCharacter {
   readonly id: string;
   readonly name: string;
+  readonly fullName: string;
   readonly avatarUrl: string | null;
 }
+
+const NOBODY: ShownCharacter = { id: '', name: '', fullName: '', avatarUrl: null };
 
 /** The `label_key`s of `gpu.state` that mean the GPU is busy with an image (docs/gpu-orchestration.md, Labels). */
 const IMAGE_WORK_LABELS: ReadonlySet<string> = new Set(['gpu.state.waiting', 'gpu.state.drawing']);
@@ -167,6 +170,21 @@ export class ConversationStore {
   readonly conversation = this.conversationState.asReadonly();
   /** The characters of a group, in their order; none in a chat with one character. */
   readonly group = computed(() => groupMembers(this.conversationState()));
+  /** Every character of the chat, in their order; none while it loads. */
+  readonly characters = computed<readonly ShownCharacter[]>(() => {
+    const chat = this.conversationState();
+    if (chat === null) {
+      return [];
+    }
+    const { character_id: id, character_name: name, avatar_url: avatarUrl = null } = chat;
+    const group = this.group().map((member) => ({
+      id: member.character_id,
+      name: member.first_name,
+      fullName: member.name,
+      avatarUrl: member.avatar_url,
+    }));
+    return group.length > 0 ? group : [{ id, name, fullName: name, avatarUrl }];
+  });
   /** The loaded messages, ascending by `seq`. Text of a reply still being produced is in `streams`. */
   readonly messages = this.messagesState.asReadonly();
   /** True until the first page arrives. */
@@ -287,13 +305,15 @@ export class ConversationStore {
     });
   }
 
-  /** The character that writes or wrote `message`: its member in a group, else the character of the chat. */
+  /** The character `id` of the chat, or the first one for an id that is not in it. */
+  character(id: string | null | undefined): ShownCharacter {
+    const characters = this.characters();
+    return characters.find((character) => character.id === id) ?? characters[0] ?? NOBODY;
+  }
+
+  /** The character that writes or wrote `message`; the first one for a message of the user. */
   characterOf(message: Message): ShownCharacter {
-    const chat = this.conversationState();
-    const member = memberOf(chat, message.character_id);
-    return member === null
-      ? { id: chat?.character_id ?? '', name: chat?.character_name ?? '', avatarUrl: chat?.avatar_url ?? null }
-      : { id: member.character_id, name: member.first_name, avatarUrl: member.avatar_url };
+    return this.character(message.character_id);
   }
 
   /** Loads the chat and its newest page, connects the socket and starts following events. Safe to call again. */

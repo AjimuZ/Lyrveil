@@ -38,6 +38,7 @@ export class DetailsOverview {
   protected readonly conversation = inject(ConversationStore);
   private readonly translator = inject(Translator);
 
+  protected readonly person = computed(() => this.conversation.character(this.details.characterId()));
   protected readonly who = computed(() => {
     const identity = this.details.character().data?.card.identity;
     return (identity?.narrative_identity.trim() || identity?.biography.trim()) ?? '';
@@ -59,13 +60,17 @@ export class DetailsOverview {
   );
   /** The id of the image open full screen, or null. */
   protected readonly viewed = signal<string | null>(null);
+  /** The character that sent the open image, whose gallery holds it. */
+  protected readonly sender = computed(
+    () => this.conversation.character(this.details.images().data.find((image) => image.id === this.viewed())?.character_id).id,
+  );
   protected readonly photos = computed<readonly ViewerPhoto[]>(() =>
     this.details.images().data.map((image) => ({
       id: image.id,
       url: image.url,
       alt: image.user_request,
-      name: this.conversation.conversation()?.character_name ?? '',
-      avatarUrl: this.conversation.conversation()?.avatar_url ?? null,
+      name: this.conversation.character(image.character_id).fullName,
+      avatarUrl: this.conversation.character(image.character_id).avatarUrl,
       when: photoMoment(image.created_at, new Date(), this.translator),
       kind: '',
       fileName: photoFileName(image.id, image.created_at),

@@ -65,7 +65,10 @@
     <lyr-world-links kind="conversation" [targetId]="chat.id" />
   </div>
 
-  <lyr-details-proactive />
+  <!-- Nobody writes first in a group (ADR 0090). -->
+  @if (conversation.group().length === 0) {
+    <lyr-details-proactive />
+  }
 
   <lyr-details-voice />
 

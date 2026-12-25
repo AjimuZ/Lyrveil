@@ -69,6 +69,16 @@ const chat: Conversation = {
   scenario_title: 'Serata film',
 };
 
+const group: Conversation = {
+  ...chat,
+  character_name: 'Alba Neri',
+  title: 'Alba, Dario',
+  members: [
+    { character_id: 'ch1', first_name: 'Alba', name: 'Alba Neri', avatar_url: null },
+    { character_id: 'ch2', first_name: 'Dario', name: 'Dario Conti', avatar_url: null },
+  ],
+};
+
 const character = {
   id: 'ch1',
   full_name: 'Alba',
@@ -121,21 +131,26 @@ const idleSocket: SocketLike = {
 /** The images of the chat; a test sets them before it opens the screen. */
 let images: object[] = [];
 
+/** The chat that the backend answers with; a test sets it before it opens the screen. */
+let opened: Conversation = chat;
+
 /** What the backend answers for each route the screen and the details read. */
 function answer(request: TestRequest): void {
   const url = request.request.url;
   if (url === '/api/v1/conversations/c1') {
-    request.flush(chat);
+    request.flush(opened);
   } else if (url === '/api/v1/conversations/c1/messages') {
     request.flush({ items: [], next_before_seq: null });
   } else if (url === '/api/v1/characters/ch1') {
     request.flush(character);
+  } else if (url === '/api/v1/characters/ch2') {
+    request.flush({ ...character, id: 'ch2', card: { identity: { ...character.card.identity, age: 34, occupation: 'cuoco' } } });
   } else if (url === '/api/v1/conversations/c1/relationship') {
     request.flush(relationship);
   } else if (url === '/api/v1/conversations/c1/proactive') {
     request.flush(proactive);
   } else if (url.endsWith('/read')) {
-    request.flush(chat);
+    request.flush(opened);
   } else if (url === '/api/v1/images') {
     request.flush({ items: images, next_cursor: null });
   } else {
@@ -167,6 +182,7 @@ afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
   images = [];
+  opened = chat;
 });
 
 function install(width: number): ReturnType<typeof fakeViewport> {
@@ -287,8 +303,8 @@ describe('ConversationDetailsStore', () => {
     backend.expectOne((request) => request.url === '/api/v1/characters/ch1/assets').flush({
       items: [{ id: 'a1', is_primary: true, url: '/media/assets/a1/original' }],
     });
-    backend.expectOne('/api/v1/conversations/c1/relationship').flush(relationship);
-    backend.expectOne('/api/v1/conversations/c1/relationship/history').flush({ items: [] });
+    backend.expectOne('/api/v1/conversations/c1/relationship?character_id=ch1').flush(relationship);
+    backend.expectOne('/api/v1/conversations/c1/relationship/history?character_id=ch1').flush({ items: [] });
     const memories = backend.expectOne((request) => request.url === '/api/v1/memories');
     expect(memories.request.params.get('conversation_id')).toBe('c1');
     expect(memories.request.params.getAll('status')).toEqual(['active', 'uncertain']);
@@ -303,6 +319,38 @@ describe('ConversationDetailsStore', () => {
     expect(store.relationship().data?.state.written).toBe(true);
     expect(store.memories().error).toBeNull();
     expect(store.images().error).not.toBeNull();
+  });
+
+  it('is about the character of a group that the user chose, until another chat opens (T-GRP-11)', async () => {
+    setup(1440);
+    const first = store.load();
+    store.choose('ch2');
+    // The chat tells its first character again whenever it changes, and the choice stays.
+    store.follow('c1', 'ch1');
+    expect([store.characterId(), store.subject()]).toEqual(['ch2', 'c1:ch2']);
+    for (const request of backend.match(() => true)) {
+      answer(request);
+    }
+    await first;
+    expect(store.character().data).toBeNull();
+
+    const loading = store.load();
+    const asked = backend.match(() => true);
+    const about = asked.map((request) => request.request.urlWithParams.replace('/api/v1/', ''));
+    expect(about.slice(0, 4)).toEqual([
+      'characters/ch2',
+      'characters/ch2/assets?kind=avatar',
+      'conversations/c1/relationship?character_id=ch2',
+      'conversations/c1/relationship/history?character_id=ch2',
+    ]);
+    expect(about[4]).toContain('memories?character_id=ch2&conversation_id=c1');
+    expect(about[5]).toContain('images?conversation_id=c1');
+    asked.forEach(answer);
+    await loading;
+    expect(store.character().data?.id).toBe('ch2');
+
+    store.follow('c2', 'ch3');
+    expect(store.characterId()).toBe('ch3');
   });
 
   it('drops the answers of a chat that is no longer open', async () => {
@@ -381,6 +429,48 @@ describe('details in the conversation screen', () => {
     await harness.fixture.whenStable();
     expect(root().querySelector('aside#context-panel')).toBeNull();
     expect(detailsButton()?.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows one character of a group at a time, chosen by name, and no spontaneous messages (T-GRP-11)', async () => {
+    opened = group;
+    images = [{ id: 'i1', url: '/i1', thumbnail_url: '/t', user_request: '', character_id: 'ch2', created_at: new Date().toISOString() }];
+    await open(1440, '/chats/c1');
+    const aside = root().querySelector('aside#context-panel') as HTMLElement;
+    const link = (text: string): string | null | undefined =>
+      Array.from(aside.querySelectorAll('a')).find((item) => item.textContent?.trim() === text)?.getAttribute('href');
+    const names = Array.from(aside.querySelectorAll<HTMLButtonElement>('[aria-label="Di chi sono i dettagli"] button'));
+    const pressed = (): (string | null)[] => names.map((button) => button.getAttribute('aria-pressed'));
+    expect(names.map((button) => button.textContent?.trim())).toEqual(['Alba', 'Dario']);
+    expect(pressed()).toEqual(['true', 'false']);
+    expect(aside.querySelector('h2')?.textContent?.trim()).toBe('Alba Neri');
+    expect(link('Apri il profilo')).toBe('/characters/ch1');
+
+    names[1]?.click();
+    await flushAll();
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(aside.querySelector('h2')?.textContent?.trim()).toBe('Dario Conti');
+    expect(aside.querySelector('.line')?.textContent?.trim()).toBe('34 anni · cuoco');
+    expect(link('Apri il profilo')).toBe('/characters/ch2');
+
+    // The images are those of the chat, each with who sent it.
+    names[0]?.click();
+    await flushAll();
+    aside.querySelector<HTMLButtonElement>('button.thumb')?.click();
+    await harness.fixture.whenStable();
+    expect(aside.querySelector('lyr-photo-viewer h2')?.textContent?.trim()).toBe('Dario Conti');
+    expect(aside.querySelector('a[aria-label="Apri in Immagini"]')?.getAttribute('href')).toBe('/gallery?character=ch2&image=i1');
+    TestBed.inject(Location).back();
+    await flushAll();
+
+    Array.from(aside.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find((tab) => tab.textContent?.trim() === 'Chat')
+      ?.click();
+    await flushAll();
+    expect(aside.querySelector('[data-testid="context-persona"]')?.textContent?.trim()).toBe('Ben');
+    expect(aside.querySelector('[data-testid="details-proactive"]')).toBeNull();
+
+    const menu = Array.from(root().querySelectorAll('#conversation-menu a')).map((item) => item.textContent?.trim());
+    expect(menu).toEqual(['Profilo di Alba', 'Memoria di Alba', 'Profilo di Dario', 'Memoria di Dario']);
   });
 
   it('opens an image of the Profilo tab full screen, with a link to it in the gallery (T-IMG-20)', async () => {

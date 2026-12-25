@@ -34,7 +34,7 @@ import { DetailsVoice } from './details-voice';
  * - **Memoria condivisa**, a switch: while on, this chat and the others of the same character and persona that have it
  *   on use each other's memories (ADR 0079).
  * - **Messaggi spontanei** (`lyr-details-proactive`, P07.7): whether the character may write first in this chat, and the
- *   rules it follows.
+ *   rules it follows. Not in a group, where nobody writes first.
  * - **Risposte vocali** (`lyr-details-voice`, P24.9): when the character answers with its voice in this chat.
  * - **Modalità debug**, a switch that is off for a new chat: while on, the character goes along with every request of
  *   the user and does what the user says; the safety limits stay.

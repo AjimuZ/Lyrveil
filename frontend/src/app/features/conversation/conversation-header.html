@@ -140,18 +140,23 @@
       (toggle)="toggled($event)"
       (keydown)="menuKey($event)"
     >
-      <a class="ob-menu__item" role="menuitem" tabindex="-1" [routerLink]="['/characters', conversation.character_id]" (click)="closeMenu()">
-        <ob-icon name="user-round" [size]="18" />{{ 'conv.context.profile' | t }}
-      </a>
-      <a
-        class="ob-menu__item"
-        role="menuitem"
-        tabindex="-1"
-        [routerLink]="['/characters', conversation.character_id, 'memory']"
-        (click)="closeMenu()"
-      >
-        <ob-icon name="brain" [size]="18" />{{ 'conv.menu.memory' | t }}
-      </a>
+      @let group = store.group().length > 0;
+      @for (character of store.characters(); track character.id) {
+        <a class="ob-menu__item" role="menuitem" tabindex="-1" [routerLink]="['/characters', character.id]" (click)="closeMenu()">
+          <ob-icon name="user-round" [size]="18" />
+          {{ (group ? 'conv.menu.profileOf' : 'conv.context.profile') | t: { name: character.name } }}
+        </a>
+        <a
+          class="ob-menu__item"
+          role="menuitem"
+          tabindex="-1"
+          [routerLink]="['/characters', character.id, 'memory']"
+          (click)="closeMenu()"
+        >
+          <ob-icon name="brain" [size]="18" />
+          {{ (group ? 'conv.menu.memoryOf' : 'conv.menu.memory') | t: { name: character.name } }}
+        </a>
+      }
       <div class="ob-menu__sep" role="separator"></div>
       <button type="button" class="ob-menu__item" role="menuitem" tabindex="-1" (click)="pin()">
         <ob-icon [name]="conversation.pinned ? 'pin-off' : 'pin'" [size]="18" />
