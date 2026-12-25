@@ -40,13 +40,13 @@
   <p class="footnote">{{ 'conv.details.setupNote' | t }}</p>
 
   <section class="ob-card">
-    <h3 class="ob-card__title" id="dtl-note-title">{{ 'conv.context.note' | t }}</h3>
+    <h3 class="ob-card__title">{{ 'conv.context.note' | t }}</h3>
     <p class="hint" id="dtl-note-hint">{{ 'conv.context.noteHint' | t }}</p>
     <form class="note" (submit)="saveNote($event)">
       <textarea
         class="ob-textarea"
         rows="3"
-        aria-labelledby="dtl-note-title"
+        [attr.aria-label]="'conv.context.note' | t"
         aria-describedby="dtl-note-hint"
         [attr.maxlength]="noteLimit"
         [value]="noteText()"
