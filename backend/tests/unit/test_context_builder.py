@@ -546,9 +546,10 @@ async def test_a_dictated_message_says_so_and_the_retrieval_reads_only_its_words
     # The history marks the user's note alone: not the character's voice, and not a transcript that the user corrected.
     assert built.prompt.text.count("(vocale) ") == 1
     assert "(vocale) Ho visto Marta al porto." in built.prompt.prefix
-    [query] = retriever.queries
-    assert query.text.endswith("Sta benone.\nTi saluta.")
-    assert "(vocale)" not in query.text
+    # The builder asks again when the prompt has room for more memories, always with the same words.
+    [asked] = {query.text for query in retriever.queries}
+    assert asked.endswith("Sta benone.\nTi saluta.")
+    assert "(vocale)" not in asked
 
 
 @pytest.mark.anyio

@@ -535,7 +535,8 @@ def test_an_image_profile_with_several_files_is_downloaded_file_by_file(
         ({"files": []}, "files"),
         ({"file": "model.safetensors"}, "not both"),
         ({"role": "lora"}, "role must be one of"),
-        ({"role": "vae"}, "one file for each of"),
+        ({"role": "vae", "name": "second-vae.safetensors"}, "one file for each of"),
+        ({"role": "vae"}, "twice"),
         ({"name": "../model.safetensors"}, "does not match"),
         ({"name": "model.ckpt"}, "does not match"),
         ({"name": ".model.safetensors"}, "does not match"),
@@ -585,7 +586,7 @@ def test_a_catalog_without_speech_profiles_says_so(context: Context, capsys: pyt
     ],
 )
 def test_the_catalog_refuses_invalid_speech_entries(tmp_path: Path, fields: dict[str, Any], message: str) -> None:
-    entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"}, **fields)
+    entry = speech_entry("voice-model", "speech", {"voice.bin": b"v"}) | fields
     with pytest.raises(CatalogError, match=message):
         load_catalog(write_catalog(tmp_path / "catalog.json", [], [], [entry]))
 

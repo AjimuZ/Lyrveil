@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from lyrveil.jobs.policy import JobClass, JobKind, JobStatus, RequiredMode, policy_for
+from lyrveil.jobs.policy import JobClass, JobKind, JobStatus, Lane, RequiredMode, policy_for
 from lyrveil.jobs.queue import Job
 from lyrveil.jobs.selection import GpuMode, ImageBatch, QueueSnapshot, SchedulingRules, decide, preempts
 
@@ -144,8 +144,11 @@ def test_only_foreground_work_preempts_and_only_background_work_is_preempted() -
 
 
 def test_the_documented_priorities_order_the_queue() -> None:
-    # docs/gpu-orchestration.md (Job kinds and priorities): lower runs first, replies before everything else.
+    # docs/gpu-orchestration.md (Job kinds and priorities): lower runs first, replies before everything else that the
+    # worker of the GPU runs. The speech has a worker of its own, which hears what was said before it speaks.
     order = sorted(JobKind, key=lambda kind: policy_for(kind).priority)
-    assert order[:2] == [JobKind.CHAT_REPLY, JobKind.CHAT_REGENERATE]
-    assert order[-1] is JobKind.MAINTENANCE
+    main = [kind for kind in order if policy_for(kind).lane is Lane.MAIN]
+    assert main[:2] == [JobKind.CHAT_REPLY, JobKind.CHAT_REGENERATE]
+    assert main[-1] is JobKind.MAINTENANCE
+    assert [kind for kind in order if kind not in main] == [JobKind.VOICE_TRANSCRIPTION, JobKind.VOICE_SYNTHESIS]
     assert policy_for(JobKind.IMAGE_REQUEST).required_mode("render") is RequiredMode.IMAGE
