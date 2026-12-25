@@ -126,7 +126,7 @@ class MessageService:
         and ContentPolicyBlockedError, saving nothing, for an image request that describes a minor or, as
         RealPersonRefusedError, that asks for the likeness of a real person.
         """
-        _check_text(content)
+        check_text(content)
         if intent == "image" and self._images is None:
             raise ConflictError("La generazione di immagini dalla chat non è ancora disponibile.")
         if self._images is not None and self._wants_image(conversation_id, content, intent):
@@ -225,7 +225,7 @@ class MessageService:
         `send` does, and ConflictError for a system message, one still being produced, or a voice note without a
         transcript: an edit asks for no reply, so VoiceMessageService takes its text instead.
         """
-        _check_text(content)
+        check_text(content)
         moment = self._clock()
         now = to_utc_text(moment)
 
@@ -454,7 +454,9 @@ class MessageService:
             raise ConflictError(_QUEUE_FULL) from None
 
 
-def _check_text(content: str) -> None:
+def check_text(content: str) -> None:
+    """Returns when `content` can be the text of a message. Raises ValidationFailedError for a blank one and
+    PayloadTooLargeError over MAX_MESSAGE_CHARS."""
     if not content.strip():
         raise ValidationFailedError("Il messaggio è vuoto.")
     if len(content) > MAX_MESSAGE_CHARS:

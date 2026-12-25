@@ -671,6 +671,7 @@ These routes are not in `backend/openapi.json` until it is next regenerated with
 | Method and path | Purpose |
 | --- | --- |
 | `POST /conversations/{id}/voice-messages` | Send a voice note. |
+| `POST /messages/{id}/transcript` | Send a note that got no transcript again: `{}` transcribes it once more, `{"content": "..."}` takes the text that the user typed. |
 | `GET /voice` | What works now: `{"enabled": true, "replies": "mirror", "transcription_ready": true, "speech_ready": false}`. |
 | `GET /media/voice/{id}` | The sound, `audio/wav`, outside `/api/v1` like the images. `Range` gives a part of it with `206`. |
 
@@ -714,6 +715,18 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 
 A reply that has another message to answer stays in every case. A failed note never enters a prompt, a memory, a summary
 or a search, and `PATCH /messages/{id}` answers `409` for it, because an edit asks for no reply.
+
+**A second chance.** `POST /messages/{id}/transcript` is for a `failed` note only. It answers `202` with the body of the
+upload. The note is sent **now**: it keeps its `id` and its sound, and gets a new `seq` at the end of the chat and a new
+`created_at`, so the client moves it. Then it joins the reply that waits, or gets one of its own.
+
+- `{}` makes it `queued` again. While it is being transcribed the call changes nothing and answers the note as it is.
+- `{"content"}` makes it `complete` at once, with `edited_at`, since the text is not what the computer heard. `job` is then
+  the reply, or the photo when the text asks for one, as a written message would. It needs no voice model, and works while
+  `voice.enabled` is off.
+- `404` for a missing message; `409` for a message that is not a note or has its text (`PATCH` corrects it), an archived
+  chat and a full queue, for `{}` while `voice.enabled` is off, and for a text while the note is being transcribed; `413`
+  and `422` for a text that a send would refuse, `CONTENT_POLICY_BLOCKED` included. Nothing changes then.
 
 `voice.error_code` of a failed note:
 

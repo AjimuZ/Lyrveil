@@ -3,6 +3,9 @@
 A note is saved before anything listens to it: its sound first, then in one transaction the message without a text, its
 reply and the two jobs. It enters the chat as a written message does (lyrveil.services.messages.take_place), and its
 reply waits for the transcript that VoiceTranscriptionService writes.
+
+A note that got no transcript is sent again, transcribed once more or with a text that the user types. It then takes a
+new place at the end of the chat: replies, memories and summaries have already passed the old one.
 """
 
 import hashlib
@@ -12,10 +15,12 @@ from datetime import UTC, datetime
 
 from sqlalchemy import Connection, Engine
 
+from lyrveil.consistency.content_guard import check_image_request
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, JobRef, Message, MessageStatus, VariantSource, VariantStatus
+from lyrveil.domain.voice import VoiceStatus
 from lyrveil.jobs.policy import JobKind
 from lyrveil.jobs.queue import Job, JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
@@ -25,10 +30,12 @@ from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as repository
 from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence import voice as voice_repository
-from lyrveil.persistence.voice import NewRecording
+from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
-from lyrveil.services.messages import insert_reply, insert_with_variant, take_place
+from lyrveil.services.images import ImageService, asks_for_photo
+from lyrveil.services.messages import check_text, insert_reply, insert_with_variant, take_place
 from lyrveil.services.voice_clips import clip_path, remove_files
+from lyrveil.services.voice_notes import write_transcript
 
 _NO_CHAT = "Conversazione non trovata."
 _ARCHIVED = "La conversazione è archiviata."
@@ -36,6 +43,10 @@ _OFF = "I messaggi vocali sono disattivati nelle impostazioni."
 _QUEUE_FULL = "Troppe richieste in coda: riprova tra poco."
 _ALREADY_SENT = "Questo messaggio è già stato inviato come testo."
 _DELETED = "Il vocale è stato eliminato."
+_NO_MESSAGE = "Messaggio non trovato."
+_NOT_A_NOTE = "Questo messaggio non è un vocale."
+_HAS_TEXT = "Il vocale ha già il suo testo. Per correggerlo, modifica il messaggio."
+_BUSY = "Il vocale è ancora in trascrizione."
 
 
 def _utc_now() -> datetime:
@@ -77,6 +88,7 @@ class VoiceMessageService:
         self._media = media
         self._clock = clock
         self._queue = queue or JobQueue(clock=clock)
+        self._images = ImageService(engine, media, self._queue, clock)
 
     def send(self, conversation_id: str, data: bytes, *, client_message_id: str) -> SentNote:
         """Saves the WAV `data` as a voice note of the user and queues its transcription and its reply. Blocks.
@@ -112,14 +124,81 @@ class VoiceMessageService:
         self._media.save(sound.path, data)
         kept = False
         try:
-            sent = write(self._engine, save)
+            sent = self._write(save)
             kept = sent.message.voice is not None and sent.message.voice.id == clip_id
             return sent
-        except QueueFullError:
-            raise ConflictError(_QUEUE_FULL) from None
         finally:
             if not kept:
                 remove_files(self._media, [sound.path])
+
+    def transcribe_again(self, message_id: str) -> SentNote:
+        """Queues one more transcription of a note that got no text, at the end of the chat, with the reply that waits
+        for it. A note that is being transcribed is returned as it is, so a repeated request makes one job.
+
+        Raises NotFoundError for a missing or deleted message, and ConflictError for a message that is not a voice note
+        or has its text, an archived chat, a full queue and while voice messages are off; nothing changes then.
+        """
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> SentNote:
+            note, clip = _note_without_text(connection, message_id)
+            conversation = _open_chat(connection, note.conversation_id)
+            if note.job_id is not None:
+                return _answered(connection, note)
+            seq, joined = take_place(connection, conversation.id, now)
+            repository.update_variant(connection, clip.variant_id, status=VariantStatus.STREAMING.value)
+            repository.update_message(connection, note.id, seq=seq, created_at=now, status=MessageStatus.QUEUED.value)
+            voice_repository.set_state(connection, clip.id, VoiceStatus.QUEUED, now)
+            self._queue_transcription(connection, conversation, note.id, clip.id)
+            reply = joined or insert_reply(connection, conversation.id, now)
+            self._queue_reply(connection, conversation, note.id, reply)
+            return _sent(connection, note.id, reply.id)
+
+        return self._write(work)
+
+    def write_text(self, message_id: str, content: str) -> SentNote:
+        """Gives `content`, which the user typed, to a note that got no transcript, sends it at the end of the chat and
+        queues its answer: a photo when the text asks for one (asks_for_photo), a reply otherwise. The message counts as
+        edited: its text is not what the computer heard.
+
+        Raises the errors of lyrveil.services.messages.check_text, ContentPolicyBlockedError for a request of a photo
+        that the safeguards refuse, NotFoundError and ConflictError as `transcribe_again`, and ConflictError while the
+        note is being transcribed. In all these cases nothing changes. It works also while voice messages are off.
+        """
+        check_text(content)
+        failed, _ = read(self._engine, lambda connection: _note_without_text(connection, message_id))
+        photo = asks_for_photo(self._engine, failed.conversation_id, content)
+        if photo:
+            check_image_request(content)
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> SentNote:
+            note, clip = _note_without_text(connection, message_id)
+            conversation = _open_chat(connection, note.conversation_id, needs_voice=False)
+            if note.job_id is not None:
+                raise ConflictError(_BUSY)
+            if photo:
+                # As for a written request: a photo never joins the reply that waits.
+                seq, joined = repository.take_seq(connection, conversation.id, now), None
+            else:
+                seq, joined = take_place(connection, conversation.id, now)
+            repository.update_message(connection, note.id, seq=seq, created_at=now, edited_at=now)
+            write_transcript(connection, clip, content, now)
+            if photo:
+                sent = self._images.queue_proposed(connection, conversation.id, content, key=photo_key(note.id))
+                return _sent(connection, note.id, sent.reply.id)
+            reply = joined or insert_reply(connection, conversation.id, now)
+            self._queue_reply(connection, conversation, note.id, reply)
+            return _sent(connection, note.id, reply.id)
+
+        return self._write(work)
+
+    def _write(self, work: Callable[[Connection], SentNote]) -> SentNote:
+        """Runs `work` in one write transaction, undone when the queue is full, which raises ConflictError."""
+        try:
+            return write(self._engine, work)
+        except QueueFullError:
+            raise ConflictError(_QUEUE_FULL) from None
 
     def _save(
         self, connection: Connection, conversation: Conversation, sound: _Sound, client_message_id: str, now: str
@@ -194,17 +273,32 @@ def photo_key(note_id: str) -> str:
     return f"image_request:{note_id}"
 
 
-def _open_chat(connection: Connection, conversation_id: str) -> Conversation:
+def _open_chat(connection: Connection, conversation_id: str, *, needs_voice: bool = True) -> Conversation:
     """Returns the conversation, which takes a voice note now. Raises NotFoundError for a missing or deleted one, and
-    ConflictError for an archived one and while voice messages are off."""
+    ConflictError for an archived one and, with `needs_voice`, while voice messages are off."""
     conversation = conversation_repository.get(connection, conversation_id)
     if conversation is None or conversation.status is ConversationStatus.DELETED:
         raise NotFoundError(_NO_CHAT)
     if conversation.status is not ConversationStatus.ACTIVE:
         raise ConflictError(_ARCHIVED)
-    if not settings_repository.get_flag(connection, settings_repository.VOICE_ENABLED, VOICE_ENABLED_DEFAULT):
+    enabled = settings_repository.get_flag(connection, settings_repository.VOICE_ENABLED, VOICE_ENABLED_DEFAULT)
+    if needs_voice and not enabled:
         raise ConflictError(_OFF)
     return conversation
+
+
+def _note_without_text(connection: Connection, message_id: str) -> tuple[Message, StoredClip]:
+    """Returns the voice note with its recording. Raises NotFoundError for a missing or deleted message, and
+    ConflictError for one that is not a voice note, or whose text is there."""
+    note = repository.get_message(connection, message_id)
+    if note is None or note.deleted_at is not None:
+        raise NotFoundError(_NO_MESSAGE)
+    clip = voice_repository.recording_of(connection, message_id)
+    if clip is None:
+        raise ConflictError(_NOT_A_NOTE)
+    if clip.status is VoiceStatus.READY:
+        raise ConflictError(_HAS_TEXT)
+    return note, clip
 
 
 def _earlier(connection: Connection, conversation_id: str, client_message_id: str) -> SentNote | None:
@@ -217,9 +311,14 @@ def _earlier(connection: Connection, conversation_id: str, client_message_id: st
         raise ConflictError(_ALREADY_SENT)
     if note.deleted_at is not None:
         raise NotFoundError(_DELETED)
+    return _answered(connection, note)
+
+
+def _answered(connection: Connection, note: Message) -> SentNote:
+    """Returns the note as it is now, with the message that answers it: its photo, or the next one of the character."""
     answer = repository.message_of_job(connection, photo_key(note.id))
     if answer is None:
-        answer = repository.next_character_message(connection, conversation_id, note.seq)
+        answer = repository.next_character_message(connection, note.conversation_id, note.seq)
     return _sent(connection, note.id, None if answer is None or answer.deleted_at is not None else answer.id)
 
 

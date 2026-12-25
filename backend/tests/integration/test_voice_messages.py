@@ -29,7 +29,7 @@ from integration.test_reply_streaming import (
 from integration.test_voice_abilities import opened_speech
 from integration.test_voice_storage import files
 from lyrveil.api.voice import MAX_UPLOAD_BODY_BYTES
-from lyrveil.domain.errors import ConflictError, ContentPolicyBlockedError, NotFoundError
+from lyrveil.domain.errors import ConflictError, ContentPolicyBlockedError, NotFoundError, ValidationFailedError
 from lyrveil.domain.messages import Message, MessageStatus
 from lyrveil.domain.voice import AUDIO_UNREADABLE, TRANSCRIPT_EMPTY, WAVEFORM_BARS, VoiceStatus
 from lyrveil.events.hub import EventHub
@@ -65,6 +65,7 @@ from unit.test_recordings import recording
 
 SOUND = recording()
 PHOTO = "Mandami una foto"
+REFUSED_PHOTO = "Mandami una foto con una bambina al parco"
 
 
 class Ears:
@@ -279,7 +280,7 @@ async def test_a_note_that_joins_a_reply_already_begun_gets_its_job_back(chat_wi
         (SpeechTimeoutError(), "SPEECH_TIMEOUT"),
         (SpeechRefusedError(), "SPEECH_FAILED"),
         (RuntimeError("a defect"), INTERNAL),
-        ("Mandami una foto con una bambina al parco", ContentPolicyBlockedError.code),
+        (REFUSED_PHOTO, ContentPolicyBlockedError.code),
     ],
 )
 async def test_a_note_without_a_transcript_keeps_its_sound_and_loses_its_reply(
@@ -595,6 +596,112 @@ async def test_the_language_of_the_chat_and_a_cut_transcript_are_passed_on(chat_
         assert (len(note.content), note.voice.truncated) == (length, True)
 
 
+@pytest.mark.anyio
+async def test_a_failed_note_is_sent_again_at_the_end_of_the_chat(chat_with: MakeChat, media: MediaStore) -> None:
+    chat = chat_with("", "Ora si sente")
+    failed = chat.note()
+    assert await chat.speech.run_once() is not None
+    chat.write("Ciao")
+    assert await chat.main.run_once() is not None
+
+    chat.clock.advance(60)
+    again = chat.notes.transcribe_again(failed.message.id)
+    # A second tap makes no second job.
+    assert chat.notes.transcribe_again(failed.message.id) == again
+    note = again.message
+    assert note.id == failed.message.id
+    assert (note.status, note.seq) == (MessageStatus.QUEUED, 5)
+    assert note.created_at > failed.message.created_at
+    assert note.voice is not None
+    assert (note.voice.status, note.voice.error_code) == (VoiceStatus.QUEUED, None)
+    assert reply_id(again) != reply_id(failed)
+    with pytest.raises(ConflictError):
+        chat.notes.write_text(note.id, "Scritto")
+
+    assert await chat.speech.run_once() is not None
+    assert await chat.main.run_once() is not None
+    assert [entry[2] for entry in texts(chat.shown())] == [
+        "Ciao",
+        "Risposta a Ciao",
+        "Ora si sente",
+        "Risposta a Ora si sente",
+    ]
+    assert files(media) == [_clip_id(failed)]
+    assert chat.message(note.id).edited_at is None
+    for call in (chat.notes.transcribe_again, lambda message_id: chat.notes.write_text(message_id, "Scritto")):
+        with pytest.raises(ConflictError):
+            call(note.id)
+
+
+@pytest.mark.anyio
+async def test_a_note_sent_again_joins_the_reply_that_still_waits(chat_with: MakeChat) -> None:
+    chat = chat_with("", "Uno")
+    failed = chat.note()
+    reply = chat.write("Due")
+    assert await chat.speech.run_once() is not None
+    assert reply_id(chat.notes.transcribe_again(failed.message.id)) == reply.id
+    assert await chat.main.run_once() is None
+    assert await chat.speech.run_once() is not None
+    assert await chat.main.run_once() is not None
+    assert [entry[2] for entry in texts(chat.shown())] == ["Due", "Uno", "Risposta a Due\nUno"]
+    assert chat.jobs(JobKind.CHAT_REPLY) == [JobStatus.COMPLETED]
+
+
+@pytest.mark.anyio
+async def test_the_user_can_type_what_a_failed_note_said(chat_with: MakeChat) -> None:
+    chat = chat_with(SpeechModelMissingError())
+    failed = chat.note()
+    assert await chat.speech.run_once() is not None
+    # An edit asks for no reply, so it does not take the text of a note that was never answered.
+    with pytest.raises(ConflictError):
+        chat.messages.edit(failed.message.id, "Ciao")
+    with pytest.raises(ValidationFailedError):
+        chat.notes.write_text(failed.message.id, "  ")
+    # Typing needs no voice model, so it works with voice messages off.
+    AppSettingsService(chat.engine).set_voice_enabled(False)
+    with pytest.raises(ConflictError):
+        chat.notes.transcribe_again(failed.message.id)
+    typed = chat.notes.write_text(failed.message.id, "Ciao")
+    assert (typed.message.status, typed.message.content) == (MessageStatus.COMPLETE, "Ciao")
+    assert typed.message.edited_at is not None
+    assert typed.message.voice is not None
+    assert typed.message.voice.status is VoiceStatus.READY
+    assert typed.job is not None
+    assert typed.job.kind == "chat_reply"
+    assert await chat.speech.run_once() is None
+    assert await chat.main.run_once() is not None
+    assert [entry[2] for entry in texts(chat.shown())] == ["Ciao", "Risposta a Ciao"]
+
+
+@pytest.mark.anyio
+async def test_a_typed_text_that_asks_for_a_photo_draws_it(chat_with: MakeChat) -> None:
+    chat = chat_with("")
+    failed = chat.note()
+    assert await chat.speech.run_once() is not None
+    with pytest.raises(ContentPolicyBlockedError):
+        chat.notes.write_text(failed.message.id, REFUSED_PHOTO)
+    assert chat.message(failed.message.id).status is MessageStatus.FAILED
+    typed = chat.notes.write_text(failed.message.id, PHOTO)
+    assert typed.reply is not None
+    assert (typed.reply.kind, typed.reply.seq) == ("image", typed.message.seq + 1)
+    assert typed.job is not None
+    assert typed.job.kind == "image_request"
+    assert chat.jobs(JobKind.CHAT_REPLY) == [JobStatus.CANCELLED]
+
+
+def test_only_a_note_has_a_transcript_to_repeat(chat_with: MakeChat) -> None:
+    chat = chat_with()
+    written = chat.messages.send(chat.id, "Ciao").message
+    with pytest.raises(ConflictError):
+        chat.notes.transcribe_again(written.id)
+    with pytest.raises(NotFoundError):
+        chat.notes.transcribe_again("00000000-0000-0000-0000-000000000000")
+    note = chat.note()
+    chat.messages.delete(note.message.id)
+    with pytest.raises(NotFoundError):
+        chat.notes.write_text(note.message.id, "Ciao")
+
+
 def _client(settings: Settings, chat: Chat) -> TestClient:
     return TestClient(create_app(settings, chat.engine, media_store=chat.media), base_url=APP_URL)
 
@@ -662,6 +769,27 @@ def test_a_body_that_is_no_form_is_refused(settings: Settings, chat_with: MakeCh
     assert client.post(route, content=SOUND, headers={"Content-Type": "audio/wav"}).status_code == 422
     broken = {"Content-Type": "multipart/form-data; boundary=x"}
     assert client.post(route, content=b"no parts", headers=broken).status_code == 422
+
+
+@pytest.mark.anyio
+async def test_the_transcript_route_repeats_or_takes_the_text(settings: Settings, chat_with: MakeChat) -> None:
+    chat = chat_with("")
+    note_id = chat.note().message.id
+    assert await chat.speech.run_once() is not None
+    app = create_app(settings, chat.engine, media_store=chat.media)
+    async with running(app) as client:
+        route = f"{API}/messages/{note_id}/transcript"
+        assert (await client.post(route, json={"text": "Ciao"})).status_code == 422
+        assert (await client.post(route, json={"content": " "})).status_code == 422
+        again = await client.post(route, json={})
+        assert again.status_code == 202
+        assert again.json()["message"]["status"] == "queued"
+        assert again.json()["job"]["kind"] == "voice_transcription"
+        cancelled = await client.post(f"{API}/jobs/{again.json()['job']['id']}/cancel")
+        assert cancelled.json()["status"] == "cancelled"
+        typed = (await client.post(route, json={"content": "Ciao"})).json()
+        assert (typed["message"]["content"], typed["message"]["voice"]["status"]) == ("Ciao", "ready")
+        assert typed["job"]["kind"] == "chat_reply"
 
 
 @pytest.mark.anyio

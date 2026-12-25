@@ -48,8 +48,8 @@ What happens when things cross:
 
 - **A failed note** can be transcribed again or typed (`POST /messages/{id}/transcript`). It is then sent now: it takes a new
   number at the end of the chat and the time of now, because replies, memories and summaries have already passed its old
-  place. `PATCH` refuses it, since an edit never asks for a reply. A note with a transcript is corrected with `PATCH`, and
-  keeps its sound.
+  place. A typed text counts as an edit, since the computer did not hear it. `PATCH` refuses the note, since an edit never
+  asks for a reply. A note with a transcript is corrected with `PATCH`, and keeps its sound.
 - **A failure is stored, never guessed.** `TRANSCRIPT_EMPTY`, `AUDIO_UNREADABLE`, the codes of the speech runtime, those of
   the queue and `CONTENT_POLICY_BLOCKED` are on the clip. A service that is not there or an engine that fails gets one
   more try after 3 seconds. A missing model, a timeout and a silent recording do not.

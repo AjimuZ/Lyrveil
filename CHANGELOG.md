@@ -30,7 +30,7 @@ an entry says "not yet run", the test was written and has not run.
   yet run.
 - Lyrveil can take a voice note ([ADR 0094](docs/decisions/0094-voice-notes-in-the-chat.md), P24.5): the computer writes what
   it hears, on the processor and without the internet, and the character answers it like any message. The note keeps its
-  sound, also when nothing could be understood. A photo can be asked by voice. It needs the speech service and its model.
+  sound, also when nothing could be understood: then it can be transcribed again, or typed. A photo can be asked by voice. It needs the speech service and its model.
   Nothing records a note yet: the button in the chat comes with P24.8. Written, not yet run.
 - A new version that changes the database makes a backup first
   ([ADR 0102](docs/decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md), P25.18). When it

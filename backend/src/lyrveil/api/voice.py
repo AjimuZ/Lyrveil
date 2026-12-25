@@ -1,5 +1,5 @@
-"""Voice routes of docs/api.md (Voice messages): `GET /voice`, what the voice messages can do now, and the upload of a
-voice note.
+"""Voice routes of docs/api.md (Voice messages): `GET /voice`, what the voice messages can do now, the upload of a
+voice note, and the second chance of one that got no transcript.
 
 Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.conversations. The sounds are served by
 lyrveil.api.media, outside `/api/v1`.
@@ -9,7 +9,7 @@ from functools import partial
 
 import anyio
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from python_multipart.exceptions import FormParserError
 from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +19,7 @@ from starlette.requests import ClientDisconnect
 from starlette.types import Message as AsgiMessage
 
 from lyrveil.api.diagnostics import Switches
-from lyrveil.api.jobs import notify_workers
+from lyrveil.api.jobs import notify_workers, wake_worker
 from lyrveil.api.messages import JobOut, MessageOut, _job, _message
 from lyrveil.domain.errors import PayloadTooLargeError, UnsupportedMediaError, ValidationFailedError
 from lyrveil.domain.voice import MAX_RECORDING_BYTES, VoiceReplies
@@ -115,6 +115,30 @@ async def send_voice_message(
     data, client_message_id = await _upload(request)
     note = await run_in_threadpool(partial(service.send, conversation_id, data, client_message_id=client_message_id))
     notify_workers(request.app)
+    return _sent(note)
+
+
+class TranscriptBody(BaseModel):
+    """`content` is the text that the user typed. Without it the recording is transcribed again."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str | None = None
+
+
+@router.post("/messages/{message_id}/transcript", response_model=VoiceMessageResult, status_code=202)
+def repeat_transcript(
+    message_id: str, body: TranscriptBody, request: Request, service: VoiceMessageService = Service
+) -> VoiceMessageResult:
+    """Sends a voice note that got no transcript again, at the end of the chat: transcribed once more, or with the text
+    of the body, which the service checks as a written message. 404 for a missing message, 409 for one that is no voice
+    note or has its text, an archived chat or a full queue; for `{}` also while voice messages are off, and for a text
+    while the note is being transcribed."""
+    if body.content is None:
+        note = service.transcribe_again(message_id)
+    else:
+        note = service.write_text(message_id, body.content)
+    wake_worker(request)
     return _sent(note)
 
 
