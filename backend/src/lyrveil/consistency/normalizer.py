@@ -520,6 +520,11 @@ class _Emoji(_Stage):
         return "".join(out)
 
 
+def without_emoji(text: str, instead: str) -> str:
+    """Returns `text` with `instead` in the place of each run of emoji. `text` must not hold a null character."""
+    return _Emoji(Counter()).feed(text).replace(_REMOVED, instead)
+
+
 class _Spacing(_Stage):
     """N5, second half: drops the reply's leading and trailing whitespace and the trailing spaces of each line, keeps
     at most one blank line in a row, and closes the gap that removed text leaves.

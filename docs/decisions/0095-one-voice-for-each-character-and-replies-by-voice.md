@@ -24,8 +24,8 @@ always with local models, and each has one coherent voice that suits it.
 - **No sharing while a free voice fits.** Archived characters count. From the sixth of one gender on, the voice with
   the fewest users comes first, so ten women are two on each voice.
 - **Gender `non_indicato`** accepts all ten voices. The rules start from those of the person that its pictures show,
-  also when they are all in use. The user can choose any voice for any character. The style of the pictures plays no part, so a photographic character is as any
-  other.
+  also when they are all in use. The user can choose any voice for any character. The style of the pictures plays no
+  part, so a photographic character is as any other.
 - A copy of a character starts without a voice, and an exported file does not name one.
 - A preview says one fixed sentence, stores nothing and waits its turn, at most 60 s.
 
@@ -47,8 +47,9 @@ always with local models, and each has one coherent voice that suits it.
   [ADR 0074](0074-the-phone-rule-outlasts-the-chat.md) holds. One line replaces those on gestures and emoji: only the
   words said aloud. Blocks 1 to 3 stay the same, and so does every byte of the prompt of a written reply.
 - **The message keeps the text as written.** `voice/spoken_text.py` makes another one to be said: gestures, emoji,
-  links and marks go; short forms, numbers, prices, times, dates and percentages become words. It is stored with the
-  sound. Nothing left to say, or more than 900 characters, and the message stays written.
+  links and marks go; short forms, numbers, prices, times, dates and percentages become Italian words. It is stored
+  with the sound. In an English message the digits stay for the model to read. Nothing left to say, another alphabet,
+  or more than 900 characters, and the message stays written.
 
 ### The text always arrives
 - While a spoken reply is written the chat says that the character is recording, and no word is shown. Then the whole
