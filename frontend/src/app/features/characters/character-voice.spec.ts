@@ -154,9 +154,10 @@ describe('CharacterVoice (T-VOC-12)', () => {
       'Voce salvata. Vale dal prossimo vocale di Nerea: quelli che hai già ricevuto restano come sono.',
     ]);
     expect(text('.note')[0]).toContain("Questa voce l'hai scelta tu.");
-    expect(button('Salva la voce')?.getAttribute('aria-disabled')).toBeNull();
+    expect(button('Salva la voce')?.getAttribute('aria-disabled')).toBe('true');
 
     await slow();
+    expect(button('Salva la voce')?.getAttribute('aria-disabled')).toBeNull();
     expect(text('[role="status"]')).toEqual(['']);
     await press('Salva la voce');
     const second = backend.expectOne(VOICE);
