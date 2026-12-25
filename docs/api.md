@@ -506,7 +506,7 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   which `POST /jobs/{id}/cancel` stops, else null
   ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)). The `message.*` events carry it too.
 
-Written in P07.7, not yet run: the proactive settings of a chat
+Delivered in P07.7: the proactive settings of a chat
 ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)).
 
 - `GET /conversations/{id}/proactive` answers the whole document, with the
@@ -547,7 +547,7 @@ word: "mani" finds "domani", and an emoji or a phrase is found as it is written.
 apostrophe do not count, and no character has a special meaning. A blank `q` finds nothing. `422` without `q` or with
 more than 200 characters, `404` for a missing or deleted chat.
 
-Written in P25.16, not yet run: the chats as files for reading
+Delivered in P25.16: the chats as files for reading
 ([Downloading a chat](operations.md#downloading-a-chat)).
 
 - `GET /conversations/{id}/export` answers `text/markdown` with `Content-Disposition: attachment` and `Cache-Control:
@@ -802,7 +802,7 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
 | `INTERNAL` | A defect | No |
 
 Delivered in P24.5 (`api/voice.py`, `services/voice_messages.py`, `services/voice_transcription.py`,
-`services/voice_notes.py`). Written, not yet run.
+`services/voice_notes.py`).
 
 **A message of the character, spoken** (P24.7,
 [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). `POST /messages/{id}/voice` with `{}`
@@ -849,12 +849,12 @@ the message's `job_id` is the reply until step 2: stopping it leaves an empty me
 sound can be stopped, with the `job` that `POST /messages/{id}/voice` answers for a sound that is being made.
 
 Delivered in P24.7 (`api/voice.py`, `services/spoken_messages.py`, `services/spoken_replies.py`,
-`services/voice_synthesis.py`). Written, not yet run.
+`services/voice_synthesis.py`).
 
 ### The voice of a character
 
 [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md). Each character has one voice of ten, and
-only the user changes it. Delivered in P24.6 (`api/voice.py`, `services/character_voices.py`). Written, not yet run.
+only the user changes it. Delivered in P24.6 (`api/voice.py`, `services/character_voices.py`).
 
 | Method and path | Purpose |
 | --- | --- |
@@ -1238,7 +1238,7 @@ catalog](models.md#delivered-in-p066a)), not in the committed OpenAPI document y
   `{"profile_id", "model_file"}`.
 - `DELETE /settings/models/custom/{id}` answers `204`, `404` or `409 CONFLICT`.
 
-Built in P27.3 and not yet run: the five `/settings/models/download` routes (`lyrveil/api/model_downloads.py`,
+Built in P27.3: the five `/settings/models/download` routes (`lyrveil/api/model_downloads.py`,
 [ADR 0107](decisions/0107-download-models-from-the-app.md)), not in the committed OpenAPI document yet. The backend does
 not download: it asks the container of [Downloads from the app](operations.md#downloads-from-the-app). Every route
 answers this document, `GET` with `200` and the others with `202`:
@@ -1422,7 +1422,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
-| `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). Written, not yet run. |
+| `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |
 
 Client frames: `hello` and `ping`. All actions go through REST.

@@ -67,4 +67,4 @@ file.
 - A character that changes style has pictures of both styles in **Immagini**.
 - Tests: the catalog, a stored choice and a picture of a model that left, the card, the versions, the draft, the locks,
   the exchange file, the migration, the Creator, the short form, the two choices in **Modelli AI**, two styles in one
-  queue, a missing realistic model and a picture drawn again. They were written and have not run.
+  queue, a missing realistic model and a picture drawn again. They passed on 2026-12-25.

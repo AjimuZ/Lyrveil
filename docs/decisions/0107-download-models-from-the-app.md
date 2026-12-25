@@ -64,4 +64,5 @@ gate), [ADR 0017](0017-local-only-security-model.md) (what the app can cause out
   `start.cmd` check the drive.
 - The catalog of the backend and the one of the tool are the same file of the same image, but a container that was not
   recreated after a rebuild keeps the old image. It then refuses the new profile, and setup recreates it.
-- Tests: the tool, the gate, the control API, the backend and the containers. They were written and have not run.
+- Tests: the tool, the gate, the control API, the backend and the containers. They passed on 2026-12-25, but the
+  `docker` part, with the real containers, has not run.

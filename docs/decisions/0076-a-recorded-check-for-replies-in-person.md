@@ -37,4 +37,4 @@ Status: accepted (2026-12-24). Amends: the reply checks and the adaptive notes o
   measured on real chats without reading them.
 - Not measured: how many in-person replies the list finds, how many right ones it counts by mistake, and whether the
   note brings a chat back.
-- Tests: T-CON-08 covers the list, the note and its order. They were written and have not run.
+- Tests: T-CON-08 covers the list, the note and its order. They passed on 2026-12-25.

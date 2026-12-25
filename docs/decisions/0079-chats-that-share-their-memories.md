@@ -62,4 +62,4 @@ Status: accepted (2026-12-24). Amends: the shared scope of [ADR 0048](0048-user-
 - A chat in debug mode, or one that plays a story, can be in a pool. Its stories keep the label `[storia]`.
 - No migration and no new index: on empty hand-made tables SQLite finds the pool through the primary key and
   `ix_conversations_persona`. Not measured on a large database.
-- Tests: T-MEM-24, T-MEM-25 and T-PSN-07, written and not yet run.
+- Tests: T-MEM-24, T-MEM-25 and T-PSN-07, which passed on 2026-12-25.

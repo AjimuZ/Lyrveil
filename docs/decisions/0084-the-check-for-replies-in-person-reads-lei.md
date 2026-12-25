@@ -42,4 +42,4 @@ Status: accepted (2026-12-24). Amends: the list and the matching of
   still counted by mistake.
 - Characters that say "tu" get the same counts as before.
 - Not measured: how the two text models write the courtesy forms in a gesture, and how many hits are wrong.
-- Tests: T-CON-08 covers the new forms, what they leave out and the note. They were written and have not run.
+- Tests: T-CON-08 covers the new forms, what they leave out and the note. They passed on 2026-12-25.

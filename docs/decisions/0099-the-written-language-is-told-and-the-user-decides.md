@@ -40,4 +40,4 @@ of [ADR 0069](0069-asking-to-see-is-asking-for-a-photo.md), which had Italian li
   a throwaway copy of the rule, not the application.
 - Not measured: how much the memory of a chat improves once its language is right.
 - Tests: `test_written_language.py`, `test_conversations.py`, `test_image_request_detector_en.py`,
-  `language-notice.spec.ts`. Written, not yet run.
+  `language-notice.spec.ts`. Passed on 2026-12-25.

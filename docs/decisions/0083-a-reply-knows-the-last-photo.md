@@ -49,4 +49,4 @@ the text to the photo and from one photo to the next, and [ADR 0082](0082-the-ch
 - The lines are dynamic context, never reduced, so the stable text and the cache do not change. Their tokens were not
   counted.
 - Not measured: whether the two text models use the lines, follow the messages over them, or name the clothes too often.
-- Tests: T-CON-14. They were written and have not run.
+- Tests: T-CON-14. They passed on 2026-12-25.

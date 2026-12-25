@@ -37,4 +37,4 @@ Status: accepted (2026-12-25). Amends: the habits of
 - A phrase that the lists do not know gets a written reply. It goes into the lists with a test phrase.
 - "Manda un vocale a Luca" also gets a spoken reply: the lists do not know to whom.
 - The two detectors share the reading of the lists, in `memory/request_words.py`.
-- Tests: T-VOC-13 ([Testing](../testing.md#voice-messages)). Written, not yet run.
+- Tests: T-VOC-13 ([Testing](../testing.md#voice-messages)). Passed on 2026-12-25.

@@ -199,7 +199,8 @@ The screens for manual and character mode ([Conversation](frontend.md#2-conversa
   reading `GET /jobs/{id}`; `image.progress` has `message_id: null` for it and the screen does not use it.
 - **Verified.** `test_avatar_generation_runs_the_shared_image_job_and_reports_both_passes` runs the avatar through the
   scheduler with the fake text model and the fake ComfyUI, and checks the five progress phases and the primary avatar.
-  The screens are covered by unit specs and by `tests/e2e/specs/image-request.spec.mjs`, both written and not run. The
+  The screens are covered by unit specs and by `tests/e2e/specs/image-request.spec.mjs`, which passed in the P05 exit
+  ([evidence](verification/2026-11-07-p05-exit.md)). The
   spec delivers the progress frames and the job reads itself, and does not show a real image. Since P05.7 the
   end-to-end project's worker does draw with the fake ComfyUI, so the spec drops the real worker's image frames to keep
   each step checkable.
@@ -319,7 +320,8 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
     they changed. A photo older than 6 hours, a deleted one, or one of another chat is not shown.
   - The fallback scene keeps the recent previous photo's `location` and `time_of_day`, its outfit when the form picked
     none and the grammar allows it, and its `scene_clothing` with it.
-- A photo in a group, written in P23.8 and not yet run ([ADR 0090](decisions/0090-group-conversations.md)):
+- A photo in a group, written in P23.8 and not yet tried with a real model ([ADR
+  0090](decisions/0090-group-conversations.md)):
   - One member sends it and nobody else answers: the first of those that would answer the message, so the one it names,
     or whoever opens this round. A photo asked in a voice note comes from a member whose reply still waits for it.
   - The look, the wardrobe, an outfit picked in the form, `Ultima foto` and the job are those of that member.
@@ -327,7 +329,7 @@ Delivered in P05.4a, in `lyrveil.prompts.image_scene` and `lyrveil.services.imag
     `Questa è una chat di gruppo. Il personaggio dell'immagine è {name}. Chiunque altro scriva ({others}) è in un altro
     posto e non è nell'immagine: i luoghi, i vestiti e le azioni di cui parla sono i suoi.` The rules do not change, and
     the prompt of a chat with one character has the same bytes as before, so it is still `image_scene.v5`.
-  - Since P21.10 the replies read the last photo too, written and not yet run
+  - Since P21.10 the replies read the last photo too
     ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): `last_photo_of_character` gives the newest live image
     that a live message of the chat shows and that shows the character, so not a detail, other people or no people, and
     [block 4](prompting.md#block-4-state-and-time) tells its place and clothes. `previous_chat_image` and the scene
@@ -761,7 +763,8 @@ The card says which seed a new picture of its character gets (`seed_policy`, **S
 - A `base_seed` over 4294967295, which a card can hold and ComfyUI refuses, starts again from 0.
 
 Built in P28.5 (`images/seeds.py`, `_seed` in `services/image_generation.py`). Before it the choice had no effect. The
-tests of [T-CHR-21](testing.md#character-creator) are written and have not run.
+tests of [T-CHR-21](testing.md#character-creator) [passed on
+2026-12-25](verification/2026-12-25-automated-levels.md).
 
 **Limit:** the seed alone does not preserve a character. Different prompts or sizes produce different images even with the same seed.
 A fixed identity prompt makes the description identical, but it cannot guarantee the same face. That needs reference techniques,

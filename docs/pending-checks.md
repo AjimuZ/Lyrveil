@@ -1,8 +1,9 @@
 # Checks still to run
 
-The newest code of Lyrveil was written on a computer where nothing may run. Its tests are written and have not run.
-This page lists every check that still waits: for the computer with the graphics card, for a phone, or for a person
-who looks, listens and decides.
+The newest code of Lyrveil was written on a computer where nothing may run. Its automated tests outside the `docker`
+level passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md), with stand-ins for the models. This
+page lists every check that still waits: for the computer with the graphics card, for a phone, or for a person who
+looks, listens and decides.
 
 **How the page stays true**
 
@@ -108,52 +109,34 @@ cmd /c ".\scripts\lyrveil.cmd test unit 2>&1" | Tee-Object $env:USERPROFILE\Docu
 
 ### 2. The automated levels
 
-They need Docker Desktop, Node.js 24 and, the first time, the Internet. They need no graphics card and no model, and
-they work on projects and volumes of their own. Run them in this order, one at a time:
+Four of the five levels passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md) for the code of
+P21 to P28, with stand-ins for the models. They need no second run here while the newest run of the CI on `main` is
+green ([Continuous integration](testing.md#continuous-integration)).
 
-- [ ] `.\scripts\lyrveil.cmd test lint`. PSScriptAnalyzer reads the new scripts for the first time. Time not measured.
-- [ ] `.\scripts\lyrveil.cmd test unit`. Time not measured. It also checks the scores of the long GPU tests, so a
-  mistake found here saves hours.
-- [ ] `.\scripts\lyrveil.cmd test integration`. The backend took 4 minutes with 570 tests on 2026-12-15, and has more
-  now.
-- [ ] `.\scripts\lyrveil.cmd test e2e`. It took 2.7 minutes with 171 tests on 2026-12-15. The ports 14200 and 14243
-  must be free. Leave the computer alone: on 2026-12-17 the timed test [T-MSG-08](testing.md#messaging) failed only
-  because images were being built.
-- [ ] `.\scripts\lyrveil.cmd test docker`. It took 103 seconds with 57 tests and the images ready on 2026-11-06. The
-  first run downloads KoboldCpp (629 MB) and about 4 GB of packages. The ports 14210, 14212, 14213 and 14214 must be
-  free.
+- [x] `.\scripts\lyrveil.cmd test lint`. Passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] `.\scripts\lyrveil.cmd test unit`. Passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] `.\scripts\lyrveil.cmd test integration`. Passed [on GitHub on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] `.\scripts\lyrveil.cmd test e2e`. Passed [on GitHub on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [ ] `.\scripts\lyrveil.cmd test docker`. GitHub cannot run it: it needs Windows with Docker Desktop, and the first
+  time the Internet. It needs no graphics card and no model, and works on projects and volumes of its own. It took 103
+  seconds with 57 tests and the images ready on 2026-11-06. The first run downloads KoboldCpp (629 MB) and about 4 GB of
+  packages. The ports 14210, 14212, 14213 and 14214 must be free.
 - [ ] `node scripts/notices/generate.mjs --check`. The notices are up to date and no licence is refused
   ([ADR 0111](decisions/0111-accept-the-licenses-of-numpy-and-sherpa-onnx.md)).
 
-A level passes when it exits with 0 and prints `passed`. **When one fails**, keep its output and go on with the next:
-no test of these days has ever run, so the mistake can be in the test. Then:
+A level passes when it exits with 0 and prints `passed`. **When `docker` fails**, keep its output and stop the update:
+it checks the backup, the restore and the copy in Windows. Its newest tests have never run, so the mistake can be in the
+test. Go on with the [graphics card](#measurements-on-the-graphics-card), if the default models are there. One backend
+test runs alone with its path: `.\scripts\lyrveil.cmd test unit tests/integration/test_image_job.py`.
 
-- `lint` or `e2e` alone does not stop the update. `proactive.spec.mjs` and `models.spec.mjs` change shared settings:
-  when one of them fails, repair it first and run the level again before you believe the failures after it.
-- `unit`, `integration` or `docker` stops the update. The `docker` level checks the backup, the restore and the copy
-  in Windows. Go on with the [graphics card](#measurements-on-the-graphics-card), if the default models are there.
-- One backend test runs alone with its path: `.\scripts\lyrveil.cmd test unit tests/integration/test_image_job.py`.
-
-Many tests run here for the first time: [T-CON-08](testing.md#consistency) with V14,
-[T-CON-12](testing.md#consistency) to [T-CON-15](testing.md#consistency), [T-MEM-24](testing.md#memory) to
-[T-MEM-34](testing.md#memory), [T-PSN-07](testing.md#personas), [T-MSG-14](testing.md#messaging) to
-[T-MSG-22](testing.md#messaging), [T-MOD-06](testing.md#models), [T-IMG-20](testing.md#images),
-[T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
-[T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
-[T-VOC-13](testing.md#voice-messages), [T-GRP-01](testing.md#group-chats) to
-[T-GRP-12](testing.md#group-chats), [T-CHR-16](testing.md#character-creator) to
-[T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
-[T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
-[T-IMG-26](testing.md#images),
-[T-MOD-07](testing.md#models) to [T-MOD-10](testing.md#models) and
-[T-DCK-15](testing.md#docker). When all the levels pass,
-[P14.3](roadmap.md#p14-english-interface-and-showcase-screenshots),
-[P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots) and [P07.8](roadmap.md#p07-advanced-messaging) are
-finished, and so is every item of [P21](roadmap.md#p21-long-term-coherence),
-[P22](roadmap.md#p22-functions-without-a-screen), [P24](roadmap.md#p24-voice-messages),
-[P25](roadmap.md#p25-long-memory-and-daily-use), [P26](roadmap.md#p26-realistic-characters),
-[P27](roadmap.md#p27-models-inside-the-app) and [P28](roadmap.md#p28-a-character-from-a-few-words) that waits only for
-tests. [Testing](testing.md#commands) describes each level.
+New in `docker`, and never run: [T-DCK-15](testing.md#docker); [T-DCK-06](testing.md#docker) with the speech image and
+the container that downloads; [T-DCK-08](testing.md#docker) to [T-DCK-10](testing.md#docker) with that container, the
+HTTPS service and the speech image; in `ImageRuntime.Tests.ps1` the four model folders, `FAST_DISK` and the second start
+of the same container; and the parts of [T-SEC-06](testing.md#security), [T-VOC-01](testing.md#voice-messages),
+[T-VOC-03](testing.md#voice-messages) and [T-MOD-09](testing.md#models) that need the real containers. When it passes,
+[P22.1](roadmap.md#p22-functions-without-a-screen) and [P25.18](roadmap.md#p25-long-memory-and-daily-use) are finished.
+[Testing](testing.md#commands) describes each level.
 
 ### 3. The update
 
@@ -175,7 +158,8 @@ tests. [Testing](testing.md#commands) describes each level.
   [ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)).
 - [ ] **Send one message, ask for one photo and draw one avatar.** Do it early: if every image fails with
   `MODEL_FILE_MISSING` while the file is there, the backend does not see the models
-  ([P22.2](roadmap.md#p22-functions-without-a-screen)).
+  ([P22.2](roadmap.md#p22-functions-without-a-screen)). The photo is also the first start of the image runtime with its
+  four model folders ([P27.1](roadmap.md#p27-models-inside-the-app)).
 - [ ] **Stop and start once more.** `.\stop.cmd` frees the card and copies the new backups to Windows.
 
 **When the start fails**, run `.\logs.cmd lyrveil-backend -Tail 200` and keep the output. Exit code 3 with
@@ -204,10 +188,9 @@ git checkout <old commit>
 - [ ] **The two speech models:** `.\scripts\lyrveil.cmd models -Speech` (0.67 GB). It shows both licences first, and
   gets 8 files with the right hash. If an address no longer answers, the catalog needs another
   ([P24.3](roadmap.md#p24-voice-messages), [T-VOC-03](testing.md#voice-messages)).
-- [ ] **Read the newest run of the CI workflow** on GitHub. Its seven jobs are green: `scripts`, `python`, `frontend`,
-  `e2e`, `images`, `gitleaks` and `mermaid`. The run of 2026-12-25 was the first with the code of P21 to P28, and it was
-  red. Pin the hash of the `gitleaks` archive ([P01](roadmap.md#p01-foundations), P01.8,
-  [Continuous integration](testing.md#continuous-integration)).
+- [ ] **Read the newest run of the CI workflow** on GitHub. Its seven jobs are green, as on 2026-12-25: `scripts`,
+  `python`, `frontend`, `e2e`, `images`, `gitleaks` and `mermaid`. Pin the hash of the `gitleaks` archive
+  ([P01](roadmap.md#p01-foundations), P01.8, [Continuous integration](testing.md#continuous-integration)).
 - [ ] **Write down the versions that work:** Docker Desktop, `wsl --version` and `nvidia-smi`
   ([R-14](risks.md#risk-register)).
 - [ ] **Correct the pages that this day makes old.** Every "not yet run" of a test that ran, and the size of the

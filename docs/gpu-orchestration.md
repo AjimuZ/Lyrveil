@@ -205,8 +205,7 @@ Lower numbers run first. Values are configurable under `jobs.priority.*`.
 Since P24.4 `voice_transcription` has a second worker of its own, beside the one that follows the GPU
 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). It holds no lease and asks for no mode, so a note is transcribed
 while a reply is written or a photo is drawn, and it never stops background work. A `chat_reply` waits until no
-transcription of its chat is queued or runs. Tests: `backend/tests/integration/test_speech_lane.py` (T-VOC-06). Written, not
-yet run.
+transcription of its chat is queued or runs. Tests: `backend/tests/integration/test_speech_lane.py` (T-VOC-06).
 
 Since P24.7 the same worker makes the sounds of the character's messages (`voice_synthesis`,
 [ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Every transcription that waits goes

@@ -43,4 +43,4 @@ Status: accepted (2026-12-24). Supersedes: none.
   [Marinara Engine](https://raw.githubusercontent.com/Pasta-Devs/Marinara-Engine/main/docs/chats/guided-and-impersonate.md).
   Nothing was copied from it.
 - Tests: `test_direction.py`, `test_context_builder.py`, `test_messages.py`, `test_reply_streaming.py`,
-  `conversation-store.spec.ts`, `conversation-screen.spec.ts`. Written, not yet run.
+  `conversation-store.spec.ts`, `conversation-screen.spec.ts`. Passed on 2026-12-25.

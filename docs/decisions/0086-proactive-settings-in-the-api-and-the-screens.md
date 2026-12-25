@@ -44,4 +44,4 @@ events that wait) and [ADR 0057](0057-obsidian-bloom-2.md) (its Deviations left 
 - A message being written when the user switches off, or when quiet hours begin, costs the model's work for nothing.
 - `contextual_initiative` uses only the window that starts first, so other windows, which only the API can add, never
   get those messages.
-- Tests: T-SCH-08. They were written and have not run.
+- Tests: T-SCH-08. They passed on 2026-12-25.

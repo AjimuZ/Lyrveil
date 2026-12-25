@@ -291,7 +291,7 @@ runs in the pass that evaluates the proactive messages every 60 s, also while th
   message comes.
 
 `tests/integration/test_idle_flush.py`, with the pure rule in `tests/unit/test_memory_extraction.py` and
-`text_model_ready` in `tests/unit/test_gpu_state.py`, holds T-MEM-28. Written, not yet run.
+`text_model_ready` in `tests/unit/test_gpu_state.py`, holds T-MEM-28.
 
 ### Consistency rules
 
@@ -458,8 +458,7 @@ so a taste repeated each month faded like one said once.
 - **Limits.** Editing or deleting the message that repeated a fact does not make the memory old again; when it was its
   only valid source, the memory is invalidated as always. The effect on the answers is not measured.
 
-`tests/unit/test_memory_consistency.py` and `tests/integration/test_memory_extraction.py` hold T-MEM-30. Written, not yet
-run.
+`tests/unit/test_memory_consistency.py` and `tests/integration/test_memory_extraction.py` hold T-MEM-30.
 
 ### Delivered in P04.2c
 
@@ -527,13 +526,13 @@ the pure `is_blocked` ([Testing](testing.md#memory)).
 
 `tests/unit/test_memory_consistency.py`, `tests/integration/test_memory_studio_api.py`,
 `tests/integration/test_memory_retrieval.py`, `conversation-screen.spec.ts`, `remember-message.spec.ts` and
-`tests/e2e/specs/conversation.spec.mjs` hold T-MEM-34. Written, not yet run.
+`tests/e2e/specs/conversation.spec.mjs` hold T-MEM-34.
 
 ### Delivered in P23.4
 
 What a character remembers in a group is its own ([ADR 0090](decisions/0090-group-conversations.md)). The messages are
-common, everything that extraction writes from them is not. Written, not yet run. A group cannot be started yet, and
-what a group adds to the extraction prompt is in [Delivered in P23.7](#delivered-in-p237).
+common, everything that extraction writes from them is not. What a group adds to the extraction prompt is in [Delivered
+in P23.7](#delivered-in-p237).
 
 - **The key.** `MemberKey` (`lyrveil/domain/conversations.py`) is a chat and one of its characters. Every function that
   reads or writes memories, episodes, runs, the cursor or the state takes it, so no query can filter by chat alone.
@@ -552,7 +551,7 @@ what a group adds to the extraction prompt is in [Delivered in P23.7](#delivered
 
 ### Delivered in P23.7
 
-How a member of a group reads the messages of the others. Written, not yet run.
+How a member of a group reads the messages of the others. No real model has read these prompts yet.
 
 - **Names.** Each line of the window has the first name of who wrote it (`prompt_messages` in
   `lyrveil/prompts/extraction.py`), for the extraction and for the summaries.
@@ -574,7 +573,8 @@ How a member of a group reads the messages of the others. Written, not yet run.
   nobody, the item is dropped. What is dropped counts in `dropped_items`.
 - **Summaries.** One chain for the chat, which every member reads. The prompt names all the characters and asks who did
   what; its version is `summary.v1.group.v1`.
-- **Tests.** T-GRP-06, and for the models [T-QLT-06 with `group`](consistency-engine.md#in-a-group), not yet run.
+- **Tests.** T-GRP-06, which passed on 2026-12-25. [T-QLT-06 with `group`](consistency-engine.md#in-a-group), for the
+  models, has not run yet.
 
 ## Retrieval
 
@@ -711,7 +711,7 @@ The last line is of P21.5 ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-w
 text that holds a word of `prompts/it/relative_dates.txt`, such as `domani`, `sabato` or `appena`, shows the day of its
 newest source message, or of the episode, with the year when it is not the current one. Other lines show no day.
 
-Written in P25.5 and not yet run ([ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)): the best two
+Written in P25.5 and not yet measured ([ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)): the best two
 memories at most also bring the user's own words, on a line of their own:
 
 ```text
@@ -953,7 +953,7 @@ No message lies between the newest summary and the history with nobody taking ca
 - **Limits.** The reply that first leaves a message out is written without it. A proactive message stores no assembly, so
   the next reply finds what it left out. An assembly stored before P25.2 has no `history_from` and changes nothing.
 
-The same three test files, with `tests/integration/test_context_builder.py`, hold T-MEM-29. Written, not yet run.
+The same three test files, with `tests/integration/test_context_builder.py`, hold T-MEM-29.
 
 ## Context composition
 
@@ -1102,7 +1102,7 @@ Delivered in P12.3 (`lyrveil/services/diagnostics.py`, `lyrveil/persistence/asse
   `tests/integration/test_lore_diagnostics.py` runs an extraction on a chat with a constant and a keyed entry and checks
   that neither reaches the request.
 
-Written in P25.4 and not yet run ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)): block 13, the short
+Written in P25.4 and not yet measured ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)): block 13, the short
 profile of the user. Its text is in [Prompting](prompting.md#block-13-profile-of-the-user).
 
 | # | Block | Part | Priority when over budget | Min | Target | Max |

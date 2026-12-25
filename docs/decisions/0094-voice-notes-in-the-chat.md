@@ -73,4 +73,4 @@ What happens when things cross:
 - While a note is transcribed, a drawing that was already in the queue can take the GPU. The reply then waits for it.
 - A wrong transcript can become a memory, until the user corrects it.
 - Migration `0031` also holds the tables for the voices of the characters (P24.6).
-- Tests: T-VOC-04 to T-VOC-07. Written, not yet run.
+- Tests: T-VOC-04 to T-VOC-07, which passed on 2026-12-25.

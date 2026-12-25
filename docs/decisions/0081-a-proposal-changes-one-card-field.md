@@ -51,4 +51,4 @@ what the invalidation after a message change does with an applied proposal, deli
 - To go back, the user restores the earlier version in the profile. The proposal stays closed.
 - `CharacterService.apply_proposal` still has no caller in the application.
 - No migration, no change of a prompt and no call to a model.
-- Tests: T-MEM-27 and T-CON-12, with unit tests of the store, the form and the tab. They were written and have not run.
+- Tests: T-MEM-27 and T-CON-12, with unit tests of the store, the form and the tab. They passed on 2026-12-25.

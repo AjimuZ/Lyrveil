@@ -106,4 +106,4 @@ for the realistic style only. The anime style keeps every tag of theirs.
 - Tests: the golden anime prompts, the exact photograph and its negative, every age from 18 to 120, the details, the
   other people, nobody, the clothes, the anime tags and the young words left out, the safeguards, the sampler values and
   the note of the Creator; the requests, cards, drafts and tags that name a real person, with the ordinary ones that pass.
-  They were written and have not run.
+  They passed on 2026-12-25.

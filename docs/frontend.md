@@ -390,8 +390,9 @@ provides its own `ConversationStore` and opens the chat named by the route.
   a failed one says **L'immagine non è riuscita. Puoi chiederla di nuovo.** **Rigenera** and the alternatives are not
   offered on the bubble of an image message: an image is regenerated from the photo viewer. The store drops a
   placeholder on `message.deleted`. Tests:
-  `image-request.spec.ts` and the "image requests" block of `conversation-store.spec.ts` (unit, written and not run in
-  P05.5b), and `tests/e2e/specs/image-request.spec.mjs` (written, not run).
+  `image-request.spec.ts` and the "image requests" block of `conversation-store.spec.ts` (unit), and
+  `tests/e2e/specs/image-request.spec.mjs`, which passed in the P05 exit
+  ([evidence](verification/2026-11-07-p05-exit.md)).
 - **Ferma (P22.6, T-MSG-15, [ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)).** A reply or a
   drawing that is queued or running has **Ferma** under its bubble (**Ferma la risposta** or **Ferma il disegno** for a
   screen reader). It needs the message's `job_id`, so it works after a reload too, and it is not drawn while an image is
@@ -401,7 +402,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   newest page and shows the result; the refusal appears only when the message is still being produced. The focus goes
   back to the composer. A screen reader hears that a running one is stopping, and in the end that it was stopped, or
   the reply when it came out whole. Tests: the "stopping a reply or a drawing" blocks of
-  `conversation-store.spec.ts` and `conversation-screen.spec.ts` (written, not yet run).
+  `conversation-store.spec.ts` and `conversation-screen.spec.ts`.
 - **A reply behind an image (P06.3, T-ORC-13).** A text reply that waits `queued` after an image of the same chat that
   is still being made, or while the latest `gpu.state` carries `gpu.state.waiting` or `gpu.state.drawing`, says **In
   coda: risponderà appena finisce l'immagine.** instead of **In coda: la risposta arriverà a breve.**
@@ -429,7 +430,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   (`language-notice.ts`). While `written_language` differs from the language of the chat, one line above the messages says
   so. **Imposta italiano** (with the language's name) sends `PATCH` with `language`; **Lascia così** hides the line for
   that chat and that language (`lyrveil.language-notice.<id>` in `localStorage`, removed with the chat). The focus then
-  returns to the composer. Tests: `language-notice.spec.ts` and `conversation-store.spec.ts` (written, not yet run).
+  returns to the composer. Tests: `language-notice.spec.ts` and `conversation-store.spec.ts`.
 - **Message text** is bound as text and drawn with `white-space: pre-wrap`; no template uses `innerHTML` (T-SEC-03, T-SEC-09).
 - **Context panel (P08.2), replaced in P13.9:** the header button **Dettagli** showed or hid a panel with the
   character's name, the persona and its note, the worlds and the links **Apri il profilo** and **Apri la memoria**;
@@ -442,7 +443,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   runs (`startsGroup`). Everywhere else the message is also named after who wrote it: for a screen reader, in the
   announcement of a finished reply, in the photo and in its link to the gallery (`characterOf`). The header has the
   title of the chat and the pictures of two characters, one over the other (`lyr-chat-avatar`), and its line says who
-  writes or draws (`busyMember`). In a chat with one character nothing changes. Written, not yet run.
+  writes or draws (`busyMember`). In a chat with one character nothing changes.
 - **The look of ADR 0057 (P13.8)** (`conversation-header.*`, `conversation-composer.*`, `chat-find.*`,
   `conversation-screen.*`, `message-group.ts`, `day-label.ts`), after the prototype's conversation, adapted:
   - **Header** (`lyr-conversation-header`): 72 px with a 56 px avatar (the photo, or the initial on the profile
@@ -470,7 +471,6 @@ provides its own `ConversationStore` and opens the chat named by the route.
     loaded is loaded first, with the history between it and the oldest message on screen, and then scrolled to the
     middle. The count says **Cerco…** until the match can be shown and **Ricerca fallita** when the search failed
     (Enter tries again). The search is repeated when the messages change, and the reader stays on the same match.
-    Written, not yet run.
   - **Wallpaper:** the chat placeholder's picture, dimmed deeper toward the composer, in a layer of the stage that
     stays put while the messages scroll.
   - **Messages:** bubbles with a 14 px radius and the time inline at the bottom right (room is kept on the last line,
@@ -568,7 +568,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     picture, **Chi è**, the state, the events, the memories, the relationship and every link are of that character. The
     photos are those of the whole chat, each named after who sent it, and the **Chat** tab is the same for everybody,
     without **Messaggi spontanei**, because nobody writes first in a group. The header's **Altre azioni** has **Profilo
-    di ‹nome›** and **Memoria di ‹nome›** for each one. Written, not yet run.
+    di ‹nome›** and **Memoria di ‹nome›** for each one.
   - **Loading:** the parts are read when the details are shown and again after each finished reply; the backend
     publishes no `memory.updated`, so nothing refreshes them while the chat is idle. A drawer that stays mounted while
     closed reads nothing.
@@ -598,7 +598,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   one is ready, so the viewer closes and the bubble shows the progress. The thumbnails of **Immagini della chat** in the
   details open the same viewer with **Salva** and **Apri in Immagini**. Tests: `photo-viewer.spec.ts`,
   `photo.model.spec.ts`, `back-step.spec.ts`, `conversation-screen.spec.ts`, `conversation-store.spec.ts` and
-  `details.spec.ts` (unit), `tests/e2e/specs/image-request.spec.mjs` (end to end). Written, not yet run.
+  `details.spec.ts` (unit), `tests/e2e/specs/image-request.spec.mjs` (end to end).
 - **Perché questa risposta (P25.15, T-MSG-21)** (`reply-memories.ts`). A finished text of the character has it among its
   actions, and in the selection bar of a phone. It opens a sheet with the memories that were in the prompt of the version on
   screen (`GET /messages/{id}/memories`): the kind, the text as it is now, and **Dalla chat «…»** for one learned in another
@@ -609,7 +609,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   these memories at hand, not that each one made the reply. A reply without memories says so, and so does a text with
   nothing stored: an old reply, a stopped one or one edited by hand. In a group the memories, the name in the texts and
   the links are those of the character that wrote the reply (P23.11). Tests: `conversation-screen.spec.ts`,
-  `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit). Written, not yet run.
+  `memory-store.spec.ts` and `memory-studio-screen.spec.ts` (unit).
 - **Ricorda questo (P25.7, T-MEM-34)** (`remember-message.ts`). Every finished text, of the user or of the character, has
   it among its actions (`bookmark`) and in the selection bar of a phone. It opens a sheet with **Testo del ricordo**,
   which starts from the words of the message after the name of who wrote them, cut at the end of a sentence when they are
@@ -624,7 +624,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   are those of the first character. On a phone the buttons stay on one line: the directions are narrower, on the
   narrowest phones all shrink a little in width and none in height, and under 375 px the number beside them is not
   drawn. Tests: `conversation-screen.spec.ts` and `remember-message.spec.ts` (unit), `conversation.spec.mjs` and
-  `phone.spec.mjs` in `tests/e2e/specs` (end to end). Written, not yet run.
+  `phone.spec.mjs` in `tests/e2e/specs` (end to end).
 - **Voice messages (P24.8, T-VOC-12, [ADR 0094](decisions/0094-voice-notes-in-the-chat.md))** (`voice-note.ts`,
   `voice-message.ts`). A message with a sound shows its player above its text:
   - **The player** (`lyr-voice-note`): **Riproduci** or **Pausa**, the waveform, the speed and the time. Nothing plays by
@@ -683,7 +683,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `voice-outbox.spec.ts`, `voice-abilities.spec.ts`,
     `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `voice-help.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
     `conversation-screen.spec.ts` (unit), and `voice-message.spec.mjs` (E2E), with the microphone that Chromium has for
-    tests. Written, not yet run.
+    tests.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list
   does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
@@ -700,8 +700,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
   delete) (unit) and, in `tests/e2e/specs/`, `conversation.spec.mjs` (T-SEC-03, T-MSG-05, T-MSG-06, T-MSG-08, T-MSG-14) and `conversation-stream.spec.mjs` (T-MSG-03, T-MSG-04, T-MSG-07, T-MSG-09, T-MSG-12); see
   [Testing](testing.md#messaging). `responsive.spec.mjs` checks the three forms of the details at eight sizes, and
   `details.spec.mjs` the docked column, the drawer's focus, Esc and backdrop, the tabs' keys, the links to the Memory
-  Studio and the gallery, and the page's Back. `proactive.spec.mjs` switches **Messaggi spontanei** on and off (P07.7,
-  written, not yet run).
+  Studio and the gallery, and the page's Back. `proactive.spec.mjs` switches **Messaggi spontanei** on and off (P07.7).
 
 ### Characters list
 
@@ -830,7 +829,7 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   `style-choice.ts` is a Signal Forms custom control with two chips and the line that says what the choice changes, used
   in the opening question, at the top of **Aspetto** and in the new-chat dialog. A draft never changes it. After a save that changed it, a notice
   says that the pictures already made stay, and **Vai all'avatar** opens **Aspetto** at the avatar tools. A local draft
-  from before the choice is read as anime. Written, not yet run.
+  from before the choice is read as anime.
 - **Tags of the look** (P28.1, [ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft fills the tags of
   **Aspetto** too. When its result has a `tags_error`, a note says that they are missing and **Riprova i tag** asks for
   them alone (`POST /characters/drafts/tags`): the answer changes **Aspetto** and leaves the rest of the form, and it is
@@ -842,13 +841,13 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   the tags that are missing, so its job takes that place when it ends.
 - **Colours in a photo** (P26.5, [ADR 0105](decisions/0105-the-words-of-a-photograph.md)). With **Realistico**, a hair
   colour that nobody is born with has the note **In una foto questo colore sembra una tinta.** under its choice, and an eye
-  colour the note about contact lenses. Nothing is refused. Written, not yet run.
+  colour the note about contact lenses. Nothing is refused.
 - **Not delivered, so no control is drawn for it:** the counter of how many examples enter the prompt, the first-chunk warning of
   **Prompt persistente** (the prompt builder arrives with P05, so the text is the plain list of the chosen tags). The
   new-chat dialog and, since P13.10, the characters list link to the Creator.
 - **Tests:** `card-rules.spec.ts`, `card-form.spec.ts`, `character-creator-screen.spec.ts` and `portrait-draft.spec.ts`
   (unit), and `tests/e2e/specs/character-creator.spec.mjs` (T-CHR-13, T-CHR-19); see
-  [Testing](testing.md#character-creator). What P28 changed in them was written and has not run.
+  [Testing](testing.md#character-creator).
 
 Import and export, in the Creator's header (`card-actions.ts`). Delivered in P10.6 with the Character Cards, and
 reduced to Lyrveil's own format on 2026-12-17 by
@@ -925,15 +924,15 @@ Delivered in P03.2b (`character-profile-screen.*`, route `/characters/:id`):
   primary avatar. Since P22.4 every variant but the primary one has **Elimina**, with a confirmation under it: an
   uploaded image or a crop goes for good, an image that Lyrveil drew stays in **Immagini**. The server refuses to delete
   the primary avatar, so a note says to make another variant the main one first. A refusal shows its error and reads
-  the list again. Tests: `avatar-tools.spec.ts` and `avatar.spec.mjs`, written and not yet run.
+  the list again. Tests: `avatar-tools.spec.ts` and `avatar.spec.mjs`.
 - **Memoria** opens the [Memory Studio](#5-character-memory-studio) of the character.
 - **Not delivered, so no control is drawn for it:** generating images other than the avatar (profile image, scenes,
   variants, the gallery: P05.6). The proposals for the profile are the tab **Proposte** of the
   [Memory Studio](#5-character-memory-studio) (P21.8). Avatar generation is described under screen 2.
-- **Tests:** `character-profile-screen.spec.ts`, `character-voice.spec.ts` (T-VOC-12, written and not yet run),
+- **Tests:** `character-profile-screen.spec.ts`, `character-voice.spec.ts` (T-VOC-12),
   `delete-character-dialog.spec.ts` and `version-diff.spec.ts` (unit),
-  and `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec was written but not run in
-  this change, nor after its purge steps were rewritten for the single confirmation.
+  and `tests/e2e/specs/character-profile.spec.mjs` (T-CHR-04, T-CHR-08). The end-to-end spec, with the
+  purge steps of the single confirmation, [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 
 ### 5. Character Memory Studio
 
@@ -1035,8 +1034,8 @@ otherwise. The state lives in `memory-store.ts`; every action calls the REST API
   diagnostic mode: off by default, then the assembly of one reply; since P21.13 also the form of a new memory). The
   end-to-end spec was written but not run in this change; the fake runtime never produces extraction output, so sources,
   events, state changes, summaries and a contradiction are covered by the backend integration test (T-MEM-08, T-MEM-11,
-  T-MEM-26) and the unit specs. The specs of **Conflitti** were written and have not run, and so were those of
-  **Proposte** (`proposal-form.spec.ts` too) and of **Aggiungi ricordo**.
+  T-MEM-26) and the unit specs. The specs of **Conflitti**, of **Proposte** (`proposal-form.spec.ts` too) and
+  of **Aggiungi ricordo** [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 
 ### 6. Gallery
 
@@ -1161,7 +1160,7 @@ Italian requests are recognized; English ones are too since then
 `responsive.spec.mjs` and, for **Messaggi spontanei**, `proactive.spec.mjs`.
 
 **Microfono dal telefono**, `/settings/phone` (P24.1, [ADR 0093](decisions/0093-https-on-the-home-network.md)), is
-`phone-screen.ts` over `GET /api/v1/lan`. Written, not yet run.
+`phone-screen.ts` over `GET /api/v1/lan`.
 
 - **Stato** says whether HTTPS is off and whether the certificate is ready, about to end, ended, for another address or
   missing. It shows the address to open, the SHA-256 fingerprint to compare with the phone, the last day, and under
@@ -1270,8 +1269,7 @@ this computer yet.
   settings differ, the screen reads the settings again, so a model that arrived can be chosen at once.
 
 **Tests:** `model-settings-store.spec.ts`, `model-settings-screen.spec.ts`, `model-downloads-store.spec.ts`,
-`download-dialog.spec.ts`, `model-download-card.spec.ts` and `model-license.spec.ts` (unit) and `models.spec.mjs` (e2e),
-written and not yet run.
+`download-dialog.spec.ts`, `model-download-card.spec.ts` and `model-license.spec.ts` (unit) and `models.spec.mjs` (e2e).
 
 ### 10. AI resources
 
@@ -1345,7 +1343,8 @@ Delivered in P12.5a (`features/lore/`, over the routes of [API](api.md#lore-plan
   the own book, the entry form, **Collegamenti**, **Mondi collegati** and **Prova le parole chiave** keep their layout
   and use the `ob-btn`, `ob-input`, `ob-textarea`, `ob-select`, `ob-chip` and `ob-card` primitives.
 
-Built in P22.5 (import and export of a world, `features/lore/`); the tests are written and have not run:
+Built in P22.5 (import and export of a world, `features/lore/`); its tests [passed on
+2026-12-25](verification/2026-12-25-automated-levels.md):
 
 - **Importa mondo** (`worlds-screen.ts`, a button of the page header, an icon button of the app bar on phones) sends the
   picked file to `POST /lore/worlds/import` and reloads the list. A card then says how many entries came in, how many
@@ -1412,7 +1411,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   `other_character_ids`. It offers everybody but the first one, and starts from **Nessuno: siete in due**. A group has
   no scenario, so **Scenario** leaves while one is chosen, with its choice. Two equal first names, the persona's
   included, are refused by the server, and its reason shows in the dialog. Tests: `new-chat-dialog.spec.ts` and
-  `chats-store.spec.ts`. Written, not yet run.
+  `chats-store.spec.ts`.
 - The context panel (since P13.9 the **Chat** tab of the details) shows the chat's persona name as plain text, the
   only place it appears, so an existing conversation offers no way to change it, and a **Cosa sa di te** field with
   **Salva la nota** (`PATCH /conversations/{id}` with `persona_note`; a blank note clears it). The note applies from
@@ -1441,7 +1440,7 @@ Delivered in P11.4 (`features/personas/`, the new-chat dialog and the context pa
   tutte le chat**, after it said that the file is not encrypted and is not a backup. It downloads once at a time and says
   why it failed. The button stands only on the computer that runs Lyrveil; on another device a sentence says how to
   download one chat.
-- **Tests:** `backups-store.spec.ts`, `data-screen.spec.ts` and `app.routes.spec.ts` (written, not yet run).
+- **Tests:** `backups-store.spec.ts`, `data-screen.spec.ts` and `app.routes.spec.ts`.
 
 ## Keyboard
 

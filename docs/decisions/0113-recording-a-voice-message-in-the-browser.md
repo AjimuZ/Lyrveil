@@ -46,5 +46,5 @@ Status: accepted (2026-12-25). Extends: [ADR 0092](0092-voice-messages-with-two-
   a window that is wholly covered as hidden.
 - A phone may close a page in the background without asking. A recording that was waiting there is then lost.
 - `HttpClient` runs on `XMLHttpRequest`, because `fetch` does not tell how much of an upload has left.
-- Tests: T-VOC-12. They were written and have not run. What only a phone can show is in
+- Tests: T-VOC-12, which passed on 2026-12-25. What only a phone can show is in
   [the checks to do](../pending-checks.md#on-an-iphone-and-on-an-android-phone).

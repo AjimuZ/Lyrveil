@@ -58,4 +58,4 @@ phone chat matter most.
   a year. The dated memories of [ADR 0078](0078-a-memory-shows-the-day-it-was-said.md) stay a check by hand.
 - The durations are computed from earlier measurements, not measured: 32 minutes for a profile by default, 87 with
   `long`.
-- Nothing has run: the script, the scores and their unit tests are written.
+- The unit tests of the plan and the scores passed on 2026-12-25. The protocol itself has not run.

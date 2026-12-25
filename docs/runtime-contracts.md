@@ -302,8 +302,9 @@ checkpoints left the catalog, and the `illustrious` preset of custom anime check
 Lyrveil's own container for the two speech models, on the CPU
 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). It serves HTTP on port 8200 of the internal
 network and its code is in `speech/`. This part is the contract, and `speech/tests/unit/test_contract_page.py` compares the
-service with its tables. It has not run yet, neither with a model nor without. The backend's client is described in
-[Backend](backend.md#speech-runtime), and its tests compare the client and the fake service with the same tables.
+service with its tables. Its tests passed on 2026-12-25 without a model; with one it has not run yet. The backend's
+client is described in [Backend](backend.md#speech-runtime), and its tests compare the client and the fake service with
+the same tables.
 
 ### Speech endpoints
 

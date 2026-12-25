@@ -43,4 +43,4 @@ is stale.
   read a list where nothing runs and nothing failed, and say that it was made.
 - An application that stops waits for a backup being written, within the time Docker gives it. A backup cut there
   leaves entries that the next start removes, as before.
-- Tests: the service, the routes, the store and the screen. They were written and have not run.
+- Tests: the service, the routes, the store and the screen. They passed on 2026-12-25.

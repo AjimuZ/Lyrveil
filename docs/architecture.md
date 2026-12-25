@@ -1,6 +1,11 @@
 # Architecture
 
-Status: accepted (2026-11-01), reconciled with the delivered code on 2026-11-09. Implementation: the five services, the flows and the failure handling below are delivered through phase P07 and checked by the automated tests of each phase exit ([roadmap](roadmap.md)). The switches, the VRAM hold, the stop and the offline stack were measured on the real GPU on 2026-11-25 and 2026-11-26 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the recovery from a real out of memory (T-GPU-10) is not. The sixth service, `lyrveil-speech` (P24.2), is written and has not run.
+Status: accepted (2026-11-01), reconciled with the delivered code on 2026-11-09. Implementation: the five services, the
+flows and the failure handling below are delivered through phase P07 and checked by the automated tests of each phase
+exit ([roadmap](roadmap.md)). The switches, the VRAM hold, the stop and the offline stack were measured on the real GPU
+on 2026-11-25 and 2026-11-26 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the recovery from a real out of
+memory (T-GPU-10) is not. The sixth service, `lyrveil-speech` (P24.2), passed its tests on 2026-12-25 without a model
+([evidence](verification/2026-12-25-automated-levels.md)); its container has not run yet.
 
 Lyrveil has six Docker services. Three are always on and hold no model. Two are AI
 runtimes that take turns on the GPU. The last one, optional, runs two small speech
@@ -62,7 +67,7 @@ flowchart LR
 | `lyrveil-llm` | On demand | KoboldCpp with the active [text profile](models.md#text-profiles). Text generation and tokenizer. | runtime | None | None |
 | `lyrveil-image` | On demand | ComfyUI with the active [image profile](models.md#image-profiles). Runs one workflow at a time. | runtime | None | Temporary files in tmpfs |
 | `lyrveil-speech` | Always, optional | The two [speech profiles](models.md#speech-profiles) on the processor: a recording becomes text and a text becomes a WAV ([contract](runtime-contracts.md#speech-service)). Loads a model when a request needs it, and frees it after 5 minutes without one. | runtime | None | None |
-| `lyrveil-downloader` | On demand | Downloads the models that the user asks for in the app, and ends by itself ([Downloads from the app](operations.md#downloads-from-the-app)). Written, not yet run. | download | None | Writes `models/`, reads `downloads/` of `data/` |
+| `lyrveil-downloader` | On demand | Downloads the models that the user asks for in the app, and ends by itself ([Downloads from the app](operations.md#downloads-from-the-app)). Its tests passed with a stand-in; the container itself has not run yet. | download | None | Writes `models/`, reads `downloads/` of `data/` |
 
 The speech service is started by `start.cmd` and not by the orchestrator, so the
 Docker allowlist and the exclusive use of the GPU do not know it. It is optional:

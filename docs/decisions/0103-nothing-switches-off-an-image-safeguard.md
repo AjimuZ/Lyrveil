@@ -54,4 +54,4 @@ Status: accepted (2026-12-24). Amends: the image safeguards of
   of the card, and a scene that names a child is refused.
 - A model that is made for CFG 1 cannot be used as its author means.
 - Tests: unit tests of the lists, the builder, the card and the stored prompt, and integration tests of the requests
-  and of **Rigenera**. They were written and have not run.
+  and of **Rigenera**. They passed on 2026-12-25.

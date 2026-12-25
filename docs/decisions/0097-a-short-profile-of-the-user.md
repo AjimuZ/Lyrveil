@@ -70,4 +70,4 @@ Status: accepted (2026-12-25). Amends: the blocks of the prompt
 - A fact cut under pressure is in no other block of that prompt. It happens only after the history is at its floor.
 - A record stored before this has no `place`, and its memories count as recalled.
 - Not measured: `test quality LongMemory` runs before and after on the same model.
-- Tests: T-MEM-31. They were written and have not run.
+- Tests: T-MEM-31. They passed on 2026-12-25.

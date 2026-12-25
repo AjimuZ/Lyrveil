@@ -58,4 +58,4 @@ Status: accepted (2026-12-24). Amends: [ADR 0035](0035-structured-visual-identit
 - The vocabulary closes the slots, and the free tags pass the card's own checks, among them the list of what
   [no picture draws](0103-nothing-switches-off-an-image-safeguard.md).
 - Tests: unit tests of the rule and of the translation, integration tests of the job, of the save, of the draft and of
-  the image, and a component test of the Creator. They were written and have not run.
+  the image, and a component test of the Creator. They passed on 2026-12-25.

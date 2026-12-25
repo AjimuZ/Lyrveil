@@ -26,4 +26,4 @@ Status: accepted (2026-12-24). Amends: the debug texts of [ADR 0063](0063-defini
 - The stable prefix does not change: only the dynamic context and the last turn do.
 - The note is what made Rocinante X 12B stop refusing (ADR 0063), and it grew by two words, so that model is to be
   tried again with the mode on. Not measured.
-- Tests: the unit test of the debug texts checks the new wordings. It was written and has not run.
+- Tests: the unit test of the debug texts checks the new wordings. It passed on 2026-12-25.

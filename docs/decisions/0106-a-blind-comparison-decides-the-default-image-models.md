@@ -57,4 +57,5 @@ model in place of an anime one since the catalog has both. Follows
   study's estimates.
 - The time from the end of a picture to the next reply of the text model is not measured here: the pictures go through
   ComfyUI alone.
-- Nothing has run: no picture was drawn, and the tests are written.
+- The comparison has not run and no picture was drawn. The unit tests of its script and of its probe passed on
+  2026-12-25.

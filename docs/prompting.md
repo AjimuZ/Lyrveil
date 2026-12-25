@@ -71,9 +71,9 @@ Thinking is always off.
 
 ### Day markers
 
-Written in P25.10 and not yet run. A chat goes on for weeks, and plain turns do not say when a day ended. While real
-time is on ([ADR 0061](decisions/0061-real-time-on-by-default.md)), the first message of the chat and the first of each
-new day in `LYRVEIL_TZ` have a line before them in the history, such as `[Sabato 7 novembre 2026]`
+Written in P25.10, not yet read by a real model. A chat goes on for weeks, and plain turns do not say when a day ended.
+While real time is on ([ADR 0061](decisions/0061-real-time-on-by-default.md)), the first message of the chat and the
+first of each new day in `LYRVEIL_TZ` have a line before them in the history, such as `[Sabato 7 novembre 2026]`
 (`day_markers` in `lyrveil/context/time_context.py`). A message of the user has it at the start of its turn. A message
 of the character has it before it in a user turn of its own, so the character never reads it as words it wrote. The
 current message has none, because block 4 tells today's date.
@@ -94,7 +94,7 @@ long chats is not measured: `test quality LongMemory` runs before and after, wit
 
 ### Dictated messages
 
-Written in P24.5 and not yet run. A model writes the transcript of a voice note
+Written in P24.5, not yet read by a real model. A model writes the transcript of a voice note
 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)), so a word can be wrong. The prompt says so, and the character
 reads the message for its sense (`lyrveil/context/dictation.py`):
 
@@ -210,8 +210,8 @@ quality protocols. The `gemma4` preset left with the Gemma 4 profiles
 Delivered: replies and image captions send the `nemo` chat values (`ReplySettings` in
 `backend/src/lyrveil/services/chat_inference.py`), the same for every profile, since `generic` holds the same values.
 Since [ADR 0055](decisions/0055-prompts-follow-the-loaded-text-profile.md) the prompt format, with its stop sequences,
-follows the loaded text model (`ActivePrompting`), so a `gemma4` custom profile gets the `gemma4` format. Since P25.11,
-written and not yet run, the runtime itself says which model that is: the launch file, which that decision read, names
+follows the loaded text model (`ActivePrompting`), so a `gemma4` custom profile gets the `gemma4` format. Since P25.11
+the runtime itself says which model that is: the launch file, which that decision read, names
 the model of the next load, and a profile change rewrites it at once, before **Applica ora**
 ([the evidence](verification/2026-12-17-p19-2-phone-chat.md#a-false-alarm)). The scheduler asks the runtime before each
 text stage, under its lease, and the profile with that file gives the format. The launch file decides only when the
@@ -322,11 +322,12 @@ Empty lines are omitted. The background, interests and preference lines were add
 prompt, and preferences are a trait category of the card. A line that adds a period does not add a second one to a
 value that already ends a sentence.
 
-Written in P21.9 and not yet run ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): the lines `Aspetto` and
-`Di solito indossi`, from the Italian texts of the card's **Aspetto** tab. `looks` holds `face`, `hair`, `eyes`, `body`,
-`distinctive_marks` and `accessories`, in this order, each on one line and ending with a period; a hair or eyes text that
-does not say its word gets it in front (`Capelli: Neri.`). The English tags, the art style and the named outfits are
-only for the images. Replies, proactive messages and image captions share this block; the image scene does not read it.
+Written in P21.9, not yet read by a real model ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): the lines
+`Aspetto` and `Di solito indossi`, from the Italian texts of the card's **Aspetto** tab. `looks` holds `face`, `hair`,
+`eyes`, `body`, `distinctive_marks` and `accessories`, in this order, each on one line and ending with a period; a hair
+or eyes text that does not say its word gets it in front (`Capelli: Neri.`). The English tags, the art style and the
+named outfits are only for the images. Replies, proactive messages and image captions share this block; the image scene
+does not read it.
 
 ### Block 3: communication profile
 
@@ -400,14 +401,15 @@ boundaries lines are always kept; the open threads, each without its final perio
 details that the budget removes last. The scenario line is left out, because the scenario copy is already in the stable
 text. The boundaries are always empty for now.
 
-Written in P25.6 and not yet run: the goals and the changes of the story follow the open threads, in the same form, and
-the budget removes them with the threads. Only the newest three goals and the newest two changes are shown: nothing
-closes a goal, so an old one says little about today, and the older changes are in the memories and the summary. A goal
-with the words of an open thread is left out. A text is at most 200 characters, so the two lines take at most about 260
-tokens, and with the usual short texts about 60, from the room of the history. The topic has no line. It reaches the prompt only through the memories it helps to choose
-([Scoring](memory-engine.md#scoring)): the history already shows what the chat is about, and a topic up to twenty
-messages old, read as the topic of now, would pull the reply back to it. The effect on the replies is not measured:
-`test quality LongMemory` runs before and after on the same model.
+Written in P25.6, not yet read by a real model: the goals and the changes of the story follow the open threads, in the
+same form, and the budget removes them with the threads. Only the newest three goals and the newest two changes are
+shown: nothing closes a goal, so an old one says little about today, and the older changes are in the memories and the
+summary. A goal with the words of an open thread is left out. A text is at most 200 characters, so the two lines take at
+most about 260 tokens, and with the usual short texts about 60, from the room of the history. The topic has no line. It
+reaches the prompt only through the memories it helps to choose ([Scoring](memory-engine.md#scoring)): the history
+already shows what the chat is about, and a topic up to twenty messages old, read as the topic of now, would pull the
+reply back to it. The effect on the replies is not measured: `test quality LongMemory` runs before and after on the same
+model.
 
 Delivered in P07.4: the two time lines come from `lyrveil/context/time_context.py` (`time_lines`) and close block 4,
 after the details, never reduced. They are in the block even for a chat with no `relationship_states` row. The date
@@ -422,12 +424,12 @@ Off, block 4 has no time lines at all, for replies, proactive messages and image
 carry them too, because the image job loads the reply context in `LYRVEIL_TZ`, and the image scene reads the date line
 ([Image generation](image-generation.md#visual-promptbuilder)).
 
-Written in P21.10 and not yet run ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): the two photo lines, from
-`photo_lines` in `lyrveil/context/photo_context.py`. They tell what the last photo of the character shows:
-`photo.place` while its message is less than 60 minutes old, `photo.clothes` up to 6 hours, and only tags that its prompt
-holds. `photo.changes` names what is told: `sei altrove`, `hai cambiato abiti`. They come after the details and before
-the time lines, so the hour keeps the last word, and are never reduced. Replies and proactive messages have them; image
-captions do not. Which photo counts is in [Image generation](image-generation.md#input-to-the-model).
+Written in P21.10, not yet read by a real model ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): the two
+photo lines, from `photo_lines` in `lyrveil/context/photo_context.py`. They tell what the last photo of the character
+shows: `photo.place` while its message is less than 60 minutes old, `photo.clothes` up to 6 hours, and only tags that
+its prompt holds. `photo.changes` names what is told: `sei altrove`, `hai cambiato abiti`. They come after the details
+and before the time lines, so the hour keeps the last word, and are never reduced. Replies and proactive messages have
+them; image captions do not. Which photo counts is in [Image generation](image-generation.md#input-to-the-model).
 
 ### Blocks 5 and 6
 
@@ -630,7 +632,7 @@ Delivered in P12.2b:
 
 ### Block 13: profile of the user
 
-Part of the stable text, after block 6. Written in P25.4 and not yet run
+Part of the stable text, after block 6. Written in P25.4, not yet read by a real model
 ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)):
 
 ```jinja
@@ -645,11 +647,11 @@ every prompt of the chat.
 
 ### Groups
 
-Written in P23.5 and not yet run. In a group ([ADR 0090](decisions/0090-group-conversations.md)) each reply is written
-for one member, from its own card, state and memories. The blocks and their order are those above, and only the
-sentences that speak of two people change. `lyrveil/context/chat_words.py` holds the two sets side by side, `PRIVATE`
-and `GROUP`, and [T-QLT-11](consistency-engine.md#group-chat-evaluation) measures the second. `{everyone}` is the user
-and the other members, as "Marco, Ilario e Tessa", and `{anyone}` is the same list with "o":
+Written in P23.5, not yet read by a real model. In a group ([ADR 0090](decisions/0090-group-conversations.md)) each
+reply is written for one member, from its own card, state and memories. The blocks and their order are those above, and
+only the sentences that speak of two people change. `lyrveil/context/chat_words.py` holds the two sets side by side,
+`PRIVATE` and `GROUP`, and [T-QLT-11](consistency-engine.md#group-chat-evaluation) measures the second. `{everyone}` is
+the user and the other members, as "Marco, Ilario e Tessa", and `{anyone}` is the same list with "o":
 
 | Where | In a group |
 | --- | --- |
@@ -812,8 +814,8 @@ result ([Security](security.md#model-output-and-prompt-injection)).
 
 #### In a group
 
-Written in P23.7 and not yet run. A [group](#groups) sends the text above with these changes, for the member whose
-memories are asked for. Its version is `extraction.v5.group.v1`.
+Written in P23.7, not yet read by a real model. A [group](#groups) sends the text above with these changes, for the
+member whose memories are asked for. Its version is `extraction.v5.group.v1`.
 
 - The first line is "Analizzi una chat di gruppo tra Marco, Tessa e il personaggio Ilario Sant'Elmo e ne estrai i
   ricordi di Ilario.", and a promise is made "da uno di loro".

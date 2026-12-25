@@ -65,4 +65,4 @@ Status: accepted (2026-12-25). Amends: how block 5 is written
   its first summary.
 - With shared memory few messages qualify.
 - Not measured: `test quality LongMemory` runs before and after on the same model.
-- Tests: T-MEM-32. They were written and have not run.
+- Tests: T-MEM-32. They passed on 2026-12-25.

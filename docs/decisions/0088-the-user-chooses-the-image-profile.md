@@ -50,4 +50,4 @@ Status: accepted (2026-12-24). Completes [ADR 0024](0024-selectable-model-profil
   Lyrveil differs from it in model or size too, not only in the scene.
 - Not measured: two checkpoints one after the other in the same ComfyUI session. Each profile was measured in a session
   of its own ([evidence](../verification/2026-11-25-gpu-image-profiles.md)).
-- Tests: T-MOD-06 and the unit tests of the screen were written and have not run.
+- Tests: T-MOD-06 and the unit tests of the screen, which passed on 2026-12-25.

@@ -1,6 +1,14 @@
 # Documentation
 
-**Status (2026-12-25): the design is complete, and the application is built through phase P20 and runs with the real models on the reference machine. P07.7, P07.8 and most of phases P21 to P28 are written and have not run: [the checks still to run](pending-checks.md) are listed. Version 1.0 is not released.** These documents describe the target system and record what each phase delivered. "Planned" and "not delivered" mean not yet built. Measured facts are marked as such, and a result that needs the real GPU says whether it has run. The [roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of 2026-11-09](verification/2026-11-09-documentation-reconciliation.md) records an earlier correction of these documents.
+**Status (2026-12-25): the design is complete, and the application is built through phase P20 and runs with the real
+models on the reference machine. P07.7, P07.8 and most of phases P21 to P28 are written, and their automated tests
+outside the `docker` level passed on 2026-12-25 with stand-ins for the models
+([record](verification/2026-12-25-automated-levels.md)). What needs Docker on Windows, the graphics card, a phone or the
+owner has not run: [the checks still to run](pending-checks.md) are listed. Version 1.0 is not released.** These
+documents describe the target system and record what each phase delivered. "Planned" and "not delivered" mean not yet
+built. Measured facts are marked as such, and a result that needs the real GPU says whether it has run. The
+[roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of
+2026-11-09](verification/2026-11-09-documentation-reconciliation.md) records an earlier correction of these documents.
 
 ## Start here
 
@@ -108,6 +116,7 @@
 | [Obsidian Bloom 2 port, 2026-12-15](verification/2026-12-15-p13-obsidian-bloom-2-port.md) | P13, one section per step with result counts: from P13.1, the style check rules, to P13.12, the old token names removed, the phone spec, the final documents, every test level, the notices check and the screenshots |
 | [Image models, 2026-12-24](verification/2026-12-24-image-models.md) | P26.1: public sources on image models for anime and realistic characters on a 12 GB card, the two verdicts, what is measured and what is only opinion, and the claims that did not hold. No model was run |
 | [Quantized model files, 2026-12-24](verification/2026-12-24-quantized-models.md) | P27.5: public sources on smaller files for the image and text models, which file to use for each, the candidates with their sizes and hashes, and the rules of the measurement that each must pass. No model was run |
+| [Automated levels of P21 to P28 on GitHub, 2026-12-25](verification/2026-12-25-automated-levels.md) | The `lint`, `unit`, `integration` and `e2e` levels on the hosted runners, the seven defects of the product found and repaired, and what has not run (`docker`, `gpu`, `quality`, a real phone) |
 | [One anime house style, 2026-12-16](verification/2026-12-16-house-style.md) | P17: the style drift of stored images, the candidate styles on fixed seeds, and the style that was chosen |
 | [The `elderly` age band, 2026-12-16](verification/2026-12-16-elderly-age-band.md) | Six renders on NoobAI-XL 1.1 before and after the change of the age tag, read by eye |
 | [Deletion and debug mode in the real app, 2026-12-16](verification/2026-12-16-p16-1-real-app.md) | P16.1: the debug mode on two text models, a deleted chat and character with no trace left, and what was not verified |

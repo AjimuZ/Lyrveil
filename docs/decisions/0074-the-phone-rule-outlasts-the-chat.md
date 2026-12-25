@@ -35,4 +35,4 @@ forget that they are texting, and the chat becomes a roleplay as if the two were
 - Block 1 grows by two half-lines; its tokens were not counted.
 - Not measured: whether the new wording holds in a long chat, or brings back one that drifted, on Melody or on
   Rocinante X 12B. The measurement is the exit of [P21](../roadmap.md#p21-long-term-coherence).
-- Tests: the unit test of T-PSN-03 checks the two new wordings. It was written and has not run.
+- Tests: the unit test of T-PSN-03 checks the two new wordings. It passed on 2026-12-25.

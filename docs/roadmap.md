@@ -13,28 +13,28 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P04 | Memory and consistency | In progress: automated exit passed; of the quality part (P04.10), the extraction evaluation passed on the default profile, the rest pending |
 | P05 | Images in messages | In progress: automated exit and T-GPU-06 passed; the manual acceptance (P05.EXIT-HW) and the grid and identity protocol (P05.8) pending |
 | P06 | Automatic GPU orchestration and recovery | In progress: automated exit, T-GPU-07 to T-GPU-09, T-GPU-11 and T-GPU-12 passed; T-GPU-10 and the manual acceptance (P06.EXIT-HW) pending |
-| P07 | Proactive messages and messaging details | In progress: automated exit passed; the settings routes and screens (P07.7) and the stale message (P07.8) written, not yet run |
+| P07 | Proactive messages and messaging details | In progress: automated exit passed; the settings routes and screens (P07.7) wait on a first message from a real model |
 | P08 | Obsidian Bloom polish, responsive layout, accessibility | In progress: automated exit passed; hardware and quality part (P08.EXIT-HW) pending |
 | P09 | Audit and public release | In progress: P09.1 to P09.4 done; the clean-clone acceptance run (P09.5) and the release (P09.6) pending |
 | P10 | Version 1.1: Character Card import and export | Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md); replaced by P20 |
 | P11 | Version 1.1: user personas | In progress: automated exit passed; manual part (P11.EXIT-HW) pending |
 | P12 | Version 1.1: worlds and lore | In progress: automated exit passed; quality part (P12.6) and manual part (P12.EXIT-HW) pending |
 | P13 | Obsidian Bloom 2 redesign of the interface | Done: P13.1 to P13.12 |
-| P14 | English interface and showcase screenshots | In progress: P14.1 and P14.2 done; P14.3 and P14.4 built and confirmed by the owner on their phone |
+| P14 | English interface and showcase screenshots | Done: P14.1 to P14.4 |
 | P15 | Characters that live in real time | In progress: built; a night chat and a morning chat with a real model pending |
 | P16 | Definitive deletion and debug mode | In progress: built and tried in the real app; the removal of the older Windows backup copies pending |
 | P17 | One anime house style | In progress: built; new images in the real app pending |
 | P18 | An avatar for every import | In progress: built; an import in the real app pending |
 | P19 | Speed, coherence and photo requests | In progress: P19.1 to P19.6 built and measured; the owner's own chats and photos pending |
 | P20 | Lyrveil's own character format: the character picture instead of the Character Cards | Done: P20.1 and P20.2 |
-| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written, not yet run |
-| P22 | Backend functions that no screen offers | In progress: P22.1 to P22.8 written, not yet run |
-| P23 | Group conversations | In progress: being built before its measurement, as the owner asked on 2026-12-25; nothing run yet |
-| P24 | Voice messages | In progress: P24.1 to P24.10 written, not yet run |
-| P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.18 written, not yet run |
-| P26 | Realistic characters beside the anime ones | In progress: P26.1 to P26.7 written, not yet run; P26.9 is for later |
-| P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written, not yet run; smaller files (rest of P27.5) wait for a measurement |
-| P28 | A character from a few words, with its portrait | In progress: P28.1 to P28.5 written, not yet run |
+| P21 | Long-term coherence: the phone rule and the memory of long chats | In progress: P21.1 to P21.13 written and their automated tests passed; the real chats and the measurements pending |
+| P22 | Backend functions that no screen offers | In progress: P22.3 to P22.8 done; P22.1 waits on a `docker` test, P22.2 on a real run with two checkpoints |
+| P23 | Group conversations | In progress: built before its measurement, as the owner asked on 2026-12-25; P23.3 to P23.6 and P23.8 to P23.11 done; T-QLT-11 and T-QLT-06 with `group` pending |
+| P24 | Voice messages | In progress: P24.4, P24.5 and P24.8 to P24.10 done; the others written, with the `docker` level, the two real models, the ten voices and the phones pending |
+| P25 | Long memory and daily use: the defects and the small ideas found by the study of similar projects | In progress: P25.1 to P25.3, P25.7 to P25.9, P25.11, P25.12 and P25.14 to P25.17 done; `test quality LongMemory` (P25.4 to P25.6 and P25.10), a check of P25.13 with the real model and T-DCK-15 in the `docker` level (P25.18) pending |
+| P26 | Realistic characters beside the anime ones | In progress: P26.2 to P26.4 and P26.6 done; the first realistic pictures and the blind comparison pending; P26.9 is for later |
+| P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written and their tests outside the `docker` level passed; that level, a real download and the first pictures pending; smaller files (rest of P27.5) wait for a measurement |
+| P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -212,18 +212,18 @@ Evidence:
 - [x] P07.4 Time context in prompts.
 - [x] P07.5 Notifications.
 - [x] P07.6 Read state, unread counts and final messaging details.
-- [ ] P07.7 The routes and the screens that turn proactive messages on and set their limits
-  ([ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). The scheduler reads both switches since
+- [ ] P07.7 The routes and the screens that turn proactive messages on and set their limits ([ADR
+  0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md)). The scheduler reads both switches since
   P07.1, but nothing wrote them, so AC-17 ("Configure proactive messages") never held for a user. **Impostazioni** has
   the global switch and the daily maximum, the **Chat** tab of the details has the switch and the rules of the chat, and
-  its menu has **Non scrivermi per primo**. A switch-off forgets the events that wait and stops the
-  message being written, and none arrives outside the chosen hours. Only the static checks ran; waiting on a run of the
-  tests and on a first message from a real model.
-- [ ] P07.8 A message about a long silence is dropped when the user wrote in the meantime
-  ([Scheduler](scheduler.md#evaluation)). Quiet hours could hold it back until the next morning, after the silence it was
-  about had ended. A new silence is considered like any other. No record of its own: it applies the rule of one event
-  for each silence. What else outlives its reason goes too: the slots that fall while one waits, and what waits in an
-  archived chat. Only the static checks ran; waiting on a run of the tests.
+  its menu has **Non scrivermi per primo**. A switch-off forgets the events that wait and stops the message being
+  written, and none arrives outside the chosen hours. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a first message from a real model.
+- [x] P07.8 A message about a long silence is dropped when the user wrote in the meantime
+  ([Scheduler](scheduler.md#evaluation)). Quiet hours could hold it back until the next morning, after the silence it
+  was about had ended. A new silence is considered like any other. No record of its own: it applies the rule of one
+  event for each silence. What else outlives its reason goes too: the slots that fall while one waits, and what waits in
+  an archived chat. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Exit: T-MSG-10 and T-SCH-01 to T-SCH-09 pass. AC-17 holds.
 
@@ -425,16 +425,18 @@ the real models with five new characters.
   `lyrveil-data-demo`, and the README and docs screenshots taken again in English from the real models
   ([evidence](verification/2026-12-16-p14-english-interface-and-showcase.md#p142-showcase-screenshots)).
 
-- [ ] P14.3 Pairing from inside the app on the home network, for a Home Screen app that keeps its own cookies (ADR
-  0053, amended 2026-12-16; `core/lan/`, `lan-pairing.spec.mjs`). Unit tests and lint passed on 2026-12-16, and the
-  owner paired a Home Screen app on their iPhone with it the same day; waiting on the `e2e` level.
-- [ ] P14.4 Phone polish: the shell fixed over the visible viewport so the keyboard no longer pushes the app up, the
+- [x] P14.3 Pairing from inside the app on the home network, for a Home Screen app that keeps its own cookies (ADR 0053,
+  amended 2026-12-16; `core/lan/`, `lan-pairing.spec.mjs`). Unit tests and lint passed on 2026-12-16, and the owner
+  paired a Home Screen app on their iPhone with it the same day. The `e2e` level [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P14.4 Phone polish: the shell fixed over the visible viewport so the keyboard no longer pushes the app up, the
   keyboard closed after a send on touch screens, a chat kept at its newest message through keyboard, rotation and late
   photos, no page bounce or tap flash, 16 px fields on touch screens, the web app manifest and PNG icons for a
   standalone Home Screen app, and the favicon's XML fixed (`core/shell/viewport.ts`, `app.scss`, `global.scss`,
   `conversation-screen.ts`, `manifest.webmanifest`, `tools/build-app-icons.mjs`). Lint, the unit tests (423) and the
   strict Docker build passed on 2026-12-16, with a 375 x 812 and 375 x 450 check in a desktop browser, and the owner
-  confirmed it the same day on their iPhone 16, as a Home Screen app added again from Chrome; waiting on the `e2e` level.
+  confirmed it the same day on their iPhone 16, as a Home Screen app added again from Chrome. The `e2e` level [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Exit: T-QLT-08 passes, and T-QLT-03 and T-QLT-04 still pass with the language spec. The eleven showcase shots are
 reviewed: original adult characters, no private file name, path or address.
@@ -600,61 +602,65 @@ the primary avatar and nothing is drawn, and **Esporta come immagine** gives a p
 
 The owner reported on 2026-12-24 that at times the characters forget they are texting and the chat becomes a roleplay
 in person, and asked for coherence over long chats and for the memory of each character. The code and its tests were
-written on a PC without the GPU, where the app and the tests were not to be started, so no item is checked: each waits
-on the `lint`, `unit` and `integration` levels of `scripts\lyrveil.cmd test` and on its measurement.
+written on a PC without the GPU, where the app and the tests were not to be started. The automated tests [passed on
+2026-12-25](verification/2026-12-25-automated-levels.md) on GitHub. No item is checked: each waits on its measurement or
+on a real chat.
 
 - [ ] P21.1 The phone rule over the whole prompt ([ADR 0074](decisions/0074-the-phone-rule-outlasts-the-chat.md)): block
   1 version 4, whose section `Dove siete:` also names the memories, the summary and the earlier messages, and the
-  gestures the user writes as happening (`blocks.py`). Only the static checks ran; waiting on the backend suite and on
-  a long chat.
-- [ ] P21.2 The phone rule in the debug mode ([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)): the debug
-  line and its note keep the two apart, where the first version overrode the rule (`debug_mode.py`). Only the static
-  checks ran; waiting on the backend suite and on a debug chat with Rocinante X 12B.
+  gestures the user writes as happening (`blocks.py`). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a long chat.
+- [ ] P21.2 The phone rule in the debug mode ([ADR 0075](decisions/0075-the-debug-mode-keeps-the-phone-rule.md)): the
+  debug line and its note keep the two apart, where the first version overrode the rule (`debug_mode.py`). Its tests
+  [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a debug chat with Rocinante X 12B.
 - [ ] P21.3 Replies in person ([ADR 0076](decisions/0076-a-recorded-check-for-replies-in-person.md)): the recorded check
   V14 over `prompts/it/in_person.txt`, never a second generation, and its note for the next 3 replies (`checks.py`,
-  `notes.txt`). Only the static checks ran; waiting on the backend suite and on the count of right replies it hits.
+  `notes.txt`). Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the count of
+  right replies it hits.
 - [ ] P21.4 The old story ([ADR 0077](decisions/0077-the-old-story-in-the-prompt-of-long-chats.md)): a prompt takes one
-  summary of each level before more recent ones, where the rollups never entered (`memory/summaries.py`). Only the
-  static checks ran; waiting on the backend suite and on a chat with real rollups.
-- [ ] P21.5 Dated memories ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)): a memory whose text counts
-  from the day it was said shows that day in block 5 (`memory/retrieval.py`, `prompts/it/relative_dates.txt`). Only the
-  static checks ran; waiting on the backend suite and on a chat that goes on after the date passed.
+  summary of each level before more recent ones, where the rollups never entered (`memory/summaries.py`). Its tests
+  [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a chat with real rollups.
+- [ ] P21.5 Dated memories ([ADR 0078](decisions/0078-a-memory-shows-the-day-it-was-said.md)): a memory whose text
+  counts from the day it was said shows that day in block 5 (`memory/retrieval.py`, `prompts/it/relative_dates.txt`).
+  Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a chat that goes on after
+  the date passed.
 - [ ] P21.6 Shared memory ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)): the chats of one character
-  with one persona that have **Memoria condivisa** on, in the chat details or in the new chat dialog, read each
-  other's memories, and a fact that several of them hold enters the prompt once (`persistence/memory_retrieval.py`,
-  `memory/retrieval.py`). Off by default. **Diagnostica** names the chat of each memory, and deleting a chat clears
-  the prompt texts of other chats that held its memories (`services/diagnostics.py`,
-  `persistence/conversations.py`). Only the static checks ran; waiting on the backend suite, on the frontend unit
-  tests and on two real chats that share.
+  with one persona that have **Memoria condivisa** on, in the chat details or in the new chat dialog, read each other's
+  memories, and a fact that several of them hold enters the prompt once (`persistence/memory_retrieval.py`,
+  `memory/retrieval.py`). Off by default. **Diagnostica** names the chat of each memory, and deleting a chat clears the
+  prompt texts of other chats that held its memories (`services/diagnostics.py`, `persistence/conversations.py`). Its
+  tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on two real chats that share.
 - [ ] P21.7 Contradictions ([ADR 0080](decisions/0080-the-user-settles-a-contradiction.md)): in the Memory Studio's tab
-  **Conflitti** the user says which of the memories that contradict each other are true (`memory/doubts.py`,
-  `POST /memories/{id}/resolve`), and deleting one side frees the other. Only the static checks ran; waiting on the
-  backend suite, on the frontend specs and on a contradiction settled in the real app.
+  **Conflitti** the user says which of the memories that contradict each other are true (`memory/doubts.py`, `POST
+  /memories/{id}/resolve`), and deleting one side frees the other. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a contradiction settled in the real app.
 - [ ] P21.8 Proposals ([ADR 0081](decisions/0081-a-proposal-changes-one-card-field.md)): in the Memory Studio's tab
   **Proposte** the user applies a memory that changes the character to one field of the card, or ignores it
-  (`services/proposal_rules.py`, `services/profile_proposals.py`, `POST /memories/{id}/apply-to-profile`). Only the
-  static checks ran; waiting on the backend suite, on the frontend specs and on a proposal of a real model applied in
+  (`services/proposal_rules.py`, `services/profile_proposals.py`, `POST /memories/{id}/apply-to-profile`). Its tests
+  [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a proposal of a real model applied in
   the real app.
 - [ ] P21.9 The character knows its looks ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)): block 2 has the
-  lines `Aspetto` and `Di solito indossi`, from the Italian texts that only the photos read before (`blocks.py`). Only
-  the static checks ran; waiting on the backend suite and on questions about the looks to the two text models.
-- [ ] P21.10 The last photo in the replies ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): block 4 tells the
-  place (one hour) and the clothes (six hours) that the last photo of the character shows, derived from the image row
-  (`context/photo_context.py`). Only the static checks ran; waiting on the backend suite and on a real chat after a
-  photo in which the character goes somewhere else.
+  lines `Aspetto` and `Di solito indossi`, from the Italian texts that only the photos read before (`blocks.py`). Its
+  tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on questions about the looks to the
+  two text models.
+- [ ] P21.10 The last photo in the replies ([ADR 0083](decisions/0083-a-reply-knows-the-last-photo.md)): block 4 tells
+  the place (one hour) and the clothes (six hours) that the last photo of the character shows, derived from the image
+  row (`context/photo_context.py`). Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md);
+  waiting on a real chat after a photo in which the character goes somewhere else.
 - [ ] P21.11 Replies in person with "lei" ([ADR 0084](decisions/0084-the-check-for-replies-in-person-reads-lei.md)): V14
   reads the courtesy forms in their own sections of `prompts/it/in_person.txt`, only for a character set to `lei`, and
-  misses a case rather than count another woman (`checks.py`). Only the static checks ran; waiting on the backend suite
-  and on the replies of a character that says "lei".
-- [ ] P21.12 Long memory and phone chats, measured ([ADR 0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)):
-  `test quality LongMemory` plays an invented chat of 336 or 1,008 messages and a scene in person, asks about old
-  facts, waits for the memory work, and scores the answers and V14 (`LongMemory.Tests.ps1`, `QualityStack.psm1`,
-  `LongMemory.psm1`). Only the static checks ran; waiting on the `unit` level and on a full run of both catalog
-  profiles.
-- [ ] P21.13 Memories by hand: **Aggiungi ricordo** in the Memory Studio's tab **Ricordi** writes a certain memory of the
-  chosen chat (`memory-studio-screen.ts`, `memory-store.ts`, `POST /memories`), and the content guard reads the text of
-  a memory that the user writes or corrects (`services/memory_studio.py`, `services/memories.py`). Only the static checks
-  ran; waiting on the backend suite, on the frontend specs and on a memory written by hand that a real reply uses.
+  misses a case rather than count another woman (`checks.py`). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the replies of a character that says "lei".
+- [ ] P21.12 Long memory and phone chats, measured ([ADR
+  0085](decisions/0085-an-automatic-protocol-for-long-memory-and-phone-chats.md)): `test quality LongMemory` plays an
+  invented chat of 336 or 1,008 messages and a scene in person, asks about old facts, waits for the memory work, and
+  scores the answers and V14 (`LongMemory.Tests.ps1`, `QualityStack.psm1`, `LongMemory.psm1`). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a full run of both catalog profiles.
+- [ ] P21.13 Memories by hand: **Aggiungi ricordo** in the Memory Studio's tab **Ricordi** writes a certain memory of
+  the chosen chat (`memory-studio-screen.ts`, `memory-store.ts`, `POST /memories`), and the content guard reads the text
+  of a memory that the user writes or corrects (`services/memory_studio.py`, `services/memories.py`). Its tests [passed
+  on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a memory written by hand that a real reply
+  uses.
 
 Exit: T-MEM-24 to T-MEM-27, T-CON-12 to T-CON-14, T-PSN-07, T-QLT-09 and T-QLT-10 pass, with the backend suite.
 In the real app, a chat of at least 100 messages in which the user writes gestures as
@@ -673,31 +679,33 @@ the routes with the paths the frontend asks.
 - [ ] P22.1 Search in the whole chat ([ADR 0087](decisions/0087-the-find-bar-searches-the-whole-chat.md)): **Cerca nella
   chat** finds every message, not only the loaded ones, counts them all and loads the history back to the one the reader
   steps to (`persistence/search.py`, `chat-find-store.ts`, `ConversationStore.loadBackTo`). The frontend log no longer
-  holds the text of a search (`nginx.conf`). Only the static checks ran; waiting on T-MSG-14 and the changed T-SEC-06.
-- [ ] P22.2 The user chooses the image profile and the quality
-  ([ADR 0088](decisions/0088-the-user-chooses-the-image-profile.md)): **Usa** on the image rows of **Modelli AI**, custom
+  holds the text of a search (`nginx.conf`). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the changed T-SEC-06 in the `docker` level.
+- [ ] P22.2 The user chooses the image profile and the quality ([ADR
+  0088](decisions/0088-the-user-chooses-the-image-profile.md)): **Usa** on the image rows of **Modelli AI**, custom
   checkpoints included, and **Qualità immagini** with **Alta** and **Rapida**. The next image uses them, a job keeps the
-  ones it started with, and **Rigenera** keeps those of its image. Only the static checks ran; waiting on the test levels
-  of the Exit line and on a real run that draws with two checkpoints one after the other.
-- [ ] P22.3 A switch for recognizing photo requests in the messages: **Foto su richiesta** in **Impostazioni**, on by
+  ones it started with, and **Rigenera** keeps those of its image. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a real run that draws with two checkpoints one
+  after the other.
+- [x] P22.3 A switch for recognizing photo requests in the messages: **Foto su richiesta** in **Impostazioni**, on by
   default, over `GET` and `PATCH /settings`. With it off a message never draws a photo, and the screen says so and what
-  still does ([ADR 0054](decisions/0054-photos-asked-for-in-words.md)). Only the static checks ran; waiting on the
-  `unit` and `integration` levels.
-- [ ] P22.4 An avatar can be deleted: **Elimina** on every variant but the main one, with a confirmation that says
+  still does ([ADR 0054](decisions/0054-photos-asked-for-in-words.md)). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P22.4 An avatar can be deleted: **Elimina** on every variant but the main one, with a confirmation that says
   whether the image is lost or stays in **Immagini**. The main avatar goes only after another one becomes main, and the
-  screen says so. Only the static checks ran; waiting on the `unit` level and on `avatar.spec.mjs` in `e2e`.
-- [ ] P22.5 Import and export of a world: **Importa mondo** in **Mondi**, with the import report, and **Esporta** in the
-  editor of a world or an own book, over the routes of P12.4. Only the static checks ran; waiting on the `unit` and
-  `e2e` levels.
-- [ ] P22.6 A reply or a drawing can be stopped with **Ferma**, queued or running
-  ([ADR 0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)): a message names its job, and a stopped new
-  version of an image gives the earlier picture back. Only the static checks ran; waiting on the `unit` and
-  `integration` levels.
-- [ ] P22.7 The **Dati** page ([ADR 0089](decisions/0089-backups-from-the-data-page.md)) lists the backups with their
-  size and whether a deletion made them stale, makes one now, and shows the restore command as text. Only the static
-  checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P22.8 The empty **Personaggi** list offers the three demo characters with **Aggiungi i personaggi dimostrativi**.
-  Only the static checks ran; waiting on the `unit` level.
+  screen says so. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P22.5 Import and export of a world: **Importa mondo** in **Mondi**, with the import report, and **Esporta** in the
+  editor of a world or an own book, over the routes of P12.4. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P22.6 A reply or a drawing can be stopped with **Ferma**, queued or running ([ADR
+  0091](decisions/0091-stopping-a-reply-or-a-drawing-from-the-chat.md)): a message names its job, and a stopped new
+  version of an image gives the earlier picture back. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P22.7 The **Dati** page ([ADR 0089](decisions/0089-backups-from-the-data-page.md)) lists the backups with their
+  size and whether a deletion made them stale, makes one now, and shows the restore command as text. Its tests [passed
+  on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P22.8 The empty **Personaggi** list offers the three demo characters with **Aggiungi i personaggi dimostrativi**.
+  Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Exit: T-MSG-14, T-MSG-15, T-MOD-06 and T-LOR-09 pass, with the `lint`, `unit`, `integration` and `e2e` levels.
 
@@ -715,59 +723,54 @@ measurement, which still decides whether groups stay as they are.
 - [ ] P23.2 The measurement, T-QLT-11 ([group chat evaluation](consistency-engine.md#group-chat-evaluation)): a probe
   that writes the prompts of two layouts from the product's own blocks, plays scripted chats, judges the replies and
   gives the decision of ADR 0090, and `tests/quality/GroupChat.Tests.ps1`, which runs it on the real text model. The
-  product does not change. Only the static checks ran; waiting on the unit tests and on a full
-  `test quality GroupChat` on the GPU.
-- [ ] P23.3 The members of a chat, the author of each message and one extraction cursor for each member
+  product does not change. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a
+  full `test quality GroupChat` on the GPU.
+- [x] P23.3 The members of a chat, the author of each message and one extraction cursor for each member
   ([`conversation_members`](data-model.md#conversation_members), revision 0032). Every stored chat gets its character as
-  its only member, and nothing changes for it. Only the static checks ran, and the revision went up and down on a
-  scratch database; waiting on the `integration` level.
-- [ ] P23.4 Memories, episodes, extraction runs and relationship state read and written for one member, never by chat
+  its only member, and nothing changes for it. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.4 Memories, episodes, extraction runs and relationship state read and written for one member, never by chat
   alone; a changed message weighed for each of them; **Ricorda questo** for every member that read the message; a group
-  hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). Only the
-  static checks ran; waiting on T-GRP-01 to T-GRP-03 in the `integration` level.
-- [ ] P23.5 The prompt of a member of a group ([Groups](prompting.md#groups)): who the others are, one transcript that
+  hidden and deleted with any of its characters ([Delivered in P23.4](memory-engine.md#delivered-in-p234)). Its tests
+  [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.5 The prompt of a member of a group ([Groups](prompting.md#groups)): who the others are, one transcript that
   is the same for every member, and the turn at the end; its own card, state, notes, books and last photo. A private
   chat keeps the same bytes, compared before and after with the demo characters. The probe of T-QLT-11 sends the
-  product's own texts, which are those it had. Only the static checks ran, and the functions without a database were
-  called by hand; waiting on T-GRP-04 in the `unit` and `integration` levels.
-- [ ] P23.6 Who answers a message of a group ([Groups](prompting.md#groups)): the members it names, in that order, or
+  product's own texts, which are those it had. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.6 Who answers a message of a group ([Groups](prompting.md#groups)): the members it names, in that order, or
   everybody, and the one that opened the round before comes last. One reply and one job for each, written in the order
   of the chat; a message goes before the replies that still wait. A reply ends where it writes for another member, and
-  is compared only with its own member's replies. The probe of T-QLT-11 uses the same turns and the same cut. Only the
-  static checks ran, and the functions without a database were called by hand; waiting on T-GRP-05 in the `unit` and
-  `integration` levels.
+  is compared only with its own member's replies. The probe of T-QLT-11 uses the same turns and the same cut. Its tests
+  [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 - [ ] P23.7 Extraction and summaries of a group ([Delivered in P23.7](memory-engine.md#delivered-in-p237)): the prompts
   show who wrote each line and say whose memories are asked for, with rules and an example of their own; code keeps the
   words of another member out of the facts about the user and about the member that remembers; the one summary names
-  everybody. A chat with one character sends the same bytes, compared before and after. Only the static checks ran, and
-  the functions without a database were called by hand; waiting on T-GRP-06 in the `unit` and `integration` levels.
-  T-QLT-06 has 18 windows of a group and a target for the words of the other character
-  ([In a group](consistency-engine.md#in-a-group)); no model has read them yet.
-- [ ] P23.8 The voice messages and the photos of a group ([Groups](prompting.md#groups)): a note is for everybody until
+  everybody. A chat with one character sends the same bytes, compared before and after. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on T-QLT-06 with `group`, 18 windows with a target
+  for the words of the other character ([In a group](consistency-engine.md#in-a-group)), which no model has read.
+- [x] P23.8 The voice messages and the photos of a group ([Groups](prompting.md#groups)): a note is for everybody until
   its transcript is there, and then only the members that its words call answer; each member speaks with its own voice.
-  One member sends a photo, from its own card and its own last photo, and nobody else answers
-  ([scene prompt](image-generation.md#input-to-the-model)). A chat with one character keeps its rules and its scene
-  prompt, byte by byte. The static checks ran, the new queries of the voice notes ran on a small scratch database, and
-  the unit test of the scene prompt was called by hand; waiting on T-GRP-07 and T-GRP-08 in the `unit` and
-  `integration` levels.
-- [ ] P23.9 A group from the API ([API](api.md#conversations)): `POST /conversations` starts one with
+  One member sends a photo, from its own card and its own last photo, and nobody else answers ([scene
+  prompt](image-generation.md#input-to-the-model)). A chat with one character keeps its rules and its scene prompt, byte
+  by byte. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.9 A group from the API ([API](api.md#conversations)): `POST /conversations` starts one with
   `other_character_ids`, two characters at most until a run with three; nobody writes first in it
   ([scheduler](scheduler.md#per-conversation-settings)) and nobody proposes a photo; the list tells who is in a chat,
-  who wrote last and who writes now, and the downloaded file who wrote each message. The static checks ran, the query of
-  the list ran on a small scratch database, and the functions without a database were called by hand; waiting on
-  T-GRP-09 in the `unit` and `integration` levels.
-- [ ] P23.10 A group in the app ([frontend](frontend.md#2-conversation)). Written: the open chat takes
-  every reply of a round and knows who writes, who draws and who waits; names and pictures in the chat, in its header
-  and in the list; **Insieme a**, in **Nuova conversazione**, starts a group. The linters and the strict build ran;
-  waiting on T-GRP-10 in the `unit` level and on T-GRP-12 in the `e2e` level.
-- [ ] P23.11 The details, the memories and the state of each member in the app. Written: the Memory Studio
-  reads the relationship of its own character in a group, and a memory added there is of that one alone; the details of
-  the chat show one character at a time, chosen by name; **Perché questa risposta** and **Ricorda questo** are about the
-  character that wrote the message, and a message of the user is remembered by everybody. The linters and the strict
-  build ran; waiting on T-GRP-11 in the `unit` level.
+  who wrote last and who writes now, and the downloaded file who wrote each message. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.10 A group in the app ([frontend](frontend.md#2-conversation)). The open chat takes every reply of a
+  round and knows who writes, who draws and who waits; names and pictures in the chat, in its header and in the list;
+  **Insieme a**, in **Nuova conversazione**, starts a group. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P23.11 The details, the memories and the state of each member in the app. The Memory Studio reads the
+  relationship of its own character in a group, and a memory added there is of that one alone; the details of the chat
+  show one character at a time, chosen by name; **Perché questa risposta** and **Ricorda questo** are about the
+  character that wrote the message, and a message of the user is remembered by everybody. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 
-Exit: T-GRP-01 to T-GRP-12 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 has run on both
-catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
+Exit: T-GRP-01 to T-GRP-12 pass, with the `lint`, `unit`, `integration` and `e2e` levels; T-QLT-11 and T-QLT-06 with
+`group` have run on both catalog text profiles, and ADR 0090 holds its numbers and what the owner decided with them.
 
 ## P24: Voice messages
 
@@ -779,64 +782,66 @@ The user records, also from the phone, and the character can answer with its own
 - [ ] P24.1 HTTPS on the home network, with one command and a guide in the app, so that the phone's browser gives the
   microphone ([ADR 0093](decisions/0093-https-on-the-home-network.md)). The headers `Permissions-Policy` and
   `Content-Security-Policy` let the app's own pages use the microphone and play a recording; the backend accepts the LAN
-  address over HTTPS too, with a cookie of its own, and gives the certificate to a phone; a tool makes the certificate and
-  the service `lyrveil-https` serves the app with it; `scripts\lyrveil.cmd phone` turns it on, off and tells its state,
-  and start, stop and status know the service; the page **Microfono dal telefono** in **Impostazioni** and the guide in
-  [Operations](operations.md#4-turn-on-the-microphone) lead through the steps on an iPhone and on Android. Only the static
-  checks ran, and the chain was checked with openssl outside the project; waiting on T-SEC-01, T-SEC-02, T-DCK-08 to
-  T-DCK-10 and T-VOC-01, and on one real iPhone and one real Android phone.
-- [ ] P24.2 The speech container with its two engines, optional at the start
-  ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: the service in `speech/`, with its
+  address over HTTPS too, with a cookie of its own, and gives the certificate to a phone; a tool makes the certificate
+  and the service `lyrveil-https` serves the app with it; `scripts\lyrveil.cmd phone` turns it on, off and tells its
+  state, and start, stop and status know the service; the page **Microfono dal telefono** in **Impostazioni** and the
+  guide in [Operations](operations.md#4-turn-on-the-microphone) lead through the steps on an iPhone and on Android. Its
+  tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on T-DCK-08 to T-DCK-10 and the
+  rest of T-VOC-01 in the `docker` level, and on one real iPhone and one real Android phone.
+- [ ] P24.2 The speech container with its two engines, optional at the start ([ADR
+  0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: the service in `speech/`, with its
   routes for a recording and for a text, its limits, a model that loads when needed and leaves the memory after 5
   minutes, and its image; Compose, `setup.cmd`, `start.cmd` and `status.cmd` know it as optional, so a missing image or
-  a container that does not start is only a warning. Only the static checks ran;
-  waiting on T-VOC-02, on the T-VOC-03 tests of the scripts, on a build of the image and on the two real models.
-- [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend
-  ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
-  profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them, and
-  nothing else does unless they are named or `-All` is given. The backend has the port `SpeechRuntime`, its client and a
-  fake service for the tests. Only the static checks ran; waiting on T-VOC-03
-  and on a download of the real files.
-- [ ] P24.4 A recording is stored, shown and played, and deleted with its message
-  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: migration `0031`; the reader of the one WAV format, with
-  the length and the waveform; the `voice` of a message and `GET /media/voice/{id}` with parts of the sound; the sounds in
-  the purges, in the deletion of a message and in the backups; a start that removes the files no message names. Only the
-  static checks ran; waiting on T-VOC-04 and T-VOC-07.
-- [ ] P24.5 The recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
+  a container that does not start is only a warning. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on T-VOC-03 in the `docker` level and on the two
+  real models, which the rest of T-VOC-02 needs.
+- [ ] P24.3 The two models in the catalog and in the download command, and the port of the backend ([ADR
+  0092](decisions/0092-voice-messages-with-two-local-speech-models.md)). Built: a third list in the catalog, with one
+  profile for each task and its files, sizes, hashes and license; `scripts\lyrveil.cmd models -Speech` downloads them,
+  and nothing else does unless they are named or `-All` is given. The backend has the port `SpeechRuntime`, its client
+  and a fake service for the tests. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md);
+  waiting on T-VOC-03 in the `docker` level and on a download of the real files.
+- [x] P24.4 A recording is stored, shown and played, and deleted with its message ([ADR
+  0094](decisions/0094-voice-notes-in-the-chat.md)). Built: migration `0031`; the reader of the one WAV format, with the
+  length and the waveform; the `voice` of a message and `GET /media/voice/{id}` with parts of the sound; the sounds in
+  the purges, in the deletion of a message and in the backups; a start that removes the files no message names. Its
+  tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P24.5 The recording is transcribed in a lane of its own, then the character answers; a failed transcription can be
   repeated or typed ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). Built: the second worker, the settings and
-  `GET /voice`; the upload, the transcription and the reply that waits for it; the photo asked by voice; what a failure, a
-  stop, a deletion and a restart leave; the failed note sent again, transcribed or typed; the marks that tell the
-  character which words were dictated; the notes in the chat list and in the downloaded chat. Only the
-  static checks ran; waiting on T-VOC-05 and T-VOC-06.
-- [ ] P24.6 Each character has a voice chosen by rules, that only the user changes
-  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the ten voices with how they
+  `GET /voice`; the upload, the transcription and the reply that waits for it; the photo asked by voice; what a failure,
+  a stop, a deletion and a restart leave; the failed note sent again, transcribed or typed; the marks that tell the
+  character which words were dictated; the notes in the chat list and in the downloaded chat. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [ ] P24.6 Each character has a voice chosen by rules, that only the user changes ([ADR
+  0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the ten voices with how they
   sound; the rules that put them in order for a card, with their reasons; the table `character_voices`, written once by
   the rules and then only by the user; the routes that show the voices, choose one and play a sentence. The page is in
-  P24.9. Only the static checks ran; waiting on T-VOC-08 and T-VOC-09, and on a person who listens to the ten voices.
-- [ ] P24.7 A message of the character is heard in its voice, on request or because the reply is a voice message
-  ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the words that are said for a
-  message; the sound on request, made after the text in the worker of the transcriptions; what a failure, a stop, another
-  version, a deletion and a restart leave; the prompt of a spoken reply; when a chat wants one; the reply that is a voice
-  message from the start, and the written one that takes its place when it cannot be spoken. The controls are in
-  P24.9. Only the static checks ran; waiting on T-VOC-10, T-VOC-11 and [the checks of the
+  P24.9. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a person who listens
+  to the ten voices.
+- [ ] P24.7 A message of the character is heard in its voice, on request or because the reply is a voice message ([ADR
+  0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). Built: the words that are said for a
+  message; the sound on request, made after the text in the worker of the transcriptions; what a failure, a stop,
+  another version, a deletion and a restart leave; the prompt of a spoken reply; when a chat wants one; the reply that
+  is a voice message from the start, and the written one that takes its place when it cannot be spoken. The controls are
+  in P24.9. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on [the checks of the
   voices](pending-checks.md#voice).
-- [ ] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone
-  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md),
-  [ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). The bubble plays a note, always shows its text
-  and says why it has none. The microphone in the composer records with one tap; the recording is heard, sent or thrown
-  away, and waits in its chat when a call, a locked phone or a visit elsewhere ends it. The sending shows its progress and
-  can be repeated. Where the microphone does not open a dialog says why and what to do, and takes a sound file. The
-  chat list names a voice message. Only the static checks ran; waiting on T-VOC-12.
-- [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
-  speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters
-  answer with their voice; **Sta registrando un vocale…** in the chat and in the list; **Risposte vocali** in the
-  details of a chat; **Ascolta** on a message of the character; **Voce** in the profile of a character, where the voices
-  are heard and one is chosen; how the two speech models are, in the settings. Only the static checks ran; waiting on
-  T-VOC-12.
-- [ ] P24.10 "Mandami un vocale", written in the chat, gets a voice message
-  ([ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md)). Built: the word lists in Italian and in English,
-  their reader, shared with the photo requests, and the choice of the reply. Only the static checks ran; waiting on
-  T-VOC-13.
+- [x] P24.8 The recorder, the voice bubble and the player, on the computer and on the phone ([ADR
+  0094](decisions/0094-voice-notes-in-the-chat.md), [ADR
+  0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). The bubble plays a note, always shows its text and
+  says why it has none. The microphone in the composer records with one tap; the recording is heard, sent or thrown
+  away, and waits in its chat when a call, a locked phone or a visit elsewhere ends it. The sending shows its progress
+  and can be repeated. Where the microphone does not open a dialog says why and what to do, and takes a sound file. The
+  chat list names a voice message. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what
+  each speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the
+  characters answer with their voice; **Sta registrando un vocale…** in the chat and in the list; **Risposte vocali** in
+  the details of a chat; **Ascolta** on a message of the character; **Voce** in the profile of a character, where the
+  voices are heard and one is chosen; how the two speech models are, in the settings. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P24.10 "Mandami un vocale", written in the chat, gets a voice message ([ADR
+  0114](decisions/0114-a-voice-message-asked-for-in-words.md)). Built: the word lists in Italian and in English, their
+  reader, shared with the photo requests, and the choice of the reply. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Exit: T-VOC-01 to T-VOC-13 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. In the real app,
 from an iPhone and an Android phone over HTTPS: a recording is transcribed and answered; a character answers by voice in
@@ -854,89 +859,88 @@ first and no change of a project rule.
 
 Memory:
 
-- [ ] P25.1 The last messages of a chat become memories when the chat goes quiet
-  ([idle flush](memory-engine.md#delivered-in-p251), [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)):
-  after 15 quiet minutes with at least 4 unread messages, also with proactive messages off. The pass of each minute
-  queues one job for one chat, and only while the text model is loaded and no image waits. Only the static checks ran;
-  waiting on T-MEM-28.
-- [ ] P25.2 No message falls between the newest summary and the history when long messages fill the prompt
-  ([Delivered in P25.2](memory-engine.md#delivered-in-p252),
-  [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)): each stored prompt says from which message its
-  history started, and a message before it with no summary gets one at once. Only the static checks ran; waiting on
-  T-MEM-29.
-- [ ] P25.3 A fact the user says again counts as said now ([Delivered in P25.3](memory-engine.md#delivered-in-p253)): the
-  memory becomes recent and one step more important, in the same row, and its history says **Ripetuto da te**. A
-  repetition by the character, an older message and the same words denied change nothing. Only the static checks ran;
-  waiting on T-MEM-30.
+- [x] P25.1 The last messages of a chat become memories when the chat goes quiet ([idle
+  flush](memory-engine.md#delivered-in-p251), [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)): after
+  15 quiet minutes with at least 4 unread messages, also with proactive messages off. The pass of each minute queues one
+  job for one chat, and only while the text model is loaded and no image waits. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.2 No message falls between the newest summary and the history when long messages fill the prompt ([Delivered
+  in P25.2](memory-engine.md#delivered-in-p252), [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)): each
+  stored prompt says from which message its history started, and a message before it with no summary gets one at once.
+  Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.3 A fact the user says again counts as said now ([Delivered in P25.3](memory-engine.md#delivered-in-p253)):
+  the memory becomes recent and one step more important, in the same row, and its history says **Ripetuto da te**. A
+  repetition by the character, an older message and the same words denied change nothing. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 - [ ] P25.4 A short profile of the user (work, home, family, animals, health, tastes), chosen by code from the sure
-  memories, closes the stable text of every prompt, and its facts are not recalled a second time
-  ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)). Only the static checks ran; waiting on T-MEM-31 and on
-  `test quality LongMemory` before and after.
+  memories, closes the stable text of every prompt, and its facts are not recalled a second time ([ADR
+  0097](decisions/0097-a-short-profile-of-the-user.md)). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on `test quality LongMemory` before and after.
 - [ ] P25.5 The best two recalled memories at most bring the user's own words of the old message, with their day, when a
-  summary already covers that message and nothing it said was replaced, refuted or deleted
-  ([ADR 0098](decisions/0098-the-users-own-words-beside-a-memory.md)). Only the static checks ran; waiting on T-MEM-32
-  and on `test quality LongMemory` before and after.
+  summary already covers that message and nothing it said was replaced, refuted or deleted ([ADR
+  0098](decisions/0098-the-users-own-words-beside-a-memory.md)). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on `test quality LongMemory` before and after.
 - [ ] P25.6 The topic that the last extraction run named scores the memories of a reply, while the messages it was read
   from are unchanged and recent, and the newest three goals and two changes of the story follow the open threads in
-  [block 4](prompting.md#block-4-state-and-time). Only the static checks ran; waiting on T-MEM-33 and on
-  `test quality LongMemory` before and after.
-- [ ] P25.7 **Ricorda questo**, on a finished message of the chat, makes a certain and lasting memory of it
-  ([Delivered in P25.7](memory-engine.md#delivered-in-p257)): the user sees and corrects the text first, asking twice
-  keeps one memory, and it stays when the message is edited or deleted. A message of the character never becomes a fact
-  about the user. Only the static checks ran; waiting on T-MEM-34.
+  [block 4](prompting.md#block-4-state-and-time). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on `test quality LongMemory` before and after.
+- [x] P25.7 **Ricorda questo**, on a finished message of the chat, makes a certain and lasting memory of it ([Delivered
+  in P25.7](memory-engine.md#delivered-in-p257)): the user sees and corrects the text first, asking twice keeps one
+  memory, and it stays when the message is edited or deleted. A message of the character never becomes a fact about the
+  user. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Chat:
 
-- [ ] P25.8 A chat set to one language and written in another says so and offers the change, because extraction,
-  summaries and checks follow the language that is set
-  ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)): `written_language` on the open
+- [x] P25.8 A chat set to one language and written in another says so and offers the change, because extraction,
+  summaries and checks follow the language that is set ([ADR
+  0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)): `written_language` on the open
   conversation, told from the user's last messages, and one line in the chat that sets the language or goes away. The
-  photo detector also has English lists. Only the static checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P25.9 Several messages in a row get one reply, with no fixed wait
-  ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): a message sent while the reply before it is
-  queued, or runs and has shown no text, joins it, and the prompt holds every message since the character's last one. A
-  reply that shows text is never thrown away. Only the static checks ran; waiting on the `unit`, `integration` and `e2e`
-  levels.
+  photo detector also has English lists. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.9 Several messages in a row get one reply, with no fixed wait ([ADR
+  0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): a message sent while the reply before it is queued,
+  or runs and has shown no text, joins it, and the prompt holds every message since the character's last one. A reply
+  that shows text is never thrown away. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
 - [ ] P25.10 The recent history says when the day changes ([Day markers](prompting.md#day-markers)): the first message
   of each day has a line with its whole date, always the same text for the same message, so the prompt cache is kept;
   block 4 tells the day of a history that starts within one; a marker the model copies is removed from the reply (rule
-  N6). Only the static checks ran; waiting on the `unit` and `integration` levels, and on `test quality LongMemory`
-  before and after.
-- [ ] P25.11 A text model chosen but not applied yet never changes the prompt format of the one that runs
-  ([Sampler presets](prompting.md#sampler-presets)): before each text stage the scheduler asks the runtime which model it
-  has loaded, and the prompt format and the stop sequences are those of that model. The launch file, which names the next
-  one, decides only when the runtime cannot tell. Only the static checks ran; waiting on the `unit` and `integration`
-  levels.
-- [ ] P25.12 Each reply records the model, the sampler and the times that made it
+  N6). Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on `test quality
+  LongMemory` before and after.
+- [x] P25.11 A text model chosen but not applied yet never changes the prompt format of the one that runs ([Sampler
+  presets](prompting.md#sampler-presets)): before each text stage the scheduler asks the runtime which model it has
+  loaded, and the prompt format and the stop sequences are those of that model. The launch file, which names the next
+  one, decides only when the runtime cannot tell. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.12 Each reply records the model, the sampler and the times that made it
   ([`message_variants`](data-model.md#message_variants)): `generation_params_json` holds the model the runtime had
   loaded, the values sent, the window, the tokens and the times, with no word of the chat, and **Diagnostica** shows
-  them under **Come è stata scritta**. Only the static checks ran; waiting on the `unit` and `integration` levels.
-- [ ] P25.13 A reply can be written again with a direction
-  ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): beside **Rigenera** a menu offers **Più
-  breve**, **Più lunga**, **Più dolce**, **Più ironica**, **Cambia argomento** and one line of the user's own, which passes
-  the content guard. It is the last line of the anchor of that version, is stored with it, and no later prompt, memory or
-  summary reads it. Only the static checks ran; waiting on the `unit`, `integration` and `e2e` levels, and on a check with
-  the real model.
+  them under **Come è stata scritta**. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [ ] P25.13 A reply can be written again with a direction ([ADR
+  0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)): beside **Rigenera** a menu offers **Più
+  breve**, **Più lunga**, **Più dolce**, **Più ironica**, **Cambia argomento** and one line of the user's own, which
+  passes the content guard. It is the last line of the anchor of that version, is stored with it, and no later prompt,
+  memory or summary reads it. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on
+  a check with the real model.
 
 Screens and data:
 
-- [ ] P25.14 A photo opens full screen inside the app, in the chat, in its details and in the gallery: it closes with
+- [x] P25.14 A photo opens full screen inside the app, in the chat, in its details and in the gallery: it closes with
   `Esc`, a tap and the back button of the phone, steps among the loaded photos, and has **Salva**, **Apri in Immagini**
-  and, where the server accepts it, **Rigenera**. Only the static checks ran; waiting on T-IMG-20.
-- [ ] P25.15 **Perché questa risposta**, on a finished text of the character, names in plain words the memories that
+  and, where the server accepts it, **Rigenera**. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.15 **Perché questa risposta**, on a finished text of the character, names in plain words the memories that
   version had in its prompt, each with its place in the Memory Studio, without diagnostic mode; it says when there were
-  none and when nothing is stored. Only the static checks ran; waiting on T-MSG-21.
-- [ ] P25.16 **Scarica la chat** in the chat's menu saves it as a Markdown file with its days, authors and captions, and
+  none and when nothing is stored. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.16 **Scarica la chat** in the chat's menu saves it as a Markdown file with its days, authors and captions, and
   **Impostazioni > Dati** saves every chat in one, only on the computer ([Downloading a
-  chat](operations.md#downloading-a-chat)). Both say first that the file is not encrypted. Only the static checks ran;
-  waiting on T-MSG-22.
-- [ ] P25.17 **Dimensione dei messaggi** in **Impostazioni**, four sizes for this browser with a sample, for the bubbles, the
-  editor of a message and the composer, which stays at 16 px or more on a phone. Only the static checks ran; waiting on
-  `text-size.spec.ts`, `settings-screen.spec.ts`, `phone.spec.mjs` and `performance.spec.mjs`.
+  chat](operations.md#downloading-a-chat)). Both say first that the file is not encrypted. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P25.17 **Dimensione dei messaggi** in **Impostazioni**, four sizes for this browser with a sample, for the
+  bubbles, the editor of a message and the composer, which stays at 16 px or more on a phone. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 - [ ] P25.18 A start that must migrate the database makes a backup first, and stops without a change when it cannot; the
-  Windows folder keeps the newest 14 copies, or `LYRVEIL_BACKUP_KEEP`
-  ([ADR 0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)). Only the static checks
-  ran; waiting on T-DCK-15.
+  Windows folder keeps the newest 14 copies, or `LYRVEIL_BACKUP_KEEP` ([ADR
+  0102](decisions/0102-a-backup-before-a-migration-and-a-limit-on-the-copies.md)). Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on T-DCK-15 in the `docker` level.
 
 Exit: T-MEM-28 to T-MEM-34, T-CON-15, T-MSG-16 to T-MSG-22, T-IMG-20 and T-DCK-15 pass, with the `lint`, `unit`, `integration`, `docker`
 and `e2e` levels. On the GPU, `test quality LongMemory` runs before and after P25.4, P25.5, P25.6 and P25.10 on the same
@@ -954,36 +958,37 @@ the container and the memory that are measured already; newer models may draw be
 - [ ] P26.1 The study of the image models is written, with its sources, what is measured and what nobody could prove
   ([2026-12-24](verification/2026-12-24-image-models.md)). No model was run for it. Only the static checks ran; waiting on
   the comparison of P26.7.
-- [ ] P26.2 The gaps in the image safeguards are closed for every style
-  ([ADR 0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)): no CFG under 2, nothing in a card or a scene
-  that negates the adult look or the clothes, no nudity from a card's tags, a check of the text of a request and of a
-  stored prompt that is drawn again. Only the static checks ran; waiting on the tests of T-IMG-21.
-- [ ] P26.3 A character is **Anime** or **Realistico**
-  ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)), chosen in **Aspetto** and in
-  the short form of a new character, never by a model. Versions, export and import keep it, everything from before is
-  anime, and each picture remembers its style. Only the static checks ran; waiting on the tests of T-CHR-16.
-- [ ] P26.4 One image model for each style ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)),
-  chosen in **Modelli AI**: NoobAI-XL 1.1 for the anime characters, and Juggernaut XL Ragnarok, downloaded only on request,
-  for the realistic ones. Illustrious XL left the catalog. A missing realistic model stops the picture with its reason, and
-  a picture is drawn again only in its style. Only the static checks ran; waiting on the tests of T-IMG-23, T-IMG-25 and
-  T-MOD-06.
-- [ ] P26.5 A realistic character is drawn with the words of a photograph
-  ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)): the age as a number for everybody, clothes always said, its own
+- [x] P26.2 The gaps in the image safeguards are closed for every style ([ADR
+  0103](decisions/0103-nothing-switches-off-an-image-safeguard.md)): no CFG under 2, nothing in a card or a scene that
+  negates the adult look or the clothes, no nudity from a card's tags, a check of the text of a request and of a stored
+  prompt that is drawn again. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P26.3 A character is **Anime** or **Realistico** ([ADR
+  0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)), chosen in **Aspetto** and in the short form of
+  a new character, never by a model. Versions, export and import keep it, everything from before is anime, and each
+  picture remembers its style. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [x] P26.4 One image model for each style ([ADR 0104](decisions/0104-the-style-of-a-character-and-its-image-model.md)),
+  chosen in **Modelli AI**: NoobAI-XL 1.1 for the anime characters, and Juggernaut XL Ragnarok, downloaded only on
+  request, for the realistic ones. Illustrious XL left the catalog. A missing realistic model stops the picture with its
+  reason, and a picture is drawn again only in its style. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
+- [ ] P26.5 A realistic character is drawn with the words of a photograph ([ADR
+  0105](decisions/0105-the-words-of-a-photograph.md)): the age as a number for everybody, clothes always said, its own
   house style, negative and sampler values. The anime prompts do not change. The Creator says how odd hair and eye
-  colours look in a photo. Only the static checks ran; waiting on the tests of T-IMG-22 and T-IMG-24 and on the owner's
-  first pictures, since nothing has been drawn.
-- [ ] P26.6 A request for the likeness of a real person is refused
-  ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)), in the looks and tags of a card, in a draft and in an image
+  colours look in a photo. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the
+  owner's first pictures, since nothing has been drawn.
+- [x] P26.6 A request for the likeness of a real person is refused ([ADR
+  0105](decisions/0105-the-words-of-a-photograph.md)), in the looks and tags of a card, in a draft and in an image
   request, with its reason in Italian and in English. A photograph leaves out a tag that names a person. It is best
   effort ([Real people](security.md#real-people)). Open: no picture carries a visible mark that says it is generated.
-  Only the static checks ran; waiting on the tests of T-IMG-26.
-- [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil
-  ([ADR 0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)):
-  `scripts\lyrveil.cmd test quality ImageModels` ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models))
-  draws the same invented adults, scenes and seeds with NoobAI-XL 1.1 and Anima Aesthetic v1.1, and with Juggernaut XL
-  Ragnarok and Juggernaut Moss V1. It writes a page that names no model, a key that is written once, and the times and the
-  memory of each model. `test quality-rating` reads the owner's answers and applies a rule written before anybody looked.
-  Only the static checks ran; waiting on a run of the tests, on the files of the four models and on the comparison.
+  Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md).
+- [ ] P26.7 A blind comparison of the two image models of each style on the owner's PC, that no rebuild can spoil ([ADR
+  0106](decisions/0106-a-blind-comparison-decides-the-default-image-models.md)): `scripts\lyrveil.cmd test quality
+  ImageModels` ([T-QLT-12](testing.md#t-qlt-12-blind-comparison-of-the-image-models)) draws the same invented adults,
+  scenes and seeds with NoobAI-XL 1.1 and Anima Aesthetic v1.1, and with Juggernaut XL Ragnarok and Juggernaut Moss V1.
+  It writes a page that names no model, a key that is written once, and the times and the memory of each model. `test
+  quality-rating` reads the owner's answers and applies a rule written before anybody looked. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the files of the four models and on the
+  comparison.
 - [ ] P26.8 Moved to P27.1 and P27.2: the owner asked on 2026-12-24 for a second image model in each style.
 - [ ] P26.9 For later, not started: the character's own approved portrait, drawn by Lyrveil, as the reference that keeps
   its face. The owner decided on 2026-12-24 to look at it again after P26.7, and only for faces: one of the four image
@@ -1010,32 +1015,36 @@ defaults. Anima Aesthetic v1.1 and Juggernaut Moss V1 are the second choices.
 
 - [ ] P27.1 A profile of the image list can have several files instead of one checkpoint: a diffusion model, a text
   encoder and a VAE, each with its folder, size and hash ([Model catalog](models.md#image-profiles-with-several-files)).
-  The download command, the states and the mounts of the image runtime know them; the two models of P27.2 use it.
-  Only the static checks ran; waiting on the tests of T-MOD-07 and on a start of the image runtime with the new mounts.
+  The download command, the states and the mounts of the image runtime know them; the two models of P27.2 use it. Its
+  tests outside the `docker` level [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the
+  test of the model folders in that level (`ImageRuntime.Tests.ps1`) and on a start of the image runtime with the new
+  mounts.
 - [ ] P27.2 Anima Aesthetic v1.1 and Juggernaut Moss V1, each with its own graph and its own way of writing the prompt
-  ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)): each profile with its three files, a graph of one
-  pass, the sizes of **Alta** and **Rapida**, the retry in tiles and **Rigenera**. Anima gets the tags with the ages in
-  words, Juggernaut Moss a photograph in sentences. A stored prompt is drawn only by a model of its architecture.
-  Only the static checks ran; waiting on the tests of T-MOD-07 and T-MOD-08 and on the first pictures.
-- [ ] P27.3 The app can download a missing model of the catalog, say how far it is, pause, go on and cancel
-  ([ADR 0107](decisions/0107-download-models-from-the-app.md)). The app itself keeps no route to the Internet: the
-  download tool runs in a container of its own, which setup creates and the orchestrator starts, and which gets nothing
-  but identifiers of the catalog. The routes and the event are there; the buttons are in P27.4.
-  Only the static checks ran; waiting on the tests of T-MOD-09 and on a real download, a pause and a restart on the
-  owner's PC.
-- [ ] P27.4 The first start and every screen that needs a missing model lead to its download
-  ([ADR 0107](decisions/0107-download-models-from-the-app.md)). **Modelli AI** has **Scarica** on every model that is not
+  ([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)): each profile with its three files, a graph of
+  one pass, the sizes of **Alta** and **Rapida**, the retry in tiles and **Rigenera**. Anima gets the tags with the ages
+  in words, Juggernaut Moss a photograph in sentences. A stored prompt is drawn only by a model of its architecture. Its
+  tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the first pictures.
+- [ ] P27.3 The app can download a missing model of the catalog, say how far it is, pause, go on and cancel ([ADR
+  0107](decisions/0107-download-models-from-the-app.md)). The app itself keeps no route to the Internet: the download
+  tool runs in a container of its own, which setup creates and the orchestrator starts, and which gets nothing but
+  identifiers of the catalog. The routes and the event are there; the buttons are in P27.4. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on T-MOD-09 in the `docker` level and on a real
+  download, a pause and a restart on the owner's PC.
+- [ ] P27.4 The first start and every screen that needs a missing model lead to its download ([ADR
+  0107](decisions/0107-download-models-from-the-app.md)). **Modelli AI** has **Scarica** on every model that is not
   there, a dialog with the license and the space before the first byte, and a card with the progress, **Pausa**,
   **Riprendi** and **Annulla** ([Frontend](frontend.md#9-model-settings)). Every screen shows a line with the percent
   while a download is open. The chat list offers the two models that every chat needs while one is missing, and a reply
-  or an avatar that waits for a missing model leads to **Modelli AI**. Setup points at the app beside the command.
-  Only the static checks ran; waiting on the tests of T-MOD-10 and on an eye on the screens.
-- [ ] P27.5 `--fast-disk` for the image runtime is a key of its launch file, `FAST_DISK`
-  ([Launch files](configuration.md#launch-files)), off until it is measured. `test gpu ImageProfiles` draws the same
-  pictures with and without it, and records the times, the memory and whether the pixels are the same. Planned: a smaller
-  file takes the place of a present one only after it passes the measurement of the
-  [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. No model was run for the
-  study. Only the static checks ran; waiting on the tests of the launch file and on the runs on the owner's PC.
+  or an avatar that waits for a missing model leads to **Modelli AI**. Setup points at the app beside the command. Its
+  tests outside the `docker` level [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on the
+  setup test in that level (`Setup.Tests.ps1`) and on an eye on the screens.
+- [ ] P27.5 `--fast-disk` for the image runtime is a key of its launch file, `FAST_DISK` ([Launch
+  files](configuration.md#launch-files)), off until it is measured. `test gpu ImageProfiles` draws the same pictures
+  with and without it, and records the times, the memory and whether the pixels are the same. Planned: a smaller file
+  takes the place of a present one only after it passes the measurement of the
+  [study](verification/2026-12-24-quantized-models.md), which is written and names the candidates. No model was run for
+  the study. Its tests outside the `docker` level [passed on 2026-12-25](verification/2026-12-25-automated-levels.md);
+  waiting on the tests of the launch file in that level (`ImageRuntime.Tests.ps1`) and on the runs on the owner's PC.
 
 Exit: T-MOD-07 to T-MOD-10 pass, with the `lint`, `unit`, `integration`, `docker` and `e2e` levels. On the owner's PC each
 of the four image models is downloaded from the app and draws the same anime or realistic character, with its time and its
@@ -1051,27 +1060,28 @@ a draft from a description (P03.3). Two things were missing. The draft left the 
 translation of P05.3 was never connected, so a picture did not follow the description. And no picture could be drawn
 before the character was saved.
 
-- [ ] P28.1 The look that a draft describes, or that the user writes, becomes the English tags the pictures need
-  ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft brings them, or says that they are missing
-  and offers to try again. A save has them written when nobody is chatting, and a first picture writes them before it is
-  drawn. Only the texts that changed get new tags: locked fields and tags chosen by hand stay. Only the static checks
-  ran; waiting on the tests of T-CHR-17 and on a real model.
-- [ ] P28.2 The portrait of a character that is not saved yet, drawn again with another seed or with other looks
-  ([ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). The backend draws the card in the form with a
+- [ ] P28.1 The look that a draft describes, or that the user writes, becomes the English tags the pictures need ([ADR
+  0110](decisions/0110-tags-that-follow-the-written-look.md)). A draft brings them, or says that they are missing and
+  offers to try again. A save has them written when nobody is chatting, and a first picture writes them before it is
+  drawn. Only the texts that changed get new tags: locked fields and tags chosen by hand stay. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a real model.
+- [ ] P28.2 The portrait of a character that is not saved yet, drawn again with another seed or with other looks ([ADR
+  0109](decisions/0109-a-portrait-before-the-character-is-saved.md)). The backend draws the card in the form with a
   fixed scene, so another portrait needs no text model. The one that is chosen becomes the avatar when the character is
-  saved, and the others go after a day. Its screen is P28.3. Only the static checks ran; waiting on the tests of T-CHR-18
-  and on a real model.
+  saved, and the others go after a day. Its screen is P28.3. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a real model.
 - [ ] P28.3 **Nuovo personaggio** starts from a description: the card, then its portrait, then every field to check.
   **Un altro ritratto** draws another, the last six stay to choose from, and an image of the user's own can take their
-  place. **Compila a mano** opens the empty form, whose portrait can be drawn too. The browser keeps it all until the save.
-  Only the static checks ran; waiting on the tests of T-CHR-19 and on a real model.
+  place. **Compila a mano** opens the empty form, whose portrait can be drawn too. The browser keeps it all until the
+  save. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a real model.
 - [ ] P28.4 A second request changes the draft instead of writing it again from nothing. **Cambia questa scheda** sends
   the card on show with the request, the Creator lists the fields that changed, and **Torna alla scheda di prima** puts
-  the previous card back. Only the static checks ran; waiting on the tests of T-CHR-20 and on a real model, which must
-  show how much of the card a 12B model leaves alone.
-- [ ] P28.5 The seed that a card chooses for its pictures has an effect ([Seed](image-generation.md#seed)). A photo takes
-  a new seed, always the same one, or the next of a series. An avatar, a portrait and **Rigenera** always take a new one.
-  The Creator says in plain words what each choice does. Only the static checks ran; waiting on the tests of T-CHR-21.
+  the previous card back. Its tests [passed on 2026-12-25](verification/2026-12-25-automated-levels.md); waiting on a
+  real model, which must show how much of the card a 12B model leaves alone.
+- [x] P28.5 The seed that a card chooses for its pictures has an effect ([Seed](image-generation.md#seed)). A photo
+  takes a new seed, always the same one, or the next of a series. An avatar, a portrait and **Rigenera** always take a
+  new one. The Creator says in plain words what each choice does. Its tests [passed on
+  2026-12-25](verification/2026-12-25-automated-levels.md).
 
 Exit: T-CHR-17 to T-CHR-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
 from one sentence, in each style, has a portrait that shows the hair, the eyes and the clothes of its card.

@@ -7,8 +7,8 @@ P07.2: the `proactive_message` job handler (`ProactiveMessageService`) with the 
 repetition check. Delivered with P07.3: the missed-event policies at startup (`SchedulerService.resolve_missed`) and the
 stored `missed_events` notification. Delivered with P07.4: the time context lines of block 4. Delivered with P07.5: the
 in-app notifications (see [Notifications](#notifications)). Not delivered yet: `scheduled_message` events made by the
-user (the handler already serves them) and recurrence rules. Written with P07.7, not yet run: the routes and the screens
-that read and change the settings. Written with P07.8, not yet run: the end of an event about a silence that a message
+user (the handler already serves them) and recurrence rules. Delivered with P07.7: the routes and the screens
+that read and change the settings. Delivered with P07.8: the end of an event about a silence that a message
 has broken.
 
 How P07.8 settles points the text leaves open:
@@ -237,7 +237,7 @@ The backend computes it per request, in `LYRVEIL_TZ` (default `Europe/Rome`).
 
 Delivered in P07.4: the date, part of day and elapsed-time lines of [block 4](prompting.md#block-4-state-and-time), for
 replies and proactive messages (T-SCH-07). The planned events and open conversations rows are not in the prompt yet.
-Since P25.10 the history also marks each new day ([Day markers](prompting.md#day-markers)); written, not yet run.
+Since P25.10 the history also marks each new day ([Day markers](prompting.md#day-markers)).
 
 Prompts use coarse values, which keeps the prompt prefix stable. Part of day, since [ADR 0061](decisions/0061-real-time-on-by-default.md): `di notte` 00 to 05, `di prima mattina` 06 to 08, `di mattina` 09 to 11, `a mezzogiorno` 12 to 13, `di pomeriggio` 14 to 17, `di sera` 18 to 20, `in tarda serata` 21 to 23 (before it, `di mattina` was 06 to 11 and `di sera` 18 to 23).
 
@@ -296,7 +296,8 @@ Delivered with P07.5:
 ## Safety
 
 - Proactive messages never pressure the user, and never induce guilt for absence ([R-SAF-05](requirements.md#20-safety-requirements-added-by-design)).
-- Every proactive message can be turned off from the conversation menu with one action, labeled **Non scrivermi per primo** (written with P07.7, not yet run).
+- Every proactive message can be turned off from the conversation menu with one action, labeled **Non scrivermi per
+  primo** (P07.7).
 - The profile of each character shows clearly that messages are simulated.
 
 ## Tests

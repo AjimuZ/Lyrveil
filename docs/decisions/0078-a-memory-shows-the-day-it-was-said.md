@@ -36,5 +36,5 @@ Status: accepted (2026-12-24). Amends: how block 5 renders a memory, delivered i
 - A memory whose text the user edits keeps the day of its source message.
 - A temporary memory without `valid_until` still expires after 7 days.
 - Not measured: whether the two text models read the day correctly.
-- Tests: unit tests of the list, the line and the day, and an integration test of the retriever. They were written and
-  have not run.
+- Tests: unit tests of the list, the line and the day, and an integration test of the retriever. They passed on
+  2026-12-25.

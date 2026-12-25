@@ -46,4 +46,4 @@ matters most.
 - The first reply after the update processes the whole prompt once in the chats that have a rollup.
 - Coverage counts message ranges, not remembered facts: a rollup tells 160 messages in the space of 40. Whether the
   character recalls more is not measured; it is the exit of [P21](../roadmap.md#p21-long-term-coherence).
-- Tests: the unit tests of the choice were rewritten for the new rule and have not run.
+- Tests: the unit tests of the choice were rewritten for the new rule. They passed on 2026-12-25.

@@ -41,4 +41,4 @@ bar searches the loaded messages) and [ADR 0057](0057-obsidian-bloom-2.md) (sear
 - The words of a reply that is still streaming are found up to its last save.
 - The typed text travels in the address, so nginx logs requests without their query string
   ([Security](../security.md)).
-- Tests: T-MSG-14, at the integration, unit and end-to-end levels. They were written and have not run.
+- Tests: T-MSG-14, at the integration, unit and end-to-end levels. They passed on 2026-12-25.

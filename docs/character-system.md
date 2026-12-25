@@ -354,7 +354,7 @@ is stored apart, so an edit, a restored version, a copy and an exported file nei
 
 The user hears the voices and chooses one in **Voce**, in the
 [profile of the character](frontend.md#4-character-profile) (P24.9), over [these
-routes](api.md#the-voice-of-a-character). Written, not yet run.
+routes](api.md#the-voice-of-a-character).
 
 ## Duplicate, archive, purge
 

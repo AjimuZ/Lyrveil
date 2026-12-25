@@ -96,4 +96,4 @@ voice that suits it.
 - Not measured: whether the ten voices sound as `voice/catalog.py` says, how the numbers sound, how closely the text
   model keeps to the spoken line, and the seconds of a sound beside the text model. They are in [the checks that
   wait](../pending-checks.md#voice).
-- Tests: T-VOC-08 to T-VOC-11 ([Testing](../testing.md#voice-messages)). Written, not yet run.
+- Tests: T-VOC-08 to T-VOC-11 ([Testing](../testing.md#voice-messages)). Passed on 2026-12-25.

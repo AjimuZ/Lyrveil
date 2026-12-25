@@ -50,4 +50,4 @@ what deleting a memory leaves in its conflict group, delivered in P04.2c.
 - A memory that the refuted one had replaced stays `superseded`, as after a deletion.
 - No migration, no change of a prompt and no call to a model.
 - Tests: unit tests of the doubts, the store and the tab, and integration tests of the routes, of a re-evaluation and of
-  the prompt. They were written and have not run.
+  the prompt. They passed on 2026-12-25.

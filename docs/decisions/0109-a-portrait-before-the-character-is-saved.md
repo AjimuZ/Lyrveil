@@ -52,4 +52,4 @@ portrait now carries too.
 - A portrait that is being drawn when the user discards it stops, and its job goes with the hourly pass.
 - Looks and prompts of the last day's portraits are in the database, and so in the backups made that day. The pictures
   are not.
-- Tests: T-CHR-18. They were written and have not run.
+- Tests: T-CHR-18, which passed on 2026-12-25.

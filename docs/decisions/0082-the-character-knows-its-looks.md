@@ -38,4 +38,4 @@ Status: accepted (2026-12-24). Amends: the text of block 2 and its place in the 
   images does not use block 2: its input is the same as before.
 - Block 2 grows by the length of the tab, which has no limit, like the biography. Its tokens were not counted.
 - Not measured: whether the two text models answer from these lines, and whether they name the clothes too often.
-- Tests: T-CON-13. They were written and have not run.
+- Tests: T-CON-13. They passed on 2026-12-25.

@@ -43,4 +43,4 @@ Status: accepted (2026-12-24). Supersedes: none.
   [astrbot_plugin_private_companion](https://raw.githubusercontent.com/menglimi/astrbot_plugin_private_companion/HEAD/README.md).
   Nothing was copied from it.
 - Tests: `test_messages.py`, `test_reply_streaming.py`, `test_context_builder.py`, `conversation-store.spec.ts`.
-  Written, not yet run.
+  Passed on 2026-12-25.

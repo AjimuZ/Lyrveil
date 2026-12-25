@@ -114,7 +114,7 @@ speech/
 | `SchedulerService` | `scheduling` | Evaluates proactive rules and creates jobs. In the same pass, queues the memories of a chat that went quiet ([idle flush](memory-engine.md#delivered-in-p251), P25.1). Once at startup it applies the [missed-event policies](scheduler.md#missed-events) (P07.3) and writes the `missed_events` notification. |
 | `ProactiveSettingsService` | `services` | Reads and changes the proactive settings of a conversation, and forgets the waiting events a change no longer allows (P07.7). The global switch and daily maximum are in `AppSettingsService`. |
 | `NotificationService` | `services` | In-app notifications and their events. Delivered in P07.5: the list with its cursor and unread count, and the read marks; `announce` publishes `notification.created` for the services that write a notification (the proactive delivery and the scheduler's startup step) once their transaction committed. |
-| `ModelDownloads` | `services` | The download of catalog models from the app, one at a time: the request, the accepted licenses, pause, resume, cancel, and the event `model.download`. Built in P27.3, not yet run ([ADR 0107](decisions/0107-download-models-from-the-app.md)). |
+| `ModelDownloads` | `services` | The download of catalog models from the app, one at a time: the request, the accepted licenses, pause, resume, cancel, and the event `model.download`. Built in P27.3 ([ADR 0107](decisions/0107-download-models-from-the-app.md)). |
 | `PersistenceService` | `persistence` | Units of work, backups, purges, integrity checks. |
 | `ModelLifecycleManager` | orchestrator | GPU state machine, leases, mode changes, recovery. |
 | `GPUResourceMonitor` | orchestrator | NVML sampling, release verification, preflight facts. |
@@ -398,8 +398,7 @@ Built in P24.3 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
 holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds `SpeechServiceRuntime`, the client of the
 [speech service](runtime-contracts.md#speech-service). Since P24.4 `main` opens it with the other runtimes, as
 `Worker.speech_runtime`, and `GET /voice` asks it which models are there. Since P24.5 `VoiceTranscriptionService` sends
-it the voice notes, and since P24.7 `VoiceSynthesisService` the texts to say. Its tests are
-written, not yet run.
+it the voice notes, and since P24.7 `VoiceSynthesisService` the texts to say.
 
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
 - `state` says which of the two models are there. It is the way to know before asking for something: it loads nothing.
@@ -736,7 +735,7 @@ of `GET /v1/preflight`), the active jobs counted by required mode, and the launc
 through `ModelProfiles.launch_settings` and `text_name`. A source that fails leaves its part `null`; the route answers
 200 anyway.
 
-Built in P27.3, not yet run: `ModelDownloads` (`services/model_downloads.py`), passed to `create_app` as
+Built in P27.3: `ModelDownloads` (`services/model_downloads.py`), passed to `create_app` as
 `model_downloads`. A download is no job, because the queue runs one job at a time and a reply must not wait for hours.
 `ModelDownloadWatcher` runs in the lifespan. While a download is at work it looks once a second, in a worker thread: it
 reads the progress file, asks the orchestrator whether the container runs only at the start and after 3 seconds without
@@ -788,12 +787,12 @@ the newest job made for it, so a job that ends late, or runs again after a resta
 text, was deleted or was sent again. A failure that ends the job, and a stop, are stored on the note first: a reply that
 started between the two would answer an older message a second time. `ChatInferenceService` gives
 a `chat_reply` back (`JobPreemptedError`) when it finds a transcription of its chat as it reads the prompt.
-`tests/integration/test_voice_messages.py` (T-VOC-05) covers them. Written, not yet run.
+`tests/integration/test_voice_messages.py` (T-VOC-05) covers them.
 
 Delivered in P24.7: `voice_synthesis`, run by `VoiceSynthesisService` in the same worker. Its clip names its job, so a job
 whose message was deleted, or whose sound is already there, ends with nothing done. The file is saved before its row names
 it: a stop between the two leaves a file that the next start removes, never a row without a file.
-`tests/integration/test_spoken_messages.py` (T-VOC-10) covers it. Written, not yet run. Each of the two workers wakes the
+`tests/integration/test_spoken_messages.py` (T-VOC-10) covers it. Each of the two workers wakes the
 other one after a job, so the sound of a reply starts at once.
 
 Delivered in P04.7: `memory_reevaluation`, run by `MemoryExtractionService` and registered in the lifespan beside
@@ -825,7 +824,7 @@ P05.7](image-generation.md#delivered-in-p057)). Since P06.3 it decides by the fu
 rules, preempts background work and stops cancelled jobs ([ADR 0039](decisions/0039-scheduling-clocks-batches-and-stops.md)).
 Since P25.11 `before_text=` runs before the handler of each text stage: `main` reads there which model the runtime has
 loaded, and the prompts of the stage use its format ([Sampler presets](prompting.md#sampler-presets)). An error there is
-logged and the handler still runs, because only the handler can end the reply that the chat shows. Written, not yet run.
+logged and the handler still runs, because only the handler can end the reply that the chat shows.
 Since P24.4 the kinds of the speech have a worker of their own on the same queue
 ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)): a second `JobScheduler` with only their handlers, no mode switch and
 no lease. `main` starts it when the Worker has a speech runtime, and keeps it in `app.state.speech_scheduler`. A route that

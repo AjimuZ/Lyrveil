@@ -55,4 +55,4 @@ The rule: a message that no prompt shows any more has a job that takes care of i
 - After an update, each old chat with 4 to 9 unread messages gets its extraction, one a minute while the text model is
   loaded and the user pauses.
 - No migration and no change of a prompt. The effect on the memories was not measured.
-- Tests: T-MEM-28 and T-MEM-29. They were written and have not run.
+- Tests: T-MEM-28 and T-MEM-29. They passed on 2026-12-25.

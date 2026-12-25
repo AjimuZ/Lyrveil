@@ -50,4 +50,4 @@ kept every copy. Follows [ADR 0089](0089-backups-from-the-data-page.md).
 - With `LYRVEIL_LOG_LEVEL` above `INFO` the event is not logged. Start then waits only 120 s and fails, while the
   backend goes on. The next start finds it ready.
 - A backend that runs and never answers is reported after 120 s instead of one minute.
-- Tests: T-DCK-15. They were written and have not run.
+- Tests: T-DCK-15. They passed on 2026-12-25, but the `docker` part has not run.

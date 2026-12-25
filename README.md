@@ -2,7 +2,14 @@
 
 **A private messaging app where the contacts are AI characters you create. It runs entirely on your own computer.**
 
-> **Project status (2026-12-25): runs with the real models on the reference machine, not released as 1.0.** Real replies, real images and the GPU hand-over have run on an RTX 4070 with 12 GB since 2026-11-25, and the app was tried with the real models in December 2026 ([records](docs/README.md#records)). Still open before 1.0: the Italian and consistency protocols, a two-hour session, the acceptance run on a clean installation and the release itself ([roadmap](docs/roadmap.md)). Phases P21 to P28 and the last two steps of P07 were written on a computer without the graphics card: only the static checks ran on them, and [the checks still to run](docs/pending-checks.md) are listed.
+> **Project status (2026-12-25): runs with the real models on the reference machine, not released as 1.0.** Real
+replies, real images and the GPU hand-over have run on an RTX 4070 with 12 GB since 2026-11-25, and the app was tried
+with the real models in December 2026 ([records](docs/README.md#records)). Still open before 1.0: the Italian and
+consistency protocols, a two-hour session, the acceptance run on a clean installation and the release itself
+([roadmap](docs/roadmap.md)). Phases P21 to P28 and the last two steps of P07 were written on a computer without the
+graphics card: their automated tests outside the `docker` level passed on GitHub on 2026-12-25 with stand-ins for the
+models ([record](docs/verification/2026-12-25-automated-levels.md)), and [the checks still to
+run](docs/pending-checks.md) are listed.
 >
 > **Earlier status note (2026-11-09), kept as history and no longer true:** phases P01 to P07 had passed their automated tests with fake runtimes, no real model had run, and `start.cmd` did not start the orchestrator. Both gaps are closed: see the [GPU tests](docs/verification/2026-11-25-gpu-text-profiles.md) and [`start.cmd`](docs/verification/2026-12-15-start-orchestrator-and-image-launch.md).
 
@@ -41,16 +48,16 @@ Each is built and tested against fake runtimes, except where [Limitations](#limi
 - **Automatic GPU handling.** The text and image models take turns on a single 12 GB card. Messages sent meanwhile are saved and answered afterwards.
 - **Optional proactive messages.** Off by default, and switched on in the settings and then in each chat, with quiet hours and limits. No such message from a real model has been read yet.
 - **Anime or realistic.** Each character is drawn as an anime illustration or as a photograph of an invented person, each
-  style with its own image model. The likeness of a real person is refused. Written, not yet run.
+  style with its own image model. The likeness of a real person is refused. No realistic picture has been drawn yet.
 - **Models from the app.** The app says which model file is missing, how large it is and under which license, and
-  downloads it with a pause and a resume. Written, not yet run.
+  downloads it with a pause and a resume. Not yet tried with a real download.
 - **Voice notes.** Record one in the chat, on the computer or on the phone: with the optional speech service it is
   transcribed on the processor and the character answers it, also with a voice message. Each character has its own
-  voice, and you can choose it. Written, not yet run.
+  voice, and you can choose it. Not yet tried with the real speech models.
 - **Group chats.** Two characters in the same chat: both answer, or only the one you call by name. Each keeps its own
-  memories and its own relationship with you. Written, not yet run.
+  memories and its own relationship with you. Not yet tried with a real text model.
 - **From the phone too.** A phone on the home network pairs with a code, and an optional HTTPS address gives its browser
-  the microphone. The HTTPS part is written and has not run.
+  the microphone. The HTTPS part has not been tried on a phone yet.
 - **Italian first.** Interface, characters and memories default to Italian. Each character or chat can use another language.
 - **Offline and private.** No account, no cloud, no telemetry.
 

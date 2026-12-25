@@ -129,14 +129,14 @@ memories and episodes, so the state rows are written with the run or not at all.
   same phrases turned to the second person with the user's name ("ti fidi di Sara"). A chat whose state was never
   written has no block 4, so the starting values never contradict a scenario that sets none. The extraction prompt
   (`extraction.v3`, now `extraction.v5`) lists the open threads, so the model can close one by repeating it.
-- **Topic (P25.6, written, not yet run).** `current_topic` has no event kind, so a proposed topic is counted in
+- **Topic (P25.6).** `current_topic` has no event kind, so a proposed topic is counted in
   `deferred_items` and the column of `relationship_states` stays empty. It does not need one: the output of each
   completed run is stored, and `topic_of_the_moment` (`services/memory_extraction.py`) reads the topic of the last run
   before the reply, for the [scoring](memory-engine.md#scoring) of the memories and for the Memory Studio. A run counts
   while its window ends at most 20 messages before the newest one and its messages are still the ones it read, so an
   edit, a deletion or another variant removes the topic as it removes a history row. When the last run named no topic
   there is none, and the 30-day limit of `raw_output` will end an old topic too.
-- **Goals and changes (P25.6, written, not yet run).** Block 4 shows the newest three goals and the newest two narrative
+- **Goals and changes (P25.6).** Block 4 shows the newest three goals and the newest two narrative
   changes after the open threads, and the budget removes them together ([Block 4](prompting.md#block-4-state-and-time)).
 - **Not delivered.** A scenario's starting narrative and values (scenarios have no such fields), the user's corrections
   and the relationship routes (P04.9), and the use of `expectations` in a prompt: nothing writes the narrative,
@@ -225,7 +225,7 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
   whitespace or the end. Before `…`, trailing commas, colons, semicolons and dashes go. Text already streamed cannot be
   taken back, so when N4 cuts, `message.completed` carries the delivered text and the client replaces the streamed
   text with it.
-- **N6.** Added in P25.10, written and not yet run. Any day counts, in any case, with or without the year, and the
+- **N6.** Added in P25.10. Any day counts, in any case, with or without the year, and the
   text after the marker on its line stays. It runs first, so a speaker label after a marker is still found. Other text
   in brackets, or a date inside a line, stays. Since P24.5 it removes `(vocale)` the same way.
 - **Record.** `checks_json` holds `{"normalizer": {"N1": 1, ...}}`, with a count for each rule that fired: N1 the label
@@ -449,7 +449,7 @@ the same day.
 
 `tests/quality/LongMemory.Tests.ps1` runs both tests with the calls of `scripts/lib/QualityStack.psm1`
 ([how it works](testing.md#t-qlt-09-and-t-qlt-10-long-memory-and-phone-chat)), and `tests/scripts/LongMemory.Tests.ps1`
-holds the unit tests of the plan and the scores. All of it is written, not yet run.
+holds the unit tests of the plan and the scores, which passed on 2026-12-25. The protocol itself has not run yet.
 
 ## Extraction evaluation
 

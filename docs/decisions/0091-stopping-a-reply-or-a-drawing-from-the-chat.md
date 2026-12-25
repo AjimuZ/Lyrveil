@@ -43,4 +43,4 @@ Status: accepted (2026-12-24). Amends: the cancellation of an `image_request` jo
 - Each message read has one more subquery, only for messages still being produced.
 - A reply stopped before its first word stays as an empty interrupted message, as after a restart.
 - An avatar draft or an avatar being drawn still has no control: this record is about the chat.
-- Tests: the store, the screen, the message route and the cancellation. They were written and have not run.
+- Tests: the store, the screen, the message route and the cancellation. They passed on 2026-12-25.

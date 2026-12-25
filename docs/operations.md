@@ -334,7 +334,8 @@ Delivered in P01.6a, in `scripts/lib/Setup.psm1` ([evidence](verification/2026-1
   complete: the [`phone`](#scriptslyrveilcmd-phone) command builds it when it needs it.
 - Since P24.2 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) step 4 builds the speech image
   apart and last, when it is missing or with `-Rebuild`. When that build fails, for example without the Internet, setup
-  prints `WARNING  lyrveil-speech: its image was not built`, goes on, and still exits 0. Written, not yet run.
+  prints `WARNING  lyrveil-speech: its image was not built`, goes on, and still exits 0. Its script tests passed on
+  2026-12-25; a real `setup.cmd` has not done it yet.
 - The owner of step 3 is set after step 4, because the one-off containers use the local backend image and never pull.
   A first container with no capability reads the owner of each volume root. Only when it is not `10001:10001`, a
   second container with no network, a read-only root and only `CAP_CHOWN` changes it. Files inside are never changed.
@@ -412,7 +413,7 @@ against the real catalog: the behavior below was verified only with a test catal
   interrupted process included: the next run resumes from it, and `-List` says how much is there.
 - One command at a time changes the volume (P27.3). A download, `-Verify` and `-Remove` hold a lock on
   `/models/.lock`, and so does a download from the app. The other one exits 1 and says so. The kernel ends the lock with
-  the process, so there is nothing to clean after a crash. Written, not yet run.
+  the process, so there is nothing to clean after a crash.
 - `-List` prints every catalog profile with kind, size, state (`missing`, `present, verified`, `present, not verified`
   or `present, wrong size`) and license, and marks the tier's defaults and the profiles above the tier. It reads the
   sizes and `.verified.json` only and hashes nothing. A speech profile is marked as optional, and one that has only
@@ -427,8 +428,8 @@ against the real catalog: the behavior below was verified only with a test catal
   repeated. A conflict, an unknown option or an unknown profile exits 1.
 - `-Speech` (P24.3, [ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)) downloads each file of a
   profile by itself: a file already verified is skipped, and an interrupted one resumes. Without `-Speech`, `-Model` or
-  `-All` no speech profile is downloaded. Its tests are written, not yet run, and the real files have not been
-  downloaded with the command.
+  `-All` no speech profile is downloaded. Its unit tests passed on 2026-12-25; the `docker` test has not run, and the
+  real files have not been downloaded with the command.
 
 #### A model that left the catalog
 
@@ -447,7 +448,8 @@ A file that is not there gives `No such file or directory`, and nothing else hap
 ### Downloads from the app
 
 The app downloads a model of the catalog with the same tool, in the container `lyrveil-downloader` ([ADR 0107](decisions/0107-download-models-from-the-app.md)). Setup
-creates it and only the orchestrator starts it. Written with P27.3, not yet run.
+creates it and only the orchestrator starts it. Written with P27.3. Its tests passed with a stand-in; the container
+itself has not run yet.
 
 - The tool runs with the command `requested`. It reads `downloads/request.json` of the data volume, mounted read-only at
   `/run/lyrveil`, and nothing else of the app:
@@ -561,13 +563,14 @@ option.
   it prints `WARNING  lyrveil-speech: not started, because the image lyrveil/speech:local is missing` and says how to
   build it. When Compose cannot start the container, it prints a warning with the exit status of Compose. Otherwise it
   prints `PASS     lyrveil-speech: started, and its health is not waited for`, and `status.cmd` shows the health.
-  Written, not yet run.
+  Its script tests passed on 2026-12-25; a real `start.cmd` has not done it yet.
 - Step 10 (P24.1) is `Invoke-HttpsStart` of `scripts/lib/HomeNetwork.psm1`. A one-off container reads the state of the
   certificate for `LYRVEIL_LAN_ADDRESS`. When it is good, `docker compose --profile https up --detach --no-build
   --no-deps --wait --wait-timeout 120 lyrveil-https` starts the service. A certificate that is missing, expired or made
   for another address, an image that was never built and a port that is taken each print one `WARNING  HTTPS for phones`
   line, which names the `phone` command, and never fail the start. A certificate that ends within 30 days serves, with a
-  warning that holds the day. With the port empty the step does nothing. Not run yet.
+  warning that holds the day. With the port empty the step does nothing. Its script tests passed on 2026-12-25; a real
+  `start.cmd` has not done it yet.
 - Step 11 (P03.7b) runs `python -m lyrveil.cli export-backups` as the `backup` command does, and prints
   `PASS     Backups: the newest backups of the data volume are in <folder>`. An invalid `LYRVEIL_BACKUP_DIR` or
   `LYRVEIL_BACKUP_KEEP`, a missing data volume or image, or a failed copy prints a `WARNING` line instead and never
@@ -691,7 +694,8 @@ Turns on HTTPS for the phones of the home network ([ADR 0093](decisions/0093-htt
 .\scripts\lyrveil.cmd phone -Off                     # Turn it off
 ```
 
-Written with P24.1, in `scripts/lib/Phone.psm1`. It has not run yet. It needs a completed `setup.cmd`. Without options:
+Written with P24.1, in `scripts/lib/Phone.psm1`. Its script tests passed on 2026-12-25; the command has not run on a
+real installation yet. It needs a completed `setup.cmd`. Without options:
 
 1. It chooses the address: `-Address`, else `LYRVEIL_LAN_ADDRESS`, else the name of the computer in lowercase with
    `.local`. A name with a character that a network name cannot hold, such as an underscore, exits 1 and asks for
@@ -775,7 +779,8 @@ container of it has started yet.
 checks run in the `docker` level, and with the GPU and the Docker socket in the real app
 ([evidence](verification/2026-12-16-p16-1-real-app.md)).
 
-`lyrveil-https`, of the profile `https`, was written with P24.1 and has not run yet.
+`lyrveil-https`, of the profile `https`, was written with P24.1. Its image served the test project of the `e2e` level on
+2026-12-25 (`lan-https.spec.mjs`); the service of `compose.yaml` itself has not run yet.
 
 Differences between `compose.yaml` and the file below, all in the core services:
 
@@ -1320,7 +1325,7 @@ back, so it is not a backup. **Impostazioni > Dati** saves every chat in one fil
   file that was saved.
 - Every chat at once can only be downloaded on the computer that runs Lyrveil. A paired phone gets one chat at a time,
   because [ADR 0089](decisions/0089-backups-from-the-data-page.md) gives no phone a file with everything in it.
-- Tests: T-MSG-22. Written, not yet run.
+- Tests: T-MSG-22.
 
 ## Upgrade
 

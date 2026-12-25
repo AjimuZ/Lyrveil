@@ -59,8 +59,9 @@ Generation defaults per profile are in [Image generation](image-generation.md#de
 
 Some image models are published as a diffusion model, a text encoder and a VAE instead of one checkpoint. Since P27.1 an
 image profile can hold these three files, and since P27.2 the app draws with them
-([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). The code and its tests are written and have not
-run, and **Lyrveil has not drawn anything with these models yet**.
+([ADR 0108](decisions/0108-the-second-image-model-of-each-style.md)). The tests [passed on
+2026-12-25](verification/2026-12-25-automated-levels.md) with a stand-in for ComfyUI, and **Lyrveil has not drawn
+anything with these models yet**.
 
 | Profile | Role | File in the repository | Source, pinned revision | Bytes | SHA-256 |
 | --- | --- | --- | --- | --- | --- |
@@ -284,7 +285,7 @@ A profile whose files are missing is downloaded in one of two ways, by the same 
 - `.\scripts\lyrveil.cmd models`, from PowerShell ([Model downloads](operations.md#model-downloads));
 - the app, through the routes of [ADR 0107](decisions/0107-download-models-from-the-app.md): the user accepts the
   license, and a container apart downloads while the chats go on. Built in P27.3, with
-  the buttons of **Modelli AI** in P27.4, and not yet run.
+  the buttons of **Modelli AI** in P27.4. No real model has come this way yet.
 
 Either way only the profiles of the catalog can be named, and an unfinished download goes on from what arrived. A
 finished one is used without a restart: images take it from the next picture, voice messages from the next one, and the
@@ -359,7 +360,7 @@ The choice of the image profile and of the quality
   profile or preset means the default.
 - An active custom checkpoint cannot be unregistered, nor replaced by a file registered again under its name.
 - **Tests.** T-MOD-06 in `backend/tests/integration/test_image_profile_choice.py` and
-  `backend/tests/integration/test_model_profiles.py`. Written, not yet run.
+  `backend/tests/integration/test_model_profiles.py`.
 
 ### Delivered in P26.4
 
@@ -372,7 +373,7 @@ One image profile for each style ([ADR 0104](decisions/0104-the-style-of-a-chara
 - `POST /settings/models/custom` needs `style` for a checkpoint, `anime` or `realistic`, and the entry in `models.custom`
   keeps it.
 - **Tests.** T-IMG-23 and T-IMG-25 in `backend/tests/integration/test_image_profile_choice.py`, with
-  `backend/tests/unit/test_image_settings.py`. Written, not yet run.
+  `backend/tests/unit/test_image_settings.py`.
 
 ## Memory estimates
 
