@@ -14,6 +14,9 @@ MAX_QUOTE_CHARS = 160
 # The least `fts` part of a memory that brings its words: the upper half of the memories the message matches. One that
 # is in every prompt whatever the message says brings none.
 MIN_MATCH = 0.75
+# That part only compares the matches with each other, so the best one can share a single common word with the message.
+# The memory must also share this many stems with what the query asks.
+MIN_SHARED_STEMS = 2
 # A quotation with fewer words of its own says what the memory already says.
 MIN_NEW_STEMS = 2
 # What the user tells about their own life. The words of a limit, a promise or an open thread ask for something, and an

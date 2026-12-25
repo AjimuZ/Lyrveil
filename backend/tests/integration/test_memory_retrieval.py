@@ -1360,6 +1360,8 @@ def test_what_the_profile_holds_is_not_recalled_and_brings_no_older_value_back(m
     result = retriever.retrieve_relevant_memories(query(character, first, words, include_shared=True, known_ids=known))
     assert ids(result) == [tram]
     assert result.candidate_count == 1
+    weak = {item.id: item.parts.fts for item in without.items}[tram]
+    assert result.items[0].parts.fts == weak < 1.0, "a weak match is still weak beside a fact the prompt already holds"
 
 
 QUARREL = "Ha litigato con sua sorella per la casa della nonna."
@@ -1379,10 +1381,15 @@ def quarrel(connection: Connection, **memory: Any) -> dict[str, str]:
     return {"character": character, "chat": chat, "memory": known, "message": said}
 
 
-def about_the_sister(engine: Engine, character_id: str, chat: str, **overrides: Any) -> RetrievalResult:
+def about_the_sister(
+    engine: Engine,
+    character_id: str,
+    chat: str,
+    words: str = "Ho sentito mia sorella per la casa della nonna",
+    **overrides: Any,
+) -> RetrievalResult:
     fields: dict[str, Any] = {"quotes_before": 40, "user_name": "Anna", "zone": ZoneInfo("Europe/Rome"), **overrides}
-    asked = query(character_id, chat, "Ho sentito mia sorella per la casa della nonna", **fields)
-    return FtsMemoryRetriever(engine).retrieve_relevant_memories(asked)
+    return FtsMemoryRetriever(engine).retrieve_relevant_memories(query(character_id, chat, words, **fields))
 
 
 def test_a_recalled_memory_brings_the_words_the_user_wrote_and_their_day(migrated: Engine) -> None:
@@ -1405,6 +1412,8 @@ def test_a_recalled_memory_brings_the_words_the_user_wrote_and_their_day(migrate
     for unquoted in ({"quotes_before": 5}, {"quotes_before": 0}, {"zone": None}):
         [plain] = about_the_sister(migrated, character, chat, **unquoted).items
         assert plain.quote == "", unquoted
+    [one_word] = about_the_sister(migrated, character, chat, "Hai visto la mia casa?").items
+    assert (one_word.id, one_word.parts.fts, one_word.quote) == (made["memory"], 1.0, ""), "one word is not a topic"
 
 
 def test_two_memories_at_most_bring_words_and_a_message_is_quoted_once(migrated: Engine) -> None:

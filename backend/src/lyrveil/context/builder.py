@@ -75,6 +75,7 @@ QUERY_TURNS = 2
 # The reductions as Assembly.reductions names them, in the documented order. The last is not in the documented list: it
 # applies only when everything before it is spent, because a prompt longer than the window would lose its start, the
 # global instructions, inside the runtime.
+QUOTES = "quotes"
 EXAMPLES = "examples"
 SUMMARIES = "summaries"
 LORE_ACTIVATED = "lore_activated"
@@ -87,6 +88,7 @@ LORE_CONSTANT = "lore_constant"
 STATE = "state"
 HISTORY_BELOW_FLOOR = "history_below_floor"
 REDUCTION_ORDER = (
+    QUOTES,
     EXAMPLES,
     SUMMARIES,
     LORE_ACTIVATED,
@@ -755,6 +757,15 @@ class _Run:
 
     async def _step(self, name: str, draft: _Draft) -> int | None:
         """Removes the next piece of reduction `name` and returns the tokens it saved, or None when nothing is left."""
+        if name == QUOTES:
+            # The words of the user, the ones of the lowest memory first.
+            place = next((i for i in reversed(range(len(draft.memories))) if draft.memories[i].quote), None)
+            if place is None:
+                return None
+            before = await self._tokens(memory_block(draft.memories))
+            plain = draft.memories[place]
+            draft.memories[place] = replace(plain, quote="", token_cost=estimate_tokens(plain.line))
+            return before - await self._tokens(memory_block(draft.memories))
         if name == EXAMPLES:
             if draft.examples == 0:
                 return None
@@ -780,14 +791,6 @@ class _Run:
             if not draft.memories:
                 return None
             before = await self._tokens(memory_block(draft.memories))
-            # The words of the user go before any memory, the ones of the lowest memory first.
-            quoted = next(
-                (place for place in reversed(range(len(draft.memories))) if draft.memories[place].quote), None
-            )
-            if quoted is not None:
-                plain = draft.memories[quoted]
-                draft.memories[quoted] = replace(plain, quote="", token_cost=estimate_tokens(plain.line))
-                return before - await self._tokens(memory_block(draft.memories))
             # Items are best first and a conflict group is adjacent: the lowest unit goes whole.
             group = draft.memories.pop().conflict_group_id
             while group is not None and draft.memories and draft.memories[-1].conflict_group_id == group:

@@ -35,11 +35,14 @@ from lyrveil.context.builder import (
     EXAMPLES,
     IDENTITY,
     LORE_CONSTANT,
+    MEMORIES,
     PERSONA,
     PERSONA_MAX_TOKENS,
     PROFILE,
+    QUOTES,
     REDUCTION_ORDER,
     STATE,
+    SUMMARIES,
     Assembly,
     ContextBuilder,
     ContextRequest,
@@ -875,23 +878,24 @@ async def test_the_words_of_the_user_stand_under_their_memory_and_come_only_from
 
 @pytest.mark.anyio
 async def test_under_pressure_the_words_go_before_any_memory() -> None:
-    """T-MEM-32: the reduction of the memories removes the quotations first, the one of the lowest memory before the
-    others, and then the memories as before."""
+    """T-MEM-32: the quotations are the first thing that a tight budget removes, before the examples and the summary,
+    the one of the lowest memory before the others."""
+    assert REDUCTION_ORDER[:3] == (QUOTES, EXAMPLES, SUMMARIES)
     items = [replace(memory(number, f"Ricordo numero {number}."), quote=QUOTED, token_cost=60) for number in (1, 2)]
     character = card()
     roomy = await build(character, chat(3), retriever=Retriever(items))
     assert roomy.reductions == ()
     cost = len(QUOTED.split())
 
-    async def squeezed(short: int) -> list[tuple[str, bool]]:
+    async def squeezed(short: int, *reductions: str) -> list[tuple[str, bool]]:
         window = roomy.token_total - short + roomy.max_length + 64
         assembly = await build(character, chat(3), retriever=Retriever(items), window=window)
         assert assembly.fits
-        assert assembly.reductions == ("memories",)
+        assert assembly.reductions == reductions
         for item in assembly.memories:
             assert item.quote or item.token_cost == estimate_tokens(item.line), "the record counts what is left"
         return [(item.id, bool(item.quote)) for item in assembly.memories]
 
-    assert await squeezed(1) == [("memory-1", True), ("memory-2", False)]
-    assert await squeezed(cost + 1) == [("memory-1", False), ("memory-2", False)]
-    assert await squeezed(2 * cost + 1) == [("memory-1", False)]
+    assert await squeezed(1, QUOTES) == [("memory-1", True), ("memory-2", False)]
+    assert await squeezed(cost + 1, QUOTES) == [("memory-1", False), ("memory-2", False)]
+    assert await squeezed(2 * cost + 1, QUOTES, MEMORIES) == [("memory-1", False)]

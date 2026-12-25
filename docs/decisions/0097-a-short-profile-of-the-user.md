@@ -31,15 +31,17 @@ Status: accepted (2026-12-25). Amends: the blocks of the prompt
 - **Only sure facts.** Active, lasting, stated or confirmed by the user, in no conflict group, with no doubt on the same
   single-valued subject, waiting for no review. A guess, a story, a temporary fact, one that counts from a day
   ("da lunedì") and one of more than 120 characters stay among the recalled memories. So does a fact that adds no word
-  to the persona's text, which the user wrote for everyone.
+  to the persona's text, which the user wrote for everyone, and a city, job or partner when that text tells its own:
+  two cities would stand in every prompt, and nothing says which is true.
 - **Whose facts.** The scope of the retriever: the chat, and with `shares_memory` the chats of the same character and
   persona, settled by the rules of ADR 0079 and 0080. The persona of a chat never changes (ADR 0048). In a group (ADR
   0090) each member would get the profile of its own memories.
 - **Size.** At most 150 tokens by the project's high estimate, heading included. One fact of each category enters first,
   health before the others, then a second one, while there is room. The tokens come from the room of the history, as
   those of the persona do; the target of block 5 stays 900.
-- **Said once.** The builder gives the ids of the profile to the retriever (`known_ids`), which compares them with the
-  others and then leaves them out. Their place goes to other memories. A fact of the profile is not counted as recalled.
+- **Said once.** The builder gives the ids of the profile to the retriever (`known_ids`), which compares and scores them
+  with the others and then leaves them out, so the memories left keep the score they had. Their place goes to other
+  memories. A fact of the profile is not counted as recalled.
 - **Place: the end of the stable text, after the summary.** The text depends only on the facts and the persona, not on
   the message, the time, a repetition or a use, so it stays byte-identical until a fact changes. When it changes, the
   model reads the history again once, as at each new summary. In the dynamic context it would be read again at every
@@ -61,6 +63,8 @@ Status: accepted (2026-12-25). Amends: the blocks of the prompt
 
 ## Consequences
 - A character may name the job or the cat too often. The heading asks not to repeat them; no run has measured it.
+- The persona's text is read by the same lists and by the words it shares with the memory. A city written there in other
+  words can still stand beside another one.
 - A subject that the model made up and no list knows gives no category. That fact is still recalled by its words.
 - In a language other than Italian and English only the subjects and the tastes work.
 - A fact cut under pressure is in no other block of that prompt. It happens only after the history is at its floor.

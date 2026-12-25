@@ -1235,6 +1235,7 @@
   "memory.diag.block.current": "Messaggio a cui risponde",
   "memory.diag.notes": "Note correttive attive",
   "memory.diag.reductions": "Riduzioni applicate",
+  "memory.diag.reduction.quotes": "Parole dell'utente",
   "memory.diag.reduction.examples": "Esempi di dialogo",
   "memory.diag.reduction.summaries": "Riassunti",
   "memory.diag.reduction.memories": "Ricordi",

@@ -380,9 +380,9 @@ text. The boundaries are always empty for now.
 
 Written in P25.6 and not yet run: the goals and the changes of the story follow the open threads, in the same form, and
 the budget removes them with the threads. Only the newest three goals and the newest two changes are shown: nothing
-closes a goal, so an old one says little about today, and the older changes are in the memories and the summary. A text
-is at most 200 characters, so the two lines take at most about 260 tokens, and with the usual short texts about 60, from
-the room of the history. The topic has no line. It reaches the prompt only through the memories it helps to choose
+closes a goal, so an old one says little about today, and the older changes are in the memories and the summary. A goal
+with the words of an open thread is left out. A text is at most 200 characters, so the two lines take at most about 260
+tokens, and with the usual short texts about 60, from the room of the history. The topic has no line. It reaches the prompt only through the memories it helps to choose
 ([Scoring](memory-engine.md#scoring)): the history already shows what the chat is about, and a topic up to twenty
 messages old, read as the topic of now, would pull the reply back to it. The effect on the replies is not measured:
 `test quality LongMemory` runs before and after on the same model.

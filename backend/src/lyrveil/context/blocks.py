@@ -19,6 +19,7 @@ from lyrveil.context.minimal import LANGUAGE_NAMES, NO_GENDER
 from lyrveil.domain.card import CharacterCard, EmojiUse, MessageLength, Narration, TraitCategory, VisualProfile
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.memory.profile import ProfileFact, shown_order
+from lyrveil.memory.text import fingerprint
 from lyrveil.policy.allowed import FICTION_FRAME
 from lyrveil.policy.forbidden import CHAT_LIMITS
 from lyrveil.ports.memory_retriever import RetrievedMemory
@@ -358,15 +359,17 @@ def _listed(header: str, items: Sequence[str]) -> str:
     return f"{header}: {_ended(joined)}" if joined else ""
 
 
-def state_lines(state: RelationshipState, persona: ChatPersona) -> tuple[tuple[str, ...], tuple[str, ...]]:
+def state_lines(
+    state: RelationshipState, persona: ChatPersona, language: str | None
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Returns block 4's lines and details for a conversation state (docs/prompting.md, Block 4), naming `persona`
-    where the bands name the user.
+    where the bands name the user. `language` is the chat's, for comparing texts.
 
     The lines, always kept, are the relationship (its narrative, or else the words of the four bands), the emotional
     state and the boundaries. The details, which the budget removes last, are the open threads, the newest GOALS_SHOWN
-    goals and the newest CHANGES_SHOWN changes of the story, each list on one line. A value never appears as a number,
-    and an empty field leaves its line out. The topic has no line: the history already shows it, and an old one would
-    pull the reply back to it. The time lines are P07.4's.
+    goals and the newest CHANGES_SHOWN changes of the story, each list on one line. A goal that says what an open thread
+    says is not said twice. A value never appears as a number, and an empty field leaves its line out. The topic has no
+    line: the history already shows it, and an old one would pull the reply back to it. The time lines are P07.4's.
     """
     bands = ", ".join(STATE_BANDS[dimension][band(state.value(dimension))] for dimension in DIMENSIONS)
     relationship = state.narrative or bands.replace("{user}", persona.name)
@@ -375,9 +378,11 @@ def state_lines(state: RelationshipState, persona: ChatPersona) -> tuple[tuple[s
         f"Come ti senti ora: {_ended(state.emotional_state)}" if state.emotional_state else "",
         f"Limiti da rispettare: {_ended(state.boundaries)}" if state.boundaries else "",
     )
+    open_texts = {fingerprint(thread, language) for thread in state.open_threads}
+    goals = [goal for goal in state.goals if fingerprint(goal, language) not in open_texts]
     details = (
         _listed("Discorsi lasciati in sospeso", state.open_threads),
-        _listed("Obiettivi di cui avete parlato", state.goals[-GOALS_SHOWN:]),
+        _listed("Obiettivi di cui avete parlato", goals[-GOALS_SHOWN:]),
         _listed("Ultimi cambiamenti nella vostra storia", state.narrative_changes[-CHANGES_SHOWN:]),
     )
     return tuple(line for line in lines if line), tuple(line for line in details if line)

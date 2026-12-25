@@ -18,7 +18,7 @@ from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.memory.profile import ProfileFact, category_of, choose_profile
-from lyrveil.memory.quotes import MAX_QUOTES, MIN_MATCH, QUOTED_KINDS, best_words, render_quote
+from lyrveil.memory.quotes import MAX_QUOTES, MIN_MATCH, MIN_SHARED_STEMS, QUOTED_KINDS, best_words, render_quote
 from lyrveil.memory.retrieval import (
     LABEL_SURE,
     MAX_EPISODE_CANDIDATES,
@@ -117,7 +117,8 @@ class FtsMemoryRetriever:
         and up to 16 matching episodes. A fact that several chats of the pool hold comes from one of them, and one that
         the user settled otherwise in another chat does not come (lyrveil.memory.retrieval.settle_across_chats). Each
         item holds its score parts. With a `zone`, an item whose text counts from the day it was said shows that day.
-        A memory of `known_ids` is compared like the others and then left out, so what it replaces does not come back.
+        A memory of `known_ids` is compared and scored like the others and then left out, so what it replaces does not
+        come back, and a weak match does not look like the best one because the best is already in the prompt.
         With `quotes_before`, up to MAX_QUOTES items bring the user's own words, in the budget the lines leave.
         An empty result is valid. Raises only on a database failure, and ValueError for a naive `now`.
         """
@@ -171,14 +172,18 @@ class FtsMemoryRetriever:
 
         found, overruled = read(self._engine, work)
         settled = settle_across_chats(found, query.conversation_id, overruled)
-        candidates = [candidate for candidate in settled if candidate.id not in query.known_ids]
-        scored = score_all(
-            candidates,
-            topic_stems=frozenset(stems(query.topic or "", query.language)),
-            now=query.now,
-            previous_ids=query.previous_ids,
-            weights=self._weights,
-        )
+        scored = [
+            item
+            for item in score_all(
+                settled,
+                topic_stems=frozenset(stems(query.topic or "", query.language)),
+                now=query.now,
+                previous_ids=query.previous_ids,
+                weights=self._weights,
+            )
+            if item.candidate.id not in query.known_ids
+        ]
+        candidates = [item.candidate for item in scored]
         items = select(
             scored,
             token_budget=query.token_budget,
@@ -204,12 +209,15 @@ class FtsMemoryRetriever:
             return items
         doubted = doubted_subjects(candidates)
         settled = {candidate.id for candidate in candidates if not is_contested(candidate, doubted)}
+        languages = {candidate.id: candidate.language for candidate in candidates}
+        asked = frozenset(stems(query.text, query.language))
         wanted = [
             item
             for item in items
             if item.label == LABEL_SURE
             and item.kind in QUOTED_KINDS
             and item.parts.fts >= MIN_MATCH
+            and len(asked.intersection(stems(item.content, languages[item.id]))) >= MIN_SHARED_STEMS
             and item.conversation_id == query.conversation_id
             and item.id in settled
         ]
@@ -219,7 +227,6 @@ class FtsMemoryRetriever:
                 connection, scope, [item.id for item in wanted], query.known_ids, query.quotes_before
             ),
         )
-        languages = {candidate.id: candidate.language for candidate in candidates}
         left = query.token_budget - sum(item.token_cost for item in items)
         quoted: dict[str, RetrievedMemory] = {}
         used: set[str] = set()

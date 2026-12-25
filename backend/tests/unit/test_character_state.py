@@ -337,7 +337,7 @@ def test_random_edits_and_deletions_keep_the_state_equal_to_replaying_history() 
 
 def test_block_four_words_the_state_without_numbers() -> None:
     sara = ChatPersona(name="Sara")
-    first, no_details = state_lines(RelationshipState(), sara)
+    first, no_details = state_lines(RelationshipState(), sara, "it")
     assert first == (
         "Il vostro rapporto: vi siete appena conosciuti, sei prudente con Sara, parli poco di te, nessuna tensione.",
     )
@@ -351,7 +351,7 @@ def test_block_four_words_the_state_without_numbers() -> None:
         emotional_state="È di buon umore",
         open_threads=("Deve dirti come è andato il colloquio.", "Vuole sapere del libro"),
     )
-    lines, details = state_lines(state, sara)
+    lines, details = state_lines(state, sara, "it")
 
     assert lines == (
         "Il vostro rapporto: vi conoscete bene, diffidi di Sara, con Sara parli di tutto, qualche attrito.",
@@ -373,7 +373,7 @@ def test_block_four_shows_the_newest_goals_and_changes_after_the_open_threads() 
         narrative_changes=("Vi siete dati del tu.", "Avete litigato per il treno.", "Avete fatto pace!"),
     )
 
-    lines, details = state_lines(state, sara)
+    lines, details = state_lines(state, sara, "it")
 
     assert details == (
         "Discorsi lasciati in sospeso: Deve dirti come è andato il colloquio.",
@@ -381,5 +381,10 @@ def test_block_four_shows_the_newest_goals_and_changes_after_the_open_threads() 
         "Ultimi cambiamenti nella vostra storia: Avete litigato per il treno; Avete fatto pace!",
     )
     assert "trasloco" not in "".join(lines + details)
-    _, only_goals = state_lines(RelationshipState(goals=("Dormire di più.",)), sara)
+    _, only_goals = state_lines(RelationshipState(goals=("Dormire di più.",)), sara, "it")
     assert only_goals == ("Obiettivi di cui avete parlato: Dormire di più.",)
+    same = RelationshipState(open_threads=("Trovare una casa nuova.",), goals=("Finire la mappa", "Trovare casa nuova"))
+    assert state_lines(same, sara, "it")[1] == (
+        "Discorsi lasciati in sospeso: Trovare una casa nuova.",
+        "Obiettivi di cui avete parlato: Finire la mappa.",
+    ), "an open thread is not said again as a goal"

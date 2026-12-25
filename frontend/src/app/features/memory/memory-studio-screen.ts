@@ -117,6 +117,7 @@ const PART_LABEL: Readonly<Record<ScorePart, TextKey>> = {
 };
 
 const REDUCTION_LABEL: Readonly<Record<string, TextKey>> = {
+  quotes: 'memory.diag.reduction.quotes',
   examples: 'memory.diag.reduction.examples',
   summaries: 'memory.diag.reduction.summaries',
   memories: 'memory.diag.reduction.memories',

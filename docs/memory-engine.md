@@ -575,7 +575,7 @@ memories at most also bring the user's own words, on a line of their own:
 ```
 
 - **Which memories.** `[sicuro]`, of kind `user_fact`, `user_preference` or `decision`, learned in this chat, contested by
-  nothing, with an `fts` part of at least 0.75. `_quoted` in `services/memory_retrieval.py` chooses them after the
+  nothing, with two stems or more in common with the query and an `fts` part of at least 0.75. `_quoted` in `services/memory_retrieval.py` chooses them after the
   selection, so the words use only the tokens that the lines leave of `token_budget`. `token_cost` of the item covers
   both lines.
 - **Which messages.** `quotable_messages` (`persistence/memory_retrieval.py`): the user's own, in this chat, neither
@@ -584,7 +584,8 @@ memories at most also bring the user's own words, on a line of their own:
   memory of it was deleted, and, while another chat shares with this one, when it gave any other memory.
 - **Which words.** `best_words` (`memory/quotes.py`): whole sentences, at most 160 characters, never a question or a
   gesture, and only when they add something to the memory.
-- **Reduction.** The reduction `memories` removes the words first, then the memories.
+- **Reduction.** `quotes` is the first of `REDUCTION_ORDER`, before the examples: it removes the words of one memory at a
+  time, the lowest first.
 - **Record.** `memory_refs` says `quoted` for the memory, never the words.
 
 | Label | Applied to |
@@ -942,8 +943,10 @@ profile of the user. Its text is in [Prompting](prompting.md#block-13-profile-of
   profile, so there the same facts are recalled like the others.
 - **Place.** It closes the stable text, after block 6. Its text depends on nothing that changes at a reply.
 - **Reduction.** `profile` stands between `persona` and `lore_constant` in `REDUCTION_ORDER`, one fact at a time.
-- **Recalled memories.** The builder passes the ids as `known_ids`: the retriever compares them with the others, so that
-  what they replace stays out, and does not return them. `record_use` does not count them.
+- **Recalled memories.** The builder passes the ids as `known_ids`: the retriever compares and scores them with the
+  others, so that what they replace stays out and the other scores do not change, and does not return them.
+  `record_use` does not count them.
+- **The persona.** A city, job or partner stays out of the profile when the persona's text tells its own.
 - **Record.** `Assembly.blocks` counts `profile` and `Assembly.profile` holds its facts. `memory_refs` names them after
   the recalled memories with `place` `profile`, no score and no parts, so the purge of a chat finds them too.
 

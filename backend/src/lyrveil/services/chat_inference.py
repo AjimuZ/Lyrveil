@@ -434,8 +434,8 @@ def load_context_request(
         history = [message for message in messages if message.author is not Author.SYSTEM]
     persona = persona_repository.chat_persona(connection, conversation_id)
     stored_state = state_repository.load_state(connection, conversation_id)
-    state = StateText() if stored_state is None else StateText(*state_lines(stored_state.state, persona))
     language = conversation.effective_language
+    state = StateText() if stored_state is None else StateText(*state_lines(stored_state.state, persona, language))
     # The newest NOTE_REPLIES replies start notes, and the one before them tells whether a V7 hit was the second.
     recent = repository.reply_checks(connection, conversation_id, before_seq, NOTE_REPLIES + 1)
     started = active_notes([recorded_checks(checks) for checks in recent])

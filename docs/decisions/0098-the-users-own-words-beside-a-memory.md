@@ -24,8 +24,8 @@ Status: accepted (2026-12-25). Amends: how block 5 is written
     Parole di Anna, sabato 7 novembre: «Ieri ho litigato con mia sorella per la casa della nonna. Non ci parliamo più!»
   ```
 - **Which memories.** The best two at most, among those labeled `[sicuro]` that tell about the user (`user_fact`,
-  `user_preference`, `decision`), that nothing contests and that the message matches well: the `fts` part is at least
-  0.75. A limit, a promise or an open thread brings none, because an old request would read as one of now, and neither
+  `user_preference`, `decision`), that nothing contests and that the last messages match well: at least two stems in
+  common, because one common word is no topic, and an `fts` part of at least 0.75. A limit, a promise or an open thread brings none, because an old request would read as one of now, and neither
   does the story, because an old scene could start again.
 - **Which message.** A source the user wrote in this chat, still as it was read, and covered by a summary: the history
   can hold every later one. A chat of the pool gives its memories and never its messages.
@@ -42,8 +42,8 @@ Status: accepted (2026-12-25). Amends: how block 5 is written
   two cost at most about 150. They come from what the lines leave of the budget of block 5 (900, at most 1,400): words
   never cost a memory. In a full window the history holds that much less, as for any other memory. They stand in the
   dynamic context, so the prompt cache does not change.
-- **Under pressure** the reduction of the memories removes the words first, those of the lowest memory before the
-  others, and then the memories as before.
+- **Under pressure** they are the first thing to go, before the examples of the card and the summary: the reduction
+  `quotes`, the words of the lowest memory before the others.
 - The record of a reply says `quoted` for that memory and never which words. The Diagnostica tab and **Perché questa
   risposta** show it.
 
@@ -57,6 +57,7 @@ Status: accepted (2026-12-25). Amends: how block 5 is written
 ## Consequences
 - The model may repeat the quoted words instead of using them. No run has measured it.
 - A message can also hold a fact that nobody extracted and that is no longer true. The day beside it is the only sign.
+- A sentence after the chosen one can hold an old request. The day and the quotation marks are what keeps it in the past.
 - The same words can come back at each reply while the topic lasts.
 - A chat with many matching memories fills its budget with lines and shows few words, and a new chat shows none until
   its first summary.

@@ -183,6 +183,13 @@ def test_what_the_persona_says_and_what_another_fact_says_is_not_repeated() -> N
     assert lines(city, vegetarian, persona=cook) == ["Non può mangiare carne."], "a denial is not its opposite"
     assert lines(city, vegetarian) == ["Vive a Genova.", "Non può mangiare carne."]
 
+    moved = ChatPersona("Marta", "femminile", 34, about="Vivo a Genova.")
+    turin = fact("5", "Vive a Torino.", "user.city", value_text="Torino")
+    grafica = fact("6", "Lavora da Verdi & Co. come grafica.", "user.employer", value_text="Verdi & Co.")
+    assert lines(turin, grafica, persona=moved) == ["Lavora da Verdi & Co. come grafica."], "never two cities"
+    baker = ChatPersona("Marta", "femminile", 34, about="Fa la fornaia.")
+    assert lines(turin, grafica, persona=baker) == ["Vive a Torino."]
+
     named = fact("3", "Ha un gatto di nome Briciola.", "user.pet")
     short = fact("4", "Ha un gatto.", "user.cat", importance=1)
     assert lines(named, short) == ["Ha un gatto di nome Briciola."]

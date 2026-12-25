@@ -107,6 +107,16 @@ def _words(text: str, language: str | None) -> frozenset[str]:
     return frozenset(stems(text, language)) | {f"-{stem}" for stem in negated_stems(text, language)}
 
 
+def _persona_tells_it(candidate: Candidate, category: str, about: str, known: frozenset[str]) -> bool:
+    # Another city in the persona's text would stand against this one in every prompt, and nothing tells which is true.
+    # The text tells it with a phrase of the category or with the words that this memory puts beside its value.
+    if candidate.subject_key not in SINGLE_VALUED_SUBJECTS or candidate.value_text is None:
+        return False
+    beside = _words(candidate.content, candidate.language) - _words(candidate.value_text, candidate.language)
+    cues = phrase_patterns(candidate.language, CUE_FILE.format(category=category))
+    return bool(beside & known) or is_significant(about, cues)
+
+
 def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header: str) -> tuple[ProfileFact, ...]:
     """Returns the facts of the profile, the most important to keep first.
 
@@ -114,7 +124,8 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
     ones that another chat replaces (settle_across_chats). Only a sure fact enters: active, said or confirmed by the
     user, in no contradiction and waiting for no review. A text that counts from the day it was said is left to the
     recalled memories, which show that day (ADR 0078), and so is a fact that adds no word to the persona's text or to
-    the facts already chosen.
+    the facts already chosen, and a value of a single-valued subject, such as the city, that the persona's text tells in
+    its own way.
 
     Each category gives one fact, health first, then a second one, up to its maximum, while the lines and `header`, the
     heading they stand under, cost at most PROFILE_MAX_TOKENS. Inside a category the values of a single-valued subject
@@ -123,6 +134,8 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
     does.
     """
     doubted = doubted_subjects(candidates)
+    about = " ".join((persona.appearance, persona.about, persona.note))
+    known = {language: _words(about, language) for language in {candidate.language for candidate in candidates}}
     waiting: dict[str, list[Candidate]] = {category: [] for category in CATEGORIES}
     for candidate in candidates:
         category = category_of(candidate)
@@ -135,6 +148,7 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
             or (category == TASTES and candidate.importance < MIN_TASTE_IMPORTANCE and not candidate.locked)
             or len(candidate.content) > MAX_FACT_CHARS
             or has_relative_date(candidate)
+            or _persona_tells_it(candidate, category, about, known[candidate.language])
         ):
             continue
         waiting[category].append(candidate)
@@ -146,8 +160,6 @@ def choose_profile(candidates: Sequence[Candidate], persona: ChatPersona, header
 
     for facts in waiting.values():
         facts.sort(key=rank, reverse=True)
-    about = " ".join((persona.appearance, persona.about, persona.note))
-    known = {language: _words(about, language) for language in {candidate.language for candidate in candidates}}
     chosen: list[ProfileFact] = []
     subjects: set[str] = set()
     said: set[str] = set()
