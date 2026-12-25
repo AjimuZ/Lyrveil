@@ -189,8 +189,8 @@ git checkout <old commit>
   gets 8 files with the right hash. If an address no longer answers, the catalog needs another
   ([P24.3](roadmap.md#p24-voice-messages), [T-VOC-03](testing.md#voice-messages)).
 - [ ] **Read the newest run of the CI workflow** on GitHub. Its seven jobs are green, as on 2026-12-25: `scripts`,
-  `python`, `frontend`, `e2e`, `images`, `gitleaks` and `mermaid`. Pin the hash of the `gitleaks` archive
-  ([P01](roadmap.md#p01-foundations), P01.8, [Continuous integration](testing.md#continuous-integration)).
+  `python`, `frontend`, `e2e`, `images`, `gitleaks` and `mermaid`
+  ([Continuous integration](testing.md#continuous-integration)).
 - [ ] **Write down the versions that work:** Docker Desktop, `wsl --version` and `nvidia-smi`
   ([R-14](risks.md#risk-register)).
 - [ ] **Correct the pages that this day makes old.** Every "not yet run" of a test that ran, and the size of the
