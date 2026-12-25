@@ -197,7 +197,7 @@ class VisualProfile(_Strict):
     @model_validator(mode="after")
     def _seed_policy_has_its_seed(self) -> Self:
         if self.seed_policy != "random" and self.base_seed is None:
-            raise ValueError("Con questa politica del seed serve un valore iniziale.")
+            raise ValueError("Con questa scelta del seed serve un valore iniziale.")
         return self
 
 

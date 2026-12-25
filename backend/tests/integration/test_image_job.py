@@ -22,6 +22,7 @@ from integration.test_image_caption import ImageRuntime as FakeText
 from integration.test_proactive_messages import ENABLED, NOW, add_running_event, decision, run, service, set_proactive
 from integration.test_proactive_messages import FakeRuntime as ProactiveText
 from integration.test_reply_streaming import Leases
+from lyrveil.domain.card import CharacterCard, SeedPolicy
 from lyrveil.domain.errors import ValidationFailedError
 from lyrveil.domain.identifiers import from_utc_text, new_id, to_utc_text
 from lyrveil.domain.messages import Author, MessageStatus
@@ -182,9 +183,9 @@ def harness(engine: Engine, media_root: Path) -> Harness:
     return Harness(engine, MediaStore(media_root), [111, 222, 333])
 
 
-def conversation_of(engine: Engine) -> str:
+def conversation_of(engine: Engine, card: CharacterCard = CARD) -> str:
     character_id = new_id()
-    write(engine, lambda c: character_repository.insert(c, character_id=character_id, card=CARD, now=STAMP))
+    write(engine, lambda c: character_repository.insert(c, character_id=character_id, card=card, now=STAMP))
     return ConversationService(engine).create(character_id).id
 
 
@@ -608,6 +609,66 @@ async def test_regeneration_adds_a_variant_with_a_new_seed_and_skips_the_prompt(
     third = MessageService(harness.engine).history(conversation_id).items[-1]
     assert third.image_id is not None
     assert harness.images.get(third.image_id)["seed"] == 222
+
+
+def with_seeds(policy: SeedPolicy, base_seed: int) -> CharacterCard:
+    look = CARD.visual.model_copy(update={"seed_policy": policy, "base_seed": base_seed})
+    return CARD.model_copy(update={"visual": look})
+
+
+async def seeds_of(harness: Harness, conversation_id: str, given: tuple[int | None, ...]) -> list[int]:
+    """Draws a photo in the chat for each of `given`, the seed of its request, and returns the seeds they used."""
+    used: list[int] = []
+    for seed in given:
+        harness.images.request(conversation_id, REQUEST, seed=seed)
+        done = await harness.run_all()
+        assert done.result is not None
+        used.append(harness.images.get(done.result["image_id"])["seed"])
+    return used
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("policy", "expected"), [("fixed", [7, 9, 7]), ("base_offset", [7, 9, 9])])
+async def test_a_photo_takes_the_seed_of_the_card_and_drawing_it_again_a_new_one(
+    harness: Harness, policy: SeedPolicy, expected: list[int]
+) -> None:
+    """T-CHR-21: the seed of the request wins over the card, and **Rigenera** gives another picture all the same."""
+    conversation_id = conversation_of(harness.engine, with_seeds(policy, 7))
+    assert await seeds_of(harness, conversation_id, (None, 9, None)) == expected
+
+    last = MessageService(harness.engine).history(conversation_id).items[-1]
+    assert last.image_id is not None
+    harness.images.regenerate(last.image_id)
+    await harness.run_stage(RequiredMode.IMAGE)
+    await harness.run_stage(RequiredMode.NONE)
+    again = MessageService(harness.engine).history(conversation_id).items[-1]
+    assert again.image_id is not None
+    assert harness.images.get(again.image_id)["seed"] == 111
+
+
+@pytest.mark.anyio
+async def test_two_photos_queued_together_do_not_share_a_seed_of_the_series(harness: Harness) -> None:
+    """T-CHR-21: the second prompt is written before the first photo is stored."""
+    conversation_id = conversation_of(harness.engine, with_seeds("base_offset", 7))
+    jobs = [harness.images.request(conversation_id, REQUEST).job.id for _ in range(2)]
+    for _ in jobs:
+        await harness.run_stage(RequiredMode.LLM)
+    assert [harness.job(job_id).payload["seed"] for job_id in jobs] == [7, 8]
+
+
+@pytest.mark.anyio
+async def test_an_avatar_is_drawn_with_a_new_seed_whatever_the_card_says(harness: Harness) -> None:
+    """T-CHR-21: **Un altro avatar** has to show another one, while a picture of the gallery follows the card."""
+    character_id = new_id()
+    card = with_seeds("fixed", 7)
+    write(harness.engine, lambda c: character_repository.insert(c, character_id=character_id, card=card, now=STAMP))
+    used = []
+    for purpose in ("avatar", "profile"):
+        harness.images.request_asset(character_id, purpose)
+        done = await harness.run_all()
+        assert done.result is not None
+        used.append(harness.images.get(done.result["image_id"])["seed"])
+    assert used == [111, 7]
 
 
 def test_a_refused_request_saves_nothing(harness: Harness) -> None:

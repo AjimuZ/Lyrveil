@@ -246,7 +246,7 @@ Image jobs run through the orchestrator's normal mode switch ([GPU orchestration
 | `render` | `image` | Submits the workflow of the chosen preset, follows progress, fetches the file into staging | Staged file path, preset used |
 | `persist` | `none` | Validates, writes the thumbnail, moves files, updates the message | `generated_images`, the variant |
 
-The seed is chosen and saved in `prompt`, so a retried `render` reproduces the same request.
+The [seed](#seed) is chosen and saved in `prompt`, so a retried `render` reproduces the same request.
 
 ## Visual PromptBuilder
 
@@ -657,7 +657,7 @@ Delivered in P05.3b, in `lyrveil.images.visual_consistency`:
 | Age | The age band after `adult`; in a photograph the age as a number |
 | Recurring clothing | The usual outfit or a named outfit, chosen by the scene or by the user. A scene outfit is possible unless `clothing` is locked |
 | Profile changes | A changed description starts `visual_profile_translate`. It fills the slots of the changed texts, except the locked ones, with `VisualIdentityResult`, under a grammar built from the vocabulary ([Tags of the look](character-system.md#tags-of-the-look)) |
-| Seed | Policy `random`, `fixed` or `base_offset`. Stored for every image |
+| Seed | The [choice of the card](#seed). Stored for every image |
 
 The English tags are generated once and stay editable, so each image does not need a new translation.
 
@@ -671,6 +671,26 @@ caption and the scene, and stores the tags as a version of the card, so the next
 the checks of the card, [what no picture draws](#what-no-picture-draws) among them. When the output and its repair are
 both refused, a character that has tags is drawn with them. For one that has none the job fails with
 `STRUCTURED_OUTPUT_INVALID` and an Italian reason, because only the subject and the age would reach the prompt.
+
+### Seed
+
+The card says which seed a new picture of its character gets (`seed_policy`, **Seed delle foto** in the Creator):
+
+| Policy | Seed |
+| --- | --- |
+| `random`, **Sempre nuovo** | A new random one. The default |
+| `fixed`, **Sempre lo stesso** | `base_seed`, so two requests that give almost the same prompt give almost the same picture |
+| `base_offset`, **In serie** | `base_seed` plus the number of pictures the character has had, deleted ones and those being drawn included |
+
+- It holds for every picture whose prompt the text model writes: a photo in a chat, asked in writing or by voice, an
+  accepted proposal, a photo of a spontaneous message, and the pictures of the character other than an avatar.
+- The seed of a request always wins.
+- A portrait before the save, an avatar and **Rigenera** without **Mantieni il seed** always get a new seed, because the
+  user asks for a different picture.
+- A `base_seed` over 4294967295, which a card can hold and ComfyUI refuses, starts again from 0.
+
+Built in P28.5 (`images/seeds.py`, `_seed` in `services/image_generation.py`). Before it the choice had no effect. The
+tests of [T-CHR-21](testing.md#character-creator) are written and have not run.
 
 **Limit:** the seed alone does not preserve a character. Different prompts or sizes produce different images even with the same seed.
 A fixed identity prompt makes the description identical, but it cannot guarantee the same face. That needs reference techniques,

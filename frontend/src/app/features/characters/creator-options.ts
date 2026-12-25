@@ -78,6 +78,13 @@ export const SEED_OPTIONS: readonly Option[] = [
   option('base_offset', 'creator.seed.base_offset'),
 ];
 
+/** What each choice of the seed does to the pictures. */
+export const SEED_NOTE: Readonly<Record<string, TextKey>> = {
+  random: 'creator.seed.note.random',
+  fixed: 'creator.seed.note.fixed',
+  base_offset: 'creator.seed.note.base_offset',
+};
+
 /** The one-line example that shows what each choice does to a reply. */
 export const ADDRESS_EXAMPLE: Readonly<Record<string, TextKey>> = {
   tu: 'creator.address.example.tu',

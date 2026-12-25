@@ -70,7 +70,7 @@ describe('creator form validation', () => {
   it('asks for a starting seed only when the policy uses one', () => {
     const { tree } = creator();
     tree.visual.seedPolicy().value.set('fixed');
-    expect(tree.visual.baseSeed().errors()[0]?.message).toBe('Con questa politica del seed serve un valore iniziale.');
+    expect(tree.visual.baseSeed().errors()[0]?.message).toBe('Con questa scelta del seed serve un valore iniziale.');
     tree.visual.baseSeed().value.set('1234');
     expect(tree.visual.baseSeed().errors()).toEqual([]);
   });

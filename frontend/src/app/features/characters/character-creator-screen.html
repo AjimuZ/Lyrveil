@@ -767,9 +767,18 @@
           <input id="creator-negative" class="ob-input" type="text" autocomplete="off" [formField]="f.visual.persistentNegative" />
         </lyr-field>
         <div class="grid">
-          <lyr-field [label]="'creator.seedPolicy' | t" fid="creator-seed-policy" [field]="f.visual.seedPolicy">
+          <lyr-field
+            [label]="'creator.seedPolicy' | t"
+            fid="creator-seed-policy"
+            [field]="f.visual.seedPolicy"
+            [hint]="seedNote() | t"
+          >
             <span class="ob-select">
-              <select id="creator-seed-policy" [formField]="f.visual.seedPolicy">
+              <select
+                id="creator-seed-policy"
+                aria-describedby="creator-seed-policy-hint creator-seed-note"
+                [formField]="f.visual.seedPolicy"
+              >
                 @for (option of seedPolicies; track option.value) {
                   <option [value]="option.value">{{ option.label | t }}</option>
                 }
@@ -777,17 +786,20 @@
               <ob-icon name="chevron-down" [size]="18" />
             </span>
           </lyr-field>
-          <lyr-field [label]="'creator.baseSeed' | t" fid="creator-base-seed" [field]="f.visual.baseSeed">
-            <input
-              id="creator-base-seed"
-              class="ob-input"
-              type="text"
-              inputmode="numeric"
-              autocomplete="off"
-              [formField]="f.visual.baseSeed"
-            />
-          </lyr-field>
+          @if (model().visual.seedPolicy !== 'random') {
+            <lyr-field [label]="'creator.baseSeed' | t" fid="creator-base-seed" [field]="f.visual.baseSeed">
+              <input
+                id="creator-base-seed"
+                class="ob-input"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                [formField]="f.visual.baseSeed"
+              />
+            </lyr-field>
+          }
         </div>
+        <p class="note" id="creator-seed-note">{{ 'creator.seed.note' | t }}</p>
       </div>
 
       @if (attempted() && invalidTabs().length > 0) {

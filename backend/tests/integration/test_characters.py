@@ -289,7 +289,7 @@ def with_card(section: str, value: object) -> dict[str, object]:
         ),
         (with_card("visual", {"locked_fields": ["voice"]}), "Il campo «visual.locked_fields.0» non è valido."),
         (with_card("visual", {"render_style": "fumetto"}), "Il campo «visual.render_style» non è valido."),
-        (with_card("visual", {"seed_policy": "fixed"}), "Con questa politica del seed serve un valore iniziale."),
+        (with_card("visual", {"seed_policy": "fixed"}), "Con questa scelta del seed serve un valore iniziale."),
         (with_card("colour", {}), "Il campo «colour» non è previsto."),
     ],
 )

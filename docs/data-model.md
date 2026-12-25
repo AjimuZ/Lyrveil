@@ -133,7 +133,7 @@ Index: `(character_id, category, sort_order)`.
 | `persistent_negative_en` | TEXT | Extra negative tags |
 | `prompt_source_hash` | TEXT | The tag record ([ADR 0110](decisions/0110-tags-that-follow-the-written-look.md)): a JSON object from each look field to a digest of the text its tags were made for. A difference means that the field waits for a translation. NULL until the first save or translation of a character that was not made from a draft. |
 | `locked_fields_json` | TEXT | Field names excluded from automatic rewriting |
-| `seed_policy` | TEXT | `random`, `fixed`, `base_offset` |
+| `seed_policy` | TEXT | `random`, `fixed`, `base_offset`: which [seed](image-generation.md#seed) a new picture gets |
 | `base_seed` | INTEGER | NULL unless a policy needs it |
 | `primary_avatar_asset_id` | TEXT | FK `character_assets`, SET NULL |
 | `loras_json` | TEXT | Prepared. Always `[]` in 1.0 |

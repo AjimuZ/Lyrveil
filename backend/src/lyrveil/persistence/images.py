@@ -112,6 +112,20 @@ def insert(connection: Connection, image: NewImage) -> bool:
     return result.rowcount == 1
 
 
+def drawn_of_character(connection: Connection, character_id: str) -> int:
+    """Returns how many pictures the character has had: the stored ones, deleted ones included, and those whose job has
+    its prompt and is not over, so two pictures queued together do not count the same."""
+    drawn: int = connection.execute(
+        text(
+            "SELECT (SELECT count(*) FROM generated_images WHERE character_id = :id) + "
+            "(SELECT count(*) FROM generation_jobs WHERE character_id = :id AND kind = 'image_request' "
+            "AND status IN ('queued', 'running') AND stage IN ('render', 'persist'))"
+        ),
+        {"id": character_id},
+    ).scalar_one()
+    return drawn
+
+
 def find_by_job(connection: Connection, job_id: str) -> RowMapping | None:
     """Returns the image row the job persisted, or None."""
     return connection.execute(text(f"{_SELECT} WHERE job_id = :id"), {"id": job_id}).mappings().first()

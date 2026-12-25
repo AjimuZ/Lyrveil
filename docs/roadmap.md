@@ -976,8 +976,11 @@ before the character was saved.
   the card on show with the request, the Creator lists the fields that changed, and **Torna alla scheda di prima** puts
   the previous card back. Only the static checks ran; waiting on the tests of T-CHR-20 and on a real model, which must
   show how much of the card a 12B model leaves alone.
+- [ ] P28.5 The seed that a card chooses for its pictures has an effect ([Seed](image-generation.md#seed)). A photo takes
+  a new seed, always the same one, or the next of a series. An avatar, a portrait and **Rigenera** always take a new one.
+  The Creator says in plain words what each choice does. Only the static checks ran; waiting on the tests of T-CHR-21.
 
-Exit: T-CHR-17 to T-CHR-20 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
+Exit: T-CHR-17 to T-CHR-21 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC a character made
 from one sentence, in each style, has a portrait that shows the hair, the eyes and the clothes of its card.
 
 ## After 1.0

@@ -366,6 +366,20 @@ describe('CharacterCreatorScreen', () => {
     expect(root.textContent).not.toContain(lenses);
   });
 
+  it('says what each choice of the seed does, and asks for the starting value only where it is used', async () => {
+    const hint = () => root.querySelector('#creator-seed-policy-hint')?.textContent;
+    expect(hint()).toBe('Ogni foto parte da un numero diverso.');
+    expect(root.querySelector('#creator-base-seed')).toBeNull();
+
+    await type('#creator-seed-policy', 'base_offset');
+    expect(hint()).toBe('La prima foto parte dal valore iniziale e ogni foto dopo aggiunge uno.');
+    await type('#creator-base-seed', '7');
+    expect(root.querySelector('#creator-base-seed-error')).toBeNull();
+
+    await type('#creator-seed-policy', 'random');
+    expect(root.querySelector('#creator-base-seed')).toBeNull();
+  });
+
   it('starts a new character in the interface language', async () => {
     expect(input('#creator-language').value).toBe('it');
 

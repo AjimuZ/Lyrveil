@@ -3,7 +3,8 @@ one image (docs/image-generation.md, Job stages and Persistence).
 
 `prompt` runs ImagePromptStage under the llm lease: the caption, the scene, the final prompt and the size. A character
 whose look still waits for its English tags gets them first, stored as a save would (ADR 0110). The stage also
-chooses the seed, unless the request gave one, so a retried `render` reproduces the same request. `render` builds the
+chooses the seed, that of the card's policy or a new one, unless the request gave one, so a retried `render` reproduces
+the same request. `render` builds the
 workflow of the quality preset, follows ComfyUI's progress under the image lease and stages the file at
 `.staging/<job id>/render`. `persist` validates the staged file with Pillow, writes the thumbnail and the original,
 then stores `generated_images`, links the variant and completes the message in one transaction. Each stage hands the
@@ -43,6 +44,7 @@ from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
 from lyrveil.images.portrait import PORTRAIT_SCENE, portrait_prompt
+from lyrveil.images.seeds import policy_seed
 from lyrveil.images.settings import ImageSettings, ImageSettingsSource, current_image_settings
 from lyrveil.images.workflows import (
     ALTA_SCALE,
@@ -414,7 +416,7 @@ class ImageGenerationService:
             **payload,
             "image_settings": asdict(settings),
             "quality": quality,
-            "seed": self._seed_source() if seed is None else seed,
+            "seed": await to_thread.run_sync(self._seed, job, target.card) if seed is None else seed,
             "caption": prepared.caption.text,
             "caption_failure": prepared.caption.failure,
             "caption_checks": dict(prepared.caption.checks),
@@ -434,6 +436,17 @@ class ImageGenerationService:
             scene_fallback=int(prepared.scene.fallback),
         )
         return NextStage(STAGE_RENDER, saved)
+
+    def _seed(self, job: Job, card: CharacterCard) -> int:
+        """Returns the seed of a picture whose request named none: that of the card's policy (policy_seed), or a new
+        one. An avatar always gets a new one, because asking for another means another face to choose from. Blocks:
+        run it in a thread."""
+        character_id = job.character_id
+        if character_id is None or job.payload.get("purpose") == "avatar" or card.visual.seed_policy == "random":
+            return self._seed_source()
+        drawn = read(self._engine, lambda connection: image_repository.drawn_of_character(connection, character_id))
+        chosen = policy_seed(card.visual, drawn)
+        return self._seed_source() if chosen is None else chosen
 
     async def _tagged_card(self, job: Job, card: CharacterCard, genkey: str) -> CharacterCard:
         """Returns `card` with the English tags that its look still waits for, translated and stored first

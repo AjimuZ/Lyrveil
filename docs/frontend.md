@@ -668,8 +668,9 @@ Delivered in P03.2a (`features/characters/`): the routes `/characters/new` and `
   example pairs in an order the user sets, recurring expressions, **Da evitare**), Aspetto (the eight Italian
   descriptions with their locks, the subject tag, the closed hair color, hair length, eye color and skin, vocabulary
   chips for hairstyle, face, body, marks, accessories and style, free tags, **Prompt persistente**, the usual outfit,
-  up to 5 outfits, the persistent negative and the seed policy). Choosing **Al femminile**, **Al maschile** or **Non
-  indicato** proposes the subject tag, and a formal register proposes *Lei*, until the user chooses either by hand.
+  up to 5 outfits, the persistent negative and **Seed delle foto**, with a line on what each choice does and the starting
+  value only where it is used). Choosing **Al femminile**, **Al maschile** or **Non indicato** proposes the subject tag,
+  and a formal register proposes *Lei*, until the user chooses either by hand.
 - **Vocabulary.** `GET /characters/vocabulary` supplies the tags; `Vocabulary.search` matches the English tag or an
   Italian alias, ignoring case and accents. The chip control (`tag-picker.ts`) is a Signal Forms custom control.
 - **The opening question** (P28.3, `describe-character.ts`). `/characters/new` opens on **Descrivi il personaggio**: a

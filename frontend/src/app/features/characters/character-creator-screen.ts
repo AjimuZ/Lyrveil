@@ -47,6 +47,7 @@ import {
   LOCK_LABEL,
   NARRATION_EXAMPLE,
   NARRATION_OPTIONS,
+  SEED_NOTE,
   SEED_OPTIONS,
   SUBJECT_FOR_GENDER,
   SUBJECT_OPTIONS,
@@ -294,6 +295,7 @@ export class CharacterCreatorScreen implements OnInit, HasUnsavedChanges {
   protected readonly emojiExample = computed(
     () => EMOJI_EXAMPLE[this.model().communication.emoji] ?? 'creator.emoji.example.raramente',
   );
+  protected readonly seedNote = computed(() => SEED_NOTE[this.model().visual.seedPolicy] ?? 'creator.seed.note.random');
   /** True when a picture of the character is a photograph, where the chosen hair colour looks dyed. */
   protected readonly looksDyed = computed(() => {
     const { renderStyle, hairColor } = this.model().visual;

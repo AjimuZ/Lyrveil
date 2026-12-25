@@ -74,7 +74,7 @@ describe('card rules', () => {
     expect(italian(exampleProblem('Ciao', ''))).toBe('Scrivi la risposta del personaggio.');
     expect(exampleProblem('', '')).toBeNull();
     expect(exampleProblem('', 'Ciao!')).toBeNull();
-    expect(italian(seedProblem('fixed', ''))).toBe('Con questa politica del seed serve un valore iniziale.');
+    expect(italian(seedProblem('fixed', ''))).toBe('Con questa scelta del seed serve un valore iniziale.');
     expect(seedProblem('random', '')).toBeNull();
     expect(seedProblem('base_offset', '42')).toBeNull();
     expect(seedProblem('fixed', '-1')?.key).toBe('creator.error.seedInvalid');

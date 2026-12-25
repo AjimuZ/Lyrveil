@@ -296,6 +296,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Changed
 
+- **Seed delle foto**, in the **Aspetto** tab of a character, now does what it says (P28.5): a new seed for each photo,
+  always the same one, or a series that starts from your value. Before, the choice was saved and never used. A line
+  explains each choice. Avatars, portraits and **Rigenera** always take a new seed. Written, not yet run.
 - Illustrious XL v2.0 and v1.0 are no longer offered
   ([ADR 0104](docs/decisions/0104-the-style-of-a-character-and-its-image-model.md), P26.4). Who had chosen one of
   them draws with NoobAI-XL 1.1, the default. The files stay on disk: they can be registered as custom models, and

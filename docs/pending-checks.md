@@ -143,7 +143,8 @@ Many tests run here for the first time: [T-CON-08](testing.md#consistency) with 
 [T-IMG-21](testing.md#images), [T-LOR-09](testing.md#lore), [T-SCH-08](testing.md#proactive-messages),
 [T-SCH-09](testing.md#proactive-messages), [T-VOC-01](testing.md#voice-messages) to
 [T-VOC-07](testing.md#voice-messages), [T-CHR-16](testing.md#character-creator) to
-[T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator), [T-IMG-22](testing.md#images) to
+[T-CHR-18](testing.md#character-creator), [T-CHR-20](testing.md#character-creator),
+[T-CHR-21](testing.md#character-creator), [T-IMG-22](testing.md#images) to
 [T-IMG-26](testing.md#images),
 [T-MOD-07](testing.md#models), [T-MOD-09](testing.md#models), [T-MOD-10](testing.md#models) and
 [T-DCK-15](testing.md#docker). When all the levels pass,
@@ -577,6 +578,10 @@ twice, and with both your usual model and Rocinante X where the line says **both
   requested fields change and the others stay as they were, word for word. Count the fields that changed and should not
   have. **Torna alla scheda di prima** puts everything back ([P28.4](roadmap.md#p28-a-character-from-a-few-words),
   [T-CHR-20](testing.md#character-creator)).
+- [ ] **Seed delle foto.** Set **Sempre lo stesso** with a value of yours and ask twice for the same photo: the two are
+  close, and **Rigenera** gives a different one. Set **In serie**: each photo shows the next seed in its details in
+  **Immagini**. **Un altro avatar** is always another face ([P28.5](roadmap.md#p28-a-character-from-a-few-words),
+  [T-CHR-21](testing.md#character-creator)).
 - [ ] **Import a character without a picture.** The drawing shows at once among its images, and becomes the main one.
   A `.lyrveil.png` of the Forgia app comes with its own picture, nothing is drawn, and after an export it imports
   again ([P18.1](roadmap.md#p18-an-avatar-for-every-import), [P20](roadmap.md#p20-lyrveils-own-character-format),
