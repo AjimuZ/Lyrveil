@@ -1,0 +1,36 @@
+@let help = voice.help();
+<ob-dialog [label]="'conv.voice.help.title' | t" [open]="help !== null" (openChange)="openChanged($event)">
+  @if (help !== null) {
+    <h2 class="title">{{ 'conv.voice.help.title' | t }}</h2>
+    <p class="text" [attr.role]="help.file === null ? 'alert' : null">{{ problemText[help.problem] | t }}</p>
+    @if (help.problem === 'insecure') {
+      <a class="ob-btn ob-btn--primary ob-btn--block" routerLink="/settings/phone">{{ 'conv.voice.help.turnOn' | t }}</a>
+    } @else if (help.problem !== 'unsupported') {
+      <button type="button" class="ob-btn ob-btn--primary ob-btn--block" (click)="voice.record()">{{ 'chats.retry' | t }}</button>
+    }
+
+    <p class="text other">{{ 'conv.voice.help.other' | t }}</p>
+    @if (phone === 'iphone') {
+      <ol class="steps">
+        <li>{{ 'conv.voice.help.iphone.record' | t }}</li>
+        <li>{{ 'conv.voice.help.iphone.save' | t }}</li>
+        <li>{{ 'conv.voice.help.iphone.choose' | t }}</li>
+      </ol>
+    }
+    @if (help.file; as problem) {
+      <p class="text wrong" role="alert">{{ fileText[problem] | t }}</p>
+    }
+    @if (phone === 'android') {
+      <!-- `capture` opens the recorder of the phone, which needs no secure page. -->
+      <input #recorder type="file" accept="audio/*" capture hidden (change)="picked($event)" />
+      <button type="button" class="ob-btn ob-btn--secondary ob-btn--block" (click)="recorder.click()">
+        {{ 'conv.voice.help.recorder' | t }}
+      </button>
+    }
+    <input #file type="file" [accept]="accept" hidden (change)="picked($event)" />
+    <button type="button" class="ob-btn ob-btn--secondary ob-btn--block" (click)="file.click()">
+      {{ 'conv.voice.help.choose' | t }}
+    </button>
+    <button type="button" class="ob-btn ob-btn--ghost ob-btn--block" (click)="close()">{{ 'chats.dismiss' | t }}</button>
+  }
+</ob-dialog>

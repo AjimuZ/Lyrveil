@@ -6,7 +6,7 @@ import { AUDIO_ELEMENT_FACTORY, VoicePlayer } from '../../core/audio/voice-playe
 import { FakeAudio } from '../../core/audio/voice-player.testing';
 import { RECORDING_HOST } from '../../core/audio/voice-recorder';
 import { FakeMicrophone, setPageHidden } from '../../core/audio/voice-recorder.testing';
-import { DecodedSound, MAX_SECONDS, SAMPLE_RATE } from '../../core/audio/wav-encoder';
+import { DecodedSound, MAX_FILE_BYTES, MAX_SECONDS, SAMPLE_RATE } from '../../core/audio/wav-encoder';
 import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { Announcer } from '../../core/shell/announcer';
 import { SOUND_DECODER, VoiceInput, WARNING_SECONDS } from './voice-input';
@@ -174,26 +174,85 @@ describe('VoiceInput (T-VOC-12)', () => {
     expect([voice.mode(), voice.notice()]).toEqual(['preview', 'conv.voice.limit']);
   });
 
-  it('says why there is no recording, and can try again', async () => {
+  it('opens the help when there is no recording, in the chat that asked for it, and can try again', async () => {
     void voice.record();
     microphone.refuse('NotFoundError');
     await settle();
-    expect([voice.mode(), voice.notice(), said]).toEqual(['none', 'conv.voice.no.missing', ["Non c'è nessun microfono."]]);
+    expect([voice.mode(), voice.help()]).toEqual(['none', { chat: 'c1', problem: 'missing', file: null }]);
+    voice.follow('c2');
+    expect(voice.help()).toBeNull();
+    voice.follow('c1');
 
     decoded = () => Promise.resolve(soundOf(0.5));
     await start();
-    expect(voice.notice()).toBeNull();
+    expect(voice.help()).toBeNull();
     voice.stop();
     await settle();
-    expect([voice.mode(), voice.notice()]).toEqual(['none', 'conv.voice.no.tooShort']);
+    expect([voice.mode(), voice.notice(), voice.help()]).toEqual(['none', 'conv.voice.no.tooShort', null]);
+    expect(said).toEqual(['La registrazione è troppo breve: serve almeno un secondo.']);
 
     decoded = () => Promise.reject(new Error('unknown format'));
     await start();
     voice.stop();
     await settle();
-    expect([voice.mode(), voice.notice()]).toEqual(['none', 'conv.voice.no.failed']);
+    expect([voice.mode(), voice.notice(), voice.help()?.problem]).toEqual(['none', null, 'failed']);
     voice.dismiss();
-    expect(voice.notice()).toBeNull();
+    expect(voice.help()).toBeNull();
+  });
+
+  describe('a sound file in the place of a recording', () => {
+    const refuse = async (): Promise<void> => {
+      void voice.record();
+      microphone.refuse('NotAllowedError');
+      await settle();
+    };
+
+    it('waits to be heard, as a recording does, and is sent', async () => {
+      await voice.choose(new Blob(['sound']));
+      expect(voice.mode()).toBe('none');
+
+      await refuse();
+      void voice.choose(new Blob(['sound']));
+      void voice.choose(new Blob(['sound']));
+      expect([voice.mode(), voice.help()]).toEqual(['preparing', null]);
+      await settle();
+      expect([voice.mode(), said]).toEqual(['preview', ['Registrazione pronta, 0:02.']]);
+      voice.send();
+      expect(sent()).toEqual(['c1']);
+      backend.expectOne('/api/v1/conversations/c1/voice-messages');
+    });
+
+    it('says why it cannot be used, beside why the microphone does not open', async () => {
+      const after = async (file: Blob): Promise<unknown> => {
+        await voice.choose(file);
+        return [voice.mode(), voice.help()?.problem, voice.help()?.file];
+      };
+      await refuse();
+      const problem = voice.help()?.problem;
+      const huge = { size: MAX_FILE_BYTES + 1 } as Blob;
+      expect(await after(huge)).toEqual(['none', problem, 'tooLong']);
+      decoded = () => Promise.resolve(soundOf(0.5));
+      expect(await after(new Blob(['short']))).toEqual(['none', problem, 'tooShort']);
+      decoded = () => Promise.resolve(soundOf(MAX_SECONDS + 2));
+      expect(await after(new Blob(['long']))).toEqual(['none', problem, 'tooLong']);
+      decoded = () => Promise.reject(new Error('unknown format'));
+      expect(await after(new Blob(['text']))).toEqual(['none', problem, 'unreadable']);
+      expect(waiting()).toEqual([]);
+    });
+
+    it('can be thrown away while it is prepared, and waits in its own chat', async () => {
+      await refuse();
+      void voice.choose(new Blob(['sound']));
+      voice.discard();
+      await settle();
+      expect([voice.mode(), waiting()]).toEqual(['none', []]);
+
+      await refuse();
+      void voice.choose(new Blob(['sound']));
+      voice.follow('c2');
+      await settle();
+      expect([voice.mode(), waiting()]).toEqual(['none', ['c1']]);
+    });
   });
 
   it('stops the note that plays, and ends when another one starts', async () => {

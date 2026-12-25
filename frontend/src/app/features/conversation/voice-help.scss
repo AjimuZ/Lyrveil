@@ -1,0 +1,37 @@
+// The help of the microphone: a narrow dialog with its choices one under the other, each as wide as the dialog.
+ob-dialog {
+  --dialog-w: 420px;
+}
+
+.title {
+  margin: 0 0 var(--ob-sp-2);
+  font-size: var(--ob-fs-lead);
+  font-weight: var(--ob-fw-semibold);
+  line-height: var(--ob-lh-snug);
+}
+
+.text,
+.steps {
+  margin: 0 0 var(--ob-sp-3);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-ui);
+  line-height: var(--ob-lh-normal);
+}
+
+.steps {
+  padding-left: var(--ob-sp-5);
+}
+
+.other {
+  margin-top: var(--ob-sp-4);
+}
+
+.wrong {
+  color: var(--ob-danger);
+}
+
+.ob-btn--block {
+  min-height: var(--ob-target);
+  margin-top: var(--ob-sp-2);
+  white-space: normal;
+}

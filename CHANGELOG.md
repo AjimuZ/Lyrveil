@@ -11,6 +11,10 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- When the microphone does not open, the chat says why and what to do (P24.8,
+  [ADR 0113](docs/decisions/0113-recording-a-voice-message-in-the-browser.md)): ask again, or open **Microfono dal
+  telefono** where the page is not secure. You can also send a sound file made with another app, up to 3 minutes long,
+  after you have heard it. Written, not yet run.
 - Record a voice message in the chat (P24.8, [ADR 0113](docs/decisions/0113-recording-a-voice-message-in-the-browser.md)),
   also from the phone over HTTPS. While the message is empty the microphone takes the place of **Invia**: one tap
   starts, and your hands are free. Send it at once, or stop, hear it, and send it or throw it away. A call, a locked

@@ -16,7 +16,7 @@ import { AUDIO_ELEMENT_FACTORY, VoicePlayer } from '../../core/audio/voice-playe
 import { FakeAudio } from '../../core/audio/voice-player.testing';
 import { RECORDING_HOST } from '../../core/audio/voice-recorder';
 import { FakeMicrophone } from '../../core/audio/voice-recorder.testing';
-import { SAMPLE_RATE } from '../../core/audio/wav-encoder';
+import { DecodedSound, SAMPLE_RATE } from '../../core/audio/wav-encoder';
 import { SECURE_PAGE } from '../../core/lan/secure-page';
 import { Announcer } from '../../core/shell/announcer';
 import { TOUCH_QUERY } from '../../core/shell/viewport';
@@ -80,6 +80,8 @@ describe('ConversationScreen', () => {
   let harness: RouterTestingHarness;
   let backend: HttpTestingController;
   let microphone: FakeMicrophone;
+  /** How long the browser finds each recording to be. */
+  let recordedSeconds: number;
 
   beforeAll(() => {
     // jsdom does not implement modal dialogs: the stubs keep the attribute and the close event of a browser.
@@ -117,11 +119,15 @@ describe('ConversationScreen', () => {
 
   async function open(messages: Message[], conversation: Conversation = chat, next: number | null = null): Promise<void> {
     microphone = new FakeMicrophone();
-    const twoSeconds = {
-      sampleRate: SAMPLE_RATE,
-      length: 2 * SAMPLE_RATE,
-      numberOfChannels: 1,
-      getChannelData: () => new Float32Array(2 * SAMPLE_RATE),
+    recordedSeconds = 2;
+    const decode = (): Promise<DecodedSound> => {
+      const samples = new Float32Array(recordedSeconds * SAMPLE_RATE);
+      return Promise.resolve({
+        sampleRate: SAMPLE_RATE,
+        length: samples.length,
+        numberOfChannels: 1,
+        getChannelData: () => samples,
+      });
     };
     TestBed.configureTestingModule({
       providers: [
@@ -138,7 +144,7 @@ describe('ConversationScreen', () => {
         { provide: AUDIO_ELEMENT_FACTORY, useValue: () => new FakeAudio().element },
         { provide: RECORDING_HOST, useValue: microphone.host },
         { provide: SECURE_PAGE, useValue: true },
-        { provide: SOUND_DECODER, useValue: () => Promise.resolve(twoSeconds) },
+        { provide: SOUND_DECODER, useValue: decode },
       ],
     });
     backend = TestBed.inject(HttpTestingController);
@@ -801,19 +807,37 @@ describe('ConversationScreen', () => {
       expect([microphone.asked, root().querySelector('#composer') === null]).toEqual([0, false]);
     });
 
-    it('says why it cannot record until the user goes on, and the text can still be written', async () => {
+    it('says that a recording was too short until the user goes on', async () => {
       await openWithVoice();
+      recordedSeconds = 0.5;
       await press('Registra un messaggio vocale');
-      microphone.refuse('NotFoundError');
+      microphone.allow();
       await settle();
+      microphone.speak('ciao');
+      await press('Ferma la registrazione');
       const notice = (): string | undefined => root().querySelector('[data-testid="voice-notice"]')?.textContent?.trim();
-      expect(notice()).toBe("Non c'è nessun microfono.");
+      expect(notice()).toBe('La registrazione è troppo breve: serve almeno un secondo.');
       const field = root().querySelector<HTMLTextAreaElement>('#composer') as HTMLTextAreaElement;
       field.value = 'Ciao';
       field.dispatchEvent(new Event('input', { bubbles: true }));
       await settle();
       expect(notice()).toBeUndefined();
       expect(named('Invia')?.disabled).toBe(false);
+    });
+
+    it('opens the help when the microphone does not open, and gives the caret back when it closes', async () => {
+      await openWithVoice();
+      await press('Registra un messaggio vocale');
+      microphone.refuse('NotFoundError');
+      await settle();
+      const help = root().querySelector('lyr-voice-help dialog') as HTMLDialogElement;
+      expect(help.hasAttribute('open')).toBe(true);
+      expect(help.textContent).toContain("Non c'è nessun microfono.");
+      (document.activeElement as HTMLElement).blur();
+      Array.from(help.querySelectorAll('button')).at(-1)?.click();
+      await settle();
+      expect(help.hasAttribute('open')).toBe(false);
+      expect(document.activeElement).toBe(root().querySelector('#composer'));
     });
 
     it('gives the microphone back and keeps the recording in its chat when the user goes elsewhere', async () => {

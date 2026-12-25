@@ -766,8 +766,8 @@ The user records, also from the phone, and the character can answer with its own
   [ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)). The bubble plays a note, always shows its text
   and says why it has none. The microphone in the composer records with one tap; the recording is heard, sent or thrown
   away, and waits in its chat when a call, a locked phone or a visit elsewhere ends it. The sending shows its progress and
-  can be repeated. Still missing: the sheet that helps when there is no microphone. Only the static checks ran; waiting
-  on T-VOC-12.
+  can be repeated. Where the microphone does not open a dialog says why and what to do, and takes a sound file. Only the
+  static checks ran; waiting on T-VOC-12.
 - [ ] P24.9 The choice of the voice and the voice settings. Built: **Modelli per i vocali** in **Modelli AI**, with what each
   speech model is for and its download; **Messaggi vocali** in **Impostazioni**, with the switch and when the characters
   answer with their voice. Planned: the state of the two models in the settings, the voice of a character in its

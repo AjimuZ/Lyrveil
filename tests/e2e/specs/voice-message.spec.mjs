@@ -6,13 +6,22 @@ import { axeViolations } from '../support/axe.mjs';
 import { uniqueName } from '../support/chats.mjs';
 
 const TRANSCRIPT = 'Ciao, sono qui.';
+// LYRVEIL_LAN_ADDRESS and LYRVEIL_LAN_KEY of compose.test.yaml. A page at this address is not secure.
+const LAN = `http://lan-device.test:${process.env.LYRVEIL_TEST_HTTP_PORT || '14200'}`;
+const KEY = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 
 test.use({
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
+  launchOptions: {
+    args: [
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      '--host-resolver-rules=MAP lan-device.test 127.0.0.1',
+    ],
+  },
 });
 
-/** Opens a chat with a new character, both made through the API; returns the chat's id. */
-async function openNewChat(page, base) {
+/** Opens a chat with a new character at `origin`, both made through the API; returns the chat's id. */
+async function openNewChat(page, base, origin = '') {
   const name = uniqueName(base);
   const character = await page.request.post('/api/v1/characters', {
     data: { identity: { first_name: name, age: 30, grammatical_gender: 'femminile' } },
@@ -21,12 +30,36 @@ async function openNewChat(page, base) {
   const chat = await page.request.post('/api/v1/conversations', { data: { character_id: (await character.json()).id } });
   expect(chat.status()).toBe(201);
   const { id } = await chat.json();
-  await page.goto(`/chats/${id}`);
+  await page.goto(`${origin}/chats/${id}`);
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   return id;
 }
 
 const recorder = (page) => page.getByRole('group', { name: 'Registrazione', exact: true });
+const help = (page) => page.getByRole('dialog', { name: 'Registrazione non riuscita' });
+
+/** A WAV file with a tone of 440 Hz, 16-bit, mono, at 16 kHz. */
+function beep(seconds) {
+  const rate = 16_000;
+  const bytes = seconds * rate * 2;
+  const file = Buffer.alloc(44 + bytes);
+  file.write('RIFF', 0);
+  file.writeUInt32LE(36 + bytes, 4);
+  file.write('WAVEfmt ', 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20);
+  file.writeUInt16LE(1, 22);
+  file.writeUInt32LE(rate, 24);
+  file.writeUInt32LE(rate * 2, 28);
+  file.writeUInt16LE(2, 32);
+  file.writeUInt16LE(16, 34);
+  file.write('data', 36);
+  file.writeUInt32LE(bytes, 40);
+  for (let index = 0; index < seconds * rate; index += 1) {
+    file.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * index) / rate)), 44 + index * 2);
+  }
+  return file;
+}
 
 /** Starts a recording from the composer and lets it run for two seconds. */
 async function record(page) {
@@ -120,16 +153,50 @@ test.describe('on the smallest phone', () => {
   });
 });
 
-test('says why the microphone does not open, and the chat can still be written', async ({ page }) => {
+test('says why the microphone does not open, and asks again', async ({ page }) => {
   await page.addInitScript(() => {
-    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no device', 'NotFoundError'));
+    const devices = navigator.mediaDevices;
+    const ask = devices.getUserMedia.bind(devices);
+    let refused = false;
+    devices.getUserMedia = (constraints) => {
+      if (refused) {
+        return ask(constraints);
+      }
+      refused = true;
+      return Promise.reject(new DOMException('no device', 'NotFoundError'));
+    };
   });
   await openNewChat(page, 'Gaia');
   await page.getByRole('button', { name: 'Registra un messaggio vocale' }).click();
-  await expect(page.getByTestId('voice-notice')).toHaveText("Non c'è nessun microfono.");
-  const composer = page.getByLabel('Scrivi un messaggio');
-  await expect(composer).toBeFocused();
-  await composer.fill('Allora ti scrivo.');
-  await expect(page.getByTestId('voice-notice')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Invia', exact: true })).toBeEnabled();
+  await expect(help(page).getByRole('alert')).toHaveText("Non c'è nessun microfono.");
+  expect(await axeViolations(page)).toEqual([]);
+
+  await help(page).getByRole('button', { name: 'Riprova' }).click();
+  await expect(recorder(page).getByRole('button', { name: 'Ferma la registrazione' })).toBeFocused();
+  await expect(help(page)).toBeHidden();
+  await recorder(page).getByRole('button', { name: 'Elimina la registrazione' }).click();
+  await expect(page.getByLabel('Scrivi un messaggio')).toBeFocused();
+});
+
+test('over HTTP it leads to the page that turns the microphone on, and takes a sound file', async ({ page }) => {
+  await page.goto(`${LAN}/`);
+  await page.getByRole('textbox', { name: 'Link di abbinamento' }).fill(KEY);
+  await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Abbina', exact: true }).click()]);
+  const chatId = await openNewChat(page, 'Nora', LAN);
+  await page.getByRole('button', { name: 'Registra un messaggio vocale' }).click();
+  await expect(help(page).getByRole('link', { name: 'Attiva il microfono su questo dispositivo' })).toHaveAttribute(
+    'href',
+    '/settings/phone',
+  );
+  const file = help(page).locator('input[type="file"]');
+  await file.setInputFiles({ name: 'nota.wav', mimeType: 'audio/wav', buffer: Buffer.from('not a sound') });
+  await expect(help(page).getByRole('alert')).toContainText('Questo file audio non si può usare.');
+
+  await file.setInputFiles({ name: 'nota.wav', mimeType: 'audio/wav', buffer: beep(2) });
+  await expect(help(page)).toBeHidden();
+  await expect(recorder(page).getByRole('button', { name: 'Riproduci' })).toBeVisible();
+  await recorder(page).getByRole('button', { name: 'Invia' }).click();
+  await expect(page.locator('li.message.mine').getByText(TRANSCRIPT)).toBeVisible();
+  const [message] = await voiceMessages(page, chatId);
+  expect(message.voice.duration_ms).toBe(2000);
 });

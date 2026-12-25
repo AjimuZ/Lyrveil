@@ -813,6 +813,15 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   call; refuse a call; open another app; plug a headset in; let it reach 3 minutes. Each time the microphone sign of the
   phone goes off at once, and the chat has the recording with what you said until then
   ([ADR 0113](decisions/0113-recording-a-voice-message-in-the-browser.md)).
+- [ ] **Refuse the microphone on each phone**, first once and then for ever. The dialog says which of the two it is, and
+  the menus that it names exist. Allow it again as the dialog says, press **Riprova**: the recording runs. Then turn the
+  microphone off for the browser in the settings of the phone: the reason is another one. Write down the way back on each
+  phone ([P24.8](roadmap.md#p24-voice-messages), [T-VOC-12](testing.md#voice-messages)).
+- [ ] **A voice message without HTTPS**, at the `http` address. The dialog leads to **Microfono dal telefono**. On the
+  iPhone follow its three steps: the file of Memo Vocali can be chosen, and no camera is offered. On Android **Registra
+  con l'app del telefono** opens a recorder, and what it records can be heard and sent. Write down the app and the
+  format, above all if the dialog says that the file cannot be used ([P24.8](roadmap.md#p24-voice-messages),
+  [T-VOC-12](testing.md#voice-messages)).
 - [ ] **A bad network.** Send a note of 3 minutes far from the router. The bubble counts up to 100 %. Turn the Wi-Fi off in
   the middle: within a minute the bubble says that it did not arrive. Turn it on, press **Riprova invio**: one message in
   the chat. Open another chat while it leaves: it arrives all the same.

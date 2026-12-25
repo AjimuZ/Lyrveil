@@ -27,13 +27,15 @@ frontend/
       core/
         api/                  generated/ (types), api-client.ts, providers.ts (provideApi), api-error.ts
         realtime/             events-socket.ts: WebSocket, reconnect, replay
-        audio/                wav-encoder.ts (the one format that is sent) and voice-player.ts (the one player), see Sound
+        audio/                wav-encoder.ts (the one format that is sent), voice-player.ts (the one player) and
+                              voice-recorder.ts (the one microphone), see Sound
         i18n/                 translator.ts, translate-pipe.ts
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
                               main-nav.ts (lyr-main-nav), brand-mark.ts (the butterfly), status-block.ts (Stato delle
                               risorse), app-menu.ts (the phone menu of the chat list), rail-tip.ts (rail tooltips),
-                              download-status.ts (the line of an open model download)
+                              download-status.ts (the line of an open model download); phone.ts tells an iPhone from an
+                              Android phone
       shared/
         ui/                   ob-* components, ob-icon, popover.ts and long-press.ts (see design-system.md, Primitives)
         pipes/                relative-time.ts, day-label.ts
@@ -616,8 +618,15 @@ provides its own `ConversationStore` and opens the chat named by the route.
   - **What ends a recording.** Another chat, the details page of a phone, another screen, a note that starts to play, a
     locked phone, another tab, a call and the limit of 3 minutes end it as **Ferma** does, and it waits in its chat. A
     line over the bar says when it ended by itself, and a screen reader hears it, as it hears that 15 seconds are left.
-    A line also says why there is no recording, until the user goes on. The microphone ignores a tap within half a second
-    after the composer was emptied, because it stands where **Invia** was.
+    The microphone ignores a tap within half a second after the composer was emptied, because it stands where **Invia**
+    was.
+  - **No recording** (`voice-help.*`, `VoiceInput.help`). A dialog says the reason: the page, the browser, the
+    permission, the system, the device, or a recording that failed. **Riprova** asks again from the tap. Over HTTP
+    **Attiva il microfono su questo dispositivo** opens [Microfono dal telefono](#8-general-settings) instead. **Scegli un
+    file audio** is always there: the file, at most 3 minutes and 35 MB, waits in the bar to be heard, and one that cannot
+    be used keeps the dialog open with the reason. On an Android phone **Registra con l'app del telefono** opens its
+    recorder. An iPhone gets the three steps with Memo Vocali, and a list of formats, because for `audio/*` it offers the
+    camera (`core/shell/phone.ts` tells the two apart). A recording under a second says so in the line over the composer.
   - **Keyboard.** The focus goes to **Annulla** while the browser asks, to **Ferma** while it records, to **Invia** once the
     recording can be heard, and to the composer in the end. Esc withdraws the question or stops the recording, and never
     throws it away. A key held down presses nothing more.
@@ -627,7 +636,7 @@ provides its own `ConversationStore` and opens the chat named by the route.
     holds its old place, and the reply that waited for a recording without a text goes even when no event says so
     (`mergeNewest`, `loadHistory`).
   - Tests: `voice-note.spec.ts`, `voice-message.spec.ts`, `voice-outbox.spec.ts`, `voice-abilities.spec.ts`,
-    `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
+    `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `voice-help.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
     `conversation-screen.spec.ts` (unit), and `voice-message.spec.mjs` (E2E), with the microphone that Chromium has for
     tests. Written, not yet run.
 - **Not delivered, so no control is drawn for it:** the contextual proposal card. The chat list

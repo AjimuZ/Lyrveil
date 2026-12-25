@@ -54,6 +54,7 @@ import { PickedDirection, RegenerateMenu } from './regenerate-menu';
 import { VirtualSpacer } from './virtual-spacer';
 import { offsetOf, virtualWindow } from './virtual-window';
 import { VoiceAbilitiesStore } from './voice-abilities';
+import { VoiceHelp } from './voice-help';
 import { VoiceInput } from './voice-input';
 import {
   VoiceView,
@@ -184,7 +185,7 @@ export interface DayRow {
  * stops when its message leaves the chat, and with the screen. While the composer is empty and voice messages can work
  * (`VoiceAbilitiesStore`), its button records: `lyr-voice-recorder-bar` then stands in for the composer until the
  * recording is sent or thrown away. The recording ends and waits in its chat when the user goes to another chat, to the
- * details page or to another screen (`VoiceInput`).
+ * details page or to another screen (`VoiceInput`). Where the microphone does not open, `lyr-voice-help` says why.
  *
  * Long histories (P08.4): history loads in pages of 50 as the user scrolls up, and from `VIRTUAL_FROM` rows on only the
  * rows near the viewport are in the DOM (`virtual-window.ts`), between two spacers sized from the measured height of
@@ -228,6 +229,7 @@ export interface DayRow {
     ReplyMemories,
     RegenerateMenu,
     VirtualSpacer,
+    VoiceHelp,
     VoiceNote,
     VoiceRecorderBar,
   ],
@@ -1011,6 +1013,11 @@ export class ConversationScreen {
 
   /** The download is open and the shell shows it. The dialog has closed, so the focus goes to the composer. */
   protected downloadStarted(): void {
+    afterNextRender(() => this.returnToComposer(), { injector: this.injector });
+  }
+
+  /** The user closed the help of the microphone. The bar that had the focus before it is gone. */
+  protected helpClosed(): void {
     afterNextRender(() => this.returnToComposer(), { injector: this.injector });
   }
 

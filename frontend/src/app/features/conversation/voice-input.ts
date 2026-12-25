@@ -4,7 +4,16 @@ import { DestroyRef, Injectable, InjectionToken, Injector, computed, effect, inj
 import { soundTime } from '../../core/audio/sound-time';
 import { VoicePlayer } from '../../core/audio/voice-player';
 import { MicrophoneProblem, RecordingEnd, VoiceRecorder } from '../../core/audio/voice-recorder';
-import { MAX_SECONDS, SoundDecoder, SoundError, VoiceTake, decodeSound, toTake } from '../../core/audio/wav-encoder';
+import {
+  MAX_FILE_BYTES,
+  MAX_SECONDS,
+  SoundDecoder,
+  SoundError,
+  SoundProblem,
+  VoiceTake,
+  decodeSound,
+  toTake,
+} from '../../core/audio/wav-encoder';
 import { TextKey, Translator } from '../../core/i18n/translator';
 import { Announcer } from '../../core/shell/announcer';
 import { warnBeforeUnload } from '../../core/shell/unload-warning';
@@ -23,17 +32,6 @@ export const WARNING_SECONDS = 15;
 /** `preparing` while the sound becomes a WAV, and `preview` while one waits in the chat to be heard and sent. */
 export type VoiceInputMode = 'none' | 'asking' | 'recording' | 'preparing' | 'preview';
 
-const PROBLEM_TEXT = {
-  insecure: 'conv.voice.no.insecure',
-  unsupported: 'conv.voice.no.unsupported',
-  denied: 'conv.voice.no.denied',
-  blocked: 'conv.voice.no.blocked',
-  system: 'conv.voice.no.system',
-  missing: 'conv.voice.no.missing',
-  busy: 'conv.voice.no.busy',
-  failed: 'conv.voice.no.failed',
-} as const satisfies Record<MicrophoneProblem, TextKey>;
-
 const ENDED_TEXT = {
   limit: 'conv.voice.limit',
   interrupted: 'conv.voice.interrupted',
@@ -47,13 +45,20 @@ interface Work {
   dropped: boolean;
 }
 
+/** Why there is no recording, for the dialog that helps, and why the file chosen in its place could not be used. */
+export interface MicrophoneHelp {
+  readonly chat: string;
+  readonly problem: MicrophoneProblem;
+  readonly file: SoundProblem | null;
+}
+
 /**
  * What the recorder bar shows and does for the chat that `follow` names. The conversation screen provides it.
  *
  * A recording ends as `stop` ends it when the user goes to another chat, page or screen, and waits in its chat
  * (`VoiceOutbox`). So nothing that was said is lost, and the microphone is never open for a chat that is not there.
- * Only `discard` throws a recording away. `notice` says what the user could not know: why there is no recording, or why
- * it ended by itself. Each one is announced once.
+ * Only `discard` throws a recording away. `notice` says why one ended by itself or was too short, and is announced once.
+ * `help` says why there is none, and `choose` takes a sound file in its place.
  */
 @Injectable()
 export class VoiceInput {
@@ -67,6 +72,7 @@ export class VoiceInput {
   private readonly chat = signal('');
   private readonly work = signal<Work | null>(null);
   private readonly noticeState = signal<{ readonly chat: string; readonly text: TextKey } | null>(null);
+  private readonly helpState = signal<MicrophoneHelp | null>(null);
   private readonly draft = computed(() => this.outbox.drafts().get(this.chat()) ?? null);
 
   readonly mode = computed<VoiceInputMode>(() => {
@@ -84,6 +90,10 @@ export class VoiceInput {
   readonly notice = computed(() => {
     const notice = this.noticeState();
     return notice?.chat === this.chat() ? notice.text : null;
+  });
+  readonly help = computed(() => {
+    const help = this.helpState();
+    return help?.chat === this.chat() ? help : null;
   });
   readonly elapsedMs = this.recorder.elapsedMs;
   readonly levels = this.recorder.levels;
@@ -137,15 +147,35 @@ export class VoiceInput {
     if (this.mode() !== 'none') {
       return;
     }
-    const work: Work = { chat: this.chat(), sends: false, dropped: false };
-    this.dismiss();
-    this.player.stop();
-    this.work.set(work);
+    const work = this.begin();
     const result = await this.recorder.record();
     if (result.kind === 'recorded') {
       await this.prepare(work, result.sound, result.ended);
     } else if (result.kind === 'refused' && !work.dropped) {
-      this.tell(work.chat, PROBLEM_TEXT[result.problem]);
+      this.helpState.set({ chat: work.chat, problem: result.problem, file: null });
+    }
+    this.finish(work);
+  }
+
+  /** Takes a sound file while `help` is open. It waits to be heard; one that cannot be used opens the help again. */
+  async choose(file: Blob): Promise<void> {
+    const help = this.help();
+    if (help === null || this.mode() !== 'none') {
+      return;
+    }
+    const work = this.begin();
+    try {
+      if (file.size > MAX_FILE_BYTES) {
+        throw new SoundError('tooLong');
+      }
+      const take = await toTake(file, 'refuse', this.decode);
+      if (!work.dropped) {
+        this.keep(work, take);
+      }
+    } catch (failure) {
+      if (!work.dropped) {
+        this.helpState.set({ ...help, file: failure instanceof SoundError ? failure.problem : 'unreadable' });
+      }
     }
     this.finish(work);
   }
@@ -191,9 +221,18 @@ export class VoiceInput {
     }
   }
 
-  /** Takes the notice away: the user has read it and goes on. */
+  /** Takes the notice and the help away: the user has read them and goes on. */
   dismiss(): void {
     this.noticeState.set(null);
+    this.helpState.set(null);
+  }
+
+  private begin(): Work {
+    const work: Work = { chat: this.chat(), sends: false, dropped: false };
+    this.dismiss();
+    this.player.stop();
+    this.work.set(work);
+    return work;
   }
 
   private async prepare(work: Work, sound: Blob, ended: RecordingEnd): Promise<void> {
@@ -201,9 +240,13 @@ export class VoiceInput {
     try {
       take = await toTake(sound, 'cut', this.decode);
     } catch (failure) {
-      if (!work.dropped) {
-        const short = failure instanceof SoundError && failure.problem === 'tooShort';
-        this.tell(work.chat, short ? 'conv.voice.no.tooShort' : 'conv.voice.no.failed');
+      if (work.dropped) {
+        return;
+      }
+      if (failure instanceof SoundError && failure.problem === 'tooShort') {
+        this.tell(work.chat, 'conv.voice.no.tooShort');
+      } else {
+        this.helpState.set({ chat: work.chat, problem: 'failed', file: null });
       }
       return;
     }
@@ -214,10 +257,18 @@ export class VoiceInput {
       this.outbox.send(work.chat, take);
       return;
     }
-    this.outbox.keep(work.chat, take);
-    if (ended !== 'user') {
+    if (ended === 'user') {
+      this.keep(work, take);
+    } else {
+      this.outbox.keep(work.chat, take);
       this.tell(work.chat, ENDED_TEXT[ended]);
-    } else if (work.chat === this.chat()) {
+    }
+  }
+
+  /** Leaves `take` in its chat, and says that it is there. */
+  private keep(work: Work, take: VoiceTake): void {
+    this.outbox.keep(work.chat, take);
+    if (work.chat === this.chat()) {
       this.announcer.announce(this.translator.t('conv.voice.ready', { duration: soundTime(take.durationMs) }));
     }
   }
