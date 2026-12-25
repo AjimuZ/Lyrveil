@@ -30,7 +30,7 @@ _SHOWN_STATUSES = "('active', 'uncertain')"
 _SHOWN = f"m.status IN {_SHOWN_STATUSES} AND m.kind <> 'identity_candidate'"
 _KNOWN_COLUMNS = """
 m.id, m.kind, m.content, m.subject_key, m.value_text, m.provenance, m.durability, m.status, m.importance,
-m.locked, m.conflict_group_id, m.fingerprint, m.valid_from,
+m.locked, m.conflict_group_id, m.fingerprint, m.valid_from, m.updated_at,
 (SELECT max(msg.seq) FROM memory_sources AS s JOIN messages AS msg ON msg.id = s.message_id WHERE s.memory_id = m.id)
 AS source_max_seq
 """
@@ -347,6 +347,7 @@ def _known_memory(row: RowMapping) -> KnownMemory:
         fingerprint=row["fingerprint"],
         source_max_seq=row["source_max_seq"],
         valid_from=row["valid_from"],
+        updated_at=row["updated_at"],
     )
 
 
@@ -529,6 +530,29 @@ def revise(connection: Connection, memory_id: str, *, actor: str, reason: str, r
     connection.execute(
         text("UPDATE memories SET version = version + 1, updated_at = :now WHERE id = :id"),
         {"id": memory_id, "now": now},
+    )
+
+
+def repeat_memory(
+    connection: Connection,
+    memory_id: str,
+    *,
+    importance: int,
+    valid_from: str | None,
+    expires_at: str | None,
+    reason: str,
+    run_id: str,
+    now: str,
+) -> None:
+    """Records a revision by `extraction` and sets the importance of a memory the user said again. `valid_from`
+    replaces its date unless None, and its expiry only moves forward, to `expires_at`. Its text and status stay."""
+    revise(connection, memory_id, actor="extraction", reason=reason, run_id=run_id, now=now)
+    connection.execute(
+        text(
+            "UPDATE memories SET importance = :importance, valid_from = coalesce(:valid_from, valid_from), "
+            "expires_at = coalesce(max(expires_at, :expires_at), expires_at, :expires_at) WHERE id = :id"
+        ),
+        {"id": memory_id, "importance": importance, "valid_from": valid_from, "expires_at": expires_at},
     )
 
 

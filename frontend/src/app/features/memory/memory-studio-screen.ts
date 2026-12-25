@@ -167,6 +167,7 @@ const REASON_LABEL: Readonly<Record<string, TextKey>> = {
   subject_conflict: 'memory.reason.subject_conflict',
   inference_conflict: 'memory.reason.inference_conflict',
   expired: 'memory.reason.expired',
+  repeated: 'memory.reason.repeated',
   superseded: 'memory.reason.superseded',
   source_changed: 'memory.reason.source_changed',
   invalidated: 'memory.reason.invalidated',

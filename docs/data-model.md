@@ -1033,7 +1033,9 @@ Since P04.2b the consistency rules ([Delivered in P04.2b](memory-engine.md#deliv
 row before the change, as SQLite returns it (booleans as 0 or 1), and its `version` the version it had; the memory then
 moves to `version + 1`. `actor` is `extraction` for a change an item made, with its `run_id`, and `consistency` for an
 expiry. A new memory that supersedes another is inserted after the old one leaves `active`, so the unique fingerprint
-index holds even when both have the same text, and `superseded_by_id` is set once the new row exists.
+index holds even when both have the same text, and `superseded_by_id` is set once the new row exists. Since P25.3 a fact
+the user says again gets a revision by `extraction` with `reason = repeated`, then a higher `importance` and, for a
+temporary one, a later `expires_at` ([Delivered in P25.3](memory-engine.md#delivered-in-p253)).
 
 Since P04.2c, `MemoryService` writes the user's changes ([Delivered in P04.2c](memory-engine.md#delivered-in-p042c)). An
 edit appends a revision with `actor = user` and `reason = edit`, or `importance` when nothing else changes, and moves

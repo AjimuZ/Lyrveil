@@ -1137,6 +1137,7 @@
   "memory.reason.subject_conflict": "Subject conflict",
   "memory.reason.inference_conflict": "Conflicting inference",
   "memory.reason.expired": "Expired",
+  "memory.reason.repeated": "Said again by you",
   "memory.reason.superseded": "Superseded",
   "memory.reason.source_changed": "Source message edited",
   "memory.reason.invalidated": "Source deleted",

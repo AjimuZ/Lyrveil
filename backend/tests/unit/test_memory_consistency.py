@@ -1,9 +1,11 @@
 """The consistency rules without a database (lyrveil.memory.consistency): deduplication by fingerprint and by
-similarity (T-MEM-04), the inference limit and the provenance check (T-MEM-14), and the other rules `decide` applies
-before MemoryConsistencyService writes anything."""
+similarity (T-MEM-04), the inference limit and the provenance check (T-MEM-14), what counts as said again (T-MEM-30),
+and the other rules `decide` applies before MemoryConsistencyService writes anything."""
 
 from dataclasses import replace
 from typing import Any
+
+import pytest
 
 from lyrveil.domain.memory_extraction import stored_confidence
 from lyrveil.memory.consistency import (
@@ -19,7 +21,9 @@ from lyrveil.memory.consistency import (
     after_source_change,
     checked_provenance,
     decide,
+    importance_said_again,
     is_blocked,
+    is_said_again,
     jaccard,
     stem_set,
     value_hash,
@@ -96,6 +100,32 @@ def test_a_near_duplicate_of_the_same_kind_and_subject_is_a_duplicate() -> None:
     with_value = known(stored.content, subject_key="user.dog", value_text="Fido")
     other_dog = replace(item, subject_key="user.dog", value_text="Rex")
     assert decide(other_dog, None, None, [with_value], []).confirm is None, "another value is another fact"
+
+
+def test_only_a_later_message_of_the_user_says_a_fact_again() -> None:
+    """T-MEM-30: a message of the user at least 12 hours after the memory last changed is news. An older one, one by the
+    character, an inference, one about a locked memory or one that denies it is not."""
+    stored = known(updated_at="2026-06-01T10:00:00.000Z")
+    later = proposal(ROSSI, value_text="Studio Rossi", user_said_at="2026-06-01T22:00:00.000Z")
+
+    assert is_said_again(stored, later)
+    assert not is_said_again(stored, replace(later, user_said_at="2026-06-01T21:59:59.000Z"))
+    assert not is_said_again(stored, replace(later, user_said_at="2026-05-01T10:00:00.000Z"))
+    assert not is_said_again(stored, replace(later, user_said_at=None, said_at="2026-07-01T10:00:00.000Z"))
+    assert not is_said_again(replace(stored, locked=True), later)
+    assert not is_said_again(stored, replace(later, provenance="inferred"))
+
+    vegan = known("Non mangia la carne.", updated_at="2026-06-01T10:00:00.000Z")
+    assert is_said_again(vegan, proposal("La carne non la mangia.", user_said_at=later.user_said_at))
+    assert not is_said_again(vegan, proposal("Mangia la carne.", user_said_at=later.user_said_at))
+    assert not is_said_again(vegan, proposal("Mangia spesso la carne rossa.", user_said_at=later.user_said_at))
+    assert is_said_again(vegan, proposal("È vegetariana.", user_said_at=later.user_said_at)), "other words, no denial"
+
+
+@pytest.mark.parametrize(("stored", "said", "expected"), [(1, 1, 2), (3, 2, 4), (4, 3, 4), (2, 5, 5), (5, 1, 5)])
+def test_saying_a_fact_again_raises_its_importance_one_step_up_to_four(stored: int, said: int, expected: int) -> None:
+    """T-MEM-30: repeating a fact never makes it one of those that enter every prompt."""
+    assert importance_said_again(known(importance=stored), proposal(ROSSI, importance=said)) == expected
 
 
 def test_jaccard_of_stem_sets() -> None:

@@ -770,7 +770,10 @@ Memory:
   [ADR 0096](decisions/0096-no-message-is-forgotten-in-silence.md)): each stored prompt says from which message its
   history started, and a message before it with no summary gets one at once. Only the static checks ran; waiting on
   T-MEM-29.
-- [ ] P25.3 Planned: a fact the user says again counts as said now.
+- [ ] P25.3 A fact the user says again counts as said now ([Delivered in P25.3](memory-engine.md#delivered-in-p253)): the
+  memory becomes recent and one step more important, in the same row, and its history says **Ripetuto da te**. A
+  repetition by the character, an older message and the same words denied change nothing. Only the static checks ran;
+  waiting on T-MEM-30.
 - [ ] P25.4 A short profile of the user (work, home, family, animals, health, tastes), chosen by code from the sure
   memories, closes the stable text of every prompt, and its facts are not recalled a second time
   ([ADR 0097](decisions/0097-a-short-profile-of-the-user.md)). Only the static checks ran; waiting on T-MEM-31 and on

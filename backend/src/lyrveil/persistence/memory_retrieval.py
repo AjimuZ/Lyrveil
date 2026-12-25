@@ -93,8 +93,8 @@ _CONFLICT_MEMBERS = (
     "AND m.conflict_group_id IN :groups ORDER BY m.id"
 )
 # When the user last stood by a memory: the newest of its source messages the user wrote, of the user's edits and
-# confirmations, and of `valid_from`, which a repetition leaves alone. A repetition by the character does not count, nor
-# does a change of the importance alone.
+# confirmations, and of `valid_from`, which holds the last repetition of a memory by hand, because that has no source.
+# A repetition by the character does not count, nor does a change of the importance alone.
 _AFFIRMED_AT = f"""
 NULLIF(max(
     coalesce((SELECT max(said.created_at) FROM memory_sources AS s JOIN messages AS said ON said.id = s.message_id

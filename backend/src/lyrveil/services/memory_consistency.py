@@ -3,10 +3,11 @@ extraction run, and expires temporary memories (docs/memory-engine.md, Consisten
 
 Every method works in the caller's write transaction and never commits, so a run's changes are written with its run
 row and cursor or not at all. A change to an existing memory always appends its earlier row to `memory_revisions`
-first and keeps its sources; only a duplicate changes a memory without a new version. A candidate that matches a
-tombstone of a deleted memory is not stored unless one of its sources is newer than the deleted memory's. A candidate
-with the fingerprint of an `invalidated` memory brings that row back, with a revision and its new sources, instead of
-adding another (docs/memory-engine.md, Invalidation after message changes, step 7).
+first and keeps its sources; only a duplicate that is no news (consistency.is_said_again) changes a memory without a
+new version. A candidate that matches a tombstone of a deleted memory is not stored unless one of its sources is newer
+than the deleted memory's. A candidate with the fingerprint of an `invalidated` memory brings that row back, with a
+revision and its new sources, instead of adding another (docs/memory-engine.md, Invalidation after message changes,
+step 7).
 """
 
 from collections.abc import Sequence
@@ -20,6 +21,7 @@ from lyrveil.domain.memory_extraction import ExtractedMemory, stored_confidence
 from lyrveil.domain.messages import Author
 from lyrveil.memory import consistency
 from lyrveil.memory.consistency import Decision, KnownMemory, Proposal, SourceRef
+from lyrveil.memory.retrieval import RELATIVE_DATE_FILE
 from lyrveil.memory.text import fingerprint, match_query
 from lyrveil.memory.window import WindowMessage, is_significant, phrase_patterns
 from lyrveil.persistence import memory_extraction as repository
@@ -111,7 +113,7 @@ class MemoryConsistencyService:
         )
         decision = consistency.decide(proposal, target, same, similar, rivals)
         if decision.confirm is not None:
-            return _confirm(connection, decision.confirm, proposal.importance, sources, to_utc_text(scope.now))
+            return _confirm(connection, scope, item, proposal, decision.confirm, sources)
         if _blocked(connection, scope, proposal, sources):
             return Blocked()
         return _insert(connection, scope, item, proposal, decision, sources)
@@ -148,6 +150,7 @@ def _proposal(item: ExtractedMemory, sources: Sequence[WindowMessage], language:
         source_max_seq=max(source.seq for source in sources),
         change_cue=any(source.author is Author.USER and is_significant(source.content, cues) for source in sources),
         said_at=max(source.created_at for source in sources),
+        user_said_at=max((source.created_at for source in sources if source.author is Author.USER), default=None),
     )
 
 
@@ -166,16 +169,47 @@ def _blocked(connection: Connection, scope: RunScope, proposal: Proposal, source
     )
 
 
+def _expiry(scope: RunScope, item: ExtractedMemory, said_at: str) -> datetime:
+    """Returns when a temporary memory said at `said_at` ends: counted from the run, or from that message in a
+    re-evaluation, which may read it long after."""
+    return consistency.expiry(item.valid_until, from_utc_text(said_at) if scope.reevaluation else scope.now)
+
+
 def _confirm(
-    connection: Connection, memory: KnownMemory, importance: int, sources: Sequence[WindowMessage], now: str
+    connection: Connection,
+    scope: RunScope,
+    item: ExtractedMemory,
+    proposal: Proposal,
+    memory: KnownMemory,
+    sources: Sequence[WindowMessage],
 ) -> Applied:
-    """A duplicate: the known memory gains the sources and the higher importance, with no new version. A locked memory
-    gains the sources only, because automation never changes it. A memory the user wrote by hand has no source and gains
-    none: it rests on the user's word, so a change of the message that repeats it must not invalidate it."""
+    """A duplicate: the known memory gains the sources and the higher importance. A locked memory gains the sources
+    only, because automation never changes it. A memory the user wrote by hand has no source and gains none: it rests on
+    the user's word, so a change of the message that repeats it must not invalidate it.
+
+    When the user says it again (consistency.is_said_again), a revision makes it as recent as a new one and a step more
+    important, and a temporary one lasts from now. Its text stays, and so does the day it was first said, with two
+    exceptions: a text such as "Domani ha un esame", said again in the same words, counts from the new message, and a
+    memory by hand has no source to hold the date of the last time."""
     by_hand = memory.provenance == "user_confirmed" and memory.source_max_seq is None
     added = 0 if by_hand else repository.add_memory_sources(connection, memory.id, sources)
-    if not memory.locked:
-        repository.raise_memory_importance(connection, memory.id, importance, now)
+    now = to_utc_text(scope.now)
+    said_at = proposal.user_said_at
+    if said_at is not None and consistency.is_said_again(memory, proposal):
+        relative = is_significant(memory.content, phrase_patterns(scope.language, RELATIVE_DATE_FILE))
+        moved = memory.fingerprint == proposal.fingerprint if relative else by_hand
+        repository.repeat_memory(
+            connection,
+            memory.id,
+            importance=consistency.importance_said_again(memory, proposal),
+            valid_from=said_at if moved else None,
+            expires_at=to_utc_text(_expiry(scope, item, said_at)) if memory.durability == "temporary" else None,
+            reason=consistency.REPEATED,
+            run_id=scope.run_id,
+            now=now,
+        )
+    elif not memory.locked:
+        repository.raise_memory_importance(connection, memory.id, proposal.importance, now)
     return Applied(memory_id=memory.id, added=False, sources_added=added)
 
 
@@ -199,8 +233,7 @@ def _insert(
     status = decision.status
     expires_at = None
     if proposal.durability == "temporary":
-        base = from_utc_text(valid_from) if scope.reevaluation else scope.now
-        ends = consistency.expiry(item.valid_until, base)
+        ends = _expiry(scope, item, valid_from)
         expires_at = to_utc_text(ends)
         if ends <= scope.now and status in _IN_USE:
             status = consistency.EXPIRED

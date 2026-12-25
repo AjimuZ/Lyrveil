@@ -11,6 +11,9 @@ an entry says "not yet run", the test was written and has not run.
 
 ### Added
 
+- What you say again stays fresh in the character's memory (P25.3). A fact repeated days later now counts as said now
+  and weighs a little more, instead of fading like one said once. It is not stored twice, and the **Cronologia** of the
+  memory says **Ripetuto da te**. Only your own words count, not the character's. Written, not yet run.
 - With long messages, a character no longer forgets the middle of the chat (P25.2,
   [ADR 0096](docs/decisions/0096-no-message-is-forgotten-in-silence.md)). Before, when long messages filled the prompt,
   the ones between the last summary and the visible part were in neither. Now they are summarized as soon as a reply

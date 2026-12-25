@@ -1137,6 +1137,7 @@
   "memory.reason.subject_conflict": "Conflitto sull'argomento",
   "memory.reason.inference_conflict": "Deduzione in conflitto",
   "memory.reason.expired": "Scaduto",
+  "memory.reason.repeated": "Ripetuto da te",
   "memory.reason.superseded": "Sostituito",
   "memory.reason.source_changed": "Messaggio di origine modificato",
   "memory.reason.invalidated": "Origine eliminata",

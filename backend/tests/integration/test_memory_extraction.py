@@ -1,5 +1,5 @@
-"""T-MEM-01 to T-MEM-03, T-MEM-08 to T-MEM-13, T-CON-05, the scheduler half of T-MEM-17 and the extraction part of
-T-MEM-24: memory extraction and the user's edits and deletions on a real database.
+"""T-MEM-01 to T-MEM-03, T-MEM-08 to T-MEM-13, T-CON-05, the scheduler half of T-MEM-17, the extraction part of
+T-MEM-24 and T-MEM-30: memory extraction and the user's edits and deletions on a real database.
 
 The extraction job runs through the real JobScheduler under a granted llm lease, or by calling the handler directly,
 with MemoryExtractionService and a scripted in-process text runtime. Checks that valid output stores its items with
@@ -7,7 +7,8 @@ their sources, index rows, run and cursor; that invalid output stores nothing, k
 the backoff; that the same window twice gives one result; that the job waits in image mode; that the trigger queues one
 job when a chat is due; and that the consistency rules hold over consecutive windows: an update supersedes with
 history, a contradiction stays uncertain and labeled, a temporary memory expires beside the lasting one, a user
-correction wins, and an identity candidate changes nothing. Two chats that share their memories extract apart.
+correction wins, and an identity candidate changes nothing. Two chats that share their memories extract apart. A fact
+the user says again days later is recent and stronger, in the same row.
 """
 
 import json
@@ -32,12 +33,15 @@ from lyrveil.orchestration.client import Lease, LeaseMode, LeaseOutcome
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence.memory_index import match_memory_ids
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.ports.memory_retriever import RetrievalQuery
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.services.chat_inference import ChatInferenceService
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.memories import MemoryEdit, MemoryService
 from lyrveil.services.memory_consistency import Blocked, MemoryConsistencyService, RunScope
 from lyrveil.services.memory_extraction import EXTRACTION_GRAMMAR, MemoryExtractionService, queue_extraction_if_due
+from lyrveil.services.memory_retrieval import FtsMemoryRetriever
+from lyrveil.services.memory_studio import MemoryStudioService
 from lyrveil.services.messages import MessageService
 
 START = datetime(2026, 11, 7, 10, 0, tzinfo=UTC)
@@ -144,9 +148,9 @@ def start_chat(engine: Engine) -> str:
     return ConversationService(engine).create(character_id).id
 
 
-def add_message(engine: Engine, conversation_id: str, author: Author, content: str) -> str:
-    """Stores a complete message with its one active variant and returns its id."""
-    now = to_utc_text(START)
+def add_message(engine: Engine, conversation_id: str, author: Author, content: str, at: datetime = START) -> str:
+    """Stores a complete message written at `at`, with its one active variant, and returns its id."""
+    now = to_utc_text(at)
 
     def work(connection: Connection) -> str:
         message_id, variant_id = new_id(), new_id()
@@ -598,10 +602,11 @@ class Chat:
         self.events = EventHub("boot")
         self.service = MemoryExtractionService(engine, self.runtime, queue=queue, events=self.events, clock=clock)
 
-    async def extract(self, answer: str, *turns: tuple[Author, str]) -> dict[str, Any]:
-        """Adds `turns` as new messages, runs the next window with `answer` and returns the completed job's result."""
+    async def extract(self, answer: str, *turns: tuple[Author, str], at: datetime = START) -> dict[str, Any]:
+        """Adds `turns` as new messages written at `at`, runs the next window with `answer` and returns the completed
+        job's result."""
         for author, line in turns:
-            self.message_ids.append(add_message(self.engine, self.conversation_id, author, line))
+            self.message_ids.append(add_message(self.engine, self.conversation_id, author, line, at))
         self.runtime.script(answer)
         done = await self.service(self.job, RunContext(lease=None, genkey="genkey"))
         assert isinstance(done, JobDone)
@@ -948,3 +953,123 @@ async def test_a_deleted_memory_leaves_a_tombstone_that_blocks_the_same_source_o
 
     assert (returned["memories_added"], returned["blocked_items"]) == (1, 0)
     assert list(chat.memories()) == ["Lavora allo Studio Rossi."], "a later source brings the memory back"
+
+
+def history(engine: Engine, memory_id: str) -> list[tuple[Any, ...]]:
+    """Returns `(version, actor, reason)` of each revision of the memory, oldest first."""
+    sql = "SELECT version, actor, reason FROM memory_revisions WHERE memory_id = :id ORDER BY version"
+    return [(row["version"], row["actor"], row["reason"]) for row in rows(engine, sql, id=memory_id)]
+
+
+@pytest.mark.anyio
+async def test_a_fact_the_user_says_again_is_recent_and_stronger_in_one_row(migrated: Engine, clock: Clock) -> None:
+    """T-MEM-30: said again two months later, a memory passes one of the same age that was not, and its history tells
+    why. Said once more an hour later, or by the character, it only gains a source."""
+    chat = Chat(migrated, clock)
+    sea = memory(kind="user_preference", content="Ama il mare.", subject=None, value=None, importance=2)
+    hills = {**sea, "content": "Ama la montagna."}
+    await chat.extract(output([sea, hills]))
+
+    def recalled() -> list[str]:
+        conversation = rows(migrated, "SELECT character_id FROM conversations")[0]
+        found = FtsMemoryRetriever(migrated).retrieve_relevant_memories(
+            RetrievalQuery(
+                character_id=conversation["character_id"],
+                conversation_id=chat.conversation_id,
+                text="Meglio il mare o la montagna?",
+                topic=None,
+                language="it",
+                token_budget=900,
+                now=clock.now,
+                include_shared=False,
+                past_intent=False,
+                previous_ids=frozenset(),
+            )
+        )
+        return [item.content for item in found.items]
+
+    clock.now = START + timedelta(days=60)
+    result = await chat.extract(
+        output([{**sea, "source_seqs": [11]}]),
+        (Author.USER, "Quanto amo il mare!"),
+        (Author.CHARACTER, "Lo so bene."),
+        at=clock.now,
+    )
+
+    assert (result["memories_added"], result["sources_added"]) == (0, 1)
+    stored = chat.memories()
+    assert set(stored) == {"Ama il mare.", "Ama la montagna."}
+    again = stored["Ama il mare."]
+    assert (again["version"], again["importance"], again["updated_at"]) == (2, 3, to_utc_text(clock.now))
+    assert again["valid_from"] == to_utc_text(START), "the day it was first said stays"
+    assert history(migrated, again["id"]) == [(1, "extraction", "repeated")]
+    assert recalled() == ["Ama il mare.", "Ama la montagna."]
+
+    clock.now += timedelta(hours=1)
+    await chat.extract(
+        output([{**sea, "source_seqs": [13]}]),
+        (Author.USER, "Il mare, il mare."),
+        (Author.CHARACTER, "Ho capito!"),
+        at=clock.now,
+    )
+    clock.now = START + timedelta(days=120)
+    await chat.extract(
+        output([{**sea, "source_seqs": [16]}]),
+        (Author.USER, "Che facciamo oggi?"),
+        (Author.CHARACTER, "Andiamo al mare, che lo ami."),
+        at=clock.now,
+    )
+
+    last = chat.memories()["Ama il mare."]
+    assert dict(last) == dict(again), "neither one is news"
+    sources = rows(migrated, "SELECT count(*) AS n FROM memory_sources WHERE memory_id = :id", id=last["id"])
+    assert sources[0]["n"] == 4
+
+
+@pytest.mark.anyio
+async def test_a_memory_by_hand_said_again_keeps_no_source_and_takes_the_new_date(
+    migrated: Engine, clock: Clock
+) -> None:
+    """T-MEM-30: a memory the user wrote by hand becomes recent like the others when a later message says it again, and
+    still rests on no message. Its date moves, because no source holds the last time."""
+    chat = Chat(migrated, clock)
+    written = MemoryStudioService(migrated, clock).create(chat.conversation_id, "Ama il mare.", "user_preference", 3)
+    clock.now = START + timedelta(days=60)
+
+    result = await chat.extract(
+        output([memory(kind="user_preference", content="Ama il mare.", subject=None, value=None, source_seqs=[11])]),
+        (Author.USER, "Quanto amo il mare!"),
+        (Author.CHARACTER, "Lo so bene."),
+        at=clock.now,
+    )
+
+    assert (result["memories_added"], result["sources_added"]) == (0, 0)
+    stored = chat.memories()["Ama il mare."]
+    assert (stored["id"], stored["provenance"], stored["version"]) == (written["id"], "user_confirmed", 2)
+    assert (stored["updated_at"], stored["valid_from"]) == (to_utc_text(clock.now), to_utc_text(clock.now))
+    assert history(migrated, stored["id"]) == [(1, "extraction", "repeated")]
+
+
+@pytest.mark.anyio
+async def test_a_temporary_fact_said_again_lasts_and_counts_from_the_new_message(
+    migrated: Engine, clock: Clock
+) -> None:
+    """T-MEM-30: "Domani" said again five days later is another day, and the memory lasts seven days from there."""
+    chat = Chat(migrated, clock)
+    exam = memory(
+        content="Domani ha un esame.", subject=None, value=None, durability="temporary", importance=3, source_seqs=[7]
+    )
+    await chat.extract(output([exam]))
+    clock.now = START + timedelta(days=5)
+
+    await chat.extract(
+        output([{**exam, "source_seqs": [11]}]),
+        (Author.USER, "Domani ho un altro esame."),
+        (Author.CHARACTER, "In bocca al lupo!"),
+        at=clock.now,
+    )
+
+    stored = chat.memories()["Domani ha un esame."]
+    assert (stored["status"], stored["version"], stored["importance"]) == ("active", 2, 4)
+    assert stored["valid_from"] == to_utc_text(clock.now)
+    assert stored["expires_at"] == to_utc_text(clock.now + timedelta(days=7))

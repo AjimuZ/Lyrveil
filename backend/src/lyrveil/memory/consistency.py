@@ -15,7 +15,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from lyrveil.memory.text import fingerprint, stems
+from lyrveil.domain.identifiers import from_utc_text
+from lyrveil.memory.text import fingerprint, negated_stems, stems
 
 # docs/memory-engine.md (Consistency rules, guard 3): the subjects that hold one value at a time.
 SINGLE_VALUED_SUBJECTS = frozenset(
@@ -34,6 +35,11 @@ CONFIRMED_CONFIDENCE = 1.0
 CHANGE_CUE_FILE = "change_cues.txt"
 # docs/memory-engine.md (Consistency rules): a temporary memory without `valid_until` lasts 7 days.
 TEMPORARY_DEFAULT = timedelta(days=7)
+# docs/memory-engine.md (Delivered in P25.3): how long after a memory last changed a message that says it again is news.
+# Sooner, the memory is still recent and the talk is often the same one.
+REPETITION_GAP = timedelta(hours=12)
+# What a memory's importance can reach one step at a time by being said again. From 5 on it would enter every prompt.
+REPETITION_IMPORTANCE = 4
 MAX_SUBJECT_KEY_CHARS = 64
 MAX_VALUE_CHARS = 280
 # Revision reasons (`memory_revisions.reason`), one per rule that changes an existing memory.
@@ -44,6 +50,7 @@ SUBJECT_CHANGE = "subject_change"
 SUBJECT_CONFLICT = "subject_conflict"
 INFERENCE_CONFLICT = "inference_conflict"
 EXPIRED = "expired"
+REPEATED = "repeated"
 # The reasons of the revision a user's edit records: the text, the subject or the value, and the importance alone.
 USER_EDIT = "edit"
 USER_IMPORTANCE = "importance"
@@ -184,7 +191,9 @@ def is_blocked(
 @dataclass(frozen=True)
 class KnownMemory:
     """An existing memory as the rules see it. `source_max_seq` is the seq of its newest source message, None when it
-    has none. `valid_from` is when it started to hold (UTC text), None when unknown."""
+    has none. `valid_from` is when it started to hold (UTC text), None when unknown; for a memory the user wrote by hand
+    it is when the user wrote it or, later, said it again. `updated_at` is when it last changed (UTC text), None when
+    unknown."""
 
     id: str
     kind: str
@@ -200,13 +209,15 @@ class KnownMemory:
     fingerprint: str
     source_max_seq: int | None
     valid_from: str | None = None
+    updated_at: str | None = None
 
 
 @dataclass(frozen=True)
 class Proposal:
     """An extracted item ready for the rules: its target and sources resolved, its text trimmed, its provenance passed
     through checked_provenance and `confidence` the stored value of that provenance. `said_at` is when its newest source
-    message was written (UTC text), None when unknown."""
+    message was written (UTC text), None when unknown, and `user_said_at` the same for the messages by the user, None
+    also when it has none."""
 
     relation: str
     kind: str
@@ -223,6 +234,7 @@ class Proposal:
     source_max_seq: int
     change_cue: bool
     said_at: str | None = None
+    user_said_at: str | None = None
 
 
 @dataclass(frozen=True)
@@ -238,12 +250,13 @@ class Decision:
     """What one item does.
 
     With `confirm`, the item is that memory's duplicate: it adds its sources and raises the importance (only the
-    sources for a locked memory), with no new version, and nothing else changes. Otherwise a new memory is inserted
-    with `status`, `provenance`, `confidence` and `needs_review`. `supersede` become `superseded` by it; `demote`
-    become `uncertain` in its conflict group; `group` join that group with their status kept (a stated or confirmed
-    memory an inference conflicts with). `in_conflict` puts the new memory in a group: `conflict_group_id` when one of
-    the members already has one, otherwise a new one. With `superseded_by`, the item is older than that memory: it is
-    stored `superseded` by it, as history, and nothing else changes.
+    sources for a locked memory), and nothing else changes, unless the user says it again (is_said_again), which is a
+    new version of the memory. Otherwise a new memory is inserted with `status`, `provenance`, `confidence` and
+    `needs_review`. `supersede` become `superseded` by it; `demote` become `uncertain` in its conflict group; `group`
+    join that group with their status kept (a stated or confirmed memory an inference conflicts with). `in_conflict`
+    puts the new memory in a group: `conflict_group_id` when one of the members already has one, otherwise a new one.
+    With `superseded_by`, the item is older than that memory: it is stored `superseded` by it, as history, and nothing
+    else changes.
     """
 
     confirm: KnownMemory | None = None
@@ -433,6 +446,29 @@ def decide(
         in_conflict=bool(members),
         conflict_group_id=next((m.memory.conflict_group_id for m in members if m.memory.conflict_group_id), None),
     )
+
+
+def is_said_again(memory: KnownMemory, proposal: Proposal) -> bool:
+    """Tells whether the item, a duplicate of `memory`, is news about it: the user says it again, in a message written
+    REPETITION_GAP or more after the memory last changed.
+
+    A repetition by the character is no news, because its prompt holds the memory. Neither is what the model infers from
+    the user's words, an older message that a re-evaluation reads, nor a text that denies the memory: "Non mangia la
+    carne" has the fingerprint of "Mangia la carne". A locked memory never changes.
+    """
+    if memory.locked or memory.updated_at is None or proposal.user_said_at is None or proposal.provenance == "inferred":
+        return False
+    if from_utc_text(proposal.user_said_at) - from_utc_text(memory.updated_at) < REPETITION_GAP:
+        return False
+    language = proposal.language
+    denied_once = negated_stems(memory.content, language) ^ negated_stems(proposal.content, language)
+    return not denied_once & stem_set(memory.content, language) & stem_set(proposal.content, language)
+
+
+def importance_said_again(memory: KnownMemory, proposal: Proposal) -> int:
+    """Returns the importance of a memory the user says again: one step more, up to REPETITION_IMPORTANCE, or the
+    item's when that is higher. It never falls."""
+    return max(memory.importance, proposal.importance, min(memory.importance + 1, REPETITION_IMPORTANCE))
 
 
 @dataclass(frozen=True)

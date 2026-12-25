@@ -53,7 +53,8 @@ Since P21.6 the conversations of one character and one persona that have `shares
 - A `fictional` memory counts as stated only in the chat that tells the story. The memory that stays takes the best
   BM25 of those it replaces.
 - "Affirmed" is the newest of the user's source messages, of the user's edits and confirmations, and of
-  `valid_from`. A repetition by the character does not count, nor does a change of the importance alone.
+  `valid_from`, which holds the last repetition of a memory by hand ([Delivered in P25.3](#delivered-in-p253)). A
+  repetition by the character does not count, nor does a change of the importance alone.
 - A choice in **Conflitti** ([Contradictions](#contradictions)) holds in every chat of the pool against what the user
   affirmed before it (`overruled_memories` in `persistence/memory_retrieval.py`). A memory of another chat with the words
   of a refuted one, or with its value of a single-valued subject, stays out even when it is locked, while one that
@@ -249,8 +250,9 @@ Windows and triggers are `lyrveil/memory/window.py`, the SQL is `lyrveil/persist
   `raw_output` is not delivered.
 - **Applied items.** `new` and `temporary` insert an active conversation memory with its sources and `memory_fts` row,
   unless an active or uncertain memory of the conversation has the same fingerprint, which is then treated as the
-  `duplicate`. A `duplicate` adds its sources and raises the importance, with no new version; a locked target gets
-  the sources only. Confidence is stored as in [the memory record](#the-memory-record), an inference capped at 0.6.
+  `duplicate`. A `duplicate` adds its sources and raises the importance, with no new version unless the user says it
+  again days later ([Delivered in P25.3](#delivered-in-p253)); a locked target gets the sources only. Confidence is
+  stored as in [the memory record](#the-memory-record), an inference capped at 0.6.
   `valid_from` is the creation time of the newest source. A temporary memory expires at the end of `valid_until` (UTC),
   or 7 days after the run when the date is missing or past. `subject` becomes a key of lowercase letters, digits, `.`
   and `_`. Episodes are inserted with their sources and `episode_fts` row, or add their sources to an active episode
@@ -295,7 +297,7 @@ proposes. These rules decide.
 | Relation | Check | Action |
 | --- | --- | --- |
 | `new` | No active memory with the same fingerprint, no blocking tombstone | Insert. |
-| `duplicate` | Target exists | Add sources. Raise importance to the higher value. Same fingerprint, no new version. |
+| `duplicate` | Target exists | Add sources. Raise importance to the higher value. Same fingerprint, no new version unless the user [says it again](#delivered-in-p253). |
 | `update` | Target exists, same subject, source newer than the target's sources | Target becomes `superseded` with `valid_to` and `superseded_by_id`. New memory with `valid_from`. |
 | `contradiction` | Target exists, and the change is unclear | Both become `uncertain` in one `conflict_group_id`. A `memory.conflict` event fires when importance is at least 3. |
 | `temporary` | `valid_until`, or 7 days by default | Insert with `expires_at`. It never supersedes a lasting fact. |
@@ -374,8 +376,9 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
   candidates are the 16 best FTS matches of the item's first 32 stems. An update or correction never counts its own
   target, because negations such as `non` are stop words and leave the fingerprint unchanged; when that target stays in
   use after the guards, the item confirms it instead, since the unique fingerprint index allows only one of them. A
-  duplicate adds its sources and raises the importance, with no new version; a locked one gets the sources only, and
-  one the user wrote by hand gets no source (P21.13).
+  duplicate adds its sources and raises the importance; a locked one gets the sources only, and one the user wrote by
+  hand gets no source (P21.13). Since P25.3 a fact that the user says again also becomes recent
+  ([Delivered in P25.3](#delivered-in-p253)).
 - **Changes.** `update` and `correction`: the target becomes `superseded`, with `valid_to` set to the new memory's
   `valid_from` and `superseded_by_id`, and keeps its sources; the new memory is `active`. A correction that supersedes
   is stored `user_confirmed` with confidence 1.0. `contradiction`: the target becomes `uncertain`, and the new memory is
@@ -398,7 +401,7 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
 - **Revisions.** Every change to an existing memory first appends its whole row to `memory_revisions` under its current
   version, then moves it to the next `version`. `actor` is `extraction` and `run_id` the run; `reason` is `update`,
   `correction`, `contradiction`, `subject_change`, `subject_conflict` or `inference_conflict`. A duplicate writes no
-  revision.
+  revision, except `repeated` for a fact the user says again (P25.3).
 - **Expiry.** When a run starts, the conversation's temporary memories in use whose `expires_at` has passed become
   `expired`, each with a revision by `consistency` with reason `expired`. Lasting memories are never touched.
 - **Prompt.** The extraction prompt is `extraction.v2` ([Extraction template](prompting.md#extraction-template)): it
@@ -419,6 +422,34 @@ deduplication, what the relation and guard 3 ask of each existing memory, then t
 `tests/unit/test_memory_consistency.py` holds T-MEM-04, T-MEM-14 and the other rules of `decide`;
 `tests/integration/test_memory_extraction.py` holds T-MEM-10 to T-MEM-13 and the extraction half of T-CON-05
 ([Testing](testing.md#memory)).
+
+### Delivered in P25.3
+
+A fact the user says again counts as said now. Before, a duplicate added a source and left the memory as old as it was,
+so a taste repeated each month faded like one said once.
+
+- **When** (`is_said_again` in `memory/consistency.py`). The item is a duplicate, and a source message by the user was
+  written at least 12 hours after the memory last changed. Sooner, the memory is still recent. Five cases change nothing
+  more than before: a repetition by the character, whose prompt holds the memory; a fact the model only infers from the
+  user's words; an older message that a re-evaluation reads; a locked memory; and a text that denies the memory, such as
+  the same words with another negation, which share the fingerprint and say the opposite.
+- **What** (`repeat_memory`). A revision by `extraction` with reason `repeated`, so the history in the Memory Studio says
+  **Ripetuto da te** with the day. The importance goes one step up, to 4 at most: from 5 on a memory enters every
+  prompt, and only the model's own reading or the user decides that. A temporary memory lasts from the new message, by
+  the rule of a new one. The text, the status and the row stay.
+- **Why `updated_at`.** The revision sets it, as each revision does, and recency reads it. The list of the Memory Studio
+  puts the memory first and its history says why; the extraction prompt shows it among the most recently changed, which
+  helps to recognize the next repetition. The date of the newest source message would not do: a memory by hand has no
+  source, and the history would say nothing.
+- **What keeps its own date.** `valid_from`, from which `(detto lunedì)` comes, stays the day the fact was first said,
+  with two exceptions. A text that counts from its day, such as "Domani ha un esame", takes the day of the new message
+  when it is said again in the same words. A memory by hand takes it too, because it has no source that could tell the
+  chats of a pool when the user last said it. The other memories of a pool still count from their source messages.
+- **Limits.** Editing or deleting the message that repeated a fact does not make the memory old again; when it was its
+  only valid source, the memory is invalidated as always. The effect on the answers is not measured.
+
+`tests/unit/test_memory_consistency.py` and `tests/integration/test_memory_extraction.py` hold T-MEM-30. Written, not yet
+run.
 
 ### Delivered in P04.2c
 
@@ -545,7 +576,7 @@ score = min(1, score + 0.10 if locked + 0.05 if in previous_ids)
 | --- | --- |
 | `fts` | 0 without a match. With a match, `0.5 + 0.5 × (s - s_min) / (s_max - s_min)`, where `s = -bm25(memory_fts, 0.0, 2.0, 1.0)` over this candidate set (one weight per column, including the unindexed identifier), and 1.0 when all are equal. BM25 gives near-zero values on small tables, so absolute values cannot be used. |
 | `importance` | `(importance - 1) / 4` |
-| `recency` | `exp(-ln2 × age_days / 30)` on `updated_at`. Floor 0.5 for locked memories and importance 5. |
+| `recency` | `exp(-ln2 × age_days / 30)` on `updated_at`, which a fact [said again](#delivered-in-p253) renews. Floor 0.5 for locked memories and importance 5. |
 | `topic` | Share of the current topic's stems found in the memory. The topic is the one the last extraction run named, or none ([Delivered in P04.6](consistency-engine.md#delivered-in-p046)). |
 | `kind` | `boundary` 1.0, `promise` 0.9, `open_thread` 0.9, `user_preference` 0.8, `user_fact` 0.8, `decision` 0.7, `narrative_event` 0.6, `character_fact` 0.6 |
 | `confidence` | The stored value. |
@@ -658,7 +689,7 @@ The contract is `ports/memory_retriever.py` (`RetrievalQuery`, `RetrievalResult`
 | Situation | Recognized as | Result |
 | --- | --- | --- |
 | Nothing similar exists | New information | Insert |
-| Same fact, same value | Duplicate | More sources |
+| Same fact, same value | Duplicate | More sources. Recent and a little stronger when the user says it again |
 | A later message changes a single-valued fact | Update | History kept, new version in use |
 | Values conflict, with no clear change | Contradiction | Both uncertain, shown as uncertain |
 | "Questa settimana sono a Roma" | Temporary | Expires, and the lasting fact stays |
@@ -1223,7 +1254,8 @@ The Memory Studio reads and corrects this layer through `MemoryStudioService` (`
   compares it with the other memories only for the same content. So one that says something different opens no
   contradiction, and the form sends the user to **Modifica** for a memory that is already there. A later message can
   still change or contradict it, by the rules of every confirmed memory. A message that repeats it can raise its
-  importance but does not become its source: the memory rests on the user's word, so it stays when that message is
+  importance and make it recent ([Delivered in P25.3](#delivered-in-p253)) but does not become its source: the memory
+  rests on the user's word, so it stays when that message is
   edited, deleted or regenerated. A message from before it was written never changes it
   ([Delivered in P04.7](#delivered-in-p047)).
 - **Not delivered.** "Condividi", edits of episodes and of the relationship

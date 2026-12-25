@@ -177,7 +177,7 @@ describe('MemoryStudioScreen', () => {
       content: 'Lavora allo Studio Rossi.',
       status: 'uncertain',
       conflict_group_id: 'g1',
-      version: 2,
+      version: 3,
     });
     const bianchi = memory('bianchi', { content: 'Lavora allo Studio Bianchi.', status: 'uncertain', conflict_group_id: 'g1' });
     await open([rossi, bianchi]);
@@ -202,7 +202,7 @@ describe('MemoryStudioScreen', () => {
     backend.expectOne('/api/v1/memories/rossi/revisions').flush({
       items: [
         {
-          version: 1,
+          version: 2,
           actor: 'extraction',
           reason: 'contradiction',
           created_at: '2026-11-07T10:00:00.000Z',
@@ -211,6 +211,17 @@ describe('MemoryStudioScreen', () => {
           provenance: 'stated',
           confidence: 0.95,
           importance: 3,
+        },
+        {
+          version: 1,
+          actor: 'extraction',
+          reason: 'repeated',
+          created_at: '2026-10-07T10:00:00.000Z',
+          content: 'Lavora allo Studio Rossi.',
+          status: 'active',
+          provenance: 'stated',
+          confidence: 0.95,
+          importance: 2,
         },
       ],
     });
@@ -223,6 +234,7 @@ describe('MemoryStudioScreen', () => {
     expect(details).toContain('Lavora allo Studio Bianchi.');
     expect(details).toContain('Versione 1');
     expect(details).toContain('Contraddizione');
+    expect(details).toContain('Ripetuto da te');
     expect(details).toContain('Diceva: Lavora allo Studio Rossi.');
   });
 
