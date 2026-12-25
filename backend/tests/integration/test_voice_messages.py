@@ -40,6 +40,7 @@ from lyrveil.jobs.queue import JOB_CANCELLED, JOB_INTERRUPTED, Job, JobQueue
 from lyrveil.jobs.scheduler import JobScheduler, read, recover_interrupted_jobs, write
 from lyrveil.main import Worker, create_app
 from lyrveil.media.store import MediaStore
+from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.speech_runtime import (
     SpeakRequest,
@@ -282,6 +283,7 @@ async def test_a_note_that_joins_a_reply_already_begun_gets_its_job_back(chat_wi
     ("said", "code"),
     [
         ("  \n", TRANSCRIPT_EMPTY),
+        (" ...\n", TRANSCRIPT_EMPTY),
         (SpeechModelMissingError(), "SPEECH_MODEL_MISSING"),
         (SpeechTimeoutError(), "SPEECH_TIMEOUT"),
         (SpeechRefusedError(), "SPEECH_FAILED"),
@@ -369,6 +371,9 @@ async def test_a_failed_note_leaves_the_reply_to_the_rest_of_the_burst(chat_with
         ("character", "complete", "Risposta a Due\nTre"),
     ]
     assert ("message.deleted", reply_id(first)) not in chat.published()
+    # The answer to the others is not the answer to the note that failed.
+    again = chat.note("a")
+    assert (again.message.id, again.reply, again.job) == (first.message.id, None, None)
 
 
 @pytest.mark.anyio
@@ -408,11 +413,19 @@ async def test_a_queued_note_can_be_stopped_or_deleted(chat_with: MakeChat, medi
 @pytest.mark.anyio
 @pytest.mark.parametrize("deleted", [False, True])
 async def test_a_running_transcription_ends_when_its_note_is_stopped_or_deleted(
-    chat_with: MakeChat, media: MediaStore, deleted: bool
+    chat_with: MakeChat, media: MediaStore, monkeypatch: pytest.MonkeyPatch, deleted: bool
 ) -> None:
     chat = chat_with()
     chat.ears.hold = True
     sent = chat.note()
+    end = chat.queue.end_cancelled
+    waiting: list[bool] = []
+
+    def end_cancelled(connection: Connection, ended: str) -> Job:
+        waiting.append(bool(voice_repository.waiting_recordings(connection)))
+        return end(connection, ended)
+
+    monkeypatch.setattr(chat.queue, "end_cancelled", end_cancelled)
     with anyio.fail_after(DEADLINE_S):
         async with anyio.create_task_group() as group:
             group.start_soon(chat.speech.run_once)
@@ -423,6 +436,11 @@ async def test_a_running_transcription_ends_when_its_note_is_stopped_or_deleted(
                 JobControlService(chat.engine, media, queue=chat.queue).cancel(job_id(sent))
             chat.speech.notify()
     assert chat.job(job_id(sent)).status is JobStatus.CANCELLED
+    # The note failed before its job ended, so no reply could start in between, and it is told once.
+    assert waiting == [False]
+    assert chat.published() == (
+        [] if deleted else [("message.updated", sent.message.id), ("message.deleted", reply_id(sent))]
+    )
     assert [message.id for message in chat.shown()] == ([] if deleted else [sent.message.id])
     assert files(media) == ([] if deleted else [_clip_id(sent)])
     assert chat.jobs(JobKind.CHAT_REPLY) == [JobStatus.CANCELLED]

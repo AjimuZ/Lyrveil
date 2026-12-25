@@ -383,7 +383,8 @@ Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):
 Built in P24.3 ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)): `ports/speech_runtime.py`
 holds `SpeechRuntime` with its types and errors, and `runtimes/speech.py` holds `SpeechServiceRuntime`, the client of the
 [speech service](runtime-contracts.md#speech-service). Since P24.4 `main` opens it with the other runtimes, as
-`Worker.speech_runtime`, and `GET /voice` asks it which models are there. Spoken replies come with P24.7. Its tests are
+`Worker.speech_runtime`, and `GET /voice` asks it which models are there. Since P24.5 `VoiceTranscriptionService` sends
+it the voice notes. Spoken replies come with P24.7. Its tests are
 written, not yet run.
 
 - The service runs on the processor, so a call needs no lease. It is optional, so every caller must go on without it.
@@ -747,7 +748,8 @@ with `edit` and `delete` as single write transactions. No HTTP route calls them 
 
 Delivered in P24.5: `voice_transcription`, run by `VoiceTranscriptionService` in the worker of the speech. The clip names
 the newest job made for it, so a job that ends late, or runs again after a restart, writes nothing on a note that has its
-text, was deleted or was sent again. A failure that ends the job is stored on the note first. `ChatInferenceService` gives
+text, was deleted or was sent again. A failure that ends the job, and a stop, are stored on the note first: a reply that
+started between the two would answer an older message a second time. `ChatInferenceService` gives
 a `chat_reply` back (`JobPreemptedError`) when it finds a transcription of its chat as it reads the prompt.
 `tests/integration/test_voice_messages.py` (T-VOC-05) covers them. Written, not yet run.
 
@@ -1114,4 +1116,4 @@ It shares no code with the other two. Its routes, codes and limits are in
 
 The Dockerfile imports both engines while it builds, so an image that exists can load them. The tests use engines that
 need no model. `tests/unit/test_engine_packages.py` holds the calls of the adapters to the real packages. Nothing here
-has run yet. The backend's side is the [Speech runtime](#speech-runtime), which no service of it uses yet.
+has run yet. The backend's side is the [Speech runtime](#speech-runtime).

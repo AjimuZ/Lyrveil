@@ -20,8 +20,8 @@ from lyrveil.domain.errors import ContentPolicyBlockedError
 from lyrveil.domain.identifiers import to_utc_text
 from lyrveil.domain.messages import MAX_MESSAGE_CHARS, Message, message_document
 from lyrveil.domain.voice import AUDIO_UNREADABLE, TRANSCRIPT_EMPTY
-from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext
-from lyrveil.jobs.queue import Job, JobQueue
+from lyrveil.jobs.handlers import INTERNAL, JobDone, JobFailedError, JobOutcome, RunContext, StopReason
+from lyrveil.jobs.queue import JOB_CANCELLED, Job, JobQueue
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.logs import get_logger
 from lyrveil.media.store import MediaPathError, MediaStore
@@ -110,12 +110,17 @@ class VoiceTranscriptionService:
         an earlier run wrote its text, or it was deleted or sent again, is done at once with `skipped`.
 
         Raises JobFailedError after storing the failure, or before a retry, when it stores nothing."""
-        opened = await to_thread.run_sync(self._open, job)
-        if opened is None:
-            return JobDone({"skipped": True})
-        clip, language = opened
         try:
+            opened = await to_thread.run_sync(self._open, job)
+            if opened is None:
+                return JobDone({"skipped": True})
+            clip, language = opened
             heard = await self._listen(job, clip, language)
+        except anyio.get_cancelled_exc_class():
+            if context.stop.reason is StopReason.CANCELLED:
+                # Before the job ends: a reply that started in between would answer an older message a second time.
+                await self._fail(job, JOB_CANCELLED)
+            raise
         except JobFailedError as error:
             if not error.retryable:
                 await self._fail(job, error.code)
@@ -139,8 +144,8 @@ class VoiceTranscriptionService:
         return JobDone({"message_id": clip.message_id})
 
     async def cancelled(self, job: Job) -> None:
-        """Ends the note of a job that the user stopped while it ran, or that a restart left with a stop pending
-        (CancellingHandler)."""
+        """Ends the note of a job that ended `cancelled` with nothing stored (CancellingHandler): a run that failed with
+        a retry coming just as the user stopped it, or a job that a restart left with a stop pending."""
 
         def work(connection: Connection) -> list[Announcement]:
             return note_cancelled(connection, self._queue, job, self._clock())
@@ -172,7 +177,8 @@ class VoiceTranscriptionService:
             again = _worth_a_retry(error) and job.attempt < job.max_attempts
             raise JobFailedError(error.code, retryable=again) from error
         text = transcript.text.strip()
-        if not text:
+        # A model writes a lone "." or "..." for a noise, which is no message to answer.
+        if not any(character.isalnum() for character in text):
             raise JobFailedError(TRANSCRIPT_EMPTY, retryable=False)
         cut = text[:MAX_MESSAGE_CHARS].rstrip()
         photo = await to_thread.run_sync(asks_for_photo, self._engine, clip.conversation_id, cut)

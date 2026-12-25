@@ -315,7 +315,10 @@ def _earlier(connection: Connection, conversation_id: str, client_message_id: st
 
 
 def _answered(connection: Connection, note: Message) -> SentNote:
-    """Returns the note as it is now, with the message that answers it: its photo, or the next one of the character."""
+    """Returns the note as it is now, with the message that answers it: its photo, or the next one of the character.
+    Nothing answers a failed note: the message after it is about something else."""
+    if note.status is MessageStatus.FAILED:
+        return _sent(connection, note.id, None)
     answer = repository.message_of_job(connection, photo_key(note.id))
     if answer is None:
         answer = repository.next_character_message(connection, note.conversation_id, note.seq)

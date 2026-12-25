@@ -702,8 +702,8 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)), so `reply` can be one the client already has,
   with a new `seq`. The reply starts only when every note of the chat has its transcript.
 - Sending the same `client_message_id` again saves nothing and answers the note as it is now. `reply` is then the message
-  that answered it, a photo included, or null when there is none any more. `job` is the job that works on the two now,
-  or null. A `client_message_id` belongs to a note or to a written message: the other route answers `409`.
+  that answered it, a photo included, or null when there is none any more and for a failed note. `job` is the job that
+  works on the two now, or null. A `client_message_id` belongs to a note or to a written message: the other route answers `409`.
 - `404` for a missing chat, or for a repeated note that was deleted; `409` for an archived chat, a full queue, or while
   `voice.enabled` is off; `413` over the size of 180 seconds; `415` for any other type or sound format; `422` for a
   damaged, short or long recording and for a form without the two parts. Nothing is saved then.
@@ -736,7 +736,7 @@ upload. The note is sent **now**: it keeps its `id` and its sound, and gets a ne
 
 | Code | Meaning | Tried again by itself |
 | --- | --- | --- |
-| `TRANSCRIPT_EMPTY` | Nobody spoke | No |
+| `TRANSCRIPT_EMPTY` | Nobody spoke, or the model heard a noise and wrote no word | No |
 | `SPEECH_UNAVAILABLE` | The speech service is not there | Once, after 3 s |
 | `SPEECH_FAILED` | The engine failed, or refused the recording | Once, unless it was refused |
 | `SPEECH_MODEL_MISSING` | The model was not downloaded | No |
