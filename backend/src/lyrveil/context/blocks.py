@@ -81,6 +81,12 @@ WHERE_YOU_ARE = (
 )
 # ADR 0068: the anchor's reminder of the same rule, right before the reply.
 PHONE_LINE = "Stai scrivendo a {user} dal telefono: non siete nello stesso posto."
+# ADR 0095: the anchor of a reply that the user will hear. A voice message is recorded from the phone too, so the rule
+# of ADR 0074 stays whole, and one line takes the place of those on the gestures and the emoji, which no voice can say.
+SPOKEN_PHONE_LINE = "Stai registrando un messaggio vocale per {user} dal telefono: non siete nello stesso posto."
+SPOKEN_TEXT = "Scrivi solo le parole che dici a voce, senza azioni o descrizioni tra asterischi, emoji, elenchi o link."
+# The longest band of a spoken reply, about a minute of voice.
+_SPOKEN_BAND: MessageLength = "medi"
 
 EMOJI_TEXTS: dict[EmojiUse, str] = {
     "mai": "Non usare emoji.",
@@ -409,21 +415,35 @@ def summary_block(texts: Sequence[str]) -> str:
     return "\n".join([SUMMARY_HEADER, *texts]) if texts else ""
 
 
+def spoken_length(band: MessageLength) -> MessageLength:
+    """Returns the length band of a reply that will be spoken: `band`, or _SPOKEN_BAND when that is shorter."""
+    return min(band, _SPOKEN_BAND, key=list(LENGTH_BANDS).index)
+
+
 def anchor(
-    card: CharacterCard, persona: ChatPersona, notes: Sequence[str] = (), length: MessageLength | None = None
+    card: CharacterCard,
+    persona: ChatPersona,
+    notes: Sequence[str] = (),
+    length: MessageLength | None = None,
+    *,
+    spoken: bool = False,
 ) -> str:
     """Returns block 9, `anchor.v2`: name and age, the gender line, PHONE_LINE (ADR 0068), the first sentence of the
     first two main traits in saved order, the address form towards `persona`, the length text of the band `length`, the
-    card's when it is None, the narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced."""
+    card's when it is None, the narration and emoji rules, and the first MAX_NOTES of `notes`. Never reduced.
+
+    With `spoken` the reply is a voice message (ADR 0095): SPOKEN_PHONE_LINE stands for PHONE_LINE, and SPOKEN_TEXT for
+    the narration and emoji rules. Nothing else changes."""
     identity, comm = card.identity, card.communication
     gender = f" Parli di te al {identity.grammatical_gender}." if identity.grammatical_gender != NO_GENDER else ""
     main = [trait.description for trait in card.traits if trait.category == "main_trait"][:ANCHOR_TRAITS]
+    phone = SPOKEN_PHONE_LINE if spoken else PHONE_LINE
+    form = SPOKEN_TEXT if spoken else f"{NARRATION_TEXTS[comm.narration]} {EMOJI_TEXTS[comm.emoji]}"
     lines = [
         f"Ricorda: sei {_full_name(card)} e hai {identity.age} anni.{gender}",
-        PHONE_LINE.format(user=persona.name),
+        phone.format(user=persona.name),
         " ".join(first_sentence(description) for description in main),
-        f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[length or comm.message_length].text} "
-        f"{NARRATION_TEXTS[comm.narration]} {EMOJI_TEXTS[comm.emoji]}",
+        f"Dai del {comm.address_form} a {persona.name}. {LENGTH_BANDS[length or comm.message_length].text} {form}",
         *notes[:MAX_NOTES],
     ]
     return "\n".join(line for line in lines if line)

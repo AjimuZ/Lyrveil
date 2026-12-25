@@ -27,6 +27,17 @@ def test_a_text_of_the_user_is_quoted_as_it_is_and_the_phone_rule_follows_it() -
     assert line.endswith("vi state scrivendo dal telefono.")
 
 
+def test_a_direction_of_a_voice_message_does_not_say_that_the_character_writes() -> None:
+    """T-VOC-10: the phone rule stays, and it does not contradict the anchor, which says that the character records."""
+    asked = Direction(text="Scrivi {user} tra «virgolette»")
+    line = direction_line(asked, "Marta", spoken=True)
+    assert line.startswith("Per questo vocale Marta ti chiede: «Scrivi {user} tra «virgolette»».")
+    assert line.endswith("lo mandi dal telefono, e non siete nello stesso posto.")
+    assert "scrivendo" not in line
+    for choice in CHOICES:
+        assert direction_line(Direction(choice=choice), "Marta", spoken=True) == DIRECTION_LINES[choice]
+
+
 @pytest.mark.parametrize(
     ("band", "shorter", "longer"),
     [

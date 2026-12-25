@@ -180,6 +180,9 @@ class ContextRequest:
     `length`, when not None, is the length band of this reply instead of the card's: the anchor's length text and the
     reply's reserve follow it. Block 3 keeps the card's own words, so the stable text is the same bytes.
 
+    `spoken` tells that the reply will be heard as a voice message (ADR 0095). Only the anchor says so, so the stable
+    text is the same bytes here too.
+
     A proactive message has no `current`: it is None, `instruction` closes the frame in place of block 8 (formatter
     `proactive`, with no message marker) and `hint`, the reason of the message, joins the retrieval query. The history
     then holds every readable message of the chat.
@@ -237,6 +240,7 @@ class ContextRequest:
     length: MessageLength | None = None
     profile: Sequence[ProfileFact] = ()
     dictation: Dictation | None = None
+    spoken: bool = False
 
     @property
     def messages(self) -> tuple[Message, ...]:
@@ -439,7 +443,7 @@ class _Run:
         # is the debug line, which follows the anchor's own lines (ADR 0063).
         extra = " ".join(request.extra_line.split())
         debug = debug_line(user_name) if request.debug_mode else ""
-        reminder = anchor(request.card, request.persona, request.notes, request.length)
+        reminder = anchor(request.card, request.persona, request.notes, request.length, spoken=request.spoken)
         self._anchor = "\n".join(part for part in (reminder, debug, extra) if part)
         # The debug note follows the current message and is counted with the anchor (ADR 0063).
         self._closing_note = debug_note(first_name, user_name) if request.debug_mode else ""

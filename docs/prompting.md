@@ -510,6 +510,24 @@ after the notes and the debug line, and only in the prompt of that version (`lyr
 the length text of the anchor. Block 3 keeps the character's own band, so the stable prefix does not change. How well a
 12B model follows these lines is not measured.
 
+#### Spoken reply
+
+The anchor of a reply that will be a voice message
+([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md), P24.7) differs in two places. The phone
+line says that the character is recording, so the phone rule of
+[ADR 0074](decisions/0074-the-phone-rule-outlasts-the-chat.md) holds, and one line stands for `narration_text` and
+`emoji_text`, whatever the card says:
+
+```text
+Stai registrando un messaggio vocale per {{ user.display_name }} dal telefono: non siete nello stesso posto.
+Dai del {{ comm.address_form }} a {{ user.display_name }}. {{ length_text }} Scrivi solo le parole che dici a voce, senza azioni o descrizioni tra asterischi, emoji, elenchi o link.
+```
+
+The band is never longer than `medi`, also with the direction **Più lunga**. The user's own direction ends with "lo mandi
+dal telefono, e non siete nello stesso posto". Every other byte of the prompt is that of a written reply, so the stable
+prefix does not change. How closely a 12B model keeps to the words alone is not measured: the
+[reply normalizer](consistency-engine.md#reply-normalization) removes gestures and emoji after it.
+
 ### Blocks 10 to 12
 
 Version 1.1. Block 10 is delivered in P11.2 ([ADR 0048](decisions/0048-user-personas.md)); blocks 11 and 12 and

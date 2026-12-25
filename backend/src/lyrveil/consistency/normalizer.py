@@ -92,11 +92,14 @@ class NormalizerRules:
     emoji: EmojiUse = "raramente"
 
     @classmethod
-    def for_card(cls, card: CharacterCard) -> "NormalizerRules":
-        """Returns the rules of `card`: its full name and its first name, then its `narration` and `emoji`."""
+    def for_card(cls, card: CharacterCard, *, spoken: bool = False) -> "NormalizerRules":
+        """Returns the rules of `card`: its full name and its first name, then its `narration` and `emoji`. A `spoken`
+        reply has neither gestures nor emoji, whatever the card allows, because no voice can say them (ADR 0095)."""
         identity = card.identity
         first = identity.first_name
         names = (f"{first} {identity.last_name}", first) if identity.last_name else (first,)
+        if spoken:
+            return cls(names, "nessuna", "mai")
         return cls(names, card.communication.narration, card.communication.emoji)
 
 

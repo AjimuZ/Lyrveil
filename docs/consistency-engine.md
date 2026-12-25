@@ -197,7 +197,8 @@ and V3, and before V4 and the client. Its rules only remove or reshape text, and
 `ChatInferenceService._stream` feeds it every token of a reply, and only what it releases is published or stored
 ([Streaming persistence](backend.md#streaming-persistence)).
 
-- **Order.** The rules read the card's full and first name, `narration` and `emoji` (`NormalizerRules.for_card`). They
+- **Order.** The rules read the card's full and first name, `narration` and `emoji` (`NormalizerRules.for_card`). Since
+  P24.7 a [spoken reply](prompting.md#spoken-reply) has `nessuna` and `mai`, whatever the card says. They
   run as N6, N1, N2, N3, the emoji half of N5, then the spacing half of N5. N4 needs the whole text, so it runs last,
   on the text the others released. Each stage reads its input one character at a time, or decides only on facts that more
   text cannot change, so the delivered text never depends on how the reply was split (T-CON-09).

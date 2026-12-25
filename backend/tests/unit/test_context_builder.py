@@ -3,7 +3,8 @@ anchor, the examples of block 3), T-CON-13 (the looks in block 2), T-MOD-05 with
 stable text and the history), the prefix of a scripted conversation (P08.4), the unit half of T-PSN-03 (block 10, its
 budget and its cut order), the messages one reply answers (T-MSG-16), the day markers of the history (T-MSG-17), the
 length and the line of a direction (T-MSG-20), the place, the cut order and the cache of block 13 (T-MEM-31), the
-user's words under a memory (T-MEM-32) and the marks of the dictated messages (T-VOC-05).
+user's words under a memory (T-MEM-32), the marks of the dictated messages (T-VOC-05) and the anchor of a reply that
+will be spoken (T-VOC-10).
 
 The runtime is a fake whose tokenizer counts whitespace-separated words; the retriever is a fake that packs fixed items
 by their estimated cost.
@@ -27,6 +28,7 @@ from lyrveil.context.blocks import (
     persona_block,
     profile_block,
     reply_length,
+    spoken_length,
 )
 from lyrveil.context.builder import (
     BURST_MAX_CHARS,
@@ -340,6 +342,63 @@ async def test_a_direction_changes_the_anchor_and_the_reserve_and_no_stable_byte
     assert {name: directed.blocks[name] for name in directed.blocks if name != "anchor"} == {
         name: plain.blocks[name] for name in plain.blocks if name != "anchor"
     }
+
+
+def test_the_anchor_of_a_spoken_reply_asks_for_the_words_alone() -> None:
+    """T-VOC-10 (ADR 0095): the character records from the phone, so the phone rule stays; no line on gestures or emoji
+    is left to contradict the one that allows only words."""
+    character = card(narration="libera", emoji="spesso", address_form="lei")
+    written = anchor(character, USER, ["Nota uno."]).splitlines()
+    spoken = anchor(character, USER, ["Nota uno."], spoken=True).splitlines()
+    assert anchor(character, USER, ["Nota uno."], spoken=False).splitlines() == written
+    assert spoken == [
+        written[0],
+        "Stai registrando un messaggio vocale per Utente dal telefono: non siete nello stesso posto.",
+        written[2],
+        "Dai del lei a Utente. Rispondi in poche frasi. "
+        "Scrivi solo le parole che dici a voce, senza azioni o descrizioni tra asterischi, emoji, elenchi o link.",
+        "Nota uno.",
+    ]
+    assert [spoken_length(band) for band in ("brevissimi", "brevi", "medi", "lunghi")] == [
+        "brevissimi",
+        "brevi",
+        "medi",
+        "medi",
+    ]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_a_spoken_reply_changes_only_the_anchor(family: TextTemplate) -> None:
+    """T-VOC-10: in a chat with day markers, a profile, a scenario, a state with a goal and memories, the prompt of a
+    spoken reply is the one of a written reply with another anchor. So the runtime reuses what it has read, for this
+    reply and for the next one, which is written."""
+    messages, days = on_days(chat(7), 5)
+    character = card(message_length="lunghi", narration="libera", emoji="spesso", examples=[example(1)])
+    around: dict[str, Any] = {
+        "family": family,
+        "notes": ("Nota uno.",),
+        "debug_mode": True,
+        "profile": PROFILE_FACTS,
+        "scenario": {"title": "Il porto", "description": "Cercate la mappa perduta.", "setting": "Genova"},
+        "state": StateText(lines=("Il vostro rapporto: x.",), details=("Obiettivi di cui avete parlato: y z.",)),
+        "time": ("Adesso è sabato di mattina, 7 novembre.",),
+        **days,
+    }
+
+    def recalled() -> Retriever:
+        return Retriever([memory(1, "Suona il violoncello.")])
+
+    written = await build(character, messages[:5], retriever=recalled(), length="medi", **around)
+    spoken = await build(character, messages[:5], retriever=recalled(), length="medi", spoken=True, **around)
+    before = anchor(character, USER, ["Nota uno."], "medi")
+    after = anchor(character, USER, ["Nota uno."], "medi", spoken=True)
+    assert written.prompt.text.count(before) == 1
+    assert spoken.prompt.text == written.prompt.text.replace(before, after)
+    assert spoken.prompt.prefix == written.prompt.prefix
+    assert (spoken.max_length, written.max_length) == (240, 240)
+    following = await build(character, messages, retriever=recalled(), **around)
+    assert following.prompt.text.startswith(spoken.prompt.prefix)
 
 
 @pytest.mark.anyio

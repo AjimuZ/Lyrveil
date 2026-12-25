@@ -23,15 +23,21 @@ OWN_LINE = (
     "Per questo messaggio {user} ti chiede: «{text}». Segui la richiesta senza nominarla e resta nel personaggio: vi "
     "state scrivendo dal telefono."
 )
+# The same line for a reply that will be spoken (ADR 0095): the character is not writing then, and the rule is the same.
+OWN_SPOKEN_LINE = (
+    "Per questo vocale {user} ti chiede: «{text}». Segui la richiesta senza nominarla e resta nel personaggio: lo "
+    "mandi dal telefono, e non siete nello stesso posto."
+)
 # How many bands a choice moves along LENGTH_BANDS, which go from the shortest to the longest.
 _BAND_STEPS: dict[DirectionChoice, int] = {"shorter": -1, "longer": 1}
 
 
-def direction_line(direction: Direction, user: str) -> str:
-    """Returns the anchor's line for `direction`, naming the persona called `user` in the line of a text."""
+def direction_line(direction: Direction, user: str, *, spoken: bool = False) -> str:
+    """Returns the anchor's line for `direction`, naming the persona called `user` in the line of a text. `spoken` tells
+    that the version will be a voice message."""
     if direction.choice is not None:
         return DIRECTION_LINES[direction.choice]
-    return OWN_LINE.format(user=user, text=direction.text)
+    return (OWN_SPOKEN_LINE if spoken else OWN_LINE).format(user=user, text=direction.text)
 
 
 def directed_length(band: MessageLength, direction: Direction) -> MessageLength:

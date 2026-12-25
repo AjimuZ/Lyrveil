@@ -175,6 +175,17 @@ def test_the_rules_come_from_the_card() -> None:
     assert NormalizerRules.for_card(unnamed).names == ("Nerea",)
 
 
+def test_a_spoken_reply_has_only_words_whatever_the_card_allows() -> None:
+    """T-VOC-10 (ADR 0095): the text that the chat shows is what the voice can say."""
+    card = CARDS["Tessa"]
+    loose = card.model_copy(update={"communication": card.communication.model_copy(update={"narration": "libera"})})
+    raw = "*si siede sul molo* Arrivo \N{SMILING FACE WITH SMILING EYES} *subito*!"
+    assert normalize_reply(raw, NormalizerRules.for_card(loose)).text == raw
+    spoken = NormalizerRules.for_card(loose, spoken=True)
+    assert spoken.names == NormalizerRules.for_card(loose).names
+    assert normalize_reply(raw, spoken).text == "Arrivo *subito*!"
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
