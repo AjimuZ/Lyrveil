@@ -550,6 +550,7 @@ async def test_the_application_makes_the_sound_by_itself(settings: Settings, cha
     )
     app = create_app(settings, chat.engine, worker=worker, media_store=chat.media, voice_model=MODEL)
     async with running(app) as client, connected(app) as (socket, _):
+        await socket.send_json({"type": "hello", "last_event_id": None, "boot_id": None})
         assert (await client.post(f"{API}/messages/{reply.id}/voice", json={})).status_code == 202
         [*_, last] = await socket.receive_until("message.updated")
         assert last["data"]["message"]["id"] == reply.id

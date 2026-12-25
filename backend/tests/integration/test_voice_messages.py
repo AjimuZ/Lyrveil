@@ -865,6 +865,7 @@ async def test_the_application_answers_a_note_by_itself(settings: Settings, chat
     )
     app = create_app(settings, chat.engine, worker=worker, media_store=chat.media)
     async with running(app) as client, connected(app) as (socket, _):
+        await socket.send_json({"type": "hello", "last_event_id": None, "boot_id": None})
         sent = await client.post(
             f"{API}/conversations/{chat.id}/voice-messages",
             files={"audio": ("vocale.wav", SOUND, "audio/wav")},

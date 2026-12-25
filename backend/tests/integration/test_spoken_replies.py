@@ -740,6 +740,7 @@ async def test_the_application_answers_by_voice_by_itself(settings: Settings, ta
     app = create_app(settings, chat.engine, worker=worker, media_store=chat.media, voice_model=MODEL)
     route = f"{API}/conversations/{chat.id}"
     async with running(app) as client, connected(app) as (socket, _):
+        await socket.send_json({"type": "hello", "last_event_id": None, "boot_id": None})
         assert (await client.patch(route, json={"voice_replies": "sometimes"})).status_code == 200
         assert (await client.get(route)).json()["recording"] is False
         sent = await client.post(f"{route}/messages", json={"content": "Ciao", "client_message_id": "a"})
