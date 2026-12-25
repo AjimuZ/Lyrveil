@@ -101,17 +101,18 @@ const GIGABYTE = 1024 ** 3;
  * from the shared resources store (**Pronto**, **Si avvia…**, **In pausa**), its size and, for text, the context the
  * launch file gives it. While its file is not in place the card says **Scelto** and the state of the file, since nothing
  * can use it. Below it the list holds every profile of the catalog and every registered custom file with its size,
- * licence, tier and local state, and what else to know of a second image model (model-note.ts). A missing or wrong-size
- * file has **Scarica** in the place of **Usa**: it opens the license dialog, and once accepted the download shows in a
- * card above the lists and as the state of its rows (ADR 0107). One download is open at a time, so the other **Scarica** wait and say why. A profile above the machine's tier
- * is listed but cannot be chosen or downloaded. **Usa** (named **Usa questo modello**, described by the profile's name)
- * makes a profile the active one of its list through `PATCH /settings/models`. For text that writes the launch file and
- * shows **Applica ora**, which reloads the model once the running reply ends; the job is followed until it ends. An
- * image profile and **Qualità immagini** (**Alta** or **Rapida**, for both styles) hold from the next image, so they
- * have nothing to apply (ADR 0088). The video memory one model uses is not shown: no API gives it. **Aggiungi file
- * locale** registers a file already in a model folder as a custom profile, marked **non verificato**; a checkpoint asks
- * which style it draws. **Modelli per i vocali** lists the two optional speech models of the catalog with what each one
- * is for (ADR 0092): there is one for each task, so nothing is chosen, only downloaded.
+ * licence, tier and local state, and what else to know of a second image model (model-note.ts). A missing or
+ * wrong-size file has **Scarica** in the place of **Usa**: it opens the license dialog, and once accepted the download
+ * shows in a card above the lists and as the state of its rows (ADR 0107). One download is open at a time, so the other
+ * **Scarica** wait and say why. A profile above the machine's tier is listed but cannot be chosen or downloaded.
+ * **Usa** (named **Usa questo modello**, described by the profile's name) makes a profile the active one of its list
+ * through `PATCH /settings/models`. For text that writes the launch file and shows **Applica ora**, which reloads the
+ * model once the running reply ends; the job is followed until it ends. An image profile and **Qualità immagini**
+ * (**Alta** or **Rapida**, for both styles) hold from the next image, so they have nothing to apply (ADR 0088). The
+ * video memory one model uses is not shown: no API gives it. **Aggiungi file locale** registers a file already in a
+ * model folder as a custom profile, marked **non verificato**; a checkpoint asks which style it draws. **Modelli per i
+ * vocali** lists the two optional speech models of the catalog with what each one is for (ADR 0092): there is one for
+ * each task, so nothing is chosen, only downloaded.
  */
 @Component({
   selector: 'lyr-model-settings-screen',

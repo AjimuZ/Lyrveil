@@ -8,7 +8,10 @@ export type ProfileSlot = 'text' | RenderStyle;
 export type Tier = 'target' | 'reduced';
 /** The local state of a profile's file: present with the expected size, present with another size, or absent. */
 export type FileState = 'verified' | 'size_mismatch' | 'missing';
-/** The quality presets of an image: the larger one, or a smaller and faster one (docs/image-generation.md, Quality presets). */
+/**
+ * The quality presets of an image: the larger one, or a smaller and faster one (docs/image-generation.md, Quality
+ * presets).
+ */
 export const IMAGE_QUALITIES = ['alta', 'rapida'] as const;
 export type ImageQuality = (typeof IMAGE_QUALITIES)[number];
 /** The prompt families a custom text file can use (docs/models.md, Custom profiles). */
