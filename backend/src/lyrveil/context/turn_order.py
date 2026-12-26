@@ -1,10 +1,21 @@
-"""Which members of a group answer a message, and in which order (ADR 0090, Who answers). Code decides and never the
-model, with no chance in it, so the same chat always gives the same answer."""
+"""Which members of a group answer a message, and in which order (ADR 0090 and ADR 0120, Who answers). Code decides and
+never the model, with no chance in it, so the same chat always gives the same answer."""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+from types import MappingProxyType
 
 from lyrveil.consistency.checks import fold
+from lyrveil.domain.conversations import GroupReplyMode
+from lyrveil.memory.request_words import languages_to_read, phrases, sentences, spans
+
+# How many members answer a message that names nobody, in the mode `some`.
+SOME = 2
+# The words that call every member, and those that make them speak of somebody else, in `prompts/<code>/`.
+EVERYONE_FILE = "group_everyone.txt"
+EVERYONE_CANCEL_FILE = "group_everyone_cancel.txt"
+
+_NEVER: Mapping[str, int] = MappingProxyType({})
 
 
 def called(text: str, members: Mapping[str, str]) -> tuple[str, ...]:
@@ -19,17 +30,78 @@ def called(text: str, members: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(by_name[name] for name in found))
 
 
-def who_answers(text: str, members: Mapping[str, str], opener: str | None) -> tuple[str, ...]:
+def calls_everyone(text: str, language: str | None) -> bool:
+    """Tells whether `text` calls every member of a group with a word such as "ragazzi", "a tutti" or "everyone", in
+    `language`, the one of the chat, or in any other that has the lists.
+
+    A phrase of the list counts wherever it stands. A single word counts only where its clause opens or closes, as a
+    call does, and not right after a word that makes it speak of somebody else ("ho visto i ragazzi"). Neither counts
+    inside a phrase that says something else ("a tutti i costi").
+    """
+    for code in languages_to_read(language, EVERYONE_FILE):
+        listed, cancel = phrases(code, EVERYONE_FILE), phrases(code, EVERYONE_CANCEL_FILE)
+        for words, clause_starts in sentences(text):
+            cancelled = spans(words, cancel)
+            for start, end in spans(words, listed):
+                if any(first <= start and end <= last for first, last in cancelled):
+                    continue
+                if end - start > 1:
+                    return True
+                opens, closes = start in clause_starts, end in clause_starts or end == len(words)
+                if opens or (closes and (words[start - 1],) not in cancel):
+                    return True
+    return False
+
+
+def in_turn(
+    members: Mapping[str, str], opener: str | None, mode: GroupReplyMode, last_wrote: Mapping[str, int] = _NEVER
+) -> tuple[str, ...]:
+    """Returns the ids of all the members, in the order in which they answer a message that names nobody.
+
+    In the mode `all` they keep the order of the chat and turn, so that `opener`, the member that opened the round
+    before, comes last and the first word changes hands. An `opener` that is None or not a member changes nothing.
+
+    In the mode `some` the one that wrote last comes first, because the user most likely answers it, then the others
+    from the one silent for longest. `last_wrote` gives the number of the last message of each member; one that is not
+    there has never written.
+    """
+    everybody = tuple(members)
+    if mode == "all":
+        start = everybody.index(opener) + 1 if opener in everybody else 0
+        return (*everybody[start:], *everybody[:start])
+    writers = [member for member in everybody if member in last_wrote]
+    if not writers:
+        return everybody
+    latest = max(writers, key=last_wrote.__getitem__)
+    others = [member for member in everybody if member != latest]
+    return (latest, *sorted(others, key=lambda member: last_wrote.get(member, 0)))
+
+
+def who_answers(
+    text: str,
+    members: Mapping[str, str],
+    opener: str | None,
+    *,
+    mode: GroupReplyMode = "all",
+    last_wrote: Mapping[str, int] = _NEVER,
+    waiting: Collection[str] = (),
+    language: str | None = None,
+) -> tuple[str, ...]:
     """Returns the ids of the members that answer `text`, in the order in which they write.
 
     `members` gives the first name of each member under its id, in the order of the chat. Those that the text calls
-    answer in the order in which it names them (`called`). When it names nobody everybody answers once: the members keep
-    their order and turn, so that `opener`, the member that opened the round before, comes last and the first word
-    changes hands. An `opener` that is None or not a member changes nothing.
+    answer in the order in which it names them (`called`), in every mode. When it names nobody the rule of the chat
+    decides, in the order of `in_turn`: in the mode `all` everybody answers once, and in the mode `some` the first SOME,
+    or everybody when the text says so (`calls_everyone`). An empty text is a voice note without its transcript, which
+    calls everybody because nobody knows yet whom it names.
+
+    `waiting` are the members whose reply the message joins. In the mode `some` they already answer a text that names
+    nobody, so it calls nobody else, and only then can the answer be empty.
     """
     named = called(text, members)
     if named:
         return named
-    everybody = tuple(members)
-    start = everybody.index(opener) + 1 if opener in everybody else 0
-    return (*everybody[start:], *everybody[:start])
+    order = in_turn(members, opener, mode, last_wrote)
+    if mode == "all" or not text.strip() or calls_everyone(text, language):
+        return order
+    return () if waiting else order[:SOME]

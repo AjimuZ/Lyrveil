@@ -1,0 +1,51 @@
+# Words that call every member of a group in Italian (lyrveil.context.turn_order.calls_everyone, ADR 0120). One phrase
+# per line. A phrase of two words or more counts wherever it stands; a single word only where its clause opens or closes
+# ("ragazzi, che fate?", "come va, gente?"). "tutti" alone is not here: "tutti dicono che piove" calls nobody.
+a tutti
+a tutte
+tutti voi
+voi tutti
+tutte voi
+voi tutte
+tutti quanti
+tutte quante
+tutti e tre
+tutte e tre
+tutti e quattro
+tutte e quattro
+tutti e cinque
+tutte e cinque
+tutti e sei
+tutte e sei
+ciao tutti
+ciao tutte
+buongiorno tutti
+buonasera tutti
+salve tutti
+rispondete tutti
+rispondete tutte
+ditemi tutti
+ditemi tutte
+dite tutti
+scrivete tutti
+fate tutti
+fate tutte
+state tutti
+state tutte
+siete tutti
+siete tutte
+avete tutti
+avete tutte
+pensate tutti
+pensate tutte
+venite tutti
+venite tutte
+ognuno di voi
+ognuna di voi
+ciascuno di voi
+ciascuna di voi
+tutto il gruppo
+ragazzi
+ragazze
+raga
+gente

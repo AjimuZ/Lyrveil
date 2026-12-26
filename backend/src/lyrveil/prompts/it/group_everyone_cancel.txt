@@ -1,0 +1,137 @@
+# What makes the words of group_everyone.txt speak of somebody else in Italian (ADR 0120). A single word cancels a call
+# of one word right after it in its clause: "ho visto i ragazzi", "c'è molta gente". A phrase cancels every call that
+# it holds: "a tutti i costi", "a tutte le ore", "succede a tutti". One word or phrase per line.
+i
+gli
+le
+un
+una
+la
+dei
+degli
+delle
+della
+ai
+alle
+alla
+dai
+dalle
+dalla
+di
+da
+coi
+con
+nei
+sui
+tra
+fra
+per
+come
+quei
+quelle
+quella
+questi
+queste
+questa
+miei
+mie
+mia
+tuoi
+tue
+tua
+suoi
+sue
+sua
+nostri
+nostre
+nostra
+vostri
+vostre
+vostra
+loro
+due
+tre
+quattro
+cinque
+alcuni
+alcune
+certi
+certe
+certa
+tanti
+tante
+tanta
+molti
+molte
+molta
+troppi
+troppe
+troppa
+pochi
+poche
+poca
+altri
+altre
+altra
+brava
+bei
+belle
+giovani
+vecchi
+vecchie
+era
+erano
+eravamo
+gente che
+gente come
+gente di
+gente del
+gente a caso
+ragazzi del
+ragazzi della
+ragazze del
+ragazze della
+a tutti i
+a tutti gli
+a tutte le
+a tutti quelli
+a tutte quelle
+a tutti loro
+a tutte loro
+a tutti e due
+a tutte e due
+tutti quanti loro
+tutti quanti i
+tutti quanti gli
+tutte quante le
+tutti e tre i
+tutti e tre gli
+tutte e tre le
+come a tutti
+come a tutte
+capita a tutti
+capita a tutte
+succede a tutti
+succede a tutte
+capitato a tutti
+successo a tutti
+piace a tutti
+piace a tutte
+piacere a tutti
+davanti a tutti
+davanti a tutte
+insieme a tutti
+insieme a tutte
+in mezzo a tutti
+detto a tutti
+detto a tutte
+raccontato a tutti
+raccontare a tutti
+racconta a tutti
+dice a tutti
+diceva a tutti
+dire a tutti
+c e gente
+c era gente
+sono bravi ragazzi
+sono brave ragazze

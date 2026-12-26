@@ -696,10 +696,16 @@ Chi c'è nel gruppo:
 - **What the reply answers** is the user's newest messages in a row, whoever has answered them since. They look up the
   memories, the reply checks read them, and the budget never takes them from the history.
 - **What a member never reads:** the memories, the state, the notes and the card of another one.
-- **Who answers** (P23.6, `lyrveil/context/turn_order.py`). The members that the message names, in the order in which it
-  names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call Maria. When it
-  names nobody everybody answers once, and the member that opened the round before comes last. Each reply is written
-  after the one before it, so its transcript holds that one too.
+- **Who answers** (P23.6 and P33.2, `lyrveil/context/turn_order.py`). The members that the message names, in the order in
+  which it names them: the whole first name, in any case, with or without accents. "Maria Grazia" does not call Maria.
+  When it names nobody the group's own rule decides ([ADR 0120](decisions/0120-larger-groups.md)):
+  - `all`, the rule of a group of two: everybody answers once, and the member that opened the round before comes last;
+  - `some`, the rule from three: two answer, the one that wrote last and then the one that has been silent for longest.
+    A message that joins a reply still waiting calls nobody else. Words such as "ragazzi", "a tutti" or "everyone" call
+    everybody. They are in `prompts/<code>/group_everyone.txt`, in Italian and English, and what makes them speak of
+    somebody else, as in "ho visto i ragazzi" or "a tutti i costi", is in `group_everyone_cancel.txt`.
+
+  Each reply is written after the one before it, so its transcript holds that one too.
 - **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it names, and nobody
   writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
   one that the member has not answered yet. The order of the replies does not change. A note without a transcript leaves

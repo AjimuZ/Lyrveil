@@ -39,7 +39,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 written, their tests pending; the rest to build |
 | P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
-| P33 | Groups of up to six characters | In progress: P33.1 written, its automated tests pending; the rest planned |
+| P33 | Groups of up to six characters | In progress: P33.1 and a part of P33.2 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
@@ -1201,6 +1201,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   of one character and of two are pinned by their SHA-256. The revision went up and down on a database in memory and the
   tests without a database passed; waiting on T-GRP-20 in the `integration` level.
 - [ ] P33.2 Up to six characters: two answer at a time from three, and words such as "ragazzi" call everybody.
+  Written: who answers a message ([Groups](prompting.md#groups)), whose tests without a database passed. Still to write:
+  the voice notes, the choice of the user and the limit of six. Waiting on T-GRP-13 in the `integration` level.
 - [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
 - [ ] P33.5 A scenario can start a group.

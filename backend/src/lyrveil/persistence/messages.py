@@ -266,6 +266,20 @@ def round_opener(connection: Connection, conversation_id: str) -> str | None:
     return member
 
 
+def last_written(connection: Connection, conversation_id: str) -> dict[str, int]:
+    """Returns the number of the last message of each character that has written in the chat, or is writing now, under
+    its id. A message that is deleted, that failed or that still waits does not count."""
+    rows = connection.execute(
+        text(
+            "SELECT m.character_id, max(m.seq) FROM messages AS m WHERE m.conversation_id = :id "
+            "AND m.author = 'character' AND m.deleted_at IS NULL "
+            "AND m.status IN ('streaming', 'complete', 'interrupted') GROUP BY m.character_id"
+        ),
+        {"id": conversation_id},
+    )
+    return {row[0]: row[1] for row in rows}
+
+
 def last_character_seq(connection: Connection, conversation_id: str, before_seq: int) -> int:
     """Returns the number of the newest character message below `before_seq` that is not deleted, whatever its kind and
     status, or 0 when there is none."""

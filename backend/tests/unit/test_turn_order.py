@@ -1,11 +1,88 @@
-"""Tests of lyrveil/context/turn_order.py: who answers a message of a group, and in which order (T-GRP-05; ADR 0090)."""
+"""Tests of lyrveil/context/turn_order.py: who answers a message of a group, and in which order (T-GRP-05; ADR 0090),
+then two at a time in a larger group and the words that call everybody (T-GRP-13; ADR 0120)."""
 
 import pytest
 
-from lyrveil.context.turn_order import called, who_answers
+from lyrveil.context.turn_order import (
+    EVERYONE_CANCEL_FILE,
+    EVERYONE_FILE,
+    called,
+    calls_everyone,
+    in_turn,
+    who_answers,
+)
+from lyrveil.domain.conversations import GroupReplyMode
+from lyrveil.memory.request_words import phrases
 
 PAIR = {"d": "Dario", "c": "Chiara"}
 THREE = {"n": "Nerea", "i": "Ilario", "t": "Tessa"}
+FOUR = {"a": "Alba", "b": "Bruno", "c": "Carla", "d": "Dario"}
+
+EVERYBODY_IT = [
+    "Ragazzi, che fate stasera?",
+    "Ragazzi che giornata!",
+    "Come va, gente?",
+    "Ciao ragazze",
+    "Raga ci siete?",
+    "Buongiorno a tutti!",
+    "Allora, ragazzi, si parte?",
+    "Ciao a tutte, sono tornata.",
+    "Rispondete tutti, per favore.",
+    "Come state tutti?",
+    "Voglio sapere cosa ne pensa ognuno di voi.",
+    "Tutti e tre mi dovete un caffè.",
+    "Non ho sentito nessuno oggi. Tutto bene, ragazzi?",
+    "E tutti voi dove eravate?",
+]
+SOMEBODY_ELSE_IT = [
+    "Ho visto dei ragazzi strani al parco.",
+    "I ragazzi del corso mi hanno invitata a cena.",
+    "Esco con i ragazzi",
+    "Al mare c'era tanta gente",
+    "C'è gente, ti richiamo.",
+    "Non sopporto la gente",
+    "Tutti dicono che domani piove.",
+    "Ci riesco a tutti i costi.",
+    "Mi scrive a tutte le ore.",
+    "Capita a tutti.",
+    "Ho finito tutto.",
+    "Mia sorella insegna alle ragazze",
+    "Gente che urla sotto casa anche oggi.",
+    "Non piace a tutti, il mio lavoro.",
+    "Che si dice?",
+]
+EVERYBODY_EN = [
+    "Hi everyone!",
+    "Everyone, listen to this.",
+    "How's it going, guys?",
+    "Guys, I'm home.",
+    "What do you all think?",
+    "Y'all awake?",
+    "Good morning, folks",
+    "What are you guys doing tonight?",
+    "Are you guys at home?",
+    "I want an answer from each of you.",
+    "Hello to everyone from Rome.",
+    "Hey all, quick question.",
+    "Is everyone alright?",
+    "I miss all of you.",
+]
+SOMEBODY_ELSE_EN = [
+    "Everyone knows that already.",
+    "I met some guys",
+    "The guys at work are nice.",
+    "I went out with the guys",
+    "He told everyone",
+    "Everyone else went home.",
+    "Is everyone else gone?",
+    "My folks are visiting this weekend.",
+    "Don't trust everyone",
+    "You all right?",
+    "I thought about you all day.",
+    "Say hi to everyone from me.",
+    "Two guys followed me home.",
+    "Nobody called me today.",
+]
 
 
 @pytest.mark.parametrize(
@@ -50,3 +127,74 @@ def test_a_longer_name_does_not_call_the_shorter_one_and_accents_do_not_matter()
     assert who_answers("Maria, vieni con maria grazia?", names, None) == ("m", "g")
     assert who_answers("zoe, e tu?", names, None) == ("z",)
     assert who_answers("E D\u2019Alia che dice?", names, None) == ("o",)
+
+
+def test_two_at_a_time_the_words_go_round_and_the_last_writer_goes_on() -> None:
+    last_wrote: dict[str, int] = {}
+    rounds = []
+    for number in range(1, 5):
+        answer = who_answers("Che bella serata.", FOUR, None, mode="some", last_wrote=last_wrote)
+        last_wrote |= {member: number * 10 + place for place, member in enumerate(answer)}
+        rounds.append(answer)
+    assert rounds == [("a", "b"), ("b", "c"), ("c", "d"), ("d", "a")]
+
+
+def test_everybody_has_a_place_in_the_order_of_a_larger_group() -> None:
+    # Bruno wrote last. Alba and Dario have never written, so they come before Carla, in the order of the chat.
+    assert in_turn(FOUR, None, "some", {"c": 3, "b": 8}) == ("b", "a", "d", "c")
+    assert in_turn(FOUR, "d", "some") == ("a", "b", "c", "d")
+    # Somebody who has left wrote last.
+    assert in_turn(FOUR, None, "some", {"x": 9, "c": 3}) == ("c", "a", "b", "d")
+    assert in_turn(FOUR, "b", "all", {"a": 9}) == ("c", "d", "a", "b")
+    assert in_turn({}, None, "some", {"x": 9}) == ()
+
+
+@pytest.mark.parametrize("mode", ["all", "some"])
+def test_a_name_wins_over_the_rule_of_the_chat_and_over_the_words_for_everybody(mode: GroupReplyMode) -> None:
+    last_wrote = {"a": 5, "b": 6}
+    assert who_answers("Dario, tu che dici?", FOUR, "a", mode=mode, last_wrote=last_wrote) == ("d",)
+    assert who_answers("Ragazzi, dov'è Carla?", FOUR, "a", mode=mode, last_wrote=last_wrote, language="it") == ("c",)
+    three = who_answers("Dario, Alba e Carla: chi viene?", FOUR, "a", mode=mode, last_wrote=last_wrote)
+    assert three == ("d", "a", "c")
+    # A member that already waits is named all the same: the caller adds only those that do not wait yet.
+    assert who_answers("E Dario?", FOUR, "a", mode=mode, last_wrote=last_wrote, waiting={"a"}) == ("d",)
+
+
+def test_the_words_for_everybody_and_a_note_without_its_text_call_the_whole_group() -> None:
+    last_wrote = {"a": 5, "b": 6}
+    everybody = ("b", "c", "d", "a")
+    for text in ("Ciao ragazzi!", "", "  "):
+        assert who_answers(text, FOUR, None, mode="some", last_wrote=last_wrote, language="it") == everybody
+        assert who_answers(text, FOUR, None, mode="some", last_wrote=last_wrote, waiting={"a"}) == everybody
+
+
+def test_a_message_that_joins_a_reply_and_names_nobody_calls_nobody_else_two_at_a_time() -> None:
+    assert who_answers("E poi?", FOUR, None, mode="some", last_wrote={"a": 5}, waiting={"c"}) == ()
+    assert who_answers("E poi?", FOUR, "a", mode="all", waiting={"c"}) == ("b", "c", "d", "a")
+
+
+def test_a_group_of_two_that_keeps_its_rule_answers_as_before() -> None:
+    for text in ("Che bella serata.", "Ciao ragazzi!", ""):
+        for opener, order in ((None, ("d", "c")), ("d", ("c", "d")), ("c", ("d", "c"))):
+            assert who_answers(text, PAIR, opener, last_wrote={"d": 4, "c": 5}, language="it") == order
+
+
+@pytest.mark.parametrize("text", EVERYBODY_IT + EVERYBODY_EN)
+def test_the_words_that_call_everybody(text: str) -> None:
+    # The user writes in any language, whatever the one of the chat is (ADR 0065).
+    for language in ("it", "en", "de", None):
+        assert calls_everyone(text, language), language
+
+
+@pytest.mark.parametrize("text", ["", "?!", *SOMEBODY_ELSE_IT, *SOMEBODY_ELSE_EN])
+def test_the_same_words_about_somebody_else_call_nobody(text: str) -> None:
+    for language in ("it", "en", "de", None):
+        assert not calls_everyone(text, language), language
+
+
+@pytest.mark.parametrize("language", ["it", "en"])
+def test_each_language_has_both_lists(language: str) -> None:
+    calls, cancel = phrases(language, EVERYONE_FILE), phrases(language, EVERYONE_CANCEL_FILE)
+    assert calls
+    assert cancel
+    assert not calls & cancel

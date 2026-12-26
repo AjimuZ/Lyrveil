@@ -1,0 +1,35 @@
+# Words that call every member of a group in English (lyrveil.context.turn_order.calls_everyone, ADR 0120). One phrase
+# per line. A phrase of two words or more counts wherever it stands; a single word only where its clause opens or closes
+# ("everyone, listen", "how is it going, guys?").
+everyone
+everybody
+guys
+folks
+all of you
+each of you
+every one of you
+you all
+y all
+you guys
+you folks
+hi all
+hello all
+hey all
+morning all
+good evening all
+good night all
+goodnight all
+thanks all
+hello to everyone
+hi to everyone
+hello to everybody
+hi to everybody
+is everyone
+is everybody
+how s everyone
+how s everybody
+has everyone
+has everybody
+does everyone
+does everybody
+the whole group

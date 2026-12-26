@@ -1,11 +1,11 @@
 """The rounds of a group on a real database (T-GRP-05; ADR 0090): each member that a message calls gets its reply and
 its job, a message joins the replies that still wait, the replies are written in the order of the chat, and each is cut
-and checked as one of its own member."""
+and checked as one of its own member. Then a group of three, where two answer at a time (T-GRP-13; ADR 0120)."""
 
 import re
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from integration.chats import SECOND, Group
 from integration.test_job_queue import LLM_ONLY
@@ -15,9 +15,12 @@ from lyrveil.events.hub import EventHub
 from lyrveil.jobs.policy import JobKind, JobStatus
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.persistence import conversations as conversation_repository
+from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import RuntimeUnavailableError
 from lyrveil.services.messages import MessageService
+from lyrveil.services.rounds import who_sends_photo
 
 # What closes the prompt of a reply of a group (lyrveil.context.chat_words): it names the member that writes.
 TURN = re.compile(r"Adesso tocca a te, (\w+):")
@@ -94,6 +97,55 @@ def test_a_message_goes_before_the_replies_that_still_wait(migrated: Engine) -> 
     # A repeated send finds the replies that follow its message now.
     assert [reply.id for reply in group.send("Ciao!", "c-1")] == [dario.id]
     assert group.send("E com'è andata?", "c-3") == third
+
+
+def test_two_of_three_answer_a_message_that_names_nobody(migrated: Engine) -> None:
+    group = Group(migrated)
+    tessa = group.join("Tessa")
+    dario, chiara = group.send("Ciao!")
+    assert [dario.character_id, chiara.character_id] == [group.first, SECOND]
+    # Both already wait: the next message adds nobody.
+    assert [reply.id for reply in group.send("Che fate?")] == [dario.id, chiara.id]
+    group.finish(dario, "Ciao!")
+    group.finish(chiara, "Niente.")
+
+    # The one that wrote last goes on, with the one that has been silent for longest.
+    second = group.send("Che bella serata.")
+    assert [reply.character_id for reply in second] == [SECOND, tessa]
+    for reply in second:
+        group.finish(reply, "Vero.")
+    third = group.send("E domani?")
+    assert [reply.character_id for reply in third] == [tessa, group.first]
+    assert len(jobs(migrated)) == 6
+
+    # Dario still has to write, and the word for everybody brings in the two that do not wait.
+    group.finish(third[0], "Pioverà.")
+    everybody = group.send("Ragazzi, ci siete?")
+    assert [reply.character_id for reply in everybody] == [group.first, tessa, SECOND]
+    assert everybody[0].id == third[1].id
+    for reply in everybody:
+        group.finish(reply, "Eccomi.")
+    assert [reply.character_id for reply in group.send("Dario, e tu?")] == [group.first]
+
+
+def test_the_last_writer_sends_the_photo_and_a_reply_that_failed_was_not_written(migrated: Engine) -> None:
+    group = Group(migrated)
+    tessa = group.join("Tessa")
+
+    def sender(content: str) -> str:
+        def work(connection: Connection) -> str:
+            conversation = conversation_repository.get(connection, group.conversation_id)
+            assert conversation is not None
+            return who_sends_photo(connection, conversation, content)
+
+        return read(migrated, work)
+
+    dario, chiara = group.send("Ciao!")
+    group.finish(dario, "Ciao!")
+    write(migrated, lambda connection: message_repository.update_message(connection, chiara.id, status="failed"))
+    assert sender("Mi mandi una foto?") == group.first
+    assert sender("Tessa, mi mandi una foto?") == tessa
+    assert [reply.character_id for reply in group.send("Che bella serata.")] == [group.first, SECOND]
 
 
 def test_a_retry_queues_every_job_that_a_full_queue_or_a_crash_left_out(migrated: Engine) -> None:

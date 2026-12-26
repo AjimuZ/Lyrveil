@@ -18,6 +18,7 @@ from lyrveil.domain.messages import (
 )
 from lyrveil.jobs.queue import JobQueue
 from lyrveil.jobs.scheduler import write
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.services.conversations import ConversationService
 from lyrveil.services.messages import MessageService
@@ -53,27 +54,42 @@ def add_second_member(connection: Connection, conversation_id: str, now: str) ->
 
 class Group:
     """A new group of Dario, the member `first`, and Chiara, the member SECOND, on `engine`, with its services on
-    `queue`."""
+    `queue`. `join` makes it larger."""
 
     def __init__(self, engine: Engine, queue: JobQueue | None = None) -> None:
         self.engine = engine
         self.queue = queue or JobQueue()
         self.messages = MessageService(engine, self.queue)
         self.first = new_id()
+        self.names: dict[str | None, str] = {None: "Io", self.first: "Dario", SECOND: "Chiara"}
         now = to_utc_text(self.queue.now())
+        self._add_character(self.first, "Dario", "Venturi")
+        self.conversation_id = ConversationService(engine).create(self.first).id
+        write(engine, lambda connection: add_second_member(connection, self.conversation_id, now))
 
-        def add_dario(connection: Connection) -> None:
+    def _add_character(self, character_id: str, first_name: str, last_name: str) -> None:
+        def work(connection: Connection) -> None:
             connection.execute(
                 text(
                     "INSERT INTO characters (id, first_name, last_name, age, status, created_at, updated_at) "
-                    "VALUES (:id, 'Dario', 'Venturi', 34, 'active', :now, :now)"
+                    "VALUES (:id, :first, :last, 34, 'active', :now, :now)"
                 ),
-                {"id": self.first, "now": now},
+                {"id": character_id, "first": first_name, "last": last_name, "now": to_utc_text(self.queue.now())},
             )
 
-        write(engine, add_dario)
-        self.conversation_id = ConversationService(engine).create(self.first).id
-        write(engine, lambda connection: add_second_member(connection, self.conversation_id, now))
+        write(self.engine, work)
+
+    def join(self, first_name: str) -> str:
+        """Stores a new character and puts it in the group after the others. Returns its id."""
+        character_id = new_id()
+        self.names[character_id] = first_name
+        self._add_character(character_id, first_name, "Neri")
+
+        def work(connection: Connection) -> None:
+            assert conversation_repository.add_member(connection, self.conversation_id, character_id)
+
+        write(self.engine, work)
+        return character_id
 
     def send(self, content: str, client_message_id: str | None = None) -> list[Message]:
         """Sends a message of the user and returns the replies that wait for it, in order."""
@@ -96,9 +112,8 @@ class Group:
     def shown(self) -> list[tuple[str, str]]:
         """Returns the first name of who wrote each message of the chat, "Io" for the user, with its text, "…" while it
         is awaited."""
-        names = {None: "Io", self.first: "Dario", SECOND: "Chiara"}
         items = self.messages.history(self.conversation_id).items
-        return [(names[item.character_id], "…" if item.status in PENDING else item.content) for item in items]
+        return [(self.names[item.character_id], "…" if item.status in PENDING else item.content) for item in items]
 
 
 def write_message(

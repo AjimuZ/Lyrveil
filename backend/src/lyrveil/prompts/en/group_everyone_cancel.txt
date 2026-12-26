@@ -1,0 +1,146 @@
+# What makes the words of group_everyone.txt speak of somebody else in English (ADR 0120). A single word cancels a call
+# of one word right after it in its clause: "the guys at work", "I told everyone". A phrase cancels every call that
+# it holds: "everyone else", "everyone knows". One word or phrase per line.
+the
+these
+those
+some
+two
+three
+four
+other
+many
+few
+several
+most
+of
+not
+nearly
+almost
+my
+your
+his
+her
+their
+our
+with
+without
+for
+by
+from
+to
+at
+like
+than
+about
+before
+after
+old
+young
+good
+nice
+bad
+cute
+hot
+meet
+met
+meeting
+date
+dating
+see
+saw
+know
+knows
+tell
+told
+telling
+ask
+asked
+show
+showed
+trust
+hate
+hates
+love
+loves
+older
+younger
+single
+cool
+everyone else
+everybody else
+everyone in
+everybody in
+everyone at
+everybody at
+everyone from
+everyone on
+everyone who
+everybody who
+everyone is
+everybody is
+everyone s
+everybody s
+everyone was
+everybody was
+everyone has
+everybody has
+everyone had
+everyone knows
+everybody knows
+everyone knew
+everyone says
+everybody says
+everyone said
+everyone thinks
+everybody thinks
+everyone thought
+everyone loves
+everybody loves
+everyone likes
+everybody likes
+everyone hates
+everybody hates
+everyone wants
+everybody wants
+everyone needs
+everybody needs
+everyone does
+everybody does
+everyone makes
+everyone goes
+everyone should
+everyone can
+everyone will
+everyone would
+everyone around
+everyone there
+guys who
+guys like
+guys from
+guys at
+guys in
+guys are all
+folks who
+folks at
+folks in
+folks from
+you all right
+you all day
+you all night
+you all the
+you all over
+you all about
+you all alone
+you all by
+you all my
+not all of you
+is everyone else
+is everybody else
+has everyone else
+does everyone else
+say hi to everyone
+say hello to everyone
+say hi to everybody
+say hello to everybody
+thanks all the same

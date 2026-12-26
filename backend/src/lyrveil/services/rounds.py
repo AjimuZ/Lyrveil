@@ -2,12 +2,13 @@
 
 A message joins the replies that have shown nothing yet, one in a private chat and one for each member that still has to
 write in a group: it goes before them all. Whoever it calls and is not already waiting gets one more reply, so a private
-chat is a group of one that every message calls. Written messages and voice notes enter the chat here.
+chat is a group of one that every message calls. Who is called is the rule of lyrveil.context.turn_order. Written
+messages and voice notes enter the chat here.
 
 Every function works in the caller's write transaction and never commits.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Connection
@@ -40,10 +41,10 @@ class Place:
 def take_place(connection: Connection, conversation: Conversation, content: str, now: str) -> Place:
     """Returns the place of a message that the user sends now. The caller stores it under that number, then adds the
     replies of `Place.called`. `content` tells which members of a group it calls; the empty one of a voice note calls
-    them all."""
+    them all. Where two members answer at a time, a content that names nobody and joins a reply calls nobody else."""
     joined = _open_replies(connection, conversation.id)
-    waiting = {reply.character_id for reply in joined}
-    called = tuple(member for member in _called(connection, conversation, content) if member not in waiting)
+    waiting = {reply.character_id for reply in joined if reply.character_id is not None}
+    called = tuple(member for member in _called(connection, conversation, content, waiting) if member not in waiting)
     seq = repository.take_seq(connection, conversation.id, now)
     if not joined:
         return Place(seq, (), called)
@@ -153,11 +154,22 @@ def insert_with_variant(
     return _reload(connection, message_id)
 
 
-def _called(connection: Connection, conversation: Conversation, content: str) -> tuple[str, ...]:
-    """Returns the members that answer the message, in order: the one character of a private chat, always."""
+def _called(
+    connection: Connection, conversation: Conversation, content: str, waiting: Collection[str] = ()
+) -> tuple[str, ...]:
+    """Returns the members that answer the message, in order: the one character of a private chat, always. It is empty
+    only when the members in `waiting` already answer it."""
     if not conversation.is_group:
         return (conversation.character_id,)
-    return who_answers(content, _first_names(conversation), repository.round_opener(connection, conversation.id))
+    return who_answers(
+        content,
+        _first_names(conversation),
+        repository.round_opener(connection, conversation.id),
+        mode=conversation.reply_mode,
+        last_wrote=repository.last_written(connection, conversation.id),
+        waiting=waiting,
+        language=conversation.effective_language,
+    )
 
 
 def _first_names(conversation: Conversation) -> dict[str, str]:
