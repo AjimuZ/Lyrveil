@@ -25,6 +25,7 @@ from lyrveil.api import (
     images,
     jobs,
     lan,
+    look,
     lore,
     media,
     memories,
@@ -76,6 +77,7 @@ from lyrveil.persistence.database import (
 )
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.image_runtime import ImageRuntime
+from lyrveil.ports.picture_reader import PictureReader
 from lyrveil.ports.speech_runtime import SpeechRuntime
 from lyrveil.ports.text_runtime import TextRuntime
 from lyrveil.runtimes.comfyui import ComfyUiRuntime
@@ -164,9 +166,9 @@ class Worker:
     of memory lower the launch level. With `gpu_states` and `lifecycle_events`, LifecycleEventRecorder copies the
     orchestrator's events into `model_lifecycle_events` at each new state. With `maintenance`, the worker runs
     `maintenance` jobs with it: the model reload and the custom file hash of ModelMaintenance. `speech_runtime` is a
-    factory of the optional speech service (ADR 0092); without it no voice model is ready, and the voice notes wait in
-    the queue. `main` passes ComfyUiRuntime, SpeechServiceRuntime, the OrchestratorClient for the four orchestrator
-    ports, the LaunchLevels of the data volume and ModelMaintenance; tests pass fakes.
+    factory of the optional speech service (ADR 0092); without it no voice model is ready, the voice notes wait in the
+    queue and no picture is read. `main` passes ComfyUiRuntime, SpeechServiceRuntime, the OrchestratorClient for the
+    four orchestrator ports, the LaunchLevels of the data volume and ModelMaintenance; tests pass fakes.
     """
 
     text_runtime: Callable[[], AbstractAsyncContextManager[TextRuntime]]
@@ -222,7 +224,8 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
     VisualProfileTranslationService, `memory_extraction` and
     `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
     ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
-    speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and a second JobScheduler on
+    speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and in
+    `app.state.picture_reader` when it reads pictures too (ADR 0116). A second JobScheduler on
     the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService)
     and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). With the speech runtime and
     `app.state.voice_model` a reply can be a voice message (SpokenReplies). The first scheduler aborts a stopped run's
@@ -246,6 +249,10 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
         speech_runtime: SpeechRuntime | None = None
         if worker.speech_runtime is not None:
             speech_runtime = await stack.enter_async_context(worker.speech_runtime())
+        # One service holds the three models, so its client reads the pictures too. The speech doubles of tests do not.
+        picture_reader: PictureReader | None = (
+            speech_runtime if isinstance(speech_runtime, SpeechServiceRuntime) else None
+        )
         reply_source: ReplySource = worker.replies
         template_source: TemplateSource = worker.replies.template
         before_text: Callable[[], Awaitable[None]] | None = None
@@ -367,12 +374,14 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             app.state.scheduler = scheduler
             app.state.speech_scheduler = speech_scheduler
             app.state.speech = speech_runtime
+            app.state.picture_reader = picture_reader
             try:
                 yield
             finally:
                 app.state.scheduler = None
                 app.state.speech_scheduler = None
                 app.state.speech = None
+                app.state.picture_reader = None
                 replies.close()
                 group.cancel_scope.cancel()
 
@@ -449,6 +458,7 @@ def create_app(
     app.state.scheduler = None
     app.state.speech_scheduler = None
     app.state.speech = None
+    app.state.picture_reader = None
     app.state.proactive = proactive
     if proactive is not None:
         proactive.publish_to(app.state.events)
@@ -477,6 +487,7 @@ def create_app(
     app.include_router(system.router, prefix=API_PREFIX)
     app.include_router(backups_api.router, prefix=API_PREFIX)
     app.include_router(voice.router, prefix=API_PREFIX)
+    app.include_router(look.router, prefix=API_PREFIX)
     app.include_router(events.router)
     app.include_router(media.router)
     headers = documented_headers(settings.http_port)

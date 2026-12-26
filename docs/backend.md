@@ -39,11 +39,13 @@ backend/
                          manager's bounded deltas and replay; P04.6)
     context/             ContextBuilder, token budgets, length bands, block texts, token counts
     policy/              The content policy, data only (ADR 0062): forbidden.py (age floor, chat limits, guard lists,
-                         negative image tags) and its mirror allowed.py (fiction frame, guard exceptions, positive
-                         image tags)
+                         negative image tags, what refuses a picture) and its mirror allowed.py (fiction frame, guard
+                         exceptions, positive image tags)
     prompts/             Prompt modules, pattern lists by language, structured schemas (no PromptTemplateService)
     images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader;
-                         settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073)
+                         settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073);
+                         look.py and vocabulary/look.v1.json (from the scores of a picture to the words of a card; pure,
+                         ADR 0116; what refuses a picture is in policy/)
     voice/               The voice of a character: catalog.py (the ten voices and how they sound), matching.py (which one
                          suits a card), spoken_text.py and numbers_it.py (the words said for a message), policy.py (when
                          a reply is spoken); pure (ADR 0095). request_detector.py: a voice message asked for in words
@@ -955,6 +957,10 @@ standard library records alike:
 - an exception becomes `error_type` and `traceback`, a list of file, line and function. Its
   message is left out, because messages such as validation errors can quote user text;
 - every other field is removed, and its name is listed in `dropped_fields`.
+
+The records of a library have texts that Lyrveil did not choose. At `DEBUG` Pillow writes the EXIF values of the
+pictures it opens, such as a place or a name, so since P29.5 `media/images.py` keeps its loggers at `INFO` at every
+level.
 
 The Uvicorn access log is off, because request paths and queries can carry user text. The access log of nginx, in the
 frontend container, leaves the query string out ([Security](security.md#privacy)).

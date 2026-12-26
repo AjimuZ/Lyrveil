@@ -752,6 +752,9 @@ Docker on Windows or the graphics card, and the app with the real models, have s
 
 ### Fixed
 
+- With the log level `DEBUG`, the backend no longer writes the text inside an uploaded picture (EXIF) in its log.
+  Written, not yet run.
+- A grey picture with 16 bits a pixel is no longer uploaded as an almost white one. Written, not yet run.
 - A sound file that cannot be sent as a voice message always says why. When the file was refused at once, the reason
   could close by itself before you read it, because the browser tells of the close of a dialog a moment late. This holds
   for every dialog that opens again right after it closed. Written, and its new unit test has not run on this computer.

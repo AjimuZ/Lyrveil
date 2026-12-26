@@ -310,6 +310,67 @@ The form does not see the tags that a portrait writes. The next request names th
 `with_drafted_tags` gives them to the card wherever the user did not choose others, so the look is translated once and the
 character is saved with the tags its picture shows. A text that the user rewrote after the portrait waits for its own.
 
+## The look from a picture
+
+[ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md). The user can give a drawing of the character
+instead of describing it. A small model on the processor reads the picture, and the editor gets words for **Aspetto**:
+a text and the English tags of each field. Only the words pass. No picture is drawn from the pixels, so the portrait
+has the same look and another face.
+
+Written in P29.5, not yet run: the rules (`lyrveil.images.look`) and the [routes](api.md#the-look-from-a-picture)
+(T-CHR-24). How well the model reads the pictures of Lyrveil is not measured, and it learned from drawings, not from
+photographs.
+
+1. The picture is decoded with the checks of an upload. The model gets it whole, upright and centred on a white square
+   of 448 pixels.
+2. The model gives a score from 0 to 1 to each tag of its fixed list of 10,861. Lyrveil reads only those of
+   `images/vocabulary/look.v1.json`, 685 of them, and ignores the rest.
+3. A picture that the model finds explicit is refused, and so is one with a sign of a child, from a score of 0.2653.
+   That is lower than for the words: here a missed sign costs more than a false one. The names of the signs and the
+   score are in the [content policy](security.md#content-safeguards); the list only says where the model puts each one,
+   and it does not load without all of them.
+4. A picture with nobody, or with several people, proposes nothing. A sheet with several views of one character counts
+   as one person when the model is at least as sure of `solo` as of several people.
+5. A word is proposed from a score of 0.35. The user reads and corrects it before a save.
+
+| Field | What a picture can propose |
+| --- | --- |
+| Hair | One colour, one length and up to 4 hairstyles |
+| Eyes | One colour |
+| Face | The skin, freckles, beard, stubble, goatee and moustache |
+| Distinctive marks | Up to 4 scars, moles, birthmarks and tattoos, also two of the same kind |
+| Accessories | Up to 4, such as round glasses or a necklace |
+| Clothes | Up to 8 garments with their colour, at most one of each kind. The details, such as a tie, are left out first |
+
+- **Never proposed:** the shape of the face, the body, the age, the sex, a name, an expression, a place and the style
+  of the pictures. The model also knows the names of drawn characters. None of them is in the list, and a test keeps
+  it so.
+- **The highest score wins, and a kind goes before what it is a kind of.** Glasses at 0.98 win over sunglasses at 0.36,
+  because sunglasses are something else. `round glasses` win over `glasses`, which the model always says with them.
+- **Every mark is kept**: a scar on the cheek and one on the arm are two scars. Only a scar without a place gives way to
+  one with a place, and so do a mole and a tattoo.
+- Tags that the vocabulary does not have become the nearest one it has, such as aqua hair and `blue hair`; the text
+  keeps the finer word. A colour with no near one, such as pink eyes, two-tone hair or blue skin, proposes nothing when
+  it has the highest score, because the next colour would be a wrong one.
+- **The colour goes to the garment.** The model says `white shirt` and `t-shirt` of the same garment, and the card
+  gets `white t-shirt`. A test checks every garment in every colour against the rules of a card and of a picture. In
+  Italian the colour goes before a part of the garment, `mantello nero col cappuccio`, so that it is not that of the
+  hood. A garment has English words of its own where its tag reads wrong in a sentence, such as `Hawaiian shirt`, and
+  the tag stays as it is.
+- **A dress, a suit or another garment that covers the legs** goes only when the model is surer both of a garment of the
+  upper body, such as a shirt or a jacket but not a vest, and of a skirt or trousers. Then the separate clothes stay.
+  Otherwise it stays, and no skirt or trousers are worn with it. Of the other clothes that it covers, only those with a higher score
+  stay beside it, as in `Camicia bianca, completo elegante, cravatta`.
+- **A sweater vest takes the place of a sweater, and a robe that of a tunic, a cardigan, a jacket or a coat**, only when
+  the model is at least as sure of it as of them. What is worn under a robe stays.
+- **Clothes are left out** when the picture has pupil clothes, swimwear or underwear alone, or somebody undressed, and
+  when nothing was read but details such as a tie or a pair of boots. The other fields are still proposed.
+- **Colours are left out** when the picture is in black and white.
+- **The limits of the list.** It has no word for auburn hair or hazel eyes, and none for a build. It leaves out
+  clothes that show the body, such as a crop top, even when they are ordinary ones. The user writes what is missing.
+
+Nothing of the picture is kept, and no log line says what it showed ([Security](security.md#content-safeguards)).
+
 ## Avatars and images
 
 | Action | Implementation |

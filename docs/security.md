@@ -128,6 +128,7 @@ Error responses are generic. An unexpected exception answers `500` with the code
 | Message | 8000 characters |
 | Character fields | Lengths in the schema |
 | Upload | PNG, JPEG, WebP. 15 MB. Magic bytes checked, decoded by Pillow, re-encoded without metadata, maximum 8192 x 8192, `Image.MAX_IMAGE_PIXELS` set |
+| Picture for a look (P29.5) | The checks of an upload, on a body counted as it arrives. Nothing is re-encoded or stored: the pixels become a square of 448 pixels for the model. The scores must be as many as the tags of the model |
 | Character file | 64 MB. Strict schema, version check. A character picture also gets the checks of its row in [Version 1.1 inputs](#version-11-inputs-planned) |
 | Image parameters | Ranges and allowlists from [Configuration](configuration.md#images) |
 | Search text | Tokenized and quoted, so FTS5 query syntax cannot be injected. The search in one chat does not use FTS5: it compares plain text in Python, at most 200 characters |
@@ -266,9 +267,11 @@ open until T-GPU-01.
 Neither runtime API has authentication. Their network position is what protects them.
 
 The speech service has no authentication either, and the same position ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-models.md)).
-It mounts the models read-only and no data, and keeps a recording and a text in memory only while it works on them. A
-recording is accepted only as one fixed form of WAV, so no compressed audio from outside is ever decoded
-([contract](runtime-contracts.md#speech-service)). It logs codes and reasons, never a text or a transcript.
+It mounts the models read-only and no data, and keeps a recording, a text, the pixels of a picture and its scores in
+memory only while it works on them. A recording is accepted only as one fixed form of WAV, and a picture only as pixels
+of one size, so no compressed audio and no image file is ever decoded there
+([contract](runtime-contracts.md#speech-service)). It logs codes and reasons, never a text, a transcript, a pixel or a
+score.
 
 ## Model output and prompt injection
 
@@ -303,6 +306,7 @@ The remaining effect is limited to the text of one conversation, which belongs t
 | Draft request | Text check before the model runs, the one on [real people](#real-people) included |
 | Direction of a new version of a reply | The text check for minors, before anything is queued ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
 | Image request | Text describing a minor is refused before anything is saved: a chat message read as a request, a voice note (whose text is then not stored), the explicit request, an avatar or another picture of the character (ADR 0103). So is a request for the likeness of a [real person](#real-people); a proposal of the character that asks for one is not shown |
+| Picture given for the look of a character (P29.5, [ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)) | Refused when the model finds it explicit or finds a sign of a child in it, with one answer that does not say which. The model can miss either. Pupil clothes, swimwear, underwear and nudity never become clothes of a card, and what is proposed comes from a closed list that a test checks with the rules of a card. Written, not yet run |
 | Scene tags | Refused when they describe a minor, nudity or underwear worn alone; the look of other people in a photo too ([ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)) |
 | Final image prompt | `adult` in every positive prompt, a photo without people and one of other people included; an adult age band for every person drawn, no word for a young look in any style ([ADR 0115](decisions/0115-no-word-for-a-young-look-in-any-picture.md)), and in a photograph the age as a number, clothes for everybody, underwear only under the clothes of an outfit and no name of a person ([ADR 0105](decisions/0105-the-words-of-a-photograph.md)); safety negative always appended. Nothing in the card or the scene can negate the adult look or the clothes, and no image has a CFG at which the negative does nothing (ADR 0103) |
 | Stored prompt drawn again | The checks of the two rows above (ADR 0103). A prompt edited by the user is not accepted yet |
@@ -316,13 +320,19 @@ Every rule of this table is in the content policy, two mirrored files of data in
 
 - `forbidden.py` holds what is never allowed: the age floor `MIN_AGE`, the chat limits of block 1, the word lists the
   guard refuses, every negative image tag, the safety negative included, the words for what no picture draws and for
-  what no negative holds, the names of famous people, and the lowest CFG.
+  what no negative holds, the signs of a child and the rating that refuse a picture given for a look, with the score
+  from which a sign counts, the names of famous people, and the lowest CFG.
 - `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
   guard lets through, and every positive image tag Lyrveil adds, `adult` included.
 
 The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
-the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`, `images/safeguards.py` and `images/workflows.py`. The database `CHECK`s of migrations `0003` and `0020`
-hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
+the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`, `images/safeguards.py`,
+`images/workflows.py` and `images/look.py`. The database `CHECK`s of migrations `0003` and `0020` hold the same age
+floor, and `backend/tests/unit/test_policy.py` checks that they agree.
+
+What a picture may propose is no rule of the policy but a closed list, `images/vocabulary/look.v1.json`, which the tests
+check against the policy. The file also holds the place of each sign of a child in the model's output. It cannot take a
+sign away: without one of them it does not load, and no picture is read.
 
 ### Character data
 
@@ -407,6 +417,12 @@ somebody. The user answers for the pictures.
   a description without a name pass. The namesake of a famous person is refused. A name goes in `FAMOUS_PEOPLE` of
   `policy/forbidden.py` and an exception in `policy/allowed.py`, each with a case in `test_likeness.py`.
 - **Not configurable**, like the content guard: the module and its lists read no setting, environment variable or file.
+- **A picture given for a look** (P29.5, [The look from a picture](character-system.md#the-look-from-a-picture)). **No
+  code can tell the photo of a real person from another picture**, and Lyrveil does not say that it can. What limits
+  the harm is what may pass: a few words on hair, eyes, skin, marks, accessories and clothes, which describe many
+  people. The shape of the face, the body, the age and a name never pass, and no picture is drawn from the pixels. The
+  page asks for drawings or invented characters and not for the photo of a real person. A user who does it anyway is
+  not stopped.
 - **Open.** No picture carries a visible mark that says it is generated.
 
 ## Version 1.1 inputs (planned)
@@ -453,6 +469,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | `memory_extraction_runs.raw_output` | 30 days. Written since P04.2a; the removal, a `maintenance` job, is not delivered yet |
 | `prompt_assemblies` | Newest 200 per conversation, trimmed on every insert (since P04.9b). `prompt_text` only while diagnostic mode is on |
 | Portraits of characters not saved yet | 24 hours after they ended, the picture and the job with its look and prompts (P28.2, [ADR 0109](decisions/0109-a-portrait-before-the-character-is-saved.md)) |
+| A picture given for a look (P29.5) | Not kept: no file in the data volume, no row, no job, no log line. While it is read, a part over 1 MB waits in an unnamed temporary file in `/tmp`, which is memory in the container and closes with the request |
 | `model_lifecycle_events` | Newest 50,000 rows, trimmed on every insert (since P06.5) |
 | Backups | Newest 7 in the data volume, the ones before a migration included; newest 14 in the Windows folder (`LYRVEIL_BACKUP_KEEP`, P25.18) |
 | Docker logs | 5 files of 10 MB per service |

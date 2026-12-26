@@ -1,8 +1,10 @@
 """Checks, cleans and re-encodes uploaded images with Pillow, crops stored ones and writes their thumbnails
-(docs/security.md, Input validation; docs/character-system.md, Avatars and images)."""
+(docs/security.md, Input validation; docs/character-system.md, Avatars and images). It also turns an upload that is not
+stored into the pixels that a picture reader takes (ADR 0116)."""
 
 import hashlib
 import io
+import logging
 import warnings
 from dataclasses import dataclass
 
@@ -17,8 +19,11 @@ THUMBNAIL_SIDE = 512
 # Pillow warns when an image declares more pixels than this and refuses twice as many. The warning is turned into a
 # refusal below, so no image over 8192 x 8192 pixels is ever decoded, whatever its file size.
 Image.MAX_IMAGE_PIXELS = MAX_SIDE * MAX_SIDE
+# At DEBUG, Pillow writes the values of a picture's EXIF in the log: a place, a name, a description. No level of the log
+# may hold them (docs/backend.md, Logging).
+logging.getLogger("PIL").setLevel(logging.INFO)
 
-_TOO_LARGE_BYTES = "L'immagine supera i 15 MB."
+TOO_LARGE_BYTES = "L'immagine supera i 15 MB."
 _TOO_LARGE_PIXELS = "L'immagine supera 8192 x 8192 pixel."
 _UNSUPPORTED = "Il file non è un'immagine PNG, JPEG o WebP valida."
 _CROP_OUTSIDE = "Il ritaglio deve stare dentro l'immagine."
@@ -68,6 +73,18 @@ def sniff(data: bytes) -> ImageFormat | None:
     return None
 
 
+def _eight_bits(image: Image.Image) -> Image.Image:
+    """Returns a grey `image` of 16 bits a pixel, as a PNG can be, with 8 bits, and any other as it is. Pillow's own
+    conversion would not scale the values but cut them at 255, and leave a white picture."""
+    if not image.mode.startswith("I"):
+        return image
+    grey = image.point(lambda value: value / 256).convert("L")
+    # The one shade that a PNG calls transparent has 16 bits too.
+    if isinstance(grey.info.get("transparency"), int):
+        grey.info["transparency"] //= 256
+    return grey
+
+
 def _open_clean(data: bytes, image_format: ImageFormat) -> Image.Image:
     """Returns the first frame of `data` decoded as `image_format`, turned upright by its EXIF orientation, in a new RGB
     or RGBA image whose metadata is empty: no EXIF, ICC profile, XMP or text chunks survive.
@@ -83,7 +100,7 @@ def _open_clean(data: bytes, image_format: ImageFormat) -> Image.Image:
             if width > MAX_SIDE or height > MAX_SIDE:
                 raise PayloadTooLargeError(_TOO_LARGE_PIXELS)
             image.load()
-            upright = ImageOps.exif_transpose(image)
+            upright = _eight_bits(ImageOps.exif_transpose(image))
             mode = "RGBA" if upright.has_transparency_data else "RGB"
             converted = upright.convert(mode)
         except PayloadTooLargeError:
@@ -127,20 +144,40 @@ def _encode(image: Image.Image, image_format: ImageFormat) -> EncodedImage:
     )
 
 
-def prepare_upload(data: bytes, declared_type: str | None) -> EncodedImage:
-    """Returns the upload `data` re-encoded in its own format without metadata, with its thumbnail.
+def _open_upload(data: bytes, declared_type: str | None) -> tuple[Image.Image, ImageFormat]:
+    """Returns the image of the upload `data`, as `_open_clean` does, with its format.
 
     `declared_type` is the media type the client sent, or None when it sent none; the magic bytes decide the format,
     and a declared type must agree with them. Raises PayloadTooLargeError over MAX_UPLOAD_BYTES or over the pixel
     limits, and UnsupportedMediaError for bytes that are not PNG, JPEG or WebP, a declared type that disagrees, or a
-    file Pillow cannot decode. An animated file keeps its first frame only.
+    file Pillow cannot decode.
     """
     if len(data) > MAX_UPLOAD_BYTES:
-        raise PayloadTooLargeError(_TOO_LARGE_BYTES)
+        raise PayloadTooLargeError(TOO_LARGE_BYTES)
     image_format = sniff(data)
     if image_format is None or (declared_type is not None and declared_type != image_format.media_type):
         raise UnsupportedMediaError(_UNSUPPORTED)
-    return _encode(_open_clean(data, image_format), image_format)
+    return _open_clean(data, image_format), image_format
+
+
+def prepare_upload(data: bytes, declared_type: str | None) -> EncodedImage:
+    """Returns the upload `data` re-encoded in its own format without metadata, with its thumbnail. An animated file
+    keeps its first frame only. Raises what `_open_upload` raises."""
+    return _encode(*_open_upload(data, declared_type))
+
+
+def reader_pixels(data: bytes, declared_type: str | None, side: int) -> bytes:
+    """Returns the upload `data` as the pixels of a square of `side`: the rows from the top, each pixel as blue, green
+    and red from 0 to 255. The whole picture is in it, upright, centred on white, and never stretched; what was
+    transparent is white. The tagging model expects a picture like that. Raises what prepare_upload raises, and writes
+    nothing."""
+    image, _ = _open_upload(data, declared_type)
+    longest = max(image.size)
+    square = Image.new("RGB", (longest, longest), "white")
+    corner = ((longest - image.width) // 2, (longest - image.height) // 2)
+    square.paste(image, corner, image if image.mode == "RGBA" else None)
+    red, green, blue = square.resize((side, side), Image.Resampling.BICUBIC).split()
+    return Image.merge("RGB", (blue, green, red)).tobytes()
 
 
 def thumbnail(data: bytes) -> bytes:

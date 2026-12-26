@@ -24,7 +24,7 @@ from lyrveil.consistency.content_guard import (
 from lyrveil.domain import card as card_module
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.errors import ContentPolicyBlockedError, ValidationFailedError
-from lyrveil.images import safeguards
+from lyrveil.images import look, safeguards
 from lyrveil.policy import allowed, forbidden
 from lyrveil.policy.allowed import UNCHECKED_FIELDS
 from lyrveil.policy.forbidden import MIN_AGE
@@ -440,6 +440,9 @@ def test_no_setting_or_configuration_file_can_change_the_minor_safeguards(monkey
     safeguards_path = Path(safeguards.__file__)
     assert imports_of(safeguards_path) <= ALLOWED_IMPORTS | {"lyrveil.consistency.content_guard"}
     assert not names_of(safeguards_path) & FORBIDDEN_NAMES
+    # The rules of a picture read one file, the places of the model's tags. It is part of the code, and it does not load
+    # without every sign of a child of the policy (tests/unit/test_look_vocabulary.py, ADR 0116).
+    assert names_of(Path(look.__file__)) & FORBIDDEN_NAMES == {"Path", "read_text"}
     policy_folder = Path(forbidden.__file__).parent
     assert sorted(path.name for path in policy_folder.glob("*.py")) == ["__init__.py", "allowed.py", "forbidden.py"]
     for path in policy_folder.glob("*.py"):

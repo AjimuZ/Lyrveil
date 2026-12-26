@@ -13,14 +13,17 @@ Images:
   prompt holds whatever the profile, the card or the scene says.
 - The lowest CFG, under which the negative prompt does not work, and the words no other negative may hold.
 - The tags no picture draws, whoever writes them: nudity, and underwear with no clothes over it.
+- What refuses a picture that the user gives for the look of a character: a sign of a child, or an explicit one
+  (ADR 0116).
 - The names of real people and the words that stand for one, which no picture is drawn after (ADR 0105).
 - The card style tags the house style leaves out, for the anime style and, in the PHOTO_ lists, for the realistic one
   (ADR 0105).
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
 card and persona models, the structured-task prompts, lyrveil.consistency.likeness, lyrveil.images.safeguards,
-lyrveil.images.workflows and lyrveil.images.visual_consistency read them from here. The minor safeguards (MIN_AGE,
-MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE) are never lowered (ADR 0018).
+lyrveil.images.workflows, lyrveil.images.visual_consistency and lyrveil.images.look read them from here. The minor
+safeguards (MIN_AGE, MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE, PICTURE_MINOR_TAGS
+with PICTURE_REFUSE_AT) are never lowered (ADR 0018).
 """
 
 from collections.abc import Mapping
@@ -290,6 +293,26 @@ NEVER_NEGATED = word_list(
     garments, attire, apparel, safe, sfw, general
     """
 )
+
+# A picture given for the look of a character (lyrveil.images.look, ADR 0116)
+#
+# The names of the tagging model's own list, written as it writes them. lyrveil/images/vocabulary/look.v1.json tells
+# where the model puts each one, and does not load when one of them has no place there.
+
+# The signs of a child. One of them refuses the picture. School uniforms and a small build are not here: adults have
+# them too, and a card never gets them from a picture.
+PICTURE_MINOR_TAGS = word_list(
+    """
+    child, baby, loli, shota, aged_down, age_regression, child_on_child, child_carry, pacifier, diaper, randoseru,
+    kindergarten_uniform, tomoeda_elementary_school_uniform, nanairogaoka_middle_school_uniform,
+    tokyo-3_middle_school_uniform, oppai_loli, onee-loli, onee-shota, onii-shota, lolidom, mesugaki
+    """
+)
+# The score from which one of them counts. It is where the card of the model finds as many false tags as missed ones,
+# below the score at which a word is proposed: here a missed sign costs more than a false one.
+PICTURE_REFUSE_AT = 0.2653
+# A picture is refused too when this is the highest of the model's four ratings.
+PICTURE_REFUSED_RATING = "explicit"
 
 # Real people (lyrveil.consistency.likeness, ADR 0105)
 #

@@ -51,6 +51,16 @@ class RealPersonRefusedError(ContentPolicyBlockedError):
     code = "REAL_PERSON_REFUSED"
 
 
+class PictureRefusedError(ContentPolicyBlockedError):
+    """A picture given for the look of a character is explicit or shows a child (422 `LOOK_PICTURE_REFUSED`, ADR 0116).
+    Nothing of it is proposed or kept, and neither the code nor the detail says which of the two it was."""
+
+    code = "LOOK_PICTURE_REFUSED"
+
+    def __init__(self) -> None:
+        super().__init__("Questa immagine non si può usare per un personaggio. Scegline un'altra.")
+
+
 class PromptSyntaxRefusedError(DomainError):
     """A prompt edited in the gallery's advanced dialog holds `embedding:`, a weight outside 0.5 to 1.5 or an
     unbalanced parenthesis (422 `PROMPT_SYNTAX_REFUSED`, docs/image-generation.md, Sanitizer). Nothing is queued."""

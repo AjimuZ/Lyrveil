@@ -1140,5 +1140,9 @@ Not active in 1.0:
 | Face and hand detailer | Needs a detection model and custom nodes. See [ADR 0026](decisions/0026-two-pass-image-rendering.md) |
 | v-prediction checkpoints | `prediction` in the catalog. An SDXL checkpoint accepts only `epsilon` |
 
+No picture that the user uploads reaches the image model, neither as a start nor as a reference. Since P29.5 a picture
+can give words to the look of a card, and only those words are drawn
+([The look from a picture](character-system.md#the-look-from-a-picture)).
+
 Other checkpoints are already selectable through [image profiles](models.md#image-profiles). Custom nodes needed for
 any extension would require an ADR, because `--disable-all-custom-nodes` is part of the security model.

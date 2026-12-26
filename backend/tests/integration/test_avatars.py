@@ -117,6 +117,15 @@ def test_a_jpeg_loses_its_exif(client: TestClient, character_id: str) -> None:
         assert dict(image.getexif()) == {}
 
 
+def test_a_grey_png_of_16_bits_keeps_its_shades(client: TestClient, character_id: str) -> None:
+    buffer = io.BytesIO()
+    Image.new("I;16", (64, 48), 0x4000).save(buffer, "PNG")
+    response = upload(client, character_id, buffer.getvalue())
+    assert response.status_code == 201, response.text
+    with Image.open(io.BytesIO(client.get(response.json()["url"]).content)) as image:
+        assert image.getpixel((0, 0)) == (0x40, 0x40, 0x40)
+
+
 @pytest.mark.parametrize(
     ("data", "media_type"),
     [

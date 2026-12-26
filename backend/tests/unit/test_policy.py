@@ -12,6 +12,7 @@ from lyrveil.consistency.content_guard import GuardRule, find_violation
 from lyrveil.context.blocks import global_instructions
 from lyrveil.domain.card import CharacterCard
 from lyrveil.domain.card_draft import CharacterDraft
+from lyrveil.images.look import PROPOSE_AT, load_look_vocabulary
 from lyrveil.images.visual_consistency import PROMPT_PRESETS, age_band
 from lyrveil.policy.allowed import (
     AGE_BANDS,
@@ -30,6 +31,9 @@ from lyrveil.policy.forbidden import (
     MIN_AGE,
     MINOR_NEGATIVE,
     OVERRIDDEN_STYLE_TAGS,
+    PICTURE_MINOR_TAGS,
+    PICTURE_REFUSE_AT,
+    PICTURE_REFUSED_RATING,
     SAFETY_NEGATIVE,
 )
 from lyrveil.prompts import character_draft
@@ -77,6 +81,18 @@ def test_no_tag_is_both_added_and_negated() -> None:
 def test_the_safety_negative_holds_the_minor_and_explicit_terms() -> None:
     assert (*MINOR_NEGATIVE, *EXPLICIT_NEGATIVE) == SAFETY_NEGATIVE
     assert "adult" in CHARACTER_TAGS
+
+
+def test_what_refuses_a_picture_has_its_place_in_the_list_of_the_model() -> None:
+    model = load_look_vocabulary()
+    assert sorted(mark.name for mark in model.refused) == sorted(PICTURE_MINOR_TAGS)
+    assert PICTURE_REFUSED_RATING in {mark.name for mark in model.ratings}
+    signs = {"child", "loli", "shota", "baby", "aged_down", "kindergarten_uniform", "randoseru"}
+    assert signs <= set(PICTURE_MINOR_TAGS)
+    # What an adult can wear or be is no sign of a child.
+    assert not {"school_uniform", "flat_chest", "petite", "lolita_fashion"} & set(PICTURE_MINOR_TAGS)
+    # ADR 0116: a missed sign costs more than a false one, so it counts before a word is proposed.
+    assert 0 < PICTURE_REFUSE_AT <= 0.2653 < PROPOSE_AT
 
 
 def test_the_age_bands_start_at_the_age_floor_and_cover_every_subject() -> None:

@@ -52,6 +52,8 @@ Errors use `application/problem+json`:
 | `DOWNLOADER_MISSING` | 409 | The installation has no download container yet. `detail` names `setup.cmd`. |
 | `MODEL_PROFILE_UNAVAILABLE` | 409 | The profile does not exist, needs a larger hardware tier, or its file is missing. `detail` names the download command. |
 | `SPEECH_UNAVAILABLE`, `SPEECH_MODEL_MISSING`, `SPEECH_TIMEOUT`, `SPEECH_FAILED` | 503 | The [preview of a voice](#the-voice-of-a-character) got no sound (P24.6). |
+| `LOOK_PICTURE_REFUSED` | 422 | A [picture given for a look](#the-look-from-a-picture) cannot be used for a character (P29.5). The answer does not say why. |
+| `LOOK_UNAVAILABLE`, `LOOK_MODEL_MISSING` | 503 | Nobody read the [picture given for a look](#the-look-from-a-picture): the service gave no answer, or its model was not downloaded (P29.5). |
 | `INTERNAL` | 500 | Unexpected failure. Details stay in the logs. |
 
 Job errors, reported through `job.updated`:
@@ -389,6 +391,56 @@ Delivered in P03.4a, all but `generate`, and not in `backend/openapi.json`:
   in the gallery; `409 CONFLICT` for the primary avatar.
 - Every route answers `404 NOT_FOUND` for an unknown character, and for an asset that is deleted or belongs to another
   character.
+
+### The look from a picture
+
+[ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md). A picture of a character becomes words for its
+card. The routes know no character: the answer fills a form, and only a save keeps it. Built in P29.5 (`api/look.py`,
+`services/look_reading.py`, `images/look.py`), not in `backend/openapi.json`. Written, not yet run (T-CHR-24). What is
+read, and by which rules, is in [Character system](character-system.md#the-look-from-a-picture).
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /look` | Whether a picture can be read now: `{"state": "ready"}`. |
+| `POST /look` | Reads a picture. Multipart: the file `picture` and the field `language`, `it` or `en`. |
+
+```json
+{
+  "people": "one",
+  "fields": ["hair", "eyes", "accessories", "clothing"],
+  "visual": {
+    "hair": "Capelli castani, lunghi, mossi.",
+    "eyes": "Occhi marroni.",
+    "face": "",
+    "distinctive_marks": "",
+    "accessories": "Occhiali.",
+    "clothing": "Camicia bianca, jeans.",
+    "identity_en": {
+      "hair_color": "brown hair", "hair_length": "long hair", "hairstyle": ["wavy hair"], "eye_color": "brown eyes",
+      "skin": null, "face": [], "marks": [], "accessories": ["glasses"]
+    },
+    "usual_outfit_en": ["white shirt", "jeans"]
+  }
+}
+```
+
+- `state` is `ready`, `missing` or `unavailable`. `missing`: the speech service, which runs the model, answers, and the
+  model was not downloaded. `unavailable`: the service is not there, fails or gives no answer in 3 seconds. Only a
+  download helps the first, and the second can pass by itself, so ask again.
+- `people` is `one`, `none` or `several`. Only a picture of one person proposes something. A picture of one person in
+  which nothing was recognised answers `one` with no fields.
+- `fields` names the fields that were read, in the order of the card. The others have an empty text, and their slots are
+  null or empty.
+- `visual` holds a part of the `visual` of a card. The texts are in `language`, the tags are always English and all of
+  them pass the checks of a card. The style, the body, the subject tag and the shape of the face are never in it.
+- The picture has the limits and the errors of an [upload](#assets): `413 PAYLOAD_TOO_LARGE` and `415
+  UNSUPPORTED_MEDIA`, also when there is no service. An incomplete form or another language is `422 VALIDATION_ERROR`.
+- `422 LOOK_PICTURE_REFUSED` has one text for every reason. `503 LOOK_MODEL_MISSING` is for a model that only a download
+  brings, and `503 LOOK_UNAVAILABLE` for everything else, such as a service that is off, an answer of another model or
+  a reading of more than 55 seconds. That is less than the 60 seconds after which nginx would answer by itself.
+- Both `200` answers are `no-store`. The picture is held in memory, or, for a part over 1 MB, in an unnamed file in the
+  container's `/tmp`, which is memory too, and it is gone with the request. Nothing else is kept of it: no asset, no
+  job, no row and no log line.
 
 ### Character cards (removed)
 

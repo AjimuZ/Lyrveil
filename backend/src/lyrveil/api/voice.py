@@ -6,6 +6,8 @@ Not in the committed OpenAPI document yet, for the reason given in lyrveil.api.c
 lyrveil.api.media, outside `/api/v1`.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from functools import partial
 
 import anyio
@@ -14,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from python_multipart.exceptions import FormParserError
 from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 from starlette.exceptions import HTTPException
 from starlette.requests import ClientDisconnect
 from starlette.types import Message as AsgiMessage
@@ -311,28 +313,37 @@ async def preview_character_voice(
     return Response(sound, media_type=MEDIA_TYPE, headers={"Cache-Control": "no-store"})
 
 
-async def _upload(request: Request) -> tuple[bytes, str]:
-    """Returns the recording and the `client_message_id` of the form. The body is counted as it arrives and refused
-    past MAX_UPLOAD_BODY_BYTES, whatever length it declares, so a larger one is never kept, in memory or on disk."""
+@asynccontextmanager
+async def upload_form(request: Request, max_bytes: int, *, too_large: str, incomplete: str) -> AsyncIterator[FormData]:
+    """Yields the multipart form of `request`, one file and one other field at most, and closes it at the end. The body
+    is counted as it arrives and refused past `max_bytes`, whatever length it declares, so a larger one is never kept,
+    in memory or on disk. Raises PayloadTooLargeError with the detail `too_large` for such a body, and
+    ValidationFailedError with `incomplete` for one that is no such form or stops halfway."""
     received = 0
 
     async def receive() -> AsgiMessage:
         nonlocal received
         part = await request.receive()
         received += len(part.get("body", b""))
-        if received > MAX_UPLOAD_BODY_BYTES:
-            raise PayloadTooLargeError(TOO_LARGE)
+        if received > max_bytes:
+            raise PayloadTooLargeError(too_large)
         return part
 
     try:
         async with Request(request.scope, receive).form(max_files=1, max_fields=1) as form:
-            audio, sent_id = form.get("audio"), form.get("client_message_id")
-            if not isinstance(audio, UploadFile) or not isinstance(sent_id, str):
-                raise ValidationFailedError(_BAD_FORM)
-            if not 1 <= len(sent_id) <= MAX_CLIENT_ID_CHARS:
-                raise ValidationFailedError(_BAD_FORM)
-            if audio.content_type != MEDIA_TYPE:
-                raise UnsupportedMediaError(NOT_WAV)
-            return await audio.read(), sent_id
+            yield form
     except (HTTPException, FormParserError, ClientDisconnect):
-        raise ValidationFailedError(_BAD_FORM) from None
+        raise ValidationFailedError(incomplete) from None
+
+
+async def _upload(request: Request) -> tuple[bytes, str]:
+    """Returns the recording and the `client_message_id` of the form."""
+    async with upload_form(request, MAX_UPLOAD_BODY_BYTES, too_large=TOO_LARGE, incomplete=_BAD_FORM) as form:
+        audio, sent_id = form.get("audio"), form.get("client_message_id")
+        if not isinstance(audio, UploadFile) or not isinstance(sent_id, str):
+            raise ValidationFailedError(_BAD_FORM)
+        if not 1 <= len(sent_id) <= MAX_CLIENT_ID_CHARS:
+            raise ValidationFailedError(_BAD_FORM)
+        if audio.content_type != MEDIA_TYPE:
+            raise UnsupportedMediaError(NOT_WAV)
+        return await audio.read(), sent_id
