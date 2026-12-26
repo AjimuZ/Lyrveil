@@ -122,6 +122,32 @@ export interface TargetLinkList {
   readonly items: readonly TargetLink[];
 }
 
+/**
+ * Why a chat reads a book: the world is linked to the chat (`conversation`) or to one of its characters (`character`),
+ * or it is the character's own book (`own`). `link_id` is null for an own book, the character for a link of the chat.
+ */
+export interface ChatBookReason {
+  readonly kind: 'conversation' | 'character' | 'own';
+  readonly link_id: string | null;
+  readonly character_id: string | null;
+  readonly character_name: string | null;
+}
+
+/** One book as `GET /conversations/{id}/lore` answers. `read` is false for an archived world. */
+export interface ChatBook {
+  readonly book_id: string;
+  readonly kind: BookKind;
+  readonly name: string;
+  readonly status: BookStatus;
+  readonly entry_count: number;
+  readonly read: boolean;
+  readonly reasons: readonly ChatBookReason[];
+}
+
+export interface ChatBookList {
+  readonly items: readonly ChatBook[];
+}
+
 /** Returns the kind and id a link points at, or null for a row that names no target. */
 export function targetOf(link: LoreLink): { readonly kind: LinkKind; readonly id: string } | null {
   if (link.character_id !== null) {

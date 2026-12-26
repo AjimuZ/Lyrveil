@@ -610,10 +610,22 @@ provides its own `ConversationStore` and opens the chat named by the route.
     locked, and **Apri la memoria**), **Relazione** (the description, the four dimensions in words with gauges, the
     last four applied changes with **Vedi tutti** to the Rapporto tab, and the values under **Valori numerici**) and
     **Chat** (scenario, language and persona with `data-testid="context-persona"`, the note **Cosa sa di te** with
-    **Salva la nota** and **Nota salvata.**, the linked worlds, the **Memoria condivisa** switch, **Messaggi spontanei**,
-    **Risposte vocali**, the **Modalità debug** switch, and pin, archive and
-    **Elimina la chat**, which opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part
-    loads on its own and says **Non è stato possibile caricare questa parte.** with **Riprova** when it fails.
+    **Salva la nota** and **Nota salvata.**, **Mondi di questa chat**, the **Memoria condivisa** switch, **Messaggi
+    spontanei**, **Risposte vocali**, the **Modalità debug** switch, and pin, archive and **Elimina la chat**, which
+    opens the confirmation of [Deleting a chat](#1-conversation-list)). Each part loads on its own and says **Non è
+    stato possibile caricare questa parte.** with **Riprova** when it fails.
+  - **Mondi di questa chat** (P31.5, `lyr-details-worlds`,
+    [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)), in place of the **Mondi collegati** list: every book
+    that the replies of the chat read, from `GET /conversations/{id}/lore`, with its reasons and the number of its
+    entries on one line: **Collegato a questa chat**, **Dal profilo di ‹nome›**, or **Libro personale di ‹nome›** as
+    the name of the row. The name opens the book. **Scollega** removes the link of this chat and nothing else, so a
+    world that a character brings too stays in the list; one that only a character brings has **Cambia nel profilo di
+    ‹nome›**. An archived world has the badge **Archiviato: non viene letto**. **Mondo da collegare** and **Collega**
+    add a link of this chat, and are not there when no world would add anything; in a group they also offer a world
+    that one character brings, because a link of the chat makes everyone read it, and a note says that the worlds of a
+    profile and the own book are read by that character alone. After a change the focus goes to the title when its
+    control is gone. The list is read again after `lore.updated` and after a resync. Tests: T-LOR-12 in
+    `details-worlds.spec.ts` and `details.spec.mjs`.
   - **Memoria condivisa** (P21.6, `role="switch"`), with the hint "Le chat con lo stesso personaggio e la stessa
     persona che hanno questa opzione attiva usano i ricordi l'una dell'altra. Vale dalla prossima risposta."
     ([ADR 0079](decisions/0079-chats-that-share-their-memories.md)): it works as the debug switch below, with
@@ -1482,7 +1494,7 @@ are built (P12.5a), and so are the links and the keyword test (P12.5b, below); t
   the reason they stayed inactive.
 - The character profile opens the own book at `/characters/:id/lore` with the same editor.
 - The scenario form and the conversation's details (the context panel until P13.9) get a **Mondi collegati** list (built
-  in P12.5b).
+  in P12.5b; the details have **Mondi di questa chat** since P31.5).
 - Diagnostic mode in the Memory Studio lists **Voci di lore** apart from the memories (built in P12.3): for each entry
   that was active for the reply, its title, its book, whether it was in the prompt or cut, its block and the key that
   matched. The block token counts of that view do not show `lore_constant` and `lore_activated` yet.
@@ -1536,10 +1548,10 @@ Delivered in P12.5b (links and the keyword test, `features/lore/`):
   elencato**, so its link can still be removed.
 - **Mondi collegati** (`world-links.ts`, `lyr-world-links`) is the same list seen from the other side: it lists the
   worlds linked to one target, with **Scollega** and a picker of the active worlds not yet linked with **Collega**. It
-  reads `GET /lore/links`. It sits in the character profile under **Mondi**, under the form of an existing scenario (a
-  new one is created with its worlds, P31.4), and in the **Chat** tab of the conversation's details (P13.9). A note says
-  when a change applies: a character's worlds reach all its conversations, a conversation's from its next reply, and a
-  scenario's only the conversations that start afterwards. An archived world stays in the list with the badge
+  reads `GET /lore/links`. It sits in the character profile under **Mondi** and under the form of an existing scenario
+  (a new one is created with its worlds, P31.4). A note says when a change applies: a character's worlds reach all its
+  conversations, and a scenario's only the conversations that start afterwards. The details of a chat had it until P31.5
+  ([Conversation](#2-conversation)). An archived world stays in the list with the badge
   **Archiviato: non viene letto**, and its editor says the same (P31.1,
   [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).
 - **Prova le parole chiave** (`keyword-test.ts`) is in the editor of every book, a world or an own book. **Testo da

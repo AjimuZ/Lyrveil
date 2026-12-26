@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 
 import { ApiClient } from '../../core/api/api-client';
 import {
+  ChatBook,
+  ChatBookList,
   LinkKind,
   LoreBook,
   LoreBookList,
@@ -31,6 +33,11 @@ export class LoreLinks {
   /** The worlds linked to one target, oldest link first, archived worlds included. */
   async ofTarget(kind: LinkKind, targetId: string): Promise<readonly TargetLink[]> {
     return (await firstValueFrom(this.api.get<TargetLinkList>('/lore/links', targetParams(kind, targetId)))).items;
+  }
+
+  /** The books that the replies of a chat read, with the reasons: its worlds by name, then the own books. */
+  async ofChat(conversationId: string): Promise<readonly ChatBook[]> {
+    return (await firstValueFrom(this.api.get<ChatBookList>(`/conversations/${conversationId}/lore`))).items;
   }
 
   /** The active worlds, by name. */

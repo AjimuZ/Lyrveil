@@ -1,0 +1,66 @@
+<section class="ob-card" aria-labelledby="dtl-worlds-title" data-testid="chat-worlds">
+  <h3 #title class="ob-card__title" id="dtl-worlds-title" tabindex="-1">{{ 'conv.details.worlds' | t }}</h3>
+  <p class="note">{{ 'conv.details.worlds.note' | t }}</p>
+  @if (group()) {
+    <p class="note">{{ 'conv.details.worlds.groupNote' | t }}</p>
+  }
+
+  @if (error(); as failure) {
+    <p class="error" role="alert">{{ failure.detail ?? (failure.textKey | t) }}</p>
+  }
+
+  @if (books().length > 0) {
+    <ul class="list" role="list" aria-labelledby="dtl-worlds-title">
+      @for (book of books(); track book.book_id) {
+        <li class="item" data-testid="chat-world">
+          <div class="text">
+            <a class="name" [routerLink]="pageOf(book)">{{ nameOf(book) }}</a>
+            <span class="facts">{{ factsOf(book) }}</span>
+            @if (!book.read) {
+              <span class="ob-pill ob-pill--outline ob-pill--sm archived">{{ 'lore.links.archived' | t }}</span>
+            }
+          </div>
+          @if (ownLink(book); as linkId) {
+            <button
+              type="button"
+              class="ob-btn ob-btn--secondary ob-btn--sm"
+              [disabled]="busy()"
+              [attr.aria-label]="'lore.links.remove.aria' | t: { name: book.name }"
+              (click)="remove(linkId)"
+            >
+              {{ 'lore.links.remove' | t }}
+            </button>
+          } @else {
+            @for (reason of profiles(book); track reason.link_id) {
+              <a class="ob-btn ob-btn--secondary ob-btn--sm change" [routerLink]="['/characters', reason.character_id]">
+                {{ 'conv.details.worlds.change' | t: { name: reason.character_name ?? '' } }}
+              </a>
+            }
+          }
+        </li>
+      }
+    </ul>
+  } @else if (loading()) {
+    <p class="note" role="status">{{ 'lore.links.loading' | t }}</p>
+  } @else if (error() === null) {
+    <p class="note">{{ 'conv.details.worlds.none' | t }}</p>
+  }
+
+  @if (available().length > 0) {
+    <div class="add">
+      <label class="label" for="dtl-worlds-pick">{{ 'lore.links.pick' | t }}</label>
+      <span class="ob-select">
+        <select id="dtl-worlds-pick" [disabled]="busy()" (change)="pick($event)">
+          <option value="" [selected]="chosen() === ''">{{ 'lore.links.pick.none' | t }}</option>
+          @for (world of available(); track world.id) {
+            <option [value]="world.id" [selected]="world.id === chosen()">{{ world.name }}</option>
+          }
+        </select>
+        <ob-icon name="chevron-down" [size]="18" />
+      </span>
+      <button type="button" class="ob-btn ob-btn--tonal ob-btn--sm" [disabled]="chosen() === '' || busy()" (click)="add()">
+        {{ 'lore.links.add' | t }}
+      </button>
+    </div>
+  }
+</section>

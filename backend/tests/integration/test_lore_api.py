@@ -2,7 +2,8 @@
 
 Covers the API half of T-LOR-04 (an invalid entry is refused with its field and limit) and the link part of T-LOR-02: a
 link has exactly one target, and a conversation that starts from a scenario keeps its own copy of the scenario's links.
-It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once.
+It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once; and T-LOR-12:
+the books of a chat with the reasons, which are the books that a reply reads.
 """
 
 import json
@@ -13,8 +14,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from lyrveil.domain.identifiers import new_id
-from lyrveil.jobs.scheduler import write
+from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
+from lyrveil.persistence.lore import reply_books
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.settings import Settings
 
@@ -295,6 +297,116 @@ def test_the_worlds_linked_to_a_target_are_listed_with_their_name_and_status(
         assert (refused.status_code, refused.json()["code"]) == (422, "VALIDATION_ERROR"), params
     unknown = client.get(f"{API}/lore/links", params={"scenario_id": new_id()})
     assert (unknown.status_code, unknown.json()["code"]) == (404, "NOT_FOUND")
+
+
+def books_of(client: TestClient, conversation_id: str) -> list[dict[str, Any]]:
+    response = client.get(f"{API}/conversations/{conversation_id}/lore")
+    assert response.status_code == 200, response.text
+    items: list[dict[str, Any]] = response.json()["items"]
+    return items
+
+
+def link(client: TestClient, book_id: str, **target: str) -> str:
+    response = client.post(f"{API}/lore/books/{book_id}/links", json=target)
+    assert response.status_code == 201, response.text
+    link_id: str = response.json()["id"]
+    return link_id
+
+
+def test_the_books_of_a_chat_are_listed_with_the_reasons_that_a_reply_reads_them(
+    client: TestClient, engine: Engine
+) -> None:
+    """T-LOR-12 (ADR 0118): one row for each book, whatever the number of its reasons, and no book is created."""
+    alba, bruno = add_character(engine, "Alba"), add_character(engine, "Bruno")
+    zefiro, brume, aldara, cenere, elsewhere = (
+        make_world(client, name)["id"] for name in ("Zefiro", "Brume", "aldara", "Cenere", "Dorsale")
+    )
+    chat = client.post(f"{API}/conversations", json={"character_id": alba, "world_ids": [zefiro, brume]}).json()["id"]
+    brume_of_chat, zefiro_of_chat = (links_of(client, world)[0]["id"] for world in (brume, zefiro))
+    brume_of_alba = link(client, brume, character_id=alba)
+    aldara_of_alba = link(client, aldara, character_id=alba)
+    cenere_of_alba = link(client, cenere, character_id=alba)
+    link(client, elsewhere, character_id=bruno)
+    assert client.post(f"{API}/lore/books/{cenere}/archive").status_code == 200
+    entry = {"content": "Le Brume coprono la valle.", "keys": ["brume"]}
+    assert client.post(f"{API}/lore/books/{brume}/entries", json=entry).status_code == 201
+
+    of_chat = {"kind": "conversation", "character_id": None, "character_name": None}
+    of_alba = {"kind": "character", "character_id": alba, "character_name": "Alba"}
+    listed = books_of(client, chat)
+    assert listed[1] == {
+        "book_id": brume,
+        "kind": "world",
+        "name": "Brume",
+        "status": "active",
+        "entry_count": 1,
+        "read": True,
+        "reasons": [{**of_chat, "link_id": brume_of_chat}, {**of_alba, "link_id": brume_of_alba}],
+    }
+    assert [(item["book_id"], item["read"], item["reasons"]) for item in listed] == [
+        (aldara, True, [{**of_alba, "link_id": aldara_of_alba}]),
+        (brume, True, listed[1]["reasons"]),
+        (cenere, False, [{**of_alba, "link_id": cenere_of_alba}]),
+        (zefiro, True, [{**of_chat, "link_id": zefiro_of_chat}]),
+    ]
+    own_books = text("SELECT count(*) FROM lore_books WHERE kind = 'character'")
+    assert read(engine, lambda connection: connection.execute(own_books).scalar_one()) == 0
+
+    # An own book is one of them from its first entry.
+    own = client.get(f"{API}/characters/{alba}/lore").json()["id"]
+    assert len(books_of(client, chat)) == 4
+    assert client.post(f"{API}/lore/books/{own}/entries", json=entry).status_code == 201
+    last = books_of(client, chat)[-1]
+    assert (last["book_id"], last["kind"], last["entry_count"], last["read"]) == (own, "character", 1, True)
+    assert last["reasons"] == [{"kind": "own", "link_id": None, "character_id": alba, "character_name": "Alba"}]
+
+    # Without the link of the chat, Brume is read because of the character.
+    assert client.delete(f"{API}/lore/links/{brume_of_chat}").status_code == 204
+    assert books_of(client, chat)[1]["reasons"] == [{**of_alba, "link_id": brume_of_alba}]
+    assert client.delete(f"{API}/conversations/{chat}").status_code == 204
+    for unknown in (chat, new_id()):
+        missing = client.get(f"{API}/conversations/{unknown}/lore")
+        assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
+
+
+def test_the_books_of_a_group_are_those_that_each_character_reads(client: TestClient, engine: Engine) -> None:
+    """T-LOR-12 (ADR 0118): the reasons say who reads a book, as the replies of each character do."""
+    dario, chiara = add_character(engine, "Dario"), add_character(engine, "Chiara")
+    aldara, brume, cenere, dorsale = (
+        make_world(client, name)["id"] for name in ("Aldara", "Brume", "Cenere", "Dorsale")
+    )
+    body = {"character_id": dario, "other_character_ids": [chiara], "world_ids": [aldara]}
+    group = client.post(f"{API}/conversations", json=body).json()["id"]
+    link(client, brume, character_id=chiara)
+    link(client, cenere, character_id=chiara)
+    link(client, cenere, character_id=dario)
+    link(client, dorsale, character_id=dario)
+    assert client.post(f"{API}/lore/books/{dorsale}/archive").status_code == 200
+    for member in (chiara, dario):
+        own = client.get(f"{API}/characters/{member}/lore").json()["id"]
+        entry = {"content": "Ha paura dei temporali.", "constant": True}
+        assert client.post(f"{API}/lore/books/{own}/entries", json=entry).status_code == 201
+
+    listed = books_of(client, group)
+    assert [(item["name"], [reason["character_name"] for reason in item["reasons"]]) for item in listed] == [
+        ("Aldara", [None]),
+        ("Brume", ["Chiara"]),
+        ("Cenere", ["Dario", "Chiara"]),
+        ("Dorsale", ["Dario"]),
+        ("Dario", ["Dario"]),
+        ("Chiara", ["Chiara"]),
+    ]
+
+    def books_of_a_reply(member: str) -> set[str]:
+        return read(engine, lambda connection: {book.id for book in reply_books(connection, member, group)})
+
+    for member in (dario, chiara):
+        shown = {
+            item["book_id"]
+            for item in listed
+            if item["read"] and any(reason["character_id"] in (None, member) for reason in item["reasons"])
+        }
+        assert shown == books_of_a_reply(member)
 
 
 def test_a_conversation_copies_its_scenarios_links_and_later_scenario_changes_do_not_reach_it(

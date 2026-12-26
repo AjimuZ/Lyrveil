@@ -22,6 +22,10 @@ still not run.
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
   voice message, while you record, or for what you have already seen. **Effetti sonori** in **Impostazioni** switches
   them off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet run.
+- The details of a chat say which worlds it reads and why (P31.5, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Mondi di questa chat**, in the **Chat** tab, lists
+  those linked to the chat, those that come from the profile of a character and its own book, and marks an archived
+  world, which nobody reads. You link and unlink the worlds of the chat there. Written, not yet run.
 - Choose the worlds of a chat when it starts (P31.4, [ADR
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Nuova conversazione** lists your worlds under
   **Mondi**, and those that you press are read by this chat alone, from its first message. A world has **Inizia

@@ -1194,6 +1194,7 @@ the list of worlds linked to one target (P12.5b).
 | `GET`, `PUT`, `DELETE /lore/entries/{id}` | Read, replace, delete an entry. |
 | `GET`, `POST /lore/books/{id}/links`, `DELETE /lore/links/{id}` | The characters, scenarios and conversations a world is linked to. |
 | `GET /lore/links` | The worlds linked to one target: `character_id`, `scenario_id` or `conversation_id` (exactly one), each link with the world's `book_name` and `book_status` (P12.5b). |
+| `GET /conversations/{id}/lore` | The books that the replies of a chat read, each once with its reasons (P31.5, see below). |
 | `POST /lore/books/{id}/match` | Runs the matcher on `{"text", "language"}`, with no model, and answers each entry with its matched key or the reason it stayed inactive. |
 | `POST /lore/worlds/import` | Imports a `lorebook_v3` file as a new world, with a report. |
 | `GET /lore/books/{id}/export` | Exports the book as `lorebook_v3`. |
@@ -1219,6 +1220,16 @@ the list of worlds linked to one target (P12.5b).
     next reply does not read the world.
   - `q` keeps the worlds whose name or description, or the entries whose title, content, keys or note, contain every
     word of it, ignoring case and accents.
+- `GET /conversations/{id}/lore` (P31.5, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) answers
+  `{"items": [{"book_id", "kind", "name", "status", "entry_count", "read", "reasons"}]}`: the worlds linked to the chat
+  or to one of its characters, by name, then the own books of its characters, in their order. A book is there once,
+  whatever the number of its reasons.
+  - A reason is `{"kind", "link_id", "character_id", "character_name"}`. `conversation` is a link of the chat, which
+    every character of a group reads, and has no character. `character` is a link of that character, which it alone
+    reads. `own` is the character's own book, with a null `link_id`.
+  - `read` is false for an archived world, whose links stay. An own book is listed from its first entry, and the route
+    creates none. These are the books of a reply; which of their entries it reads depends on the keywords.
+  - A chat that does not exist is `404 NOT_FOUND`.
 - `POST /lore/books/{id}/match` (P12.2a) takes `{"text", "language"}`: `text` is up to 20,000 characters and is read as
   the one message of the window; `language` is optional, a code such as `it` or `en` (up to 16 characters), and a blank
   one stems with the language of the book's keys. It loads no model and writes nothing. It answers `200`

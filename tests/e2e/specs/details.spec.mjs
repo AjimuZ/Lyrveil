@@ -2,7 +2,8 @@
 // 640 to 1439 px that traps focus, closes with Esc, the backdrop or its button and returns focus to **Dettagli**, and a
 // page below 640 px whose Back returns to the chat without leaving a second copy of it in history. The tabs follow
 // the WAI-ARIA keyboard pattern, axe finds nothing once the animations have finished, and the links of the details open
-// the Memory Studio on the right tab and the gallery on the character.
+// the Memory Studio on the right tab and the gallery on the character. T-LOR-12: on a phone the Chat tab says which
+// worlds the chat reads and why, and links and unlinks those of the chat.
 //
 // The characters and chats are set up through the API, so each test starts from its own chat.
 import { expect, test } from '@playwright/test';
@@ -216,6 +217,57 @@ test.describe('a page on phones', () => {
     await page.getByRole('list', { name: 'Azioni rapide' }).getByRole('button', { name: 'Cerca' }).click();
     await expect(page).toHaveURL(chatUrl);
     await expect(page.getByRole('searchbox', { name: 'Cerca nella conversazione' })).toBeFocused();
+  });
+
+  test('say which worlds the chat reads and why, and change those of the chat alone (T-LOR-12)', async ({ page }) => {
+    const name = uniqueName('Nives');
+    const { characterId, chatId } = await createChat(page, name);
+    const worlds = [];
+    for (const base of ['Selvana', 'Ostrea', 'Nevara']) {
+      const world = `${uniqueName(base)} delle isole lontane di ponente`;
+      const created = await page.request.post('/api/v1/lore/worlds', { data: { name: world } });
+      expect(created.status()).toBe(201);
+      worlds.push({ id: (await created.json()).id, name: world });
+    }
+    const [ofCharacter, ofChat, other] = worlds;
+    for (const [world, target] of [
+      [ofCharacter, { character_id: characterId }],
+      [ofChat, { conversation_id: chatId }],
+    ]) {
+      expect((await page.request.post(`/api/v1/lore/books/${world.id}/links`, { data: target })).status()).toBe(201);
+    }
+
+    await page.goto(`/chats/${chatId}/details`);
+    await page.getByRole('tab', { name: 'Chat' }).click();
+    const panel = page.getByTestId('chat-worlds');
+    const row = (world) => panel.getByTestId('chat-world').filter({ hasText: world.name });
+    await expect(panel.getByTestId('chat-world')).toHaveCount(2);
+    await expect(row(ofCharacter)).toContainText(`Dal profilo di ${name}`);
+    await expect(row(ofCharacter).getByRole('link', { name: `Cambia nel profilo di ${name}` })).toBeVisible();
+    await expect(row(ofCharacter).getByRole('button')).toHaveCount(0);
+    await expect(row(ofChat)).toContainText('Collegato a questa chat');
+    expect(await axeViolations(page)).toEqual([]);
+    expect(await panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+    // The link of the chat goes, and the focus stays in the panel.
+    await row(ofChat).getByRole('button', { name: `Scollega il mondo «${ofChat.name}»` }).click();
+    await expect(row(ofChat)).toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: 'Mondi di questa chat' })).toBeFocused();
+    await panel.getByLabel('Mondo da collegare').selectOption({ label: other.name });
+    await panel.getByRole('button', { name: 'Collega', exact: true }).click();
+    await expect(row(other)).toContainText('Collegato a questa chat');
+
+    // A world archived elsewhere says so at once, without a reload.
+    expect((await page.request.post(`/api/v1/lore/books/${ofCharacter.id}/archive`)).status()).toBe(200);
+    await expect(row(ofCharacter)).toContainText('Archiviato: non viene letto');
+    const books = await (await page.request.get(`/api/v1/conversations/${chatId}/lore`)).json();
+    expect(books.items.map((item) => [item.book_id, item.read])).toEqual(
+      expect.arrayContaining([
+        [ofCharacter.id, false],
+        [other.id, true],
+      ]),
+    );
   });
 
   test('loaded directly, gives way to the chat when closed', async ({ page }) => {

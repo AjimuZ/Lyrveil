@@ -1,0 +1,96 @@
+// **Mondi di questa chat** in the Chat tab: one row for each book, its reasons under the name and its control at the
+// end of the row, or under the text where the column is narrow.
+.note {
+  margin: var(--ob-sp-1) 0 var(--ob-sp-2);
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  line-height: var(--ob-lh-normal);
+}
+
+.error {
+  margin: 0 0 var(--ob-sp-2);
+  color: var(--ob-danger);
+  font-size: var(--ob-fs-small);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  padding: var(--ob-sp-2-5) 0;
+  border-top: 1px solid var(--ob-divider);
+}
+
+.text {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ob-sp-1);
+  min-width: 0;
+}
+
+.name,
+.facts {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+// On a touch screen the name is a target of 44 px, without changing its look.
+@media (pointer: coarse) {
+  .name {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -12px 0;
+    }
+  }
+}
+
+.facts {
+  color: var(--ob-text-muted);
+  font-size: var(--ob-fs-meta);
+  line-height: var(--ob-lh-normal);
+}
+
+.archived {
+  white-space: normal;
+}
+
+// The name of the character can be long: the text of the button wraps instead of leaving the card.
+.change {
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding-block: var(--ob-sp-1);
+  overflow-wrap: anywhere;
+  text-align: center;
+  white-space: normal;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-2);
+  padding-top: var(--ob-sp-3);
+  border-top: 1px solid var(--ob-divider);
+
+  .ob-select {
+    flex: 1 1 160px;
+    min-width: 0;
+  }
+}
+
+.label {
+  flex-basis: 100%;
+  font-size: var(--ob-fs-small);
+}

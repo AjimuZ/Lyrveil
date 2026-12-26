@@ -18,19 +18,20 @@ import { TextKey } from '../../../core/i18n/translator';
 import { ObIcon } from '../../../shared/ui/icon';
 import { Conversation, LANGUAGE_CODES, LanguageCode } from '../../chats/chats.model';
 import { DeleteChatDialog } from '../../chats/delete-chat-dialog';
-import { WorldLinks } from '../../lore/world-links';
 import { PERSONA_LIMITS } from '../../personas/persona.model';
 import { ConversationStore } from '../conversation-store';
 import { DetailsMode } from './conversation-details-store';
 import { DetailsProactive } from './details-proactive';
 import { DetailsVoice } from './details-voice';
+import { DetailsWorlds } from './details-worlds';
 
 /**
  * - The setup, fixed when the chat started: **Scenario** (the title of the chat's copy, when it has one), **Lingua
  *   della chat** and **Persona** (a name only: it never changes), with a note that says so.
  * - **Cosa sa di te**: the note of this chat about the user, saved with `PATCH` and applied from the next reply
  *   (P11.4). **Salva la nota** is enabled only while the text differs from the saved note.
- * - **Mondi collegati** (`lyr-world-links`, P12.5b): link and unlink worlds for this chat.
+ * - **Mondi di questa chat** (`lyr-details-worlds`, P31.5): the books that its replies read and why, and the links of
+ *   this chat to change.
  * - **Memoria condivisa**, a switch: while on, this chat and the others of the same character and persona that have it
  *   on use each other's memories (ADR 0079).
  * - **Messaggi spontanei** (`lyr-details-proactive`, P07.7): whether the character may write first in this chat, and the
@@ -46,7 +47,7 @@ import { DetailsVoice } from './details-voice';
  */
 @Component({
   selector: 'lyr-details-chat',
-  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, DetailsVoice, ObIcon, WorldLinks],
+  imports: [TranslatePipe, DeleteChatDialog, DetailsProactive, DetailsVoice, DetailsWorlds, ObIcon],
   templateUrl: './details-chat.html',
   styleUrl: './details-chat.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

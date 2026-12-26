@@ -16,7 +16,7 @@ from sqlalchemy import Engine
 from starlette.concurrency import run_in_threadpool
 
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES
-from lyrveil.domain.lore import BookKind, BookStatus, LoreBook, LoreEntry, LoreLink
+from lyrveil.domain.lore import BookKind, BookStatus, ChatBookReasonKind, LoreBook, LoreEntry, LoreLink
 from lyrveil.ports.events import LORE_UPDATED
 from lyrveil.services.lore import LoreService
 from lyrveil.services.lore_matcher import MatchReason
@@ -138,6 +138,33 @@ class TargetLinkOut(LinkOut):
 
 class TargetLinkList(BaseModel):
     items: list[TargetLinkOut]
+
+
+class ChatBookReasonOut(BaseModel):
+    """Why a chat reads a book: the world is linked to the chat (`conversation`) or to one of its characters
+    (`character`), or it is the character's own book (`own`). `link_id` is the link to remove, null for an own book; the
+    character is null for a link of the chat."""
+
+    kind: ChatBookReasonKind
+    link_id: str | None
+    character_id: str | None
+    character_name: str | None
+
+
+class ChatBookOut(BaseModel):
+    """A book of a chat. `read` is false for an archived world, which no reply reads until it is restored."""
+
+    book_id: str
+    kind: BookKind
+    name: str
+    status: BookStatus
+    entry_count: int
+    read: bool
+    reasons: list[ChatBookReasonOut]
+
+
+class ChatBookList(BaseModel):
+    items: list[ChatBookOut]
 
 
 class LinkIn(BaseModel):
@@ -336,6 +363,35 @@ def delete_book(book_id: str, request: Request, service: LoreService = Service) 
 def get_character_lore(character_id: str, service: LoreService = Service) -> BookOut:
     """Returns the character's own book, creating it empty on first use; 404 when the character does not exist."""
     return _book_out(service.own_book(character_id))
+
+
+@router.get("/conversations/{conversation_id}/lore", response_model=ChatBookList)
+def get_conversation_lore(conversation_id: str, service: LoreService = Service) -> ChatBookList:
+    """Lists the books that the replies of a chat read, each with every reason: its worlds by name, archived ones
+    included, then the own books of its characters that have an entry. It creates no book. 404 for an unknown
+    conversation."""
+    return ChatBookList(
+        items=[
+            ChatBookOut(
+                book_id=item.book.id,
+                kind=item.book.kind,
+                name=item.book.name,
+                status=item.book.status,
+                entry_count=item.book.entry_count,
+                read=item.read,
+                reasons=[
+                    ChatBookReasonOut(
+                        kind=reason.kind,
+                        link_id=reason.link_id,
+                        character_id=reason.character_id,
+                        character_name=reason.character_name,
+                    )
+                    for reason in item.reasons
+                ],
+            )
+            for item in service.books_of_conversation(conversation_id)
+        ]
+    )
 
 
 @router.get("/lore/books/{book_id}/entries", response_model=EntryList)

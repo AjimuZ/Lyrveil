@@ -158,3 +158,33 @@ class LoreLink:
     scenario_id: str | None
     conversation_id: str | None
     created_at: str
+
+
+class ChatBookReasonKind(StrEnum):
+    """Why a chat reads a book: the world is linked to the chat, or to one of its characters, or the book is the own
+    book of one of its characters."""
+
+    CONVERSATION = "conversation"
+    CHARACTER = "character"
+    OWN = "own"
+
+
+@dataclass(frozen=True)
+class ChatBookReason:
+    """One reason. `link_id` is the link to remove, None for an own book. `character_id` and `character_name` (the first
+    name) say which character reads the book, None for a world that is linked to the chat, which every one reads."""
+
+    kind: ChatBookReasonKind
+    link_id: str | None
+    character_id: str | None
+    character_name: str | None
+
+
+@dataclass(frozen=True)
+class ChatBook:
+    """A book of a chat with every reason it is there, never empty. `read` is False for an archived world, which keeps
+    its links and is read by no reply."""
+
+    book: LoreBook
+    read: bool
+    reasons: tuple[ChatBookReason, ...]

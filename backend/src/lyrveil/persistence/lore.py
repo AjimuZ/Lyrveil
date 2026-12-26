@@ -158,6 +158,23 @@ def reply_books(connection: Connection, character_id: str, conversation_id: str)
     return ([] if own is None else [own]) + [_book(row) for row in rows]
 
 
+def member_books(connection: Connection, conversation_id: str) -> list[LoreBook]:
+    """Returns the own books of the characters of the conversation, in their order. It creates none, so a character
+    whose book was never opened is not there."""
+    rows = (
+        connection.execute(
+            text(
+                f"{_BOOK_SELECT} JOIN conversation_members AS cm ON cm.character_id = b.character_id "
+                "WHERE b.kind = 'character' AND cm.conversation_id = :id ORDER BY cm.position"
+            ),
+            {"id": conversation_id},
+        )
+        .mappings()
+        .all()
+    )
+    return [_book(row) for row in rows]
+
+
 def update_book(connection: Connection, book_id: str, now: str, **columns: object) -> None:
     """Sets the given columns and `updated_at`. Column names come from the service, never from a request."""
     assignments = ", ".join(f"{name} = :{name}" for name in columns)
@@ -291,6 +308,27 @@ def list_target_links(connection: Connection, target: str, target_id: str) -> li
         connection.execute(
             text(f"SELECT {_LINK_COLUMNS} FROM lore_links WHERE {target} = :target_id ORDER BY created_at, id"),
             {"target_id": target_id},
+        )
+        .mappings()
+        .all()
+    )
+    return [_link(row) for row in rows]
+
+
+def conversation_world_links(connection: Connection, conversation_id: str) -> list[LoreLink]:
+    """Returns the links through which a character of the conversation reads a world: those of the conversation, then
+    those of its characters in their order, each oldest first. These are the links of `reply_books`, with the ones of
+    archived worlds too."""
+    rows = (
+        connection.execute(
+            text(
+                "SELECT l.id, l.book_id, l.character_id, l.scenario_id, l.conversation_id, l.created_at "
+                "FROM lore_links AS l LEFT JOIN conversation_members AS cm "
+                "ON cm.conversation_id = :id AND cm.character_id = l.character_id "
+                "WHERE l.conversation_id = :id OR cm.conversation_id IS NOT NULL "
+                "ORDER BY l.conversation_id IS NULL, cm.position, l.created_at, l.id"
+            ),
+            {"id": conversation_id},
         )
         .mappings()
         .all()

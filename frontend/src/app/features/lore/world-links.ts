@@ -1,4 +1,4 @@
-// The worlds linked to one character, scenario or conversation, with the controls to link another and to unlink one.
+// The worlds linked to one character or scenario, with the controls to link another and to unlink one.
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
@@ -9,19 +9,20 @@ import { ObIcon } from '../../shared/ui/icon';
 import { LoreLinks } from './lore-links';
 import { LinkKind, LoreBook, TargetLink } from './lore.model';
 
+/** The targets whose own page lists their worlds; the details of a chat list all the books that it reads. */
+type OwnerKind = Exclude<LinkKind, 'conversation'>;
+
 const NOTE_KEYS = {
   character: 'lore.links.note.character',
   scenario: 'lore.links.note.scenario',
-  conversation: 'lore.links.note.conversation',
-} as const satisfies Record<LinkKind, TextKey>;
+} as const satisfies Record<OwnerKind, TextKey>;
 
 /**
  * Lists the worlds linked to the target named by `kind` and `targetId`, each with a link to its editor and **Scollega**,
  * and offers **Collega** with a choice among the active worlds not yet linked. A note says when a change takes effect:
- * a character's worlds reach every one of its conversations, a conversation's from its next reply, and a scenario's only
- * the conversations that start afterwards. It reads again when `targetId` changes. Its element ids are fixed, so a page
- * holds one instance. A failed read or change shows the
- * server's reason and keeps the list as it was.
+ * a character's worlds reach every one of its conversations, and a scenario's only the conversations that start
+ * afterwards. It reads again when `targetId` changes. Its element ids are fixed, so a page holds one instance. A failed
+ * read or change shows the server's reason and keeps the list as it was.
  */
 @Component({
   selector: 'lyr-world-links',
@@ -34,7 +35,7 @@ export class WorldLinks {
   private readonly links = inject(LoreLinks);
   private latestLoad = 0;
 
-  readonly kind = input.required<LinkKind>();
+  readonly kind = input.required<OwnerKind>();
   readonly targetId = input.required<string>();
 
   protected readonly linked = signal<readonly TargetLink[]>([]);
@@ -101,7 +102,7 @@ export class WorldLinks {
   }
 
   /** Reads the linked worlds and the active ones; a read that a newer one overtook is dropped. */
-  private async load(kind: LinkKind, targetId: string): Promise<void> {
+  private async load(kind: OwnerKind, targetId: string): Promise<void> {
     const ticket = ++this.latestLoad;
     this.loading.set(true);
     try {

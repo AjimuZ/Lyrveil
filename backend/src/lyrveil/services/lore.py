@@ -24,6 +24,9 @@ from lyrveil.domain.lore import (
     WORLD_KEY_LANGUAGE,
     BookKind,
     BookStatus,
+    ChatBook,
+    ChatBookReason,
+    ChatBookReasonKind,
     LoreBook,
     LoreEntry,
     LoreLink,
@@ -361,6 +364,37 @@ class LoreService:
                 if book is not None:  # The foreign key makes a link without its world impossible; skip defensively.
                     pairs.append((link, book))
             return pairs
+
+        return read(self._engine, work)
+
+    def books_of_conversation(self, conversation_id: str) -> list[ChatBook]:
+        """Returns the books that the replies of a chat read, with the reasons: the worlds linked to the chat or to one
+        of its characters, by name, then the own books that have an entry, in the order of the characters. An archived
+        world is there with `read` False, because its links work again once it is restored. In a group each character
+        reads the worlds of the chat, its own worlds and its own book. Nothing is created. Raises NotFoundError for an
+        unknown conversation."""
+
+        def work(connection: Any) -> list[ChatBook]:
+            if not repository.target_exists(connection, "conversation_id", conversation_id):
+                raise NotFoundError(_NO_TARGETS["conversation_id"])
+
+            def reason(kind: ChatBookReasonKind, character_id: str | None, link_id: str | None) -> ChatBookReason:
+                name = None if character_id is None else repository.character_first_name(connection, character_id)
+                return ChatBookReason(kind, link_id, character_id, name)
+
+            reasons: dict[str, list[ChatBookReason]] = {}
+            for link in repository.conversation_world_links(connection, conversation_id):
+                linked_to = ChatBookReasonKind.CHARACTER if link.character_id else ChatBookReasonKind.CONVERSATION
+                reasons.setdefault(link.book_id, []).append(reason(linked_to, link.character_id, link.id))
+            worlds = [self._book(connection, book_id) for book_id in reasons]
+            worlds.sort(key=lambda world: (world.name.casefold(), world.id))
+            return [
+                ChatBook(world, world.status is BookStatus.ACTIVE, tuple(reasons[world.id])) for world in worlds
+            ] + [
+                ChatBook(book, True, (reason(ChatBookReasonKind.OWN, book.character_id, None),))
+                for book in repository.member_books(connection, conversation_id)
+                if book.entry_count > 0
+            ]
 
         return read(self._engine, work)
 

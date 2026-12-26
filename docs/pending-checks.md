@@ -985,6 +985,9 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   touching the one above, they scroll with the finger inside their box, and the rest of the picker scrolls too. With a
   screen reader each says whether it is chosen
   ([P31.4](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-11](testing.md#lore)).
+- [ ] **Mondi di questa chat**, in the **Chat** tab of the details, for a chat and for a group. The names, **Scollega**
+  and **Cambia nel profilo di ‹nome›** can be tapped, and a long name wraps on a phone 320 px wide. Write down a
+  reason that you do not understand ([P31.5](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-12](testing.md#lore)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).
