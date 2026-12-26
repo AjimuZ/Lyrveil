@@ -508,7 +508,8 @@ Since P31.3 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) `GET /
 chats of one world: the world is linked to the chat, by hand or because its scenario had it, or to one of its
 characters, any of a group. These are the links that decide which worlds a reply reads. A world that is linked only to a
 scenario has no chat yet, and an unknown world answers an empty list, as an unknown `character_id` does. An archived
-world still answers its chats, although no reply reads it. The filters add up, and the order does not change.
+world still answers its chats, although no reply reads it. The filters add up, and the order does not change. The app
+offers the active worlds only, and reads them again after `lore.updated` ([Event WebSocket](#event-websocket)).
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
 debug mode.
@@ -1499,6 +1500,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
+| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry. Since P31.3. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
 | `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |

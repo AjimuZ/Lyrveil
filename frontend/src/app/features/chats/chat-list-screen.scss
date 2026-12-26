@@ -63,6 +63,14 @@
   background: var(--ob-bg-list);
 }
 
+// The world select sits beside the chips where its longest usual text fits, else in a row of its own under them.
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ob-sp-3);
+}
+
 // Room for the chips' focus ring inside the sideways scroller, which clips both axes.
 .chips {
   gap: var(--ob-sp-3);
@@ -73,6 +81,33 @@
 .chip {
   min-width: 78px;
   padding-inline: 20px;
+}
+
+// The select has the shape of a chip and, while it filters, the colours of a pressed one.
+.world {
+  flex: 1 1 140px;
+  max-width: 320px;
+
+  > select {
+    border-radius: var(--ob-r-full);
+    text-overflow: ellipsis;
+  }
+
+  &.on > select {
+    border-color: transparent;
+    background-color: var(--ob-primary);
+    color: var(--ob-on-primary);
+  }
+
+  &.on > ob-icon {
+    color: var(--ob-on-primary);
+  }
+}
+
+@media (pointer: fine) {
+  .world > select {
+    min-height: 32px;
+  }
 }
 
 .error {

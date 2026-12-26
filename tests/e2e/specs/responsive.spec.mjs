@@ -91,6 +91,19 @@ for (const size of sizes) {
       await expectNoSidewaysOverflow(page);
     });
 
+    test('the chat list of a world with a long name has no sideways scroll', async ({ page }) => {
+      const name = `${uniqueName('Arcipelago')} delle isole lontane di ponente e di levante`;
+      const created = await page.request.post('/api/v1/lore/worlds', { data: { name } });
+      expect(created.status()).toBe(201);
+      await page.goto('/chats');
+      await page.getByLabel('Mondo', { exact: true }).selectOption({ label: name });
+      await expect(page.getByText(`Nessuna conversazione legge il mondo «${name}».`)).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Togli il filtro' })).toBeVisible();
+      await expectNoSidewaysOverflow(page);
+      const removed = await page.request.delete(`/api/v1/lore/books/${(await created.json()).id}`);
+      expect(removed.status()).toBe(204);
+    });
+
     test('the shell has the layout of its breakpoint', async ({ page }) => {
       await page.goto('/chats');
       const nav = page.getByRole('navigation');

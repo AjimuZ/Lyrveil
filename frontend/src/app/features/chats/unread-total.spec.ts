@@ -85,10 +85,12 @@ describe('UnreadTotal', () => {
   afterEach(() => {
     total.stop();
     vi.useRealTimers();
+    sessionStorage.clear();
     backend.verify();
   });
 
-  it('sums the unread replies of the active chats', async () => {
+  it('sums the unread replies of the active chats, whatever world filters the list (T-MSG-24)', async () => {
+    sessionStorage.setItem('lyrveil.chat-world', '{"id":"w1","name":"Aldara"}');
     expect([total.total(), total.lastRead()]).toEqual([0, null]);
     const asked = Date.now();
     total.start();

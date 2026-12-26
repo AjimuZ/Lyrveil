@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideApi } from '../../core/api/providers';
 import { EVENTS_SOCKET_FACTORY, EVENTS_SOCKET_URL, SocketLike } from '../../core/realtime/events-socket';
 import { VoiceOutbox } from '../conversation/voice-outbox';
+import { LoreBook } from '../lore/lore.model';
 import { ChatsStore, LIVE_DELAY_MS, SEARCH_DELAY_MS } from './chats-store';
 import { Conversation } from './chats.model';
 import { UnreadTotal } from './unread-total';
@@ -29,7 +30,24 @@ function chat(id: string, overrides: Partial<Conversation> = {}): Conversation {
   };
 }
 
+function world(id: string, name: string): LoreBook {
+  return {
+    id,
+    kind: 'world',
+    character_id: null,
+    name,
+    description: '',
+    scan_depth: 4,
+    token_budget: null,
+    status: 'active',
+    entry_count: 0,
+    created_at: '2026-12-26T10:00:00.000Z',
+    updated_at: '2026-12-26T10:00:00.000Z',
+  };
+}
+
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/conversations';
+const isWorlds = (request: { url: string }): boolean => request.url === '/api/v1/lore/worlds';
 
 class FakeSocket implements SocketLike {
   onopen: ((event: Event) => void) | null = null;
@@ -88,6 +106,7 @@ describe('ChatsStore', () => {
   afterEach(() => {
     vi.useRealTimers();
     localStorage.clear();
+    sessionStorage.clear();
     backend.verify();
   });
 
@@ -267,6 +286,163 @@ describe('ChatsStore', () => {
       expect(localStorage.getItem('lyrveil.chat-draft.a')).toBe('Un messaggio non inviato');
       expect(store.actionError()).toBeNull();
       backend.expectNone(isList);
+    });
+  });
+
+  describe('the filter by world (T-MSG-24)', () => {
+    const KEY = 'lyrveil.chat-world';
+    const kept = (): unknown => JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+
+    /** Answers the next read of the worlds. */
+    async function readWorlds(...worlds: LoreBook[]): Promise<void> {
+      const reading = store.loadWorlds();
+      const request = backend.expectOne(isWorlds);
+      expect(request.request.params.get('status')).toBe('active');
+      request.flush({ items: worlds });
+      await vi.advanceTimersByTimeAsync(0);
+      await reading;
+    }
+
+    /** Reads two worlds and lists the chats of the first. */
+    async function chooseAldara(): Promise<void> {
+      await readWorlds(world('w1', 'Aldara'), world('w2', 'Brume'));
+      const chosen = store.showWorld('w1');
+      backend.expectOne(isList).flush({ items: [chat('a')] });
+      await chosen;
+    }
+
+    it('sends the world beside the tab and the search, and every chat comes back without it', async () => {
+      await chooseAldara();
+      expect(store.world()).toEqual({ id: 'w1', name: 'Aldara' });
+
+      store.search('faro');
+      await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS);
+      backend.expectOne(isList).flush({ items: [] });
+      const archived = store.showTab('archived');
+      const narrowed = backend.expectOne(isList);
+      expect(narrowed.request.params.get('status')).toBe('archived');
+      expect(narrowed.request.params.get('q')).toBe('faro');
+      expect(narrowed.request.params.get('world_id')).toBe('w1');
+      narrowed.flush({ items: [] });
+      await archived;
+
+      const every = store.showWorld(null);
+      const plain = backend.expectOne(isList);
+      expect(plain.request.params.has('world_id')).toBe(false);
+      plain.flush({ items: [] });
+      await every;
+      expect(store.world()).toBeNull();
+      expect(kept()).toBeNull();
+    });
+
+    it('ignores a world that is not among the active ones', async () => {
+      await chooseAldara();
+      await store.showWorld('unknown');
+      backend.expectNone(isList);
+      expect(store.world()?.id).toBe('w1');
+    });
+
+    it('is found again after a reload of the page, and a broken value filters nothing', async () => {
+      await chooseAldara();
+      expect(kept()).toEqual({ id: 'w1', name: 'Aldara' });
+      const reloaded = TestBed.runInInjectionContext(() => new ChatsStore());
+      expect(reloaded.world()).toEqual({ id: 'w1', name: 'Aldara' });
+
+      for (const broken of ['{', '"w1"', 'null', '{"id":7,"name":"Aldara"}', '{"id":"","name":""}', '{"id":"w1"}']) {
+        sessionStorage.setItem(KEY, broken);
+        expect(TestBed.runInInjectionContext(() => new ChatsStore()).world(), broken).toBeNull();
+      }
+    });
+
+    it('takes the new name of a renamed world without asking for the chats', async () => {
+      await chooseAldara();
+      await readWorlds(world('w1', 'Aldara II'));
+      expect(store.world()).toEqual({ id: 'w1', name: 'Aldara II' });
+      expect(kept()).toEqual({ id: 'w1', name: 'Aldara II' });
+      backend.expectNone(isList);
+    });
+
+    it('stops filtering when the chosen world is gone, and not when the worlds cannot be read', async () => {
+      await chooseAldara();
+      const failing = store.loadWorlds();
+      backend.expectOne(isWorlds).flush(null, { status: 500, statusText: 'Internal Server Error' });
+      await failing;
+      expect(store.world()?.id).toBe('w1');
+      expect(store.worlds().map((item) => item.name)).toEqual(['Aldara', 'Brume']);
+
+      const reading = store.loadWorlds();
+      backend.expectOne(isWorlds).flush({ items: [world('w2', 'Brume')] });
+      await vi.advanceTimersByTimeAsync(0);
+      const every = backend.expectOne(isList);
+      expect(every.request.params.has('world_id')).toBe(false);
+      every.flush({ items: [chat('a'), chat('b')] });
+      await reading;
+      expect(store.world()).toBeNull();
+      expect(kept()).toBeNull();
+      expect(store.items().length).toBe(2);
+    });
+
+    it('reads the worlds once after a burst of changes, and the chats too only while it filters', async () => {
+      store.follow();
+      const socket = sockets[0] as FakeSocket;
+      socket.open();
+      socket.receive(event('lore.updated', { book_id: 'w1' }));
+      socket.receive(event('lore.updated', { book_id: 'w2' }));
+      await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS - 1);
+      backend.expectNone(isWorlds);
+      await vi.advanceTimersByTimeAsync(1);
+      backend.expectOne(isWorlds).flush({ items: [world('w1', 'Aldara')] });
+      await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS);
+      backend.expectNone(isList);
+      expect(store.worlds().map((item) => item.name)).toEqual(['Aldara']);
+
+      const chosen = store.showWorld('w1');
+      backend.expectOne(isList).flush({ items: [chat('a')] });
+      await chosen;
+      socket.receive(event('lore.updated', { book_id: 'w1' }));
+      socket.receive(event('lore.updated', { book_id: 'w1' }));
+      await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS);
+      backend.expectOne(isWorlds).flush({ items: [world('w1', 'Aldara')] });
+      const again = backend.expectOne(isList);
+      expect(again.request.params.get('world_id')).toBe('w1');
+      again.flush({ items: [] });
+      await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS);
+      expect(store.items()).toEqual([]);
+
+      socket.receive(event('lore.updated', { book_id: 'w1' }));
+      store.unfollow();
+      await vi.advanceTimersByTimeAsync(LIVE_DELAY_MS * 2);
+      backend.expectNone(isWorlds);
+      backend.expectNone(isList);
+    });
+
+    it('stays on when a started chat reads the world, and goes when it would hide the chat', async () => {
+      const isSent =
+        (method: string) =>
+        (request: { method: string; url: string }): boolean =>
+          request.method === method && isList(request);
+      const isStart = isSent('POST');
+      const isRead = isSent('GET');
+      await chooseAldara();
+
+      const inside = store.startChat('c1', null, 's1');
+      backend.expectOne(isStart).flush(chat('b'));
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isRead).flush({ items: [chat('b'), chat('a')] });
+      await inside;
+      expect(store.world()?.id).toBe('w1');
+
+      const outside = store.startChat('c1', null);
+      backend.expectOne(isStart).flush(chat('c'));
+      await vi.advanceTimersByTimeAsync(0);
+      backend.expectOne(isRead).flush({ items: [chat('b'), chat('a')] });
+      await vi.advanceTimersByTimeAsync(0);
+      const every = backend.expectOne(isRead);
+      expect(every.request.params.has('world_id')).toBe(false);
+      every.flush({ items: [chat('c'), chat('b'), chat('a')] });
+      await outside;
+      expect(store.world()).toBeNull();
+      expect(store.items().map((item) => item.id)).toEqual(['c', 'b', 'a']);
     });
   });
 

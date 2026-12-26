@@ -2,8 +2,10 @@
 
 Covers the API half of T-LOR-04 (an invalid entry is refused with its field and limit) and the link part of T-LOR-02: a
 link has exactly one target, and a conversation that starts from a scenario keeps its own copy of the scenario's links.
+It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once.
 """
 
+import json
 from typing import Any
 
 import pytest
@@ -345,6 +347,54 @@ def test_deleting_a_scenario_keeps_the_links_its_conversations_copied(client: Te
     ).json()
     assert client.delete(f"{API}/scenarios/{scenario['id']}").status_code == 204
     assert [link["conversation_id"] for link in links_of(client, world["id"])] == [conversation["id"]]
+
+
+def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_never(
+    settings: Settings, engine: Engine
+) -> None:
+    """T-MSG-24: the open pages read the worlds again, so each event names the book and follows a stored change."""
+    upgrade_to_head(engine)
+    app = create_app(settings, engine)
+    client = TestClient(app, base_url="http://localhost:4200")
+    character_id = add_character(engine)
+
+    def announced() -> list[tuple[str, Any]]:
+        events = app.state.events.missed(0, app.state.boot_id)
+        assert events is not None
+        return [(event.type, event.data) for event in events]
+
+    world = make_world(client)
+    book = f"{API}/lore/books/{world['id']}"
+    file = json.dumps({"spec": "lorebook_v3", "data": {"name": "Brume", "extensions": {}, "entries": []}})
+    imported = client.post(
+        f"{API}/lore/worlds/import", files={"file": ("brume.json", file.encode(), "application/json")}
+    )
+    assert imported.status_code == 201, imported.text
+    assert client.put(book, json={"name": "Aldara II"}).status_code == 200
+    link = client.post(f"{book}/links", json={"character_id": character_id})
+    assert link.status_code == 201
+    assert client.delete(f"{API}/lore/links/{link.json()['id']}").status_code == 204
+    assert client.post(f"{book}/archive").status_code == 200
+    assert client.post(f"{book}/unarchive").status_code == 200
+    # An entry changes neither the list of the worlds nor which chats read one.
+    assert client.post(f"{book}/entries", json={"content": "Il faro di Aldara."}).status_code == 201
+    assert client.delete(book).status_code == 204
+
+    ids = [world["id"], imported.json()["book"]["id"], *[world["id"]] * 6]
+    assert announced() == [("lore.updated", {"book_id": book_id}) for book_id in ids]
+
+    refused = [
+        client.post(f"{API}/lore/worlds", json={"name": " "}),
+        client.post(f"{API}/lore/worlds/import", files={"file": ("rotto.json", b"{", "application/json")}),
+        client.put(book, json={"name": "Aldara"}),
+        client.post(f"{book}/archive"),
+        client.post(f"{book}/unarchive"),
+        client.post(f"{book}/links", json={"character_id": character_id}),
+        client.delete(book),
+        client.delete(f"{API}/lore/links/{link.json()['id']}"),
+    ]
+    assert [response.status_code for response in refused] == [422, 422, 404, 404, 404, 404, 404, 404]
+    assert len(announced()) == len(ids)
 
 
 def test_match_answers_each_entry_with_its_key_or_its_reason(client: TestClient) -> None:

@@ -3,10 +3,13 @@
 The match route runs the keyword matcher with no model. The import and export routes read and write `lorebook_v3`
 files (lyrveil.services.lorebook). Not in the committed OpenAPI document yet, like the persona routes:
 `include_in_schema` is off until `backend/openapi.json` is regenerated with Docker.
+
+Every route that changes a book or a link publishes `lore.updated` once the change is stored; the entry routes do not.
 """
 
 from typing import Annotated, Any
 
+import anyio.from_thread
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
@@ -14,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES
 from lyrveil.domain.lore import BookKind, BookStatus, LoreBook, LoreEntry, LoreLink
+from lyrveil.ports.events import LORE_UPDATED
 from lyrveil.services.lore import LoreService
 from lyrveil.services.lore_matcher import MatchReason
 
@@ -233,6 +237,12 @@ def get_service(request: Request) -> LoreService:
 Service = Depends(get_service)
 
 
+def _changed(request: Request, book_id: str) -> None:
+    """Tells the open pages that a book or one of its links changed (docs/api.md, Event WebSocket). It is for the
+    routes that run in a worker thread; one on the event loop publishes directly."""
+    anyio.from_thread.run_sync(request.app.state.events.publish, LORE_UPDATED, {"book_id": book_id})
+
+
 @router.get("/lore/worlds", response_model=BookList)
 def list_worlds(
     status: BookStatus = BookStatus.ACTIVE,
@@ -245,14 +255,18 @@ def list_worlds(
 
 
 @router.post("/lore/worlds", response_model=BookOut, status_code=201)
-def create_world(body: BookIn, service: LoreService = Service) -> BookOut:
+def create_world(body: BookIn, request: Request, service: LoreService = Service) -> BookOut:
     """Creates an active world: 422 `VALIDATION_ERROR` for a blank name or a value out of its limit, naming the field,
     and 422 `CONTENT_POLICY_BLOCKED` for a name that describes a minor."""
-    return _book_out(service.create_world(body.model_dump(exclude_none=True)))
+    book = service.create_world(body.model_dump(exclude_none=True))
+    _changed(request, book.id)
+    return _book_out(book)
 
 
 @router.post("/lore/worlds/import", response_model=WorldImportOut, status_code=201)
-async def import_world(file: Annotated[UploadFile, File()], service: LoreService = Service) -> WorldImportOut:
+async def import_world(
+    file: Annotated[UploadFile, File()], request: Request, service: LoreService = Service
+) -> WorldImportOut:
     """Creates an active world from an uploaded `lorebook_v3` file and answers `201` with it and the import report.
     Answers 413 `PAYLOAD_TOO_LARGE` over 64 MB, 422 `IMPORT_INVALID` for a file that is not UTF-8 JSON, has another
     `spec` or a known field of the wrong type, and 422 `CONTENT_POLICY_BLOCKED` naming the path of a string that
@@ -260,6 +274,7 @@ async def import_world(file: Annotated[UploadFile, File()], service: LoreService
     # One byte over the limit is enough to refuse, so a larger file is never read whole into memory.
     data = await file.read(MAX_IMPORT_BYTES + 1)
     book, report = await run_in_threadpool(service.import_world, data)
+    request.app.state.events.publish(LORE_UPDATED, {"book_id": book.id})
     return WorldImportOut(book=_book_out(book), report=report)
 
 
@@ -282,31 +297,38 @@ def get_book(book_id: str, service: LoreService = Service) -> BookOut:
 
 
 @router.put("/lore/books/{book_id}", response_model=BookOut)
-def put_book(book_id: str, body: BookIn, service: LoreService = Service) -> BookOut:
+def put_book(book_id: str, body: BookIn, request: Request, service: LoreService = Service) -> BookOut:
     """Replaces the name, description, scan depth and token budget: 404 for an unknown book and the refusals of the
     create route."""
-    return _book_out(service.update_book(book_id, body.model_dump(exclude_none=True)))
+    book = service.update_book(book_id, body.model_dump(exclude_none=True))
+    _changed(request, book_id)
+    return _book_out(book)
 
 
 @router.post("/lore/books/{book_id}/archive", response_model=BookOut)
-def archive_world(book_id: str, service: LoreService = Service) -> BookOut:
+def archive_world(book_id: str, request: Request, service: LoreService = Service) -> BookOut:
     """Moves a world to the archived list: no reply reads it, and its entries and links stay for the day it is restored.
     404 for an unknown book and 409 `CONFLICT` for an own book, which follows its character. Archiving an archived world
     changes nothing."""
-    return _book_out(service.set_archived(book_id, True))
+    book = service.set_archived(book_id, True)
+    _changed(request, book_id)
+    return _book_out(book)
 
 
 @router.post("/lore/books/{book_id}/unarchive", response_model=BookOut)
-def unarchive_world(book_id: str, service: LoreService = Service) -> BookOut:
+def unarchive_world(book_id: str, request: Request, service: LoreService = Service) -> BookOut:
     """Brings an archived world back to the active list; the refusals of the archive route."""
-    return _book_out(service.set_archived(book_id, False))
+    book = service.set_archived(book_id, False)
+    _changed(request, book_id)
+    return _book_out(book)
 
 
 @router.delete("/lore/books/{book_id}", status_code=204)
-def delete_book(book_id: str, service: LoreService = Service) -> Response:
+def delete_book(book_id: str, request: Request, service: LoreService = Service) -> Response:
     """Deletes a world with its entries and links: 404 when it does not exist and 409 `CONFLICT` for an own book, which
     goes only with its character."""
     service.delete_world(book_id)
+    _changed(request, book_id)
     return Response(status_code=204)
 
 
@@ -385,17 +407,17 @@ def list_links(book_id: str, service: LoreService = Service) -> LinkList:
 
 
 @router.post("/lore/books/{book_id}/links", response_model=LinkOut, status_code=201)
-def create_link(book_id: str, body: LinkIn, service: LoreService = Service) -> LinkOut:
+def create_link(book_id: str, body: LinkIn, request: Request, service: LoreService = Service) -> LinkOut:
     """Links a world to exactly one character, scenario or conversation: 422 `VALIDATION_ERROR` unless one target is
     given, 404 for an unknown book or target, and 409 `CONFLICT` for an own book or a target already linked."""
-    return _link_out(
-        service.add_link(
-            book_id,
-            character_id=body.character_id,
-            scenario_id=body.scenario_id,
-            conversation_id=body.conversation_id,
-        )
+    link = service.add_link(
+        book_id,
+        character_id=body.character_id,
+        scenario_id=body.scenario_id,
+        conversation_id=body.conversation_id,
     )
+    _changed(request, book_id)
+    return _link_out(link)
 
 
 @router.get("/lore/links", response_model=TargetLinkList)
@@ -419,7 +441,7 @@ def list_target_links(
 
 
 @router.delete("/lore/links/{link_id}", status_code=204)
-def delete_link(link_id: str, service: LoreService = Service) -> Response:
+def delete_link(link_id: str, request: Request, service: LoreService = Service) -> Response:
     """Removes a link, never the world or its target; 404 when the link does not exist."""
-    service.delete_link(link_id)
+    _changed(request, service.delete_link(link_id))
     return Response(status_code=204)

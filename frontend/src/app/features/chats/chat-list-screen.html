@@ -34,11 +34,25 @@
           (keydown.escape)="leaveSearch($event)"
         />
       </div>
-      <div class="ob-chip-row chips" role="group" [attr.aria-label]="'chats.tabs.label' | t">
-        @for (tab of tabs; track tab.status) {
-          <button type="button" class="ob-chip chip" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
-            {{ tab.label | t }}
-          </button>
+      <div class="filters">
+        <div class="ob-chip-row chips" role="group" [attr.aria-label]="'chats.tabs.label' | t">
+          @for (tab of tabs; track tab.status) {
+            <button type="button" class="ob-chip chip" [attr.aria-pressed]="store.tab() === tab.status" (click)="store.showTab(tab.status)">
+              {{ tab.label | t }}
+            </button>
+          }
+        </div>
+        @if (worldOptions().length > 0) {
+          <label class="ob-sr-only" for="chat-world">{{ 'chats.world.label' | t }}</label>
+          <span class="ob-select world" [class.on]="store.world() !== null">
+            <select #worldField id="chat-world" (change)="chooseWorld($event)">
+              <option value="" [selected]="store.world() === null">{{ 'chats.world.all' | t }}</option>
+              @for (world of worldOptions(); track world.id) {
+                <option [value]="world.id" [selected]="world.id === store.world()?.id">{{ world.name }}</option>
+              }
+            </select>
+            <ob-icon name="chevron-down" [size]="18" />
+          </span>
         }
       </div>
     </div>
@@ -57,14 +71,11 @@
         <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="store.reload()">{{ 'chats.retry' | t }}</button>
       </div>
     } @else if (store.items().length === 0) {
-      <ob-empty-state
-        class="state"
-        [icon]="store.query().trim() !== '' ? 'search' : store.tab() === 'archived' ? 'archive' : 'message-square-more'"
-        [message]="
-          (store.query().trim() !== '' ? 'chats.empty.search' : store.tab() === 'archived' ? 'chats.empty.archived' : 'chats.empty.active')
-            | t
-        "
-      />
+      <ob-empty-state class="state" [icon]="emptyIcon()" [message]="emptyMessage()">
+        @if (store.world() !== null) {
+          <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="clearWorld()">{{ 'chats.world.clear' | t }}</button>
+        }
+      </ob-empty-state>
     } @else {
       <ul class="list" role="list" [attr.aria-label]="'chats.list.label' | t">
         @for (conversation of store.items(); track conversation.id) {

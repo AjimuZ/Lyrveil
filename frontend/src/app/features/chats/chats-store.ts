@@ -1,4 +1,5 @@
-// Conversation list state: the list for a tab and a search, the actions on a row, and the characters a chat starts from.
+// Conversation list state: the list for a tab, a search and a world, the actions on a row, and the characters a chat
+// starts from.
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, Subject, Subscription, firstValueFrom } from 'rxjs';
 
@@ -7,6 +8,8 @@ import { ApiError, toApiError } from '../../core/api/api-error';
 import { DataEventType, EventsSocket } from '../../core/realtime/events-socket';
 import { clearDraft } from '../conversation/draft-storage';
 import { clearDismissedLanguage } from '../conversation/language-notice-storage';
+import { LoreLinks } from '../lore/lore-links';
+import { LoreBook } from '../lore/lore.model';
 import {
   Character,
   CharacterList,
@@ -16,6 +19,7 @@ import {
   NewCharacter,
 } from './chats.model';
 import { UnreadTotal } from './unread-total';
+import { WorldFilter, loadWorldFilter, saveWorldFilter } from './world-filter-storage';
 
 /** How long typing in the search box rests before the list is requested again. */
 export const SEARCH_DELAY_MS = 250;
@@ -45,15 +49,22 @@ const ROW_EVENTS: readonly DataEventType[] = [
  *
  * While `follow` is active the rows stay live: a message or typing event, or a resync, reloads the list after
  * LIVE_DELAY_MS, which updates previews, unread counts and the typing, drawing and queue hints.
+ *
+ * `world` filters the list by one active world and is kept until the browser tab closes. The worlds to choose from are
+ * read by `loadWorlds`, and again after a `lore.updated` event or a resync; a chosen world that was archived or deleted
+ * stops filtering, so the list never stays short for a reason that nobody can see or undo.
  */
 @Injectable({ providedIn: 'root' })
 export class ChatsStore {
   private readonly api = inject(ApiClient);
   private readonly socket = inject(EventsSocket);
   private readonly unreadTotal = inject(UnreadTotal);
+  private readonly loreLinks = inject(LoreLinks);
   private latestReload = 0;
+  private latestWorlds = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private liveTimer: ReturnType<typeof setTimeout> | undefined;
+  private worldsTimer: ReturnType<typeof setTimeout> | undefined;
   private followers: Subscription[] = [];
 
   private readonly itemsState = signal<readonly Conversation[]>([]);
@@ -62,10 +73,12 @@ export class ChatsStore {
   private readonly actionErrorState = signal<ApiError | null>(null);
   private readonly tabState = signal<ConversationStatus>('active');
   private readonly queryState = signal('');
+  private readonly worldsState = signal<readonly LoreBook[]>([]);
+  private readonly worldState = signal<WorldFilter | null>(loadWorldFilter());
   private readonly removedSubject = new Subject<string>();
 
   readonly items = this.itemsState.asReadonly();
-  /** True until the first answer of the current tab and search arrives. */
+  /** True until the first answer of the current tab and world arrives. */
   readonly loading = this.loadingState.asReadonly();
   /** The failure of the last reload, or null. */
   readonly error = this.errorState.asReadonly();
@@ -73,15 +86,23 @@ export class ChatsStore {
   readonly actionError = this.actionErrorState.asReadonly();
   readonly tab = this.tabState.asReadonly();
   readonly query = this.queryState.asReadonly();
+  /** The active worlds, by name. Empty until `loadWorlds` has read them. */
+  readonly worlds = this.worldsState.asReadonly();
+  /** The world whose chats are listed, or null for every chat. */
+  readonly world = this.worldState.asReadonly();
   /** The id of each chat deleted here, once the server has done it: whoever keeps something for the chat drops it. */
   readonly removed: Observable<string> = this.removedSubject.asObservable();
 
-  /** Requests the list for the current tab and search. */
+  /** Requests the list for the current tab, search and world. */
   async reload(): Promise<void> {
     const ticket = ++this.latestReload;
     try {
       const list = await firstValueFrom(
-        this.api.get<ConversationList>('/conversations', { status: this.tabState(), q: this.queryState().trim() || null }),
+        this.api.get<ConversationList>('/conversations', {
+          status: this.tabState(),
+          q: this.queryState().trim() || null,
+          world_id: this.worldState()?.id ?? null,
+        }),
       );
       if (ticket === this.latestReload) {
         this.itemsState.set(list.items);
@@ -106,7 +127,11 @@ export class ChatsStore {
     this.socket.connect();
     this.followers = [
       ...ROW_EVENTS.map((type) => this.socket.on(type).subscribe(() => this.reloadSoon())),
-      this.socket.resync$.subscribe(() => this.reloadSoon()),
+      this.socket.on('lore.updated').subscribe(() => this.worldsChanged()),
+      this.socket.resync$.subscribe(() => {
+        this.reloadSoon();
+        this.worldsChanged();
+      }),
     ];
   }
 
@@ -118,6 +143,8 @@ export class ChatsStore {
     this.followers = [];
     clearTimeout(this.liveTimer);
     this.liveTimer = undefined;
+    clearTimeout(this.worldsTimer);
+    this.worldsTimer = undefined;
   }
 
   /**
@@ -140,11 +167,70 @@ export class ChatsStore {
     }, LIVE_DELAY_MS);
   }
 
+  /** A world or a link changed: reads the worlds again, and with a filter on the rows too, once for a burst. */
+  private worldsChanged(): void {
+    if (this.worldState() !== null) {
+      this.reloadSoon();
+    }
+    if (this.worldsTimer !== undefined) {
+      return;
+    }
+    this.worldsTimer = setTimeout(() => {
+      this.worldsTimer = undefined;
+      void this.loadWorlds();
+    }, LIVE_DELAY_MS);
+  }
+
   /** Switches between the active and the archived chats and reloads. */
   async showTab(tab: ConversationStatus): Promise<void> {
     this.tabState.set(tab);
     this.loadingState.set(true);
     await this.reload();
+  }
+
+  /**
+   * Reads the active worlds. The chosen one takes its new name when it was renamed, and stops filtering when it is not
+   * among them any more. A failure changes nothing: the list works without the worlds.
+   */
+  async loadWorlds(): Promise<void> {
+    const ticket = ++this.latestWorlds;
+    let worlds: readonly LoreBook[];
+    try {
+      worlds = await this.loreLinks.activeWorlds();
+    } catch {
+      return;
+    }
+    if (ticket !== this.latestWorlds) {
+      return;
+    }
+    this.worldsState.set(worlds);
+    const chosen = this.worldState();
+    if (chosen === null) {
+      return;
+    }
+    const found = worlds.find((world) => world.id === chosen.id);
+    if (found === undefined) {
+      await this.showWorld(null);
+    } else if (found.name !== chosen.name) {
+      this.keepWorld(found);
+    }
+  }
+
+  /** Lists only the chats that read the world `id`, one of `worlds`, or every chat for null, and reloads. */
+  async showWorld(id: string | null): Promise<void> {
+    const world = this.worldsState().find((candidate) => candidate.id === id) ?? null;
+    if (id !== null && world === null) {
+      return;
+    }
+    this.keepWorld(world);
+    this.loadingState.set(true);
+    await this.reload();
+  }
+
+  private keepWorld(world: WorldFilter | null): void {
+    const kept = world === null ? null : { id: world.id, name: world.name };
+    this.worldState.set(kept);
+    saveWorldFilter(kept);
   }
 
   /** Records the search text and reloads once typing has rested for SEARCH_DELAY_MS. */
@@ -196,8 +282,8 @@ export class ChatsStore {
    * the scenario `scenarioId`, as the persona `personaId` (null lets the server take the scenario's or the default
    * one) and with `personaNote`, what the character knows of the user at the start (blank means none). With
    * `sharesMemory` it and the character's other chats that share theirs read each other's memories. It switches to the
-   * active tab so the new row is visible, and the navigation's unread total is read again. A character may have any
-   * number of chats. Rejects with an ApiError.
+   * active tab, and drops a world filter that would hide the new chat, so the new row is visible, and the navigation's
+   * unread total is read again. A character may have any number of chats. Rejects with an ApiError.
    */
   async startChat(
     characterId: string,
@@ -223,6 +309,9 @@ export class ChatsStore {
     this.unreadTotal.changed();
     this.queryState.set('');
     await this.showTab('active');
+    if (this.worldState() !== null && !this.itemsState().some((item) => item.id === created.id)) {
+      await this.showWorld(null);
+    }
     return created;
   }
 

@@ -382,16 +382,19 @@ class LoreService:
         target, target_id = next(iter(given.items()))
         return target, target_id
 
-    def delete_link(self, link_id: str) -> None:
-        """Removes a link; the world, its entries and the target stay. A conversation that already read the world stops
-        reading it from its next reply. Raises NotFoundError for an unknown link."""
+    def delete_link(self, link_id: str) -> str:
+        """Removes a link and returns the id of the world it linked; the world, its entries and the target stay. A
+        conversation that already read the world stops reading it from its next reply. Raises NotFoundError for an
+        unknown link."""
 
-        def work(connection: Any) -> None:
-            if repository.get_link(connection, link_id) is None:
+        def work(connection: Any) -> str:
+            link = repository.get_link(connection, link_id)
+            if link is None:
                 raise NotFoundError(NO_LINK)
             repository.delete_link(connection, link_id)
+            return link.book_id
 
-        write(self._engine, work)
+        return write(self._engine, work)
 
     def match(self, book_id: str, text: str, language: str | None = None) -> list[tuple[LoreEntry, EntryMatch]]:
         """Runs the matcher of ADR 0049 on `text` as the only message of the window and returns every entry of the book

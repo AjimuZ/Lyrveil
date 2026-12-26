@@ -1,9 +1,12 @@
 // The conversation list of P02.6a: the minimal character form and a new chat (T-MSG-01), then pin, archive, search and
-// the delete after one confirmation (T-MSG-11), through nginx and the real backend with the fake runtimes behind it.
+// the delete after one confirmation (T-MSG-11), and the filter by world (T-MSG-24), through nginx and the real backend
+// with the fake runtimes behind it.
 //
 // All tests share one database, so each test creates characters with names unique to the run and looks only at them.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+
+import { axeViolations } from '../support/axe.mjs';
 
 const run = Date.now().toString(36);
 let counter = 0;
@@ -51,6 +54,18 @@ async function startChatWithNewCharacter(page, firstName) {
   await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
   await expect(dialog).toBeHidden();
   await expect(row(page, firstName)).toBeVisible();
+}
+
+/** Creates a character and a chat with it through the API; returns the chat's id. The chat's title is the name. */
+async function createChat(page, firstName) {
+  const character = await page.request.post('/api/v1/characters', {
+    data: { identity: { first_name: firstName, age: 30, grammatical_gender: 'femminile' } },
+  });
+  expect(character.status()).toBe(201);
+  const characterId = (await character.json()).id;
+  const chat = await page.request.post('/api/v1/conversations', { data: { character_id: characterId } });
+  expect(chat.status()).toBe(201);
+  return (await chat.json()).id;
 }
 
 async function chooseAction(page, title, action) {
@@ -160,4 +175,55 @@ test('pin, archive, search and delete work on the list (T-MSG-11)', async ({ pag
   await page.reload();
   await expect(row(page, first)).toBeHidden();
   await expect(row(page, second)).toBeVisible();
+});
+
+test('a world filters the list of its chats (T-MSG-24)', async ({ page }) => {
+  const inside = uniqueName('Nives');
+  const outside = uniqueName('Greta');
+  const worldName = uniqueName('Aldara');
+  const chatId = await createChat(page, inside);
+  await createChat(page, outside);
+  const created = await page.request.post('/api/v1/lore/worlds', { data: { name: worldName } });
+  expect(created.status()).toBe(201);
+  const book = `/api/v1/lore/books/${(await created.json()).id}`;
+  const link = await page.request.post(`${book}/links`, { data: { conversation_id: chatId } });
+  expect(link.status()).toBe(201);
+  await page.reload();
+
+  const field = page.getByLabel('Mondo', { exact: true });
+  const chosen = field.locator('option:checked');
+  await expect(chosen).toHaveText('Tutti i mondi');
+  await expect(row(page, outside)).toBeVisible();
+  await field.selectOption({ label: worldName });
+  await expect(row(page, outside)).toBeHidden();
+  await expect(row(page, inside)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  // A reload keeps the choice, and another browser tab lists every chat.
+  await page.reload();
+  await expect(chosen).toHaveText(worldName);
+  await expect(row(page, inside)).toBeVisible();
+  await expect(row(page, outside)).toBeHidden();
+  const other = await page.context().newPage();
+  await other.goto('/chats');
+  await expect(row(other, outside)).toBeVisible();
+  await expect(other.getByLabel('Mondo', { exact: true }).locator('option:checked')).toHaveText('Tutti i mondi');
+  await other.close();
+
+  // An empty list says which world empties it, and its button brings every chat back.
+  await page.getByRole('button', { name: 'Archiviate' }).click();
+  await expect(page.getByText(`Nessuna conversazione archiviata legge il mondo «${worldName}».`)).toBeVisible();
+  await page.getByRole('button', { name: 'Togli il filtro' }).click();
+  await expect(field).toBeFocused();
+  await expect(chosen).toHaveText('Tutti i mondi');
+  await page.getByRole('button', { name: 'Attive' }).click();
+  await expect(row(page, inside)).toBeVisible();
+  await expect(row(page, outside)).toBeVisible();
+
+  // The world archived elsewhere, by this request, is read by no chat: the open list stops filtering by itself.
+  await field.selectOption({ label: worldName });
+  await expect(row(page, outside)).toBeHidden();
+  expect((await page.request.post(`${book}/archive`)).ok()).toBe(true);
+  await expect(row(page, outside)).toBeVisible();
+  await expect(page.locator('#chat-world option', { hasText: worldName })).toHaveCount(0);
 });

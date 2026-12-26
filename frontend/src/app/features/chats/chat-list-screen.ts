@@ -1,4 +1,5 @@
-// Screen 1 of docs/frontend.md: the conversation list with search, an archived tab, row menus and the new-chat dialog.
+// Screen 1 of docs/frontend.md: the conversation list with search, an archived tab, a filter by world, row menus and
+// the new-chat dialog.
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -24,6 +25,7 @@ import { TextKey, Translator } from '../../core/i18n/translator';
 import { NARROW_QUERY, matchesMedia, watchMedia } from '../../core/shell/viewport';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
+import { IconName } from '../../shared/ui/icon-names';
 import { LongPressEvent, ObLongPress, afterRelease } from '../../shared/ui/long-press';
 import { menuItemAfterKey, placePopover } from '../../shared/ui/popover';
 import { ObSkeleton } from '../../shared/ui/skeleton';
@@ -36,6 +38,7 @@ import { ChatsStore } from './chats-store';
 import { Conversation, ConversationStatus, groupMembers, memberOf } from './chats.model';
 import { DeleteChatDialog } from './delete-chat-dialog';
 import { NewChatDialog } from './new-chat-dialog';
+import { WorldFilter } from './world-filter-storage';
 
 interface Tab {
   readonly status: ConversationStatus;
@@ -48,12 +51,14 @@ type RowAction = 'pin' | 'archive' | 'delete';
  * The list of conversations, the left column of `lyr-chats-layout` (ADR 0057). The title row holds the heading
  * **Chat** (an `h1`, or an `h2` while a chat is open beside it: `headingLevel`; visually hidden on phones, where the
  * shell's app bar shows the brand) and the **+** button; then the search field, the **Attive** / **Archiviate** chips
- * and the list "Conversazioni". Each row links to its chat and shows the primary avatar (the initial while it has
- * none), the title, a pin for a pinned chat (with the word **Fissata** for assistive technology), the time of the last
- * activity, a one-line preview of the newest finished message (the user's own prefixed with **Tu:**) or, while the
- * character types, draws or waits in the queue, that hint in lavender, and the unread count. A group shows the pictures
- * of two characters (`lyr-chat-avatar`), and who wrote the message or does the work is named. The open chat's row
- * (`openId`) has `aria-current="page"`. Loading, empty and error states are shown.
+ * with the **Mondo** select beside them (only for a user who has worlds) and the list "Conversazioni". Each row links
+ * to its chat and shows the primary avatar (the initial while it has none), the title, a pin for a pinned chat (with
+ * the word **Fissata** for assistive technology), the time of the last activity, a one-line preview of the newest
+ * finished message (the user's own prefixed with **Tu:**) or, while the character types, draws or waits in the queue,
+ * that hint in lavender, and the unread count. A group shows the pictures of two characters (`lyr-chat-avatar`), and
+ * who wrote the message or does the work is named. The open chat's row (`openId`) has `aria-current="page"`. Loading,
+ * empty and error states are shown; an empty list says when a world filters it, and **Togli il filtro** brings every
+ * chat back.
  *
  * Each row has a menu with pin, archive and delete: a native `popover` inside the row's `li`, opened by **Azioni
  * per…** (revealed by opacity on hover and keyboard focus, never removed from the tab order), by a long press or a
@@ -93,6 +98,7 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   private readonly newChat = viewChild.required(NewChatDialog);
   private readonly deleteChat = viewChild.required(DeleteChatDialog);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
+  private readonly worldField = viewChild<ElementRef<HTMLSelectElement>>('worldField');
   private readonly shortcuts = inject(ShortcutService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -106,6 +112,12 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     { status: 'active', label: 'chats.tab.active' },
     { status: 'archived', label: 'chats.tab.archived' },
   ];
+  /** The worlds to choose from: the chosen one alone while they are not read, so the filter in force always shows. */
+  protected readonly worldOptions = computed<readonly WorldFilter[]>(() => {
+    const worlds = this.store.worlds();
+    const chosen = this.store.world();
+    return chosen === null || worlds.some((world) => world.id === chosen.id) ? worlds : [chosen, ...worlds];
+  });
   /** The id of the row whose menu is open, or null. */
   protected readonly openMenu = signal<string | null>(null);
   /** Phones show 52 px avatars, wider layouts 60 px (the prototype's rows). */
@@ -143,6 +155,7 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
 
   ngOnInit(): void {
     void this.store.showTab(this.store.tab());
+    void this.store.loadWorlds();
     this.store.follow();
   }
 
@@ -250,6 +263,42 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
     } else {
       first.focus();
     }
+  }
+
+  protected chooseWorld(event: Event): void {
+    void this.store.showWorld((event.target as HTMLSelectElement).value || null);
+  }
+
+  /** Shows every chat again. The focus moves to the select first, because the button that asked for it goes away. */
+  protected clearWorld(): void {
+    this.worldField()?.nativeElement.focus();
+    void this.store.showWorld(null);
+  }
+
+  /** The picture of an empty list: what the user narrowed it with, the search first. */
+  protected emptyIcon(): IconName {
+    if (this.store.query().trim() !== '') {
+      return 'search';
+    }
+    if (this.store.world() !== null) {
+      return 'globe';
+    }
+    return this.store.tab() === 'archived' ? 'archive' : 'message-square-more';
+  }
+
+  /** Why the list is empty: no match for the search, no chat of the world, or no chat in the tab at all. */
+  protected emptyMessage(): string {
+    const searching = this.store.query().trim() !== '';
+    const archived = this.store.tab() === 'archived';
+    const world = this.store.world();
+    if (world !== null) {
+      const key = searching ? 'chats.empty.worldSearch' : archived ? 'chats.empty.worldArchived' : 'chats.empty.world';
+      return this.translator.t(key, { name: world.name });
+    }
+    if (searching) {
+      return this.translator.t('chats.empty.search');
+    }
+    return this.translator.t(archived ? 'chats.empty.archived' : 'chats.empty.active');
   }
 
   protected time(conversation: Conversation): string {

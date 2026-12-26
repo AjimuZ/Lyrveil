@@ -975,6 +975,11 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   and each can be tapped. The sheet of **Ricorda questo** can be used with the keyboard open
   ([P25.7](roadmap.md#p25-long-memory-and-daily-use), [P25.13](roadmap.md#p25-long-memory-and-daily-use),
   [P25.15](roadmap.md#p25-long-memory-and-daily-use)).
+- [ ] **The filter of the chats by world**, with at least two worlds, one with a long name. Tap **Mondo** beside
+  **Attive** and **Archiviate**: the list of the phone opens, and the page does not zoom. The chosen name can be read,
+  on a phone 320 or 360 px wide in a row of its own. Lock the phone for a minute and come back: the filter is still on.
+  Close the tab or the app and open it again: every chat is there. Write down a phone that keeps the filter
+  ([P31.3](roadmap.md#p31-worlds-and-scenarios-together), [T-MSG-24](testing.md#messaging)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).

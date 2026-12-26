@@ -24,6 +24,7 @@ export const EVENT_TYPES = [
   'image.proposal_closed',
   'memory.updated',
   'memory.conflict',
+  'lore.updated',
   'notification.created',
   'model.download',
   'resync.required',

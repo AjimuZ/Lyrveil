@@ -42,8 +42,8 @@ frontend/
         pipes/                relative-time.ts, day-label.ts
       features/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
-                              list store, unread-total.ts (the navigation's unread total), arrival-cue.ts (the sound of
-                              a message in another chat, ADR 0121)
+                              filter by world, the list store, unread-total.ts (the navigation's unread total),
+                              arrival-cue.ts (the sound of a message in another chat, ADR 0121)
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
                               (the photo that the character offers, ADR 0117), chat-cues.ts (the sounds of the open
                               chat, ADR 0121); details/ holds the details (P13.9)
@@ -110,7 +110,7 @@ one was `/settings/data`, and the placeholder is removed.
 | RxJS | Only at the HTTP and WebSocket boundaries. |
 | Effects | Only for DOM work and external sync, not for derived state. Derived state uses `computed` or `linkedSignal`. |
 | Forms | Signal Forms for the Creator, scenarios, settings and memory editing. |
-| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted; an unsent recording is never written there), the size of the messages, the switch and the volume of the sound effects, and the Creator draft. All reads and writes tolerate failure. |
+| Persistence | `localStorage` only for convenience: whether the docked details are collapsed, last settings tab, unsent composer text per conversation (forgotten when the conversation is deleted; an unsent recording is never written there), the size of the messages, the switch and the volume of the sound effects, and the Creator draft. `sessionStorage` for the world that filters the chat list, which ends with the browser tab. All reads and writes tolerate failure. |
 
 The server is the source of truth. A store applies events optimistically and reloads through REST after `resync.required`.
 
@@ -340,6 +340,15 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
 - **Search and tabs.** The field has a visually hidden label **Cerca nelle conversazioni** and the placeholder "Cerca
   nelle conversazioni…"; the **Attive** and **Archiviate** chips (`aria-pressed`) follow. From 640 px both stay on top
   while the rows scroll.
+- **Filter by world** (P31.3, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)). A native select, label
+  **Mondo**, stands beside the chips, or in a row under them where its text does not fit. It offers **Tutti i mondi**
+  and the active worlds, and is not there for a user without worlds. The list then holds only the chats whose replies
+  read that world (`GET /conversations?world_id=`), in the tab and with the search in force. While it filters it has the
+  colours of a pressed chip, and an empty list names the world and offers **Togli il filtro**. The choice is kept in
+  `sessionStorage` (`world-filter-storage.ts`): a reload keeps it and a new browser tab does not, because a filter found
+  again days later would look like lost chats. `ChatsStore` reads the worlds again after `lore.updated` and after a
+  resync, so a world archived or deleted anywhere stops filtering. A chat started outside the chosen world removes the
+  filter, so the new row is visible. The unread total of the navigation never follows it.
 - **First start** (`lyr-first-start-card`, P27.4, [ADR 0107](decisions/0107-download-models-from-the-app.md)). While the
   chosen text model or the chosen image model is not there, a card above the rows says **Per iniziare servono due
   modelli**, or **Serve ancora un modello**, with what each is for and what is left to fetch. **Scarica** opens the
@@ -377,9 +386,10 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   the note of a chat that cannot be opened still offers it as a link.
 - Not drawn, because nothing backs them: the prototype's tooltip on **+** and a separate style for **Tu:**.
 - **Tests:** `chats-layout.spec.ts` (the heading level and the open row follow the address; the list survives a chat
-  opening; a row's delete asks once and closes the open chat), `chats-store.spec.ts` (the delete with and without the
-  pictures, the dropped row and draft, a refusal), `first-start-card.spec.ts`, `delete-chat-dialog.spec.ts`, `long-press.spec.ts` and
-  `app.routes.spec.ts` (unit); `chat-list.spec.mjs` (T-MSG-11 with the delete's confirmation), `read-state.spec.mjs`,
+  opening; a row's delete asks once and closes the open chat; the world select and its empty state),
+  `chats-store.spec.ts` (the delete with and without the pictures, the dropped row and draft, a refusal; the filter by
+  world), `first-start-card.spec.ts`, `delete-chat-dialog.spec.ts`, `long-press.spec.ts` and `app.routes.spec.ts`
+  (unit); `chat-list.spec.mjs` (T-MSG-11 with the delete's confirmation, T-MSG-24), `read-state.spec.mjs`,
   `avatar.spec.mjs`, `responsive.spec.mjs` and `accessibility.spec.mjs` (e2e).
 
 ### 2. Conversation

@@ -22,6 +22,10 @@ still not run.
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
   voice message, while you record, or for what you have already seen. **Effetti sonori** in **Impostazioni** switches
   them off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet run.
+- The chat list can show only the chats of one world (P31.3, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)): choose it under **Mondo**, beside **Attive** and
+  **Archiviate**. It works together with the search, and **Togli il filtro** brings every chat back. The choice lasts
+  until you close the tab, and ends by itself when the world is archived or deleted. Written, not yet run.
 - A scenario has a **Persona** (P31.2, [ADR 0118](docs/decisions/0118-worlds-and-scenarios-together.md)): who you are in
   it. **Nuova conversazione** finds it already chosen, and there you can change it. Written, not yet run.
 - A character can offer you a photo (P30, [ADR 0117](docs/decisions/0117-a-photo-that-the-character-offers.md)). Turn on

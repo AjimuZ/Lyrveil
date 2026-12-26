@@ -1,5 +1,5 @@
-// The chats layout: the list's heading level and the open row follow the URL, nothing opens a chat by itself, and a row's
-// delete asks once and closes the chat it deleted.
+// The chats layout: the list's heading level and the open row follow the URL, nothing opens a chat by itself, a row's
+// delete asks once and closes the chat it deleted, and the list can be filtered by a world.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -103,12 +103,14 @@ describe('ChatsLayout', () => {
     backend
       .expectOne((request) => request.url === '/api/v1/conversations')
       .flush({ items: [chat('a', 'Aiko'), chat('b', 'Rin')] });
+    backend.expectOne((request) => request.url === '/api/v1/lore/worlds').flush({ items: [] });
     // The store sets its rows once the answer's promise settles, in a later task than the flush.
     await new Promise((resolve) => setTimeout(resolve));
     await harness.fixture.whenStable();
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     backend.verify();
   });
 
@@ -235,6 +237,42 @@ describe('ChatsLayout', () => {
     expect(rows.map((row) => row.querySelectorAll('ob-avatar').length)).toEqual([2, 2, 2, 2, 1]);
     expect(rows[0]?.querySelector('ob-avatar img')?.getAttribute('src')).toBe('/media/assets/a1/thumbnail');
     expect(text(rows[0] as Element, 'ob-avatar.second')).toBe('D');
+  });
+
+  it('offers the worlds when there are some, and an empty list names the one that filters it (T-MSG-24)', async () => {
+    const field = (): HTMLSelectElement | null => root().querySelector<HTMLSelectElement>('select#chat-world');
+    expect(field()).toBeNull();
+
+    const reading = TestBed.inject(ChatsStore).loadWorlds();
+    backend
+      .expectOne((request) => request.url === '/api/v1/lore/worlds')
+      .flush({ items: [{ id: 'w1', name: 'Aldara' }] });
+    await reading;
+    await settle();
+    const select = field() as HTMLSelectElement;
+    expect(root().querySelector('label[for="chat-world"]')?.textContent?.trim()).toBe('Mondo');
+    expect(Array.from(select.options, (option) => option.text)).toEqual(['Tutti i mondi', 'Aldara']);
+    expect(select.value).toBe('');
+
+    select.value = 'w1';
+    select.dispatchEvent(new Event('change'));
+    const filtered = backend.expectOne((request) => request.url === '/api/v1/conversations');
+    expect(filtered.request.params.get('world_id')).toBe('w1');
+    filtered.flush({ items: [] });
+    await settle();
+    const empty = root().querySelector('ob-empty-state');
+    expect(empty?.querySelector('p')?.textContent).toBe('Nessuna conversazione legge il mondo «Aldara».');
+
+    const clear = empty?.querySelector('button');
+    expect(clear?.textContent?.trim()).toBe('Togli il filtro');
+    clear?.click();
+    const every = backend.expectOne((request) => request.url === '/api/v1/conversations');
+    expect(every.request.params.has('world_id')).toBe(false);
+    every.flush({ items: [chat('a', 'Aiko')] });
+    await settle();
+    expect(document.activeElement).toBe(select);
+    expect(select.value).toBe('');
+    expect(root().querySelectorAll('a.chat').length).toBe(1);
   });
 
   it('keeps the list while chats open and close, so it does not load again', async () => {
