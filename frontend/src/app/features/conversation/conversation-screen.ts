@@ -34,6 +34,7 @@ import { LIST_QUERY, NARROW_QUERY, TOUCH_QUERY, isDetailsUrl, matchesMedia, watc
 import { DownloadDialog } from '../models/download-dialog';
 import { ModelDownloadsStore } from '../models/model-downloads-store';
 import { ShortcutService } from '../shortcuts/shortcut-service';
+import { ChatCues } from './chat-cues';
 import { ChatFind } from './chat-find';
 import { ChatFindStore } from './chat-find-store';
 import { ChatPhotos } from './chat-photos';
@@ -252,7 +253,7 @@ export interface DayRow {
     VoiceNote,
     VoiceRecorderBar,
   ],
-  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore, VoiceInput, VoiceRequest],
+  providers: [ConversationStore, ConversationDetailsStore, ChatFindStore, VoiceInput, VoiceRequest, ChatCues],
   host: { '(document:visibilitychange)': 'becameVisible()', '(keydown.escape)': 'escape($event)' },
   templateUrl: './conversation-screen.html',
   styleUrl: './conversation-screen.scss',
@@ -484,6 +485,8 @@ export class ConversationScreen {
   private readonly editingId = computed(() => this.editing()?.id ?? null);
 
   constructor() {
+    // The sounds of the chat: nothing here calls them, so they are created here.
+    inject(ChatCues);
     // Ctrl+F inside the chat opens the find bar (or returns to its field when it is already open).
     let seenFindRequests = this.shortcuts.findRequests();
     effect(() => {

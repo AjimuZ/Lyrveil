@@ -44,7 +44,8 @@ frontend/
         chats/                chats-layout.ts (the list beside the chat), the list, the placeholder pane, search, the
                               list store, unread-total.ts (the navigation's unread total)
         conversation/         Messages, composer, variants, chat-photos.ts (the photos full screen), proposal-card.ts
-                              (the photo that the character offers, ADR 0117); details/ holds the details (P13.9)
+                              (the photo that the character offers, ADR 0117), chat-cues.ts (the sounds of the open
+                              chat, ADR 0121); details/ holds the details (P13.9)
         characters/           Characters list (characters-screen.ts, P13.10), Creator, profile, versions, avatar tools,
                               the import of a character file or picture (character-import.ts, ADR 0073), the look
                               read in a picture (look-from-picture.ts, look-reading.ts, look-face.ts, ADR 0116)
@@ -734,12 +735,26 @@ provides its own `ConversationStore` and opens the chat named by the route.
     `voice-input.spec.ts`, `voice-recorder-bar.spec.ts`, `voice-help.spec.ts`, `conversation-composer.spec.ts`, `conversation-store.spec.ts` and
     `conversation-screen.spec.ts` (unit), and `voice-message.spec.mjs` (E2E), with the microphone that Chromium has for
     tests.
+- **The sounds of the open chat** (P34, T-SND-02, [ADR 0121](decisions/0121-sound-effects.md)) (`chat-cues.ts`).
+  `ChatCues` compares what `ConversationStore` shows with what it showed before, so a repeated event, a reload, an older
+  page, an edit and another version that the user looks at are silent.
+  - `sent`: a text or a recording leaves, also when it is tried again. `received`: a reply is finished, a message comes
+    finished, or the character offers a photo. `photo`: a photo is ready. `alert`: a message did not leave, or a reply,
+    a photo or a transcript failed. When several of them happen in one change only one is heard: `alert` before `photo`,
+    then `received`, then `sent`.
+  - What is there when the chat opens is silent, and so is all that changes while it loads. The recordings are those of
+    the whole app (`VoiceOutbox`), so one that waits or has failed is there before the chat is.
+  - In a group the first reply to a message of the user is heard, and the others of that round are not. A reply that the
+    user asks to write again is heard. Photos and failures always are.
+  - What ends because the user stopped it is silent. A recording that ends by itself plays `alert` (`voice-input.ts`):
+    who speaks does not look at the screen.
 - **Not delivered:** the chat list does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says
   `base-uri 'none'` and the browser refused it, so a reload on `/chats/:conversationId` loaded the assets from
   `/chats/` and showed an empty page. The build now writes absolute asset URLs (`deployUrl: "/"` in `angular.json`) and
   `app.config.ts` provides `APP_BASE_HREF`. `tests/e2e/specs/zz-diagnose.spec.mjs` guards it.
-- **Tests:** `conversation-store.spec.ts`, `day-label.spec.ts`, `message-group.spec.ts`, `long-press.spec.ts`,
+- **Tests:** `conversation-store.spec.ts`, `chat-cues.spec.ts` (T-SND-02), `day-label.spec.ts`, `message-group.spec.ts`,
+  `long-press.spec.ts`,
   `conversation-composer.spec.ts` (the empty counter, the count and the refusal), `conversation-screen.spec.ts` (since
   P13.8: the header's search, Esc with and without an open popover, **Oggi** and **Ieri**, the tails of a run and the
   header menu's pin; then the header menu's delete and the **Debug** pill, and since P07.7 **Non scrivermi per

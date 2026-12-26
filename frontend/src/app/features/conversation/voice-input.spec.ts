@@ -2,6 +2,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 
 import { provideApi } from '../../core/api/providers';
+import { SoundEffects } from '../../core/audio/sound-effects';
 import { AUDIO_ELEMENT_FACTORY, VoicePlayer } from '../../core/audio/voice-player';
 import { FakeAudio } from '../../core/audio/voice-player.testing';
 import { RECORDING_HOST } from '../../core/audio/voice-recorder';
@@ -154,6 +155,14 @@ describe('VoiceInput (T-VOC-12)', () => {
   });
 
   it('keeps what was said when the phone locks or the limit comes, and says why it ended', async () => {
+    const play = vi.spyOn(TestBed.inject(SoundEffects), 'play');
+    await start();
+    voice.stop();
+    await settle();
+    voice.discard();
+    expect(play).not.toHaveBeenCalled();
+    said = [];
+
     await start();
     setPageHidden(true);
     await settle();
@@ -172,6 +181,8 @@ describe('VoiceInput (T-VOC-12)', () => {
     await vi.advanceTimersByTimeAsync(WARNING_SECONDS * 1000);
     await settle();
     expect([voice.mode(), voice.notice()]).toEqual(['preview', 'conv.voice.limit']);
+    // Who speaks does not look at the screen (T-SND-02).
+    expect(play.mock.calls).toEqual([['alert'], ['alert']]);
   });
 
   it('opens the help when there is no recording, in the chat that asked for it, and can try again', async () => {

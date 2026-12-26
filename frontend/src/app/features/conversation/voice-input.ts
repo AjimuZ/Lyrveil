@@ -1,6 +1,7 @@
 // The recording of the open chat, from the first tap to the sound that is sent or thrown away.
 import { DestroyRef, Injectable, InjectionToken, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 
+import { SoundEffects } from '../../core/audio/sound-effects';
 import { soundTime } from '../../core/audio/sound-time';
 import { VoicePlayer } from '../../core/audio/voice-player';
 import { MicrophoneProblem, RecordingEnd, VoiceRecorder } from '../../core/audio/voice-recorder';
@@ -57,7 +58,8 @@ export interface MicrophoneHelp {
  *
  * A recording ends as `stop` ends it when the user goes to another chat, page or screen, and waits in its chat
  * (`VoiceOutbox`). So nothing that was said is lost, and the microphone is never open for a chat that is not there.
- * Only `discard` throws a recording away. `notice` says why one ended by itself or was too short, and is announced once.
+ * Only `discard` throws a recording away. `notice` says why one ended by itself or was too short, and is announced once;
+ * the first of the two has a sound as well, because who speaks does not look at the screen.
  * `help` says why there is none, and `choose` takes a sound file in its place.
  */
 @Injectable()
@@ -68,6 +70,7 @@ export class VoiceInput {
   private readonly decode = inject(SOUND_DECODER);
   private readonly announcer = inject(Announcer);
   private readonly translator = inject(Translator);
+  private readonly sounds = inject(SoundEffects);
 
   private readonly chat = signal('');
   private readonly work = signal<Work | null>(null);
@@ -262,6 +265,7 @@ export class VoiceInput {
     } else {
       this.outbox.keep(work.chat, take);
       this.tell(work.chat, ENDED_TEXT[ended]);
+      this.sounds.play('alert');
     }
   }
 

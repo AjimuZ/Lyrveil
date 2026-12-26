@@ -68,7 +68,7 @@ export function isActive(message: Message): boolean {
 }
 
 /** True for a message that shows a photo or will. One with a caption is `mixed`, and stays so while it is drawn again. */
-function isPhoto(message: Message): boolean {
+export function isPhoto(message: Message): boolean {
   return message.kind === 'image' || message.kind === 'mixed';
 }
 
