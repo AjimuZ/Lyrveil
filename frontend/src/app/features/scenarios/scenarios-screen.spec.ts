@@ -1,8 +1,10 @@
+// The form of a scenario: its persona, which a save never loses, and the worlds that a new one is created with.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { LoreBook } from '../lore/lore.model';
 import { Persona } from '../personas/persona.model';
 import { Scenario, ScenarioFields } from './scenario.model';
 import { ScenariosScreen } from './scenarios-screen';
@@ -42,9 +44,25 @@ function persona(id: string, name: string, isDefault = false): Persona {
   };
 }
 
+function world(id: string, name: string): LoreBook {
+  return {
+    id,
+    kind: 'world',
+    character_id: null,
+    name,
+    description: '',
+    scan_depth: 4,
+    token_budget: null,
+    status: 'active',
+    entry_count: 1,
+    created_at: NOW,
+    updated_at: NOW,
+  };
+}
+
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/scenarios';
 
-describe('ScenariosScreen, the persona of a scenario', () => {
+describe('ScenariosScreen, the form of a scenario', () => {
   let backend: HttpTestingController;
   let fixture: ComponentFixture<ScenariosScreen>;
   let root: HTMLElement;
@@ -82,16 +100,25 @@ describe('ScenariosScreen, the persona of a scenario', () => {
     fixture.detectChanges();
   }
 
-  /** Shows the screen with one scenario. `personas` null is a list that the server could not read. */
-  async function open(stored: Scenario, personas: readonly Persona[] | null): Promise<void> {
+  /** Shows the screen with one scenario. A null list is one that the server could not read. */
+  async function open(
+    stored: Scenario,
+    personas: readonly Persona[] | null,
+    worlds: readonly LoreBook[] | null = [],
+  ): Promise<void> {
     fixture.detectChanges();
     backend.expectOne(isList).flush({ items: [stored] });
     backend.expectOne('/api/v1/characters').flush({ items: [] });
-    const read = backend.expectOne('/api/v1/personas?status=active');
-    if (personas === null) {
-      read.flush({ code: 'INTERNAL', detail: 'Errore.' }, { status: 500, statusText: 'Server Error' });
-    } else {
-      read.flush({ items: personas });
+    for (const [url, items] of [
+      ['/api/v1/personas?status=active', personas],
+      ['/api/v1/lore/worlds?status=active', worlds],
+    ] as const) {
+      const read = backend.expectOne(url);
+      if (items === null) {
+        read.flush({ code: 'INTERNAL', detail: 'Errore.' }, { status: 500, statusText: 'Server Error' });
+      } else {
+        read.flush({ items });
+      }
     }
     await settle();
   }
@@ -118,11 +145,15 @@ describe('ScenariosScreen, the persona of a scenario', () => {
     fixture.detectChanges();
   }
 
-  /** Submits the form, answers the save and the reload after it, and returns the fields that were sent. */
-  async function save(method: 'POST' | 'PUT', url: string): Promise<ScenarioFields> {
+  function worldChips(): readonly HTMLButtonElement[] {
+    return [...root.querySelectorAll<HTMLButtonElement>('form lyr-world-picker button')];
+  }
+
+  /** Submits the form, answers the save and the reload after it, and returns what was sent. */
+  async function save(method: 'POST' | 'PUT', url: string): Promise<ScenarioFields & { readonly world_ids?: readonly string[] }> {
     root.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     const request = backend.expectOne((candidate) => candidate.method === method && candidate.url === url);
-    const fields = request.request.body as ScenarioFields;
+    const fields = request.request.body as ScenarioFields & { readonly world_ids?: readonly string[] };
     request.flush(scenario('s1', fields));
     await vi.waitFor(() => backend.expectOne(isList).flush({ items: [scenario('s1', fields)] }));
     await settle();
@@ -182,5 +213,35 @@ describe('ScenariosScreen, the persona of a scenario', () => {
     newScenario('Mattina al porto');
     choose('p2');
     expect((await save('POST', '/api/v1/scenarios')).persona_id).toBe('p2');
+  });
+
+  it('creates a scenario with the chosen worlds, and leaves those of a saved one to their own list (T-LOR-11)', async () => {
+    await open(scenario('s1'), [], [world('w1', 'Aldara'), world('w2', 'Brume')]);
+    newScenario('Sera al faro');
+    const hint = root.querySelector('form lyr-world-picker [role="group"]')?.getAttribute('aria-describedby') ?? '';
+    expect(root.querySelector(`#${hint}`)?.textContent).toContain('iniziano da questo scenario leggono questi mondi');
+    expect(worldChips().map((chip) => chip.textContent?.trim())).toEqual(['Aldara', 'Brume']);
+    worldChips()[1]?.click();
+    fixture.detectChanges();
+    expect(worldChips().map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect((await save('POST', '/api/v1/scenarios')).world_ids).toEqual(['w2']);
+
+    // The next new scenario starts without the choice of the last one.
+    newScenario('Mattina al porto');
+    expect(worldChips().map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    button('Annulla').click();
+    fixture.detectChanges();
+
+    await edit();
+    expect(worldChips()).toHaveLength(0);
+    expect(root.querySelector('lyr-world-links')).not.toBeNull();
+    expect(await save('PUT', '/api/v1/scenarios/s1')).not.toHaveProperty('world_ids');
+  });
+
+  it('offers no worlds when they cannot be read, and creates the scenario all the same (T-LOR-11)', async () => {
+    await open(scenario('s1'), [], null);
+    newScenario('Sera al faro');
+    expect(root.querySelector('lyr-world-picker')).toBeNull();
+    expect((await save('POST', '/api/v1/scenarios')).world_ids).toEqual([]);
   });
 });

@@ -121,6 +121,9 @@
             <ob-icon name="chevron-down" [size]="18" />
           </span>
         </div>
+        @if (editing() === 'new' && worlds().length > 0) {
+          <lyr-world-picker idPrefix="scenario-worlds" hint="scenarios.worldsHint" [worlds]="worlds()" [(value)]="worldIds" />
+        }
         <div class="form-actions">
           <button type="button" class="ob-btn ob-btn--ghost" (click)="cancel()">{{ 'scenarios.cancel' | t }}</button>
           <button type="submit" class="ob-btn ob-btn--primary" [disabled]="busy()">{{ 'scenarios.save' | t }}</button>
@@ -130,8 +133,6 @@
       @if (editing(); as target) {
         @if (target !== 'new') {
           <lyr-world-links kind="scenario" [targetId]="target" />
-        } @else {
-          <p class="muted">{{ 'scenarios.worldsAfterSave' | t }}</p>
         }
       }
     }

@@ -312,7 +312,7 @@
   "lore.test.reason.noKeyMatched": "No keyword appears in the text.",
   "lore.test.reason.secondaryNotMatched": "“{key}” appears, but no secondary word does.",
   "lore.test.reason.excluded": "Excluded: the word “{key}” appears.",
-  "scenarios.worldsAfterSave": "Save the scenario to link it to a world.",
+  "scenarios.worldsHint": "Optional. Conversations started from this scenario read these worlds.",
   "scenarios.new": "New scenario",
   "scenarios.copyNote": "Conversations already started keep their own copy: editing or deleting a scenario does not change them.",
   "scenarios.form.new": "New scenario",

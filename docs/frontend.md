@@ -1252,6 +1252,11 @@ another one is chosen; when the personas cannot be read the choice is left out a
 was there. The hint of **Messaggio iniziale** asks for a message written from the phone
 ([ADR 0068](decisions/0068-the-character-writes-from-the-phone.md)). Tests: `scenarios-screen.spec.ts`.
 
+Since P31.4 the form of a new scenario ends with **Mondi**, the same chips as in the new-chat picker
+([Worlds and lore](#11-worlds-and-lore-partly-built)), and creates it with the worlds pressed. The form of a scenario
+that exists has **Mondi collegati** under it instead, whose controls act at once. Tests: T-LOR-11 in
+`scenarios-screen.spec.ts`, `scenarios-store.spec.ts` and `scenarios.spec.mjs`.
+
 ### 8. General settings
 
 Display name, **Come rivolgersi a te** (**Al femminile**, **Al maschile** or **Non indicato**), time zone view, interface language (`it` in 1.0), default language for new characters, first-start notice, global proactive switch, image auto-detect, contextual images, diagnostic mode, and links to the other sections.
@@ -1531,9 +1536,9 @@ Delivered in P12.5b (links and the keyword test, `features/lore/`):
   elencato**, so its link can still be removed.
 - **Mondi collegati** (`world-links.ts`, `lyr-world-links`) is the same list seen from the other side: it lists the
   worlds linked to one target, with **Scollega** and a picker of the active worlds not yet linked with **Collega**. It
-  reads `GET /lore/links`. It sits in the character profile under **Mondi**, in the form of an existing scenario (a new
-  scenario says to save it first), and in the **Chat** tab of the conversation's details (P13.9). A note says when a
-  change applies: a character's worlds reach all its conversations, a conversation's from its next reply, and a
+  reads `GET /lore/links`. It sits in the character profile under **Mondi**, under the form of an existing scenario (a
+  new one is created with its worlds, P31.4), and in the **Chat** tab of the conversation's details (P13.9). A note says
+  when a change applies: a character's worlds reach all its conversations, a conversation's from its next reply, and a
   scenario's only the conversations that start afterwards. An archived world stays in the list with the badge
   **Archiviato: non viene letto**, and its editor says the same (P31.1,
   [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).

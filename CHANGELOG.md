@@ -25,7 +25,8 @@ still not run.
 - Choose the worlds of a chat when it starts (P31.4, [ADR
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Nuova conversazione** lists your worlds under
   **Mondi**, and those that you press are read by this chat alone, from its first message. A world has **Inizia
-  conversazione** too: the world is already chosen, and so is a character that is linked to it. Written, not yet run.
+  conversazione** too: the world is already chosen, and so is a character that is linked to it. A new scenario asks for
+  its worlds while you write it, not after you have saved it. Written, not yet run.
 - The chat list can show only the chats of one world (P31.3, [ADR
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): choose it under **Mondo**, beside **Attive** and
   **Archiviate**. It works together with the search, and **Togli il filtro** brings every chat back. The choice lasts

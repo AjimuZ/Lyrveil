@@ -5,7 +5,7 @@ changes a running story.
 """
 
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -24,6 +24,7 @@ from lyrveil.domain.scenarios import (
 )
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import scenarios as repository
+from lyrveil.services.world_links import link_worlds
 
 _NO_SCENARIO = "Scenario non trovato."
 _NO_CHARACTER = "Personaggio non trovato."
@@ -77,13 +78,15 @@ class ScenarioService:
         self._engine = engine
         self._clock = clock
 
-    def create(self, fields: dict[str, Any]) -> Scenario:
+    def create(self, fields: dict[str, Any], world_ids: Sequence[str] = ()) -> Scenario:
         """Returns a new active scenario. `fields` holds `title` (required) and optionally `description`, `setting`,
         `opening_message`, `character_id` (None means any character), `language` (None inherits) and `persona_id` (the
-        persona the new-chat picker preselects, None for none).
+        persona the new-chat picker preselects, None for none). `world_ids` are the worlds linked to it, which every
+        conversation that starts from it copies (ADR 0118).
 
-        Raises what `_checked` raises, and NotFoundError when `character_id` names no character or `persona_id` names
-        no persona.
+        Raises what `_checked` raises, NotFoundError when `character_id` names no character, `persona_id` no persona or
+        `world_ids` an unknown world, and ConflictError for an archived world or the own book of a character. Nothing
+        is stored then.
         """
         clean = _checked(fields)
         now = to_utc_text(self._clock())
@@ -92,6 +95,7 @@ class ScenarioService:
             self._require_character(connection, clean)
             scenario_id = new_id()
             repository.insert(connection, scenario_id, clean, now)
+            link_worlds(connection, world_ids, "scenario_id", scenario_id, now)
             created = repository.get(connection, scenario_id)
             assert created is not None
             return created

@@ -1,8 +1,8 @@
 """Checks scenarios and several conversations per character through the API on a real database (P03.7a).
 
-Covers the scenario CRUD, a conversation started from a scenario, with the names in its opening message (T-LOR-17),
-and that one conversation's context never holds another's (the integration half of T-CON-02; the full test follows in
-P04).
+Covers the scenario CRUD, the worlds that a scenario is created with (T-LOR-11), a conversation started from a scenario,
+with the names in its opening message (T-LOR-17), and that one conversation's context never holds another's (the
+integration half of T-CON-02; the full test follows in P04).
 """
 
 import json
@@ -24,6 +24,7 @@ from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.text_runtime import TextChunk, TextRequest, TextRuntimeInfo
 from lyrveil.services.chat_inference import ChatInferenceService
 from lyrveil.services.conversations import ConversationService
+from lyrveil.services.lore import LoreService
 from lyrveil.services.messages import MessageService
 from lyrveil.services.scenarios import ScenarioService
 from lyrveil.settings import Settings
@@ -131,6 +132,38 @@ def test_a_scenario_refuses_a_blank_title_an_unknown_character_and_a_text_about_
     assert (minor.status_code, minor.json()["code"]) == (422, "CONTENT_POLICY_BLOCKED")
     assert "descrizione" in minor.json()["detail"]
     assert scenario_ids(client) == []
+
+
+def test_a_scenario_is_created_with_its_worlds_and_a_refused_one_creates_nothing(
+    client: TestClient, engine: Engine
+) -> None:
+    """T-LOR-11 (ADR 0118): a chat that starts from the scenario copies the links, and a PUT takes no worlds."""
+    lore = LoreService(engine)
+    aldara, brume, archived = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume", "Cenere"))
+    lore.set_archived(archived, True)
+    character_id = add_character(engine)
+
+    scenario = make_scenario(client, world_ids=[brume, aldara, brume])
+    assert "world_ids" not in scenario
+    linked = lore.list_target_links(scenario_id=scenario["id"])
+    assert sorted(link.book_id for link, _ in linked) == sorted([aldara, brume])
+    chat = start_chat(client, character_id, scenario_id=scenario["id"])
+    copied = lore.list_target_links(conversation_id=chat["id"])
+    assert sorted(link.book_id for link, _ in copied) == sorted([aldara, brume])
+
+    for world_id, status, code in (
+        (archived, 409, "CONFLICT"),
+        (new_id(), 404, "NOT_FOUND"),
+        (lore.own_book(character_id).id, 409, "CONFLICT"),
+    ):
+        refused = client.post(f"{API}/scenarios", json={**LIGHTHOUSE, "world_ids": [aldara, world_id]})
+        assert (refused.status_code, refused.json()["code"]) == (status, code), refused.text
+    assert scenario_ids(client) == [scenario["id"]]
+    assert len(lore.list_links(aldara)) == 2, "no link of a refused scenario was left behind"
+
+    replaced = client.put(f"{API}/scenarios/{scenario['id']}", json={**LIGHTHOUSE, "world_ids": []})
+    assert (replaced.status_code, replaced.json()["code"]) == (422, "VALIDATION_ERROR")
+    assert len(lore.list_target_links(scenario_id=scenario["id"])) == 2
 
 
 def test_a_conversation_starts_from_a_scenario_and_keeps_its_own_copy(client: TestClient, engine: Engine) -> None:

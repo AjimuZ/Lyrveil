@@ -10,7 +10,10 @@ import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
 import { TextKey } from '../../core/i18n/translator';
 import { Character, LANGUAGE_CODES } from '../chats/chats.model';
+import { LoreLinks } from '../lore/lore-links';
+import { LoreBook } from '../lore/lore.model';
 import { WorldLinks } from '../lore/world-links';
+import { WorldPicker } from '../lore/world-picker';
 import { Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { SCENARIO_LIMITS, Scenario, ScenarioStatus } from './scenario.model';
@@ -36,14 +39,14 @@ const LANGUAGE_LABELS = {
  * inline confirmation. The form (title, description, setting, opening message, optional character, persona, language)
  * creates a scenario or replaces the fields of the one being edited; a refusal of the server stays on screen with its
  * reason. The form offers the active personas, and a scenario that names an archived one keeps it until another is
- * chosen. A note says that conversations already started keep their own copy. While an existing scenario is edited, the
- * worlds linked to it are listed under the form, with the controls to link and unlink one. The h1 is **Scenari** at
- * every width; on phones `lyr-stories-switch` sits under it and leads to the worlds, and **Nuovo scenario** is a
- * floating button.
+ * chosen. A note says that conversations already started keep their own copy. A new scenario is created with the active
+ * worlds pressed in **Mondi**; the ones of an existing scenario are listed under the form, with the controls to link and
+ * unlink one, which act at once. The h1 is **Scenari** at every width; on phones `lyr-stories-switch` sits under it and
+ * leads to the worlds, and **Nuovo scenario** is a floating button.
  */
 @Component({
   selector: 'lyr-scenarios-screen',
-  imports: [RouterLink, TranslatePipe, StoriesSwitch, ObAvatar, ObEmptyState, ObIcon, ObSkeleton, WorldLinks],
+  imports: [RouterLink, TranslatePipe, StoriesSwitch, ObAvatar, ObEmptyState, ObIcon, ObSkeleton, WorldLinks, WorldPicker],
   templateUrl: './scenarios-screen.html',
   styleUrl: './scenarios-screen.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +54,7 @@ const LANGUAGE_LABELS = {
 export class ScenariosScreen implements OnInit {
   protected readonly store = inject(ScenariosStore);
   private readonly personaStore = inject(PersonasStore);
+  private readonly loreLinks = inject(LoreLinks);
 
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'scenarios.tab.active' },
@@ -62,6 +66,8 @@ export class ScenariosScreen implements OnInit {
   protected readonly characters = signal<readonly Character[]>([]);
   /** The active personas, the default first. Empty while unread: the form then sends back the persona it was given. */
   protected readonly personas = signal<readonly Persona[]>([]);
+  /** The active worlds, by name. Empty while unread or when they cannot be read: the form then offers none. */
+  protected readonly worlds = signal<readonly LoreBook[]>([]);
   /** Whether the form is open: `'new'`, the id of the scenario being edited, or null. */
   protected readonly editing = signal<string | null>(null);
   /** The id of the scenario whose delete is waiting for a confirmation, or null. */
@@ -76,6 +82,8 @@ export class ScenariosScreen implements OnInit {
   protected readonly characterId = signal('');
   protected readonly personaId = signal('');
   protected readonly language = signal('');
+  /** The worlds chosen for a new scenario. */
+  protected readonly worldIds = signal<readonly string[]>([]);
   /** The persona of the scenario being edited, or an empty string. */
   private readonly storedPersonaId = signal('');
   /** That persona when it is no longer active, so that the form can show it and a save does not lose it. */
@@ -99,6 +107,10 @@ export class ScenariosScreen implements OnInit {
     void this.personaStore.listActive().then(
       (found) => this.personas.set(found),
       () => this.personas.set([]),
+    );
+    void this.loreLinks.activeWorlds().then(
+      (found) => this.worlds.set(found),
+      () => this.worlds.set([]),
     );
   }
 
@@ -126,7 +138,7 @@ export class ScenariosScreen implements OnInit {
     }
     this.busy.set(true);
     try {
-      const saved = await this.store.save(target === 'new' ? null : target, {
+      const fields = {
         title: this.title().trim(),
         description: this.description().trim(),
         setting: this.setting().trim(),
@@ -134,7 +146,8 @@ export class ScenariosScreen implements OnInit {
         character_id: this.characterId() || null,
         language: this.language() || null,
         persona_id: this.personaId() || null,
-      });
+      };
+      const saved = await this.store.save(target === 'new' ? null : target, fields, this.worldIds());
       if (saved !== null) {
         this.editing.set(null);
       }
@@ -190,5 +203,6 @@ export class ScenariosScreen implements OnInit {
     this.personaId.set(scenario?.persona_id ?? '');
     this.storedPersonaId.set(scenario?.persona_id ?? '');
     this.language.set(scenario?.language ?? '');
+    this.worldIds.set([]);
   }
 }

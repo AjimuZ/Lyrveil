@@ -29,8 +29,7 @@
 }
 
 .error,
-.failure p,
-.muted {
+.failure p {
   margin: 0;
   font-size: var(--ob-fs-ui);
 }
@@ -38,10 +37,6 @@
 .error,
 .failure {
   color: var(--ob-danger);
-}
-
-.muted {
-  color: var(--ob-text-muted);
 }
 
 .failure {

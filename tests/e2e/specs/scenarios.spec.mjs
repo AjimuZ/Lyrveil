@@ -1,10 +1,11 @@
 // P03.7a: several conversations per character, and the scenario screen (create, edit, search, archive, delete) with a
-// new chat started from a scenario, through nginx and the real backend with the fake runtimes behind it.
+// new chat started from a scenario, through nginx and the real backend with the fake runtimes behind it. T-LOR-11: the
+// scenario is created with a world, which the chat then reads.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them.
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
+import { axeViolations } from '../support/axe.mjs';
 import { bubble, openChat, startChatWithNewCharacter, uniqueName } from '../support/chats.mjs';
 
 /** The opening message of the scenario, and what the chat with `name` shows of it. */
@@ -46,6 +47,10 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   const name = uniqueName('Sofia');
   await startChatWithNewCharacter(page, name);
   const title = uniqueName('Faro');
+  const world = uniqueName('Selvana');
+  const worldCreated = await page.request.post('/api/v1/lore/worlds', { data: { name: world } });
+  expect(worldCreated.status()).toBe(201);
+  const worldId = (await worldCreated.json()).id;
 
   await page.getByRole('link', { name: 'Scenari', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Scenari' })).toBeVisible();
@@ -58,8 +63,10 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await page.getByLabel('Titolo').fill(title);
   await page.getByLabel('Descrizione').fill('Una sera di pioggia.');
   await page.getByLabel('Messaggio iniziale').fill(OPENING);
-  const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations.map((violation) => ({ rule: violation.id, targets: violation.nodes.map((node) => node.target) }))).toEqual([]);
+  const chip = page.getByRole('group', { name: 'Mondi', exact: true }).getByRole('button', { name: world, exact: true });
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  expect(await axeViolations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Salva scenario' }).click();
   await expect(card(page, title)).toBeVisible();
   await expect(card(page, title)).toContainText('Qualsiasi personaggio');
@@ -83,8 +90,10 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await dialog.getByLabel('Scenario').selectOption({ label: title });
   await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
   await expect(dialog).toBeHidden();
-  await openChat(page, name);
+  const chatId = await openChat(page, name);
   await expect(bubble(page, openingOf(name))).toBeVisible();
+  const links = await (await page.request.get(`/api/v1/lore/links?conversation_id=${chatId}`)).json();
+  expect(links.items.map((item) => item.book_id)).toEqual([worldId]);
 
   // Archive moves the scenario to its tab; delete asks first and leaves the running chat alone.
   await page.getByRole('link', { name: 'Scenari', exact: true }).click();

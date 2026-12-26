@@ -74,14 +74,17 @@ export class ScenariosStore {
   }
 
   /**
-   * Creates the scenario, or replaces the fields of the one named by `id`. Returns the saved scenario, or null after
-   * setting `actionError`; the server's reason (an empty title, a refused text) is in its `detail`.
+   * Creates the scenario, linked to the worlds of `worldIds`, or replaces the fields of the one named by `id`, whose
+   * links do not change here. Returns the saved scenario, or null after setting `actionError`; the server's reason (an
+   * empty title, a refused text) is in its `detail`.
    */
-  async save(id: string | null, fields: ScenarioFields): Promise<Scenario | null> {
+  async save(id: string | null, fields: ScenarioFields, worldIds: readonly string[] = []): Promise<Scenario | null> {
     this.actionErrorState.set(null);
     try {
       const saved = await firstValueFrom(
-        id === null ? this.api.post<Scenario>('/scenarios', fields) : this.api.put<Scenario>(`/scenarios/${id}`, fields),
+        id === null
+          ? this.api.post<Scenario>('/scenarios', { ...fields, world_ids: worldIds })
+          : this.api.put<Scenario>(`/scenarios/${id}`, fields),
       );
       await this.reload();
       return saved;

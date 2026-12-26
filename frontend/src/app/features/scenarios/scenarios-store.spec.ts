@@ -72,18 +72,19 @@ describe('ScenariosStore', () => {
   });
 
   it('creates with POST, replaces with PUT, and reloads the list after each', async () => {
-    const created = store.save(null, FIELDS);
+    const created = store.save(null, FIELDS, ['w1']);
     const post = backend.expectOne('/api/v1/scenarios');
     expect(post.request.method).toBe('POST');
-    expect(post.request.body).toEqual(FIELDS);
+    expect(post.request.body).toEqual({ ...FIELDS, world_ids: ['w1'] });
     post.flush(scenario('a'));
     await vi.advanceTimersByTimeAsync(0);
     backend.expectOne(isList).flush({ items: [scenario('a')] });
     expect((await created)?.id).toBe('a');
 
-    const replaced = store.save('a', FIELDS);
+    const replaced = store.save('a', FIELDS, ['w1']);
     const put = backend.expectOne('/api/v1/scenarios/a');
     expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual(FIELDS);
     put.flush(scenario('a', { title: FIELDS.title }));
     await vi.advanceTimersByTimeAsync(0);
     backend.expectOne(isList).flush({ items: [] });

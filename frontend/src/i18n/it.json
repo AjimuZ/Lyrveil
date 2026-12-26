@@ -312,7 +312,7 @@
   "lore.test.reason.noKeyMatched": "Nessuna parola chiave compare nel testo.",
   "lore.test.reason.secondaryNotMatched": "Compare «{key}», ma nessuna parola secondaria.",
   "lore.test.reason.excluded": "Esclusa: compare la parola «{key}».",
-  "scenarios.worldsAfterSave": "Salva lo scenario per collegarlo a un mondo.",
+  "scenarios.worldsHint": "Facoltativo. Le conversazioni che iniziano da questo scenario leggono questi mondi.",
   "scenarios.new": "Nuovo scenario",
   "scenarios.copyNote": "Le conversazioni già iniziate tengono la loro copia: modificare o eliminare uno scenario non le cambia.",
   "scenarios.form.new": "Nuovo scenario",

@@ -55,6 +55,13 @@ class ScenarioIn(BaseModel):
     persona_id: str | None = None
 
 
+class NewScenarioIn(ScenarioIn):
+    """A scenario to create, with the worlds it starts with. The links of one that exists change with the lore routes,
+    so a PUT refuses `world_ids`."""
+
+    world_ids: list[str] = []
+
+
 def _out(scenario: Scenario) -> ScenarioOut:
     return ScenarioOut(
         id=scenario.id,
@@ -95,10 +102,11 @@ def list_scenarios(
 
 
 @router.post("", response_model=ScenarioOut, status_code=201)
-def create_scenario(body: ScenarioIn, service: ScenarioService = Service) -> ScenarioOut:
-    """Creates a scenario: 422 for a blank title or a text that describes a minor, 404 for an unknown character or
-    persona."""
-    return _out(service.create(body.model_dump()))
+def create_scenario(body: NewScenarioIn, service: ScenarioService = Service) -> ScenarioOut:
+    """Creates a scenario, linked to the worlds of `world_ids`: 422 for a blank title or a text that describes a minor,
+    404 for an unknown character, persona or world, 409 for an archived world and for a character's own book. A refusal
+    creates nothing."""
+    return _out(service.create(body.model_dump(exclude={"world_ids"}), body.world_ids))
 
 
 @router.get("/{scenario_id}", response_model=ScenarioOut)

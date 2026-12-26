@@ -470,6 +470,10 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
   blank (`422 VALIDATION_ERROR`); the limits are 200 characters for the title and 2000 for each other text. A text that
   describes a minor is `422 CONTENT_POLICY_BLOCKED` naming the field. An unknown `character_id` or `persona_id` is
   `404`.
+- Since P31.4 `POST` alone also takes `world_ids`: the worlds linked to the new scenario, in the same transaction, which
+  every chat that starts from it copies. The same id twice is one link; an unknown world is `404`, an archived one and
+  a character's own book are `409`, and nothing is created then. A `PUT` that has the field is
+  `422 VALIDATION_ERROR`: the links of a scenario that exists change through [Lore](#lore-planned).
 - `GET` takes `status` (default `active`), `character_id` (the scenarios for that character and those for any
   character) and `q` (every word must appear in the title, description, setting or opening message; case and accents
   ignored). Newest change first.
@@ -1507,7 +1511,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
-| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat is created with. Since P31.3. |
+| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat or a new scenario is created with. Since P31.3. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
 | `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |
