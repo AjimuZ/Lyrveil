@@ -97,9 +97,8 @@ describe('SoundEffects (T-SND-01)', () => {
   it('plays one sound for a burst of news, and never two at a time', async () => {
     const effects = started();
     touch();
-    effects.play('received');
-    effects.play('photo');
-    effects.play('received');
+    // Who asks is told whether it is heard.
+    expect([effects.play('received'), effects.play('photo'), effects.play('received')]).toEqual([true, false, false]);
     await settle(REST_MS.news - 1);
     effects.play('arrived');
     await settle();
@@ -165,6 +164,22 @@ describe('SoundEffects (T-SND-01)', () => {
     effects.play('alert');
     await settle();
     expect(audio.heard).toEqual(['arrived', 'received', 'alert']);
+  });
+
+  it('plays what arrives when the page is hidden again right after it was shown', async () => {
+    const effects = started();
+    touch();
+    setPageHidden(true);
+    setPageHidden(false);
+    expect(effects.play('arrived')).toBe(false);
+    await settle(1000);
+    setPageHidden(true);
+    expect(effects.play('arrived')).toBe(true);
+    await settle(REST_MS.news);
+    expect(audio.heard).toEqual(['arrived']);
+    // Each return begins its own silence.
+    setPageHidden(false);
+    expect(effects.play('received')).toBe(false);
   });
 
   it('plays the failure of a message sent right after the page is back, but still no news', async () => {

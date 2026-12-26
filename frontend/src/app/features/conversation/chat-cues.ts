@@ -1,8 +1,10 @@
 // The sounds of the open chat: what the user sends, what comes back and what goes wrong.
+import { DOCUMENT } from '@angular/common';
 import { Injectable, effect, inject, untracked } from '@angular/core';
 
 import { SoundEffects } from '../../core/audio/sound-effects';
 import { SoundName } from '../../core/audio/sound-recipes';
+import { TOUCH_QUERY, matchesMedia } from '../../core/shell/viewport';
 import { ConversationStore, isActive, isPhoto } from './conversation-store';
 import { ImageProposal, Message, PendingSend } from './conversation.model';
 
@@ -22,12 +24,19 @@ interface Shown {
   readonly stopping: ReadonlySet<string>;
 }
 
+/** What ended in one change. */
+interface Ended {
+  readonly sounds: readonly SoundName[];
+  /** The `seq` of the user's message that the last of the replies among them answers, 0 for none; null without a reply. */
+  readonly round: number | null;
+}
+
 /**
  * Hears the changes of the open chat, and not its events: a reply is news once, whether a live event, a repeated one or
  * a read of the page brought it. What is there when the chat opens is no news, and neither is what changes while it loads:
  * its recordings, which belong to the whole app, are there before it. Nor is an older page, an edit, another version that
- * the user looks at, or what ends because the user stopped it. In a group the first reply to a message of the user is
- * heard for all those that follow it.
+ * the user looks at, or what ends because the user stopped it. In a group the first reply to a message of the user that
+ * can be heard is heard for all those that follow it.
  *
  * The conversation screen provides it and creates it. `SoundEffects` decides whether a sound is heard at all.
  */
@@ -35,11 +44,12 @@ interface Shown {
 export class ChatCues {
   private readonly store = inject(ConversationStore);
   private readonly sounds = inject(SoundEffects);
+  private readonly document = inject(DOCUMENT);
 
   private chat: string | null = null;
   /** The highest `seq` seen: a finished message above it came while nobody saw it being written. */
   private newest = 0;
-  /** The `seq` of the user's message that has been answered with a sound, in a group. */
+  /** In a group, the `seq` of the user's message whose first answer was heard, or was there when the chat opened. */
   private answered: number | null = null;
   /** The messages seen while they were made, by id, with whether the user has asked to stop them. */
   private readonly making = new Map<string, boolean>();
@@ -70,10 +80,14 @@ export class ChatCues {
       this.making.clear();
       this.offer = null;
     }
-    const heard = new Set([...this.sent(shown.pending), ...this.came(shown), ...this.offered(shown.proposal)]);
-    const first = PRIORITY.find((name) => heard.has(name));
-    if (shown.chat !== null && !opened && first !== undefined) {
-      this.sounds.play(first);
+    const { sounds, round } = this.ended(shown);
+    const due = new Set([...this.sent(shown.pending), ...sounds, ...this.offered(shown.proposal)]);
+    const first = PRIORITY.find((name) => due.has(name));
+    const heard = shown.chat !== null && !opened && first !== undefined && this.sounds.play(first);
+    // While the page is out of sight on a computer, `ArrivalCue` is the one that says it.
+    const elsewhere = this.document.visibilityState === 'hidden' && !matchesMedia(TOUCH_QUERY);
+    if (round !== null && (opened || heard || elsewhere)) {
+      this.answered = round;
     }
   }
 
@@ -87,10 +101,11 @@ export class ChatCues {
   }
 
   /** What ended since the last change: a reply, a photo, or a failure, which can be the transcript of a recording too. */
-  private came(shown: Shown): SoundName[] {
+  private ended(shown: Shown): Ended {
     const before = this.newest;
-    const heard: SoundName[] = [];
+    const sounds: SoundName[] = [];
     let round = 0;
+    let replied: number | null = null;
     for (const message of shown.messages) {
       this.newest = Math.max(this.newest, message.seq);
       if (message.author === 'user') {
@@ -109,16 +124,16 @@ export class ChatCues {
       const news = stopped === false || (stopped === undefined && message.seq > before);
       if (news && message.author === 'character' && message.status === 'complete') {
         if (isPhoto(message)) {
-          heard.push('photo');
+          sounds.push('photo');
         } else if (!shown.group || this.answered !== round) {
-          this.answered = round;
-          heard.push('received');
+          replied = round;
+          sounds.push('received');
         }
       } else if (stopped === false && message.status === 'failed') {
-        heard.push('alert');
+        sounds.push('alert');
       }
     }
-    return heard;
+    return { sounds, round: replied };
   }
 
   /** The offer of a photo, when it comes. */

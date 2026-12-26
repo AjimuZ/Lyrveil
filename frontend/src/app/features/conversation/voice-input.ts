@@ -201,6 +201,8 @@ export class VoiceInput {
     const draft = this.draft();
     if (this.mode() === 'preview' && draft !== null) {
       this.dismiss();
+      // It leaves with a sound, and none is heard while a note plays.
+      this.player.stop(this.preview()?.id);
       this.outbox.drop(this.chat());
       this.outbox.send(this.chat(), draft);
     }

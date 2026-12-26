@@ -955,9 +955,10 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   the middle: within a minute the bubble says that it did not arrive. Turn it on, press **Riprova invio**: one message in
   the chat. Open another chat while it leaves: it arrives all the same.
 - [ ] **The sounds on each phone**, in the browser and from the icon. Send a message: it is heard, and so is the reply.
-  Do it again after the phone was locked, after a call, and after a recording. With Bluetooth headphones the first note
-  is not cut. Music of another app goes on under the sounds. With the side switch of the iPhone on silent no effect is
-  heard, and a voice message still is ([P34.4](roadmap.md#p34-sound-effects), [T-SND-01](testing.md#sound-effects),
+  Do it again after the phone was locked, after a call, and after a recording. Send a recording while you listen to its
+  preview: the preview stops and the send is heard. With Bluetooth headphones the first note is not cut. Music of another
+  app goes on under the sounds. With the side switch of the iPhone on silent no effect is heard, and a voice message
+  still is ([P34.4](roadmap.md#p34-sound-effects), [T-SND-01](testing.md#sound-effects),
   [ADR 0121](decisions/0121-sound-effects.md)).
 - [ ] **No sound when the phone wakes up.** Send a message, lock the phone at once, and unlock it on the chat after a
   minute: the reply is there and nothing is heard. Do the same with a reply in another chat. If a sound comes, write

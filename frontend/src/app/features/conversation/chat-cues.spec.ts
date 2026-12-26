@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { SoundEffects } from '../../core/audio/sound-effects';
 import { SoundName } from '../../core/audio/sound-recipes';
+import { setPageHidden } from '../../core/audio/voice-recorder.testing';
 import { Conversation } from '../chats/chats.model';
 import { ChatCues } from './chat-cues';
 import { ConversationStore } from './conversation-store';
@@ -53,6 +54,14 @@ describe('ChatCues (T-SND-02)', () => {
   const proposal = signal<ImageProposal | null>(null);
   const stopping = signal<ReadonlySet<string>>(new Set());
   let heard: SoundName[];
+  /** `SoundEffects` drops what it is asked, as while a voice message plays. */
+  let quiet: boolean;
+  const play = (name: SoundName): boolean => {
+    if (!quiet) {
+      heard.push(name);
+    }
+    return !quiet;
+  };
 
   beforeEach(() => {
     chat.set(null);
@@ -62,15 +71,23 @@ describe('ChatCues (T-SND-02)', () => {
     proposal.set(null);
     stopping.set(new Set());
     heard = [];
+    quiet = false;
     TestBed.configureTestingModule({
       providers: [
         ChatCues,
         { provide: ConversationStore, useValue: { conversation: chat, group, messages, pending, proposal, stopping } },
-        { provide: SoundEffects, useValue: { play: (name: SoundName) => void heard.push(name) } },
+        { provide: SoundEffects, useValue: { play } },
       ],
     });
     TestBed.inject(ChatCues);
     TestBed.tick();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    setPageHidden(false);
+    Reflect.deleteProperty(document, 'visibilityState');
+    vi.unstubAllGlobals();
   });
 
   /** Opens the chat with these messages, as one change of the store. */
@@ -150,6 +167,44 @@ describe('ChatCues (T-SND-02)', () => {
     change(message('m7', 7, { author: 'user' }));
     change(message('m8', 8, { status: 'streaming' }));
     expect(change(message('m8', 8))).toEqual(['received']);
+  });
+
+  it('hears the next reply of a round when the first one could not be heard', () => {
+    group.set(['Alba', 'Dario', 'Luna']);
+    open(message('m1', 1, { author: 'user' }));
+    quiet = true;
+    expect(change(message('m2', 2))).toEqual([]);
+    quiet = false;
+    expect(change(message('m3', 3))).toEqual(['received']);
+    expect(change(message('m4', 4))).toEqual([]);
+  });
+
+  it('leaves a round to the other sound while the page is hidden on a computer, and not on a phone', () => {
+    group.set(['Alba', 'Dario', 'Luna']);
+    open(message('m1', 1, { author: 'user' }));
+    const whileHidden = (item: Message): void => {
+      setPageHidden(true);
+      quiet = true;
+      change(item);
+      setPageHidden(false);
+      quiet = false;
+    };
+    // `ArrivalCue` plays there.
+    whileHidden(message('m2', 2));
+    expect(change(message('m3', 3))).toEqual([]);
+
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    change(message('m4', 4, { author: 'user' }));
+    whileHidden(message('m5', 5));
+    expect(change(message('m6', 6))).toEqual(['received']);
+  });
+
+  it('counts the replies that are there when the chat opens as the answer of their round', () => {
+    group.set(['Alba', 'Dario', 'Luna']);
+    open(message('m1', 1, { author: 'user' }), message('m2', 2));
+    expect(change(message('m3', 3))).toEqual([]);
+    change(message('m4', 4, { author: 'user' }));
+    expect(change(message('m5', 5))).toEqual(['received']);
   });
 
   it('hears a photo as a photo, also one that is ready after a later reply, and the offer of one', () => {

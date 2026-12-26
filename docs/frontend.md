@@ -184,9 +184,10 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
   off, while a note plays or the microphone is asked for or open (the player and the recorder say so with
   `quietWhile`), before the first touch of the page, and when the browser needs more than half a second to start. After
   a reply or a photo the next one is not heard for 2 seconds. A hidden page plays only `arrived`. For 5 seconds after the
-  page is shown again no news is heard, and no failure before the user sends something. Two sounds never overlap: the
-  second one waits for the first. Who calls it follows what the page shows and never a raw event, because an event can
-  come twice, or late.
+  page is shown again no news is heard, and no failure before the user sends something; a page that is hidden again
+  before that hears what arrives. Two sounds never overlap: the second one waits for the first. `play` returns whether
+  the sound is heard, so a caller that has one sound for a round of replies can try with the next. Who calls it follows
+  what the page shows and never a raw event, because an event can come twice, or late.
   The audio context is made at the first touch, since no browser starts it earlier, and sleeps 3 seconds after the last
   sound, so an open page keeps no audio device busy. An iPhone plays the effects as `ambient`: they obey its silent
   switch, which a note does not. The switch and the volume stay in the browser, and other tabs follow them. In tests
@@ -234,8 +235,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   `ArrivalCue` starts with the [sound effects](#sound) and plays `arrived` when the unread replies of a chat grow. The
   chat on screen has its own sounds. With the page hidden every chat is heard on a computer and none on a phone.
   - The first counts are no news, and neither is a chat that comes back from the archive with the replies it had.
-  - A chat that already had unread replies is heard again only when none came for 30 seconds, so a round of a group is
-    one sound.
+  - A chat whose unread replies have been heard is heard again only when none came for 30 seconds, so a round of a group
+    is one sound. A reply whose sound was dropped leaves the next one to be heard.
   - Of several tabs or windows of one browser one is heard: they compete for a Web Lock, which the one that plays keeps
     for 2 seconds. A page that nobody has touched cannot play, so it does not compete. The lock exists only where the
     page is secure (`localhost` and HTTPS); elsewhere each page plays its own.
@@ -756,10 +757,13 @@ provides its own `ConversationStore` and opens the chat named by the route.
     then `received`, then `sent`.
   - What is there when the chat opens is silent, and so is all that changes while it loads. The recordings are those of
     the whole app (`VoiceOutbox`), so one that waits or has failed is there before the chat is.
-  - In a group the first reply to a message of the user is heard, and the others of that round are not. A reply that the
-    user asks to write again is heard. Photos and failures always are.
+  - In a group the first reply to a message of the user is heard, and the others of that round are not. When the first
+    one cannot be heard, for example over a voice message, the next one is; not after a reply that came while the page
+    was hidden on a computer, where `arrived` has said it. A reply that the user asks to write again is heard. Photos
+    and failures always are.
   - What ends because the user stopped it is silent. A recording that ends by itself plays `alert` (`voice-input.ts`):
-    who speaks does not look at the screen.
+    who speaks does not look at the screen. One that is sent while its preview plays stops the preview first, so its
+    `sent` is heard.
   - Tests: `chat-cues.spec.ts` and `voice-input.spec.ts` (unit), and `sounds.spec.mjs` (E2E, T-SND-04).
 - **Not delivered:** the chat list does not navigate to a new chat after **Inizia conversazione**.
 - **Direct visits to a deep route.** `index.html` has no `<base>` element, because the Content-Security-Policy says

@@ -34,8 +34,8 @@ export class ArrivalCue {
 
   /** The last known count of each chat, also of one that has left the active ones; null before the first read. */
   private known: ReadonlyMap<string, number> | null = null;
-  /** When the unread replies of each chat last grew. */
-  private readonly grew = new Map<string, number>();
+  /** The chats whose unread replies the user has heard come, with when the last of them did. */
+  private readonly rounds = new Map<string, number>();
 
   /** Starts the sound effects of the page, and listens for the counts that the navigation reads. Called once, by the app. */
   start(): void {
@@ -54,31 +54,39 @@ export class ArrivalCue {
   private follow(counts: ReadonlyMap<string, number>): void {
     const { known } = this;
     this.known = new Map([...(known ?? []), ...counts]);
-    if (known === null) {
-      return;
-    }
     const now = Date.now();
-    const news: string[] = [];
+    const hidden = this.document.visibilityState === 'hidden';
+    const open = hidden ? null : conversationIdOf(this.router.url);
+    const due: string[] = [];
     for (const [chat, count] of counts) {
-      const before = known.get(chat) ?? 0;
-      if (count > before) {
-        if (before === 0 || now - (this.grew.get(chat) ?? 0) >= ROUND_MS) {
-          news.push(chat);
-        }
-        this.grew.set(chat, now);
+      const grew = known !== null && count > (known.get(chat) ?? 0);
+      if (count === 0) {
+        this.rounds.delete(chat);
+      } else if (grew && (chat === open || now - (this.rounds.get(chat) ?? 0) < ROUND_MS)) {
+        this.rounds.set(chat, now);
+      } else if (grew) {
+        due.push(chat);
       }
     }
-    const hidden = this.document.visibilityState === 'hidden';
-    const open = conversationIdOf(this.router.url);
-    const heard = news.some((chat) => (hidden ? !matchesMedia(TOUCH_QUERY) : chat !== open));
     // A page that nobody has touched cannot play, and must not keep the others from it.
-    if (heard && this.sounds.ready) {
-      void this.once(() => this.sounds.play('arrived'));
+    if (due.length > 0 && !(hidden && matchesMedia(TOUCH_QUERY)) && this.sounds.ready) {
+      void this.ring(due);
     }
   }
 
-  /** Runs `play` in one page of the browser, where the pages can agree on one. */
-  private async once(play: () => void): Promise<void> {
+  /** Plays `arrived` for `chats`, in one page of the browser where the pages can agree on one. */
+  private async ring(chats: readonly string[]): Promise<void> {
+    const heard = (): void => {
+      for (const chat of chats) {
+        this.rounds.set(chat, Date.now());
+      }
+    };
+    const play = (): void => {
+      // A sound that is dropped, for example just after the page is back, leaves the next reply to be heard.
+      if (this.sounds.play('arrived')) {
+        heard();
+      }
+    };
     const { locks } = (this.document.defaultView?.navigator ?? {}) as { readonly locks?: LockManager };
     if (locks === undefined) {
       play();
@@ -86,10 +94,13 @@ export class ArrivalCue {
     }
     await locks
       .request(ARRIVAL_LOCK, { ifAvailable: true }, async (lock) => {
-        if (lock !== null) {
-          play();
-          await new Promise((resolve) => setTimeout(resolve, ARRIVAL_HOLD_MS));
+        if (lock === null) {
+          // Another page has just played.
+          heard();
+          return;
         }
+        play();
+        await new Promise((resolve) => setTimeout(resolve, ARRIVAL_HOLD_MS));
       })
       .catch(() => undefined);
   }

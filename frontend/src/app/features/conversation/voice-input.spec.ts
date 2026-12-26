@@ -24,6 +24,7 @@ describe('VoiceInput (T-VOC-12)', () => {
   let voice: VoiceInput;
   let outbox: VoiceOutbox;
   let microphone: FakeMicrophone;
+  let audio: FakeAudio;
   let backend: HttpTestingController;
   /** What the browser makes of the recording. */
   let decoded: () => Promise<DecodedSound>;
@@ -32,6 +33,7 @@ describe('VoiceInput (T-VOC-12)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     microphone = new FakeMicrophone();
+    audio = new FakeAudio();
     decoded = () => Promise.resolve(soundOf(2));
     TestBed.configureTestingModule({
       providers: [
@@ -41,7 +43,7 @@ describe('VoiceInput (T-VOC-12)', () => {
         { provide: RECORDING_HOST, useValue: microphone.host },
         { provide: SECURE_PAGE, useValue: true },
         { provide: SOUND_DECODER, useValue: () => decoded() },
-        { provide: AUDIO_ELEMENT_FACTORY, useValue: () => new FakeAudio().element },
+        { provide: AUDIO_ELEMENT_FACTORY, useValue: () => audio.element },
       ],
     });
     voice = TestBed.inject(VoiceInput);
@@ -91,6 +93,20 @@ describe('VoiceInput (T-VOC-12)', () => {
     voice.send();
     expect([voice.mode(), waiting(), sent()]).toEqual(['none', [], ['c1']]);
     backend.expectOne('/api/v1/conversations/c1/voice-messages');
+  });
+
+  it('stops the preview that plays before the recording leaves, so that the sound of the send is heard', async () => {
+    const player = TestBed.inject(VoicePlayer);
+    const states: string[] = [];
+    vi.spyOn(outbox, 'send').mockImplementation(() => void states.push(player.state()));
+    await start();
+    voice.stop();
+    await settle();
+    player.toggle({ id: voice.preview()?.id ?? '', sound: '/media/voice/a1' });
+    audio.start();
+    expect([player.state(), voice.mode()]).toEqual(['playing', 'preview']);
+    voice.send();
+    expect([states, voice.mode()]).toEqual([['idle'], 'none']);
   });
 
   it('is sent at once from the recording, and not twice', async () => {

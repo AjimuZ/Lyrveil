@@ -56,7 +56,8 @@ const TOUCHES = ['click', 'keydown'] as const;
  * - while a `quietWhile` test says so: a voice message plays, or the microphone is open;
  * - during the rest that follows another sound of the same group (`REST_MS`), so ten replies in a row are one sound;
  * - in a page out of sight, but for `arrived`;
- * - for what the page finds when it is shown again: no news for a moment, and no failure until the user sends something;
+ * - for what the page finds when it is shown again: no news for a moment, and no failure until the user sends something.
+ *   The moment is over when the page is hidden again;
  * - before the first touch of the page, when no browser allows it, and late, when the browser took its time.
  *
  * Two sounds are never heard together: the second one waits for the end of the first. A sound never says something that
@@ -100,7 +101,7 @@ export class SoundEffects {
   /** Waits for the first touch, and follows the page and the other tabs of this browser. Called once for each page. */
   start(): void {
     this.document.defaultView?.addEventListener('storage', this.changedElsewhere);
-    this.document.addEventListener('visibilitychange', this.shownAgain);
+    this.document.addEventListener('visibilitychange', this.pageTurned);
     for (const type of TOUCHES) {
       this.document.addEventListener(type, this.touched, { capture: true });
     }
@@ -135,9 +136,12 @@ export class SoundEffects {
     }
   }
 
-  /** Plays `name`, or nothing (see the class). It reads no signal of the caller's, so an effect can call it. */
-  play(name: SoundName): void {
-    untracked(() => {
+  /**
+   * Plays `name`, or nothing (see the class). Returns whether the user hears it, as far as that is known now: the browser
+   * can still be too late with it. It reads no signal of the caller's, so an effect can call it.
+   */
+  play(name: SoundName): boolean {
+    return untracked(() => {
       const now = Date.now();
       const group = SOUND_GROUPS[name];
       if (name === 'sent') {
@@ -147,10 +151,11 @@ export class SoundEffects {
       const unseen = this.document.visibilityState === 'hidden' && name !== 'arrived';
       const rests = now < Math.max(this.restsUntil[group], this.foundUntil[group]);
       if (this.output === null || unseen || rests || !this.audible()) {
-        return;
+        return false;
       }
       this.restsUntil[group] = now + REST_MS[group];
       void this.sound([name]);
+      return true;
     });
   }
 
@@ -260,12 +265,11 @@ export class SoundEffects {
     }
   };
 
-  private readonly shownAgain = (): void => {
-    if (this.document.visibilityState !== 'hidden') {
-      const until = Date.now() + RETURN_MS;
-      this.foundUntil.news = until;
-      this.foundUntil.alert = until;
-    }
+  private readonly pageTurned = (): void => {
+    // A page that goes out of sight again finds nothing: what arrives from now on arrives there.
+    const until = this.document.visibilityState === 'hidden' ? 0 : Date.now() + RETURN_MS;
+    this.foundUntil.news = until;
+    this.foundUntil.alert = until;
   };
 
   /** Another tab of this browser changed the settings: they hold here too. A null key is a storage that was emptied. */
@@ -310,7 +314,7 @@ export class SoundEffects {
   private end(): void {
     clearTimeout(this.sleeping);
     this.document.defaultView?.removeEventListener('storage', this.changedElsewhere);
-    this.document.removeEventListener('visibilitychange', this.shownAgain);
+    this.document.removeEventListener('visibilitychange', this.pageTurned);
     for (const type of TOUCHES) {
       this.document.removeEventListener(type, this.touched, { capture: true });
     }

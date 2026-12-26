@@ -11,7 +11,18 @@ import { UnreadTotal } from './unread-total';
 describe('ArrivalCue (T-SND-03)', () => {
   const counts = signal<ReadonlyMap<string, number> | null>(null);
   const router = { url: '/chats' };
-  const sounds = { ready: true, start: vi.fn(), play: (name: SoundName) => void heard.push(name) };
+  /** `ready` and `drops` are what `SoundEffects` says before a sound and what it does with it. */
+  const sounds = {
+    ready: true,
+    drops: false,
+    start: vi.fn(),
+    play: (name: SoundName): boolean => {
+      if (!sounds.drops) {
+        heard.push(name);
+      }
+      return !sounds.drops;
+    },
+  };
   let heard: SoundName[];
 
   beforeEach(() => {
@@ -19,6 +30,7 @@ describe('ArrivalCue (T-SND-03)', () => {
     counts.set(null);
     router.url = '/chats';
     sounds.ready = true;
+    sounds.drops = false;
     sounds.start.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -84,6 +96,22 @@ describe('ArrivalCue (T-SND-03)', () => {
     expect(await read({})).toEqual([]);
     expect(await read({ c1: 1 })).toEqual([]);
     expect(await read({ c1: 2 })).toEqual(['arrived']);
+  });
+
+  it('hears the next reply of a round when the first one was not heard', async () => {
+    await read({});
+    sounds.drops = true;
+    expect(await read({ c1: 1 })).toEqual([]);
+    sounds.drops = false;
+    expect(await read({ c1: 2 })).toEqual(['arrived']);
+    expect(await read({ c1: 3 })).toEqual([]);
+
+    // A phone that is taken out of the pocket in the middle of a round.
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    setPageHidden(true);
+    expect(await read({ c1: 3, c2: 1 })).toEqual([]);
+    setPageHidden(false);
+    expect(await read({ c1: 3, c2: 2 })).toEqual(['arrived']);
   });
 
   it('plays for every chat in a hidden page of a computer, and never in one of a phone', async () => {
