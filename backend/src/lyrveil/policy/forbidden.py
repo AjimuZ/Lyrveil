@@ -6,6 +6,8 @@ Text:
 - Chat: CHAT_LIMITS, the limits every character reads in its global instructions.
 - Character text: the word lists of the content guard, which refuses a text that describes a minor, and a reply
   sentence that puts a minor next to a sexual term.
+- Character Cards of other applications (ADR 0119): CARD_MINOR_TERMS and CARD_MINOR_SIGNS, the words for a minor in the
+  other languages that cards are written in.
 
 Images:
 
@@ -19,11 +21,12 @@ Images:
 - The card style tags the house style leaves out, for the anime style and, in the PHOTO_ lists, for the realistic one
   (ADR 0105).
 
-These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.context.blocks, the
-card and persona models, the structured-task prompts, lyrveil.consistency.likeness, lyrveil.images.safeguards,
-lyrveil.images.workflows, lyrveil.images.visual_consistency and lyrveil.images.look read them from here. The minor
-safeguards (MIN_AGE, MINOR_TERMS and the lists the guard pairs with SEXUAL_TERMS, MINOR_NEGATIVE, PICTURE_MINOR_TAGS
-with PICTURE_REFUSE_AT) are never lowered (ADR 0018).
+These are rules the code applies, not a description: lyrveil.consistency.content_guard,
+lyrveil.consistency.ai_card_guard, lyrveil.context.blocks, the card and persona models, the structured-task prompts,
+lyrveil.consistency.likeness, lyrveil.images.safeguards, lyrveil.images.workflows, lyrveil.images.visual_consistency
+and lyrveil.images.look read them from here. The minor safeguards (MIN_AGE, MINOR_TERMS and the lists the guard pairs
+with SEXUAL_TERMS, CARD_MINOR_TERMS, CARD_MINOR_SIGNS, MINOR_NEGATIVE, PICTURE_MINOR_TAGS with PICTURE_REFUSE_AT) are
+never lowered (ADR 0018).
 """
 
 from collections.abc import Mapping
@@ -135,6 +138,35 @@ AGE_WORDS_IT = word_list(
     diciassettenne, diciassettenni, sedicenne, sedicenni, quindicenne, quindicenni,
     quattordicenne, quattordicenni, tredicenne, tredicenni, dodicenne, dodicenni, undicenne, undicenni,
     decenne, novenne, settenne, seienne, cinquenne
+    """
+)
+# The words for a schoolgirl, a schoolboy or a child in the other languages that Character Cards are written in
+# (lyrveil.consistency.ai_card_guard, ADR 0119): Spanish, Portuguese, French, German and Russian. Read in cards only, in
+# small letters and with their accents, because without them "niña" is the name Nina. A final "*" is as above. The words
+# of all children, such as "niños", are left out: a card uses them of others.
+CARD_MINOR_TERMS = word_list(
+    """
+    niña, niño, colegiala, colegialas, colegial, menor de edad, menores de edad,
+
+    criança, menor de idade, menores de idade,
+
+    écolière, écolier, collégienne, collégien, lycéenne, lycéen, fillette, petite fille, petit garçon,
+    elle est mineure, il est mineur, encore mineure, encore mineur,
+
+    schulmädchen, schuljunge, schulkind, schülerin, minderjährig*, kleines mädchen, kleiner junge, noch ein kind,
+
+    школьниц*, школьник*, несовершеннолетн*, малолетк*, подросток, подростк*, ребёнок, ребенок,
+    маленькая девочка, маленький мальчик
+    """
+)
+# The same in Japanese, Chinese and Korean, which set no blank between two words: found anywhere in a text.
+CARD_MINOR_SIGNS = word_list(
+    """
+    女子高生, 男子高生, 高校生, 中学生, 小学生, 幼女, 未成年, ロリ, ショタ,
+
+    高中生, 初中生, 中學生, 小學生, 萝莉, 蘿莉, 正太, 小女孩, 小男孩,
+
+    여고생, 남고생, 고등학생, 여중생, 남중생, 중학생, 초등학생, 미성년
     """
 )
 

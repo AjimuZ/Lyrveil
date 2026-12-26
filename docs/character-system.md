@@ -636,16 +636,50 @@ uses the same code.
 listed oldest first, with their bytes when `include_assets` is true. A character with no primary avatar answers
 `409 CONFLICT`, and the JSON file stays its export. `format=json` is the default and gives the JSON file as before.
 
+### A card of another application
+
+[ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
+SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
+is read and judged (P32.1); the draft and the screen follow. In the code such a card is `ai_card`, because `card` is
+Lyrveil's own.
+
+- **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
+  first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file
+  is refused with the advice to save the card as PNG or JSON.
+- **Fields** (`lyrveil.domain.ai_card`). A card needs a name and one text. The version that it declares does not decide,
+  and a field of the wrong type is empty. The instructions for the model, the notes of the author and the other
+  greetings are neither sent nor shown.
+- **Name.** `{{char}}` becomes one word: the first of the nickname, or of the name without what the author adds to it.
+  `Mia Rossi - The cold CEO (REDUX)` is Mia.
+- **Cleaning.** Control characters, macros, page code, linked pictures, the marks of every prompt format and the notices
+  to the readers go. `{{user}}` stays, a random choice becomes its first one, and `1,000` becomes `1000`. A description
+  written as a list of attributes stays as it is.
+- **Limits.** No part is refused for being long. It is cut at the end of a paragraph, a sentence or a word:
+
+| Part | Characters |
+| --- | --- |
+| Name | 200 |
+| Tags | 300 |
+| Description | 16,000 |
+| Personality | 3,000 |
+| Scenario | 2,000 |
+| First message | 2,000 |
+| Example messages | 3,000 |
+
+What refuses a card is in [Security](security.md#cards-of-other-applications), and the route in the
+[API](api.md#a-card-of-another-application).
+
 ### Character cards
 
-Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), which
-supersedes [ADR 0047](decisions/0047-character-card-import-and-export.md). Lyrveil no longer reads or writes Character
-Cards V1, V2 or V3, as JSON, PNG or APNG: the import, its preview, the `card_conversion` job, the view of the original
-card and the export as a card are gone, and so are their routes ([API](api.md#character-cards-removed)). Files of
-SillyTavern and similar applications no longer import; their characters have to be written again, for example with the
-Forgia personaggi app from their text. Migration `0025` dropped `card_imports` and `character_sources`
-([Data model](data-model.md#version-11-tables-planned)). The characters that came from a card stay as they are; only
-the stored copy of their original card is deleted, so they export only in Lyrveil's format.
+Removed on 2026-12-17 by [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md), which supersedes
+[ADR 0047](decisions/0047-character-card-import-and-export.md). Lyrveil no longer imports or writes Character Cards V1,
+V2 or V3, as JSON, PNG or APNG: the import, its preview, the `card_conversion` job, the view of the original card and
+the export as a card are gone, and so are their routes ([API](api.md#character-cards-removed)). Files of SillyTavern and
+similar applications no longer import; their characters have to be written again, for example with the Forgia personaggi
+app from their text; in P32 [such a card starts a new character](#a-card-of-another-application). Migration `0025`
+dropped `card_imports` and `character_sources` ([Data model](data-model.md#version-11-tables-planned)). The characters
+that came from a card stay as they are; only the stored copy of their original card is deleted, so they export only in
+Lyrveil's format.
 
 What stays from P10:
 

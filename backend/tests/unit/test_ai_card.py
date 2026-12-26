@@ -477,7 +477,8 @@ def test_the_separator_goes_only_where_the_number_is_one(written: str, read: str
 
 @pytest.mark.parametrize("notice", CARD_NOTICES)
 def test_every_notice_to_the_readers_goes_in_any_letters_and_leaves_the_rest(notice: str) -> None:
-    for written in (notice, notice.upper(), notice.replace(" ", ", "), notice.replace("'", "\u2019")):
+    spaced = (notice.replace(" ", ", "), notice.replace(" ", "** *"), notice.replace(" ", "</b> "))
+    for written in (notice, notice.upper(), notice.replace("'", "\u2019"), *spaced):
         assert without_notices(f"One. {written}! Two.").split() == ["One.", "!", "Two."]
 
 

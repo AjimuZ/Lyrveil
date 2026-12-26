@@ -657,6 +657,13 @@ twice, and with both your usual model and Rocinante X where the line says **both
   [AC-24](requirements.md#acceptance-criteria-for-version-11)).
 - [ ] **Export a world and import it again**, then import a wrong file. The report counts the entries, and the wrong
   file shows why in words ([P22.5](roadmap.md#p22-functions-without-a-screen), [T-LOR-09](testing.md#lore)).
+- [ ] **Which real cards are refused.** Send ten downloaded Character Cards, in PNG and in JSON, long ones and some in
+  other languages than English, to `POST /characters/ai-card`. Write down how many are refused, how many warn, and the
+  word that did it. None is about a minor and passes
+  ([P32.1](roadmap.md#p32-a-character-that-starts-from-a-character-card), [T-CHR-27](testing.md#character-creator)).
+- [ ] **A card through the phone.** Send the PNG of a card chosen from **Files**, then the same one saved in the gallery
+  and chosen there. The first is read. If the gallery took the card out, the answer says so and what to do
+  ([P32.1](roadmap.md#p32-a-character-that-starts-from-a-character-card)).
 - [ ] **The three demo characters**, only where the list is empty: **Aggiungi i personaggi dimostrativi** adds them.
   Do not delete yours for this ([P22.8](roadmap.md#p22-functions-without-a-screen)).
 

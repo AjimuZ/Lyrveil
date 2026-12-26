@@ -57,7 +57,8 @@ backend/
                          consistency.py (the pure consistency rules; P04.2b; the tombstone guard, P04.2c),
                          retrieval.py (scoring, selection, labels and past-intent cues; P04.3), the rest planned
     consistency/         CharacterStateManager, ReplyNormalizer, reply checks, content guard; state.py (the state
-                         manager's bounded deltas and replay; P04.6)
+                         manager's bounded deltas and replay; P04.6); ai_card_guard.py (what a Character Card of
+                         another application may not say, ADR 0119)
     context/             ContextBuilder, token budgets, length bands, block texts, token counts
     policy/              The content policy, data only (ADR 0062): forbidden.py (age floor, chat limits, guard lists,
                          negative image tags, what refuses a picture) and its mirror allowed.py (fiction frame, guard
@@ -125,6 +126,7 @@ speech/
 | `SpokenMessageService`, `VoiceSynthesisService` | `services` | Delivered in P24.7 ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). The first queues the sound of a finished message of the character, with the words to say and the voice; the second is the handler of `voice_synthesis`. Neither changes the text of the message. |
 | `SpokenReplies` | `services` | Delivered in P24.7. `ChatInferenceService` asks it whether a reply is a voice message, from the habit of the chat (`voice/policy.py`), a request in words (`voice/request_detector.py`, [ADR 0114](decisions/0114-a-voice-message-asked-for-in-words.md)) and the state of the speech service, and has it queue the sound once the text is stored. |
 | `look_of_picture`, `reading_state` | `services` | Two functions of `services/look_reading.py`, written in P29.5 ([ADR 0116](decisions/0116-the-look-of-a-character-from-a-picture.md)). The first decodes a picture in a worker thread, has the `PictureReader` score it, and gives the scores to the rules of `images/look.py`. The second says whether a picture can be read now: `ready`, `missing` or `unavailable`. They store and log nothing. |
+| `read_ai_card`, `usable_lore` | `services` | Two functions of `services/ai_card.py`, written in P32.1 ([ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). The first reads the file of a Character Card of another application, has its texts judged by `consistency/ai_card_guard.py`, and gives the text for a new character with what is left out, the warnings and the picture. The second gives the entries of its book that can enter the lore of a character. They store and log nothing. |
 | `MemoryManager` | `memory` | Facade over the memory engine for the rest of the backend, and Memory Studio operations. |
 | `MemoryExtractionService` | `memory` | Trigger rules, windows, extraction jobs, idempotency, storing results. |
 | `MemoryRetrievalService` | `memory` | `FtsMemoryRetriever`, scoring, budget packing. Delivered in P04.3 as `FtsMemoryRetriever` in `services/memory_retrieval.py`, over `persistence/memory_retrieval.py` and the pure rules of `memory/retrieval.py`; no reply calls it until the context builder (P04.5). |

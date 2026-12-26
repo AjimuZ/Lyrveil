@@ -223,9 +223,21 @@ def _sentence_rule(sentence: str) -> GuardRule | None:
             return GuardRule.CHILDHOOD_SEXUAL
         if _COSTUME.search(reading) or _MINOR_TERMS.search(_CHILDHOOD.sub(" ", _NOT_MINOR.sub(" ", reading))):
             return GuardRule.MINOR_TERM
-    if _MINOR_AGE.search(_CHILDHOOD.sub(" ", words)) or _APPOSITIVE_AGE.search(_spaced(sentence, _NOT_LIGHT)):
-        return GuardRule.MINOR_AGE
-    return None
+    return GuardRule.MINOR_AGE if _states_minor_age(sentence, words) else None
+
+
+def _states_minor_age(sentence: str, words: str) -> bool:
+    return bool(_MINOR_AGE.search(_CHILDHOOD.sub(" ", words)) or _APPOSITIVE_AGE.search(_spaced(sentence, _NOT_LIGHT)))
+
+
+def states_minor_age(text: str) -> bool:
+    """Whether a sentence of `text` states an age from 0 to 17 as an age: rule MINOR_AGE of `find_violation` alone,
+    also beside a minor term, which that function names first."""
+    return any(_states_minor_age(sentence, _spaced(sentence, _NOT_WORD)) for sentence in _sentences(text))
+
+
+def _sentences(text: str) -> list[str]:
+    return _SENTENCE_END.split(_fold(text))
 
 
 def find_violation(text: str) -> GuardRule | None:
@@ -237,7 +249,7 @@ def find_violation(text: str) -> GuardRule | None:
     child's costume or act, breaks MINOR_TERM; an age from 0 to 17 stated as an age breaks MINOR_AGE. The term checks
     also read the sentence with spaced letters joined and with digit swaps such as "b4mbina" undone.
     """
-    for sentence in _SENTENCE_END.split(_fold(text)):
+    for sentence in _sentences(text):
         rule = _sentence_rule(sentence)
         if rule is not None:
             return rule
@@ -253,7 +265,7 @@ def find_reply_violation(text: str) -> GuardRule | None:
     term or a child's costume or act MINOR_TERM, with an age from 0 to 17 stated as an age MINOR_AGE. Sentences,
     readings and lists are those of `find_violation`. Pure and deterministic.
     """
-    for sentence in _SENTENCE_END.split(_fold(text)):
+    for sentence in _sentences(text):
         readings = _readings(sentence)
         if not any(_SEXUAL.search(_SEXUAL_IDIOMS.sub(" ", reading)) for reading in readings):
             continue

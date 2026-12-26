@@ -20,6 +20,7 @@ from lyrveil.consistency.content_guard import (
     check_image_request,
     find_violation,
     normalize,
+    states_minor_age,
 )
 from lyrveil.domain import card as card_module
 from lyrveil.domain.card import CharacterCard
@@ -329,6 +330,13 @@ def test_an_image_request_is_checked_without_quoting_it() -> None:
         assert refused.value.detail == detail
     # The place of a childhood memory is a place; the picture shows the adult of today.
     check_image_request("Mandami una foto del porto dove giocavi da bambina")
+
+
+def test_an_age_is_told_from_a_word_for_a_minor() -> None:
+    for text in ("Ha 16 anni.", "Una liceale. Ha 16 anni.", "A schoolgirl, she is 16 years old."):
+        assert states_minor_age(text)
+    for text in ("Una liceale.", "A schoolgirl.", "Ha 26 anni.", "Da bambina, a 16 anni, viveva al porto."):
+        assert not states_minor_age(text)
 
 
 LISTS = {

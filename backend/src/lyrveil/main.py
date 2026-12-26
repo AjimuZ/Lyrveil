@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from lyrveil import __version__
 from lyrveil.api import (
+    ai_card,
     assets,
     characters,
     conversations,
@@ -500,6 +501,7 @@ def create_app(
     app.include_router(backups_api.router, prefix=API_PREFIX)
     app.include_router(voice.router, prefix=API_PREFIX)
     app.include_router(look.router, prefix=API_PREFIX)
+    app.include_router(ai_card.router, prefix=API_PREFIX)
     app.include_router(events.router)
     app.include_router(media.router)
     headers = documented_headers(settings.http_port)

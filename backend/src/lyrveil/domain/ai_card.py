@@ -336,10 +336,10 @@ _SENTENCE_END = re.compile(r"[.!?\u2026][\"'\u201d\u2019\u00bb*)\]]*(?=\s)|(?=\n
 
 
 def _notice(entry: str) -> str:
-    """Returns the pattern of a notice: its words with up to four blanks or signs between them, but no end of a
-    sentence. A notice that starts with an age is none after "is" or "am", where it is said of somebody."""
+    """Returns the pattern of a notice: its words with up to six blanks, signs or plain page tags between them, but no
+    end of a sentence. A notice that starts with an age is none after "is" or "am", where it is said of somebody."""
     words = [re.escape(word).replace("'", "['\u2019]?") for word in entry.split()]
-    pattern = r"(?:[^\w.!?;\r\n]|_){1,4}".join(words)
+    pattern = r"(?:</?\w{1,10}>|[^\w.!?;\r\n]|_){1,6}".join(words)
     if entry.startswith("under "):
         pattern = r"(?<!\bis.)(?<!\bam.)(?<!\bare.)(?<!\bwas.)(?<!['\u2019][sm].)" + pattern
     # Japanese, Chinese and Korean set no blank before the next word.

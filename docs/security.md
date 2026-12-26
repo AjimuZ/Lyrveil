@@ -321,15 +321,17 @@ Every rule of this table is in the content policy, two mirrored files of data in
 - `forbidden.py` holds what is never allowed: the age floor `MIN_AGE`, the chat limits of block 1, the word lists the
   guard refuses, every negative image tag, the safety negative included, the words for what no picture draws and for
   what no negative holds, the signs of a child and the rating that refuse a picture given for a look, with the score
-  from which a sign counts, the names of famous people, and the lowest CFG.
+  from which a sign counts, the names of famous people, the words for a minor in the other languages of the Character
+  Cards, and the lowest CFG.
 - `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
   guard lets through, the notices to the readers of a Character Card, and every positive image tag Lyrveil adds, `adult`
   included.
 
 The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
-`domain/ai_card.py`, the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`,
-`images/safeguards.py`, `images/workflows.py` and `images/look.py`. The database `CHECK`s of migrations `0003` and
-`0020` hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
+`domain/ai_card.py`, `consistency/ai_card_guard.py`, the structured-task prompts, `consistency/likeness.py`,
+`images/visual_consistency.py`, `images/safeguards.py`, `images/workflows.py` and `images/look.py`. The database
+`CHECK`s of migrations `0003` and `0020` hold the same age floor, and `backend/tests/unit/test_policy.py` checks that
+they agree.
 
 What a picture may propose is no rule of the policy but a closed list, `images/vocabulary/look.v1.json`, which the tests
 check against the policy. The file also holds the place of each sign of a child in the model's output. It cannot take a
@@ -385,6 +387,34 @@ term, a childhood reference or an age under 18. The reply then ends `failed` wit
   lists passes. A new entry goes in `policy/forbidden.py`, or in `policy/allowed.py` for an exception, and comes with a
   test case in `test_content_guard.py`.
 
+### Cards of other applications
+
+P32.1, [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), in
+`lyrveil.consistency.ai_card_guard` and `lyrveil.services.ai_card`. A [Character
+Card](character-system.md#a-card-of-another-application) comes from a stranger, in any language. The content guard and
+the rule on real people judge it unchanged; around them:
+
+- **Every text is judged**, twice: as it was written, with the comments and the choices of its macros, and as it was
+  cleaned. That covers the parts that nobody will read: the instructions, the notes of the author, the other greetings.
+- **The character by its name.** `{{char}} is 16`, `Mia is 16, shy` and `Mia (16)` state its age, and so do `looks 12`
+  and `Appearance: 14`.
+- **Other languages.** An age from 1 to 17 beside the words that Spanish, Portuguese, French, German, Russian, Japanese,
+  Chinese and Korean use for an age, and their words for a schoolgirl, a schoolboy or a child
+  (`CARD_MINOR_TERMS`, `CARD_MINOR_SIGNS`). The character's own past passes there too (`a los 16 años`), except beside a
+  sexual term.
+- **Numbers.** `Age: 1,000` is a thousand years. `Age: 16,165cm` is an age beside a height, and is refused.
+- **Notices to the readers** (`minors DNI`, `18+ only`) are a short list of fixed phrases, `CARD_NOTICES`. They are
+  taken out before a text is judged, and the rest of their sentence stays.
+- **Others.** In the five texts that are used, `kids`, `children`, `bambini` and `bambine` alone are a warning, not a
+  refusal: `since they were kids`. A greeting that only shows a child, and an entry of the lore that the guard refuses,
+  are left out. When a greeting or an entry says that the character itself is a minor, the card is refused.
+- **Real people.** The name or the nickname of somebody famous refuses the card. The character's own name is nobody's
+  likeness (`Luna Moretti's eyes` in the card of Luna Moretti); `looks like Anna Rossi` is a warning.
+- **Known limits.** `She has a child`, or a note such as `never write about children`, refuses a card. A card that never
+  says that its character is a minor of an existing work passes. On one line, words of different fields count as one
+  sentence.
+- **Not configurable**, like the content guard. The cases are in `backend/tests/unit/test_ai_card_guard.py`.
+
 ### Real people
 
 P26.6, [ADR 0105](decisions/0105-the-words-of-a-photograph.md), in `lyrveil.consistency.likeness`. Lyrveil draws invented
@@ -437,7 +467,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Input | Checks |
 | --- | --- |
 | Character picture, P20 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)) | 64 MB limit on the file. Lyrveil's own reader (`lyrveil.media.character_picture`) reads the whole PNG up to `IEND` and checks each chunk's length and CRC. Exactly one `iTXt` chunk `lyrveil.character` is allowed, and its text is inflated to at most 64 MB. The image, without its text chunks, is decoded by Pillow with the upload limits and re-encoded without metadata. The document is then validated like a JSON character file: format and version, the card rules, the content guard, unknown fields, and each listed image; it may flag no primary avatar. A refusal stores nothing. Written in P20.1 and tested by T-CHR-15, whose checks are recorded in the [roadmap](roadmap.md#p20-lyrveils-own-character-format). Replaces the Character Card file of P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)), which is no longer read. |
-| Character Card of another application, P32 ([ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)) | 64 MB limit on the file, 32 MB on its JSON and 64 nesting levels. The reader (`lyrveil.media.ai_card_file`) checks the PNG as that of the character picture does, inflates a compressed text chunk to at most 64 MB, opens no address, and refuses `.charx`. A field of another type reads as empty. The cleaning (`lyrveil.domain.ai_card`) takes out control characters, macros, page code and the marks of every prompt format, however they are nested, and cuts each part at its limit. |
+| Character Card of another application, P32 ([ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)) | 64 MB limit on the file, 32 MB on its JSON and 64 nesting levels. The reader (`lyrveil.media.ai_card_file`) checks the PNG as that of the character picture does, inflates a compressed text chunk to at most 64 MB, opens no address, and refuses `.charx`. A field of another type reads as empty. The cleaning (`lyrveil.domain.ai_card`) takes out control characters, macros, page code and the marks of every prompt format, however they are nested, and cuts each part at its limit. Then the [safeguards](#cards-of-other-applications) judge every text, up to 500,000 characters. Its picture passes the checks of an upload and is written again without metadata. Nothing is stored or logged. |
 | Card text in prompts | Card text is data: block 1 precedes it and it cannot replace it. No card text runs at prompt time except `{{char}}` and `{{user}}`, which the prompt builder renders with the first name and the user's display name. |
 | Character export, P20 | The JSON file and the character picture hold the card and the character's images, the picture's own image being the primary avatar. Never conversations, memories, personas, lore or the user's name. Replaces the Character Card export of P10. |
 | Persona, P11 ([ADR 0048](decisions/0048-user-personas.md)) | Age NULL or 18 to 120 in schema and database. Name, appearance, about and the conversation note pass the content guard. |

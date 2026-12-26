@@ -25,12 +25,17 @@ a card made for another application can start a character. The rest of it stays.
 - **A card is data.** Its system prompt, its instructions after the history and the notes of its author are neither
   sent nor shown. The marks of the prompt formats are removed from its text.
 - **No card is refused for being long.** Each part has a limit, and the handler shortens the end until the prompt and
-  its answer fit the context.
+  its answer fit the context. The one exception is a file with more than 500,000 characters of text, far above any real
+  card: judging them takes many seconds, and a text that was not judged is never shown.
 - **A card of a minor is refused**, whatever its language:
-  - the content guard reads the text **before** it is cleaned, the parts that are not used included. Only fixed notices
-    to the reader, such as "minors DNI", are set aside;
+  - the content guard reads the text **before** it is cleaned and after, the parts that are not used included. Only
+    fixed notices to the reader, such as "minors DNI", are set aside, and the plurals of children that are others
+    ("since they were kids") are a warning in the texts that are used;
+  - a check for cards alone reads what the guard cannot: the age of a character called by its name, how old it looks,
+    and ages and words for a minor in eight other languages;
   - the model also answers the age that the card states, and code refuses the draft when it is under 18.
-  - The lists of the guard do not change.
+  - The lists of the guard do not change. The words for cards are lists of their own in the content policy ([ADR
+    0062](0062-content-policy-in-two-mirrored-files.md)), so that a sentence typed by the user is judged as before.
 - **Real people and known characters.** A card with the name of a famous person is refused, when it is read, when its
   text comes back and when the draft is ready. For the character of an existing work the model writes another one, with
   another name, as for every description ([ADR 0018](0018-adult-only-characters-and-content-safeguards.md)).

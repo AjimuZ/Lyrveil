@@ -240,6 +240,11 @@ def _names_somebody_famous(text: str, *, works: bool = False) -> bool:
     )
 
 
+def names_a_famous_person(name: str) -> bool:
+    """Whether the name of a character is that of somebody famous, or holds it. One ordinary first name is nobody's."""
+    return _names_somebody_famous(name)
+
+
 def names_a_person(tag: str) -> bool:
     """Whether a tag names a person: somebody famous, a word of LIKENESS_TAGS, or an ordinary first name. A photograph
     leaves it out (lyrveil.images.visual_consistency). The name of a place or of its owner, as in "piazza san marco" or

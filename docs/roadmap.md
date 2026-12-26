@@ -38,7 +38,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 written, their tests pending; the rest to build |
-| P32 | A character that starts from a Character Card | In progress: the reader of P32.1 written, its tests pending; the rest to build |
+| P32 | A character that starts from a Character Card | In progress: P32.1 written, its tests pending; the rest to build |
 | P33 | Groups of up to six characters | In progress: P33.1 to P33.3 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
@@ -1181,9 +1181,9 @@ The owner asked on 2026-12-26 for a character that starts from a card made for a
 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)). The import that ADR 0073 removed does not come
 back: the card is the text that a new character is written from.
 
-- [ ] P32.1 The files of a card are read, limited, cleaned and judged. The reader, the limits and the cleaning are
-  written (`domain/ai_card.py`, `media/ai_card_file.py`); the safeguards and the route are to build. T-CHR-26 waits for
-  GitHub.
+- [ ] P32.1 The files of a card are read, limited, cleaned and judged. The reader (`domain/ai_card.py`,
+  `media/ai_card_file.py`), the safeguards (`consistency/ai_card_guard.py`) and the route `POST /characters/ai-card`
+  are written. T-CHR-26 and T-CHR-27 wait for GitHub.
 - [ ] P32.2 The text model writes a new character, and a scenario, from the text of a card.
 - [ ] P32.3 **Nuovo personaggio** starts from a card, and **Importa un personaggio** leads there.
 - [ ] P32.4 The picture, the scenario and the lore of a card are added when the user wants them.

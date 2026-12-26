@@ -10,7 +10,13 @@ import pytest
 
 from lyrveil.consistency import likeness
 from lyrveil.consistency.content_guard import normalize
-from lyrveil.consistency.likeness import check_description, check_looks, check_request, names_a_person
+from lyrveil.consistency.likeness import (
+    check_description,
+    check_looks,
+    check_request,
+    names_a_famous_person,
+    names_a_person,
+)
 from lyrveil.domain.card import CharacterCard, RenderStyle, VisualProfile
 from lyrveil.domain.errors import ContentPolicyBlockedError, RealPersonRefusedError
 from lyrveil.images.portrait import portrait
@@ -274,10 +280,16 @@ def test_every_famous_person_is_refused_in_a_request_and_in_a_tag() -> None:
         with pytest.raises(RealPersonRefusedError):
             check_request(f"una foto di {name} al mare")
         assert names_a_person(name), name
+        assert names_a_famous_person(f"{name} (v2)"), name
     for name in forbidden.FAMOUS_ONE_NAME:
         with pytest.raises(RealPersonRefusedError):
             check_request(f"una foto identica a {name}")
         check_request(f"una foto con {name}")
+
+
+def test_an_ordinary_name_is_that_of_nobody_famous() -> None:
+    for name in ("Mia Rossi", "Emma", "Taylor", *forbidden.FAMOUS_ONE_NAME):
+        assert not names_a_famous_person(name), name
 
 
 def test_no_setting_or_file_reaches_the_rule() -> None:

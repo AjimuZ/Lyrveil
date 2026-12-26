@@ -192,6 +192,7 @@ route reads settings and files: it does not know whether the HTTPS service is ru
 | `POST /characters/{id}/versions/{n}/restore` | New version with that content. |
 | `GET /characters/{id}/export?format=&include_assets=` | Format in [Character system](character-system.md#exchange-format). `format` is `json` (the default) or `png`, the [character picture](character-system.md#the-character-picture). |
 | `POST /characters/import` | Multipart upload of `file`, a `.lyrveil-character.json` or a `.lyrveil.png`. Always creates a new character. |
+| `POST /characters/ai-card` | Multipart upload of `file`, a Character Card of another application. Answers its text and saves nothing ([A card of another application](#a-card-of-another-application)). |
 | `GET /characters/format-schema` | JSON Schema of the exchange format. |
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
 | `POST /characters/drafts` | Body `{"description": "..."}`, with `card` or `character_id` to change a card. Starts `character_draft`. The job result is an unsaved draft. |
@@ -442,6 +443,49 @@ system](character-system.md#the-look-from-a-picture).
 - Both `200` answers are `no-store`. The picture is held in memory, or, for a part over 1 MB, in an unnamed file in the
   container's `/tmp`, which is memory too, and it is gone with the request. Nothing else is kept of it: no asset, no
   job, no row and no log line.
+
+### A card of another application
+
+[ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md). A Character Card V1, V2 or V3, made for
+another application, becomes the text that a new character can be written from. Written in P32.1 (`api/ai_card.py`,
+`services/ai_card.py`), not in `backend/openapi.json`; its tests (T-CHR-27) have not run yet. What is read of a card is
+in [Character system](character-system.md#a-card-of-another-application).
+
+`POST /characters/ai-card` takes the multipart field `file`, a PNG or a JSON file of at most 64 MB:
+
+```json
+{
+  "name": "Mia Rossi",
+  "first_name": "Mia",
+  "text": "Name: Mia Rossi\n\nDescription:\nMia is 24 and runs a small bookshop.",
+  "shortened": ["description"],
+  "warnings": [{"section": "description", "reason": "minor"}],
+  "left_out": {"instructions": true, "notes": true, "greetings": 3},
+  "lore_entries": 12,
+  "picture_state": "ready",
+  "picture": {"media_type": "image/png", "data_base64": "..."}
+}
+```
+
+- `text` is what the model will read, for the user to see and correct. `first_name` is the one word that stands for the
+  character in it. `shortened` names the parts that were cut: `name`, `tags`, `description`, `personality`, `scenario`,
+  `first_message` and `examples`.
+- `warnings` names the parts that a draft would refuse until the user changes them: `minor` for a sentence about the
+  children of others, `likeness` for one that asks for the likeness of a real person.
+- `left_out` says what the card has and nobody gets: instructions for the model, notes of its author, and how many other
+  greetings.
+- `lore_entries` counts the entries of the card's book that can enter the lore of a character: those with keys, at most
+  8,000 characters and no word of a minor, up to 500.
+- `picture` is the picture of the card, decoded with the limits of an [upload](#assets) and written again without any
+  metadata, the card included. `picture_state` is `none`, `ready` or `unusable`; the last is a picture that is there and
+  cannot be an avatar, and `picture` is null then.
+- `413 PAYLOAD_TOO_LARGE` over 64 MB, and for a JSON over 32 MB. `422 VALIDATION_ERROR` for an incomplete form. `422
+  IMPORT_INVALID` for a file without a card, a damaged one, a `.charx` file, a character of Lyrveil's own and a card
+  with more than 500,000 characters of text; the Italian `detail` says what to do.
+- `422 CONTENT_POLICY_BLOCKED` for a card whose character is a minor in any part of it, and `422 REAL_PERSON_REFUSED`
+  for one with the name of somebody famous ([Cards of other applications](security.md#cards-of-other-applications)). A
+  refused card answers no text.
+- The answer is `no-store`. Nothing is kept of the file: no asset, no job, no row and no log line.
 
 ### Character cards (removed)
 
