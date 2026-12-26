@@ -1,6 +1,6 @@
 """A group as a chat of the list (T-GRP-09; ADR 0090) on a real database: how it starts, who is in it, who wrote last
 and who writes now, and what nobody does in it without being asked. Then up to six characters, and who answers in the
-group by the choice of the user (T-GRP-13; ADR 0120)."""
+group by the choice of the user (T-GRP-13; ADR 0120), and the route that makes one of them write (T-GRP-15)."""
 
 from pathlib import Path
 from typing import Any
@@ -195,6 +195,25 @@ def test_the_user_chooses_who_answers_in_a_group(client: TestClient, engine: Eng
     for reply in group.send("Che si dice?"):
         group.finish(reply, "Niente.")
     assert {reply.character_id for reply in group.send("E domani?")} == {group.first, SECOND, tessa}
+
+
+def test_the_user_makes_one_character_of_a_group_write(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    tessa = group.join("Tessa")
+    path = f"{API}/conversations/{group.conversation_id}/members"
+    refused = client.post(f"{path}/{tessa}/speak")
+    assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
+    for reply in group.send("Come va?"):
+        group.finish(reply, "Bene.")
+    answer = client.post(f"{path}/{tessa}/speak")
+    assert answer.status_code == 202, answer.text
+    reply, job = answer.json()["reply"], answer.json()["job"]
+    assert (reply["character_id"], reply["status"], reply["content"]) == (tessa, "queued", "")
+    assert (job["id"], job["kind"], job["status"]) == (reply["job_id"], "chat_reply", "queued")
+    assert client.post(f"{path}/{tessa}/speak").json()["reply"]["id"] == reply["id"]
+    assert (row(client)["activity"], row(client)["activity_character_id"]) == ("queued", tessa)
+    missing = client.post(f"{path}/nobody/speak")
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
 
 
 def test_a_chat_with_one_character_has_no_choice_of_the_groups(client: TestClient, engine: Engine) -> None:

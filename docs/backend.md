@@ -599,6 +599,11 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   memories chosen for the reply before, and the replies that V7 compares, are those of the member. The same module says
   which member sends a photo, `who_sends_photo` for a written request and `who_sends_photo_of` for a voice note, and
   which replies nobody asks for once a voice note has its transcript, `called_for_nothing`.
+- Since P33.3 `MessageService.speak` makes one member of a group write without a message
+  ([ADR 0120](decisions/0120-larger-groups.md)): one transaction adds its empty reply at the end of the chat and queues
+  an ordinary `chat_reply` job, so a full queue leaves nothing behind. The record of the reply says `"turn": "user"`,
+  which a voice note that calls others does not touch. `MAX_ROUND_REPLIES` (12) is the most messages of characters after
+  the user's newest one, those that wait included: the prompt keeps all of them whatever they cost.
 - Since P24.7 a reply can be a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
   start of each run and when a message joins. It goes through the table above with these differences:

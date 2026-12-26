@@ -232,6 +232,20 @@ async def test_each_member_speaks_with_its_own_voice(migrated: Engine, media: Me
     assert [asked.voice for asked in group.voices.asked] == [alba.voice, chiara.voice, chiara.voice]
 
 
+@pytest.mark.anyio
+async def test_a_voice_message_that_is_asked_of_one_member_is_not_asked_of_another(
+    migrated: Engine, media: MediaStore
+) -> None:
+    """T-GRP-15: the member that the user chooses answers the same message, and that one wants the voice of Chiara."""
+    group = GroupTalk(migrated, media)
+    group.write("Chiara, mandami un vocale")
+    await group.answer()
+    group.messages.speak(group.id, group.first)
+    await group.answer()
+    assert group.seen()[1:] == [(SECOND_NAME, "Sono Chiara."), (FIRST_NAME, "Sono Alba.")]
+    assert [message.voice is not None for message in group.shown()] == [False, True, False]
+
+
 def group_of_four(engine: Engine, media: MediaStore, *says: str) -> GroupTalk:
     group = GroupTalk(engine, media, *says)
     group.join(THIRD_NAME)
@@ -326,6 +340,23 @@ async def test_a_note_in_a_group_where_everybody_answers(migrated: Engine, media
     group.note("b")
     await group.hear()
     assert sorted(group.awaited()) == sorted([FIRST_NAME, SECOND_NAME, THIRD_NAME, FOURTH_NAME])
+
+
+@pytest.mark.anyio
+async def test_the_member_that_the_user_chooses_stays_when_the_note_calls_another_one(
+    migrated: Engine, media: MediaStore
+) -> None:
+    """T-GRP-15: everybody waits for the note, so the choice adds no reply and only holds the one that is there."""
+    group = group_of_four(migrated, media, "Alba, ci sei?")
+    group.write("Ciao!")
+    await group.answer()
+    group.note()
+    waiting = group.awaited()
+    assert sorted(waiting) == sorted([FIRST_NAME, SECOND_NAME, THIRD_NAME, FOURTH_NAME])
+    group.messages.speak(group.id, group.chats.get(group.id).member_ids[3])
+    assert group.awaited() == waiting
+    await group.hear()
+    assert group.awaited() == [FOURTH_NAME, FIRST_NAME]
 
 
 @pytest.mark.anyio

@@ -19,7 +19,8 @@ Status: accepted (2026-12-25). Amends: the habits of
   messaggio, non un vocale", "smettila di mandarmi audio"), and the user's own ("ti mando un vocale").
 - **Any message that the reply answers can ask.** In a burst
   ([ADR 0100](0100-several-messages-in-a-row-get-one-reply.md)) "Mandami un vocale" and then "dai" are one request. The
-  next reply follows the habit again.
+  next reply follows the habit again. In a group a message that calls somebody by name asks that one alone
+  ([ADR 0120](0120-larger-groups.md)).
 - **`mirror` and `sometimes` obey, `never` does not.** The setting says that every reply is written, and a phrase in the
   chat does not go against it.
 - **Everything else is as in ADR 0095**: no voice for a photo, a spontaneous message or a chat in another language, a

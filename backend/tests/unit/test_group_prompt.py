@@ -23,7 +23,8 @@ from lyrveil.domain.messages import Author, Message
 from lyrveil.domain.personas import ChatPersona
 from lyrveil.domain.voice import Voice, VoiceSource, VoiceStatus
 from lyrveil.prompts.formatter import formatter_for
-from unit.test_context_builder import FAMILIES, NOW, Retriever, WordRuntime, card, message
+from lyrveil.services.rounds import MAX_ROUND_REPLIES
+from unit.test_context_builder import FAMILIES, NOW, Retriever, WordRuntime, card, memory, message
 
 MARCO = ChatPersona(name="Marco", grammatical_gender="maschile")
 GIULIA = "giulia"
@@ -253,6 +254,28 @@ async def test_the_budget_never_takes_the_messages_that_the_reply_answers() -> N
     # A private chat keeps its message apart from the history, which can then go to the last one.
     whole = await build(request(ELIO, history, [GIULIA]))
     assert whole.history_seqs == (1, 2, 3, 4, 5)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("family", FAMILIES)
+async def test_the_longest_round_fits_the_window_whole(family: TextTemplate) -> None:
+    """T-GRP-15: what characters write after a message of the user stays in the prompt whatever it costs (ADR 0120)."""
+
+    def words(count: int) -> str:
+        return ("parola " * count).strip()
+
+    # Block 1 grows with the members, and 2,500 words stand for a full card, a persona, the lore and the profile.
+    background = {**CARDS[ELIO].model_dump()["identity"], "narrative_identity": words(2500)}
+    heavy = CharacterCard.model_validate({**CARDS[ELIO].model_dump(), "identity": background})
+    asked = written(4, None, words(1700))
+    writers = (GIULIA, ELIO, NINA)
+    round_ = [written(5 + turn, writers[turn % 3], words(400)) for turn in range(MAX_ROUND_REPLIES)]
+    wanted = request(ELIO, [*ROUND[:3], asked, *round_], [GIULIA, NINA], card=heavy)
+    memories = Retriever([memory(number, words(40)) for number in range(12)])
+    assembly = await build(wanted, family=family, window=12288, retriever=memories)
+    assert assembly.fits
+    assert assembly.reductions == ()
+    assert assembly.history_seqs[-13:] == tuple(range(4, 17))
 
 
 def test_a_reply_stops_at_the_names_of_everybody_else_and_is_compared_with_its_own_replies() -> None:

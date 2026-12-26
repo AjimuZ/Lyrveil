@@ -21,7 +21,7 @@ from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.messages import Author, JobRef, Message, MessageStatus, VariantSource, VariantStatus
 from lyrveil.domain.voice import VoiceStatus
 from lyrveil.jobs.policy import JobKind
-from lyrveil.jobs.queue import Job, JobQueue, QueueFullError
+from lyrveil.jobs.queue import JobQueue, QueueFullError
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.media.store import MediaStore
 from lyrveil.media.wav import Recording, read_recording
@@ -33,7 +33,7 @@ from lyrveil.persistence.voice import NewRecording, StoredClip
 from lyrveil.services.app_settings import VOICE_ENABLED_DEFAULT
 from lyrveil.services.images import ImageService, asks_for_photo, check_photo_request
 from lyrveil.services.messages import check_text
-from lyrveil.services.rounds import Place, add_replies, insert_with_variant, take_place, who_sends_photo
+from lyrveil.services.rounds import Place, add_replies, insert_with_variant, queue_reply, take_place, who_sends_photo
 from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import clip_path, remove_files
 from lyrveil.services.voice_notes import write_transcript
@@ -256,26 +256,8 @@ class VoiceMessageService:
         """Adds the replies that the note at `place` needs, queues their jobs and returns the note with them."""
         replies = add_replies(connection, conversation_id, place, now)
         for reply in replies:
-            self._queue_reply(connection, note_id, reply)
+            queue_reply(connection, self._queue, reply, note_id)
         return _sent(connection, note_id, replies)
-
-    def _queue_reply(self, connection: Connection, note_id: str, reply: Message) -> Job:
-        """Queues the job of `reply`, or returns the one it has when the note joined a reply (ADR 0100)."""
-        assert reply.active_variant_id is not None
-        return self._queue.enqueue(
-            connection,
-            JobKind.CHAT_REPLY,
-            {
-                "user_message_id": note_id,
-                "reply_message_id": reply.id,
-                "variant_id": reply.active_variant_id,
-                "intent": "auto",
-            },
-            conversation_id=reply.conversation_id,
-            character_id=reply.character_id,
-            message_id=reply.id,
-            idempotency_key=f"chat_reply:{reply.id}",
-        )
 
 
 def photo_key(note_id: str) -> str:

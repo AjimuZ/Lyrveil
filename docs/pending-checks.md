@@ -281,6 +281,12 @@ changed.
   as written. Note the seconds from "Ragazzi, ci siete?" to the last of six replies, and whether you can tell who speaks
   without reading the names. Decides whether the limit of six stays, and which words the two lists need
   ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-13 and T-GRP-14](testing.md#group-chats)).
+- [ ] **Make one character write** in that group of three, once the chat has **Fai parlare**
+  ([P33.6](roadmap.md#p33-larger-groups)). Turn on the diagnostic mode, write one message, then choose the characters in
+  turn until the chat refuses, after 12 messages of theirs. Each of them speaks of what the others wrote, nobody writes
+  for another one or says the same thing again, and the last replies are neither cut nor much slower. In the
+  **Diagnostica** of the last one the tokens of the prompt are within its limit. Decides whether 12 stays, or how many
+  the prompt can hold ([ADR 0120](decisions/0120-larger-groups.md), [T-GRP-15](testing.md#group-chats)).
 
 ### Text models
 

@@ -20,7 +20,8 @@ in the group, scenarios). The owner asked for groups with more characters on 202
   - A voice note calls everybody until its transcript is there. Then the replies left are those that the same words
     would have had if they had been written.
 - **Fai parlare** makes one character write now. At most 12 messages of characters follow a message of the user, because
-  the prompt keeps all of them.
+  the prompt keeps all of them. A character that already waits gets no second reply. When the message that it answers
+  asks another one by name for a voice message, it writes.
 - **A character can answer another one, once for each message of the user.** When a reply asks a question to another
   character by name, that one answers, and the answer starts nothing more. A switch of the chat, on from three characters
   and off for two.

@@ -367,6 +367,37 @@ def user_messages(connection: Connection, conversation_id: str, after_seq: int, 
     return [_message(row) for row in rows]
 
 
+def newest_user_text(connection: Connection, conversation_id: str) -> Message | None:
+    """Returns the newest message of the user that a prompt can read, as `prompt_messages` selects them, or None when
+    there is none. A voice note without its transcript is passed over."""
+    row = (
+        connection.execute(
+            text(
+                f"{_MESSAGE_SELECT} WHERE m.conversation_id = :id AND m.author = 'user' AND m.deleted_at IS NULL "
+                "AND m.content != '' AND m.status IN ('complete', 'interrupted') ORDER BY m.seq DESC LIMIT 1"
+            ),
+            {"id": conversation_id},
+        )
+        .mappings()
+        .first()
+    )
+    return None if row is None else _message(row)
+
+
+def count_replies_after(connection: Connection, conversation_id: str, seq: int) -> int:
+    """Returns how many messages of characters numbered above `seq` a prompt holds, or will hold: those that
+    `prompt_messages` selects, and those that are still being produced."""
+    count: int = connection.execute(
+        text(
+            "SELECT count(*) FROM messages AS m WHERE m.conversation_id = :id AND m.author = 'character' "
+            "AND m.deleted_at IS NULL AND m.seq > :seq AND (m.status IN ('queued', 'streaming') "
+            "OR (m.status IN ('complete', 'interrupted') AND m.content != ''))"
+        ),
+        {"id": conversation_id, "seq": seq},
+    ).scalar_one()
+    return count
+
+
 def message_of_job(connection: Connection, idempotency_key: str) -> Message | None:
     """Returns the message, deleted included, of the job stored under `idempotency_key`, or None."""
     row = (

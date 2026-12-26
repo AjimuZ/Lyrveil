@@ -3,7 +3,8 @@
 A message joins the replies that have shown nothing yet, one in a private chat and one for each member that still has to
 write in a group: it goes before them all. Whoever it calls and is not already waiting gets one more reply, so a private
 chat is a group of one that every message calls. Who is called is the rule of lyrveil.context.turn_order. Written
-messages and voice notes enter the chat here.
+messages and voice notes enter the chat here, and so does the reply of a member that somebody else makes write (ADR
+0120).
 
 Every function works in the caller's write transaction and never commits.
 """
@@ -26,8 +27,14 @@ from lyrveil.domain.messages import (
     VariantStatus,
     content_hash,
 )
+from lyrveil.jobs.policy import JobKind
+from lyrveil.jobs.queue import Job, JobQueue
 from lyrveil.persistence import messages as repository
 from lyrveil.services.generation_record import TURN, Turn, recorded_turn, turn_record
+
+# The most messages of characters after one message of the user (ADR 0120). The prompt of a reply keeps all of them,
+# whatever they cost (lyrveil.context.builder), and with this many of the longest it still fits its window.
+MAX_ROUND_REPLIES = 12
 
 
 @dataclass(frozen=True)
@@ -141,6 +148,50 @@ def called_for_nothing(
             if reply.id in stay and turns[reply.id] is Turn.NOTE:
                 _mark(connection, reply, None)
     return [reply for reply in waiting if reply.id not in stay]
+
+
+def reply_in_progress(connection: Connection, conversation_id: str, character_id: str) -> Message | None:
+    """Returns the text of the member that waits or is being written, a new version of an earlier one included, or None
+    when there is none. A first version that the user has asked to stop does not count: nothing more comes of it."""
+    for reply in repository.pending_replies(connection, conversation_id, 0):
+        if reply.character_id == character_id and (
+            reply.variant_count > 1 or not repository.reply_job_ending(connection, reply.id)
+        ):
+            return reply
+    return None
+
+
+def is_round_full(connection: Connection, conversation_id: str, user_seq: int) -> bool:
+    """Tells whether the message of the user numbered `user_seq`, the newest one, already has MAX_ROUND_REPLIES messages
+    of characters after it, those that wait included."""
+    return repository.count_replies_after(connection, conversation_id, user_seq) >= MAX_ROUND_REPLIES
+
+
+def mark_as_chosen(connection: Connection, reply: Message) -> None:
+    """Records that the user wants `reply`, which already waits, so a voice note that calls others does not let it go
+    (called_for_nothing). One that another member asked for keeps its own mark, which holds it as well."""
+    if _turn_of(connection, reply) is not Turn.MEMBER:
+        _mark(connection, reply, Turn.USER)
+
+
+def queue_reply(connection: Connection, queue: JobQueue, reply: Message, user_message_id: str) -> Job:
+    """Queues the job that fills `reply`, which answers the user's message `user_message_id`, and returns it, or the job
+    that the reply already has. Raises QueueFullError when there is no room for it."""
+    assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
+    return queue.enqueue(
+        connection,
+        JobKind.CHAT_REPLY,
+        {
+            "user_message_id": user_message_id,
+            "reply_message_id": reply.id,
+            "variant_id": reply.active_variant_id,
+            "intent": "auto",
+        },
+        conversation_id=reply.conversation_id,
+        character_id=reply.character_id,
+        message_id=reply.id,
+        idempotency_key=f"chat_reply:{reply.id}",
+    )
 
 
 def insert_reply(

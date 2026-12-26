@@ -659,6 +659,7 @@ Delivered in P25.16: the chats as files for reading
 | --- | --- |
 | `GET /conversations/{id}/messages?before_seq=&limit=` | History, newest page first. |
 | `POST /conversations/{id}/messages` | Send. See the example below. |
+| `POST /conversations/{id}/members/{character_id}/speak` | **Fai parlare** (P33.3). One character of a group writes now, without a message of the user. |
 | `PATCH /messages/{id}` | Edit. Adds a variant, invalidates derived data and triggers re-evaluation. |
 | `DELETE /messages/{id}` | Soft delete. Invalidates derived data and triggers re-evaluation. A [voice note](#voice-messages) can go while it is transcribed. |
 | `POST /messages/{id}/regenerate` | Last character message only. Adds a variant, with a direction when the body gives one. |
@@ -717,6 +718,13 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   ([Manual mode](image-generation.md#manual-mode)). Any message that becomes a photo closes the offer: `accepted` when
   it took it, `expired` when it asked for another photo. No event tells it: the placeholder is in the answer, and
   `image_proposal` of [the conversation](#conversations) is then null.
+- **Fai parlare** (P33.3, [ADR 0120](decisions/0120-larger-groups.md)) takes no body and answers `202` with `reply`, a
+  message as above, and `job`. The reply is new, at the end of the chat, and answers the user's newest message, also
+  when that character has already answered it. A character that waits or is writing gets no second one: the answer holds
+  the reply that is there. `404` for a deleted chat and for a character that is not in it. `409` for an archived chat,
+  for one with a single character, before the user has written anything, while that character writes a new version of
+  its reply, when 12 messages of characters already follow the user's newest one, and for a full queue; nothing is saved
+  then.
 - **A message** has the same fields here and in the `message.*` events. `character_id` is the character that wrote it,
   null for the user.
 - **History** returns the newest `limit` messages below `before_seq` (default: the newest), oldest first inside the page,

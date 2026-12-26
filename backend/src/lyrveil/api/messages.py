@@ -95,6 +95,13 @@ class SendResult(BaseModel):
     others: list[MessageOut] = Field(default_factory=list)
 
 
+class SpeakResult(BaseModel):
+    """The reply of the character that the user chose, and the job that fills it."""
+
+    reply: MessageOut
+    job: JobOut
+
+
 class RegenerateResult(BaseModel):
     message: MessageOut
     variant_id: str
@@ -222,6 +229,22 @@ def send_message(
         job=_job(sent.job),
         others=[_message(other) for other in sent.others],
     )
+
+
+@router.post(
+    "/conversations/{conversation_id}/members/{character_id}/speak", response_model=SpeakResult, status_code=202
+)
+def make_speak(
+    conversation_id: str, character_id: str, request: Request, service: MessageService = Service
+) -> SpeakResult:
+    """Makes one character of a group write now, without a message of the user, and returns its reply with the job that
+    fills it. A character that already waits or writes keeps its one reply, which is returned. 404 for a missing or
+    deleted chat and for a character that is not in it; 409 for an archived chat, one with a single character or without
+    a message of the user, a character that is writing a new version of its reply, 12 messages of characters after the
+    user's newest one, or a full queue."""
+    reply, job = service.speak(conversation_id, character_id)
+    _wake_worker(request)
+    return SpeakResult(reply=_message(reply), job=_job(job))
 
 
 @router.patch("/messages/{message_id}", response_model=MessageOut)

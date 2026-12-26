@@ -39,7 +39,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 | P31 | Worlds and scenarios together, and the chats of one world | In progress: P31.1 to P31.6 written, their tests pending; the rest to build |
 | P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
-| P33 | Groups of up to six characters | In progress: P33.1 and P33.2 written, their automated tests pending; the rest planned |
+| P33 | Groups of up to six characters | In progress: P33.1, P33.2 and a part of P33.3 written, their automated tests pending; the rest planned |
 | P34 | Sound effects | In progress: P34.1 to P34.3 written, their tests wait for GitHub; the owner has not heard them |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
@@ -1205,6 +1205,8 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   the limit of six and the choice of who answers, in the API alone until P33.6 ([Conversations](api.md#conversations)).
   The tests without a database passed; waiting on T-GRP-13 and T-GRP-14 in the `integration` level.
 - [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
+  Written: **Fai parlare** in the API ([Messages](api.md#messages)), with its limit of 12 messages. Still to write: the
+  answers between characters. The tests without a database passed; waiting on T-GRP-15 in the `integration` level.
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
 - [ ] P33.5 A scenario can start a group.
 - [ ] P33.6 The app shows and handles up to six characters.

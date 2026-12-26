@@ -9,6 +9,7 @@ import anyio
 from anyio import to_thread
 from sqlalchemy import Connection, Engine
 
+from lyrveil.context.turn_order import called
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.messages import Author, Message
 from lyrveil.jobs.scheduler import read
@@ -88,6 +89,10 @@ def _is_wanted(connection: Connection, message_id: str) -> bool:
     habit = habit_of(conversation.voice_replies, stored_voice_replies(connection))
     to_a_note = voice_repository.answers_a_note(connection, conversation.id, message.seq)
     language = conversation.effective_language
-    written = message_repository.answered_texts(connection, message)
-    asked = any(detect_voice_request_any(content, language) for content in written)
+    names = {member.character_id: member.first_name for member in conversation.members}
+    asked = any(
+        # In a group a request that calls somebody by name is for that one, whoever else answers the message (ADR 0120).
+        message.character_id in (called(content, names) or names) and detect_voice_request_any(content, language)
+        for content in message_repository.answered_texts(connection, message)
+    )
     return answers_by_voice(habit, message.id, to_a_note=to_a_note, asked=asked)

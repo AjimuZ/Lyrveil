@@ -710,6 +710,9 @@ identity.
     somebody else, as in "ho visto i ragazzi" or "a tutti i costi", is in `group_everyone_cancel.txt`.
 
   Each reply is written after the one before it, so its transcript holds that one too.
+- **Fai parlare** (P33.3): the user makes one member write now. The prompt is that of any reply of the group, so it
+  answers the user's newest message after what the others have written since, its own earlier answer included. At most
+  12 messages of characters follow one message of the user, because the budget never takes them from the history.
 - **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it calls, and nobody
   writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
   one that the member has not answered yet. With the rule `some` (P33.2) a note that names nobody keeps the replies that

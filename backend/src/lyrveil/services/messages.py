@@ -4,7 +4,8 @@ A send saves first (docs/architecture.md, invariant 5): the user's message and t
 one transaction, and the reply job is queued in a second one. A crash between the two leaves a message without a job,
 and a retry with the same `client_message_id` queues the missing job without writing the message again. A message sent
 while the reply to the one before it has shown nothing joins that reply instead of getting its own (ADR 0100). In a
-group each member that the message calls gets its reply and its job (lyrveil.services.rounds, ADR 0090).
+group each member that the message calls gets its reply and its job (lyrveil.services.rounds, ADR 0090), and the user
+can make one of them write without a message (ADR 0120).
 
 An edit, a deletion, a regeneration and a variant switch invalidate the memories, episodes, state rows and summaries
 derived from the message in their own transaction (InvalidationService), and queue the jobs that rebuild them.
@@ -58,10 +59,20 @@ from lyrveil.persistence import messages as repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import messages_containing
 from lyrveil.ports.events import Announcement
-from lyrveil.services.generation_record import direction_record
+from lyrveil.services.generation_record import Turn, direction_record
 from lyrveil.services.images import ALREADY_SENT_AS_VOICE, ImageService, asks_for_photo, was_photo_request
 from lyrveil.services.invalidation import InvalidationService
-from lyrveil.services.rounds import add_replies, insert_with_variant, take_place
+from lyrveil.services.rounds import (
+    add_replies,
+    insert_reply,
+    insert_with_variant,
+    is_round_full,
+    mark_as_chosen,
+    queue_reply,
+    reply_in_progress,
+    take_place,
+)
+from lyrveil.services.shown_jobs import job_ref
 from lyrveil.services.voice_clips import remove_files
 from lyrveil.services.voice_notes import forget_note
 
@@ -71,6 +82,10 @@ _QUEUE_FULL = "Troppe richieste in coda: riprova tra poco."
 _ONLY_LAST_REPLY = "Solo l'ultima risposta del personaggio può essere rigenerata o cambiata."
 _BUSY = "Il messaggio è ancora in elaborazione."
 _NOTE_WITHOUT_TEXT = "Il vocale non è stato trascritto. Riprova, oppure scrivi tu il testo."
+_ONE_CHARACTER = "In questa chat c'è un solo personaggio."
+_NOT_IN_GROUP = "Questo personaggio non è nel gruppo."
+_NOTHING_WRITTEN = "Scrivi prima un messaggio: poi puoi scegliere chi risponde."
+_ROUND_FULL = "Hanno già scritto in tanti: rispondi anche tu, poi continuano loro."
 
 
 def _utc_now() -> datetime:
@@ -194,6 +209,49 @@ class MessageService:
         )
         first, *others = [self._current(reply.id) for reply in replies]
         return SentMessage(message=self._current(user.id), reply=first, job=jobs[0], others=tuple(others))
+
+    def speak(self, conversation_id: str, character_id: str) -> tuple[Message, JobRef]:
+        """Makes one member of a group write now, without a message of the user (ADR 0120), and returns its reply with
+        the job that fills it. It answers the user's newest message, after whatever the others have written since, also
+        when it has already answered that one.
+
+        A member whose reply waits, or is being written, gets no second one: that reply is returned, and stays also when
+        a voice note calls others. Else an empty reply is added at the end of the chat, in one transaction with its job.
+
+        Raises NotFoundError for a missing or deleted conversation and for a character that is not in the group now, and
+        ConflictError for an archived conversation, one with a single character, one in which the user has written
+        nothing yet, a member that is writing a new version of an earlier reply, MAX_ROUND_REPLIES
+        (lyrveil.services.rounds) after the user's newest message, and a full queue. In all these cases nothing changes.
+        """
+        now = to_utc_text(self._clock())
+
+        def work(connection: Connection) -> tuple[Message, JobRef]:
+            conversation = _visible_conversation(connection, conversation_id)
+            _require_active(conversation)
+            if not conversation.is_group:
+                raise ConflictError(_ONE_CHARACTER)
+            if character_id not in conversation.member_ids:
+                raise NotFoundError(_NOT_IN_GROUP)
+            answered = repository.newest_user_text(connection, conversation.id)
+            if answered is None:
+                raise ConflictError(_NOTHING_WRITTEN)
+            reply = reply_in_progress(connection, conversation.id, character_id)
+            if reply is None:
+                if is_round_full(connection, conversation.id, answered.seq):
+                    raise ConflictError(_ROUND_FULL)
+                reply = insert_reply(connection, conversation.id, character_id, now, turn=Turn.USER)
+            elif reply.variant_count > 1:
+                raise ConflictError(_BUSY)
+            else:
+                mark_as_chosen(connection, reply)
+            job = job_ref(connection, queue_reply(connection, self._queue, reply, answered.id).id)
+            assert job is not None, "the job was queued in this transaction"
+            return _reload(connection, reply.id), job
+
+        try:
+            return write(self._engine, work)
+        except QueueFullError:
+            raise ConflictError(_QUEUE_FULL) from None
 
     def _wants_image(self, conversation_id: str, content: str, intent: str, client_message_id: str | None) -> bool:
         """Tells whether the message becomes an image request: always for the `image` intent, never for `text`, and for
