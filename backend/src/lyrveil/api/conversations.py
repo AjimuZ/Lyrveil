@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine
 
-from lyrveil.domain.conversations import Activity, Conversation, ConversationStatus
+from lyrveil.domain.conversations import Activity, Conversation, ConversationStatus, GroupReplyMode
 from lyrveil.domain.errors import ConflictError
 from lyrveil.domain.voice import ChatVoiceReplies
 from lyrveil.scheduling.rules import ProactiveSettingsDocument
@@ -87,6 +87,9 @@ class ConversationOut(BaseModel):
     always gives null (ADR 0099). The chat's language never follows it alone: the user changes it with PATCH.
     `image_proposal` is the photo that waits for the user's answer, null when there is none, when it is older than 24
     hours, when `images.contextual_enabled` is off and when the chat is archived; the list always gives null.
+    `group_reply_mode` says who answers a message of a group that calls nobody by name, `all` or `some`, two at a time,
+    and `group_cross_replies` whether a character can answer another one (ADR 0120). Both are what is in force, chosen
+    by the user or by the number of characters, and null in a chat with one character.
     """
 
     id: str
@@ -119,6 +122,8 @@ class ConversationOut(BaseModel):
     written_language: str | None = None
     image_proposal: ImageProposalOut | None = None
     members: list[MemberOut] = []
+    group_reply_mode: GroupReplyMode | None = None
+    group_cross_replies: bool | None = None
 
 
 class ConversationList(BaseModel):
@@ -149,8 +154,9 @@ class PatchConversation(BaseModel):
     """Only the fields present in the body change; `title` null or blank restores the names in the chat and `language`
     null inherits the character's. `persona_note` null or blank clears the note. `debug_mode` turns the debug mode on
     or off from the next reply, and `shares_memory` the shared memory. `voice_replies` says when the next replies are
-    spoken. `persona_id` is declared only so that sending
-    it is refused with `VALIDATION_ERROR` by the service: a conversation's persona never changes."""
+    spoken. `group_reply_mode` and `group_cross_replies` are for a group only, and null lets the number of characters
+    decide again. `persona_id` is declared only so that sending it is refused with `VALIDATION_ERROR` by the service: a
+    conversation's persona never changes."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -163,6 +169,8 @@ class PatchConversation(BaseModel):
     persona_note: str | None = None
     debug_mode: bool = False
     voice_replies: ChatVoiceReplies = "default"
+    group_reply_mode: GroupReplyMode | None = None
+    group_cross_replies: bool | None = None
 
 
 class PatchProactive(ProactiveSettingsDocument):
@@ -228,6 +236,8 @@ def _out(conversation: Conversation) -> ConversationOut:
             )
             for member in conversation.members
         ],
+        group_reply_mode=conversation.reply_mode if conversation.is_group else None,
+        group_cross_replies=conversation.cross_replies if conversation.is_group else None,
     )
 
 
@@ -355,8 +365,9 @@ def patch_conversation(
     conversation_id: str, body: PatchConversation, service: ConversationService = Service
 ) -> ConversationOut:
     """Changes the title, the pin, the archive state, the language, the shared-memory flag, the persona note, the debug
-    mode or when the character answers by voice; 404 when the conversation does not exist, 422 `VALIDATION_ERROR` for
-    `persona_id` or a note over 600 characters."""
+    mode, when the character answers by voice or who answers in a group; 404 when the conversation does not exist, 409
+    `CONFLICT` for a choice of the groups in a chat with one character, 422 `VALIDATION_ERROR` for `persona_id` or a
+    note over 600 characters."""
     return _out(service.update(conversation_id, body.model_dump(exclude_unset=True)))
 
 

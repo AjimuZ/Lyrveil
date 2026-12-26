@@ -706,10 +706,12 @@ Chi c'è nel gruppo:
     somebody else, as in "ho visto i ragazzi" or "a tutti i costi", is in `group_everyone_cancel.txt`.
 
   Each reply is written after the one before it, so its transcript holds that one too.
-- **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it names, and nobody
+- **A voice note** (P23.8) calls everybody until its transcript is there, since nobody knows whom it calls, and nobody
   writes before that. Then a reply that waited for it stays only if a message calls its member: this note, or another
-  one that the member has not answered yet. The order of the replies does not change. A note without a transcript leaves
-  in the same way ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)).
+  one that the member has not answered yet. With the rule `some` (P33.2) a note that names nobody keeps the replies that
+  waited before it, or the first two when there was none, as the same words would have done written. The order of the
+  replies does not change. A note without a transcript leaves in the same way
+  ([ADR 0094](decisions/0094-voice-notes-in-the-chat.md)). The code is `called_for_nothing` in `services/rounds.py`.
 - **A photo** (P23.8) comes from one member, the first of those that would answer, and nobody else writes. Its caption
   is a reply of that member, and its scene knows who is in the image
   ([scene prompt](image-generation.md#input-to-the-model)).

@@ -3,10 +3,10 @@
 import json
 
 from lyrveil.ports.text_runtime import TextRequest
-from lyrveil.services.generation_record import SAMPLER_FIELDS, generation_record
+from lyrveil.services.generation_record import SAMPLER_FIELDS, Turn, generation_record, recorded_turn, turn_record
 
 
-def record(request: TextRequest) -> dict[str, object]:
+def record(request: TextRequest, turn: Turn | None = None) -> dict[str, object]:
     return generation_record(
         request,
         model="Rocinante-X",
@@ -18,6 +18,7 @@ def record(request: TextRequest) -> dict[str, object]:
         prompt_s=0.6126,
         writing_s=2.0,
         total_s=3.25,
+        turn=turn,
     )
 
 
@@ -54,3 +55,13 @@ def test_every_sampler_field_is_a_field_of_the_request() -> None:
     values = dict.fromkeys(SAMPLER_FIELDS, 1)
     request = TextRequest(prompt="", max_context_length=1, max_length=1, genkey="", **values)  # type: ignore[arg-type]
     assert record(request)["sampler"] == values
+
+
+def test_a_reply_that_no_text_of_the_user_called_keeps_why_it_was_written() -> None:
+    """T-GRP-14: a later message and the answer to another member read there who asked for the reply."""
+    request = TextRequest(prompt="", max_context_length=1, max_length=1, genkey="")
+    assert "turn" not in record(request)
+    assert record(request, Turn.MEMBER)["turn"] == "member"
+    for turn in (None, *Turn):
+        assert recorded_turn(turn_record(turn)) is turn
+        assert recorded_turn(json.loads(json.dumps(record(request, turn)))) is turn

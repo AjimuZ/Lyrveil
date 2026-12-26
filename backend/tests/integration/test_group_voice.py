@@ -1,5 +1,6 @@
 """The voice messages of a group on a real database (T-GRP-07; ADR 0090, ADR 0094, ADR 0095): only the transcript of a
-note tells who answers it, and each member speaks with its own voice.
+note tells who answers it, and each member speaks with its own voice. Then a group of four, where two answer at a time
+(T-GRP-14; ADR 0120).
 
 The services and the two workers are those of test_spoken_replies.py, with fake runtimes for the speech and the text.
 """
@@ -10,17 +11,22 @@ import pytest
 from sqlalchemy import Engine, text
 
 from integration.chats import SECOND, add_second_member
+from integration.test_conversations import add_character
 from integration.test_group_rounds import whose_turn
-from integration.test_reply_streaming import NOW
+from integration.test_reply_streaming import NOW, params_of
 from integration.test_spoken_replies import Speaker, Talk
 from integration.test_voice_messages import reply_id
 from lyrveil.domain.messages import PENDING, MessageStatus
 from lyrveil.jobs.policy import JobKind, JobStatus
 from lyrveil.jobs.scheduler import write
 from lyrveil.media.store import MediaStore
+from lyrveil.persistence import conversations as conversation_repository
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.services.generation_record import Turn
+from lyrveil.services.rounds import insert_reply
 
 FIRST_NAME, SECOND_NAME = "Alba", "Chiara"
+THIRD_NAME, FOURTH_NAME = "Bruno", "Dora"
 
 
 class GroupTalk(Talk):
@@ -29,22 +35,29 @@ class GroupTalk(Talk):
     def __init__(self, engine: Engine, media: MediaStore, *says: str) -> None:
         super().__init__(engine, media, Speaker(*says))
         self.first = self.chats.get(self.id).character_id
+        self.names: dict[str | None, str] = {None: "Io", self.first: FIRST_NAME, SECOND: SECOND_NAME}
         write(engine, lambda connection: add_second_member(connection, self.id, NOW))
         self.runtime.current = whose_turn
         self.runtime.answer = lambda name: f"Sono {name}."
 
+    def join(self, first_name: str) -> str:
+        """Puts a new character in the group after the others and returns its id."""
+        character_id = add_character(self.engine, first_name)
+        self.names[character_id] = first_name
+        write(self.engine, lambda c: conversation_repository.add_member(c, self.id, character_id))
+        return character_id
+
     def seen(self) -> list[tuple[str, str]]:
         """Returns the first name of who wrote each message, "Io" for the user, with its text, "…" while it is
         awaited."""
-        names = {None: "Io", self.first: FIRST_NAME, SECOND: SECOND_NAME}
         return [
-            (names[item.character_id], "…" if item.status in PENDING else item.content)
+            (self.names[item.character_id], "…" if item.status in PENDING else item.content)
             for item in self.messages.history(self.id).items
         ]
 
     def awaited(self) -> list[str]:
         """Returns the first names of the members that still have to write, in order."""
-        return [name for name, content in self.seen() if content == "…"]
+        return [name for name, content in self.seen() if name != "Io" and content == "…"]
 
     async def hear(self) -> None:
         """Runs the worker of the speech once."""
@@ -153,6 +166,29 @@ async def test_a_member_that_still_owes_an_answer_gives_it(migrated: Engine, med
 
 
 @pytest.mark.anyio
+async def test_a_note_that_joins_the_reply_to_the_one_before_calls_only_whom_it_names(
+    migrated: Engine, media: MediaStore
+) -> None:
+    group = GroupTalk(migrated, media, "Alba, ci sei?", "Alba, rispondi!", "Chiara, e tu?")
+    group.note("a")
+    await group.hear()
+    assert group.awaited() == [FIRST_NAME]
+    # Chiara was let go once. She waits for the second note like anybody, and is let go again.
+    group.note("b")
+    assert group.awaited() == [FIRST_NAME, SECOND_NAME]
+    await group.hear()
+    assert group.awaited() == [FIRST_NAME]
+    group.note("c")
+    await group.hear()
+    assert group.awaited() == [FIRST_NAME, SECOND_NAME]
+    assert [content for name, content in group.seen() if name == "Io"] == [
+        "Alba, ci sei?",
+        "Alba, rispondi!",
+        "Chiara, e tu?",
+    ]
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("deleted", [False, True])
 async def test_a_note_without_words_leaves_nobody_waiting_for_it(
     migrated: Engine, media: MediaStore, deleted: bool
@@ -194,3 +230,118 @@ async def test_each_member_speaks_with_its_own_voice(migrated: Engine, media: Me
     await group.hear()
     assert group.seen()[-1] == (SECOND_NAME, "Sono Chiara.")
     assert [asked.voice for asked in group.voices.asked] == [alba.voice, chiara.voice, chiara.voice]
+
+
+def group_of_four(engine: Engine, media: MediaStore, *says: str) -> GroupTalk:
+    group = GroupTalk(engine, media, *says)
+    group.join(THIRD_NAME)
+    group.join(FOURTH_NAME)
+    return group
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("written_before", "said", "written_after", "answer"),
+    [
+        # Nobody has written yet, so the first two of the chat answer.
+        (None, ["Che fate stasera?"], None, [FIRST_NAME, SECOND_NAME]),
+        (None, ["Buongiorno a tutti!"], None, [FIRST_NAME, SECOND_NAME, THIRD_NAME, FOURTH_NAME]),
+        # The words of each note count as if they had been there from the start.
+        (None, ["Che fate?", "Dora, e tu?"], None, [FIRST_NAME, SECOND_NAME, FOURTH_NAME]),
+        (None, ["Dora, ci sei?", "Che fate?"], None, [FOURTH_NAME]),
+        (None, ["Che fate?"], "Dora, e tu?", [FIRST_NAME, SECOND_NAME, FOURTH_NAME]),
+        (None, ["Dora, ci sei?"], "Che fate?", [FOURTH_NAME]),
+        # A reply that already waits answers what names nobody.
+        ("Ciao!", ["Come va?"], None, [FIRST_NAME, SECOND_NAME]),
+        ("Bruno, ci sei?", ["Come va?"], None, [THIRD_NAME]),
+        ("Bruno, ci sei?", ["Ragazzi, come va?"], None, [THIRD_NAME, FIRST_NAME, SECOND_NAME, FOURTH_NAME]),
+        # A note without words asks for nobody.
+        ("Ciao!", [""], None, [FIRST_NAME, SECOND_NAME]),
+        (None, ["", "Come va?"], None, [FIRST_NAME, SECOND_NAME]),
+        (None, [""], None, []),
+        # The photo that a note asks for comes after the replies to what was written before.
+        ("Ciao!", ["Mandami una foto"], None, [FIRST_NAME, SECOND_NAME, FIRST_NAME]),
+    ],
+)
+async def test_a_note_in_a_larger_group_keeps_those_that_its_words_would_have_called(
+    migrated: Engine,
+    media: MediaStore,
+    written_before: str | None,
+    said: list[str],
+    written_after: str | None,
+    answer: list[str],
+) -> None:
+    group = group_of_four(migrated, media, *said)
+    if written_before is not None:
+        group.write(written_before)
+    for number in range(len(said)):
+        group.note(f"note-{number}")
+    if written_after is not None:
+        group.write(written_after)
+    # Nobody knows yet whom the notes call, so everybody waits.
+    assert sorted(group.awaited()) == sorted([FIRST_NAME, SECOND_NAME, THIRD_NAME, FOURTH_NAME])
+    for _ in said:
+        await group.hear()
+    assert group.awaited() == answer
+    replies = [message for message in group.shown() if message.character_id is not None and message.kind == "text"]
+    assert [params_of(migrated, reply.id) for reply in replies] == [None] * len(replies), "nobody waits for a note now"
+
+
+@pytest.mark.anyio
+async def test_a_note_in_the_middle_of_a_round_adds_nobody_unless_it_calls_them(
+    migrated: Engine, media: MediaStore
+) -> None:
+    group = group_of_four(migrated, media, "E poi?", "Che fate?", "E domani?")
+    group.write("Ciao!")
+    assert await group.main.run_once() is not None
+    # Alba has answered. Chiara still answers "Ciao!", and the note with it.
+    group.note("a")
+    assert group.awaited() == [SECOND_NAME, FIRST_NAME, THIRD_NAME, FOURTH_NAME]
+    await group.hear()
+    assert group.awaited() == [SECOND_NAME]
+    await group.answer()
+
+    # Chiara wrote last, and Bruno comes before Dora in the chat.
+    group.note("b")
+    await group.hear()
+    assert group.awaited() == [SECOND_NAME, THIRD_NAME]
+    assert await group.main.run_once() is not None
+    # Bruno waited for a note too, but its words are there: the next note finds him as one that was asked.
+    group.note("c")
+    await group.hear()
+    assert group.awaited() == [THIRD_NAME]
+
+
+@pytest.mark.anyio
+async def test_a_note_in_a_group_where_everybody_answers(migrated: Engine, media: MediaStore) -> None:
+    group = group_of_four(migrated, media, "Dora, ci sei?", "Come va?")
+    group.write("Ciao!")
+    await group.answer()
+    group.chats.update(group.id, {"group_reply_mode": "all"})
+    # Bruno did not answer "Ciao!", which had called two: it is not for him now.
+    group.note("a")
+    await group.hear()
+    assert group.awaited() == [FOURTH_NAME]
+    await group.answer()
+    group.note("b")
+    await group.hear()
+    assert sorted(group.awaited()) == sorted([FIRST_NAME, SECOND_NAME, THIRD_NAME, FOURTH_NAME])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("turn", [Turn.USER, Turn.MEMBER])
+async def test_a_reply_that_somebody_else_asked_for_stays_and_says_so(
+    migrated: Engine, media: MediaStore, turn: Turn
+) -> None:
+    group = GroupTalk(migrated, media, "Alba, ci sei?")
+    group.join(THIRD_NAME)
+    dora = group.join(FOURTH_NAME)
+    asked = write(migrated, lambda connection: insert_reply(connection, group.id, dora, NOW, turn=turn))
+    sent = group.note()
+    await group.hear()
+    assert group.awaited() == [FOURTH_NAME, FIRST_NAME]
+    await group.answer()
+    assert group.seen()[1:] == [(FOURTH_NAME, "Sono Dora."), (FIRST_NAME, "Sono Alba.")]
+    alba = next(reply for reply in sent.others if reply.character_id == group.first)
+    assert params_of(migrated, asked.id)["turn"] == turn.value
+    assert "turn" not in params_of(migrated, alba.id)

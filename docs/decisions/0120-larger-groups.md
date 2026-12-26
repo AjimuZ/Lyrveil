@@ -17,6 +17,8 @@ in the group, scenarios). The owner asked for groups with more characters on 202
   - words such as "ragazzi", "tutti" or "everyone" call everybody;
   - else the choice **Chi risponde** of the chat. *Tutti*, each of them once, stays the rule for two. *Due alla volta* is
     the rule from three: the one who wrote last, whom the user most likely answers, and the one silent for longest.
+  - A voice note calls everybody until its transcript is there. Then the replies left are those that the same words
+    would have had if they had been written.
 - **Fai parlare** makes one character write now. At most 12 messages of characters follow a message of the user, because
   the prompt keeps all of them.
 - **A character can answer another one, once for each message of the user.** When a reply asks a question to another

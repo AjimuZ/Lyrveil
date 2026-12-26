@@ -1201,8 +1201,9 @@ The owner asked on 2026-12-26 for groups with more characters ([ADR 0120](decisi
   of one character and of two are pinned by their SHA-256. The revision went up and down on a database in memory and the
   tests without a database passed; waiting on T-GRP-20 in the `integration` level.
 - [ ] P33.2 Up to six characters: two answer at a time from three, and words such as "ragazzi" call everybody.
-  Written: who answers a message ([Groups](prompting.md#groups)), whose tests without a database passed. Still to write:
-  the voice notes, the choice of the user and the limit of six. Waiting on T-GRP-13 in the `integration` level.
+  Written: who answers a message or a voice note ([Groups](prompting.md#groups)) and the choice of the user in the API
+  ([Conversations](api.md#conversations)), whose tests without a database passed. Still to write: the limit of six.
+  Waiting on T-GRP-13 and T-GRP-14 in the `integration` level.
 - [ ] P33.3 The user makes one character speak, and a character can answer another one, once.
 - [ ] P33.4 Characters are added and removed, and nobody remembers what it was not there for.
 - [ ] P33.5 A scenario can start a group.

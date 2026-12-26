@@ -42,8 +42,21 @@ from lyrveil.services.world_links import link_worlds
 
 # The fields PATCH may change (docs/api.md, Conversations). `persona_id` is not one of them: it never changes.
 PATCHABLE = frozenset(
-    {"title", "pinned", "archived", "language", "shares_memory", "persona_note", "debug_mode", "voice_replies"}
+    {
+        "title",
+        "pinned",
+        "archived",
+        "language",
+        "shares_memory",
+        "persona_note",
+        "debug_mode",
+        "voice_replies",
+        "group_reply_mode",
+        "group_cross_replies",
+    }
 )
+# Those of them that only a group has.
+_OF_A_GROUP = frozenset({"group_reply_mode", "group_cross_replies"})
 _NO_CHAT = "Conversazione non trovata."
 _JOB_RUNNING = "Lyrveil sta ancora lavorando su questa chat (una risposta, una foto o i ricordi): riprova tra poco."
 _NOTE_LABEL = "nota sulla persona"
@@ -51,6 +64,7 @@ _TOO_MANY = f"In un gruppo ci sono al massimo {MAX_MEMBERS} personaggi."
 _TWICE = "Lo stesso personaggio non può stare due volte in un gruppo."
 _SAME_NAME = "In un gruppo ognuno deve avere un nome diverso, anche tu: dal nome si capisce chi scrive."
 _NO_SCENARIO = "Uno scenario si può iniziare con un solo personaggio."
+_ONLY_GROUPS = "Vale solo per le chat di gruppo."
 
 
 def _checked_note(note: str | None) -> str:
@@ -311,9 +325,11 @@ class ConversationService:
         `changes` holds only the fields to change, from PATCHABLE: `title` (blank restores Conversation.default_title),
         `pinned` (a new pin takes the current time and an existing one is kept), `archived`, `language` (None
         inherits), `shares_memory` (ADR 0079), `persona_note` (blank clears it), `debug_mode` (ADR 0063) and
-        `voice_replies`, a ChatVoiceReplies (ADR 0095). The last four apply from the next reply. Raises
-        ValidationFailedError for `persona_id`, which never changes, or an invalid note, and ValueError for any other
-        key.
+        `voice_replies`, a ChatVoiceReplies (ADR 0095). These four apply from the next reply. `group_reply_mode`, a
+        GroupReplyMode, and `group_cross_replies` apply from the next message, and None gives the choice back to the
+        number of characters (ADR 0120). Raises ValidationFailedError for `persona_id`, which never changes, or an
+        invalid note, ConflictError for a choice of the groups in a chat with one character, and ValueError for any
+        other key.
         """
         if "persona_id" in changes:
             raise ValidationFailedError("La persona di una conversazione non si cambia dopo la creazione.")
@@ -327,6 +343,8 @@ class ConversationService:
             current = repository.get(connection, conversation_id)
             if current is None or current.status is ConversationStatus.DELETED:
                 raise NotFoundError(_NO_CHAT)
+            if not current.is_group and not _OF_A_GROUP.isdisjoint(changes):
+                raise ConflictError(_ONLY_GROUPS)
             columns: dict[str, object] = {}
             if note is not None:
                 columns["persona_note"] = note
@@ -346,6 +364,11 @@ class ConversationService:
                 columns["debug_mode"] = int(bool(changes["debug_mode"]))
             if "voice_replies" in changes:
                 columns["voice_replies"] = changes["voice_replies"]
+            if "group_reply_mode" in changes:
+                columns["group_reply_mode"] = changes["group_reply_mode"]
+            if "group_cross_replies" in changes:
+                chosen = changes["group_cross_replies"]
+                columns["group_cross_replies"] = None if chosen is None else int(chosen)
             if columns:
                 repository.update(connection, conversation_id, now, **columns)
             updated = repository.get(connection, conversation_id)

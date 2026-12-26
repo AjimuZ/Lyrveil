@@ -802,6 +802,8 @@ still not run.
   says `{{user}}` and `{{char}}` (P31.2). Before, the chat showed those words. Messages already there stay as they are.
   Written, not yet run.
 - Saving the form of a scenario no longer removes the persona it was made for (P31.2). Written, not yet run.
+- In a group, a second voice message sent while the reply to the first one still waited could also be answered by a
+  character that it did not call. Written, not yet run.
 - With the log level `DEBUG`, the backend no longer writes the text inside an uploaded picture (EXIF) in its log.
   Written, not yet run.
 - A grey picture with 16 bits a pixel is no longer uploaded as an almost white one. Written, not yet run.

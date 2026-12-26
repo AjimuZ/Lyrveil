@@ -4,10 +4,12 @@
 Names of settings and numbers only: never a word of a message, of the prompt or of a persona, so the stop sequences,
 which name the user, are left out. The one exception is the direction the user gave a new version of the reply (ADR
 0101): it is written when the version is queued, the run reads it from there, and the finished record keeps it. A run
-that writes a voice message says so there before it begins (ADR 0095). Pure: no database and no runtime.
+that writes a voice message says so there before it begins (ADR 0095), and a reply of a group that no text of the user
+called says there why it is written (ADR 0120). Pure: no database and no runtime.
 """
 
 from collections.abc import Mapping
+from enum import StrEnum
 
 from lyrveil.catalog import TextTemplate
 from lyrveil.domain.messages import Direction
@@ -30,6 +32,18 @@ SAMPLER_FIELDS = (
 DIRECTION = "direction"
 # The key that a reply meant to be spoken has, always true.
 VOICE = "voice"
+# The key that says why a member writes without a text of the user that calls it, one of Turn.
+TURN = "turn"
+
+
+class Turn(StrEnum):
+    """Why a member of a group writes, when no text of the user has called it (ADR 0120): the `user` made it speak,
+    another `member` asked it something, or a voice `note` without its transcript calls everybody for now. The last one
+    is a state of the wait: whoever stays when the transcript is there loses it (lyrveil.services.rounds)."""
+
+    USER = "user"
+    MEMBER = "member"
+    NOTE = "note"
 
 
 def _ms(seconds: float) -> int:
@@ -59,6 +73,17 @@ def recorded_voice(record: Mapping[str, object]) -> bool:
     return record.get(VOICE) is True
 
 
+def turn_record(turn: Turn | None) -> dict[str, object]:
+    """Returns the part of the record that says why the member writes, empty when a text of the user called it."""
+    return {} if turn is None else {TURN: turn.value}
+
+
+def recorded_turn(record: Mapping[str, object]) -> Turn | None:
+    """Returns what `turn_record` wrote in `record`, or None when it holds nothing."""
+    kept = record.get(TURN)
+    return Turn(kept) if isinstance(kept, str) else None
+
+
 def generation_record(
     request: TextRequest,
     *,
@@ -73,6 +98,7 @@ def generation_record(
     total_s: float,
     direction: Direction | None = None,
     spoken: bool = False,
+    turn: Turn | None = None,
 ) -> dict[str, object]:
     """Returns the record of the delivered generation of `request`.
 
@@ -83,8 +109,8 @@ def generation_record(
     The times are written in milliseconds: `wait_s` from the job's queuing to the run, with the queue, the change of
     mode, the load of the model and any failed run; `prompt_s` from the request to the first token, in which the
     runtime reads the prompt; `writing_s` from there to the end; `total_s` the whole run, discarded generations
-    included. A sampler value that was not sent is left out, and so are a `direction` that was not given and the mark of
-    a `spoken` reply when it was written.
+    included. A sampler value that was not sent is left out, and so are a `direction` that was not given, the mark of
+    a `spoken` reply when it was written and the `turn` of a member that a text of the user called.
     """
     sent = {name: getattr(request, name) for name in SAMPLER_FIELDS}
     return {
@@ -102,4 +128,5 @@ def generation_record(
         "total_ms": _ms(total_s),
         **direction_record(direction),
         **voice_record(spoken),
+        **turn_record(turn),
     }

@@ -141,8 +141,10 @@ from lyrveil.prompts.formatter import PromptFormatter, formatter_for
 from lyrveil.services.diagnostics import DiagnosticsService
 from lyrveil.services.generation_record import (
     VOICE,
+    Turn,
     generation_record,
     recorded_direction,
+    recorded_turn,
     recorded_voice,
     voice_record,
 )
@@ -213,7 +215,8 @@ def current_settings(source: ReplySource | None) -> ReplySettings:
 @dataclass(frozen=True)
 class _Reply:
     """The reply a run fills: the message, its variant, the chat it belongs to, the `direction` its variant was asked
-    with, None for most, and whether it is `spoken`, a voice message (ADR 0095)."""
+    with, None for most, whether it is `spoken`, a voice message (ADR 0095), and the `turn` that a member of a group
+    writes in when no text of the user called it (ADR 0120)."""
 
     message_id: str
     variant_id: str
@@ -222,6 +225,7 @@ class _Reply:
     character_id: str
     direction: Direction | None = None
     spoken: bool = False
+    turn: Turn | None = None
 
     @property
     def member(self) -> MemberKey:
@@ -894,6 +898,7 @@ class ChatInferenceService:
                 character_id=message.character_id or conversation.character_id,
                 direction=recorded_direction(params),
                 spoken=recorded_voice(params),
+                turn=recorded_turn(params),
             )
             if conversation.status is ConversationStatus.DELETED:
                 # A deleted chat is hidden everywhere: its reply ends failed instead of taking the GPU.
@@ -1003,6 +1008,7 @@ class ChatInferenceService:
                 total_s=total_s,
                 direction=reply.direction,
                 spoken=reply.spoken,
+                turn=reply.turn,
             )
             return _Generated(
                 text=normalized.text,

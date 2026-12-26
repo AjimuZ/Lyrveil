@@ -123,6 +123,45 @@ def test_a_group_without_a_title_has_the_names_of_its_members(client: TestClient
     assert renamed["title"] == "Dario, Chiara"
 
 
+def test_the_user_chooses_who_answers_in_a_group(client: TestClient, engine: Engine) -> None:
+    group = Group(engine)
+    path = f"{API}/conversations/{group.conversation_id}"
+
+    def chosen(chat: dict[str, Any]) -> tuple[str | None, bool | None]:
+        return chat["group_reply_mode"], chat["group_cross_replies"]
+
+    # Until the user chooses, the number of characters does.
+    assert chosen(client.get(path).json()) == ("all", False)
+    assert chosen(client.patch(path, json={"group_reply_mode": "some"}).json()) == ("some", False)
+    assert chosen(client.patch(path, json={"group_cross_replies": True}).json()) == ("some", True)
+    assert chosen(row(client)) == ("some", True)
+    assert chosen(client.patch(path, json={"group_reply_mode": None, "group_cross_replies": None}).json()) == (
+        "all",
+        False,
+    )
+    for wrong in ({"group_reply_mode": "called"}, {"group_cross_replies": "forse"}):
+        assert client.patch(path, json=wrong).status_code == 422
+
+    tessa = group.join("Tessa")
+    assert chosen(client.get(path).json()) == ("some", True)
+    assert len(group.send("Come va?")) == 2
+    everybody = client.patch(path, json={"group_reply_mode": "all", "group_cross_replies": False})
+    assert chosen(everybody.json()) == ("all", False)
+    for reply in group.send("Che si dice?"):
+        group.finish(reply, "Niente.")
+    assert {reply.character_id for reply in group.send("E domani?")} == {group.first, SECOND, tessa}
+
+
+def test_a_chat_with_one_character_has_no_choice_of_the_groups(client: TestClient, engine: Engine) -> None:
+    chat = client.post(f"{API}/conversations", json={"character_id": add_character(engine)}).json()
+    assert (chat["group_reply_mode"], chat["group_cross_replies"]) == (None, None)
+    path = f"{API}/conversations/{chat['id']}"
+    for change in ({"group_reply_mode": "all"}, {"group_cross_replies": None}):
+        refused = client.patch(path, json={"title": "Altro", **change})
+        assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
+    assert client.get(path).json()["title"] == chat["title"]
+
+
 def test_the_downloaded_file_says_who_wrote_each_message(client: TestClient, engine: Engine) -> None:
     group = Group(engine)
     first, second = group.send("Come va?")

@@ -293,6 +293,19 @@ def last_character_seq(connection: Connection, conversation_id: str, before_seq:
     return seq
 
 
+def last_answer_seq(connection: Connection, conversation_id: str, before_seq: int) -> int:
+    """Returns the number of the newest character message below `before_seq`, deleted since or not, or 0 when there is
+    none. A reply that was removed before it began does not count: it answered nothing."""
+    seq: int = connection.execute(
+        text(
+            "SELECT coalesce(max(m.seq), 0) FROM messages AS m WHERE m.conversation_id = :id AND m.seq < :before_seq "
+            "AND m.author = 'character' AND NOT (m.deleted_at IS NOT NULL AND m.status = 'queued')"
+        ),
+        {"id": conversation_id, "before_seq": before_seq},
+    ).scalar_one()
+    return seq
+
+
 def answered_texts(connection: Connection, reply: Message) -> list[str]:
     """Returns the texts of the user's messages that `reply` answers, oldest first: those after the character's message
     before it, neither deleted nor failed. In a group the other members that answered them before `reply` are passed
@@ -323,6 +336,18 @@ def answers_from(connection: Connection, reply: Message) -> int:
         {"id": reply.conversation_id, "seq": reply.seq, "member": reply.character_id},
     ).scalar_one()
     return seq
+
+
+def is_removed_after(connection: Connection, conversation_id: str, seq: int) -> bool:
+    """Tells whether a message numbered above `seq` was deleted."""
+    found: int = connection.execute(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM messages AS m WHERE m.conversation_id = :id AND m.seq > :seq "
+            "AND m.deleted_at IS NOT NULL)"
+        ),
+        {"id": conversation_id, "seq": seq},
+    ).scalar_one()
+    return bool(found)
 
 
 def user_messages(connection: Connection, conversation_id: str, after_seq: int, before_seq: int) -> list[Message]:

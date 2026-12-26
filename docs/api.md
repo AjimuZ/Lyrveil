@@ -492,7 +492,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | `GET /conversations?q=&status=&character_id=&include_past=&world_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. With `world_id` only the chats of one world (see below). |
 | `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "world_ids": [], "title": null, "language": null, "shares_memory": false}`. With `world_ids` the chat reads those worlds from its first message (see below). With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
-| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
+| `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`, and in a group `group_reply_mode` and `group_cross_replies`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
 | `POST /conversations/{id}/read` | Body `{"up_to_seq": 42}`. Marks the chat read up to that message number. Delivered in P07.6 (see below). |
 | `GET /conversations/{id}/search?q=` | Search in one chat: the `seq` of every message that contains `q`. |
@@ -585,6 +585,12 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   is the member that wrote it, null for the user, and `activity_character_id` the one that `activity` is about: who
   writes or draws now, else the next one that will, null with no activity. A group without a title has the first names
   of its members, as "Dario, Chiara".
+- Since P33.2 a group holds two choices of the user ([ADR 0120](decisions/0120-larger-groups.md)), which `PATCH` takes.
+  `group_reply_mode` says who answers a message that calls nobody by name: `all`, or `some`, two at a time
+  ([Groups](prompting.md#groups)). `group_cross_replies` says whether a character answers another one that asks it
+  something; it changes nothing until P33.3 writes those answers. A conversation gives what is in force: the choice of
+  the user, or `all` and `false` with two characters and `some` and `true` from three. `null` in `PATCH` goes back to
+  that rule. In a chat with one character both are null, and `PATCH` answers `409 CONFLICT`.
 - A user message's `read_state` is `read` once a later character message is streaming, complete or interrupted, and `sent`
   before. It is derived on every read, not stored, so an edit, a delete or a regeneration never leaves a stale mark.
 - Since P22.6 a message has `job_id`: the queued or running job that produces it while it is `queued` or `streaming`,
@@ -751,7 +757,8 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   deleted). It is the assembly of the message's active variant, or the newest
   one when that variant has none. `404` while diagnostic mode is off and for a reply with no stored assembly. Since
   P25.12 `generation` tells how the reply was made, with the keys of
-  [`generation_params_json`](data-model.md#message_variants) except `direction`; it is null for a reply written before.
+  [`generation_params_json`](data-model.md#message_variants) except `direction`, `voice` and `turn`; it is null for a
+  reply written before.
 - `GET /conversations/{id}/diagnostics` answers `{"items": []}`: the replies of the chat that have a stored assembly,
   newest first, with `message_id`, `seq`, the start of the reply (`excerpt`), `token_total`, `context_limit` and
   `created_at`. `404` while the mode is off and for an unknown chat. This route is not in the table above: it gives the
@@ -841,7 +848,7 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)), so `reply` can be one the client already has,
   with a new `seq`. The reply starts only when every note of the chat has its transcript.
 - `others` holds the next replies of a group, as in a send, and is empty in a chat with one character (P23.8). Nobody
-  knows yet whom the note names, so every member has one; the answers of a repeated upload are those that are left.
+  knows yet whom the note calls, so every member has one; the answers of a repeated upload are those that are left.
 - Sending the same `client_message_id` again saves nothing and answers the note as it is now. `reply` is then the message
   that answered it, a photo included, or null when there is none any more and for a failed note. `job` is the job that
   works on the two now, or null. A `client_message_id` belongs to a note or to a written message: the other route answers `409`.
@@ -853,7 +860,7 @@ installed, does not answer or lacks the model. The chat shows the microphone onl
 
 | What happened | Events | The note |
 | --- | --- | --- |
-| It has its transcript | `message.updated` with the note; in a group, `message.deleted` for each reply whose member no message calls | `complete`, `content` is the transcript |
+| It has its transcript | `message.updated` with the note; in a group, `message.deleted` for each reply that the same words, written, would not have asked for | `complete`, `content` is the transcript |
 | It asked for a photo, as [a written message](image-generation.md#manual-mode) would | The same, then `message.deleted` for the reply that waited for this note alone, then `message.updated` with the message of the photo, which is **new** to the client; in a group one member sends it | `complete` |
 | It got no transcript, or the user stopped it with `POST /jobs/{id}/cancel` | `message.updated` with the note, then `message.deleted` for that same reply | `failed`, `content` empty, `voice.error_code` says why, the sound plays |
 | The user deleted it, also while it was transcribed | `message.deleted` for that same reply | gone, with its sound |

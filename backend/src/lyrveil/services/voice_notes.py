@@ -28,7 +28,7 @@ from lyrveil.persistence import messages as repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.voice import StoredClip
 from lyrveil.ports.events import MESSAGE_DELETED, MESSAGE_UPDATED, Announcement
-from lyrveil.services.rounds import is_called_for
+from lyrveil.services.rounds import called_for_nothing
 
 logger = get_logger(__name__)
 
@@ -88,16 +88,17 @@ def waiting_replies(connection: Connection, note: Message) -> list[Message]:
 def drop_replies(
     connection: Connection, queue: JobQueue, note: Message, now: str, *, answered: bool = False
 ) -> list[Announcement]:
-    """Removes, with its job, each reply that waits for `note` and that no message asks for any more (is_called_for): it
-    would answer an older message a second time, or one that is for another member. That happens when the note fails or
-    is deleted, when its transcript names other members of the group and, with `answered`, when a photo answers it. A
-    reply whose run has begun stays, because it began for another message."""
+    """Removes, with its job, each reply that waits for `note` and that no message asks for any more
+    (called_for_nothing): it would answer an older message a second time, or one that is for another member. That
+    happens when the note fails or is deleted, when its transcript calls other members of the group or, where two answer
+    at a time, nobody by name, and with `answered` when a photo answers it. A reply whose run has begun stays, because
+    it began for another message."""
     conversation = conversation_repository.get(connection, note.conversation_id)
     assert conversation is not None, "a note's conversation cannot be removed while the note exists"
     besides = note.id if answered else None
     events: list[Announcement] = []
-    for reply in waiting_replies(connection, note):
-        if reply.status is not MessageStatus.QUEUED or is_called_for(connection, conversation, reply, besides=besides):
+    for reply in called_for_nothing(connection, conversation, waiting_replies(connection, note), besides=besides):
+        if reply.status is not MessageStatus.QUEUED:
             continue
         if reply.job_id is not None and queue.cancel_queued(connection, reply.job_id) is None:
             continue

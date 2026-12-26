@@ -8,12 +8,13 @@ messages and voice notes enter the chat here.
 Every function works in the caller's write transaction and never commits.
 """
 
+import json
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import Connection
 
-from lyrveil.context.turn_order import called, who_answers
+from lyrveil.context.turn_order import SOME, called, calls_everyone, who_answers
 from lyrveil.domain.conversations import Conversation
 from lyrveil.domain.identifiers import new_id
 from lyrveil.domain.messages import (
@@ -26,16 +27,19 @@ from lyrveil.domain.messages import (
     content_hash,
 )
 from lyrveil.persistence import messages as repository
+from lyrveil.services.generation_record import TURN, Turn, recorded_turn, turn_record
 
 
 @dataclass(frozen=True)
 class Place:
-    """Where a message goes: its number `seq`, the replies that it joins, already moved after it, and the ids of the
-    members it calls that wait for nothing, in the order in which they answer (add_replies)."""
+    """Where a message goes: its number `seq`, the replies that it joins, already moved after it, the ids of the
+    members it calls that wait for nothing, in the order in which they answer (add_replies), and the `turn` that their
+    replies are marked with, Turn.NOTE for a voice note in a group."""
 
     seq: int
     joined: tuple[Message, ...]
     called: tuple[str, ...]
+    turn: Turn | None = None
 
 
 def take_place(connection: Connection, conversation: Conversation, content: str, now: str) -> Place:
@@ -45,20 +49,26 @@ def take_place(connection: Connection, conversation: Conversation, content: str,
     joined = _open_replies(connection, conversation.id)
     waiting = {reply.character_id for reply in joined if reply.character_id is not None}
     called = tuple(member for member in _called(connection, conversation, content, waiting) if member not in waiting)
+    turn = Turn.NOTE if conversation.is_group and not content else None
     seq = repository.take_seq(connection, conversation.id, now)
     if not joined:
-        return Place(seq, (), called)
-    # Each reply takes the number after its own, the last one first: two messages never hold one number.
-    numbers = [reply.seq for reply in joined]
-    for reply, number in zip(reversed(joined), reversed([*numbers[1:], seq]), strict=True):
+        return Place(seq, (), called, turn)
+    numbers = [*(reply.seq for reply in joined), seq]
+    if repository.is_removed_after(connection, conversation.id, numbers[0]):
+        # A reply that a voice note did not call was removed among those that wait. With a number after that one's, the
+        # message stays after everything that was there before it, as repository.answers_from takes for granted.
+        numbers = [seq, *(repository.take_seq(connection, conversation.id, now) for _ in joined)]
+    # The message takes the first number and the replies the next ones, the last one first: two messages never hold one
+    # number.
+    for reply, number in zip(reversed(joined), reversed(numbers[1:]), strict=True):
         repository.update_message(connection, reply.id, seq=number, created_at=now)
-    return Place(numbers[0], tuple(_reload(connection, reply.id) for reply in joined), called)
+    return Place(numbers[0], tuple(_reload(connection, reply.id) for reply in joined), called, turn)
 
 
 def add_replies(connection: Connection, conversation_id: str, place: Place, now: str) -> tuple[Message, ...]:
     """Adds the empty reply of each member that the message calls, after every other message, and returns all the
     replies that answer it, those it joined first."""
-    added = [insert_reply(connection, conversation_id, member, now) for member in place.called]
+    added = [insert_reply(connection, conversation_id, member, now, turn=place.turn) for member in place.called]
     return (*place.joined, *added)
 
 
@@ -77,25 +87,68 @@ def who_sends_photo_of(conversation: Conversation, content: str, waiting: Sequen
     return next((member for member in named or members if member in members), None)
 
 
-def is_called_for(
-    connection: Connection, conversation: Conversation, reply: Message, *, besides: str | None = None
-) -> bool:
-    """Tells whether a message of the user still asks for `reply`, which waits: one sent since its member last wrote
-    (repository.answers_from), neither deleted nor failed, that calls the member. A voice note without its transcript
-    calls everybody. `besides` is the id of a message that something else answers."""
-    after = repository.answers_from(connection, reply)
-    names = _first_names(conversation)
-    for message in repository.user_messages(connection, conversation.id, after, reply.seq):
-        named = called(message.content, names) if conversation.is_group else ()
-        if message.id != besides and (not named or reply.character_id in named):
-            return True
-    return False
+def called_for_nothing(
+    connection: Connection, conversation: Conversation, waiting: Sequence[Message], *, besides: str | None = None
+) -> list[Message]:
+    """Returns those of `waiting` that no message of the user asks for, now that a voice note has its text or will
+    never get one. `waiting` are the replies that wait for the note, in the order of the chat.
+
+    The messages that a member has not answered yet (repository.answers_from), neither deleted nor failed, are read from
+    the oldest, and each one calls whom it would have called had its words been there from the start: those it names,
+    else the members that the rule of the chat says (lyrveil.context.turn_order). Where two answer at a time, a message
+    that names nobody joins the replies already asked for, and only when there is none calls the first SOME of
+    `waiting`, which a note makes in the order of that rule. Another note that still waits calls everybody. `besides` is
+    the id of a message that something else answers. A reply that the user or another member asked for always stays.
+
+    When no other note waits, the replies that stay lose the mark Turn.NOTE: from then on a message has asked for them.
+    """
+    if not waiting:
+        return []
+    turns = {reply.id: _turn_of(connection, reply) for reply in waiting}
+    answered = repository.last_answer_seq(connection, conversation.id, waiting[0].seq)
+    after: dict[str, int] = {}
+    for reply in waiting:
+        seq = repository.answers_from(connection, reply)
+        # Only a note made this member wait: what was written before the last answer had made its own replies.
+        after[reply.id] = max(seq, answered) if turns[reply.id] is Turn.NOTE else seq
+    messages = [
+        message
+        for message in repository.user_messages(
+            connection, conversation.id, min(after.values()), max(reply.seq for reply in waiting)
+        )
+        if message.id != besides
+    ]
+    names = _first_names(conversation) if conversation.is_group else {}
+    stay = {reply.id for reply in waiting if turns[reply.id] in (Turn.USER, Turn.MEMBER)}
+    for message in messages:
+        readers = [reply for reply in waiting if after[reply.id] < message.seq < reply.seq]
+        named = called(message.content, names)
+        if named:
+            asked = [reply for reply in readers if reply.character_id in named]
+        elif (
+            conversation.reply_mode == "all"
+            or not message.content
+            or calls_everyone(message.content, conversation.effective_language)
+        ):
+            asked = readers
+        else:
+            asked = [reply for reply in readers if turns[reply.id] is not Turn.NOTE]
+            if not asked and not stay:
+                asked = readers[:SOME]
+        stay.update(reply.id for reply in asked)
+    if all(message.content for message in messages):
+        for reply in waiting:
+            if reply.id in stay and turns[reply.id] is Turn.NOTE:
+                _mark(connection, reply, None)
+    return [reply for reply in waiting if reply.id not in stay]
 
 
-def insert_reply(connection: Connection, conversation_id: str, character_id: str, now: str) -> Message:
+def insert_reply(
+    connection: Connection, conversation_id: str, character_id: str, now: str, *, turn: Turn | None = None
+) -> Message:
     """Adds the empty reply of `character_id` that a `chat_reply` job fills, after every other message, and returns
-    it."""
-    return insert_with_variant(
+    it. `turn` says why the member writes when no text of the user calls it."""
+    reply = insert_with_variant(
         connection,
         conversation_id,
         Author.CHARACTER,
@@ -106,6 +159,9 @@ def insert_reply(connection: Connection, conversation_id: str, character_id: str
         now,
         character_id=character_id,
     )
+    if turn is not None:
+        _mark(connection, reply, turn)
+    return reply
 
 
 def insert_with_variant(
@@ -170,6 +226,22 @@ def _called(
         waiting=waiting,
         language=conversation.effective_language,
     )
+
+
+def _turn_of(connection: Connection, reply: Message) -> Turn | None:
+    assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
+    return recorded_turn(repository.generation_params(connection, reply.active_variant_id))
+
+
+def _mark(connection: Connection, reply: Message, turn: Turn | None) -> None:
+    """Writes in the record of the version that `reply` waits for why its member writes, or takes the mark away. The
+    rest of the record stays."""
+    assert reply.active_variant_id is not None, "a reply that waits has the version that its run fills"
+    record = repository.generation_params(connection, reply.active_variant_id)
+    record.pop(TURN, None)
+    record |= turn_record(turn)
+    kept = json.dumps(record, ensure_ascii=False) if record else None
+    repository.update_variant(connection, reply.active_variant_id, generation_params_json=kept)
 
 
 def _first_names(conversation: Conversation) -> dict[str, str]:

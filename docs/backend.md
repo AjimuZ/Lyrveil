@@ -592,11 +592,13 @@ Delivered in P02.5c, in `services/chat_inference.py`, with the event side in `ev
   notes alike. In a group ([ADR 0090](decisions/0090-group-conversations.md)) `context/turn_order.py` says which members
   the message calls, from three members on two at a time ([who answers](prompting.md#groups)). It joins every reply at
   the end of the chat that has shown nothing, one for each member at most: each takes the number after its own, the last
-  first, and the message takes the number of the first. The members it calls that do not wait yet get a new reply at the
-  end. The jobs of a send are queued together, or none of them is when the queue has no room for all, and a retry with
-  the same `client_message_id` queues those that are missing. The memories chosen for the reply before, and the replies
-  that V7 compares, are those of the member. The same module says which member sends a photo: `who_sends_photo` for a
-  written request, `who_sends_photo_of` for a voice note.
+  first, and the message takes the number of the first. When a reply was removed among them, as those that a voice note
+  does not call, the message and the replies take new numbers instead, so the message stays after it. The members it
+  calls that do not wait yet get a new reply at the end. The jobs of a send are queued together, or none of them is when
+  the queue has no room for all, and a retry with the same `client_message_id` queues those that are missing. The
+  memories chosen for the reply before, and the replies that V7 compares, are those of the member. The same module says
+  which member sends a photo, `who_sends_photo` for a written request and `who_sends_photo_of` for a voice note, and
+  which replies nobody asks for once a voice note has its transcript, `called_for_nothing`.
 - Since P24.7 a reply can be a voice message
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)), which `SpokenReplies` decides at the
   start of each run and when a message joins. It goes through the table above with these differences:

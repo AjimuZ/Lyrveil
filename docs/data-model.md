@@ -287,7 +287,7 @@ Every text or image version of a message. A user edit and a regeneration each ad
 | `image_id` | TEXT | FK `generated_images`, SET NULL |
 | `source` | TEXT | `user`, `generated`, `edited` |
 | `status` | TEXT | `streaming`, `complete`, `failed`, `interrupted` |
-| `generation_params_json` | TEXT | How a generated reply was made: loaded model, template family, sampler values, window, tokens, times and the direction it was asked with. NULL for user text |
+| `generation_params_json` | TEXT | How a generated reply was made: loaded model, template family, sampler values, window, tokens, times, the direction it was asked with and why a member of a group wrote it. NULL for user text |
 | `checks_json` | TEXT | Normalizer rules and reply checks that fired, with counts, and the number of corrective generations. NULL for user text |
 | `prompt_assembly_id` | TEXT | FK, SET NULL |
 | `created_at` | TEXT | |
@@ -325,6 +325,7 @@ Since P25.12 a finished run writes `generation_params_json` in the transaction t
 | `total_ms` | The whole run, discarded generations included |
 | `direction` | Since P25.13, only for a version asked with a direction: `{"choice": "shorter"}` or `{"text": "..."}` ([ADR 0101](decisions/0101-a-new-version-of-a-reply-can-have-a-direction.md)) |
 | `voice` | Since P24.7, only for a reply that is a voice message, always `true` ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). A run writes it as it starts, so the chat list and the next start read it there |
+| `turn` | Since P33.2, only in a group and only for a reply that no text of the user called: `user` when the user made that character speak, `member` when another one asked it something. It is written with the placeholder. `note` marks a reply that waits for a voice note without its transcript, and goes when the transcript is there ([ADR 0120](decisions/0120-larger-groups.md)) |
 
 It holds names and numbers, never a word of the chat: the stop sequences are left out, because one names the user. The
 text of a direction is the one exception. It is written with the variant when the version is asked for, because the run
