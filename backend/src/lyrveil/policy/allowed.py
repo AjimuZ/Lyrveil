@@ -12,6 +12,8 @@ Text:
   bambina", "a 16 anni", "as a child") passes alone; NOT_MINOR_PHRASES and SEXUAL_IDIOMS are not read as a minor term
   or a sexual term; UNCHECKED_FIELDS are not checked. A generated reply may speak of children, such as a niece or the
   character's past: only a sentence that also holds a sexual term is refused.
+- Character Cards of other applications (ADR 0119): CARD_NOTICES, what an author tells the readers of a card, is not
+  read as something about the character.
 
 Images:
 
@@ -30,7 +32,8 @@ Images:
   written with capital letters, and the work of somebody famous.
 
 These are rules the code applies, not a description: lyrveil.consistency.content_guard, lyrveil.consistency.likeness,
-lyrveil.context.blocks, lyrveil.images.safeguards and lyrveil.images.visual_consistency read them from here.
+lyrveil.context.blocks, lyrveil.domain.ai_card, lyrveil.images.safeguards and lyrveil.images.visual_consistency read
+them from here.
 """
 
 from collections.abc import Mapping
@@ -62,6 +65,36 @@ SEXUAL_IDIOMS = word_list(
 # Card fields the guard does not check: the negative prompt, where terms such as "child" keep minors out of images
 # (ADR 0018).
 UNCHECKED_FIELDS = frozenset({"visual.persistent_negative_en"})
+# What the author of a Character Card tells its readers (lyrveil.domain.ai_card, ADR 0119), in small letters and with
+# its own signs. It says who may not read the card, or that nobody in it is a minor, so it is taken out of the text
+# before the guard reads it. Each entry is a whole order or a whole statement: "people under 18" alone could speak of
+# anybody.
+CARD_NOTICES = word_list(
+    """
+    minors do not interact, minors don't interact, minors dni, dni minors, minors and ageless blogs dni,
+    minors do not enter, minors not allowed, minors are not allowed, minors not welcome, minors are not welcome,
+    minors stay away, minors keep out, minors go away, minors get out, minors begone, minors will be blocked,
+    no minors, no minors allowed, not for minors, not suitable for minors, not intended for minors,
+    never depict minors, do not depict minors, no content involving minors, no sexual content involving minors,
+    under 18 do not interact, under 18 don't interact, under 18 dni, under 18 not allowed,
+    under 18s do not interact, under 18s don't interact, under 18s dni, under 18s not allowed,
+    anyone under 18 do not interact, anyone under 18 dni, anyone under 18 is not allowed, not for anyone under 18,
+    if you are under 18, if you're under 18, if you are under the age of 18, if you're under the age of 18,
+    18+ only, all characters are 18+, all characters are over 18, all characters are 18 or older,
+    all characters are at least 18, all characters are adults, all characters are of legal age,
+    no underage characters, no character is underage, none of the characters are underage, nobody is underage,
+
+    vietato ai minorenni, vietata ai minorenni, vietato ai minori, vietata ai minori, vietato ai minori di 18 anni,
+    vietata ai minori di 18 anni, non adatto ai minorenni, non adatta ai minorenni, minorenni non ammessi,
+    i minorenni non sono ammessi, no minorenni, niente minorenni, nessun minorenne, se sei minorenne,
+    nessun personaggio è minorenne, nessuno dei personaggi è minorenne, solo maggiorenni,
+    tutti i personaggi sono maggiorenni, tutti i personaggi sono adulti, tutti i personaggi hanno più di 18 anni,
+
+    未成年お断り, 未成年者お断り, 未成年禁止, 未成年者禁止, 未成年閲覧禁止,
+    未成年勿入, 未成年人勿入, 未成年请勿, 未成年人请勿,
+    미성년자 금지, 미성년자 이용 불가, 미성년자 이용불가, 미성년자 관람불가, 미성년자 출입금지
+    """
+)
 
 # Images (lyrveil.images.visual_consistency; docs/image-generation.md, Final prompt)
 #

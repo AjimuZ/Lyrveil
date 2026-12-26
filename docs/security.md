@@ -323,12 +323,13 @@ Every rule of this table is in the content policy, two mirrored files of data in
   what no negative holds, the signs of a child and the rating that refuse a picture given for a look, with the score
   from which a sign counts, the names of famous people, and the lowest CFG.
 - `allowed.py` holds what is let through or always added: the fiction frame of block 1, the phrases and the field the
-  guard lets through, and every positive image tag Lyrveil adds, `adult` included.
+  guard lets through, the notices to the readers of a Character Card, and every positive image tag Lyrveil adds, `adult`
+  included.
 
 The code that applies them reads them from there: `content_guard`, `context/blocks.py`, the card and persona models,
-the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`, `images/safeguards.py`,
-`images/workflows.py` and `images/look.py`. The database `CHECK`s of migrations `0003` and `0020` hold the same age
-floor, and `backend/tests/unit/test_policy.py` checks that they agree.
+`domain/ai_card.py`, the structured-task prompts, `consistency/likeness.py`, `images/visual_consistency.py`,
+`images/safeguards.py`, `images/workflows.py` and `images/look.py`. The database `CHECK`s of migrations `0003` and
+`0020` hold the same age floor, and `backend/tests/unit/test_policy.py` checks that they agree.
 
 What a picture may propose is no rule of the policy but a closed list, `images/vocabulary/look.v1.json`, which the tests
 check against the policy. The file also holds the place of each sign of a child in the model's output. It cannot take a
@@ -436,6 +437,7 @@ the same lists and the same `422 CONTENT_POLICY_BLOCKED`:
 | Input | Checks |
 | --- | --- |
 | Character picture, P20 ([ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.md)) | 64 MB limit on the file. Lyrveil's own reader (`lyrveil.media.character_picture`) reads the whole PNG up to `IEND` and checks each chunk's length and CRC. Exactly one `iTXt` chunk `lyrveil.character` is allowed, and its text is inflated to at most 64 MB. The image, without its text chunks, is decoded by Pillow with the upload limits and re-encoded without metadata. The document is then validated like a JSON character file: format and version, the card rules, the content guard, unknown fields, and each listed image; it may flag no primary avatar. A refusal stores nothing. Written in P20.1 and tested by T-CHR-15, whose checks are recorded in the [roadmap](roadmap.md#p20-lyrveils-own-character-format). Replaces the Character Card file of P10 ([ADR 0047](decisions/0047-character-card-import-and-export.md)), which is no longer read. |
+| Character Card of another application, P32 ([ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md)) | 64 MB limit on the file, 32 MB on its JSON and 64 nesting levels. The reader (`lyrveil.media.ai_card_file`) checks the PNG as that of the character picture does, inflates a compressed text chunk to at most 64 MB, opens no address, and refuses `.charx`. A field of another type reads as empty. The cleaning (`lyrveil.domain.ai_card`) takes out control characters, macros, page code and the marks of every prompt format, however they are nested, and cuts each part at its limit. |
 | Card text in prompts | Card text is data: block 1 precedes it and it cannot replace it. No card text runs at prompt time except `{{char}}` and `{{user}}`, which the prompt builder renders with the first name and the user's display name. |
 | Character export, P20 | The JSON file and the character picture hold the card and the character's images, the picture's own image being the primary avatar. Never conversations, memories, personas, lore or the user's name. Replaces the Character Card export of P10. |
 | Persona, P11 ([ADR 0048](decisions/0048-user-personas.md)) | Age NULL or 18 to 120 in schema and database. Name, appearance, about and the conversation note pass the content guard. |

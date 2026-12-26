@@ -45,7 +45,8 @@ backend/
     tools/               One-shot tools: models.py (downloads), import_model.py (copies a custom model file),
                          lan_certificate.py (makes the HTTPS certificate of the home network, ADR 0093)
     api/                 Routers, request and response schemas, error mapping, WebSocket
-    domain/              Entities, enums, state rules. Pure, no I/O
+    domain/              Entities, enums, state rules. Pure, no I/O. ai_card.py: the parts, the limits and the cleaning
+                         of a Character Card of another application, `ai_card` in the code (ADR 0119)
     ports/               Protocols: TextRuntime, ImageRuntime, SpeechRuntime, PictureReader, MemoryRetriever,
                          Clock...
     services/            CharacterService, ConversationService, MessageService...
@@ -60,7 +61,7 @@ backend/
     context/             ContextBuilder, token budgets, length bands, block texts, token counts
     policy/              The content policy, data only (ADR 0062): forbidden.py (age floor, chat limits, guard lists,
                          negative image tags, what refuses a picture) and its mirror allowed.py (fiction frame, guard
-                         exceptions, positive image tags)
+                         exceptions, notices to the readers of a Character Card, positive image tags)
     prompts/             Prompt modules, pattern lists by language, structured schemas (no PromptTemplateService)
     images/              ImageGenerationService, VisualConsistencyService, tag vocabulary, sanitizer, workflow loader;
                          settings.py (ImageSettings) and portrait.py (the portrait without a text model, ADR 0073);
@@ -77,7 +78,8 @@ backend/
     orchestration/       OrchestratorClient, GpuStateFollower; download_files.py (the request and the progress of a model
                          download, ADR 0107)
     media/               MediaStore: staging, atomic moves, checked paths; Pillow checks, crops, thumbnails;
-                         character_picture.py (the character picture, ADR 0073)
+                         character_picture.py (the character picture, ADR 0073); ai_card_file.py (the PNG and JSON
+                         files of a Character Card, ADR 0119)
     events/              EventHub: event ids, replay buffer, one bounded queue per WebSocket connection
   tests/
 
