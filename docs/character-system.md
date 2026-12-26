@@ -640,8 +640,8 @@ listed oldest first, with their bytes when `include_assets` is true. A character
 
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md), phase P32. A Character Card V1, V2 or V3 of
 SillyTavern and similar applications is no import: it is the text that a new character is written from. So far the file
-is read and judged (P32.1); the draft and the screen follow. In the code such a card is `ai_card`, because `card` is
-Lyrveil's own.
+is read and judged (P32.1) and the text model writes a character from it (P32.2); the screen follows. In the code such a
+card is `ai_card`, because `card` is Lyrveil's own.
 
 - **Files** (`lyrveil.media.ai_card_file`). A JSON file, or a PNG with the card in a text chunk `ccv3` or `chara`, the
   first before the second; a broken chunk does not spoil a good one. No address in a card is opened, and a `.charx` file
@@ -666,7 +666,29 @@ Lyrveil's own.
 | First message | 2,000 |
 | Example messages | 3,000 |
 
-What refuses a card is in [Security](security.md#cards-of-other-applications), and the route in the
+The draft (P32.2) is a `character_draft` job like that of a [description](#assisted-creation), with a prompt and an
+answer of its own (`lyrveil.prompts.ai_card_draft`, `lyrveil.services.ai_card_draft`). The prompt of a typed description
+did not change by a byte.
+
+- **The card is a source.** The model keeps what the card says and invents the rest, so no important field stays empty.
+  It writes sentences in the language of the interface, whatever the language and the form of the card, and the code
+  sets `primary_language` to it. Its worked example is an English list of attributes, as many cards are, with an answer
+  in the language asked for.
+- **Two people who write from their phones.** A scene in person becomes a situation in which they write to each other.
+- **The age.** The answer opens with `card_age`, the age that the card states, or null. Under 18 the job ends at once:
+  no repair can make an adult of a minor. A card without an age gets an adult one.
+- **The name** of the card stays. For a real person or a character of an existing work the model is asked for somebody
+  else, with another name, story and look. A famous name in the answer is refused, and written again once.
+- **The beginning of a chat** (`opening`) comes last in the same answer, with the fields of a
+  [scenario](#conversations-and-scenarios). The title and the first message never name the user, because nothing renders
+  a placeholder there. An opening without a title or a message, or about a minor, is dropped, and the character stays.
+- **Room.** The handler counts the tokens and cuts the card from its end, at a paragraph where it can, until the prompt,
+  the answer (2000 tokens) and a repair fit the context. The runtime would drop the beginning instead, where the rules
+  are. The result says when the card was cut (`card_shortened`). A context with no room for 600 characters fails the job
+  with the advice to choose another model.
+- **What the user wants different** can be typed beside the card. It counts more than the card, and changes no rule.
+
+What refuses a card is in [Security](security.md#cards-of-other-applications), and the routes in the
 [API](api.md#a-card-of-another-application).
 
 ### Character cards

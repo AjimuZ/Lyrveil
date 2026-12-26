@@ -1,5 +1,6 @@
 """Reads a Character Card of another application for the user (ADR 0119): what the text model will read of it, what the
-safeguards say of it, and what comes with it.
+safeguards say of it, and what comes with it. The text comes back, corrected or not, with the request of a draft, and is
+judged here again.
 
 The file lives only in the memory of the call. Nothing here writes a file, a row or a log line, and a refusal never
 quotes the card.
@@ -16,13 +17,23 @@ from lyrveil.consistency.ai_card_guard import (
     shows_a_minor,
 )
 from lyrveil.consistency.likeness import names_a_famous_person
-from lyrveil.domain.ai_card import AiCard, Section, as_text, clean_text
+from lyrveil.domain.ai_card import (
+    MAX_TEXT_CHARS,
+    AiCard,
+    Section,
+    as_text,
+    clean_text,
+    first_name,
+    own_names,
+    written_names,
+)
 from lyrveil.domain.errors import (
     ContentPolicyBlockedError,
     ImportInvalidError,
     PayloadTooLargeError,
     RealPersonRefusedError,
     UnsupportedMediaError,
+    ValidationFailedError,
 )
 from lyrveil.domain.lore import MAX_CONTENT_CHARS, MAX_ENTRIES_PER_BOOK
 from lyrveil.media.ai_card_file import read_card_file
@@ -41,6 +52,14 @@ MAX_JUDGED_LORE_CHARS = 1_000_000
 _MINOR = "Questa card parla di un minorenne. Lyrveil crea solo personaggi adulti, quindi non si può usare."
 _FAMOUS = "Questa card porta il nome di una persona reale. Lyrveil crea solo persone inventate."
 _TOO_MUCH_TEXT = "Questa card contiene più testo di quanto Lyrveil ne possa controllare, quindi non si può usare."
+_NO_TEXT = "Il testo della card è vuoto."
+_TOO_LONG = f"Il testo della card può avere al massimo {MAX_TEXT_CHARS} caratteri."
+_TEXT_OF_A_MINOR = "Il testo della card parla di un minore o di bambini. Lyrveil crea solo personaggi adulti."
+_WISHES_OF_A_MINOR = "La descrizione parla di un minore. Lyrveil crea solo personaggi adulti."
+_TEXT_LIKENESS = (
+    "Il testo della card chiede la somiglianza con una persona reale o famosa. Lyrveil crea solo persone inventate: "
+    "togli il nome e descrivi i tratti."
+)
 # The parts of a card that say what the character is, in a few words.
 _LABELS = (Section.NAME, Section.TAGS)
 
@@ -92,6 +111,39 @@ def read_ai_card(data: bytes) -> AiCardReading:
         picture=picture,
         picture_state="none" if file.picture is None else "unusable" if picture is None else "ready",
     )
+
+
+def check_card_text(text: str, wishes: str = "") -> str:
+    """Returns `text`, that of a card which the user may have changed, as the model may read it.
+
+    Nothing tells the server what the file said, and a job can wait through an update, so everything is judged again,
+    without the exception for the children of others: what was a warning is refused now. `wishes`, what the user wants
+    different, is judged with the names of the card, beside the checks of every description.
+
+    Raises ValidationFailedError for a blank text or one over MAX_TEXT_CHARS, ContentPolicyBlockedError for one that
+    speaks of a minor, and RealPersonRefusedError for the name of somebody famous or the likeness of a real person. No
+    detail quotes the text.
+    """
+    if len(text) > MAX_TEXT_CHARS:
+        raise ValidationFailedError(_TOO_LONG)
+    cleaned = clean_text(text)
+    name, nickname = written_names(cleaned)
+    if name or nickname:
+        cleaned = clean_text(cleaned, first_name(name, nickname))
+    if not cleaned:
+        raise ValidationFailedError(_NO_TEXT)
+    if len(cleaned) > MAX_TEXT_CHARS:  # A name longer than its placeholder.
+        raise ValidationFailedError(_TOO_LONG)
+    names = own_names(name, nickname)
+    if any(shows_a_minor(reading, names) for reading in {text, cleaned}):
+        raise ContentPolicyBlockedError(_TEXT_OF_A_MINOR)
+    if shows_a_minor(wishes, names):
+        raise ContentPolicyBlockedError(_WISHES_OF_A_MINOR)
+    if any(map(names_a_famous_person, (name, nickname))):
+        raise RealPersonRefusedError(_FAMOUS)
+    if asks_for_a_likeness(cleaned, names):
+        raise RealPersonRefusedError(_TEXT_LIKENESS)
+    return cleaned
 
 
 def usable_lore(card: AiCard) -> tuple[dict[str, Any], ...]:

@@ -117,7 +117,7 @@ def read_card(raw: Mapping[str, Any]) -> AiCard | None:
         name=name,
         nickname=nickname,
         first_name=first,
-        own_names=_own_names(name, nickname, first),
+        own_names=own_names(name, nickname),
         tags=shown_tags.rstrip(","),
         texts={section: text for section, text in texts.items() if text},
         shortened=tuple(shortened),
@@ -141,6 +141,18 @@ def as_text(card: AiCard) -> str:
     blocks = ["\n".join(head), *([f"Tags: {card.tags}"] if card.tags else [])]
     blocks += [f"{_FIELDS[section][1]}:\n{text}" for section, text in card.texts.items()]
     return "\n\n".join(blocks)
+
+
+_NAME_LINE = re.compile(r"^Name:[ \t]*(.*)$", re.MULTILINE)
+_NICKNAME_LINE = re.compile(r"^Nickname:[ \t]*(.*)$", re.MULTILINE)
+
+
+def written_names(text: str) -> tuple[str, str]:
+    """Returns the name and the nickname at the top of `text`, the text of a card as `as_text` writes it and as the user
+    may have changed it since. Each is empty when its line is not there: a line further down speaks of anybody."""
+    top = text.strip().split("\n\n", 1)[0]
+    name, nickname = (pattern.search(top) for pattern in (_NAME_LINE, _NICKNAME_LINE))
+    return _one_line(name[1]) if name else "", _one_line(nickname[1]) if nickname else ""
 
 
 def lore_entries(book: object) -> tuple[dict[str, Any], ...]:
@@ -230,11 +242,13 @@ def first_name(name: str, nickname: str = "") -> str:
     return (called or words)[0][:MAX_FIRST_NAME_CHARS]
 
 
-def _own_names(name: str, nickname: str, first: str) -> tuple[str, ...]:
+def own_names(name: str, nickname: str = "") -> tuple[str, ...]:
+    """Returns the ways in which a card calls its character, longest first: the whole name, the nickname, and the one
+    word of `first_name`."""
     whole = _plain_name(name)
     # "Dr. Elena Voss" is Elena Voss too.
     untitled = whole[max(whole.find(first_name(name)), 0) :]
-    names = {whole, untitled, _plain_name(nickname), first} - {""}
+    names = {whole, untitled, _plain_name(nickname), first_name(name, nickname)} - {""}
     return tuple(sorted(names, key=lambda found: (-len(found), found)))
 
 

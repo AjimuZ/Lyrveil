@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from lyrveil.api.conversations import backup_erasure
 from lyrveil.api.jobs import JobOut, wake_worker
 from lyrveil.domain.card import CharacterCard
+from lyrveil.domain.card_draft import DraftLanguage
 from lyrveil.domain.characters import CharacterSummary, StoredCharacter, VersionSummary
 from lyrveil.domain.exchange import MAX_IMPORT_BYTES, json_schema
 from lyrveil.domain.messages import JobRef
@@ -147,7 +148,8 @@ class DemoOut(BaseModel):
 
 
 class DraftBody(BaseModel):
-    """The length limit and the card are checked by the service, which answers 422 with an Italian detail."""
+    """The length limits and the cards are checked by the service, which answers 422 with an Italian detail. `language`
+    is the one of the interface, read only beside `ai_card_text`."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -155,6 +157,8 @@ class DraftBody(BaseModel):
     character_id: str | None = None
     card: dict[str, Any] | None = None
     draft_job_id: str | None = None
+    ai_card_text: str | None = None
+    language: DraftLanguage = "it"
 
 
 class UnsavedCardBody(BaseModel):
@@ -315,10 +319,23 @@ def start_draft(body: DraftBody, request: Request) -> JobOut:
     from. Answers 422 `VALIDATION_ERROR` for a blank description or one over 2000 characters and for a `card` beside a
     `character_id`, 422 `CONTENT_POLICY_BLOCKED` when the description describes a minor, 422 `REAL_PERSON_REFUSED` when
     it asks for the likeness of a real person, 422 as the create route does for a card it refuses (no job is queued in
-    any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the queue is full."""
+    any of these), 404 `NOT_FOUND` for an unknown character and 409 `CONFLICT` when the queue is full.
+
+    With `ai_card_text`, the text that `POST /characters/ai-card` gave and the user may have corrected, the draft is a
+    new character written in `language`. `description`, which can be blank then, says what the user wants different, and
+    the result also holds `opening` and `card_shortened`. The text is refused with the same codes, and with 422
+    `VALIDATION_ERROR` beside a `card` or a `character_id`, blank or over 30,000 characters."""
     card = None if body.card is None else _as_card(body.card)
     service = CharacterCreatorService(_engine(request))
-    return _job_out(request, service.start_draft(body.description, body.character_id, card, body.draft_job_id))
+    job = service.start_draft(
+        body.description,
+        body.character_id,
+        card,
+        body.draft_job_id,
+        ai_card_text=body.ai_card_text,
+        language=body.language,
+    )
+    return _job_out(request, job)
 
 
 @router.post("/drafts/tags", response_model=JobOut, status_code=202)

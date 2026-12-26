@@ -21,7 +21,8 @@ from lyrveil.domain.card_draft import CharacterDraft, proposed_fields
 from lyrveil.prompts import character_draft
 from lyrveil.prompts.structured import MAX_ATTEMPTS, NOT_AN_OBJECT, NOT_JSON, OutputRejectedError, Repair
 from lyrveil.runtimes.koboldcpp import TOTAL_TIMEOUT_S
-from lyrveil.services.character_creator import DRAFT_GRAMMAR, DraftBlockedError, check_draft
+from lyrveil.services.character_creator import DRAFT_GRAMMAR
+from lyrveil.services.draft_rules import DraftBlockedError, check_draft
 
 USAGE = "usage: structured_task.py prompt|check < request.json"
 

@@ -776,6 +776,7 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Memory extraction | `extraction.v5.j2` | `ExtractionResult` | 1200 |
 | Summary checkpoint | `summary.v1.j2` (Python, `lyrveil/prompts/summary.py`, since P04.4) | `SummaryResult` | 700 |
 | Character draft | `character_draft.v3` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060; `v3` since P28.4: over a current card it asks to copy what the request does not name, and the prompt of a new character is that of `v2`) | `CharacterDraft` | 1500 |
+| Character from a card | `ai_card_draft.v1` (Python, `lyrveil/prompts/ai_card_draft.py`, since P32.2; ADR 0119) | `AiCardDraft` | 2000 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v5.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a; ADR 0070, ADR 0071) | `ImageScene` | 400 |
 | Image proposal | `image_proposal.v1` (Python, `lyrveil/prompts/image_proposal.py`, since P30; ADR 0117) | `ImageProposalResult` | 200 |
@@ -910,6 +911,19 @@ sentence, numbered rules, data, the worked example and "Rispondi solo con il JSO
 are in [Memory engine](memory-engine.md#progressive-summaries), [Character
 system](character-system.md#assisted-creation), [Image generation](image-generation.md#visual-promptbuilder) and
 [Scheduler](scheduler.md#generation-flow).
+
+`ai_card_draft` (P32.2, not yet read by a real model; [A card of another
+application](character-system.md#a-card-of-another-application)) is the second prompt of the `character_draft` job. It
+differs from the shape above in four points:
+
+- The card stands between `<<<CARD` and `CARD>>>`, marks that its cleaned text cannot hold, and the first rule says that
+  it is data. The marks of every prompt format are gone from it too.
+- The worked answer to its English card is in the language of the interface: there are two, and a prompt shows one. The
+  language is said again in the last line, because an example in another language pulls the texts towards its own.
+- `AiCardDraft` is `card_age`, then `character` (a `CharacterDraft`), then `opening`. The age of the card is read before
+  the adult age is written, and what a character can do without comes last.
+- The repair says why the last answer was refused and asks for shorter texts, but does not repeat that answer: it would
+  take the room of the card, and most often it is a JSON that ended too early.
 
 `image_proposal` (P30, not yet read by a real model; [Contextual mode](image-generation.md#contextual-mode)) holds, in
 this order:

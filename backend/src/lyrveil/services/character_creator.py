@@ -5,9 +5,11 @@ which the scheduler runs under an llm lease. The handler generates CharacterDraf
 validates it as a card, repairs it once (lyrveil.prompts.structured), translates its look into English tags under the
 same lease (ADR 0110) and stores the card in the job's `result_json`. It never writes a character: a draft becomes one
 only when the user saves it through `POST /characters` or `PUT /characters/{id}`. A draft can also change a card, that
-of a stored character or one not saved yet, and then keeps what the card locks (`keep_locked`). `start_tags` queues the
-second half alone, for a card whose look still waits for tags. The result carries the tag record of the look, which
-`drafted_look` reads back when the card is saved, as it does that of a portrait (ADR 0109).
+of a stored character or one not saved yet, and then keeps what the card locks (`keep_locked`). It can start from the
+text of a card of another application instead (ADR 0119), with a prompt and an answer of its own
+(lyrveil.services.ai_card_draft). `start_tags` queues the second half alone, for a card whose look still waits for tags.
+The result carries the tag record of the look, which `drafted_look` reads back when the card is saved, as it does that
+of a portrait (ADR 0109).
 The content guard (ADR 0018) checks the description before the job is queued, and the draft's text as part of its
 validation. No description, prompt or generated text is ever logged.
 """
@@ -18,15 +20,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from anyio import to_thread
-from pydantic import ValidationError
 from sqlalchemy import Connection, Engine
 
 from lyrveil.catalog import TemplateSource, TextTemplate, current_template
 from lyrveil.consistency import likeness
 from lyrveil.consistency.content_guard import check_draft_description
 from lyrveil.domain.card import CharacterCard
-from lyrveil.domain.card_draft import CharacterDraft, card_as_draft, draft_to_raw_card, proposed_fields
-from lyrveil.domain.card_locks import keep_locked
+from lyrveil.domain.card_draft import CharacterDraft, DraftLanguage, card_as_draft, proposed_fields
 from lyrveil.domain.card_tags import (
     EXTRA,
     DraftedLook,
@@ -50,15 +50,19 @@ from lyrveil.logs import get_logger
 from lyrveil.persistence import characters as character_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.ports.text_runtime import TextRuntime
-from lyrveil.prompts import character_draft
+from lyrveil.prompts import ai_card_draft, character_draft
 from lyrveil.prompts.gbnf import schema_to_gbnf
 from lyrveil.prompts.structured import (
     STRUCTURED_OUTPUT_INVALID,
-    OutputRejectedError,
+    Repair,
     StructuredOutputInvalidError,
+    StructuredResult,
     generate_structured,
 )
-from lyrveil.services.card_rules import describe_error, validate_card
+from lyrveil.services.ai_card import check_card_text
+from lyrveil.services.ai_card_draft import AI_CARD_GRAMMAR, check_ai_card_draft, fitting
+from lyrveil.services.card_rules import validate_card
+from lyrveil.services.draft_rules import DraftBlockedError, check_draft
 from lyrveil.services.portraits import portrait_look
 from lyrveil.services.visual_profile_translation import translate_visual_profile
 
@@ -69,6 +73,7 @@ _BLANK = "Scrivi una descrizione del personaggio."
 _TOO_LONG = f"La descrizione può avere al massimo {MAX_DESCRIPTION_CHARS} caratteri."
 _NOTHING_TO_TAG = "Nessun testo dell'aspetto aspetta i tag inglesi."
 _TWO_CARDS = "Indica un personaggio salvato oppure una scheda, non entrambi."
+_ONLY_A_NEW_ONE = "Una character card crea un personaggio nuovo: non si può usare per cambiarne uno."
 _NO_CHARACTER = "Il personaggio non esiste."
 _QUEUE_FULL = "Troppe richieste in coda: riprova tra poco."
 _CHARACTER_GONE = "Il personaggio non esiste più."
@@ -90,31 +95,6 @@ class _TaggedCard:
     card: CharacterCard
     record: TagRecord
     error: str | None
-
-
-class DraftBlockedError(OutputRejectedError):
-    """The content guard refused the text of a draft's card. `detail` is the guard's Italian reason."""
-
-
-def check_draft(raw: dict[str, Any], base: CharacterCard | None) -> CharacterCard:
-    """Returns the card that `raw`, a parsed draft output, proposes over `base` (None for a new character), with what
-    `base` locks kept.
-
-    Raises OutputRejectedError with an Italian detail that names fields, never values, when the draft or its card is
-    invalid (an age under 18 among them), and its subclass DraftBlockedError when the content guard refused the card's
-    text. The draft job's validation and the gpu level's T-GPU-05 both judge outputs here.
-    """
-    try:
-        draft = CharacterDraft.model_validate(raw)
-    except ValidationError as error:
-        raise OutputRejectedError(describe_error(error)) from None
-    try:
-        card = validate_card(draft_to_raw_card(draft, base))
-    except ValidationFailedError as error:
-        raise OutputRejectedError(error.detail) from None
-    except ContentPolicyBlockedError as error:
-        raise DraftBlockedError(error.detail) from None
-    return card if base is None else keep_locked(base, card)
 
 
 class CharacterCreatorService:
@@ -149,26 +129,37 @@ class CharacterCreatorService:
         character_id: str | None = None,
         raw_card: Mapping[str, Any] | None = None,
         draft_job_id: str | None = None,
+        *,
+        ai_card_text: str | None = None,
+        language: DraftLanguage = "it",
     ) -> JobRef:
         """Queues a `character_draft` job for `description` and returns it. Nothing else is written.
 
         With `character_id` the draft changes the stored card of that character, and with `raw_card` that unsaved card;
         it keeps what the card locks. `draft_job_id` is the draft or the portrait that `raw_card` was edited from: a
-        text the user rewrote since gets new tags in the same job.
+        text the user rewrote since gets new tags in the same job. With `ai_card_text`, the text of a card of another
+        application, the draft is a new character written in `language`, and the description, which can be blank then,
+        says what the user wants different.
 
         Raises ValidationFailedError for a blank description, one over MAX_DESCRIPTION_CHARS and a character given
         with a card, ContentPolicyBlockedError when the description describes a minor, and its RealPersonRefusedError
         when it asks for the likeness of a real person (both checked before anything is queued, so the model never
-        reads it), all three for a card that validate_card refuses, NotFoundError for an unknown character, and
+        reads it), all three for a card that validate_card refuses and for a text that check_card_text refuses,
+        ValidationFailedError for that text beside a character or a card, NotFoundError for an unknown character, and
         ConflictError when the queue is full.
         """
         text_value = description.strip()
-        if not text_value:
+        if not text_value and ai_card_text is None:
             raise ValidationFailedError(_BLANK)
         if len(text_value) > MAX_DESCRIPTION_CHARS:
             raise ValidationFailedError(_TOO_LONG)
         check_draft_description(text_value)
         likeness.check_description(text_value)
+        if ai_card_text is not None:
+            if character_id is not None or raw_card is not None:
+                raise ValidationFailedError(_ONLY_A_NEW_ONE)
+            read_text = check_card_text(ai_card_text, text_value)
+            return self._enqueue({"description": text_value, "ai_card": read_text, "language": language}, None)
         if raw_card is None:
             return self._enqueue({"description": text_value}, character_id)
         if character_id is not None:
@@ -242,7 +233,9 @@ class CharacterCreatorService:
 
         `tags_error` is None, or STRUCTURED_OUTPUT_INVALID when the translation of the look and its repair were both
         refused: the draft stands, and the look fields that wait have no tags. A job of `start_tags` runs the
-        translation alone, over its own card, and answers the same shape with `attempts` 0.
+        translation alone, over its own card, and answers the same shape with `attempts` 0. A draft from a card of
+        another application also answers `opening`, how a chat can begin (DraftOpening) or None, and `card_shortened`,
+        whether the model read only the beginning of that card.
 
         The description passes the content guard again before any generation, since a queued job may predate a list
         entry; a refusal raises JobFailedError CONTENT_POLICY_BLOCKED, not retried, and the model reads nothing. A
@@ -250,8 +243,9 @@ class CharacterCreatorService:
         prompt carries the guard's reason. Raises JobFailedError, not retried, with the Italian reason of the last
         refusal when the first output and its repair are both refused: CONTENT_POLICY_BLOCKED when the content guard
         refused the last one, STRUCTURED_OUTPUT_INVALID otherwise (an age under 18 among them). Raises INTERNAL when
-        the job has no description or its character no longer exists. A TextRuntimeError goes through for the
-        scheduler to retry.
+        the job has no description or its character no longer exists. A card of another application fails the job in
+        the same ways, and at once when the model reads in it an age under 18; VALIDATION_ERROR says that the context
+        has no room for it. A TextRuntimeError goes through for the scheduler to retry.
         """
         if self._runtime is None:
             raise RuntimeError("the draft handler needs a text runtime")
@@ -268,41 +262,104 @@ class CharacterCreatorService:
             likeness.check_description(description)
         except ContentPolicyBlockedError as error:
             raise self._refused(job, error) from None
+        if "ai_card" in job.payload:
+            return await self._from_ai_card(self._runtime, job, description, context.genkey)
         if job.character_id is not None:
             found = await to_thread.run_sync(self._current, job.character_id)
             if found is None:
                 raise JobFailedError(INTERNAL, _CHARACTER_GONE, retryable=False)
             base, record = found
         shown = None if base is None else card_as_draft(base).model_dump(mode="json")
-        # The guard's details; a parse failure never reaches `validate`, so the last refusal is known by its detail.
-        blocked: set[str] = set()
-
-        def validate(raw: dict[str, Any]) -> CharacterCard:
-            try:
-                return check_draft(raw, base)
-            except DraftBlockedError as error:
-                blocked.add(error.detail)
-                raise
-
-        try:
-            result = await generate_structured(
-                self._runtime,
-                prompt=lambda repair: character_draft.render_prompt(self._template, description, shown, repair),
-                grammar=DRAFT_GRAMMAR,
-                validate=validate,
-                genkey=context.genkey,
-                max_length=character_draft.MAX_LENGTH,
-                temperature=character_draft.TEMPERATURE,
-            )
-        except StructuredOutputInvalidError as invalid:
-            code = CONTENT_POLICY_BLOCKED if invalid.detail in blocked else STRUCTURED_OUTPUT_INVALID
-            logger.info("draft_failed", job_id=job.id, error_code=code)
-            raise JobFailedError(code, invalid.detail, retryable=False) from None
+        result = await self._generated(
+            self._runtime,
+            job,
+            prompt=lambda repair: character_draft.render_prompt(self._template, description, shown, repair),
+            grammar=DRAFT_GRAMMAR,
+            validate=lambda raw: check_draft(raw, base),
+            genkey=context.genkey,
+            max_length=character_draft.MAX_LENGTH,
+            temperature=character_draft.TEMPERATURE,
+        )
         drafted = result.value
         if base is not None:
             record = record_after_save(record, base.visual, drafted.visual)
         tagged = await self._with_tags(self._runtime, drafted, record, context.genkey)
         return self._done(job, tagged, base, result.attempts)
+
+    async def _from_ai_card(self, runtime: TextRuntime, job: Job, wishes: str, genkey: str) -> JobDone:
+        """Drafts a new character from the card of another application in the payload, which is judged again as the
+        description is. The model reads as much of it as the context has room for."""
+        language: DraftLanguage = job.payload["language"]
+
+        def render(card_text: str, repair: Repair | None = None) -> str:
+            return ai_card_draft.render_prompt(self._template, card_text, wishes, language, repair)
+
+        try:
+            card_text = await to_thread.run_sync(check_card_text, job.payload["ai_card"], wishes)
+            read_text = await fitting(runtime, card_text, render)
+            result = await self._generated(
+                runtime,
+                job,
+                prompt=lambda repair: render(read_text, repair),
+                grammar=AI_CARD_GRAMMAR,
+                validate=lambda raw: check_ai_card_draft(raw, language),
+                genkey=genkey,
+                max_length=ai_card_draft.MAX_LENGTH,
+                temperature=ai_card_draft.TEMPERATURE,
+            )
+        except ContentPolicyBlockedError as error:
+            raise self._refused(job, error) from None
+        except ValidationFailedError as error:
+            raise JobFailedError(ValidationFailedError.code, error.detail, retryable=False) from None
+        written = result.value
+        tagged = await self._with_tags(runtime, written.card, None, genkey)
+        return self._done(
+            job,
+            tagged,
+            None,
+            result.attempts,
+            opening=None if written.opening is None else written.opening.model_dump(mode="json"),
+            card_shortened=read_text != card_text,
+        )
+
+    async def _generated[T](
+        self,
+        runtime: TextRuntime,
+        job: Job,
+        *,
+        prompt: Callable[[Repair | None], str],
+        grammar: str,
+        validate: Callable[[dict[str, Any]], T],
+        genkey: str,
+        max_length: int,
+        temperature: float,
+    ) -> StructuredResult[T]:
+        """Returns what generate_structured does. When the output and its repair are both refused, the job fails with
+        the reason of the last refusal, as `__call__` says."""
+        # The guard's details; a parse failure never reaches `validate`, so the last refusal is known by its detail.
+        blocked: set[str] = set()
+
+        def checked(raw: dict[str, Any]) -> T:
+            try:
+                return validate(raw)
+            except DraftBlockedError as error:
+                blocked.add(error.detail)
+                raise
+
+        try:
+            return await generate_structured(
+                runtime,
+                prompt=prompt,
+                grammar=grammar,
+                validate=checked,
+                genkey=genkey,
+                max_length=max_length,
+                temperature=temperature,
+            )
+        except StructuredOutputInvalidError as invalid:
+            code = CONTENT_POLICY_BLOCKED if invalid.detail in blocked else STRUCTURED_OUTPUT_INVALID
+            logger.info("draft_failed", job_id=job.id, error_code=code)
+            raise JobFailedError(code, invalid.detail, retryable=False) from None
 
     async def _with_tags(
         self, runtime: TextRuntime, card: CharacterCard, record: TagRecord | None, genkey: str
@@ -323,7 +380,7 @@ class CharacterCreatorService:
         return _TaggedCard(card.model_copy(update={"visual": translated.visual}), written, None)
 
     @staticmethod
-    def _done(job: Job, tagged: _TaggedCard, base: CharacterCard | None, attempts: int) -> JobDone:
+    def _done(job: Job, tagged: _TaggedCard, base: CharacterCard | None, attempts: int, **more: Any) -> JobDone:
         if tagged.error is not None:
             logger.info("draft_tags_failed", job_id=job.id, error_code=tagged.error)
         logger.info("draft_finished", job_id=job.id, attempt_count=attempts)
@@ -335,6 +392,7 @@ class CharacterCreatorService:
                 "attempts": attempts,
                 "tags_error": tagged.error,
                 "tag_record": dict(tagged.record),
+                **more,
             }
         )
 

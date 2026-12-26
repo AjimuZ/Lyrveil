@@ -148,6 +148,7 @@ async def test_valid_output_completes_the_job_with_a_card_to_review_and_saves_no
     detail = client.get(f"{API}/jobs/{job['id']}").json()
     assert (detail["status"], detail["queue_position"], detail["error_code"]) == ("completed", 0, None)
     result = detail["result"]
+    assert set(result) == {"card", "proposed_fields", "character_id", "attempts", "tags_error", "tag_record"}
     assert result["attempts"] == 1
     assert result["character_id"] is None
     assert (result["card"]["identity"]["first_name"], result["card"]["identity"]["age"]) == ("Dario", 34)

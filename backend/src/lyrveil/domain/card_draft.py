@@ -4,9 +4,11 @@ docs/character-system.md (Assisted creation): the draft has the fields of Charac
 pictures, locks, seeds and English tags, which only the user and the tag translation set. `identity` and
 `communication` are the card's own models, since they hold none of those. The draft's grammar is generated from this
 model (lyrveil.prompts.gbnf), and tests/unit/test_character_draft.py fails when the model stops mirroring the card.
+AiCardDraft is the same answer for a card of another application (ADR 0119), with the age that this card states and the
+beginning of a chat around it.
 """
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -72,6 +74,29 @@ class CharacterDraft(_Strict):
     traits: list[DraftTrait] = []
     communication: CommunicationProfile = Field(default_factory=CommunicationProfile)
     visual: DraftVisual = Field(default_factory=DraftVisual)
+
+
+# The languages of the interface: a character that starts from a card is written in the one on show.
+DraftLanguage = Literal["it", "en"]
+
+
+class DraftOpening(_Strict):
+    """How a chat with the character can begin: the texts of a scenario, which the user keeps or not."""
+
+    title: Text
+    description: Text
+    setting: Text
+    opening_message: Text
+
+
+class AiCardDraft(_Strict):
+    """What the text model writes from a card of another application. `card_age` is the age that the card states of its
+    character, None when it states none. It comes first, so that the model reads it in the card before it writes the age
+    of an adult; `opening` comes last, since it is what a character can do without."""
+
+    card_age: Annotated[int, Field(ge=0)] | None
+    character: CharacterDraft
+    opening: DraftOpening
 
 
 def card_as_draft(card: CharacterCard) -> CharacterDraft:

@@ -195,7 +195,7 @@ route reads settings and files: it does not know whether the HTTPS service is ru
 | `POST /characters/ai-card` | Multipart upload of `file`, a Character Card of another application. Answers its text and saves nothing ([A card of another application](#a-card-of-another-application)). |
 | `GET /characters/format-schema` | JSON Schema of the exchange format. |
 | `POST /characters/demo` | Adds the demo characters not loaded yet (flag `is_demo`). Answers `201` with `{"created": [...], "skipped": [...]}`. Never overwrites a character. |
-| `POST /characters/drafts` | Body `{"description": "..."}`, with `card` or `character_id` to change a card. Starts `character_draft`. The job result is an unsaved draft. |
+| `POST /characters/drafts` | Body `{"description": "..."}`, with `card` or `character_id` to change a card, or with `ai_card_text` for a new character from a [card of another application](#a-card-of-another-application). Starts `character_draft`. The job result is an unsaved draft. |
 | `POST /characters/drafts/tags` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `character_draft` for its English tags alone. |
 | `POST /characters/portraits` | Body `{"card": {...}, "draft_job_id": null}`, a card not saved yet. Starts `image_request` for its portrait. |
 | `DELETE /characters/portraits/{job id}` | Removes a portrait that no character took, or stops one that is being drawn. |
@@ -448,8 +448,8 @@ system](character-system.md#the-look-from-a-picture).
 
 [ADR 0119](decisions/0119-a-character-that-starts-from-a-character-card.md). A Character Card V1, V2 or V3, made for
 another application, becomes the text that a new character can be written from. Written in P32.1 (`api/ai_card.py`,
-`services/ai_card.py`), not in `backend/openapi.json`; its tests (T-CHR-27) have not run yet. What is read of a card is
-in [Character system](character-system.md#a-card-of-another-application).
+`services/ai_card.py`) and P32.2 (the draft), not in `backend/openapi.json`; its tests (T-CHR-27, T-CHR-28) have not run
+yet. What is read of a card is in [Character system](character-system.md#a-card-of-another-application).
 
 `POST /characters/ai-card` takes the multipart field `file`, a PNG or a JSON file of at most 64 MB:
 
@@ -486,6 +486,29 @@ in [Character system](character-system.md#a-card-of-another-application).
   for one with the name of somebody famous ([Cards of other applications](security.md#cards-of-other-applications)). A
   refused card answers no text.
 - The answer is `no-store`. Nothing is kept of the file: no asset, no job, no row and no log line.
+
+`POST /characters/drafts` takes that text, corrected or not, and answers `202` with a `character_draft` job:
+
+```json
+{
+  "description": "Falla più dolce.",
+  "ai_card_text": "Name: Mia Rossi\n\nDescription:\nMia is 24 and runs a small bookshop.",
+  "language": "it"
+}
+```
+
+- `language` is that of the interface, `it` (the default) or `en`: the character is written in it, whatever the language
+  of the card. `description` says what the user wants different, and can be blank.
+- The result has the shape of every draft of a new character, with two more keys. `opening` is how a chat can begin,
+  `{"title", "description", "setting", "opening_message"}` as [`POST /scenarios`](#scenarios) takes them, or null when
+  the model wrote none that can be used. `card_shortened` is true when the context of the loaded model had no room for
+  the whole card, so its end was not read.
+- The text is judged again, and nothing is queued: `422 CONTENT_POLICY_BLOCKED` when it speaks of a minor, also where
+  the reading only warned; `422 REAL_PERSON_REFUSED` for the name of somebody famous or the likeness of a real person;
+  `422 VALIDATION_ERROR` when it is blank, over 30,000 characters, or beside a `card` or a `character_id`. The
+  description is refused as that of every draft.
+- The job fails with `CONTENT_POLICY_BLOCKED`, without a second try, when the model reads in the card an age under 18.
+  With `VALIDATION_ERROR` it says that the context has no room for a card; `error_detail` says what to do.
 
 ### Character cards (removed)
 

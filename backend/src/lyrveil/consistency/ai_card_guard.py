@@ -16,7 +16,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lyrveil.consistency.content_guard import find_reply_violation, find_violation, states_minor_age
+from lyrveil.consistency.content_guard import NUMBERS_IT, find_reply_violation, find_violation, states_minor_age
 from lyrveil.consistency.likeness import check_description
 from lyrveil.domain.ai_card import join_thousands, without_notices
 from lyrveil.domain.errors import RealPersonRefusedError
@@ -218,6 +218,12 @@ _RUSSIAN = _Language(
     of="",
     duration="назад|опыта|стажа|спустя|подряд|вместе|работает|в|после|до|как|старше|младше|больше|меньше",
 )
+# "Ho 16 anni", which a character says of itself in its messages. The guard reads the other persons of the verb.
+_ITALIAN_I = (
+    r"(?<!\w)ho\s(?:(?:solo|soltanto|appena|quasi|circa|già|ormai|ancora)\s)?(?:compiuto\s)?"
+    rf"(?:{_DIGITS}|{'|'.join(NUMBERS_IT)})\sanni"
+    r"(?!\s(?:di|da|per|prima|dopo|fa|più|meno|in\s(?:più|meno))(?!\w)|\sd')(?!\w)"
+)
 _LANGUAGES = (_SPANISH, _PORTUGUESE, _FRENCH, _GERMAN, _RUSSIAN)
 _ANY_AGE = "|".join(language.age() for language in _LANGUAGES)
 _ANY_NUMBER = "|".join(language.numbers for language in _LANGUAGES)
@@ -249,6 +255,7 @@ _AGE = re.compile(
             rf"{_GERMAN.age()}\salt(?!\w)",
             _GERMAN_AGED,
             _RUSSIAN_AGED,
+            _ITALIAN_I,
             _LABEL,
             _SET_OFF,
             r"(?:年齢|年龄|年齡|芳龄|芳齡|나이|연령)[は是为為는가]?\W{0,4}"

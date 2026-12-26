@@ -59,6 +59,10 @@ def test_a_minor_is_found_however_a_card_says_it(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
+        # The first person of Italian, as a message says it
+        "Ho 16 anni",
+        "ciao, ho solo sedici anni e tu?",
+        "Ho compiuto 17 anni ieri.",
         # Spanish
         "Edad: 16",
         '"edad": "16"',
@@ -140,6 +144,12 @@ def test_a_minor_is_found_in_the_other_languages_of_the_cards(text: str) -> None
         "Minors DNI! All characters are 18+.",
         "<b>MINORS</b> ***do not interact***",
         # Ages of adults, durations and differences
+        "Ho 26 anni",
+        "Ho 10 anni di esperienza",
+        "Ho dieci anni più di lui",
+        "Ho 5 anni in meno d'esperienza",
+        "Ho tredici anni d'archivio alle spalle",
+        "Avevo 16 anni quando sono partita",
         "Edad: 26",
         "Edad: 1.000 años",
         "trabaja desde hace 10 años",
