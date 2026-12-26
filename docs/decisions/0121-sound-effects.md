@@ -17,9 +17,10 @@ off.
 - **A sound follows a change that the page shows, never a raw event.** What is there when a chat opens, a reload, an
   older page, an edit and a message read elsewhere are silent. A round of replies in a group is one sound, and two sounds
   never overlap.
-- **Silence** over a voice message, while the microphone is asked for or open, before the first touch, more than half a
-  second late, and for five seconds after the page is shown again. A hidden page plays only for a message in another
-  chat, and only on a computer.
+- **Silence** over a voice message, while the microphone is asked for or open, before the first touch, and more than half
+  a second late. For five seconds after the page is shown again what it finds is silent too; a message that the user
+  sends then is heard, and so is its failure. A hidden page plays only for a message in another chat, and only on a
+  computer.
 - **Effetti sonori** in **Impostazioni** switches them off, with a volume of three steps and a button to try them. On at
   first. The choice belongs to the browser, because a phone and a computer want different ones.
 - A sound never says something that the screen does not also show.

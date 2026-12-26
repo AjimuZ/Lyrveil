@@ -1,6 +1,8 @@
+import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { SECURE_PAGE } from '../lan/secure-page';
+import { SoundEffects } from './sound-effects';
 import {
   LAST_CHUNK_MS,
   METER_LEVELS,
@@ -17,12 +19,13 @@ import { MAX_SECONDS } from './wav-encoder';
 describe('VoiceRecorder (T-VOC-12)', () => {
   let microphone: FakeMicrophone;
 
-  function setup(host?: RecordingHost, secure = true): VoiceRecorder {
+  function setup(host?: RecordingHost, secure = true, ...providers: Provider[]): VoiceRecorder {
     microphone = new FakeMicrophone();
     TestBed.configureTestingModule({
       providers: [
         { provide: RECORDING_HOST, useValue: host ?? microphone.host },
         { provide: SECURE_PAGE, useValue: secure },
+        ...providers,
       ],
     });
     return TestBed.inject(VoiceRecorder);
@@ -56,6 +59,24 @@ describe('VoiceRecorder (T-VOC-12)', () => {
     // In a list, so that the caller does not wait for the end by awaiting this function.
     return [result];
   }
+
+  it('keeps the sound effects away from the question for the microphone to the end of the recording (T-SND-01)', async () => {
+    let quiet = (): boolean => false;
+    const hush = vi.fn();
+    const effects = { quietWhile: (test: () => boolean) => void (quiet = test), hush };
+    const recorder = setup(undefined, true, { provide: SoundEffects, useValue: effects });
+    expect(quiet()).toBe(false);
+    const result = recorder.record();
+    expect([quiet(), hush.mock.calls.length]).toEqual([true, 1]);
+    microphone.allow();
+    await settle();
+    microphone.speak('ciao');
+    expect(quiet()).toBe(true);
+    recorder.stop();
+    // The microphone is closed already, although the sound is not ready.
+    expect(quiet()).toBe(false);
+    await result;
+  });
 
   it('asks, records until it is stopped and gives everything back before the sound is ready', async () => {
     const recorder = setup();

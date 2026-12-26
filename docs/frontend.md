@@ -27,8 +27,9 @@ frontend/
       core/
         api/                  generated/ (types), api-client.ts, providers.ts (provideApi), api-error.ts
         realtime/             events-socket.ts: WebSocket, reconnect, replay
-        audio/                wav-encoder.ts (the one format that is sent), voice-player.ts (the one player) and
-                              voice-recorder.ts (the one microphone), see Sound
+        audio/                wav-encoder.ts (the one format that is sent), voice-player.ts (the one player),
+                              voice-recorder.ts (the one microphone), sound-effects.ts and sound-recipes.ts (the short
+                              sounds), see Sound
         i18n/                 translator.ts, translate-pipe.ts
         session/              first-start notice, display name
         shell/                Breakpoints (viewport.ts), focus, announcer, shortcuts, runtime-status.ts, and the shell's parts:
@@ -176,6 +177,18 @@ Voice messages ([ADR 0092](decisions/0092-voice-messages-with-two-local-speech-m
   microphone that the browser grants after `cancel()` goes back at once. A hidden page, a call, a device that goes away
   and the limit of 3 minutes end the recording and keep what was said. `SECURE_PAGE` (`core/lan/secure-page.ts`) says
   whether the page can have a microphone at all. In tests `FakeMicrophone` stands for the devices.
+- **The effects** ([ADR 0121](decisions/0121-sound-effects.md)). `SoundEffects.play(name)` plays one of the five recipes
+  of `sound-recipes.ts` ([Sound](design-system.md#sound)), or nothing. It plays nothing while the user keeps the effects
+  off, while a note plays or the microphone is asked for or open (the player and the recorder say so with
+  `quietWhile`), before the first touch of the page, and when the browser needs more than half a second to start. After
+  a reply or a photo the next one is not heard for 2 seconds. A hidden page plays only `arrived`. For 5 seconds after the
+  page is shown again no news is heard, and no failure before the user sends something. Two sounds never overlap: the
+  second one waits for the first. Who calls it follows what the page shows and never a raw event, because an event can
+  come twice, or late.
+  The audio context is made at the first touch, since no browser starts it earlier, and sleeps 3 seconds after the last
+  sound, so an open page keeps no audio device busy. An iPhone plays the effects as `ambient`: they obey its silent
+  switch, which a note does not. The switch and the volume stay in the browser, and other tabs follow them. In tests
+  `FakeAudioContext` writes down the notes.
 
 ## Shell
 
@@ -197,6 +210,8 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   help with `ob-dialog`, the first time it is opened. The line of a model download and its store, which show nothing
   most of the time, load right after the shell is drawn. The initial bundle has to stay under the 500 kB of
   `angular.json`, and the strict build fails above them, so a part of the shell that few visits use belongs here.
+  For the same reason `app.config.ts` loads the [sound effects](#sound) beside the first screen, and nothing waits for
+  them.
 - **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
   **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
   **Scenari**, **Mondi**, **Immagini**, **Impostazioni**. **Storie** opens the scenarios and stays current on the

@@ -40,7 +40,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P31 | Worlds and scenarios together, and the chats of one world | Planned on 2026-12-26 |
 | P32 | A character that starts from a Character Card | Planned on 2026-12-26 |
 | P33 | Groups of up to six characters | Planned on 2026-12-26 |
-| P34 | Sound effects | Planned on 2026-12-26 |
+| P34 | Sound effects | In progress: P34.1 written, its tests wait for GitHub |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -1209,7 +1209,8 @@ meets the targets of T-QLT-11.
 
 The owner asked on 2026-12-26 for sounds that can be switched off ([ADR 0121](decisions/0121-sound-effects.md)).
 
-- [ ] P34.1 Five sounds made in the browser, silent over a voice message or an open microphone.
+- [ ] P34.1 Five sounds made in the browser, silent over a voice message or an open microphone. Written, and nothing
+  asks for them yet; its tests wait for GitHub.
 - [ ] P34.2 **Effetti sonori** in **Impostazioni**, with the volume and a sample.
 - [ ] P34.3 The sounds of the open chat and of a message in another chat.
 - [ ] P34.4 The owner's ears: timbre and levels on the PC, the iPhone and the Android phone.

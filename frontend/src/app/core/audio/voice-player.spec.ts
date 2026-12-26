@@ -1,5 +1,7 @@
+import { Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
+import { SoundEffects } from './sound-effects';
 import { AUDIO_ELEMENT_FACTORY, VOICE_RATE_STORAGE_KEY, VoicePlayer } from './voice-player';
 import { FakeAudio, fakeObjectUrls } from './voice-player.testing';
 
@@ -12,7 +14,7 @@ describe('VoicePlayer', () => {
   let made: number;
   let urls: Set<string>;
 
-  function player(): VoicePlayer {
+  function player(...providers: Provider[]): VoicePlayer {
     TestBed.configureTestingModule({
       providers: [
         {
@@ -22,6 +24,7 @@ describe('VoicePlayer', () => {
             return audio.element;
           },
         },
+        ...providers,
       ],
     });
     return TestBed.inject(VoicePlayer);
@@ -158,6 +161,24 @@ describe('VoicePlayer', () => {
     expect([voice.rate(), audio.playbackRate]).toEqual([1.5, 1]);
     voice.toggle(first);
     expect(audio.playbackRate).toBe(1.5);
+  });
+
+  it('keeps the sound effects away from the tap to the end of a note, but not while it is paused (T-SND-01)', () => {
+    let quiet = (): boolean => false;
+    const hush = vi.fn();
+    const effects = { quietWhile: (test: () => boolean) => void (quiet = test), hush };
+    const voice = player({ provide: SoundEffects, useValue: effects });
+    expect(quiet()).toBe(false);
+    voice.toggle(first);
+    expect([quiet(), hush.mock.calls.length]).toEqual([true, 1]);
+    audio.start();
+    expect(quiet()).toBe(true);
+    voice.toggle(first);
+    expect(quiet()).toBe(false);
+    voice.toggle(first);
+    audio.start();
+    audio.end();
+    expect([quiet(), hush.mock.calls.length]).toEqual([false, 2]);
   });
 
   it('frees the memory of a recording when another note plays and when it stops', () => {

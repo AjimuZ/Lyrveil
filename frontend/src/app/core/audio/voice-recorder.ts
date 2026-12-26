@@ -5,6 +5,7 @@ import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular
 import { SECURE_PAGE } from '../lan/secure-page';
 import { setAudioSession } from './audio-session';
 import { errorName } from './dom-error';
+import { SoundEffects } from './sound-effects';
 import { MAX_SECONDS } from './wav-encoder';
 
 /** What the recorder uses of the browser. A part can be missing, and tests replace them all. */
@@ -79,13 +80,14 @@ function release(stream: MediaStream): void {
  * The microphone is given back as soon as the recording ends, before its sound is ready, and also when the browser
  * grants it after `cancel`. What was recorded is kept when the page is hidden (a locked screen, another app or tab), when
  * a call takes the microphone, when the device goes away and at the limit: only `cancel` drops it. The page never records
- * while it is out of sight.
+ * while it is out of sight, and plays no sound effect while it asks for the microphone or records (`SoundEffects`).
  */
 @Injectable({ providedIn: 'root' })
 export class VoiceRecorder {
   private readonly host = inject(RECORDING_HOST);
   private readonly document = inject(DOCUMENT);
   private readonly securePage = inject(SECURE_PAGE);
+  private readonly effects = inject(SoundEffects);
 
   /** Counts the calls of `record` and `cancel`: the microphone granted to an earlier call goes back at once. */
   private request = 0;
@@ -103,6 +105,7 @@ export class VoiceRecorder {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancel());
+    this.effects.quietWhile(() => this.phaseState() !== 'idle');
   }
 
   /** Asks for the microphone and records until `stop`. Call it from a tap or a key: an iPhone asks again only then. */
@@ -118,6 +121,7 @@ export class VoiceRecorder {
       return { kind: 'refused', problem: 'unsupported' };
     }
     this.phaseState.set('asking');
+    this.effects.hush();
     setAudioSession('auto', this.document.defaultView?.navigator);
     let stream: MediaStream;
     try {

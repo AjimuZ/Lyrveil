@@ -1,6 +1,7 @@
 // Application providers: zoneless change detection, the router with route data bound to component inputs, HTTP.
 import {
   ApplicationConfig,
+  Injector,
   inject,
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
@@ -36,5 +37,13 @@ export const appConfig: ApplicationConfig = {
     }),
     // The size of the messages' text on this device, before the first screen draws.
     provideAppInitializer(() => inject(TextSize).restore()),
+    // The sound effects of this browser. Nothing waits for them: their code comes beside the first screen, because they
+    // cannot be heard before a touch of the page, and an app that did not get them is only silent.
+    provideAppInitializer(() => {
+      const injector = inject(Injector);
+      void import('./core/audio/sound-effects')
+        .then(({ SoundEffects }) => injector.get(SoundEffects).start())
+        .catch(() => undefined);
+    }),
   ],
 };

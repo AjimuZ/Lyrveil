@@ -269,6 +269,27 @@ Implementation notes:
 `--ob-ease-standard` is `cubic-bezier(0.2, 0, 0, 1)`. `prefers-reduced-motion: reduce` sets every duration to 0 ms and
 removes all nonessential motion. The typing indicator then becomes static text: "sta scrivendo…".
 
+## Sound
+
+Five short sounds ([ADR 0121](decisions/0121-sound-effects.md)) that the browser makes from the recipes of
+`frontend/src/app/core/audio/sound-recipes.ts`. They are small glass bells: each note is a pure tone with its octave,
+which is quieter and gone in half the time.
+
+| Sound | Notes | Length | It says |
+| --- | --- | --- | --- |
+| `sent` | C5 that slides up to G5 | 140 ms | Something of the user leaves |
+| `received` | E5, B5 | 350 ms | A reply, or the offer of a photo, in the chat on screen |
+| `photo` | E5, A5, C#6 | 390 ms | A photo in the chat on screen |
+| `arrived` | B5, E6 | 380 ms | A message in another chat |
+| `alert` | B4, F#4 | 380 ms | Something went wrong |
+
+- What comes rises, and only what goes wrong falls. A new sound lasts less than 400 ms and stays between 300 and 2000 Hz,
+  where the speaker of a phone works.
+- The loudest moment of the loudest sound is 23, 16 and 10 dB under full scale at the three volumes **Basso**,
+  **Normale** and **Alto** (computed from the recipes).
+- A sound never says something alone: the bubble, the badge or the text of the failure is on the screen. Buttons, typing
+  and moving through the app have no sound.
+
 ## Layout
 
 Five breakpoints ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), in `core/shell/viewport.ts`:
@@ -380,6 +401,7 @@ The heading keeps its P08.2 name, which other documents link to; the notes descr
 | Loading | Skeletons and status text. A long operation always says what it waits for |
 | Touch | Targets of at least 44 x 44 px on touch screens; a long press always has a visible button for the same thing |
 | Motion | Honors reduced motion |
+| Sound | Never alone: words or a sign on the screen say the same. Never over a voice message. One switch turns them off |
 | Language | `<html lang="it">`. Message text carries the conversation language |
 
 Implementation notes (P08.3, kept in P13):

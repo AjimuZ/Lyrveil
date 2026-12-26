@@ -192,6 +192,9 @@ The OFL license text ships with the fonts in the image. P08 records package vers
 
 The icons are Lucide 1.92.0 from the `lucide-static` package, under the ISC License; the icons Lucide derived from Feather are under the MIT License (Copyright (c) 2013-present Cole Bemis). Since P13.3 they replace the original pixel icons ([ADR 0057](decisions/0057-obsidian-bloom-2.md)). Only the icons in use go into the shipped sprite `assets/icons/sprite.svg`, with their drawing unchanged: the build re-serializes each icon as a `<symbol>` with the same shapes and stroke attributes. The sprite opens with the package's full license text, ISC and MIT parts included; the notices list the package. The logo is original, drawn for Lyrveil and licensed under Apache 2.0. README screenshots use only the original demo characters and synthetic data. Generated demo images use the default image profile and follow its license above. P08 records their prompts and the profile. The chat wallpaper `frontend/src/assets/images/wallpaper-wide.webp` (since P13.7, 1216 x 832, 53 KB; behind the chat placeholder and, since P13.8, the conversation) is such an image: a room with no people, rendered locally with NoobAI-XL 1.1, the default image profile, for the redesign prototype that the owner approved ([ADR 0057](decisions/0057-obsidian-bloom-2.md)), then converted from PNG to WebP without its generation metadata. It follows that profile's license above.
 
+The [sound effects](design-system.md#sound) are recipes in `frontend/src/app/core/audio/sound-recipes.ts`, written for
+Lyrveil and licensed under Apache 2.0. No recording and no sample is used.
+
 ## Data files
 
 The image [tag vocabulary](image-generation.md#tag-vocabulary), the Italian pattern lists under `prompts/` and the quality

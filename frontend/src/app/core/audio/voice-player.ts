@@ -4,6 +4,7 @@ import { DestroyRef, Injectable, InjectionToken, inject, signal } from '@angular
 
 import { setAudioSession } from './audio-session';
 import { errorName } from './dom-error';
+import { SoundEffects } from './sound-effects';
 
 /** Creates the audio element, on the first note that plays. Replaced in tests, where no sound exists. */
 export const AUDIO_ELEMENT_FACTORY = new InjectionToken<() => HTMLAudioElement>('AUDIO_ELEMENT_FACTORY', {
@@ -40,12 +41,13 @@ export const VOICE_RATE_STORAGE_KEY = 'lyrveil.voice-rate';
  * that a touch has started once play again (`prepare` is that touch, for a sound that is still being made).
  *
  * It makes and revokes the object URL of a recording that has no address yet. The screen that shows the notes calls
- * `stop` when the playing one leaves it.
+ * `stop` when the playing one leaves it. No sound effect is heard over a note (`SoundEffects`).
  */
 @Injectable({ providedIn: 'root' })
 export class VoicePlayer {
   private readonly createElement = inject(AUDIO_ELEMENT_FACTORY);
   private readonly document = inject(DOCUMENT);
+  private readonly effects = inject(SoundEffects);
 
   private element: HTMLAudioElement | null = null;
   private objectUrl: string | null = null;
@@ -69,6 +71,7 @@ export class VoicePlayer {
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.stop());
+    this.effects.quietWhile(() => this.playState() === 'loading' || this.playState() === 'playing');
   }
 
   /**
@@ -151,6 +154,7 @@ export class VoicePlayer {
   private async play(): Promise<void> {
     const request = ++this.request;
     this.playState.set('loading');
+    this.effects.hush();
     setAudioSession('playback', this.document.defaultView?.navigator);
     try {
       await this.ensureElement().play();
