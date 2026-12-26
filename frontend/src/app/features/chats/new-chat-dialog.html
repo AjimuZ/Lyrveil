@@ -58,6 +58,9 @@
           <p class="ob-field__hint" id="new-chat-scenario-hint">{{ 'newChat.scenarioHint' | t }}</p>
         </div>
       }
+      @if (worlds().length > 0) {
+        <lyr-world-picker class="worlds" idPrefix="new-chat-worlds" hint="newChat.worldsHint" [worlds]="worlds()" [(value)]="worldIds" />
+      }
       @if (personas().length > 0) {
         <div class="ob-field">
           <label class="ob-field__label" for="new-chat-persona">{{ 'newChat.persona' | t }}</label>

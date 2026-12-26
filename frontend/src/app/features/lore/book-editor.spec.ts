@@ -1,5 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
 import { BookEditor } from './book-editor';
@@ -122,7 +123,7 @@ describe('BookEditor', () => {
   }
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideRouter([])] });
     backend = TestBed.inject(HttpTestingController);
   });
 
@@ -244,10 +245,12 @@ describe('BookEditor', () => {
     let removed = 0;
     fixture.componentInstance.removed.subscribe(() => removed++);
 
+    expect(root.querySelector('a[href="/chats?world=w1"]')?.textContent?.trim()).toBe('Inizia conversazione');
     button('Archivia').click();
     backend.expectOne('/api/v1/lore/books/w1/archive').flush(book({ status: 'archived' }));
     await settle();
     expect(text('.banner')).toContain('archiviato');
+    expect(root.querySelector('a[href^="/chats"]')).toBeNull();
     expect(root.textContent).toContain('Ripristina');
 
     button('Elimina').click();

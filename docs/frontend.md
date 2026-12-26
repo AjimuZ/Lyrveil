@@ -212,10 +212,11 @@ Navigation). The shell is as tall as the visible viewport and every screen scrol
   (`viewport-fit=cover` in `index.html`, which also has the theme color and the SVG favicon).
 - **Loaded when needed** (`@defer` in `app.html`): the pairing screen, the first time a call is refused, and the shortcut
   help with `ob-dialog`, the first time it is opened. The line of a model download and its store, which show nothing
-  most of the time, load right after the shell is drawn. The initial bundle has to stay under the 500 kB of
-  `angular.json`, and the strict build fails above them, so a part of the shell that few visits use belongs here.
-  For the same reason `app.config.ts` loads the [sound effects](#sound) beside the first screen, and nothing waits for
-  them.
+  most of the time, load right after the shell is drawn. The store of the chat list comes with the screens that show it,
+  or with the first Alt+Up or Alt+Down (`ShortcutService` imports it then). The initial bundle has to stay under the
+  500 kB of `angular.json`, and the strict build fails above them, so a part of the shell that few visits use belongs
+  here. For the same reason `app.config.ts` loads the [sound effects](#sound) beside the first screen, and nothing waits
+  for them.
 - **Main navigation** (`lyr-main-nav`): one `<nav>` "Navigazione principale" whose links are not in list items. Phones:
   **Chat**, **Personaggi**, **Storie**, **Immagini**, **Impostazioni**; from 640 px: **Chat**, **Personaggi**,
   **Scenari**, **Mondi**, **Immagini**, **Impostazioni**. **Storie** opens the scenarios and stays current on the
@@ -347,8 +348,9 @@ Redrawn in P13.7 ([ADR 0057](decisions/0057-obsidian-bloom-2.md); `chats-layout.
   colours of a pressed chip, and an empty list names the world and offers **Togli il filtro**. The choice is kept in
   `sessionStorage` (`world-filter-storage.ts`): a reload keeps it and a new browser tab does not, because a filter found
   again days later would look like lost chats. `ChatsStore` reads the worlds again after `lore.updated` and after a
-  resync, so a world archived or deleted anywhere stops filtering. A chat started outside the chosen world removes the
-  filter, so the new row is visible. The unread total of the navigation never follows it.
+  resync, so a world archived or deleted anywhere stops filtering. A new chat has the chosen world already pressed in
+  the picker, and one started outside it removes the filter, so the new row is visible. The unread total of the
+  navigation never follows it.
 - **First start** (`lyr-first-start-card`, P27.4, [ADR 0107](decisions/0107-download-models-from-the-app.md)). While the
   chosen text model or the chosen image model is not there, a card above the rows says **Per iniziare servono due
   modelli**, or **Serve ancora un modello**, with what each is for and what is left to fetch. **Scarica** opens the
@@ -1484,8 +1486,9 @@ Delivered in P12.5a (`features/lore/`, over the routes of [API](api.md#lore-plan
 
 - `/worlds` (`worlds-screen.ts`, `worlds-store.ts`) lists the worlds of a tab (**Attivi** or **Archiviati**) with a
   search over name and description that waits 250 ms after typing. A row shows the name, how many entries the world
-  holds and an excerpt of the description; its actions are **Apri**, **Archivia** or **Ripristina**, and **Elimina**
-  with an inline confirmation. **Nuovo mondo** asks for the name and the description; a created world opens its page.
+  holds and an excerpt of the description; its actions are **Apri**, **Inizia conversazione** for an active world
+  (P31.4), **Archivia** or **Ripristina**, and **Elimina** with an inline confirmation. **Nuovo mondo** asks for the
+  name and the description; a created world opens its page.
 - `/worlds/:id` (`world-screen.ts`) and `/characters/:id/lore` (`character-lore-screen.ts`) both show the book editor
   (`book-editor.ts`, with `book-editor-store.ts`). A world has **Nome**, **Descrizione**, **Messaggi da leggere** (1 to
   20) and **Budget di token** (blank, or 50 to 900), and the archive and delete actions; the own book has only the last
@@ -1541,6 +1544,20 @@ Delivered in P12.5b (links and the keyword test, `features/lore/`):
   the matcher alone: no model is loaded and nothing is stored. It tests the entries as they are saved.
 - The specs `keyword-test.spec.ts` and `world-links.spec.ts` and the model spec cover the behavior; the browser test
   T-LOR-07 (`tests/e2e/specs/lore.spec.mjs`) drives the whole flow. Neither level was run when this was written.
+
+Written in P31.4 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)):
+
+- **Worlds of a new chat** (`world-picker.ts`, `lyr-world-picker`). The new-chat picker has **Mondi** after
+  **Scenario**, once an active world exists: one chip for each world (`aria-pressed`), of which any number can be
+  pressed, in a group that the title names and the line under it describes. The chips wrap and, when there are many,
+  scroll inside the control; a long name is cut on one line. The chosen worlds are linked to this chat alone, in the
+  request that creates it. Those of the character and of the scenario need no choice.
+- **Inizia conversazione** stands on the card of an active world, after **Apri**, and in the actions of its editor. It
+  goes to `/chats?world=<id>`, where the list opens the picker with the world pressed and with the first character that
+  is linked to it, then drops the parameter. A chat started from a list that shows one world has that world pressed,
+  unless it starts from a scenario.
+- Tests: T-LOR-11 in `new-chat-dialog.spec.ts`, `chats-store.spec.ts`, `worlds-screen.spec.ts`, `book-editor.spec.ts`
+  and `lore.spec.mjs`; `responsive.spec.mjs` holds a long name in the picker at every width.
 
 ### 12. Personas
 

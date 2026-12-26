@@ -98,6 +98,20 @@ describe('WorldsScreen', () => {
     expect(root.querySelectorAll('.card')[1]?.textContent).toContain('1 voce');
   });
 
+  it('starts a chat from an active world only, because no reply reads an archived one (T-LOR-11)', async () => {
+    const starts = (): (string | null)[] =>
+      [...root.querySelectorAll('.card a')]
+        .filter((link) => link.textContent?.trim() === 'Inizia conversazione')
+        .map((link) => link.getAttribute('href'));
+    expect(starts()).toEqual(['/chats?world=a', '/chats?world=b']);
+
+    button('Archiviati').click();
+    backend.expectOne(isList).flush({ items: [world('c', { status: 'archived' })] });
+    await settle();
+    expect(root.querySelectorAll('.card')).toHaveLength(1);
+    expect(starts()).toEqual([]);
+  });
+
   it('shows the validation error of the name in Italian and creates nothing until it is fixed', async () => {
     button('Nuovo mondo').click();
     fixture.detectChanges();

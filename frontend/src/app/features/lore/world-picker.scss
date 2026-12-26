@@ -1,0 +1,27 @@
+// The chips wrap, because a choice of several must be seen at once; past three rows and a half they scroll. The 12 px
+// between two rows keep the 44 px touch areas of the 32 px chips apart, and the 6 px around them, given back by the
+// margin, keep the focus ring visible inside the scroller, which clips both axes.
+:host {
+  display: block;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-sp-3) var(--ob-sp-2);
+  max-height: 160px;
+  margin: calc(var(--ob-sp-1-5) * -1);
+  padding: var(--ob-sp-1-5);
+  overflow-y: auto;
+}
+
+.choice {
+  max-width: 100%;
+}
+
+// A long name is cut on one line; assistive technology reads all of it.
+.name {
+  overflow: hidden;
+  line-height: var(--ob-lh-normal);
+  text-overflow: ellipsis;
+}

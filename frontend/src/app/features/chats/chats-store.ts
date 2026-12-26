@@ -17,6 +17,7 @@ import {
   ConversationList,
   ConversationStatus,
   NewCharacter,
+  NewChat,
 } from './chats.model';
 import { UnreadTotal } from './unread-total';
 import { WorldFilter, loadWorldFilter, saveWorldFilter } from './world-filter-storage';
@@ -278,31 +279,22 @@ export class ChatsStore {
   }
 
   /**
-   * Starts a chat with the character in `language` (null follows the scenario, else the character), optionally from
-   * the scenario `scenarioId`, as the persona `personaId` (null lets the server take the scenario's or the default
-   * one) and with `personaNote`, what the character knows of the user at the start (blank means none). With
-   * `sharesMemory` it and the character's other chats that share theirs read each other's memories. It switches to the
-   * active tab, and drops a world filter that would hide the new chat, so the new row is visible, and the navigation's
-   * unread total is read again. A character may have any number of chats. Rejects with an ApiError.
+   * Starts a chat, switches to the active tab, and drops a world filter that would hide the new chat, so the new row is
+   * visible. The navigation's unread total is read again. A character may have any number of chats. Rejects with an
+   * ApiError, and then no chat was made.
    */
-  async startChat(
-    characterId: string,
-    language: string | null,
-    scenarioId: string | null = null,
-    personaId: string | null = null,
-    personaNote = '',
-    sharesMemory = false,
-    otherIds: readonly string[] = [],
-  ): Promise<Conversation> {
+  async startChat(chat: NewChat): Promise<Conversation> {
+    const [characterId, ...otherIds] = chat.characterIds;
     const created = await firstValueFrom(
       this.api.post<Conversation>('/conversations', {
         character_id: characterId,
         other_character_ids: otherIds,
-        language,
-        scenario_id: scenarioId,
-        persona_id: personaId,
-        persona_note: personaNote.trim() || null,
-        shares_memory: sharesMemory,
+        language: chat.language ?? null,
+        scenario_id: chat.scenarioId ?? null,
+        world_ids: chat.worldIds ?? [],
+        persona_id: chat.personaId ?? null,
+        persona_note: chat.personaNote?.trim() || null,
+        shares_memory: chat.sharesMemory ?? false,
       }),
     );
     // Its opening message is unread. Counted at once, it is no news later on (`ArrivalCue`).

@@ -126,6 +126,7 @@
   "newChat.scenario": "Scenario",
   "newChat.scenarioNone": "Nessuno scenario",
   "newChat.scenarioHint": "Lo scenario dà il tema alla conversazione e, se ha un messaggio iniziale, lo apre.",
+  "newChat.worldsHint": "Facoltativo. I mondi del personaggio e dello scenario ci sono già: qui ne aggiungi altri, solo per questa conversazione.",
   "newChat.persona": "Persona",
   "newChat.personaHint": "Chi sei in questa conversazione. Non si può cambiare dopo l'inizio.",
   "newChat.personaNote": "Cosa sa di te all'inizio",
@@ -200,6 +201,7 @@
     "one": "{count} voce",
     "other": "{count} voci"
   },
+  "worlds.pick.title": "Mondi",
   "worlds.open": "Apri",
   "worlds.archive": "Archivia",
   "worlds.unarchive": "Ripristina",

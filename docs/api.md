@@ -481,7 +481,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 | Method and path | Purpose |
 | --- | --- |
 | `GET /conversations?q=&status=&character_id=&world_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. With `world_id` only the chats of one world (see below). |
-| `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
+| `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "world_ids": [], "title": null, "language": null, "shares_memory": false}`. With `world_ids` the chat reads those worlds from its first message (see below). With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
 | `DELETE /conversations/{id}?delete_images=` | Deletes the chat for good; with `delete_images=true` its images too ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)). |
@@ -510,6 +510,12 @@ characters, any of a group. These are the links that decide which worlds a reply
 scenario has no chat yet, and an unknown world answers an empty list, as an unknown `character_id` does. An archived
 world still answers its chats, although no reply reads it. The filters add up, and the order does not change. The app
 offers the active worlds only, and reads them again after `lore.updated` ([Event WebSocket](#event-websocket)).
+
+Since P31.4 `POST /conversations` takes `world_ids`: worlds that are linked to the new chat alone, beside those that its
+characters and its scenario bring. The links are made in the same transaction as the chat, so its opening message and
+its first reply find them. An id given twice, or a world that the scenario already gave, is linked once, and every
+character of a group reads it. An unknown world is `404`; an archived world and a character's own book are `409`.
+Nothing is created then. The links are those of [Lore](#lore-planned), so `DELETE /lore/links/{id}` removes one later.
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
 debug mode.
@@ -1231,7 +1237,8 @@ the list of worlds linked to one target (P12.5b).
   the card's `character_book` as the character's own book. The own books it wrote stay; no route reads or writes a
   card's book any more.
 - `POST /conversations` with a `scenario_id` copies the scenario's links into the new conversation (one link to each
-  world); a later change to the scenario's links does not reach it.
+  world); a later change to the scenario's links does not reach it. `world_ids` adds links of the chat's own
+  ([Conversations](#conversations), P31.4).
 - `GET /messages/{id}/diagnostics` gains `lore_refs` (P12.3), a list apart from `memories`: for each entry that was
   active for the reply, `entry_id`, `book_id`, `content_hash`, `matched_key` (null for a constant entry), `block`
   (`lore_constant` or `lore_activated`), `status` (`kept` or `cut`) and the entry's current `title` and its book's
@@ -1500,7 +1507,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
-| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry. Since P31.3. |
+| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat is created with. Since P31.3. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
 | `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |

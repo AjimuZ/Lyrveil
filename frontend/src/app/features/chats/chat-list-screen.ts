@@ -164,17 +164,19 @@ export class ChatListScreen implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
-    // `/chats?scenario=<id>` is where "Inizia conversazione" of a scenario lands: open the picker with it chosen, and
-    // drop the parameter so a reload does not open the picker again.
-    const scenario = this.route.snapshot.queryParamMap.get('scenario');
-    if (scenario !== null) {
+    // `/chats?scenario=<id>` and `/chats?world=<id>` are where "Inizia conversazione" of a scenario and of a world land:
+    // open the picker with it chosen, and drop the parameter so a reload does not open the picker again.
+    const query = this.route.snapshot.queryParamMap;
+    const scenarioId = query.get('scenario');
+    const worldId = query.get('world');
+    if (scenarioId !== null || worldId !== null) {
       void this.router.navigate([], {
         relativeTo: this.route,
-        queryParams: { scenario: null },
+        queryParams: { scenario: null, world: null },
         queryParamsHandling: 'merge',
         replaceUrl: true,
       });
-      void this.newChat().open(scenario);
+      void this.newChat().open({ scenarioId, worldId });
     }
   }
 

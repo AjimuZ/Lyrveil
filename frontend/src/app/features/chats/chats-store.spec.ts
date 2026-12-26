@@ -123,13 +123,14 @@ describe('ChatsStore', () => {
 
   it('starts a chat with the choices of the dialog and shares its memories only when asked', async () => {
     const isStart = (request: { method: string; url: string }): boolean => request.method === 'POST' && isList(request);
-    const plain = store.startChat('c1', null);
+    const plain = store.startChat({ characterIds: ['c1'] });
     const first = backend.expectOne(isStart);
     expect(first.request.body).toEqual({
       character_id: 'c1',
       other_character_ids: [],
       language: null,
       scenario_id: null,
+      world_ids: [],
       persona_id: null,
       persona_note: null,
       shares_memory: false,
@@ -139,13 +140,22 @@ describe('ChatsStore', () => {
     backend.expectOne(isList).flush({ items: [chat('a')] });
     expect((await plain).id).toBe('a');
 
-    const sharing = store.startChat('c1', 'en', 's1', 'p1', ' Ha un gatto. ', true);
+    const sharing = store.startChat({
+      characterIds: ['c1', 'c2', 'c3'],
+      language: 'en',
+      scenarioId: 's1',
+      personaId: 'p1',
+      personaNote: ' Ha un gatto. ',
+      sharesMemory: true,
+      worldIds: ['w1', 'w2'],
+    });
     const second = backend.expectOne(isStart);
     expect(second.request.body).toEqual({
       character_id: 'c1',
-      other_character_ids: [],
+      other_character_ids: ['c2', 'c3'],
       language: 'en',
       scenario_id: 's1',
+      world_ids: ['w1', 'w2'],
       persona_id: 'p1',
       persona_note: 'Ha un gatto.',
       shares_memory: true,
@@ -158,14 +168,14 @@ describe('ChatsStore', () => {
 
   it('has the unread total read again once a chat has started, and not for one that is refused', async () => {
     const changed = vi.spyOn(TestBed.inject(UnreadTotal), 'changed');
-    const refused = store.startChat('c1', null).catch((failure: unknown) => failure);
+    const refused = store.startChat({ characterIds: ['c1'] }).catch((failure: unknown) => failure);
     backend
       .expectOne((request) => request.method === 'POST' && isList(request))
       .flush({ code: 'CONFLICT', detail: 'Il personaggio è archiviato.' }, { status: 409, statusText: 'Conflict' });
     expect(await refused).toMatchObject({ code: 'CONFLICT' });
     expect(changed).not.toHaveBeenCalled();
 
-    const starting = store.startChat('c1', null, 's1');
+    const starting = store.startChat({ characterIds: ['c1'], scenarioId: 's1' });
     backend.expectOne((request) => request.method === 'POST' && isList(request)).flush(chat('a', { unread_count: 1 }));
     await vi.advanceTimersByTimeAsync(0);
     backend.expectOne(isList).flush({ items: [chat('a', { unread_count: 1 })] });
@@ -425,14 +435,14 @@ describe('ChatsStore', () => {
       const isRead = isSent('GET');
       await chooseAldara();
 
-      const inside = store.startChat('c1', null, 's1');
+      const inside = store.startChat({ characterIds: ['c1'], worldIds: ['w1'] });
       backend.expectOne(isStart).flush(chat('b'));
       await vi.advanceTimersByTimeAsync(0);
       backend.expectOne(isRead).flush({ items: [chat('b'), chat('a')] });
       await inside;
       expect(store.world()?.id).toBe('w1');
 
-      const outside = store.startChat('c1', null);
+      const outside = store.startChat({ characterIds: ['c1'] });
       backend.expectOne(isStart).flush(chat('c'));
       await vi.advanceTimersByTimeAsync(0);
       backend.expectOne(isRead).flush({ items: [chat('b'), chat('a')] });

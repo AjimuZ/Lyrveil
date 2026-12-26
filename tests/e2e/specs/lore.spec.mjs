@@ -1,6 +1,7 @@
 // T-LOR-07 (P12.5b): create a world, add an entry, link it to two characters, use **Prova le parole chiave** and see the
 // entry under **Voci di lore** of a reply; then remove one link and see that the next reply no longer reads the world.
 // T-LOR-09: export a world, import the file as a new one, read the report, and see the reason of a refused file.
+// T-LOR-11: start a chat from a world, with the world and a character linked to it already chosen.
 // Through nginx and the real backend with the fake runtimes behind it.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them. The characters and
@@ -11,7 +12,8 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test } from '@playwright/test';
 
-import { uniqueName } from '../support/chats.mjs';
+import { axeViolations } from '../support/axe.mjs';
+import { openChat, uniqueName } from '../support/chats.mjs';
 
 async function makeCharacter(page, name) {
   const created = await page.request.post('/api/v1/characters', {
@@ -180,4 +182,45 @@ test('a world is exported, its file imports as a new world with a report, and a 
   await page.getByRole('button', { name: 'Importa mondo' }).click();
   await (await second).setFiles({ name: 'altro.json', mimeType: 'application/json', buffer: Buffer.from('{"spec":"altro"}') });
   await expect(page.getByRole('alert').filter({ hasText: 'lorebook' })).toBeVisible();
+});
+
+test('a chat starts from a world, with a character linked to it and one more world (T-LOR-11)', async ({ page }) => {
+  const ids = [];
+  const names = [uniqueName('Selvana'), uniqueName('Ostrea'), uniqueName('Nevara')];
+  for (const name of names) {
+    const created = await page.request.post('/api/v1/lore/worlds', { data: { name } });
+    expect(created.status()).toBe(201);
+    ids.push((await created.json()).id);
+  }
+  const linked = uniqueName('Marta');
+  const linkedId = await makeCharacter(page, linked);
+  // Another character is newer, and the picker proposes the newest one when a chat starts from nowhere.
+  await makeCharacter(page, uniqueName('Livia'));
+  const link = await page.request.post(`/api/v1/lore/books/${ids[0]}/links`, { data: { character_id: linkedId } });
+  expect(link.status()).toBe(201);
+
+  await page.goto('/worlds');
+  await page.getByRole('listitem').filter({ hasText: names[0] }).getByRole('link', { name: 'Inizia conversazione' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nuova conversazione' });
+  await expect(dialog.getByLabel('Personaggio')).toHaveValue(linkedId);
+  const worlds = dialog.getByRole('group', { name: 'Mondi' });
+  const chip = (name) => worlds.getByRole('button', { name, exact: true });
+  await expect(chip(names[0])).toHaveAttribute('aria-pressed', 'true');
+  await expect(chip(names[1])).toHaveAttribute('aria-pressed', 'false');
+  // The address keeps no trace of the world, so a reload does not open the dialog again.
+  await expect(page).toHaveURL(/\/chats$/);
+
+  await chip(names[1]).click();
+  await chip(names[2]).press('Space');
+  await expect(chip(names[2])).toHaveAttribute('aria-pressed', 'true');
+  await chip(names[2]).press('Space');
+  await expect(chip(names[2])).toHaveAttribute('aria-pressed', 'false');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Inizia conversazione' }).click();
+  await expect(dialog).toBeHidden();
+
+  // The chat has its own link to each chosen world, also to the one that its character already brings.
+  const chatId = await openChat(page, linked);
+  const links = await (await page.request.get(`/api/v1/lore/links?conversation_id=${chatId}`)).json();
+  expect(links.items.map((item) => item.book_id).sort()).toEqual([ids[0], ids[1]].sort());
 });

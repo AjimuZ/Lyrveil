@@ -5,6 +5,9 @@ import { RouterLink } from '@angular/router';
 import { ApiError, toApiError } from '../../core/api/api-error';
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
 import { TextKey, Translator } from '../../core/i18n/translator';
+import { LoreLinks } from '../lore/lore-links';
+import { LoreBook, LoreLink } from '../lore/lore.model';
+import { WorldPicker } from '../lore/world-picker';
 import { PERSONA_LIMITS, Persona } from '../personas/persona.model';
 import { PersonasStore } from '../personas/personas-store';
 import { Scenario } from '../scenarios/scenario.model';
@@ -44,6 +47,12 @@ const MAX_AGE = 120;
 
 type Step = 'pick' | 'create';
 
+/** What the user came from: a scenario or a world whose card started the chat. */
+interface Start {
+  readonly scenarioId?: string | null;
+  readonly worldId?: string | null;
+}
+
 /**
  * A modal `<dialog>`. `open()` shows it and loads the characters; the user picks one and starts the chat, or creates a
  * character with the minimal form (first name, optional last name, age, how it speaks of itself, language, the style of
@@ -57,12 +66,16 @@ type Step = 'pick' | 'create';
  * at the start, which is why this is the only place that chooses it. **Memoria condivisa** is a switch, off each time
  * the dialog opens, that the chat's details can change later (ADR 0079).
  *
+ * **Mondi** links worlds to this chat alone (ADR 0118), and is there once an active world exists. The worlds of the
+ * character and of the scenario need no choice, and the details of the chat list them all. A chat started from a world
+ * has it chosen, with a character linked to it; one started from a list filtered by a world has that world chosen.
+ *
  * **Insieme a** makes a group of the chat with a second character (ADR 0090), and is there once two characters exist. A
  * group has no scenario, so that choice leaves meanwhile. The server says why it refuses two equal names.
  */
 @Component({
   selector: 'lyr-new-chat-dialog',
-  imports: [TranslatePipe, RouterLink, ObIcon, StyleChoice],
+  imports: [TranslatePipe, RouterLink, ObIcon, StyleChoice, WorldPicker],
   templateUrl: './new-chat-dialog.html',
   styleUrl: './new-chat-dialog.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -72,6 +85,7 @@ export class NewChatDialog {
   private readonly translator = inject(Translator);
   private readonly scenarioStore = inject(ScenariosStore);
   private readonly personaStore = inject(PersonasStore);
+  private readonly loreLinks = inject(LoreLinks);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
   protected readonly genders = GENDER_OPTIONS;
@@ -96,6 +110,10 @@ export class NewChatDialog {
     const alone = this.otherId() === '';
     return alone ? this.scenarios().filter(({ character_id: only }) => only === null || only === first) : [];
   });
+
+  /** The active worlds, by name. Empty when they could not be loaded: the chat then has only those it inherits. */
+  protected readonly worlds = signal<readonly LoreBook[]>([]);
+  protected readonly worldIds = signal<readonly string[]>([]);
 
   /** The active personas, the default first. Empty when they could not be loaded: the server then picks the default. */
   protected readonly personas = signal<readonly Persona[]>([]);
@@ -128,16 +146,20 @@ export class NewChatDialog {
 
   /**
    * Shows the dialog on the picker, or on the character form when no character exists yet. `scenarioId` chooses a
-   * scenario in advance, and its character too when the scenario is for one; a scenario that is no longer active is
-   * ignored. The scenarios are optional: a failure to load them leaves the picker without that choice.
+   * scenario in advance, and its character too when the scenario is for one; `worldId` chooses a world, and the first
+   * character that is linked to it. Either is ignored when it is no longer active. With neither, the world that filters
+   * the list is chosen, so the new chat stays in it. The scenarios and the worlds are optional: a failure to load them
+   * leaves the picker without that choice.
    */
-  async open(scenarioId: string | null = null): Promise<void> {
+  async open({ scenarioId = null, worldId = null }: Start = {}): Promise<void> {
     this.error.set(null);
     this.characterId.set('');
     this.otherId.set('');
     this.language.set('');
     this.scenarioId.set('');
     this.scenarios.set([]);
+    this.worlds.set([]);
+    this.worldIds.set([]);
     this.personas.set([]);
     this.personaId.set('');
     this.personaNote.set('');
@@ -148,16 +170,23 @@ export class NewChatDialog {
     this.loading.set(true);
     this.dialog().nativeElement.showModal();
     try {
-      const [found, offered, offeredPersonas] = await Promise.all([
+      const [found, offered, offeredPersonas, offeredWorlds, links] = await Promise.all([
         this.store.listCharacters(),
         this.scenarioStore.listActive().catch((): readonly Scenario[] => []),
         this.personaStore.listActive().catch((): readonly Persona[] => []),
+        this.loreLinks.activeWorlds().catch((): readonly LoreBook[] => []),
+        worldId === null ? [] : this.loreLinks.ofBook(worldId).catch((): readonly LoreLink[] => []),
       ]);
       this.characters.set(found);
       this.scenarios.set(offered);
       this.personas.set(offeredPersonas);
+      this.worlds.set(offeredWorlds);
+      const wanted = worldId ?? (scenarioId === null ? this.store.world()?.id : undefined);
+      this.worldIds.set(offeredWorlds.filter((world) => world.id === wanted).map((world) => world.id));
       const preselected = offered.find((scenario) => scenario.id === scenarioId);
-      const forCharacter = found.find((character) => character.id === preselected?.character_id);
+      const forCharacter =
+        found.find((character) => character.id === preselected?.character_id) ??
+        found.find((character) => links.some((link) => link.character_id === character.id));
       this.characterId.set(forCharacter?.id ?? found[0]?.id ?? '');
       if (preselected !== undefined && this.choices().includes(preselected)) {
         this.scenarioId.set(preselected.id);
@@ -197,15 +226,16 @@ export class NewChatDialog {
     this.busy.set(true);
     this.error.set(null);
     try {
-      await this.store.startChat(
-        this.characterId(),
-        this.language() || null,
-        this.scenarioId() || null,
-        this.personaId() || null,
-        this.personaNote(),
-        this.sharesMemory(),
-        this.otherId() === '' ? [] : [this.otherId()],
-      );
+      const others = this.otherId() === '' ? [] : [this.otherId()];
+      await this.store.startChat({
+        characterIds: [this.characterId(), ...others],
+        language: this.language() || null,
+        scenarioId: this.scenarioId() || null,
+        personaId: this.personaId() || null,
+        personaNote: this.personaNote(),
+        sharesMemory: this.sharesMemory(),
+        worldIds: this.worldIds(),
+      });
       this.close();
     } catch (failure) {
       this.error.set(toApiError(failure));

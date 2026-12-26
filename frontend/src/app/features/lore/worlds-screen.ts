@@ -30,13 +30,14 @@ interface Tab {
 
 /**
  * The worlds, as cards in a grid (ADR 0057). A card shows the name, **N voci** (the `entry_count` the list already
- * returns) and an excerpt of the description; it opens the
- * world's editor, archives or restores it, and deletes it after an inline confirmation. **Nuovo mondo** opens a form
- * for the name and the description; the refusal of the server is shown next to the field it names (the scan depth and
- * the budget are set on the world's own page). A created world opens its editor. **Importa mondo** makes a world from a
- * picked `lorebook_v3` file and says how many entries came in and what the import changed, with a link to the world; a
- * refused file shows the server's reason. On phones `lyr-stories-switch` leads to the scenarios, **Nuovo mondo** is a
- * floating button and **Importa mondo** an icon button of the app bar.
+ * returns) and an excerpt of the description; it opens the world's editor, starts a chat that reads the world (**Inizia
+ * conversazione**, a link to the new-chat picker with it chosen, for an active world), archives or restores it, and
+ * deletes it after an inline confirmation. **Nuovo mondo** opens a form for the name and the description; the refusal of
+ * the server is shown next to the field it names (the scan depth and the budget are set on the world's own page). A
+ * created world opens its editor. **Importa mondo** makes a world from a picked `lorebook_v3` file and says how many
+ * entries came in and what the import changed, with a link to the world; a refused file shows the server's reason. On
+ * phones `lyr-stories-switch` leads to the scenarios, **Nuovo mondo** is a floating button and **Importa mondo** an icon
+ * button of the app bar.
  */
 @Component({
   selector: 'lyr-worlds-screen',

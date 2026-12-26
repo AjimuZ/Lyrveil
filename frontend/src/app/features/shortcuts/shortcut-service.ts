@@ -1,11 +1,10 @@
 // Global keyboard shortcuts of docs/frontend.md (Keyboard): one document listener that routes each key to its action.
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, Injector, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { pathOf } from '../../core/shell/focus';
 import { conversationIdOf, isTypingTarget, neighbourId, shortcutFor } from '../../core/shell/shortcuts';
 import { hasOpenPopover } from '../../shared/ui/popover';
-import { ChatsStore } from '../chats/chats-store';
 
 /** What the chat list screen has to do once it is on screen. */
 export type ListRequest = 'search' | 'newChat';
@@ -18,11 +17,14 @@ export type ListRequest = 'search' | 'newChat';
  * a chat (`findRequests` counts the presses for the conversation screen); anywhere else the browser keeps its own find.
  * While a modal dialog or a popover (a menu) is open no shortcut acts, so the page under it is never navigated by
  * accident, and Esc and the arrows stay with the menu.
+ *
+ * The shell holds this service, so the store of the chat list is loaded by the first Alt+Up or Alt+Down: with a static
+ * import it would be part of the first download of every page.
  */
 @Injectable({ providedIn: 'root' })
 export class ShortcutService {
   private readonly router = inject(Router);
-  private readonly chats = inject(ChatsStore);
+  private readonly injector = inject(Injector);
 
   /** The shortcut help dialog is open. */
   readonly helpOpen = signal(false);
@@ -88,10 +90,12 @@ export class ShortcutService {
 
   /** Opens the conversation `delta` rows away in the list on screen, if there is one. */
   private async step(delta: -1 | 1): Promise<void> {
-    if (this.chats.items().length === 0) {
-      await this.chats.reload();
+    const { ChatsStore } = await import('../chats/chats-store');
+    const chats = this.injector.get(ChatsStore);
+    if (chats.items().length === 0) {
+      await chats.reload();
     }
-    const ids = this.chats.items().map((conversation) => conversation.id);
+    const ids = chats.items().map((conversation) => conversation.id);
     const target = neighbourId(ids, conversationIdOf(this.router.url), delta);
     if (target !== null) {
       await this.router.navigate(['/chats', target]);

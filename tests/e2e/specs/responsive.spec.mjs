@@ -100,6 +100,21 @@ for (const size of sizes) {
       await expect(page.getByText(`Nessuna conversazione legge il mondo «${name}».`)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Togli il filtro' })).toBeVisible();
       await expectNoSidewaysOverflow(page);
+
+      // The same name among the worlds of a new chat stays inside the dialog, which no control may leave either.
+      const character = await page.request.post('/api/v1/characters', {
+        data: { identity: { first_name: uniqueName('Nora'), age: 30, grammatical_gender: 'femminile' } },
+      });
+      expect(character.status()).toBe(201);
+      await page.getByRole('button', { name: 'Nuova conversazione' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Nuova conversazione' });
+      const world = dialog.getByRole('button', { name, exact: true });
+      await expect(world).toHaveAttribute('aria-pressed', 'true');
+      await expectNoSidewaysOverflow(page);
+      const outer = await dialog.boundingBox();
+      const inner = await world.boundingBox();
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
       const removed = await page.request.delete(`/api/v1/lore/books/${(await created.json()).id}`);
       expect(removed.status()).toBe(204);
     });

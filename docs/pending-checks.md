@@ -980,6 +980,11 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   on a phone 320 or 360 px wide in a row of its own. Lock the phone for a minute and come back: the filter is still on.
   Close the tab or the app and open it again: every chat is there. Write down a phone that keeps the filter
   ([P31.3](roadmap.md#p31-worlds-and-scenarios-together), [T-MSG-24](testing.md#messaging)).
+- [ ] **The worlds of a new chat**, with eight worlds or more, one with a long name. In **Mondi**, tap **Inizia
+  conversazione** on a card: the picker opens with that world pressed. The chips can be tapped one by one without
+  touching the one above, they scroll with the finger inside their box, and the rest of the picker scrolls too. With a
+  screen reader each says whether it is chosen
+  ([P31.4](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-11](testing.md#lore)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).

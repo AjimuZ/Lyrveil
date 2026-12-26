@@ -1,0 +1,16 @@
+<div class="ob-field">
+  <span class="ob-field__label" [id]="idPrefix() + '-title'">{{ 'worlds.pick.title' | t }}</span>
+  <div
+    class="choices"
+    role="group"
+    [attr.aria-labelledby]="idPrefix() + '-title'"
+    [attr.aria-describedby]="idPrefix() + '-hint'"
+  >
+    @for (world of worlds(); track world.id) {
+      <button type="button" class="ob-chip choice" [attr.aria-pressed]="value().includes(world.id)" (click)="toggle(world.id)">
+        <span class="name">{{ world.name }}</span>
+      </button>
+    }
+  </div>
+  <p class="ob-field__hint" [id]="idPrefix() + '-hint'">{{ hint() | t }}</p>
+</div>

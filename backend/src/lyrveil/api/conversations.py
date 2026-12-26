@@ -131,6 +131,7 @@ class CreateConversation(BaseModel):
     character_id: str = Field(min_length=1)
     other_character_ids: list[str] = []
     scenario_id: str | None = None
+    world_ids: list[str] = []
     title: str | None = Field(default=None, max_length=200)
     language: str | None = Field(default=None, min_length=2, max_length=16)
     shares_memory: bool = False
@@ -298,10 +299,12 @@ def list_conversations(
 def create_conversation(body: CreateConversation, service: ConversationService = Service) -> ConversationOut:
     """Starts a conversation with a character, optionally from a scenario and with a persona and a note. Without
     `persona_id` it takes the scenario's persona, else the default one, and the persona never changes afterwards.
-    `other_character_ids` makes a group of it (ADR 0090), whose characters never change either. 404 when a character,
-    the scenario or the persona does not exist, 409 when a character, the scenario or the persona is archived or the
-    scenario is for another character, 422 for a note over 600 characters, and for a group that is too large, that has
-    somebody twice, a scenario, or two of the same first name, the user included."""
+    `other_character_ids` makes a group of it (ADR 0090), whose characters never change either. `world_ids` are worlds
+    linked to this chat alone, beside those that its characters and its scenario bring (ADR 0118). 404 when a
+    character, the scenario, the persona or a world does not exist, 409 when one of them is archived, when the scenario
+    is for another character and for a character's own book among the worlds, 422 for a note over 600 characters, and
+    for a group that is too large, that has somebody twice, a scenario, or two of the same first name, the user
+    included. A refusal creates nothing."""
     return _out(
         service.create(
             body.character_id,
@@ -312,6 +315,7 @@ def create_conversation(body: CreateConversation, service: ConversationService =
             shares_memory=body.shares_memory,
             persona_id=body.persona_id,
             persona_note=body.persona_note,
+            world_ids=body.world_ids,
         )
     )
 

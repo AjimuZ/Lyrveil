@@ -126,6 +126,7 @@
   "newChat.scenario": "Scenario",
   "newChat.scenarioNone": "No scenario",
   "newChat.scenarioHint": "The scenario sets the theme of the conversation and, if it has an opening message, starts it.",
+  "newChat.worldsHint": "Optional. The worlds of the character and of the scenario are already in: here you add others, for this conversation only.",
   "newChat.persona": "Persona",
   "newChat.personaHint": "Who you are in this conversation. It cannot be changed after the start.",
   "newChat.personaNote": "What they know about you at the start",
@@ -200,6 +201,7 @@
     "one": "{count} entry",
     "other": "{count} entries"
   },
+  "worlds.pick.title": "Worlds",
   "worlds.open": "Open",
   "worlds.archive": "Archive",
   "worlds.unarchive": "Restore",

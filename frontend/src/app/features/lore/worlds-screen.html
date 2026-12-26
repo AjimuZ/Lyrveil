@@ -194,6 +194,11 @@
               <a class="ob-btn ob-btn--tonal ob-btn--sm open" [routerLink]="['/worlds', world.id]">
                 <ob-icon name="book-open" [size]="16" />{{ 'worlds.open' | t }}
               </a>
+              @if (world.status === 'active') {
+                <a class="ob-btn ob-btn--secondary ob-btn--sm" [routerLink]="['/chats']" [queryParams]="{ world: world.id }">
+                  <ob-icon name="message-square-plus" [size]="16" />{{ 'newChat.start' | t }}
+                </a>
+              }
               <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="toggleArchive(world)">
                 {{ (world.status === 'archived' ? 'worlds.unarchive' : 'worlds.archive') | t }}
               </button>

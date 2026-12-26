@@ -1,8 +1,8 @@
 """T-LOR-02 on a migrated database: a reply reads the character's own book, the worlds linked to the character and the
 worlds linked to its own conversation, a conversation started from a scenario reads its copies of the scenario's links,
 and no link of another conversation applies (ADR 0049, Links). T-LOR-10: an archived world is read by nobody, and its
-links work again once it is restored (ADR 0118). A caption, an offered photo and a message sent first read their books
-through the same function.
+links work again once it is restored (ADR 0118). T-LOR-11: a chat reads the worlds it was started with. A caption, an
+offered photo and a message sent first read their books through the same function.
 
 The character Giulia has an own book and is linked to the world Genova. Her first chat is linked to the world Il faro
 and to Genova again; her second chat is linked to Venezia; a third chat starts from a scenario linked to Il porto; the
@@ -159,3 +159,21 @@ async def test_a_chat_started_from_a_scenario_with_an_archived_world_reads_it_on
     assert PORT not in (await assemble(migrated, chat, "gemma4")).prompt.text
     lore.set_archived(port, False)
     assert PORT in (await assemble(migrated, chat, "gemma4")).prompt.text
+
+
+@pytest.mark.anyio
+async def test_a_chat_reads_the_worlds_that_it_was_started_with(migrated: Engine) -> None:
+    chats = start(migrated)
+    lore = LoreService(migrated, clock=lambda: NOW)
+    conversations = ConversationService(migrated)
+    character_id = conversations.get(chats["second"]).character_id
+    chosen = [world_named(lore, "Torino"), world_named(lore, "Genova")]
+    chat = conversations.create(character_id, world_ids=chosen).id
+    add_message(migrated, chat, Author.USER, QUESTION)
+
+    prompt = (await assemble(migrated, chat, "gemma4")).prompt.text
+    assert TORINO in prompt
+    assert prompt.count(GENOVA) == 1, "the world that its character already reads"
+    for other in (LIGHTHOUSE, VENEZIA, PORT):
+        assert other not in prompt, other
+    assert TORINO not in (await assemble(migrated, chats["second"], "gemma4")).prompt.text, "for that chat alone"

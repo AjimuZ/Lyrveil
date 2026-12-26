@@ -40,6 +40,7 @@ from lyrveil.services.lorebook import (
     lorebook_document,
     parse_lorebook,
 )
+from lyrveil.services.world_links import ONLY_WORLDS
 
 NO_BOOK = "Libro di lore non trovato."
 NO_ENTRY = "Voce di lore non trovata."
@@ -323,7 +324,7 @@ class LoreService:
 
         def work(connection: Any) -> LoreLink:
             if self._book(connection, book_id).kind is not BookKind.WORLD:
-                raise ConflictError("Il libro di un personaggio non si collega: solo i mondi si collegano.")
+                raise ConflictError(ONLY_WORLDS)
             if not repository.target_exists(connection, target, target_id):
                 raise NotFoundError(_NO_TARGETS[target])
             link_id = new_id()

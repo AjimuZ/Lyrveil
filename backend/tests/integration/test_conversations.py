@@ -1,5 +1,5 @@
-"""Checks conversations through the API on a real database: T-MSG-01, T-MSG-11 without search (P02.5d), T-MSG-23 and
-T-CON-15."""
+"""Checks conversations through the API on a real database: T-MSG-01, T-MSG-11 without search (P02.5d), T-MSG-23,
+T-LOR-11 and T-CON-15."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -201,3 +201,50 @@ def test_the_list_keeps_the_chats_of_one_world(client: TestClient, engine: Engin
 
     lore.delete_link(link.id)
     assert listed(client, status="archived", world_id=world) == []
+
+
+def test_a_chat_starts_with_the_worlds_that_it_is_given(client: TestClient, engine: Engine) -> None:
+    """T-LOR-11 (ADR 0118): each is linked to the chat once, also when its scenario or its character brings it."""
+    lore = LoreService(engine)
+    aldara, brume, cenere = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume", "Cenere"))
+    alba, bruno = add_character(engine, "Alba"), add_character(engine, "Bruno")
+    scenario = ScenarioService(engine).create({"title": "Sera al porto"}).id
+    lore.add_link(aldara, scenario_id=scenario)
+    lore.add_link(cenere, character_id=alba)
+
+    def worlds_of(chat: dict[str, object]) -> list[str]:
+        return sorted(link.book_id for link, _ in lore.list_target_links(conversation_id=str(chat["id"])))
+
+    assert worlds_of(create(client, alba)) == []
+    assert worlds_of(create(client, alba, world_ids=[brume, brume, cenere])) == sorted([brume, cenere])
+    from_scenario = create(client, alba, scenario_id=scenario, world_ids=[aldara, brume])
+    assert worlds_of(from_scenario) == sorted([aldara, brume])
+    group = create(client, bruno, other_character_ids=[alba], world_ids=[brume])
+    assert worlds_of(group) == [brume]
+    assert chats_that_read(engine, brume) >= {str(from_scenario["id"]), str(group["id"])}
+    assert len(lore.list_links(aldara)) == 2, "the scenario keeps its own link"
+
+
+def test_a_refused_world_starts_no_chat(client: TestClient, engine: Engine) -> None:
+    """T-LOR-11 (ADR 0118): an unknown world, an archived one and the own book of a character."""
+    lore = LoreService(engine)
+    aldara, archived = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume"))
+    lore.set_archived(archived, True)
+    alba = add_character(engine)
+    scenario = ScenarioService(engine).create({"title": "Sera al porto", "opening_message": "Ci sei?"}).id
+    lore.add_link(aldara, scenario_id=scenario)
+    refusals = [
+        (new_id(), 404, "NOT_FOUND", "Mondo non trovato."),
+        (archived, 409, "CONFLICT", "Il mondo è archiviato."),
+        (lore.own_book(alba).id, 409, "CONFLICT", "solo i mondi si collegano"),
+    ]
+    for world_id, status, code, detail in refusals:
+        body = {"character_id": alba, "scenario_id": scenario, "world_ids": [aldara, world_id]}
+        refused = client.post("/api/v1/conversations", json=body)
+        assert (refused.status_code, refused.json()["code"]) == (status, code), detail
+        assert detail in refused.json()["detail"]
+    assert listed(client) == []
+    with engine.connect() as connection:
+        for table in ("conversations", "conversation_members", "messages"):
+            assert connection.execute(text(f"SELECT count(*) FROM {table}")).scalar_one() == 0, table
+    assert [link.scenario_id for link in lore.list_links(aldara)] == [scenario], "no link of a chat was left behind"

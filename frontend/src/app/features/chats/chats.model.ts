@@ -109,6 +109,23 @@ export interface ConversationList {
   readonly items: readonly Conversation[];
 }
 
+/** What a new chat starts from. Whatever is left out takes the server's default. */
+export interface NewChat {
+  /** The characters, the first of the chat first; more than one make a group (ADR 0090). */
+  readonly characterIds: readonly [string, ...string[]];
+  /** Null follows the scenario, else the first character. */
+  readonly language?: string | null;
+  readonly scenarioId?: string | null;
+  /** Null lets the server take the scenario's persona, else the default one. */
+  readonly personaId?: string | null;
+  /** What the character knows of the user at the start; blank means nothing. */
+  readonly personaNote?: string;
+  /** Whether it and the character's other chats that share theirs read each other's memories (ADR 0079). */
+  readonly sharesMemory?: boolean;
+  /** The worlds linked to this chat alone, beside those of its characters and of its scenario (ADR 0118). */
+  readonly worldIds?: readonly string[];
+}
+
 /** The grammatical gender values of a character card. */
 export type GrammaticalGender = 'femminile' | 'maschile' | 'non_indicato';
 

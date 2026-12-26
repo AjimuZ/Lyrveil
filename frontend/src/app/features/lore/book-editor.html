@@ -119,6 +119,9 @@
         {{ 'lore.export' | t }}
       </button>
       @if (isWorld()) {
+        @if (!archived()) {
+          <a class="ob-btn ob-btn--secondary" [routerLink]="['/chats']" [queryParams]="{ world: book.id }">{{ 'newChat.start' | t }}</a>
+        }
         <button type="button" class="ob-btn ob-btn--secondary" (click)="toggleArchive()">
           {{ (archived() ? 'worlds.unarchive' : 'worlds.archive') | t }}
         </button>

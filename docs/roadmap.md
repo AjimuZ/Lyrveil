@@ -1164,6 +1164,7 @@ The owner asked on 2026-12-26 for a better handling of worlds and scenarios, and
 - [ ] P31.3 The chat list can show only the chats of one world, in the API and in the app. Written; waiting on its
   tests.
 - [ ] P31.4 The worlds of a chat are chosen when it starts, also in the form of a scenario, and a world can start a chat.
+  The choice in **Nuova conversazione** and the start from a world are written; waiting on their tests.
 - [ ] P31.5 The details of a chat say which worlds it reads and why.
 - [ ] P31.6 A scenario and a world can be copied.
 - [ ] P31.7 The text model proposes a world, more entries or a scenario from a description, to correct before the save.

@@ -38,6 +38,7 @@ from lyrveil.persistence.search import match_query
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_proposal_rules import waiting_proposal
 from lyrveil.services.personas import NO_PERSONA, guard_text
+from lyrveil.services.world_links import link_worlds
 
 # The fields PATCH may change (docs/api.md, Conversations). `persona_id` is not one of them: it never changes.
 PATCHABLE = frozenset(
@@ -195,6 +196,7 @@ class ConversationService:
         shares_memory: bool = False,
         persona_id: str | None = None,
         persona_note: str | None = None,
+        world_ids: Sequence[str] = (),
     ) -> Conversation:
         """Returns a new active conversation with the character. The title defaults to its name (names_as_title) and the
         language to the scenario's, else to inheriting the character's. A character can have any number of
@@ -209,11 +211,15 @@ class ConversationService:
         links (ADR 0049), and a non-empty opening message becomes its first message, written by the character, with
         `{{char}}` and `{{user}}` replaced by the names of the character and of the persona.
 
+        `world_ids` are worlds linked to this conversation alone, beside those of the scenario; one that the scenario
+        already gave is linked once (ADR 0118). Every member of a group reads them.
+
         The conversation's persona is fixed here (ADR 0048): `persona_id`, else the scenario's persona, else the
         default one. `persona_note` (up to MAX_NOTE_CHARS) is what the character knows of the user at the start; it
-        can be edited later, the persona cannot. Raises NotFoundError when the character, the scenario or the persona
-        does not exist, ConflictError when a character, the scenario or the requested persona is archived or the
-        scenario is for another character, and ValidationFailedError or ContentPolicyBlockedError for a refused note.
+        can be edited later, the persona cannot. Raises NotFoundError when the character, the scenario, the persona or
+        a world does not exist, ConflictError when a character, the scenario, the requested persona or a world is
+        archived or the scenario is for another character, and ValidationFailedError or ContentPolicyBlockedError for a
+        refused note. Nothing is stored then.
         """
         now = to_utc_text(self._clock())
         note = _checked_note(persona_note)
@@ -251,6 +257,7 @@ class ConversationService:
             if scenario is not None:
                 # ADR 0049: the conversation keeps its own copy of the scenario's world links from here on.
                 lore_repository.copy_scenario_links(connection, scenario.id, conversation_id, now, new_id)
+            link_worlds(connection, world_ids, "conversation_id", conversation_id, now)
             if scenario is not None and scenario.opening_message:
                 persona = persona_repository.get(connection, chosen_persona)
                 assert persona is not None, "the persona of a new chat was just read"

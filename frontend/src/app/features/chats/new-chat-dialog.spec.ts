@@ -1,13 +1,15 @@
 // The "Nuova conversazione" dialog: the switch **Memoria condivisa**, off at every opening, the second character of a
-// group, what a start sends, and the style of the pictures of a character made in its short form.
+// group, the worlds of the chat, what a start sends, and the style of the pictures of a character made in its short form.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { LoreBook, LoreLink } from '../lore/lore.model';
 import { Persona } from '../personas/persona.model';
 import { Scenario } from '../scenarios/scenario.model';
 import { Character } from './chats.model';
+import { ChatsStore } from './chats-store';
 import { NewChatDialog } from './new-chat-dialog';
 
 const CHARACTER: Character = {
@@ -36,6 +38,24 @@ const PERSONA: Persona = {
   created_at: '2026-12-24T10:00:00.000Z',
   updated_at: '2026-12-24T10:00:00.000Z',
 };
+
+const DARIO: Character = { ...CHARACTER, id: 'c2', first_name: 'Dario', full_name: 'Dario Conti' };
+
+const [ALDARA, BRUME, CENERE] = (['Aldara', 'Brume', 'Cenere'] as const).map(
+  (name): LoreBook => ({
+    id: `w-${name}`,
+    kind: 'world',
+    character_id: null,
+    name,
+    description: '',
+    scan_depth: 4,
+    token_budget: null,
+    status: 'active',
+    entry_count: 1,
+    created_at: '2026-12-26T10:00:00.000Z',
+    updated_at: '2026-12-26T10:00:00.000Z',
+  }),
+) as [LoreBook, LoreBook, LoreBook];
 
 const isStart = (request: { method: string; url: string }): boolean =>
   request.method === 'POST' && request.url === '/api/v1/conversations';
@@ -75,6 +95,7 @@ describe('NewChatDialog', () => {
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     backend.verify();
   });
 
@@ -106,14 +127,31 @@ describe('NewChatDialog', () => {
       .find((item) => item.textContent?.trim() === 'Inizia conversazione')
       ?.click();
 
+  const worldsGroup = (): HTMLElement | null => dialog().querySelector('lyr-world-picker [role="group"]');
+  const chosenWorlds = (): (string | undefined)[] =>
+    [...(worldsGroup()?.querySelectorAll('[aria-pressed="true"]') ?? [])].map((item) => item.textContent?.trim());
+  const pressWorld = async (name: string): Promise<void> => {
+    [...(worldsGroup()?.querySelectorAll('button') ?? [])].find((item) => item.textContent?.trim() === name)?.click();
+    await settle();
+  };
+
+  /** Opens the dialog and answers its reads. `linked` are the characters that the world of `from` is linked to. */
   async function open(
     characters: readonly Character[] = [CHARACTER],
     scenarios: readonly Partial<Scenario>[] = [],
+    worlds: readonly LoreBook[] = [],
+    from: { scenarioId?: string; worldId?: string } = {},
+    linked: readonly string[] = [],
   ): Promise<void> {
-    const opening = fixture.componentInstance.open();
+    const opening = fixture.componentInstance.open(from);
     backend.expectOne(isRead('characters')).flush({ items: characters });
     backend.expectOne(isRead('scenarios')).flush({ items: scenarios });
     backend.expectOne(isRead('personas')).flush({ items: [PERSONA] });
+    backend.expectOne(isRead('lore/worlds')).flush({ items: worlds });
+    if (from.worldId !== undefined) {
+      const items: Partial<LoreLink>[] = [{ character_id: null }, ...linked.map((id) => ({ character_id: id }))];
+      backend.expectOne(isRead(`lore/books/${from.worldId}/links`)).flush({ items });
+    }
     await opening;
     await settle();
   }
@@ -144,6 +182,7 @@ describe('NewChatDialog', () => {
       other_character_ids: [],
       language: null,
       scenario_id: null,
+      world_ids: [],
       persona_id: 'p1',
       persona_note: null,
       shares_memory: true,
@@ -156,9 +195,8 @@ describe('NewChatDialog', () => {
   });
 
   it('makes a group with a second character, without a scenario, and shows why one is refused (T-GRP-10)', async () => {
-    const dario: Character = { ...CHARACTER, id: 'c2', first_name: 'Dario', full_name: 'Dario Conti' };
     const rain: Partial<Scenario> = { id: 's1', title: 'Pioggia', character_id: null, persona_id: null };
-    await open([CHARACTER, dario], [rain]);
+    await open([CHARACTER, DARIO], [rain]);
     expect(offered('other')).toEqual(['Nessuno: siete in due', 'Dario Conti']);
     await choose('scenario', 's1');
 
@@ -184,6 +222,69 @@ describe('NewChatDialog', () => {
 
     expect(await start()).toMatchObject({ character_id: 'c2', other_character_ids: ['c1'], scenario_id: null });
     expect(dialog().open).toBe(false);
+  });
+
+  it('links the chosen worlds to the new chat, a group too, and works without any world (T-LOR-11)', async () => {
+    await open([CHARACTER, DARIO], [], [ALDARA, BRUME, CENERE]);
+    expect(textOf(worldsGroup()?.getAttribute('aria-labelledby') ?? null)).toBe('Mondi');
+    expect(textOf(worldsGroup()?.getAttribute('aria-describedby') ?? null)).toContain('solo per questa conversazione');
+    expect(chosenWorlds()).toEqual([]);
+
+    await pressWorld('Cenere');
+    await pressWorld('Brume');
+    await pressWorld('Aldara');
+    await pressWorld('Brume');
+    expect(chosenWorlds()).toEqual(['Aldara', 'Cenere']);
+    await choose('other', 'c2');
+    expect(await start()).toMatchObject({ other_character_ids: ['c2'], world_ids: [CENERE.id, ALDARA.id] });
+
+    await open([CHARACTER], [], [ALDARA]);
+    expect(chosenWorlds()).toEqual([]);
+
+    // Worlds that cannot be read, and none at all, leave the choice out and nothing else.
+    const opening = fixture.componentInstance.open();
+    backend.expectOne(isRead('characters')).flush({ items: [CHARACTER] });
+    backend.expectOne(isRead('scenarios')).flush({ items: [] });
+    backend.expectOne(isRead('personas')).flush({ items: [PERSONA] });
+    backend.expectOne(isRead('lore/worlds')).flush(null, { status: 500, statusText: 'Internal Server Error' });
+    await opening;
+    await settle();
+    expect(worldsGroup()).toBeNull();
+    expect(dialog().querySelector('[role="alert"]')).toBeNull();
+    expect(await start()).toMatchObject({ world_ids: [] });
+  });
+
+  it('opens from a world with it chosen and with a character that reads it (T-LOR-11)', async () => {
+    await open([CHARACTER, DARIO], [], [ALDARA, BRUME], { worldId: BRUME.id }, ['archived', 'c2']);
+    expect(select('character')?.value).toBe('c2');
+    expect(chosenWorlds()).toEqual(['Brume']);
+
+    // The world stays with another character, which does not bring it.
+    await choose('character', 'c1');
+    expect(chosenWorlds()).toEqual(['Brume']);
+    expect(await start()).toMatchObject({ character_id: 'c1', world_ids: [BRUME.id] });
+
+    // A world that is not active any more is not chosen, and one that no character reads chooses the first of them.
+    await open([CHARACTER, DARIO], [], [ALDARA], { worldId: BRUME.id });
+    expect(select('character')?.value).toBe('c1');
+    expect(chosenWorlds()).toEqual([]);
+  });
+
+  it('chooses the world that filters the list, and not when it opens from a scenario (T-LOR-11)', async () => {
+    const store = TestBed.inject(ChatsStore);
+    const reading = store.loadWorlds();
+    backend.expectOne(isRead('lore/worlds')).flush({ items: [ALDARA, BRUME] });
+    await reading;
+    const filtering = store.showWorld(ALDARA.id);
+    backend.expectOne(isRead('conversations')).flush({ items: [] });
+    await filtering;
+
+    await open([CHARACTER], [], [ALDARA, BRUME]);
+    expect(chosenWorlds()).toEqual(['Aldara']);
+    const rain: Partial<Scenario> = { id: 's1', title: 'Pioggia', character_id: null, persona_id: null };
+    await open([CHARACTER], [rain], [ALDARA, BRUME], { scenarioId: 's1' });
+    expect(select('scenario')?.value).toBe('s1');
+    expect(chosenWorlds()).toEqual([]);
   });
 
   it('sends the style chosen for the pictures of a new character, anime unless the user picks the other', async () => {
