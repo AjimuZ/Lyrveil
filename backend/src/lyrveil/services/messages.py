@@ -59,7 +59,7 @@ from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import messages_containing
 from lyrveil.ports.events import Announcement
 from lyrveil.services.generation_record import direction_record
-from lyrveil.services.images import ALREADY_SENT_AS_VOICE, ImageService, asks_for_photo
+from lyrveil.services.images import ALREADY_SENT_AS_VOICE, ImageService, asks_for_photo, was_photo_request
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.rounds import add_replies, insert_with_variant, take_place
 from lyrveil.services.voice_clips import remove_files
@@ -132,7 +132,8 @@ class MessageService:
         `intent` `text` always makes a text reply and `image` always an image (ImageService.request, in one
         transaction). `auto` makes an image when `images.auto_detect_requests` is on (the default), the message is at
         most MAX_REQUEST_CHARS long and the request detector reads it as a request in the conversation's language
-        (lyrveil.images.request_detector); any other message gets a text reply. Without an ImageService, `image`
+        (lyrveil.images.request_detector) or, while the character offers a photo, it asks to send that one
+        (lyrveil.images.offer_answer, ADR 0117); any other message gets a text reply. Without an ImageService, `image`
         raises ConflictError and `auto` never detects.
 
         Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, for the
@@ -144,7 +145,7 @@ class MessageService:
         check_text(content)
         if intent == "image" and self._images is None:
             raise ConflictError("La generazione di immagini dalla chat non è ancora disponibile.")
-        if self._images is not None and self._wants_image(conversation_id, content, intent):
+        if self._images is not None and self._wants_image(conversation_id, content, intent, client_message_id):
             return self._images.request(conversation_id, content, client_message_id=client_message_id)
         now = to_utc_text(self._clock())
 
@@ -194,13 +195,18 @@ class MessageService:
         first, *others = [self._current(reply.id) for reply in replies]
         return SentMessage(message=self._current(user.id), reply=first, job=jobs[0], others=tuple(others))
 
-    def _wants_image(self, conversation_id: str, content: str, intent: str) -> bool:
+    def _wants_image(self, conversation_id: str, content: str, intent: str, client_message_id: str | None) -> bool:
         """Tells whether the message becomes an image request: always for the `image` intent, never for `text`, and for
-        `auto` when it reads as one (asks_for_photo). A missing conversation answers False, so the text path raises its
-        NotFoundError."""
-        if intent == "image":
-            return True
-        return intent == "auto" and asks_for_photo(self._engine, conversation_id, content)
+        `auto` when it reads as one (asks_for_photo). A message sent again under the same `client_message_id` is what it
+        was the first time: an offer that came or closed since then changes what its words ask for. A missing
+        conversation answers False, so the text path raises its NotFoundError."""
+        if intent != "auto":
+            return intent == "image"
+        if client_message_id is not None:
+            drew = was_photo_request(self._engine, conversation_id, client_message_id)
+            if drew is not None:
+                return drew
+        return asks_for_photo(self._engine, conversation_id, content, self._clock())
 
     def history(self, conversation_id: str, before_seq: int | None = None, limit: int = DEFAULT_PAGE_SIZE) -> Page:
         """Returns the newest `limit` messages that are not deleted and have `seq` below `before_seq` (the newest of

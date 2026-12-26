@@ -27,6 +27,7 @@ from lyrveil.domain.personas import MAX_NOTE_CHARS, PersonaStatus
 from lyrveil.domain.scenarios import Scenario, ScenarioStatus
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import conversations as repository
+from lyrveil.persistence import image_proposals as proposal_repository
 from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import messages as message_repository
 from lyrveil.persistence import personas as persona_repository
@@ -34,6 +35,7 @@ from lyrveil.persistence import scenarios as scenario_repository
 from lyrveil.persistence import voice as voice_repository
 from lyrveil.persistence.search import match_query
 from lyrveil.services.erasure import Erasure
+from lyrveil.services.image_proposal_rules import waiting_proposal
 from lyrveil.services.personas import NO_PERSONA, guard_text
 
 # The fields PATCH may change (docs/api.md, Conversations). `persona_id` is not one of them: it never changes.
@@ -121,11 +123,16 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _with_written_language(connection: Connection, conversation: Conversation) -> Conversation:
-    """Returns the conversation with the language the user's newest messages are written in (ADR 0099), None when they
-    do not tell."""
+def _opened(connection: Connection, conversation: Conversation, now: datetime) -> Conversation:
+    """Returns the conversation with what only an open chat shows: the language the user's newest messages are written
+    in (ADR 0099), None when they do not tell, and the photo that waits for the user's answer at `now` (ADR 0117)."""
     texts = message_repository.newest_user_texts(connection, conversation.id, READ_MESSAGES)
-    return replace(conversation, written_language=written_language(texts))
+    waiting = waiting_proposal(connection, conversation, now)
+    return replace(
+        conversation,
+        written_language=written_language(texts),
+        image_proposal=None if waiting is None else proposal_repository.document(waiting),
+    )
 
 
 def _write_opening_message(
@@ -273,7 +280,7 @@ class ConversationService:
             found = repository.get(connection, conversation_id)
             if found is None or found.status is ConversationStatus.DELETED:
                 raise NotFoundError(_NO_CHAT)
-            return _with_written_language(connection, found)
+            return _opened(connection, found, self._clock())
 
         return read(self._engine, work)
 
@@ -322,7 +329,7 @@ class ConversationService:
                 repository.update(connection, conversation_id, now, **columns)
             updated = repository.get(connection, conversation_id)
             assert updated is not None
-            return _with_written_language(connection, updated)
+            return _opened(connection, updated, self._clock())
 
         return write(self._engine, work)
 
@@ -342,7 +349,7 @@ class ConversationService:
             repository.mark_read(connection, conversation_id, up_to_seq)
             updated = repository.get(connection, conversation_id)
             assert updated is not None
-            return _with_written_language(connection, updated)
+            return _opened(connection, updated, self._clock())
 
         return write(self._engine, work)
 

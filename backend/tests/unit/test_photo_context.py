@@ -1,6 +1,6 @@
 """T-CON-14 without a database: the photo lines of block 4 (lyrveil/context/photo_context.py, ADR 0083). The place and
 the clothes the last photo of the character shows, only what was drawn, how long each is told, and the words that
-follow real time."""
+follow real time. With T-IMG-29, the line about a photo that waits for an answer (ADR 0117)."""
 
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -8,7 +8,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lyrveil.context.photo_context import MAX_CLOTHES_CHARS, PHOTO_PLACE_MINUTES, SentPhoto, photo_lines
+from lyrveil.context.photo_context import (
+    MAX_CLOTHES_CHARS,
+    PHOTO_PLACE_MINUTES,
+    SentPhoto,
+    photo_lines,
+    proposal_line,
+)
 from lyrveil.domain.card import CharacterCard
 from lyrveil.prompts.image_scene import PREVIOUS_PHOTO_MAX_MINUTES
 
@@ -127,3 +133,11 @@ def test_a_long_description_is_one_line_cut_on_a_word() -> None:
     assert told.startswith("Giacca di tela con molte tasche, molte")
     assert len(told) <= MAX_CLOTHES_CHARS + 1
     assert told.endswith(("tasche.", "molte."))
+
+
+def test_a_photo_that_waits_for_an_answer_is_told_as_not_sent() -> None:
+    """T-IMG-29: the scene and the name are data, so braces in them change nothing."""
+    assert proposal_line("il {molo} al tramonto", "Marta") == (
+        "Hai proposto a Marta una foto: il {molo} al tramonto. Non l'hai ancora mandata: parte solo quando Marta la "
+        "accetta sotto la chat. Non dire che l'hai mandata o che la stai mandando."
+    )

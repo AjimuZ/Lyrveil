@@ -703,8 +703,14 @@ Delivered in revision `0014` (P05.5a). The keys to `conversations` and `messages
 (`characters.purge` deletes the proposals first), and `status` has a `CHECK` list. A `CHECK` ties the status to
 `decided_at`: a row is `pending` exactly while `decided_at` is NULL. `scene_json` holds the validated
 `ImageProposalResult` and `reason` repeats its reason; the API shows the scene text. A proposal expires 24 hours after
-`created_at`, which no column records: `accept`, `reject` and `expire_stale` compare the time. Indexes:
-`(conversation_id, created_at)` and `(status, created_at)`.
+`created_at`, which no column records: `accept`, `reject`, the trigger of the next question (`queue_proposal_if_due`)
+and the read of the waiting one compare the time. Since P30 ([ADR
+0117](decisions/0117-a-photo-that-the-character-offers.md)) a `pending` row also becomes `expired` when the message of
+`message_id`, or an earlier one of the chat, changes
+([Invalidation](memory-engine.md#invalidation-after-message-changes)) or the user asks for another photo, and a message
+that asks to send the photo makes it `accepted` with its `image_request` job. The rows of the `image_proposal` jobs in
+`generation_jobs` count with these for the pause between two questions, since a model that answers no leaves no
+proposal. Indexes: `(conversation_id, created_at)` and `(status, created_at)`.
 
 ## Scheduling and settings
 

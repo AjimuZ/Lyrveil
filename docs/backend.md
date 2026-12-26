@@ -1,6 +1,26 @@
 # Backend
 
-Status: accepted (2026-11-01). Implementation: partial. Delivered in P01.3a: the package files, `settings.py`, `logs.py`, the application factory in `main.py`, the Dockerfile with its test stage, and the quality gates. Delivered in P01.3b: the SQLite engine with the WAL and FTS5 check, the Alembic baseline, and the two health routes. Delivered in P01.4a: the orchestrator's `pyproject.toml`, `uv.lock`, a Dockerfile with its `lock`, `lockfile` and `test` stages but no runtime stage yet, and `state_machine.py` with its gates and tests. Delivered in P01.4b: `container_gate.py`, with HTTPX as the orchestrator's first runtime dependency, its tests, and the Docker socket scans of both packages. Delivered in P02.3a: the `TextRuntime` port and `KoboldCppRuntime` ([Text runtime](#text-runtime)). Delivered in P02.3b: `PromptFormatter` for the three template families ([Prompt formatter](#prompt-formatter)). Delivered in P02.4: the `generation_jobs` table, `JobQueue`, `JobScheduler` with leases and heartbeats, and the restart recovery ([Job queue](#job-queue)). Delivered in P02.5c: `events/hub.py` with the replay buffer, the events of `/ws`, `ChatInferenceService` as the handler of `chat_reply` and `chat_regenerate`, the job worker in the application's lifespan and the recovery of interrupted replies ([Streaming persistence](#streaming-persistence)). Delivered in P03.3: `prompts/gbnf.py` and `prompts/structured.py` for structured output, and the `character_draft` handler ([Job handlers](#job-handlers)). Delivered in P03.6a: `consistency/content_guard.py`, the content guard for character data ([Security](security.md#character-data)). Delivered in P04.2a: the `memory_extraction` handler and its trigger after a reply ([Job handlers](#job-handlers)). Reconciled on 2026-11-09: the backend packages, services and handlers of phases P02 to P07 are delivered too, each described in the section below that names its phase, and the orchestrator's `main.py`, `api.py`, `lifecycle.py`, `supervisor.py` and `gpu_monitor.py` exist. Not delivered: `PromptTemplateService` (see the services table), and the `image_proposal` job handler. `start.cmd` starts the orchestrator since 2026-12-15 ([ADR 0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). `orchestrator/.../settings.py` listed in the layout does not exist.
+Status: accepted (2026-11-01). Implementation: partial. Delivered in P01.3a: the package files, `settings.py`,
+`logs.py`, the application factory in `main.py`, the Dockerfile with its test stage, and the quality gates. Delivered in
+P01.3b: the SQLite engine with the WAL and FTS5 check, the Alembic baseline, and the two health routes. Delivered in
+P01.4a: the orchestrator's `pyproject.toml`, `uv.lock`, a Dockerfile with its `lock`, `lockfile` and `test` stages but
+no runtime stage yet, and `state_machine.py` with its gates and tests. Delivered in P01.4b: `container_gate.py`, with
+HTTPX as the orchestrator's first runtime dependency, its tests, and the Docker socket scans of both packages. Delivered
+in P02.3a: the `TextRuntime` port and `KoboldCppRuntime` ([Text runtime](#text-runtime)). Delivered in P02.3b:
+`PromptFormatter` for the three template families ([Prompt formatter](#prompt-formatter)). Delivered in P02.4: the
+`generation_jobs` table, `JobQueue`, `JobScheduler` with leases and heartbeats, and the restart recovery ([Job
+queue](#job-queue)). Delivered in P02.5c: `events/hub.py` with the replay buffer, the events of `/ws`,
+`ChatInferenceService` as the handler of `chat_reply` and `chat_regenerate`, the job worker in the application's
+lifespan and the recovery of interrupted replies ([Streaming persistence](#streaming-persistence)). Delivered in P03.3:
+`prompts/gbnf.py` and `prompts/structured.py` for structured output, and the `character_draft` handler ([Job
+handlers](#job-handlers)). Delivered in P03.6a: `consistency/content_guard.py`, the content guard for character data
+([Security](security.md#character-data)). Delivered in P04.2a: the `memory_extraction` handler and its trigger after a
+reply ([Job handlers](#job-handlers)). Reconciled on 2026-11-09: the backend packages, services and handlers of phases
+P02 to P07 are delivered too, each described in the section below that names its phase, and the orchestrator's
+`main.py`, `api.py`, `lifecycle.py`, `supervisor.py` and `gpu_monitor.py` exist. Not delivered: `PromptTemplateService`
+(see the services table). `start.cmd` starts the orchestrator since 2026-12-15 ([ADR
+0056](decisions/0056-start-the-orchestrator-and-write-the-image-launch-file.md)). `orchestrator/.../settings.py` listed
+in the layout does not exist.
 
 The backend and the orchestrator are two separate Python 3.12 packages. Neither imports
 the other. They share only the [control API](api.md#control-api).
@@ -32,9 +52,9 @@ backend/
     memory/              MemoryManager, extraction, retrieval, consistency, summaries; text.py and stopwords/*.txt
                          (normalization, stop words, Snowball stems, safe FTS queries; P04.1; fingerprints, P04.2a),
                          window.py (extraction windows and triggers; P04.2a), request_words.py (reads the word lists of
-                         what a message asks for: a photo, a voice message), consistency.py (the pure consistency
-                         rules; P04.2b; the tombstone guard, P04.2c), retrieval.py (scoring, selection, labels
-                         and past-intent cues; P04.3), the rest planned
+                         what a message asks for: a photo, the one that is offered, a voice message),
+                         consistency.py (the pure consistency rules; P04.2b; the tombstone guard, P04.2c),
+                         retrieval.py (scoring, selection, labels and past-intent cues; P04.3), the rest planned
     consistency/         CharacterStateManager, ReplyNormalizer, reply checks, content guard; state.py (the state
                          manager's bounded deltas and replay; P04.6)
     context/             ContextBuilder, token budgets, length bands, block texts, token counts
@@ -114,6 +134,7 @@ speech/
 | `PromptTemplateService` | `prompts` | Designed to load versioned templates by language, render them and provide grammars. Not delivered as a service (reconciled 2026-11-09): the prompts are Python modules and text files in `prompts/`, and the grammars are in `gbnf.py` and `structured.py`. |
 | `ChatInferenceService` | `services` | Runs a reply: lease, context, stream through the normalizer, [reply checks](consistency-engine.md#reply-checks), at most one corrective regeneration, persistence. Delivered in P02.5c: the stream and the persistence, under the lease the scheduler holds; since P04.5 the context is `ContextBuilder`'s; since P04.8a the stream goes through the normalizer; since P04.8b through the reply checks, with the corrective generation and the adaptive notes. |
 | `ImageGenerationService` | `images` | Image jobs by stage, ComfyUI progress, persistence. |
+| `ImageProposalService`, `ImageProposalDecisionService` | `services` | The photos that a character offers ([Contextual mode](image-generation.md#contextual-mode)). The first stores a proposal and the user's answer (P05.5a), the second is the handler of `image_proposal`, written in P30 ([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)). |
 | `VisualConsistencyService` | `images` | Visual PromptBuilder, structured identity, wardrobe, tag vocabulary, sanitizer, scene filter, seed policy. |
 | `JobScheduler` | `jobs` | Durable queue, selection, mode requests, retries, cancellation, preemption. |
 | `SchedulerService` | `scheduling` | Evaluates proactive rules and creates jobs. In the same pass, queues the memories of a chat that went quiet ([idle flush](memory-engine.md#delivered-in-p251), P25.1). Once at startup it applies the [missed-event policies](scheduler.md#missed-events) (P07.3) and writes the `missed_events` notification. |
@@ -342,10 +363,12 @@ returns `PreparedImage`:
 - `caption`: `write_caption` builds the chat's reply prompt with `ContextRequest.extra_line` set to
   `image_caption_line`, no photo lines (ADR 0083) and the band capped at 120, samples it with `reply_request` (the reply
   settings, shared with `ChatInferenceService`), and streams one generation through `TurnCutoff`, `ReplyNormalizer` and
-  the reply checks, publishing nothing. `Caption.text` is None when the caption failed, and `failure` says why.
+  the reply checks, publishing nothing. `Caption.text` is None when the caption failed, and `failure` says why. When the
+  context has no message to answer, because the character offered the photo (ADR 0117), the line is
+  `ContextRequest.instruction` instead, as for a proactive message.
 - `scene`: `generate_scene` runs `generate_structured` under `scene_grammar` (`prompts/image_scene.py`), with the
-  caption and the previous photo in the prompt, and falls back to `fallback_scene` when the output and its repair are
-  refused. `GeneratedScene.fallback` records it.
+  caption and the previous photo in the prompt, without the character's name in the scene of an offer (`unnamed`), and
+  falls back to `fallback_scene` when the output and its repair are refused. `GeneratedScene.fallback` records it.
 - `prompt`: `VisualConsistencyService.build` on the scene.
 - `aspect`, `width`, `height`: `resolve_aspect` and `final_size` of `images/workflows.py`.
 
@@ -359,8 +382,9 @@ since [ADR 0073](decisions/0073-the-character-picture-replaces-character-cards.m
 worker registers no handler and such jobs wait). Each stage hands the next one the whole payload:
 
 - `prompt` (llm): runs `ImagePromptStage` on the reply context of the job's message (`load_context_request` at its
-  `seq`) and chooses the seed unless the request gave one. The payload then holds the caption and its checks, the scene,
-  the final prompts, the outfit key, the aspect and the size.
+  `seq`; for a job whose payload says `"offer": "button"`, with an instruction, so the whole chat before the photo is
+  history) and chooses the seed unless the request gave one. The payload then holds the caption and its checks, the
+  scene, the final prompts, the outfit key, the aspect and the size.
 - `render` (image): `build_workflow` with the quality preset and the profile's checkpoint; the second attempt uses the
   tiled file. Since P06.4 a second out of memory on **Alta** gets one tiled **Rapida** try (`render_retry`,
   [Failures](image-generation.md#failures)). `ComfyUiRuntime.render` publishes `image.progress`, and the file is staged
@@ -398,12 +422,35 @@ Delivered in P05.5a ([Modes](image-generation.md#delivered-in-p055a)):
   `images.auto_detect_requests` (default on) and `images.contextual_enabled` (default off).
 - `ImageService.request` takes `steps` and `cfg` (`_sampling` in `ImageGenerationService` falls back to the settings),
   `request_asset` queues a job with no conversation or message (character mode), and `queue_proposed` queues the image
-  of an accepted proposal inside the caller's transaction.
+  of an accepted proposal inside the caller's transaction. The payload of a photo that the character offered says how
+  the user said yes: `offer` is `button` or `words`.
 - The `persist` stage links a character-mode image as a `character_assets` row (`persistence.assets.link_generated`)
   and publishes `image.completed` with `message_id: null` when there is no message.
-- `services/image_proposals.py` holds `ImageProposalService` (`queue_if_due`, `propose`, `accept`, `reject`,
-  `expire_stale`) on `persistence/image_proposals.py` and the `image_proposals` table (revision `0014`). The
-  `image_proposal` job handler is not written, so `main()` registers none and nothing calls `queue_if_due` yet.
+- `services/image_proposals.py` holds `ImageProposalService` (`record`, `accept`, `reject`) on
+  `persistence/image_proposals.py` and the `image_proposals` table (revision `0014`).
+
+Written in P30 ([Contextual mode](image-generation.md#contextual-mode),
+[ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)):
+
+- `services/image_proposal_rules.py` holds what needs only the database, so the replies and the conversations can use it
+  without an import cycle: `queue_proposal_if_due`, the trigger, `waiting_proposal`, the proposal that the user can
+  answer now, `takes_waiting`, whether a message asks for that one, and `asked_photo` with `close_asked`, what a photo
+  asked for in words draws and what becomes of that proposal. `ChatInferenceService` runs the trigger after the memory
+  triggers, in their transaction, when its `proposals` argument is true; `main()` sets it when the worker has an image
+  runtime. A full queue queues nothing, logged as `image_proposal_not_queued`, and leaves the memory jobs as they are.
+- `images/offer_answer.py` holds the pure `takes_offer(text, language, scene=..., name=..., near=...)`: whether a whole
+  message asks to send the offered photo, by the lists `prompts/<code>/image_offer_*.txt`. `name` is the first name of
+  the character, which changes nothing in the message, and `near` tells whether words that do not name the photo still
+  mean it. `scene`, what was offered, tells whether *il selfie* is that photo. `takes_waiting` gives it all three.
+  `asks_for_photo` calls `takes_waiting` to tell a photo from a reply, and `asked_photo` to choose what is drawn, in the
+  transaction that queues the photo: `ImageService.request` for a written request and `ImageService.queue_dictated` for
+  a voice note.
+- `services/image_proposal_decision.py` holds `ImageProposalDecisionService`, the handler of `image_proposal`, which
+  `main()` registers with the image runtime. The result of the job has a `status`: `proposed` (with `proposal_id`),
+  `declined` (nothing to show), `refused` (the scene may not be offered, or the chat takes no proposal now) or
+  `moved_on` (a photo came before the job started, the newest message had no words yet or was more than an hour old, or
+  the chat changed while the model decided). Two refused answers end the job with `STRUCTURED_OUTPUT_INVALID`, not
+  retried. It logs `image_proposal_decided` with the status and no text.
 
 ### Speech runtime
 
@@ -741,11 +788,11 @@ Since P06.5 ([Safe shutdown](gpu-orchestration.md#safe-shutdown)):
 
 | Kind | Handler flow |
 | --- | --- |
-| `chat_reply`, `chat_regenerate` | Lease, `ContextBuilder`, stream through `ReplyNormalizer`, reply checks, at most one corrective regeneration, commit, release, then extraction trigger. |
+| `chat_reply`, `chat_regenerate` | Lease, `ContextBuilder`, stream through `ReplyNormalizer`, reply checks, at most one corrective regeneration, commit, release, then extraction trigger and, since P30, the trigger of `image_proposal`. |
 | `character_draft` | Lease, structured generation, safety check, tags of the look, store draft in `result_json`. |
 | `image_request` | Stages in [Image generation](image-generation.md#job-stages). |
 | `visual_profile_translate` | Lease, structured generation of `VisualIdentityResult` under a vocabulary grammar, sanitizer, store the tags of the fields that wait for them as a new version ([Visual consistency](#visual-consistency)). |
-| `image_proposal` | Lease, structured generation, store a proposal when valid. |
+| `image_proposal` | Lease, structured generation, then in one transaction read the newest messages again and store a proposal when it is valid and they are the same. Written in P30. |
 | `proactive_message` | Stages `decide` and `generate`, both run by `ProactiveMessageService` in the first one. See [Scheduler](scheduler.md#generation-flow). |
 | `summary_checkpoint` | Lease, structured generation, store a checkpoint. |
 | `memory_extraction`, `memory_reevaluation` | Lease, structured generation, consistency rules, commit with cursor. |

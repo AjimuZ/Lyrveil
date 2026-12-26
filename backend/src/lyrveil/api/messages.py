@@ -210,10 +210,10 @@ def send_message(
     conversation_id: str, body: SendMessage, request: Request, service: MessageService = Service
 ) -> SendResult:
     """Saves the user's message and queues the character's reply, which is an image when `intent` is `image` or, for
-    `auto`, when the request detector reads the message as an image request. In a group every member that the message
-    calls gets a reply of its own. Sending the same `client_message_id`
-    again returns the first result. 404 for a missing or deleted chat, 409 for an archived chat or a full queue, 413
-    over 8000 characters and 422 for blank text, or for an `image` intent over 1000 characters."""
+    `auto`, when the request detector reads the message as an image request, or when it asks to send the photo that the
+    character offers. In a group every member that the message calls gets a reply of its own. Sending the same
+    `client_message_id` again returns the first result. 404 for a missing or deleted chat, 409 for an archived chat or a
+    full queue, 413 over 8000 characters and 422 for blank text, or for an `image` intent over 1000 characters."""
     sent = service.send(conversation_id, body.content, client_message_id=body.client_message_id, intent=body.intent)
     _wake_worker(request)
     return SendResult(

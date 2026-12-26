@@ -43,6 +43,7 @@ from lyrveil.domain.card_tags import fields_to_translate, has_tags, record_after
 from lyrveil.domain.conversations import MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError, DomainError
 from lyrveil.domain.identifiers import from_utc_text, to_utc_text
+from lyrveil.domain.image_proposals import OFFER_BY_BUTTON
 from lyrveil.domain.messages import Message, MessageStatus, VariantStatus, content_hash, message_document
 from lyrveil.images.portrait import PORTRAIT_SCENE, portrait_prompt
 from lyrveil.images.seeds import policy_seed
@@ -411,6 +412,7 @@ class ImageGenerationService:
             aspect=aspect,
             outfit=payload.get("outfit"),
             previous=target.previous,
+            offered=payload.get("offer") is not None,
         )
         prepared = await self._stage.run(request, target.chat, context.genkey)
         seed = payload.get("seed")
@@ -514,7 +516,12 @@ class ImageGenerationService:
 
     def _load_target(self, job: Job) -> _Target | None:
         """Returns the card and reply context of the job's message, or None when the message is gone. Blocks: run it in
-        a thread."""
+        a thread.
+
+        No message of the user asks for a photo that the character offered and that the button accepted
+        (OFFER_BY_BUTTON, ADR 0117). Its context is that of a proactive message: every readable message before the
+        image is history, the one that led to the offer included, and what the image shows joins the memory query."""
+        unasked = job.payload.get("offer") == OFFER_BY_BUTTON
 
         def load(connection: Connection) -> _Target | None:
             message = None if job.message_id is None else repository.get_message(connection, job.message_id)
@@ -526,6 +533,8 @@ class ImageGenerationService:
                     message.conversation_id,
                     message.seq,
                     now=self._clock(),
+                    instruction="" if unasked else None,
+                    hint=job.payload["request"] if unasked else "",
                     zone=self._zone,
                     character_id=message.character_id,
                 )

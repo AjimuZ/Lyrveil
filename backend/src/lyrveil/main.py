@@ -98,6 +98,8 @@ from lyrveil.services.conversations import ConversationService
 from lyrveil.services.daily_backup import DailyBackup
 from lyrveil.services.erasure import Erasure
 from lyrveil.services.image_generation import ImageGenerationService
+from lyrveil.services.image_proposal_decision import ImageProposalDecisionService
+from lyrveil.services.image_proposals import ImageProposalService
 from lyrveil.services.images import ImageService
 from lyrveil.services.memory_extraction import MemoryExtractionService
 from lyrveil.services.migration_backup import MigrationRefusedError, back_up_before_migration
@@ -159,7 +161,8 @@ class Worker:
     summary and prompt budget settings, and optionally a factory of the image runtime with the image settings and the
     mode calls of the orchestrator.
 
-    Without `image_runtime` the worker has no `image_request` handler and such jobs wait in the queue. With
+    Without `image_runtime` the worker has no `image_request` handler and such jobs wait in the queue, and no character
+    offers a photo (ADR 0117). With
     `mode_switch`, the scheduler reads the GPU mode from the orchestrator and asks for the mode its queue needs,
     instead of calling `current_mode` (JobScheduler). With `gpu_states`, GpuStateFollower publishes each GPU state as
     `gpu.state`. With `launch_levels`, a text run out of memory and a failed load the orchestrator classified as out
@@ -221,10 +224,10 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
 
     The worker runs `chat_reply` and `chat_regenerate` with ChatInferenceService, `proactive_message` with
     ProactiveMessageService, `character_draft` with CharacterCreatorService, `visual_profile_translate` with
-    VisualProfileTranslationService, `memory_extraction` and
-    `memory_reevaluation` with MemoryExtractionService, `summary_checkpoint` with SummaryService, `image_request` with
-    ImageGenerationService when the Worker has an image runtime, and is kept in `app.state.scheduler` meanwhile. The
-    speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and in
+    VisualProfileTranslationService, `memory_extraction` and `memory_reevaluation` with MemoryExtractionService and
+    `summary_checkpoint` with SummaryService. When the Worker has an image runtime, it also runs `image_request` with
+    ImageGenerationService and `image_proposal` with ImageProposalDecisionService. It is kept in `app.state.scheduler`
+    meanwhile. The speech runtime, when the Worker has one, is in `app.state.speech` for the same time, and in
     `app.state.picture_reader` when it reads pictures too (ADR 0116). A second JobScheduler on
     the same queue, in `app.state.speech_scheduler`, runs `voice_transcription` with it (VoiceTranscriptionService)
     and `voice_synthesis` (VoiceSynthesisService), beside the first (ADR 0094, ADR 0095). With the speech runtime and
@@ -274,6 +277,7 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
             summaries=worker.summaries,
             context=worker.context,
             spoken=spoken,
+            proposals=image_runtime is not None,
             zone=app.state.settings.zone,
         )
         drafts = CharacterCreatorService(engine, runtime, template=template_source)
@@ -313,6 +317,14 @@ async def _job_worker(app: FastAPI) -> AsyncIterator[None]:
                 worker.images,
                 reply_source,
                 context=worker.context,
+                zone=app.state.settings.zone,
+            )
+            handlers[JobKind.IMAGE_PROPOSAL] = ImageProposalDecisionService(
+                engine,
+                runtime,
+                ImageProposalService(engine, ImageService(engine, app.state.media)),
+                app.state.events,
+                template=template_source,
                 zone=app.state.settings.zone,
             )
         speech_scheduler: JobScheduler | None = None

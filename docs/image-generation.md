@@ -1,7 +1,12 @@
 # Image generation
 
 Status: accepted (2026-11-01), revised 2026-11-05 for image profiles and two-pass rendering, and 2026-11-06 for the
-structured identity, scenes and captions. Implementation (2026-11-09): delivered in P05 and P06 and passed by their automated exits, which use the fake text model and the fake ComfyUI. The whole stack has rendered real images since GPU.6 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the manual acceptance (P05.EXIT-HW) and the grid of P05.8 are pending. ComfyUI itself rendered the backend's graphs on the GPU in GPU.5 (T-GPU-06, the render times and peaks of T-IMG-14), driven by a test client rather than the backend. The "Not delivered" notes below name what is still missing, such as the `image_proposal` job handler, the lightbox in the conversation and the regeneration route.
+structured identity, scenes and captions. Implementation (2026-11-09): delivered in P05 and P06 and passed by their
+automated exits, which use the fake text model and the fake ComfyUI. The whole stack has rendered real images since
+GPU.6 ([evidence](verification/2026-11-25-gpu-mode-switches.md)); the manual acceptance (P05.EXIT-HW) and the grid of
+P05.8 are pending. ComfyUI itself rendered the backend's graphs on the GPU in GPU.5 (T-GPU-06, the render times and
+peaks of T-IMG-14), driven by a test client rather than the backend. The "Not delivered" notes below name what each part
+left out, and what brought it since.
 
 Images are normal messages. The text model writes a structured scene and a caption, code builds the prompt, ComfyUI
 renders it, and the backend stores the result independently of the runtime. The GPU hand-over is described in
@@ -56,19 +61,55 @@ positive costs one click. `images.auto_detect_requests` turns the detector off, 
 **Rigenera** in **Immagini** and the avatar tools still draw. A test file holds at least 50 positive and 50
 negative phrases.
 
+**The photo that is offered** (P30, [ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)). While the
+character [offers a photo](#contextual-mode), a message that asks to send it draws that one: its scene is the request
+of the job, and the message keeps its words. `lyrveil.images.offer_answer` reads the whole message, in every language
+that has the lists: at least one phrase that asks, and no word that is in none of the three. The first name of the
+character changes nothing: `Luna, mandamela!` is `mandamela`. What may stand around a phrase that asks may also stand
+inside it, as in `Mandami pure la foto`. `Mandami il selfie` means the offer only when that is a selfie, and `let me
+see` only with a yes or a please, because it also opens a thought: `Let me see... yes`.
+
+| List (`prompts/it/`, `prompts/en/`) | Examples |
+| --- | --- |
+| `image_offer_photo.txt`: asks for the photo by its name, at any time while the offer waits | `mandami la foto`, `mandami quella foto`, `mi mandi la foto`, `voglio vedere la foto`; `send me the photo`, `show me that picture` |
+| `image_offer_send.txt`: asks to send or to show, only while the offer is near | `mandamela`, `manda`, `me la mandi`, `fammi vedere`, `voglio vederla`, `mandami una foto`; `send it`, `show me`, `yes, let me see`, `send me a photo` |
+| `image_offer_around.txt`: what may stand around them | `sì`, `dai`, `certo`, `perché no`, `non vedo l'ora`, `per favore`, `pure`, `subito`, `grazie`; `yes`, `sure`, `why not`, `please`, `now`, `really`, `thanks` |
+
+The offer is near while at most 2 messages of the character came after the one that it followed
+(`PROPOSAL_NEAR_REPLIES`). A reply that is still awaited does not count. Later, `fammi vedere!` answers something newer,
+such as "Ho finito il quadro!".
+
+So `Sì dai, mandamela!`, `Send it, please` and, as an echo of the card, `Sì, mandami una foto` take the offer. So does
+the text that **Chiedi una foto** writes. A bare `sì` does not, because it may answer what the character has just asked,
+and `mandami un'altra foto`, `mandami una foto di te`, `mandami la foto del gatto`, `mandala a Marta`, `mandala domani`
+and `non mandarla` do not either. A message that the detector reads as a request and that does not take the offer draws
+its own words, and the offer closes; any other one gets a reply, and the offer stays. A voice note and the text typed
+for one that nobody heard follow the same rule, and so does the request of `POST /conversations/{id}/images`. With
+`images.auto_detect_requests` off no message and no note takes the offer.
+
 A request for the likeness of a [real person](security.md#real-people), such as `mandami una foto dove sei la sosia di Anna
 Rossi`, is refused with its reason, by either way, and nothing is saved.
 
 ### Contextual mode
 
-Disabled by default with `images.contextual_enabled = false`. No image is ever generated automatically after a message.
-In a group nobody proposes one ([ADR 0090](decisions/0090-group-conversations.md)).
+Disabled by default with `images.contextual_enabled = false`, the switch **Foto proposte dal personaggio** of
+**Impostazioni**. No image is ever generated automatically after a message. In a group nobody proposes one
+([ADR 0090](decisions/0090-group-conversations.md)), and without an image runtime nobody does.
 
-When enabled:
+When enabled, since P30 ([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)):
 
-1. After a reply, at most once every `images.proposal_min_messages` messages (default 20) and at most once per hour, a background
-   `image_proposal` job runs in `LLM_READY`.
-2. The model returns a structured decision:
+1. After a stored reply, a background `image_proposal` job is queued when it is time to ask: the chat is active, no
+   proposal waits and no such job is queued or running, the last question is at least an hour old, and
+   `images.proposal_min_messages` messages (20) came after both the last question and the last photo of the chat. A
+   question counts whatever became of it, so a model that answered no is not asked again after the next reply. The job
+   runs in `LLM_READY` once the user is idle, and is tried once.
+2. The model reads the newest 8 messages, the state of the chat (block 4) and the
+   [lines about the last photo](#input-to-the-model), and no memories. `propose` is true only when the character has
+   just spoken of something that can be seen and that the user would like to see now, and the prompt calls no the usual
+   answer. A scene that shows the character says so by name, as in *un selfie di Nerea sul divano*, for the card and the
+   caption; the scene prompt [reads another word](#input-to-the-model). The prompt is
+   `lyrveil/prompts/image_proposal.py`, version `image_proposal.v1` ([what it holds](prompting.md#other-templates)). The
+   answer is a structured decision, with one repair:
 
    ```python
    class ImageProposalResult(BaseModel):
@@ -78,10 +119,26 @@ When enabled:
        reason: Annotated[str, StringConstraints(max_length=200)]
    ```
 
-3. The backend validates it and applies the content guard and the rule on [real people](security.md#real-people). Only a valid `propose = true` creates an `image_proposals` row and the
-   `image.proposed` event.
-4. The conversation shows a card: "Nerea vorrebbe mandarti un'immagine: *la mappa aperta sul tavolo del porto*. **Sì** / **No**".
-5. Only **Sì** creates `image_request`. Unanswered proposals expire after 24 hours.
+3. The backend validates it and applies the content guard and the rule on [real people](security.md#real-people). Only a
+   valid `propose = true` creates an `image_proposals` row and the `image.proposed` event, and only while the messages
+   that the model read are still the newest of the chat, with the same words. A message of any kind that comes while the
+   model decides stops the proposal. The model is not even asked when a photo came after the question was queued, when
+   the newest message has no words yet, such as a voice note that waits for its transcript, or when it is more than an
+   hour old: a question that waited while the application was closed is about a talk that ended.
+4. The conversation shows a card, "Nerea vorrebbe mandarti una foto", with the scene, such as *la mappa aperta sul
+  tavolo del porto*, and **Sì** / **No**. The chat document carries the waiting proposal ([API](api.md#conversations)),
+  so a reload and another device show it too.
+5. Only a yes creates `image_request`: **Sì**, or a message that asks to send the photo
+   ([Manual mode](#manual-mode)), which makes the proposal `accepted` too. Either button publishes
+   `image.proposal_closed`, so the card leaves the other devices; after a yes in words it leaves when the photo enters
+   the chat there. A full queue leaves the proposal waiting. **Sì** leaves no message of the user, so the
+   [caption](#caption) and the scene of that photo are written from the whole chat.
+6. A proposal that nobody answers expires after 24 hours. It expires at once when the user asks for another photo, and
+   when the message it followed, or an earlier one, is edited, deleted, written again or shown in another version
+   ([Invalidation](memory-engine.md#invalidation-after-message-changes)). Drawing an earlier photo again leaves it.
+7. While it waits, the character knows what it has offered and that it has not sent it
+   ([block 4](prompting.md#block-4-state-and-time)), so a written "sì, dai" is understood, though it draws nothing, and
+   the character does not say that the photo is on its way.
 
 ### Character mode
 
@@ -127,7 +184,7 @@ portrait's graph node by node for their card and seed
 ### Delivered in P05.5a
 
 Backend only; the image button and the avatar button followed in [P05.5b](#delivered-in-p055b). The proposal card and
-the settings screen are still to come, and the gallery is P05.6. Until P05.7, `main()` started the worker without an
+its switch came in P30, and the gallery is P05.6. Until P05.7, `main()` started the worker without an
 image runtime, so the jobs waited in the queue; since P05.7 they run through the orchestrator's mode switch
 ([Delivered in P05.7](#delivered-in-p057)).
 
@@ -158,8 +215,9 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   language, while `images.auto_detect_requests` is on (the default; the key lives in `application_settings`, and the
   settings hub changes it since P22.3).
   `intent: text` and every other message keep the `chat_reply` job. Nothing is saved for a request the
-  full queue refuses; the same `client_message_id` returns the first image request, and one that was sent as text answers
-  `409`. Without an `ImageService` the service never detects and `image` answers `409`.
+  full queue refuses. The same `client_message_id` returns the first answer, a photo or a text reply, whatever its words
+  ask for by then; with `intent: image` one that was sent as text answers `409`. Without an `ImageService` the service
+  never detects and `image` answers `409`.
 - **Explicit request.** `POST /conversations/{id}/images` takes `request`, `aspect`, `outfit`, `quality`, `seed`, `steps`
   (10 to 50) and `cfg` (2 to 12, [why](#first-pass)). `steps` and `cfg` travel in the job's payload, run in the workflow and are stored with
   the image; a regeneration reuses the stored ones.
@@ -170,18 +228,14 @@ image runtime, so the jobs waited in the queue; since P05.7 they run through the
   purpose with `source = generated` and `generated_image_id`; a generated avatar becomes primary only if the character has
   none. The asset shares the image's files, so deleting the asset leaves them; they go with the image (P05.6).
   `image.completed` is published with `message_id: null`.
-- **Contextual mode** (`ImageProposalService`). `images.contextual_enabled` is off by default. `queue_if_due` queues an
-  `image_proposal` job only when it is on, the chat is active, no proposal or job is waiting, the newest proposal is over
-  an hour old and `images.proposal_min_messages` messages came after the message it followed. `propose` stores the
-  decision as a `pending` row and publishes `image.proposed` only when the setting is still on, `propose` is true, the
-  scene is not blank, the content guard accepts the scene and the reason, and the message is a live message of an
-  active chat. `accept` queues the image (a character message with the scene as its request) together with the status
-  change; `reject` closes the proposal; both answer `409` for one already answered or older than 24 hours, which becomes
-  `expired`. Routes: `POST /image-proposals/{id}/accept` and `/reject`.
-- **Not delivered.** The model step that writes the decision (the `image_proposal` job handler, its prompt and grammar)
-  and the call to `queue_if_due` after a reply: until they exist, a proposal can only be stored through
-  `ImageProposalService.propose`. There is no route that lists the pending proposals, and no job that expires them:
-  `expire_stale` exists, and `accept` and `reject` expire the proposal they find too old.
+- **Contextual mode** (`ImageProposalService`). `record` stores a decision as a `pending` row only when the setting is
+  still on, `propose` is true, the scene is not blank, the content guard accepts the scene and the reason, the scene
+  asks for no real person, the message is a live message of an active chat that is not a group, and no other proposal
+  waits. `accept` queues the image (a character message with the scene as its request) together with the status change;
+  `reject` closes the proposal; both answer `409` for one already answered or older than 24 hours, which becomes
+  `expired`. Routes: `POST /image-proposals/{id}/accept` and `/reject`. Since P30 the question is asked and decided too
+  ([Contextual mode](#contextual-mode)): `queue_proposal_if_due` runs after each reply and expires the proposals older
+  than 24 hours, and `ImageProposalDecisionService` is the handler of `image_proposal`.
 
 ### Delivered in P05.5b
 
@@ -204,9 +258,9 @@ The screens for manual and character mode ([Conversation](frontend.md#2-conversa
   spec delivers the progress frames and the job reads itself, and does not show a real image. Since P05.7 the
   end-to-end project's worker does draw with the fake ComfyUI, so the spec drops the real worker's image frames to keep
   each step checkable.
-- **Not delivered.** The proposal card and the settings screen of the modes. The cancel action on the bubble,
-  **Ferma**, came in P22.6, and the photo full screen with **Rigenera** in P25.14
-  ([screen 2](frontend.md#2-conversation)).
+- **Came later.** The switch of manual mode, **Foto su richiesta**, in P22.3; the cancel action on the bubble,
+  **Ferma**, in P22.6; the photo full screen with **Rigenera** in P25.14; the proposal card and the switch of contextual
+  mode in P30 ([screen 2](frontend.md#2-conversation)).
 
 ### Delivered in P05.7
 
@@ -288,6 +342,10 @@ Rules:
 
 - A grammar built for each request limits `outfit` to `usual`, the character's outfit keys and `scene`. When `clothing` is locked,
   `scene` is not offered. When the user picks an outfit in the form, the grammar allows only that one.
+- In the request that comes from a photo that the character [offered](#contextual-mode), its first name becomes *il
+  personaggio*, or *the character* in an English chat, the words of the template's rules (`unnamed`, P30): a name would
+  be somebody else there, and *Luna* could be the moon. After an article it is a thing, as in *la Luna sul mare*, and
+  stays; so does a name that the user wrote.
 - `expression`, `pose` and `lighting` accept vocabulary tags only. The other lists accept free tags of at most 4 words.
 - The template is `image_scene.v5.j2` (`image_scene.v1` until [ADR 0054](decisions/0054-photos-asked-for-in-words.md), `image_scene.v2` until [ADR 0061](decisions/0061-real-time-on-by-default.md), `image_scene.v3` until [ADR 0070](decisions/0070-a-photo-keeps-the-place-and-clothes-of-the-chat.md), `image_scene.v4` until [ADR 0071](decisions/0071-a-photo-shows-what-was-asked.md)), with one worked example.
 - The four fields `subject`, `others`, `others_look` and `focus` have defaults, so a scene stored before them still
@@ -361,17 +419,24 @@ most 120. If the caption fails, the image is sent without text. Both calls happe
 
 Delivered in P05.4a (`ImagePromptStage.write_caption`):
 
-- The line follows the anchor, as the last line of the dynamic context. The request is put on one line and cut at
-  300 characters. Since P21.9 the stable text of a reply, and so of a caption, holds the character's looks and usual
-  clothes ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)); the scene prompt reads them from the card, as
-  before.
+- The line follows the anchor, as the last line of the dynamic context before the user's message. The request is put on
+  one line and cut at 300 characters. Since P21.9 the stable text of a reply, and so of a caption, holds the character's
+  looks and usual clothes ([ADR 0082](decisions/0082-the-character-knows-its-looks.md)); the scene prompt reads them
+  from the card, as before.
 - One generation, sampled like a reply, goes through the V2 and V3 cut, the normalizer and the reply checks. Nothing
   is streamed to the client.
+- Since P30 the photo that the character [offered](#contextual-mode) and that the user accepted with **Sì** has no
+  message to answer: the user's last one has its reply already. The payload of its job says `"offer": "button"`, and the
+  context is that of a [proactive message](scheduler.md#generation-flow). Every readable message before the photo is
+  history, the one that led to the offer included, the line above closes the dynamic context in place of the user's
+  message, and what the photo shows joins the memory query. The scene prompt and the comparison with the character's
+  last replies read the same messages. A photo asked for in words answers those words, also when they take the offer
+  (`"offer": "words"`).
 - The caption fails, and the image gets no text, when:
   - a sentence breaks V4, V6, V10 or V11, which aborts the generation;
   - the normalized text is empty (V1);
   - someone else aborted the generation;
-  - there is no chat, or the chat has no user message.
+  - there is no chat, or the chat has no user message to answer, unless the character offered the photo.
 
   There is no corrective generation, because the image does not need a caption. The other checks are only recorded,
   as for a reply.

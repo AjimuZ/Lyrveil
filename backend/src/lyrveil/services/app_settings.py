@@ -1,7 +1,8 @@
 """The application settings that are plain values and belong to no other service (docs/configuration.md, Application
 settings): `chat.real_time` (ADR 0061), the switch and the daily maximum of proactive messages (ADR 0086),
-`images.auto_detect_requests`, and the two of the voice messages (ADR 0094). Each read goes to `application_settings`,
-so a change applies from the next prompt, the next evaluation of the scheduler or the next message.
+`images.auto_detect_requests`, `images.contextual_enabled` (ADR 0117), and the two of the voice messages (ADR 0094).
+Each read goes to `application_settings`, so a change applies from the next prompt, the next evaluation of the scheduler
+or the next message.
 """
 
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.settings import (
     CHAT_REAL_TIME,
     IMAGES_AUTO_DETECT_REQUESTS,
+    IMAGES_CONTEXTUAL_ENABLED,
     PROACTIVE_ENABLED,
     PROACTIVE_MAX_PER_DAY_GLOBAL,
     VOICE_ENABLED,
@@ -24,6 +26,7 @@ from lyrveil.persistence.settings import (
 )
 from lyrveil.scheduling import store
 from lyrveil.scheduling.rules import parse_global_cap
+from lyrveil.services.image_proposal_rules import contextual_enabled
 
 # ADR 0061: characters live in real time unless the user turns it off.
 REAL_TIME_DEFAULT = True
@@ -118,6 +121,21 @@ class AppSettingsService:
         write(
             self._engine,
             lambda connection: settings_repository.set_flag(connection, IMAGES_AUTO_DETECT_REQUESTS, enabled, now),
+        )
+        return enabled
+
+    def contextual_photos(self) -> bool:
+        """Tells whether the characters may offer a photo now and then: off when no row was ever written."""
+        return read(self._engine, contextual_enabled)
+
+    def set_contextual_photos(self, enabled: bool) -> bool:
+        """Turns the photos offered by the characters on or off and returns the new state. Off, no question is asked
+        and a photo that waits for an answer is no longer shown; it comes back when the switch does, within its 24
+        hours."""
+        now = to_utc_text(self._clock())
+        write(
+            self._engine,
+            lambda connection: settings_repository.set_flag(connection, IMAGES_CONTEXTUAL_ENABLED, enabled, now),
         )
         return enabled
 

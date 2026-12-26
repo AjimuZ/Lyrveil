@@ -16,6 +16,7 @@ MESSAGE_DELETED = "message.deleted"
 IMAGE_PROGRESS = "image.progress"
 IMAGE_COMPLETED = "image.completed"
 IMAGE_PROPOSED = "image.proposed"
+IMAGE_PROPOSAL_CLOSED = "image.proposal_closed"
 NOTIFICATION_CREATED = "notification.created"
 MODEL_DOWNLOAD = "model.download"
 

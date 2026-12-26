@@ -6,12 +6,18 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 # docs/image-generation.md (Contextual mode): a proposal nobody answered expires after this many hours.
 PROPOSAL_TTL_HOURS = 24
-# At most one proposal per conversation in this many minutes, however it was answered.
+# The model is asked at most once per conversation in this many minutes, whatever came of the last question.
 PROPOSAL_COOLDOWN_MINUTES = 60
-# docs/configuration.md (`images.proposal_min_messages`): the default and the allowed range.
+# docs/configuration.md (`images.proposal_min_messages`): the messages between a question, or a photo, and the next
+# question.
 DEFAULT_MIN_MESSAGES = 20
-MIN_MIN_MESSAGES = 5
-MAX_MIN_MESSAGES = 200
+# Words that do not name the photo, such as "mandamela", mean the one that is offered while at most this many messages
+# of the character came after the message that the proposal followed. Later they speak of something newer.
+PROPOSAL_NEAR_REPLIES = 2
+# `offer` in the payload of the image job of an accepted proposal: how the user said yes. A button leaves no message for
+# the photo to answer, words do.
+OFFER_BY_BUTTON = "button"
+OFFER_BY_WORDS = "words"
 
 
 class ImageProposalResult(BaseModel):

@@ -148,7 +148,7 @@ def test_nobody_proposes_a_photo_in_a_group(engine: Engine, tmp_path: Path) -> N
     proposals = Proposals(Harness(engine, MediaStore(tmp_path / "media"), []))
     chat = conversation_of(engine)
     set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
-    # Enough messages for a proposal, as in test_image_modes.py, were it not for the second member.
-    proposals.fill(chat, 3)
+    # Enough messages for a proposal, as in test_image_proposals.py, were it not for the second member.
+    proposals.fill(chat, 12)
     write(engine, lambda connection: add_second_member(connection, chat, NOW))
-    assert proposals.queue(chat) is None
+    assert proposals.ask(chat) is None

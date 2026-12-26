@@ -119,7 +119,8 @@ default. Nothing uses `ui.language`: each browser stores the language of its int
 ([ADR 0059](decisions/0059-italian-and-english-interface.md)). Since P13.5 the settings hub writes
 `app.diagnostic_mode` with its **Modalità diagnostica** switch; since P15.1 its **Tempo reale** switch writes
 `chat.real_time`, since P07.7 **Messaggi spontanei** and **Massimo al giorno** write the two proactive keys, and since
-P22.3 **Foto su richiesta** writes `images.auto_detect_requests`. The other keys are planned with their screens.
+P22.3 **Foto su richiesta** writes `images.auto_detect_requests`, and since P30 **Foto proposte dal personaggio** writes
+`images.contextual_enabled`. The other keys are planned with their screens.
 
 ### Voice
 
@@ -200,12 +201,13 @@ Defaults come from the image profile's preset. The table gives those of the anim
 | `images.max_in_a_row` | 4 | 1 to 20 |
 
 Since P05.5a the backend reads `images.auto_detect_requests` and `images.contextual_enabled` from `application_settings`
-(a key with no row holds its default). Since P22.3 `PATCH /settings` changes the first; no screen or route changes the
-second yet. `images.proposal_min_messages` is the
-`min_messages` argument of `ImageProposalService`, not yet read from a setting. `images.steps` and `images.cfg` bound the
-`steps` and `cfg` of an explicit image request, whose values replace the settings' for that image. Since P06.3 the job
-worker applies `images.max_wait_seconds` and `images.max_in_a_row` with their defaults, 60 and 4
-(`SchedulingRules` in `backend/src/lyrveil/jobs/selection.py`); neither is read from `application_settings` yet.
+(a key with no row holds its default). `PATCH /settings` changes the first since P22.3 and the second since P30
+([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)). `images.proposal_min_messages` is a constant of the
+code, 20 (`DEFAULT_MIN_MESSAGES` in `backend/src/lyrveil/domain/image_proposals.py`), not yet read from a setting: the
+messages between two questions of [contextual mode](image-generation.md#contextual-mode). `images.steps` and
+`images.cfg` bound the `steps` and `cfg` of an explicit image request, whose values replace the settings' for that
+image. Since P06.3 the job worker applies `images.max_wait_seconds` and `images.max_in_a_row` with their defaults, 60
+and 4 (`SchedulingRules` in `backend/src/lyrveil/jobs/selection.py`); neither is read from `application_settings` yet.
 
 ### GPU and jobs
 

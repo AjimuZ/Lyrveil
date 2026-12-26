@@ -1,6 +1,7 @@
 """T-IMG-13 and the manual and character modes of T-IMG-03/T-IMG-07 on a migrated database: the detector decides between
 a text reply and an `image_request` job, the explicit request and character mode queue image jobs, and contextual
-proposals stay off by default and need a valid decision and an acceptance (docs/image-generation.md, Modes).
+proposals stay off by default and need a valid decision and an acceptance (docs/image-generation.md, Modes). When the
+model is asked and what a waiting proposal does are in test_image_proposals.
 """
 
 from collections.abc import AsyncIterator
@@ -13,10 +14,12 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import Connection, Engine, text
 
+from integration.chats import add_second_member
 from integration.test_image_job import REQUEST, FakeComfy, Harness, conversation_of, files, scalar
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.image_proposals import ImageProposalResult
 from lyrveil.domain.messages import Author, MessageStatus
+from lyrveil.jobs.queue import Job
 from lyrveil.jobs.scheduler import read, write
 from lyrveil.main import create_app
 from lyrveil.media.store import MediaStore
@@ -26,6 +29,7 @@ from lyrveil.persistence import settings as settings_repository
 from lyrveil.persistence.migrations import upgrade_to_head
 from lyrveil.ports.image_runtime import ImageEvent, ImageOutput, ImageProgress, ImageRequest, RenderFinished
 from lyrveil.services.assets import CharacterAssetService
+from lyrveil.services.image_proposal_rules import queue_proposal_if_due
 from lyrveil.services.image_proposals import ImageProposalService
 from lyrveil.services.messages import MessageService
 from lyrveil.settings import Settings
@@ -168,10 +172,14 @@ def test_sending_the_same_client_message_id_again_returns_the_first_image_reques
 
 
 def test_a_client_message_id_that_was_sent_as_text_is_not_turned_into_an_image(harness: Harness, chat: str) -> None:
-    messages(harness).send(chat, ASK, client_message_id="client-1", intent="text")
+    first = messages(harness).send(chat, ASK, client_message_id="client-1", intent="text")
 
+    again = messages(harness).send(chat, ASK, client_message_id="client-1")
+
+    assert (again.message.id, again.reply.id, again.job.id) == (first.message.id, first.reply.id, first.job.id)
     with pytest.raises(ConflictError):
-        messages(harness).send(chat, ASK, client_message_id="client-1")
+        messages(harness).send(chat, ASK, client_message_id="client-1", intent="image")
+    assert job_kinds(harness.engine) == ["chat_reply"]
 
 
 def test_the_explicit_request_keeps_its_options_and_checks_their_ranges(harness: Harness, chat: str) -> None:
@@ -434,15 +442,12 @@ def decision(**changes: Any) -> ImageProposalResult:
 
 
 class Proposals:
-    """The proposal service on the harness, with a settable clock and the harness's event recorder."""
+    """The proposal service on the harness, with a settable clock."""
 
     def __init__(self, harness: Harness) -> None:
         self.harness = harness
         self.clock = Clock()
-        images = harness.images
-        self.service = ImageProposalService(
-            harness.engine, images, harness.events, queue=harness.queue, min_messages=5, clock=self.clock
-        )
+        self.service = ImageProposalService(harness.engine, harness.images, clock=self.clock)
 
     def last_message(self, chat: str) -> str:
         sql = "SELECT id FROM messages WHERE conversation_id = :c ORDER BY seq DESC LIMIT 1"
@@ -463,8 +468,15 @@ class Proposals:
 
         write(self.harness.engine, work)
 
-    def queue(self, chat: str) -> Any:
-        return write(self.harness.engine, lambda connection: self.service.queue_if_due(connection, chat))
+    def ask(self, chat: str) -> Job | None:
+        """Runs the trigger of the question, as a finished reply does."""
+        return write(
+            self.harness.engine,
+            lambda connection: queue_proposal_if_due(connection, self.harness.queue, chat, now=self.clock()),
+        )
+
+    def record(self, chat: str, message_id: str, result: ImageProposalResult) -> dict[str, Any] | None:
+        return write(self.harness.engine, lambda connection: self.service.record(connection, chat, message_id, result))
 
 
 @pytest.fixture
@@ -473,46 +485,29 @@ def proposals(harness: Harness) -> Proposals:
 
 
 def test_contextual_mode_is_off_by_default_and_queues_nothing(proposals: Proposals, chat: str) -> None:
-    proposals.fill(chat, 6)
+    proposals.fill(chat, 12)
 
-    assert proposals.queue(chat) is None
+    assert proposals.ask(chat) is None
     assert "image_proposal" not in job_kinds(proposals.harness.engine)
 
 
-def test_a_proposal_is_due_after_enough_messages_and_not_twice_in_a_row(proposals: Proposals, chat: str) -> None:
-    engine = proposals.harness.engine
-    set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
-    proposals.fill(chat, 2)
-    assert proposals.queue(chat) is None  # Four messages: below the minimum of five.
-    proposals.fill(chat, 1)
-
-    job = proposals.queue(chat)
-
-    assert job is not None
-    assert job.kind == "image_proposal"
-    assert proposals.queue(chat) is None  # A job is already waiting.
-
-
-@pytest.mark.anyio
-async def test_only_a_valid_decision_makes_a_proposal_and_it_is_announced(proposals: Proposals, chat: str) -> None:
+def test_only_a_valid_decision_makes_a_proposal(proposals: Proposals, chat: str) -> None:
     engine = proposals.harness.engine
     proposals.fill(chat, 1)
     message_id = proposals.last_message(chat)
-    service = proposals.service
 
     # Off: nothing is stored, whatever the model said.
-    assert await service.propose(chat, message_id, decision()) is None
+    assert proposals.record(chat, message_id, decision()) is None
     set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
-    assert await service.propose(chat, message_id, decision(propose=False)) is None
-    assert await service.propose(chat, message_id, decision(scene="  ")) is None
-    assert await service.propose(chat, message_id, decision(scene="una ragazzina timida sul molo")) is None
-    assert await service.propose(chat, message_id, decision(scene="un selfie identico a Monica Bellucci")) is None
-    assert await service.propose("missing", message_id, decision()) is None
-    assert await service.propose(chat, "missing", decision()) is None
+    assert proposals.record(chat, message_id, decision(propose=False)) is None
+    assert proposals.record(chat, message_id, decision(scene="  ")) is None
+    assert proposals.record(chat, message_id, decision(scene="una ragazzina timida sul molo")) is None
+    assert proposals.record(chat, message_id, decision(scene="un selfie identico a Monica Bellucci")) is None
+    assert proposals.record("missing", message_id, decision()) is None
+    assert proposals.record(chat, "missing", decision()) is None
     assert scalar(engine, "SELECT count(*) FROM image_proposals") == 0
-    assert "image.proposed" not in proposals.harness.events.types()
 
-    stored = await service.propose(chat, message_id, decision())
+    stored = proposals.record(chat, message_id, decision())
 
     assert stored is not None
     assert (stored["status"], stored["scene"], stored["message_id"]) == (
@@ -520,10 +515,19 @@ async def test_only_a_valid_decision_makes_a_proposal_and_it_is_announced(propos
         "la mappa aperta sul tavolo del porto",
         message_id,
     )
-    assert ("image.proposed", {"proposal": stored}) in proposals.harness.events.sent
     # One proposal waits at a time.
-    assert await service.propose(chat, message_id, decision()) is None
+    assert proposals.record(chat, message_id, decision()) is None
     assert scalar(engine, "SELECT count(*) FROM image_proposals") == 1
+
+
+def test_a_group_gets_no_proposal(proposals: Proposals, chat: str) -> None:
+    """ADR 0090: in a group a photo comes only when it is asked for, also when the model has been asked."""
+    engine = proposals.harness.engine
+    set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
+    proposals.fill(chat, 1)
+    write(engine, lambda connection: add_second_member(connection, chat, "2026-11-07T10:00:00.000Z"))
+
+    assert proposals.record(chat, proposals.last_message(chat), decision()) is None
 
 
 def test_a_decision_must_match_the_schema() -> None:
@@ -544,7 +548,7 @@ async def test_only_an_acceptance_queues_an_image_and_only_once(proposals: Propo
     engine = proposals.harness.engine
     set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
     proposals.fill(chat, 1)
-    stored = await proposals.service.propose(chat, proposals.last_message(chat), decision())
+    stored = proposals.record(chat, proposals.last_message(chat), decision())
     assert stored is not None
     before = job_kinds(engine)
 
@@ -571,12 +575,11 @@ async def test_only_an_acceptance_queues_an_image_and_only_once(proposals: Propo
     assert scalar(engine, "SELECT count(*) FROM generated_images WHERE message_id = :id", id=sent.reply.id) == 1
 
 
-@pytest.mark.anyio
-async def test_purging_a_character_removes_its_proposals(proposals: Proposals, chat: str) -> None:
+def test_purging_a_character_removes_its_proposals(proposals: Proposals, chat: str) -> None:
     engine = proposals.harness.engine
     set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
     proposals.fill(chat, 1)
-    stored = await proposals.service.propose(chat, proposals.last_message(chat), decision())
+    stored = proposals.record(chat, proposals.last_message(chat), decision())
     assert stored is not None
     character_id = character_of(engine, chat)
 
@@ -585,13 +588,12 @@ async def test_purging_a_character_removes_its_proposals(proposals: Proposals, c
     assert scalar(engine, "SELECT count(*) FROM image_proposals") == 0
 
 
-@pytest.mark.anyio
-async def test_a_rejection_queues_nothing_and_an_unanswered_proposal_expires(proposals: Proposals, chat: str) -> None:
+def test_a_rejection_queues_nothing_and_an_unanswered_proposal_expires(proposals: Proposals, chat: str) -> None:
     engine = proposals.harness.engine
     set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
     proposals.fill(chat, 1)
     message_id = proposals.last_message(chat)
-    first = await proposals.service.propose(chat, message_id, decision())
+    first = proposals.record(chat, message_id, decision())
     assert first is not None
     jobs = job_kinds(engine)
 
@@ -603,7 +605,7 @@ async def test_a_rejection_queues_nothing_and_an_unanswered_proposal_expires(pro
     with pytest.raises(ConflictError):
         proposals.service.accept(first["id"])
 
-    second = await proposals.service.propose(chat, message_id, decision())
+    second = proposals.record(chat, message_id, decision())
     assert second is not None
     proposals.clock.now += timedelta(hours=25)
     with pytest.raises(ConflictError):
@@ -612,27 +614,3 @@ async def test_a_rejection_queues_nothing_and_an_unanswered_proposal_expires(pro
     assert job_kinds(engine) == jobs
     with pytest.raises(NotFoundError):
         proposals.service.accept("missing")
-
-
-@pytest.mark.anyio
-async def test_unanswered_proposals_expire_after_a_day_and_the_cooldown_is_an_hour(
-    proposals: Proposals, chat: str
-) -> None:
-    engine = proposals.harness.engine
-    set_flag(engine, settings_repository.IMAGES_CONTEXTUAL_ENABLED, True)
-    proposals.fill(chat, 6)
-    stored = await proposals.service.propose(chat, proposals.last_message(chat), decision())
-    assert stored is not None
-    proposals.service.reject(stored["id"])
-    proposals.fill(chat, 6)
-
-    assert proposals.queue(chat) is None  # The proposal is less than an hour old.
-    proposals.clock.now += timedelta(minutes=61)
-    assert proposals.queue(chat) is not None
-
-    third = await proposals.service.propose(chat, proposals.last_message(chat), decision())
-    assert third is not None
-    assert proposals.service.expire_stale() == 0
-    proposals.clock.now += timedelta(hours=24, minutes=1)
-    assert proposals.service.expire_stale() == 1
-    assert proposals.service.get(third["id"])["status"] == "expired"

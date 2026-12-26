@@ -1,5 +1,6 @@
 """The photo lines of block 4 in Italian (ADR 0083; docs/prompting.md, Block 4): the place and the clothes of the last
-photo that shows the character, from the row of the image, with no database and no runtime.
+photo that shows the character, from the row of the image, and the photo it has offered and not sent (ADR 0117), with no
+database and no runtime.
 
 They tell what the photo shows and leave the last word to the messages, since they stand nearer to the reply than the
 message that may say "sono uscita". Only what was drawn is told: a tag that the scene filter or a cap kept out of the
@@ -30,6 +31,13 @@ MAX_CLOTHES_CHARS = 200
 PHOTO_LINE = "{photo}{when} ti si vede così. {shown}"
 # The place and the clothes the photo model drew are English tags, hence the last sentence.
 UNTIL_LINE = "Vale finché {source} non dicono che {changes}. Se ne parli, usa parole tue."
+# The card under the chat is no message, so without this line the character would not understand a written yes. It is
+# read only where a text is written: a message that takes the offer (lyrveil.images.offer_answer) gets the photo and no
+# text. So it says without a condition that nothing has been sent, also after the user has asked for it.
+PROPOSAL_LINE = (
+    "Hai proposto a {user} una foto: {scene}. Non l'hai ancora mandata: parte solo quando {user} la accetta sotto la "
+    "chat. Non dire che l'hai mandata o che la stai mandando."
+)
 
 
 @dataclass(frozen=True)
@@ -109,3 +117,9 @@ def photo_lines(
             source="i messaggi" if zone is None else "i messaggi o l'ora", changes=" o che ".join(changes)
         ),
     )
+
+
+def proposal_line(scene: str, user_name: str) -> str:
+    """Returns the line about a photo that waits for the user's answer. `scene` is what it would show, a noun phrase on
+    one line without a final period (lyrveil.services.image_proposal_decision.clean_scene)."""
+    return PROPOSAL_LINE.format(user=user_name, scene=scene)

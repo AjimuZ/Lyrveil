@@ -5,8 +5,9 @@ MessageService calls it in the transaction of the message change, so the change 
 together or not at all; only the model work waits for a job. For the changed message: memories that cited the variant
 it no longer shows lose that source (a locked one is only flagged `needs_review`), or become `invalidated` when no
 source is left; episodes the same; the state rows citing it are invalidated and the state replayed; the summary
-checkpoints covering it are invalidated and their level-0 range is queued to be summarized again; and a
-`memory_reevaluation` job is queued for the messages around it, which can bring back what still holds.
+checkpoints covering it are invalidated and their level-0 range is queued to be summarized again; a photo that the
+character has offered after it is no longer offered (ADR 0117); and a `memory_reevaluation` job is queued for the
+messages around it, which can bring back what still holds.
 
 When a memory in use is invalidated, what it had changed is repaired where the rules allow: the memory it superseded
 becomes active again, and the last member left in its conflict group leaves the group, unless that would give a
@@ -30,6 +31,7 @@ from lyrveil.logs import get_logger
 from lyrveil.memory import consistency
 from lyrveil.memory.consistency import KnownMemory
 from lyrveil.persistence import conversations as conversation_repository
+from lyrveil.persistence import image_proposals as proposal_repository
 from lyrveil.persistence import invalidation as repository
 from lyrveil.persistence import memory_extraction as memory_repository
 from lyrveil.persistence import summaries as summary_repository
@@ -46,8 +48,8 @@ logger = get_logger(__name__)
 class Invalidation:
     """What one message change did to its derived data. Memories: `flagged` (locked, now `needs_review`), `weakened`
     (a source dropped, confidence lowered), `invalidated`, and `restored` (superseded or conflict members that hold
-    again). Episodes: `weakened` and `invalidated`. Then the state rows and summary checkpoints invalidated, and the
-    jobs queued (summaries and re-evaluation)."""
+    again). Episodes: `weakened` and `invalidated`. Then the state rows and summary checkpoints invalidated, the photo
+    proposals expired (one at most), and the jobs queued (summaries and re-evaluation)."""
 
     memories_flagged: int = 0
     memories_weakened: int = 0
@@ -57,6 +59,7 @@ class Invalidation:
     episodes_invalidated: int = 0
     state_rows: int = 0
     summaries: int = 0
+    proposals: int = 0
     jobs_queued: int = 0
 
 
@@ -75,7 +78,9 @@ class InvalidationService:
         active variant. A source holds while its message is visible and shows the variant the source read, so a
         source of the variant now shown again is not touched. A message still being produced (a regeneration) queues
         no re-evaluation: its reply queues one when it is stored (queue_reevaluation). A full queue skips the job,
-        logged, and invalidates all the same. Never commits.
+        logged, and invalidates all the same. The photo proposal that waits for an answer expires when the message it
+        followed is the changed one or a later one: it was decided on words that the chat no longer shows. Never
+        commits.
         """
         conversation = conversation_repository.get(connection, message.conversation_id)
         assert conversation is not None, "a message's conversation cannot be removed while the message exists"
@@ -121,6 +126,7 @@ class InvalidationService:
                 # The state row lists the newest episodes, which must not name an invalidated one.
                 self._state.refresh(connection, member, now)
         summaries = summary_repository.invalidate_covering(connection, conversation.id, message.seq)
+        proposals = proposal_repository.expire_after_change(connection, conversation.id, message.seq, stamp)
         jobs = 0
         for first, last in summary_repository.invalidated_ranges(connection, conversation.id, message.seq):
             jobs += queue_resummarize(connection, self._queue, conversation.id, first, last) is not None
@@ -136,6 +142,7 @@ class InvalidationService:
             episodes_invalidated=episodes_invalidated,
             state_rows=state_rows,
             summaries=summaries,
+            proposals=proposals,
             jobs_queued=jobs,
         )
         logger.info(
@@ -145,6 +152,7 @@ class InvalidationService:
             episode_count=episodes_weakened + episodes_invalidated,
             state_count=state_rows,
             summary_count=summaries,
+            proposal_count=proposals,
             job_count=jobs,
         )
         return result

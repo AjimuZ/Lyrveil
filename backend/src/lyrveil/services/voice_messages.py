@@ -160,7 +160,8 @@ class VoiceMessageService:
 
     def write_text(self, message_id: str, content: str) -> SentNote:
         """Gives `content`, which the user typed, to a note that got no transcript, sends it at the end of the chat and
-        queues its answer: a photo when the text asks for one (asks_for_photo), a reply otherwise. The message counts as
+        queues its answer: a photo when the text asks for one (asks_for_photo), a reply otherwise. A photo that the
+        character offers is answered as by a written message (ImageService.queue_dictated). The message counts as
         edited: its text is not what the computer heard.
 
         Raises the errors of lyrveil.services.messages.check_text, ContentPolicyBlockedError for a request of a photo
@@ -169,10 +170,11 @@ class VoiceMessageService:
         """
         check_text(content)
         failed, _ = read(self._engine, lambda connection: _note_without_text(connection, message_id))
-        photo = asks_for_photo(self._engine, failed.conversation_id, content)
+        moment = self._clock()
+        photo = asks_for_photo(self._engine, failed.conversation_id, content, moment)
         if photo:
             check_photo_request(content)
-        now = to_utc_text(self._clock())
+        now = to_utc_text(moment)
 
         def work(connection: Connection) -> SentNote:
             note, clip = _note_without_text(connection, message_id)
@@ -189,7 +191,7 @@ class VoiceMessageService:
             write_transcript(connection, clip, content, now)
             if sender is not None:
                 key = photo_key(note.id)
-                sent = self._images.queue_proposed(connection, conversation.id, content, key=key, sender=sender)
+                sent = self._images.queue_dictated(connection, conversation, content, key=key, sender=sender)
                 return _sent(connection, note.id, [sent.reply])
             return self._answer(connection, note.id, place, conversation.id, now)
 

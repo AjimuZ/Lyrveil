@@ -535,6 +535,10 @@ Delivered in P07.6: read state and the facts of a list row (T-MSG-10).
   language of the user's 12 newest messages (`it`, `en`, `fr`, `de` or `es`), or null while they do not tell it. The list
   always gives null ([ADR 0099](decisions/0099-the-written-language-is-told-and-the-user-decides.md)). The chat's own
   `language` changes only with `PATCH`.
+- Since P30 the same answers hold `image_proposal`, the photo that the character has offered and that waits for the
+  user's answer ([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)), with the fields of the
+  `image.proposed` event ([Images](#images)). It is null when none waits, when it is older than 24 hours, while
+  `images.contextual_enabled` is off and in an archived chat. The list always gives null.
 - Since P24.7 a conversation holds `voice_replies`: when the character answers by voice in this chat
   ([ADR 0095](decisions/0095-one-voice-for-each-character-and-replies-by-voice.md)). It is `never`, `mirror`, `sometimes`
   or `default`, which follows the setting `voice.replies` and is what every chat starts with. `PATCH` takes the four.
@@ -657,7 +661,8 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
 - **Send** answers `202`. It saves the user message (`complete`, `read_state` `sent`) and the reply placeholder (`queued`,
   empty text, one `streaming` variant that the job fills) in one transaction, and queues the `chat_reply` job in a second
   one, so the text is never lost to a full queue. Sending the same `client_message_id` to the same chat again returns the
-  first result and writes nothing; if the first attempt died before queuing its job, the retry queues it. Since P25.9
+  first result and writes nothing, also when a photo that the character offered since then changes what the words ask
+  for; if the first attempt died before queuing its job, the retry queues it. Since P25.9
   a message sent while the reply to the one before it is queued, or runs and has shown no text, joins that reply
   ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)): `reply` and `job` are the ones the earlier send
   answered, the message takes the `seq` the reply had, and the reply's `seq` and `created_at` move after it. A client
@@ -671,7 +676,11 @@ Delivered in P02.5b, all except `remember` (P25.7) and `diagnostics` (P04, P06):
   `auto` message of at most 1000 characters that the [request detector](image-generation.md#manual-mode) reads as a
   request (while `images.auto_detect_requests` is on), save the user's message and an image message (`kind` `image`) and
   queue an `image_request` job instead, in one transaction: a full queue answers `409` and saves nothing, and an `image`
-  intent over 1000 characters answers `422`. `text` and every other message produce a text reply.
+  intent over 1000 characters answers `422`. `text` and every other message produce a text reply. Since P30 an `auto`
+  message is a request also when a photo that the character offers waits and the words ask to send that one
+  ([Manual mode](image-generation.md#manual-mode)). Any message that becomes a photo closes the offer: `accepted` when
+  it took it, `expired` when it asked for another photo. No event tells it: the placeholder is in the answer, and
+  `image_proposal` of [the conversation](#conversations) is then null.
 - **A message** has the same fields here and in the `message.*` events. `character_id` is the character that wrote it,
   null for the user.
 - **History** returns the newest `limit` messages below `before_seq` (default: the newest), oldest first inside the page,
@@ -740,13 +749,13 @@ Delivered in P04.9b (`api/diagnostics.py`, `services/diagnostics.py`): the diagn
   remembered by that one alone; `memory` is that of the first, and `created` is true when it is new for any of them
   (P23.4).
 - `GET /settings` answers `{"app.diagnostic_mode": false, "chat.real_time": true, "proactive.enabled": false,
-  "proactive.max_per_day_global": 6, "images.auto_detect_requests": true, "voice.enabled": true,
-  "voice.replies": "mirror"}` and `PATCH /settings` takes the
+  "proactive.max_per_day_global": 6, "images.auto_detect_requests": true, "images.contextual_enabled": false,
+  "voice.enabled": true, "voice.replies": "mirror"}` and `PATCH /settings` takes the
   same keys (`chat.real_time` since [ADR 0061](decisions/0061-real-time-on-by-default.md), the two `proactive` ones since
   P07.7, [ADR 0086](decisions/0086-proactive-settings-in-the-api-and-the-screens.md), and `images.auto_detect_requests`
-  since P22.3 and the two `voice` ones since P24.4; a daily maximum that is not a whole number from 1 to 24 is `422`,
-  and so is a `voice.replies` other than `never`, `mirror` and `sometimes`). These two routes
-  hold only the settings delivered so far; any other key is refused with `422`, and the rest of
+  since P22.3, the two `voice` ones since P24.4 and `images.contextual_enabled` since P30; a daily maximum that is not a
+  whole number from 1 to 24 is `422`, and so is a `voice.replies` other than `never`, `mirror` and `sometimes`). These
+  two routes hold only the settings delivered so far; any other key is refused with `422`, and the rest of
   [Configuration](configuration.md#application-settings) arrives with the screens that need it.
 
 These routes are not in `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
@@ -954,7 +963,7 @@ only the user changes it. Delivered in P24.6 (`api/voice.py`, `services/characte
 | `GET /images/{id}` | Metadata. |
 | `POST /images/{id}/regenerate` | Same prompt. New seed unless `keep_seed` is true. |
 | `DELETE /images/{id}` | Removes files. |
-| `POST /image-proposals/{id}/accept`, `/reject` | Answer a contextual proposal. |
+| `POST /image-proposals/{id}/accept`, `/reject` | Answer a photo that the character has offered. |
 
 Files are served outside the JSON API:
 
@@ -995,9 +1004,13 @@ Delivered in P05.5a ([Delivered in P05.5a](image-generation.md#delivered-in-p055
   the likeness of a real person `422 REAL_PERSON_REFUSED`.
 - `POST /image-proposals/{id}/accept` answers `202` like a send (`message` and `reply` are the image placeholder), and
   `/reject` answers `200` with the proposal. Both answer `404` for an unknown proposal and `409` for one already
-  answered or older than 24 hours. The `image.proposed` event carries `proposal` (`id`, `conversation_id`,
+  answered or expired, and `detail` tells which of the two. `accept` answers `409` too for an archived chat and for a
+  full queue; the proposal then still waits. The `image.proposed` event carries `proposal` (`id`, `conversation_id`,
   `message_id`, `scene`, `reason`, `status`, `job_id`, `created_at`, `decided_at`), and `image.completed` carries
-  `message_id: null` for an image of character mode.
+  `message_id: null` for an image of character mode. Since P30 an answer publishes `image.proposal_closed` once it is
+  stored, with `status` `accepted` or `rejected`. A proposal that expires, after 24 hours or because the chat
+  [moved on](image-generation.md#contextual-mode), publishes nothing. The one that waits is in
+  `image_proposal` of [the conversation](#conversations).
 
 Delivered in P05.6:
 
@@ -1472,7 +1485,8 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `conversation.updated` | Chat list row | Any list-visible change. |
 | `image.progress` | `job_id`, `message_id`, `phase`, `value`, `max` | Prompt, waiting, loading, sampling, saving. |
 | `image.completed` | `image`, `message_id` | File stored and linked. |
-| `image.proposed` | `proposal` | Contextual proposal ready. |
+| `image.proposed` | `proposal` | The character offers a photo ([Contextual mode](image-generation.md#contextual-mode)). Published since P30. |
+| `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |

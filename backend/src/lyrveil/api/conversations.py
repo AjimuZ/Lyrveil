@@ -50,6 +50,22 @@ class MemberOut(BaseModel):
     avatar_url: str | None = None
 
 
+class ImageProposalOut(BaseModel):
+    """A photo that the character has offered (ADR 0117): `scene` is what it would show, `reason` why now, `message_id`
+    the message it followed. `POST /image-proposals/{id}/accept` and `/reject` answer it, and so does a message that
+    asks for a photo."""
+
+    id: str
+    conversation_id: str
+    message_id: str
+    scene: str
+    reason: str
+    status: str
+    job_id: str | None = None
+    created_at: str
+    decided_at: str | None = None
+
+
 class ConversationOut(BaseModel):
     """A conversation as the chat list and the chat header show it.
 
@@ -69,6 +85,8 @@ class ConversationOut(BaseModel):
     while it follows the setting `voice.replies` (ADR 0095).
     `written_language` is the language code of the user's newest messages, null when they do not tell it; the list
     always gives null (ADR 0099). The chat's language never follows it alone: the user changes it with PATCH.
+    `image_proposal` is the photo that waits for the user's answer, null when there is none, when it is older than 24
+    hours, when `images.contextual_enabled` is off and when the chat is archived; the list always gives null.
     """
 
     id: str
@@ -99,6 +117,7 @@ class ConversationOut(BaseModel):
     proactive_enabled: bool = False
     voice_replies: ChatVoiceReplies = "default"
     written_language: str | None = None
+    image_proposal: ImageProposalOut | None = None
     members: list[MemberOut] = []
 
 
@@ -196,6 +215,9 @@ def _out(conversation: Conversation) -> ConversationOut:
         proactive_enabled=conversation.proactive_enabled,
         voice_replies=conversation.voice_replies,
         written_language=conversation.written_language,
+        image_proposal=(
+            None if conversation.image_proposal is None else ImageProposalOut(**conversation.image_proposal)
+        ),
         members=[
             MemberOut(
                 character_id=member.character_id,

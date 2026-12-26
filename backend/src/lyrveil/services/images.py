@@ -21,6 +21,7 @@ from lyrveil.domain.assets import GENERATED_KINDS
 from lyrveil.domain.conversations import Conversation, ConversationStatus
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
+from lyrveil.domain.image_proposals import OFFER_BY_WORDS
 from lyrveil.domain.messages import (
     PENDING,
     Author,
@@ -50,6 +51,7 @@ from lyrveil.persistence import voice as voice_repository
 from lyrveil.prompts.image_scene import outfit_choices
 from lyrveil.services.app_settings import PHOTO_REQUESTS_DEFAULT
 from lyrveil.services.image_generation import STAGE_RENDER, random_seed
+from lyrveil.services.image_proposal_rules import asked_photo, close_asked, takes_waiting, waiting_proposal
 from lyrveil.services.rounds import who_sends_photo
 
 MAX_REQUEST_CHARS = 1000
@@ -86,22 +88,43 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def asks_for_photo(engine: Engine, conversation_id: str, content: str) -> bool:
-    """Tells whether `content`, which the user wrote or dictated without choosing an image, asks for one: the setting
-    `images.auto_detect_requests` is on, the text fits an image request and the detector reads it as one in the
-    conversation's language. False for a missing conversation. Blocks."""
+def asks_for_photo(engine: Engine, conversation_id: str, content: str, now: datetime) -> bool:
+    """Tells whether `content`, which the user wrote or dictated at `now` without choosing an image, asks for one: the
+    setting `images.auto_detect_requests` is on, the text fits an image request, and in the conversation's language the
+    detector reads it as one or, while the character offers a photo, it asks to send that one (takes_waiting, ADR 0117).
+    False for a missing conversation. Blocks.
+
+    The offer is read here, and again in the transaction that queues the photo. If another device answers it in those
+    few milliseconds, words that asked only for the offer are drawn as a request of their own: the user gets a photo
+    made from them and from the messages before them, and no text reply."""
     if len(content) > MAX_REQUEST_CHARS:
         return False
 
-    def load(connection: Connection) -> str | None:
+    def load(connection: Connection) -> bool:
         conversation = conversation_repository.get(connection, conversation_id)
         enabled = settings_repository.get_flag(
             connection, settings_repository.IMAGES_AUTO_DETECT_REQUESTS, PHOTO_REQUESTS_DEFAULT
         )
-        return conversation.effective_language if conversation is not None and enabled else None
+        if conversation is None or not enabled:
+            return False
+        if detect_image_request_any(content, conversation.effective_language):
+            return True
+        waiting = waiting_proposal(connection, conversation, now)
+        return waiting is not None and takes_waiting(connection, conversation, waiting, content)
 
-    language = read(engine, load)
-    return language is not None and detect_image_request_any(content, language)
+    return read(engine, load)
+
+
+def was_photo_request(engine: Engine, conversation_id: str, client_message_id: str) -> bool | None:
+    """Tells whether the message that the conversation stored for `client_message_id` drew a photo, or returns None when
+    no message has that id. Its words alone do not tell: the same words ask for a photo while one is offered, and for
+    nothing before the offer or once it is closed. Blocks."""
+
+    def load(connection: Connection) -> bool | None:
+        sent = repository.find_by_client_id(connection, conversation_id, client_message_id)
+        return None if sent is None else repository.job_exists(connection, f"image_request:{sent.id}")
+
+    return read(engine, load)
 
 
 def check_photo_request(request: str) -> None:
@@ -150,6 +173,10 @@ class ImageService:
         `queued`, empty text, one `streaming` variant) and the job. In a group one member sends the photo and nobody
         else answers (who_sends_photo, ADR 0090).
 
+        A photo that the character offers and that waits for an answer is closed in the same transaction (ADR 0117). A
+        `request` that asks to send it (lyrveil.images.offer_answer) draws the scene of the offer, which becomes
+        `accepted`; any other one draws its own words, and the offer becomes `expired`. The message keeps the words.
+
         `aspect` is `auto` or a fixed aspect, `outfit` is None, `usual`, `scene` or a key of the character's wardrobe,
         `quality` is `alta`, `rapida` or None for the image settings, `seed` is None or a seed ComfyUI accepts, and
         `steps` and `cfg` are None for the image settings or inside the range of docs/configuration.md. Sending the
@@ -166,7 +193,8 @@ class ImageService:
             raise ValidationFailedError(f"La richiesta supera i {MAX_REQUEST_CHARS} caratteri.")
         check_photo_request(request)
         _check_options(aspect, quality, seed, steps, cfg)
-        now = to_utc_text(self._clock())
+        moment = self._clock()
+        now = to_utc_text(moment)
 
         def save(connection: Connection) -> SentMessage:
             conversation = _active_conversation(connection, conversation_id)
@@ -196,11 +224,12 @@ class ImageService:
                 character_id=sender,
             )
             assert reply.active_variant_id is not None
+            asked = asked_photo(connection, conversation, request, moment)
             payload: dict[str, Any] = {
                 "user_message_id": user.id,
                 "reply_message_id": reply.id,
                 "variant_id": reply.active_variant_id,
-                "request": request,
+                "request": asked.scene,
                 "aspect": aspect,
                 "outfit": outfit,
                 "quality": quality,
@@ -209,7 +238,10 @@ class ImageService:
                 "cfg": cfg,
                 "purpose": "chat",
             }
+            if asked.takes_it:
+                payload["offer"] = OFFER_BY_WORDS
             job = self._enqueue(connection, reply, payload, key=f"image_request:{user.id}", stage=None)
+            close_asked(connection, asked, job.id, now)
             return SentMessage(message=user, reply=_reload(connection, reply.id), job=job)
 
         return self._run(save)
@@ -274,18 +306,39 @@ class ImageService:
 
         return self._run(save)
 
-    def queue_proposed(
-        self, connection: Connection, conversation_id: str, scene: str, *, key: str, sender: str | None = None
+    def queue_dictated(
+        self, connection: Connection, conversation: Conversation, content: str, *, key: str, sender: str
     ) -> SentMessage:
-        """Adds the image message of an accepted proposal, or of a photo asked in a voice note, and queues its job, in
-        the caller's transaction.
+        """Adds the photo that a voice note asks for with its text `content`, which the caller has stored, and queues
+        its job, in the caller's transaction. A photo that the character offers is answered as in `request`; all the
+        rest is queue_proposed."""
+        moment = self._clock()
+        asked = asked_photo(connection, conversation, content, moment)
+        offer = OFFER_BY_WORDS if asked.takes_it else None
+        sent = self.queue_proposed(connection, conversation.id, asked.scene, key=key, sender=sender, offer=offer)
+        close_asked(connection, asked, sent.job.id, to_utc_text(moment))
+        return sent
+
+    def queue_proposed(
+        self,
+        connection: Connection,
+        conversation_id: str,
+        scene: str,
+        *,
+        key: str,
+        sender: str | None = None,
+        offer: str | None = None,
+    ) -> SentMessage:
+        """Adds the image message of an accepted proposal, or of a photo asked in a voice note (queue_dictated), and
+        queues its job, in the caller's transaction.
 
         Nothing of the user is saved: the character sends the image, so the returned `message` is the placeholder
         itself (status `queued`, one `streaming` variant), and `reply` is the same message. `scene` is drawn as the
         request, with the usual outfit choice left to the scene. `key` makes a repeat return the first job. `sender` is
-        the member of a group that sends the image; None is the first one, the only one of a private chat. Raises
-        NotFoundError for a missing or deleted conversation, ConflictError for an archived one, and QueueFullError
-        when the queue is full, which the caller turns into its own answer.
+        the member of a group that sends the image; None is the first one, the only one of a private chat. `offer` says
+        how the user accepted an image that the character offered, OFFER_BY_BUTTON or OFFER_BY_WORDS, and is None for
+        any other. Raises NotFoundError for a missing or deleted conversation, ConflictError for an archived one, and
+        QueueFullError when the queue is full, which the caller turns into its own answer.
         """
         conversation = _active_conversation(connection, conversation_id)
         now = to_utc_text(self._clock())
@@ -310,6 +363,8 @@ class ImageService:
             "seed": None,
             "purpose": "chat",
         }
+        if offer is not None:
+            payload["offer"] = offer
         job = self._enqueue(connection, placeholder, payload, key=key, stage=None)
         placeholder = _reload(connection, placeholder.id)
         return SentMessage(message=placeholder, reply=placeholder, job=job)

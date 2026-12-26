@@ -34,7 +34,8 @@ Right after a finished reply is stored, its prompt assembly is recorded for the 
 use of its memories is recorded and the memory extraction trigger
 runs (lyrveil.services.memory_extraction.queue_extraction_if_due), each in its own transaction, so a failure there
 never undoes the reply. A regenerated reply that extraction had already passed also queues its re-evaluation
-(queue_reevaluation), since its regeneration invalidated what the earlier variant supported.
+(queue_reevaluation), since its regeneration invalidated what the earlier variant supported. Last comes the question
+whether the character would like to send a photo (lyrveil.services.image_proposal_rules.queue_proposal_if_due).
 """
 
 import json
@@ -77,7 +78,7 @@ from lyrveil.context.chat_words import Companion
 from lyrveil.context.dictation import Dictation, dictation_of
 from lyrveil.context.direction import directed_length, direction_line
 from lyrveil.context.lore import LoreSource
-from lyrveil.context.photo_context import SentPhoto, photo_lines
+from lyrveil.context.photo_context import SentPhoto, photo_lines, proposal_line
 from lyrveil.context.time_context import day_markers, time_lines
 from lyrveil.domain.conversations import Conversation, ConversationStatus, MemberKey
 from lyrveil.domain.errors import ContentPolicyBlockedError
@@ -145,6 +146,7 @@ from lyrveil.services.generation_record import (
     recorded_voice,
     voice_record,
 )
+from lyrveil.services.image_proposal_rules import queue_proposal_if_due, waiting_proposal
 from lyrveil.services.invalidation import InvalidationService
 from lyrveil.services.lore_matcher import active_lore
 from lyrveil.services.memory_extraction import queue_extraction_if_due, queue_reevaluation, topic_of_the_moment
@@ -429,8 +431,9 @@ def load_context_request(
     others' cards. In a group the request has no current message: the history goes on to the newest message before
     `before_seq`, replies of other members included, and `answered_from` tells where the messages it answers start.
 
-    With an `instruction` the request is a proactive message's: it has no current message, every readable message
-    before `before_seq` is history, and `hint` joins the memory query. It then never returns None.
+    With an `instruction`, also an empty one that the caller fills later, the request is a proactive message's, or that
+    of a photo the character offered (ADR 0117): it has no current message, every readable message before `before_seq`
+    is history, and `hint` joins the memory query. It then never returns None.
 
     With a `zone` (LYRVEIL_TZ) and `chat.real_time` on (its default, ADR 0061) the request carries the time lines of
     block 4 (docs/scheduler.md, Time context): the local date and part of the day of `now`, the time since the newest
@@ -447,7 +450,9 @@ def load_context_request(
 
     `photo` tells the place and the clothes of the last photo of the character that this chat shows before
     `before_seq`, while it is recent (lyrveil.context.photo_context.photo_lines, ADR 0083). Nothing is stored for it: a
-    deleted photo or message, or another variant, changes it at the next prompt.
+    deleted photo or message, or another variant, changes it at the next prompt. It ends with the photo that the
+    character has offered after a message before `before_seq`, while the user has not answered
+    (lyrveil.services.image_proposal_rules.waiting_proposal, ADR 0117).
 
     `debug_mode` is the conversation's (ADR 0063): with it on, the anchor asks the character to agree to everything.
 
@@ -517,6 +522,9 @@ def load_context_request(
             sent_at=from_utc_text(sent["sent_at"]),
         )
         photo = photo_lines(shown, stored.card, persona.name, now, zone if real_time else None, others)
+    waiting = waiting_proposal(connection, conversation, now)
+    if waiting is not None and waiting["message_seq"] < before_seq:
+        photo = (*photo, proposal_line(json.loads(waiting["scene_json"])["scene"], persona.name))
     sources = [
         LoreSource(book, tuple(lore_repository.list_entries(connection, book.id, enabled=True)))
         for book in lore_repository.reply_books(connection, member.character_id, conversation_id)
@@ -615,15 +623,17 @@ class ChatInferenceService:
     trigger queues extraction jobs. `context` holds the prompt budgets and `retriever` finds the memories (by default
     an FtsMemoryRetriever on `engine`). `monotonic` and `flush_interval_s` time the flushes and `clock` gives the
     aware time of retrieval and use counters; tests pass fakes. `spoken` decides which replies are voice messages and
-    gives them their sound; without it every reply is written. The selection of a character's last reply in a chat is
-    kept in memory for its next one, so a restart only loses that small bonus. The state a run leaves, besides the
-    job's own:
+    gives them their sound; without it every reply is written. `proposals` tells whether a photo can be drawn, so that
+    the character may offer one after a reply; without it the question is never queued. The selection of a character's
+    last reply in a chat is kept in memory for its next one, so a restart only loses that small bonus. The state a run
+    leaves, besides the job's own:
 
     - finished: variant and message `complete` with the whole normalized text, the variant's `checks_json`
       (`_checks_record`) and its `generation_params_json` (lyrveil.services.generation_record), or `interrupted` when
       the runtime reports that someone else aborted the generation; then
       `message.completed`, then the use of its memories, then a
-      `memory_extraction` job when the chat is due and a `summary_checkpoint` job when a summary is due;
+      `memory_extraction` job when the chat is due, a `summary_checkpoint` job when a summary is due and an
+      `image_proposal` job when it is time to ask for one;
     - failed with a retry coming (a retryable failure with attempts left, a lost lease, a preemption):
       message back to `queued` with empty text, so the next run starts clean; then `message.updated`;
     - failed for good: variant and message `failed` with the text released so far; then `message.failed`;
@@ -662,6 +672,7 @@ class ChatInferenceService:
         retriever: FtsMemoryRetriever | None = None,
         queue: JobQueue | None = None,
         spoken: SpokenReplies | None = None,
+        proposals: bool = False,
         flush_interval_s: float = FLUSH_INTERVAL_S,
         monotonic: Callable[[], float] = time.monotonic,
         clock: Callable[[], datetime] = _utc_now,
@@ -679,6 +690,7 @@ class ChatInferenceService:
         self._diagnostics = DiagnosticsService(engine, clock)
         self._queue = queue or JobQueue()
         self._spoken = spoken
+        self._proposals = proposals
         self._invalidation = InvalidationService(self._queue, zone)
         self._zone = zone
         self._flush_interval_s = flush_interval_s
@@ -819,13 +831,16 @@ class ChatInferenceService:
         """The extraction trigger of docs/backend.md (Job handlers), in its own transaction after the reply's commit:
         queues a `memory_extraction` job for each member of the chat that is due for one, a `summary_checkpoint` job
         when a summary is due, and a `memory_reevaluation` job for each member whose extraction had already passed the
-        reply's `seq` (a regeneration).
+        reply's `seq` (a regeneration). Then, where photos can be drawn, an `image_proposal` job when it is time to ask
+        for one.
         Blocks: run it in a thread."""
 
         def work(connection: Connection) -> None:
             queue_extraction_if_due(connection, self._queue, conversation_id, self._extraction)
             queue_summary_if_due(connection, self._queue, conversation_id, self._summaries)
             queue_reevaluation(connection, self._queue, conversation_id, seq)
+            if self._proposals:
+                queue_proposal_if_due(connection, self._queue, conversation_id, now=self._clock())
 
         write(self._engine, work)
 

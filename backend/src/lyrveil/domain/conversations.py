@@ -1,8 +1,9 @@
 """Conversation values and rules that hold without a database (docs/data-model.md, conversations)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Any
 
 from lyrveil.domain.voice import ChatVoiceReplies
 
@@ -103,6 +104,8 @@ class Conversation:
     the character answers by voice in this chat (ADR 0095); `default` follows the setting.
     `written_language` is the code of the language the user's newest messages are written in (ADR 0099), None when they
     do not tell. The service fills it in for one open chat, never for the list.
+    `image_proposal` is the photo that the character has offered and that waits for the user's answer (ADR 0117), as the
+    API shows it, else None; it is filled in like `written_language`.
     `members` are the characters of the chat in their order; the first one is `character_id`. A chat with more than one
     is a group (ADR 0090).
     """
@@ -135,6 +138,7 @@ class Conversation:
     proactive_enabled: bool = False
     voice_replies: ChatVoiceReplies = "default"
     written_language: str | None = None
+    image_proposal: Mapping[str, Any] | None = None
     members: tuple[Member, ...] = ()
 
     @property

@@ -74,15 +74,18 @@ def expire_before(connection: Connection, cutoff: str, now: str) -> int:
     return result.rowcount
 
 
-def has_pending(connection: Connection, conversation_id: str) -> bool:
-    """Returns whether the conversation has a proposal waiting for an answer."""
-    return (
-        connection.execute(
-            text("SELECT 1 FROM image_proposals WHERE conversation_id = :id AND status = 'pending' LIMIT 1"),
-            {"id": conversation_id},
-        ).first()
-        is not None
+def expire_after_change(connection: Connection, conversation_id: str, seq: int, now: str) -> int:
+    """Expires the `pending` proposal of the conversation that followed message number `seq` or a later one, and returns
+    how many it expired: the messages it was decided on are no longer what the chat shows."""
+    result = connection.execute(
+        text(
+            "UPDATE image_proposals SET status = 'expired', decided_at = :now "
+            "WHERE conversation_id = :id AND status = 'pending' "
+            "AND message_id IN (SELECT id FROM messages WHERE conversation_id = :id AND seq >= :seq)"
+        ),
+        {"id": conversation_id, "seq": seq, "now": now},
     )
+    return result.rowcount
 
 
 def job_active(connection: Connection, conversation_id: str) -> bool:
@@ -99,22 +102,69 @@ def job_active(connection: Connection, conversation_id: str) -> bool:
     )
 
 
-def latest(connection: Connection, conversation_id: str) -> tuple[str, int] | None:
-    """Returns the creation time and the message `seq` of the conversation's newest proposal, or None."""
+def pending(connection: Connection, conversation_id: str) -> RowMapping | None:
+    """Returns the proposal of the conversation that waits for an answer, or None. Its `message_seq` is the number of
+    the message it followed."""
+    return (
+        connection.execute(
+            text(
+                "SELECT p.*, m.seq AS message_seq FROM image_proposals AS p JOIN messages AS m ON m.id = p.message_id "
+                "WHERE p.conversation_id = :id AND p.status = 'pending' ORDER BY p.created_at DESC, p.id DESC LIMIT 1"
+            ),
+            {"id": conversation_id},
+        )
+        .mappings()
+        .first()
+    )
+
+
+def last_question(connection: Connection, conversation_id: str) -> tuple[str, int] | None:
+    """Returns when the model was last asked for a proposal in the conversation and the `seq` of the newest message
+    then, or None when it never was. A question is a proposal or an `image_proposal` job, whatever became of them: a
+    model that answered no leaves only its job."""
     row = connection.execute(
         text(
-            "SELECT p.created_at, m.seq FROM image_proposals AS p JOIN messages AS m ON m.id = p.message_id "
-            "WHERE p.conversation_id = :id ORDER BY p.created_at DESC, p.id DESC LIMIT 1"
+            "SELECT q.created_at, COALESCE(m.seq, 0) FROM ("
+            "SELECT created_at, message_id FROM image_proposals WHERE conversation_id = :id "
+            "UNION ALL SELECT created_at, message_id FROM generation_jobs "
+            "WHERE kind = 'image_proposal' AND conversation_id = :id"
+            ") AS q LEFT JOIN messages AS m ON m.id = q.message_id ORDER BY q.created_at DESC, m.seq DESC LIMIT 1"
         ),
         {"id": conversation_id},
     ).first()
     return None if row is None else (row[0], row[1])
 
 
+def last_photo_seq(connection: Connection, conversation_id: str) -> int:
+    """Returns the `seq` of the newest message of the conversation that is, or is about to be, a photo and is not
+    deleted; 0 when it has none."""
+    seq = connection.execute(
+        text(
+            "SELECT max(seq) FROM messages WHERE conversation_id = :id AND deleted_at IS NULL "
+            "AND kind IN ('image', 'mixed')"
+        ),
+        {"id": conversation_id},
+    ).scalar_one()
+    return int(seq or 0)
+
+
 def messages_after(connection: Connection, conversation_id: str, seq: int) -> int:
     """Returns how many messages that are not deleted follow `seq` in the conversation."""
     counted = connection.execute(
         text("SELECT count(*) FROM messages WHERE conversation_id = :id AND seq > :seq AND deleted_at IS NULL"),
+        {"id": conversation_id, "seq": seq},
+    ).scalar_one()
+    return int(counted)
+
+
+def replies_after(connection: Connection, conversation_id: str, seq: int) -> int:
+    """Returns how many messages of the characters follow `seq` in the conversation: finished and not deleted, so a
+    reply or a photo that is still being made does not count."""
+    counted = connection.execute(
+        text(
+            "SELECT count(*) FROM messages WHERE conversation_id = :id AND seq > :seq AND deleted_at IS NULL "
+            "AND author = 'character' AND status IN ('complete', 'interrupted')"
+        ),
         {"id": conversation_id, "seq": seq},
     ).scalar_one()
     return int(counted)

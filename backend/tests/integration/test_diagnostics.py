@@ -97,12 +97,13 @@ async def test_a_reply_shows_its_stored_assembly_only_while_diagnostic_mode_is_o
         "proactive.enabled": False,
         "proactive.max_per_day_global": 6,
         "images.auto_detect_requests": True,
+        "images.contextual_enabled": False,
         "voice.enabled": True,
         "voice.replies": "mirror",
     }
     assert client.get(f"{API}/settings").json() == defaults, (
         "the documented defaults: diagnostic mode off, real time, photo requests and voice messages on, proactive "
-        "messages off, at most 6 a day"
+        "messages off, at most 6 a day, photos offered by the characters off"
     )
     assert client.get(f"{API}/messages/{off}/diagnostics").status_code == 404
     assert client.get(f"{API}/conversations/{chat}/diagnostics").status_code == 404

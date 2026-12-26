@@ -182,7 +182,7 @@ class VoiceTranscriptionService:
         if not any(character.isalnum() for character in text):
             raise JobFailedError(TRANSCRIPT_EMPTY, retryable=False)
         cut = text[:MAX_MESSAGE_CHARS].rstrip()
-        photo = await to_thread.run_sync(asks_for_photo, self._engine, clip.conversation_id, cut)
+        photo = await to_thread.run_sync(asks_for_photo, self._engine, clip.conversation_id, cut, self._clock())
         if photo:
             try:
                 check_photo_request(cut)
@@ -220,8 +220,9 @@ class VoiceTranscriptionService:
 
     def _photo(self, connection: Connection, note: Message, now: str) -> list[Announcement]:
         """Queues the photo that `note` asks for in place of its written replies; in a group one member sends it
-        (who_sends_photo_of). Nothing is drawn when the user stopped the replies or archived the chat, and with a full
-        queue the written ones answer instead."""
+        (who_sends_photo_of), and a photo that the character offers is answered as by a written message
+        (ImageService.queue_dictated). Nothing is drawn when the user stopped the replies or archived the chat, and with
+        a full queue the written ones answer instead."""
         conversation = conversation_repository.get(connection, note.conversation_id)
         if (
             conversation is None
@@ -233,8 +234,8 @@ class VoiceTranscriptionService:
         if sender is None:
             return []
         events = drop_replies(connection, self._queue, note, now, answered=True)
-        sent = self._images.queue_proposed(
-            connection, note.conversation_id, note.content, key=photo_key(note.id), sender=sender
+        sent = self._images.queue_dictated(
+            connection, conversation, note.content, key=photo_key(note.id), sender=sender
         )
         return [*events, (MESSAGE_UPDATED, {"message": message_document(sent.reply)})]
 

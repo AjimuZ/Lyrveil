@@ -1014,7 +1014,9 @@ Since P25.9 the current message of a reply holds every message the user wrote af
 the other in the order they were sent ([ADR 0100](decisions/0100-several-messages-in-a-row-get-one-reply.md)). The
 messages that would take it over 6000 characters, the oldest first, stay at the end of the history instead
 (`BURST_MAX_CHARS`). Any character message that is not deleted closes the burst, also a photo still being made and a
-reply that failed. The caption of a photo reads only the newest message, as before.
+reply that failed. The caption of a photo reads only the newest message, as before. A photo that the character offered
+has no current message: its caption is built as a proactive message is, with the whole history
+([Caption](image-generation.md#caption)).
 
 In a [group](prompting.md#groups) block 8 is the turn of the member, the messages that the reply answers are in block 7,
 and neither the filling nor a reduction ever takes them out (P23.5).
@@ -1300,6 +1302,9 @@ re-evaluation is `MemoryExtractionService`, registered for `memory_reevaluation`
   read by the next extraction) and no queued job names the same range. A regeneration queues none while its reply is
   pending: the stored reply queues it from `ChatInferenceService`. A full queue skips a job, logged as
   `memory_reevaluation_not_queued` or `summary_not_queued`, and invalidates all the same.
+- **Offered photo.** Since P30 ([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)) the photo proposal that
+  waits for the user's answer becomes `expired` when the message it followed has the changed message's seq or a later
+  one: it was decided on words that the chat no longer shows. A change after that message leaves it.
 - **Re-evaluation run.** The window is the readable messages of the range up to the cursor, at most 12 from its start,
   with the 2 readable messages before it as context; the cursor never moves and the extraction trigger is not checked.
   The run is idempotent like an extraction, with one exception: a window whose run was completed before the job was

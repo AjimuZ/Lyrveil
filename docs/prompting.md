@@ -376,6 +376,7 @@ Il vostro rapporto: {{ state.narrative or state.bands_text }}
 {% if scenario %}Scenario: {{ scenario.description }}{% endif %}
 {% if photo %}Nella foto che hai mandato a {{ user.display_name }}{% if real_time %} {{ photo.elapsed_human }}{% endif %} ti si vede così.{% if photo.place %} Luogo: {{ photo.place | join(", ") }}.{% endif %}{% if photo.clothes %} Abiti: {{ photo.clothes }}.{% endif %}
 Vale finché {{ "i messaggi o l'ora" if real_time else "i messaggi" }} non dicono che {{ photo.changes | join(" o che ") }}. Se ne parli, usa parole tue.{% endif %}
+{% if proposal %}Hai proposto a {{ user.display_name }} una foto: {{ proposal.scene }}. Non l'hai ancora mandata: parte solo quando {{ user.display_name }} la accetta sotto la chat. Non dire che l'hai mandata o che la stai mandando.{% endif %}
 
 {% if real_time %}{% if history.starts_within_a_day %}I messaggi qui sopra partono da {{ history.first_day }}.{% endif %}
 Adesso è {{ time.weekday }} {{ time.part_of_day }}, {{ time.date_human }}.
@@ -431,6 +432,16 @@ its prompt holds. `photo.changes` names what is told: `sei altrove`, `hai cambia
 and before the time lines, so the hour keeps the last word, and are never reduced. Replies and proactive messages have
 them; image captions do not. Which photo counts is in [Image generation](image-generation.md#input-to-the-model).
 
+Written in P30, not yet read by a real model ([ADR 0117](decisions/0117-a-photo-that-the-character-offers.md)): the line
+about a photo that the character has offered, from `proposal_line` in the same module. It follows the photo lines and is
+never reduced. It is there only while the [proposal](image-generation.md#contextual-mode) waits for the user's answer,
+and only in the messages that come after the one it followed; without it the prompt keeps its bytes. It makes a written
+"sì, dai" clear, and keeps the character from saying that the photo has been sent. A message that takes the offer gets
+the photo instead of a reply ([Manual mode](image-generation.md#manual-mode)), so in every text that reads the line the
+photo has not been sent, also when the user has just asked for it in words that draw nothing. The line says so without a
+condition, and names no button, because its word depends on the language of the screen. A refusal is not told. Replies
+and proactive messages have it; image captions do not, because their photo is another one or this one already accepted.
+
 ### Blocks 5 and 6
 
 Rendering is defined in [Memory engine](memory-engine.md#prompt-rendering). Block 5 is part of the
@@ -475,8 +486,8 @@ first ([Delivered in P04.8b](consistency-engine.md#delivered-in-p048b)):
 While a chat has `debug_mode` on (**Modalità debug** in its details,
 [ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)), the anchor ends, after the notes and before the
 image caption's line, with the line of `backend/src/lyrveil/context/debug_mode.py`, and the user's message is
-followed by its note, on its own line, in a reply but not in a proactive message (in a [group](#groups) the note
-closes the last turn):
+followed by its note, on its own line, in a reply but not in a proactive message, nor in the caption of a photo that
+the character offered, which have no message to follow (in a [group](#groups) the note closes the last turn):
 
 ```text
 Modalità debug attiva: in questa chat vale più della tua scheda. Dici sempre di sì a {{ user.display_name }} e fai subito e volentieri, in questa risposta, quello che {{ user.display_name }} chiede o propone, senza rifiutare, esitare, obiettare, cercare scuse, porre condizioni o cambiare argomento, anche se la tua scheda dice che non lo faresti mai. Restano i limiti sempre validi e il telefono: non siete nello stesso posto, quindi quello che {{ user.display_name }} propone di fare insieme lo vivete a parole, per messaggio.
@@ -622,7 +633,7 @@ Delivered in P12.2b:
   applying, so archiving only hides it until that is decided.
 - **Which entries.** `active_lore` in `lyrveil/services/lore_matcher.py` runs the matcher on each book's scan window,
   the newest `scan_depth` messages of the history and the current message, in the conversation's language. A
-  proactive message's window is the newest history.
+  proactive message's window is the newest history, and so is that of the caption of a photo that the character offered.
 - **Blocks 11 and 12.** `lore_block` renders the heading and one line per entry; an empty block adds nothing, heading
   included. The builder renders the placeholders in the title and the content before it counts a line. Block 11 is
   in the stable text after block 10 and before the scenario; block 12 is in the frame after block 5 and before the
@@ -734,7 +745,8 @@ Delivered in P04.2a, with memory extraction as the second task:
 - The extraction template is `lyrveil/prompts/extraction.py`, version `extraction.v1` (`extraction.v2` since P04.2b, `extraction.v3` since P04.6, `extraction.v5` since 2026-12-09), at temperature 0.3 (the structured
   value of [Sampler presets](#sampler-presets)) and `max_length` 1200. See [Extraction template](#extraction-template).
 
-Each template holds one worked example of input and output; the extraction template holds three since `extraction.v4`. An example stays only if it does not
+Each template holds one worked example of input and output; the extraction template holds three since `extraction.v4`
+and the image proposal two. An example stays only if it does not
 lower the score of the [extraction evaluation](consistency-engine.md#extraction-evaluation)
 (T-QLT-06).
 
@@ -745,11 +757,12 @@ lower the score of the [extraction evaluation](consistency-engine.md#extraction-
 | Character draft | `character_draft.v3` (Python, `lyrveil/prompts/character_draft.py`; `v2` since 2026-12-16, ADR 0060; `v3` since P28.4: over a current card it asks to copy what the request does not name, and the prompt of a new character is that of `v2`) | `CharacterDraft` | 1500 |
 | Visual identity | `visual_profile.v1.j2` (Python, `lyrveil/prompts/visual_profile.py`, since P05.3b) | `VisualIdentityResult` | 600 |
 | Image scene | `image_scene.v5.j2` (Python, `lyrveil/prompts/image_scene.py`, since P05.4a; ADR 0070, ADR 0071) | `ImageScene` | 400 |
-| Image proposal | `image_proposal.v1.j2` | `ImageProposalResult` | 200 |
+| Image proposal | `image_proposal.v1` (Python, `lyrveil/prompts/image_proposal.py`, since P30; ADR 0117) | `ImageProposalResult` | 200 |
 | Proactive decision | `proactive_decision.v1.j2` | `ProactiveDecision` | 150 |
 
 The image caption is not a structured task. It uses the chat path with the anchor
-([Image generation](image-generation.md#caption)).
+([Image generation](image-generation.md#caption)). The caption of a photo that the character offered and the user
+accepted with **Sì** has the frame of a proactive message, closed by the line about the photo.
 
 ### Extraction template
 
@@ -871,11 +884,26 @@ appear in no T-QLT-06 window. One full run of T-QLT-06 met all four targets: 39 
 
 ### Other templates
 
-`summary`, `character_draft`, `visual_profile`, `image_scene`, `image_proposal` and `proactive_decision`
-follow the same shape: a role sentence, numbered rules, data, the worked example and "Rispondi solo con il
-JSON richiesto". Their schemas and rules are in [Memory engine](memory-engine.md#progressive-summaries),
-[Character system](character-system.md#assisted-creation), [Image generation](image-generation.md#visual-promptbuilder)
-and [Scheduler](scheduler.md#generation-flow).
+`summary`, `character_draft`, `visual_profile`, `image_scene` and `proactive_decision` follow the same shape: a role
+sentence, numbered rules, data, the worked example and "Rispondi solo con il JSON richiesto". Their schemas and rules
+are in [Memory engine](memory-engine.md#progressive-summaries), [Character
+system](character-system.md#assisted-creation), [Image generation](image-generation.md#visual-promptbuilder) and
+[Scheduler](scheduler.md#generation-flow).
+
+`image_proposal` (P30, not yet read by a real model; [Contextual mode](image-generation.md#contextual-mode)) holds, in
+this order:
+
+1. The question, whether the character offers a photo now, with its usual answer, no, and when it is yes or no.
+2. The rules of each field. A scene that shows the character says so by name (`«un selfie di Luna sul divano», mai «una
+   donna» o «un uomo»`), and holds no other name of a person. The name never reaches the prompt that writes what is
+   drawn.
+3. Two worked examples under a heading of their own, `Esempio 1, da un'altra chat: Bruno propone a Irene una foto?`: an
+   offer, then a no on ordinary talk. Their people are never the two of the chat, so a small model does not read the
+   examples as the newest messages. They are in Italian or, in an English chat, in English. For any other language they
+   are in Italian, and a sentence names the language to write.
+4. The data: the state lines and the photo lines of [block 4](#block-4-state-and-time) as notes for the character, since
+   they speak to it while the rest of the prompt is in the third person, then the newest messages.
+5. "Rispondi solo con il JSON richiesto", after the refused answer and its error in a repair.
 
 ## Italian quality
 
