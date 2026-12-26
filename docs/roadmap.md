@@ -36,7 +36,7 @@ The checks that still wait for the graphics card, a phone or a person are in [Ch
 | P27 | Models chosen and downloaded inside the app | In progress: P27.1 to P27.4 and the launch key of P27.5 written and their tests outside the `docker` level passed; that level, a real download and the first pictures pending; smaller files (rest of P27.5) wait for a measurement |
 | P28 | A character from a few words, with its portrait | In progress: P28.5 done; P28.1 to P28.4 written and their automated tests passed; a real model pending |
 | P29 | The look of a character from a picture | In progress: P29.1 and P29.2 done; P29.3 to P29.6 written and their automated tests passed; the real model on the owner's PC pending |
-| P30 | A photo that the character offers | In progress: P30.1 to P30.5 written; their tests and the real model pending |
+| P30 | A photo that the character offers | In progress: P30.1 to P30.5 done; the real model on the owner's PC pending |
 
 Through P03, the project delivers the complete working path from character creation to persistent conversation. Later phases add advanced memory, images and orchestration on top of it.
 
@@ -1128,15 +1128,19 @@ The owner asked on 2026-12-26 for the card of the contextual mode, whose storage
 Nothing asked the model for the decision either, so the phase holds both ([ADR
 0117](decisions/0117-a-photo-that-the-character-offers.md)).
 
-- [ ] P30.1 After a reply, while nobody is writing, the text model decides whether the character has something to show:
+- [x] P30.1 After a reply, while nobody is writing, the text model decides whether the character has something to show:
   at most once an hour in a chat, and 20 messages after the last question or the last photo, whatever it answered.
-  Written; waiting on its tests.
-- [ ] P30.2 A photo that waits for an answer is in the chat's document, leaves the other devices once it is answered,
-  and closes when a message it came from is edited, deleted or written again. Written; waiting on its tests.
-- [ ] P30.3 The character knows which photo it offered and is told not to say that it has sent it. A message that asks
-  to send it, written or dictated, draws it. Written; waiting on its tests.
-- [ ] P30.4 The chat shows the offer with **Sì** and **No**. Written; waiting on its tests.
-- [ ] P30.5 **Foto proposte dal personaggio** in **Impostazioni**, off by default. Written; waiting on its tests.
+  Its tests [passed on 2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md).
+- [x] P30.2 A photo that waits for an answer is in the chat's document, leaves the other devices once it is answered,
+  and closes when a message it came from is edited, deleted or written again. Its tests [passed on
+  2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md).
+- [x] P30.3 The character knows which photo it offered and is told not to say that it has sent it. A message that asks
+  to send it, written or dictated, draws it. Its tests [passed on
+  2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md).
+- [x] P30.4 The chat shows the offer with **Sì** and **No**. Its tests [passed on
+  2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md).
+- [x] P30.5 **Foto proposte dal personaggio** in **Impostazioni**, off by default. Its tests [passed on
+  2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md).
 - [ ] P30.6 The owner's PC: how often a character offers a photo, and how many of the offers fit the talk.
 
 Exit: T-IMG-28 to T-IMG-30 pass, with the `lint`, `unit`, `integration` and `e2e` levels. On the owner's PC, in one long

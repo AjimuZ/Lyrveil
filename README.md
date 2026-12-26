@@ -7,10 +7,11 @@ replies, real images and the GPU hand-over have run on an RTX 4070 with 12 GB si
 with the real models in December 2026 ([records](docs/README.md#records)). Still open before 1.0: the Italian and
 consistency protocols, a two-hour session, the acceptance run on a clean installation and the release itself
 ([roadmap](docs/roadmap.md)). Phases P21 to P30 and the last two steps of P07 were written on a computer without the
-graphics card: the automated tests up to P29, outside the `docker` level, passed on GitHub on 2026-12-25 and 2026-12-26
-with stand-ins for the models ([P21 to P28](docs/verification/2026-12-25-automated-levels.md),
-[P29](docs/verification/2026-12-26-look-from-a-picture.md)), and [the checks still to run](docs/pending-checks.md) are
-listed.
+graphics card: their automated tests outside the `docker` level passed on GitHub on 2026-12-25 and 2026-12-26 with
+stand-ins for the models ([P21 to P28](docs/verification/2026-12-25-automated-levels.md),
+[P29](docs/verification/2026-12-26-look-from-a-picture.md),
+[P30](docs/verification/2026-12-26-photo-that-the-character-offers.md)), and [the checks still to
+run](docs/pending-checks.md) are listed.
 >
 > **Earlier status note (2026-11-09), kept as history and no longer true:** phases P01 to P07 had passed their automated tests with fake runtimes, no real model had run, and `start.cmd` did not start the orchestrator. Both gaps are closed: see the [GPU tests](docs/verification/2026-11-25-gpu-text-profiles.md) and [`start.cmd`](docs/verification/2026-12-15-start-orchestrator-and-image-launch.md).
 

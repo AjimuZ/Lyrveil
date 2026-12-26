@@ -1,13 +1,14 @@
 # Documentation
 
 **Status (2026-12-26): the design is complete, and the application is built through phase P20 and runs with the real
-models on the reference machine. P07.7, P07.8 and most of phases P21 to P30 are written, and the automated tests up to
-P29 outside the `docker` level passed on 2026-12-25 and 2026-12-26 with stand-ins for the models ([P21 to
-P28](verification/2026-12-25-automated-levels.md), [P29](verification/2026-12-26-look-from-a-picture.md)). What needs
-Docker on Windows, the graphics card, a phone or the owner has not run: [the checks still to run](pending-checks.md) are
-listed. Version 1.0 is not released.** These documents describe the target system and record what each phase delivered.
-"Planned" and "not delivered" mean not yet built. Measured facts are marked as such, and a result that needs the real
-GPU says whether it has run. The [roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of
+models on the reference machine. P07.7, P07.8 and most of phases P21 to P30 are written, and their automated tests
+outside the `docker` level passed on 2026-12-25 and 2026-12-26 with stand-ins for the models ([P21 to
+P28](verification/2026-12-25-automated-levels.md), [P29](verification/2026-12-26-look-from-a-picture.md),
+[P30](verification/2026-12-26-photo-that-the-character-offers.md)). What needs Docker on Windows, the graphics card, a
+phone or the owner has not run: [the checks still to run](pending-checks.md) are listed. Version 1.0 is not released.**
+These documents describe the target system and record what each phase delivered. "Planned" and "not delivered" mean not
+yet built. Measured facts are marked as such, and a result that needs the real GPU says whether it has run. The
+[roadmap](roadmap.md) gives the state of each phase, and the [reconciliation of
 2026-11-09](verification/2026-11-09-documentation-reconciliation.md) records an earlier correction of these documents.
 
 ## Start here
@@ -118,6 +119,7 @@ GPU says whether it has run. The [roadmap](roadmap.md) gives the state of each p
 | [Quantized model files, 2026-12-24](verification/2026-12-24-quantized-models.md) | P27.5: public sources on smaller files for the image and text models, which file to use for each, the candidates with their sizes and hashes, and the rules of the measurement that each must pass. No model was run |
 | [Automated levels of P21 to P28 on GitHub, 2026-12-25](verification/2026-12-25-automated-levels.md) | The `lint`, `unit`, `integration` and `e2e` levels on the hosted runners, the seven defects of the product found and repaired, and what has not run (`docker`, `gpu`, `quality`, a real phone) |
 | [The look from a picture on GitHub, 2026-12-26](verification/2026-12-26-look-from-a-picture.md) | The automated tests of P29.1 to P29.6 on the hosted runners, what took the place of the model that reads a picture, and what has not run |
+| [The photo that a character offers on GitHub, 2026-12-26](verification/2026-12-26-photo-that-the-character-offers.md) | The automated tests of P30.1 to P30.5 on the hosted runners, what took the place of the models, and what has not run |
 | [One anime house style, 2026-12-16](verification/2026-12-16-house-style.md) | P17: the style drift of stored images, the candidate styles on fixed seeds, and the style that was chosen |
 | [The `elderly` age band, 2026-12-16](verification/2026-12-16-elderly-age-band.md) | Six renders on NoobAI-XL 1.1 before and after the change of the age tag, read by eye |
 | [Deletion and debug mode in the real app, 2026-12-16](verification/2026-12-16-p16-1-real-app.md) | P16.1: the debug mode on two text models, a deleted chat and character with no trace left, and what was not verified |
