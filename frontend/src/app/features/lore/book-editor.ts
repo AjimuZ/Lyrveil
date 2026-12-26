@@ -16,17 +16,18 @@ import { WorldTargets } from './world-targets';
 /**
  * The editor of the book named by `bookId`. A world has its **Nome**, **Descrizione**, **Messaggi da leggere** and
  * **Budget di token** (blank means the block's default), starts a chat that reads it while it is active (**Inizia
- * conversazione**), and can be archived, restored and deleted; the own book of a character has only the last two
- * settings, and goes only with its character. **Esporta** saves either one, as the server holds it, in a `lorebook_v3`
- * file. Below, the entries: a search over title, content, keys and note, **Nuova voce**, and per entry an edit, an
- * **Attiva** switch and a delete with an inline confirmation. Each refusal of the server is shown next to the field it
- * names. An entry too long to ever enter a prompt is marked in its row and announced when it is saved, because it is
- * stored but no reply reads it.
+ * conversazione**), and can be copied, archived, restored and deleted; the own book of a character has only the last
+ * two settings, and goes only with its character. **Esporta** saves either one, as the server holds it, in a
+ * `lorebook_v3` file. Below, the entries: a search over title, content, keys and note, **Nuova voce**, and per entry an
+ * edit, an **Attiva** switch and a delete with an inline confirmation. Each refusal of the server is shown next to the
+ * field it names. An entry too long to ever enter a prompt is marked in its row and announced when it is saved, because
+ * it is stored but no reply reads it.
  *
  * Below the entries, **Prova le parole chiave** tests a pasted text on the book, and a world also has the list of
  * characters, scenarios and conversations it is linked to.
  *
- * `removed` fires after the server deleted the world, so the screen can leave.
+ * `removed` fires after the server deleted the world, so the screen can leave, and `duplicated` with the id of the copy
+ * that **Duplica** made, so the screen can open it. The editor reads `bookId` once: another book needs another editor.
  */
 @Component({
   selector: 'lyr-book-editor',
@@ -42,6 +43,7 @@ export class BookEditor implements OnInit {
 
   readonly bookId = input.required<string>();
   readonly removed = output();
+  readonly duplicated = output<string>();
 
   protected readonly limits = LORE_LIMITS;
 
@@ -54,6 +56,7 @@ export class BookEditor implements OnInit {
   protected readonly bookSaved = signal(false);
   protected readonly confirmingBookDelete = signal(false);
   protected readonly exporting = signal(false);
+  protected readonly duplicating = signal(false);
 
   /** `'new'`, the id of the entry being edited, or null when the form is closed. */
   protected readonly editing = signal<string | null>(null);
@@ -147,6 +150,22 @@ export class BookEditor implements OnInit {
       }
     } finally {
       this.exporting.set(false);
+    }
+  }
+
+  /** **Duplica**: copies the world, as the server holds it, once at a time. */
+  protected async duplicate(): Promise<void> {
+    if (this.duplicating()) {
+      return;
+    }
+    this.duplicating.set(true);
+    try {
+      const copy = await this.store.duplicateBook();
+      if (copy !== null) {
+        this.duplicated.emit(copy.id);
+      }
+    } finally {
+      this.duplicating.set(false);
     }
   }
 

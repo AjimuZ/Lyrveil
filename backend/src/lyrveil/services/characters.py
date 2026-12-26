@@ -33,6 +33,7 @@ from lyrveil.domain.card_tags import (
     with_drafted_tags,
 )
 from lyrveil.domain.characters import CharacterSummary, PurgeCounts, StoredCharacter, StoredVersion, VersionSummary
+from lyrveil.domain.copies import copy_name
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.jobs.scheduler import read, write
@@ -186,10 +187,8 @@ class CharacterService:
         ContentPolicyBlockedError instead of being copied.
         """
         source = self.get(character_id)
-        suffix = " (copia)"
-        name = source.card.identity.first_name[: MAX_NAME_LENGTH - len(suffix)].rstrip() + suffix
         raw = source.card.model_dump(mode="json")
-        raw["identity"]["first_name"] = name
+        raw["identity"]["first_name"] = copy_name(source.card.identity.first_name, MAX_NAME_LENGTH)
         return self._insert_new(
             validate_card(raw),
             actor="duplicate",

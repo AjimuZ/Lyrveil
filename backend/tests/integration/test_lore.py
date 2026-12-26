@@ -1,5 +1,7 @@
-"""Checks LoreService on a real database (P12.1a): T-LOR-04 (integration half) and the stemmed keys of saved entries."""
+"""Checks LoreService on a real database (P12.1a): T-LOR-04 (integration half), the stemmed keys of saved entries and
+the copy of a world (T-LOR-13)."""
 
+import json
 from typing import Any
 
 import pytest
@@ -166,11 +168,10 @@ def test_an_entry_over_its_block_maximum_is_stored_and_flagged_as_never_inserted
     assert service.create_entry(world.id, {"content": "Un faro."}).never_inserted is False
 
 
-def test_a_book_holds_at_most_500_entries(service: LoreService, engine: Engine) -> None:
-    world = service.create_world({"name": "Aldara"})
+def fill(engine: Engine, book_id: str, contents: list[str]) -> None:
+    """Stores one entry for each of `contents`, without the service."""
     columns: dict[str, Any] = {
         "title": "",
-        "content": "Un faro.",
         "keys_json": "[]",
         "secondary_keys_json": "[]",
         "exclude_keys_json": "[]",
@@ -183,11 +184,16 @@ def test_a_book_holds_at_most_500_entries(service: LoreService, engine: Engine) 
         "note": "",
     }
 
-    def fill(connection: Any) -> None:
-        for _ in range(499):
-            repository.insert_entry(connection, new_id(), world.id, columns, NOW)
+    def insert(connection: Any) -> None:
+        for content in contents:
+            repository.insert_entry(connection, new_id(), book_id, {**columns, "content": content}, NOW)
 
-    write(engine, fill)
+    write(engine, insert)
+
+
+def test_a_book_holds_at_most_500_entries(service: LoreService, engine: Engine) -> None:
+    world = service.create_world({"name": "Aldara"})
+    fill(engine, world.id, ["Un faro."] * 499)
     service.create_entry(world.id, {"content": "La cinquecentesima."})
     assert service.get_book(world.id).entry_count == 500
     with pytest.raises(ConflictError, match="500"):
@@ -195,6 +201,104 @@ def test_a_book_holds_at_most_500_entries(service: LoreService, engine: Engine) 
     assert count(engine, "lore_entries") == 500
     other = service.create_world({"name": "Altro"})
     service.create_entry(other.id, {"content": "Un'altra."})
+
+
+def entry_rows(engine: Engine, book_id: str) -> list[dict[str, Any]]:
+    """The stored columns of the entries of a book, in the order of the editor."""
+    query = text("SELECT * FROM lore_entries WHERE book_id = :id ORDER BY insertion_order, id")
+    return read(engine, lambda connection: [dict(row) for row in connection.execute(query, {"id": book_id}).mappings()])
+
+
+def test_a_copy_of_a_world_has_its_settings_and_its_entries_as_they_are_stored_and_no_link(
+    service: LoreService, engine: Engine
+) -> None:
+    """T-LOR-13 (ADR 0118): what an import kept is copied too, and a key that today's rules refuse stops nothing."""
+    file = {
+        "spec": "lorebook_v3",
+        "data": {
+            "name": "Aldara",
+            "description": "Un regno di mare.",
+            "scan_depth": 6,
+            "token_budget": 300,
+            "recursive_scanning": True,
+            "extensions": {"mondo": {"colore": "blu"}},
+            "entries": [
+                {"keys": ["faro"], "content": "Un faro bianco.", "insertion_order": 5, "position": "before_char"},
+                {"keys": ["porto"], "content": "Il porto chiude.", "insertion_order": 5, "enabled": False},
+                {"keys": [], "content": "Il mare è freddo.", "insertion_order": 1, "constant": True},
+            ],
+        },
+    }
+    source, _ = service.import_world(json.dumps(file).encode("utf-8"))
+    refused_today = text("UPDATE lore_entries SET keys_json = :keys, note = 'da rivedere' WHERE content = :content")
+    values = {"keys": '["lui"]', "content": "Un faro bianco."}
+    write(engine, lambda connection: connection.execute(refused_today, values))
+    service.add_link(source.id, character_id=add_character(engine))
+    source = service.set_archived(source.id, True)
+
+    copy = service.duplicate_world(source.id)
+    assert copy.id != source.id
+    assert (copy.kind, copy.character_id, copy.name, copy.status) == (
+        BookKind.WORLD,
+        None,
+        "Aldara (copia)",
+        BookStatus.ACTIVE,
+    )
+    assert (copy.description, copy.scan_depth, copy.token_budget) == ("Un regno di mare.", 6, 300)
+    assert copy.source == source.source != {}
+    assert copy.entry_count == 3
+
+    of_the_row = ("id", "book_id", "created_at", "updated_at")
+    stored, copied = entry_rows(engine, source.id), entry_rows(engine, copy.id)
+    assert [{name: value for name, value in row.items() if name not in of_the_row} for row in copied] == [
+        {name: value for name, value in row.items() if name not in of_the_row} for row in stored
+    ]
+    assert [row["content"] for row in copied] == ["Il mare è freddo.", "Un faro bianco.", "Il porto chiude."]
+    assert {row["id"] for row in copied}.isdisjoint(row["id"] for row in stored)
+    assert (service.list_links(copy.id), len(service.list_links(source.id))) == ([], 1)
+
+    # The copy changes alone.
+    service.delete_world(source.id)
+    assert entry_rows(engine, copy.id) == copied
+
+
+def test_a_copy_of_a_full_world_with_a_long_name_keeps_the_limits(service: LoreService, engine: Engine) -> None:
+    """T-LOR-13."""
+    source = service.create_world({"name": "A" * 120})
+    contents = [f"Un faro, il numero {number}." for number in range(500)]
+    fill(engine, source.id, contents)
+    copy = service.duplicate_world(source.id)
+    assert (copy.name, copy.entry_count) == ("A" * 112 + " (copia)", 500)
+    assert [entry.content for entry in service.list_entries(copy.id)] == contents
+
+
+def test_a_world_that_the_content_guard_now_refuses_and_an_own_book_are_not_copied(
+    service: LoreService, engine: Engine
+) -> None:
+    """T-LOR-13: a text that was stored before a rule existed is not copied."""
+    named, titled, filled = (service.create_world({"name": name}) for name in ("Aldara", "Brume", "Cenere"))
+    for world in (titled, filled):
+        service.create_entry(world.id, {"title": "Il faro", "content": "Un faro.", "constant": True})
+
+    def store_the_refused_texts(connection: Any) -> None:
+        for change, world in (
+            ("UPDATE lore_books SET name = :minor WHERE id = :id", named),
+            ("UPDATE lore_entries SET title = :minor WHERE book_id = :id", titled),
+            ("UPDATE lore_entries SET content = :minor WHERE book_id = :id", filled),
+        ):
+            connection.execute(text(change), {"minor": MINOR_TEXT, "id": world.id})
+
+    write(engine, store_the_refused_texts)
+    own = service.own_book(add_character(engine))
+
+    for world, label in ((named, "nome"), (titled, "titolo"), (filled, "contenuto")):
+        with pytest.raises(ContentPolicyBlockedError, match=f"«{label}»"):
+            service.duplicate_world(world.id)
+    with pytest.raises(ConflictError, match="Si duplicano solo i mondi"):
+        service.duplicate_world(own.id)
+    with pytest.raises(NotFoundError):
+        service.duplicate_world(new_id())
+    assert (count(engine, "lore_books"), count(engine, "lore_entries")) == (4, 2)
 
 
 def test_deleting_a_world_deletes_its_entries_and_links_and_a_purged_character_takes_its_book(

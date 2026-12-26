@@ -1,8 +1,8 @@
 """Checks scenarios and several conversations per character through the API on a real database (P03.7a).
 
-Covers the scenario CRUD, the worlds that a scenario is created with (T-LOR-11), a conversation started from a scenario,
-with the names in its opening message (T-LOR-17), and that one conversation's context never holds another's (the
-integration half of T-CON-02; the full test follows in P04).
+Covers the scenario CRUD, the worlds that a scenario is created with (T-LOR-11), the copy of a scenario (T-LOR-13), a
+conversation started from a scenario, with the names in its opening message (T-LOR-17), and that one conversation's
+context never holds another's (the integration half of T-CON-02; the full test follows in P04).
 """
 
 import json
@@ -164,6 +164,59 @@ def test_a_scenario_is_created_with_its_worlds_and_a_refused_one_creates_nothing
     replaced = client.put(f"{API}/scenarios/{scenario['id']}", json={**LIGHTHOUSE, "world_ids": []})
     assert (replaced.status_code, replaced.json()["code"]) == (422, "VALIDATION_ERROR")
     assert len(lore.list_target_links(scenario_id=scenario["id"])) == 2
+
+
+def test_a_copy_of_a_scenario_has_its_fields_its_persona_and_its_worlds(client: TestClient, engine: Engine) -> None:
+    """T-LOR-13 (ADR 0118): an archived world is linked to the copy too, and the copy is active and changes alone."""
+    lore = LoreService(engine)
+    aldara, brume = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume"))
+    persona = client.post(f"{API}/personas", json={"name": "Marco"}).json()["id"]
+    source = make_scenario(
+        client, character_id=add_character(engine), language="en", persona_id=persona, world_ids=[aldara, brume]
+    )
+    lore.set_archived(brume, True)
+    source = client.post(f"{API}/scenarios/{source['id']}/archive").json()
+
+    response = client.post(f"{API}/scenarios/{source['id']}/duplicate")
+    assert response.status_code == 201, response.text
+    copy = response.json()
+    assert copy["id"] != source["id"]
+    changed = {name: copy[name] for name in ("id", "created_at", "updated_at")}
+    assert copy == {**source, **changed, "title": "Sera al faro (copia)", "status": "active"}
+    assert client.get(f"{API}/scenarios/{copy['id']}").json() == copy
+    assert (scenario_ids(client), scenario_ids(client, status="archived")) == ([copy["id"]], [source["id"]])
+
+    def worlds_of(scenario_id: str) -> list[str]:
+        return [link.book_id for link, _ in lore.list_target_links(scenario_id=scenario_id)]
+
+    assert worlds_of(copy["id"]) == worlds_of(source["id"]) == [aldara, brume]
+    assert client.delete(f"{API}/scenarios/{source['id']}").status_code == 204
+    assert worlds_of(copy["id"]) == [aldara, brume]
+    missing = client.post(f"{API}/scenarios/{source['id']}/duplicate")
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
+
+
+def test_a_copy_of_a_scenario_stays_within_the_title_limit_and_passes_the_content_guard_again(
+    client: TestClient, engine: Engine
+) -> None:
+    """T-LOR-13: a text that was stored before a rule existed is not copied."""
+    long = make_scenario(client, title="A" * 200)["id"]
+    copy = client.post(f"{API}/scenarios/{long}/duplicate").json()
+    assert copy["title"] == "A" * 192 + " (copia)"
+
+    world = LoreService(engine).create_world({"name": "Aldara"}).id
+    refused = make_scenario(client, world_ids=[world])["id"]
+    write(
+        engine,
+        lambda connection: connection.execute(
+            text("UPDATE scenarios SET setting = 'Una ragazza di 15 anni.' WHERE id = :id"), {"id": refused}
+        ),
+    )
+    response = client.post(f"{API}/scenarios/{refused}/duplicate")
+    assert (response.status_code, response.json()["code"]) == (422, "CONTENT_POLICY_BLOCKED")
+    assert "ambientazione" in response.json()["detail"]
+    assert sorted(scenario_ids(client)) == sorted([long, copy["id"], refused])
+    assert len(LoreService(engine).list_links(world)) == 1
 
 
 def test_a_conversation_starts_from_a_scenario_and_keeps_its_own_copy(client: TestClient, engine: Engine) -> None:

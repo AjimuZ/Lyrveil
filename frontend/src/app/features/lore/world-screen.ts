@@ -7,7 +7,8 @@ import { BookEditor } from './book-editor';
 
 /**
  * Shows `/worlds/:id`: the world's settings and entries in the book editor, with a way back to the list. The `id` of
- * the route is bound to the input. After the world is deleted the screen returns to the list.
+ * the route is bound to the input. After the world is deleted the screen returns to the list, and after **Duplica** it
+ * opens the copy, in a new editor.
  */
 @Component({
   selector: 'lyr-world-screen',
@@ -21,6 +22,10 @@ export class WorldScreen {
 
   /** The id of the world, from the route. */
   readonly id = input.required<string>();
+
+  protected open(id: string): void {
+    void this.router.navigate(['/worlds', id]);
+  }
 
   protected leave(): void {
     void this.router.navigate(['/worlds']);

@@ -1,4 +1,4 @@
-"""LoreService: creates, lists, edits and deletes lore books, worlds, entries and links (ADR 0049).
+"""LoreService: creates, copies, lists, edits and deletes lore books, worlds, entries and links (ADR 0049).
 
 A book is a character's own book or a world. This service owns the rows and the rules the database cannot hold: every
 title, content and world name passes the content guard of ADR 0037, keys are stemmed when an entry is saved and a key
@@ -16,10 +16,12 @@ from typing import Any
 from sqlalchemy import Engine
 from sqlalchemy.exc import IntegrityError
 
+from lyrveil.domain.copies import copy_name
 from lyrveil.domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.lore import (
     DEFAULT_SCAN_DEPTH,
+    MAX_BOOK_NAME_CHARS,
     MAX_ENTRIES_PER_BOOK,
     WORLD_KEY_LANGUAGE,
     BookKind,
@@ -35,7 +37,7 @@ from lyrveil.jobs.scheduler import read, write
 from lyrveil.persistence import lore as repository
 from lyrveil.services.character_exchange import file_stem
 from lyrveil.services.lore_matcher import EntryMatch, match_entries
-from lyrveil.services.lore_rules import checked_book, checked_entry
+from lyrveil.services.lore_rules import checked_book, checked_entry, guard_text
 from lyrveil.services.lorebook import (
     DEFAULT_WORLD_NAME,
     ImportedBook,
@@ -145,6 +147,41 @@ class LoreService:
             return self._book(connection, book_id)
 
         return write(self._engine, work), imported.report_json()
+
+    def duplicate_world(self, book_id: str) -> LoreBook:
+        """Returns a new active world with the description, the settings and every entry of `book_id`, in the same
+        order, and with what an import kept. " (copia)" follows its name, which is cut to stay within its limit. The
+        links stay with the source: two worlds with the same entries on one character would write each line twice in its
+        prompt.
+
+        The entries are copied as they are stored, so a key that today's rules refuse does not stop the copy. The name,
+        the titles and the contents pass the content guard again: ContentPolicyBlockedError when it now refuses one.
+        Raises NotFoundError for an unknown book and ConflictError for an own book, which follows its character; an
+        archived world can be copied. Nothing is stored when it raises."""
+        now = to_utc_text(self._clock())
+
+        def work(connection: Any) -> LoreBook:
+            source = self._book(connection, book_id)
+            if source.kind is not BookKind.WORLD:
+                raise ConflictError("Si duplicano solo i mondi: il libro di un personaggio segue il personaggio.")
+            name = copy_name(source.name, MAX_BOOK_NAME_CHARS)
+            guard_text(name, "nome")
+            fields = {
+                "name": name,
+                "description": source.description,
+                "scan_depth": source.scan_depth,
+                "token_budget": source.token_budget,
+            }
+            copy_id = new_id()
+            repository.insert_book(connection, copy_id, BookKind.WORLD, None, fields, now, _source_json(source.source))
+            # Entries of one `insertion_order` are read by id, and new ids only grow, so the copies keep the order.
+            for entry in repository.list_entries(connection, book_id):
+                guard_text(entry.title, "titolo")
+                guard_text(entry.content, "contenuto")
+                repository.copy_entry(connection, entry.id, new_id(), copy_id, now)
+            return self._book(connection, copy_id)
+
+        return write(self._engine, work)
 
     @staticmethod
     def store_own_book_in(connection: Any, character_id: str, imported: ImportedBook, now: str) -> str | None:

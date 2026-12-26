@@ -235,6 +235,14 @@
               <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="edit(scenario)">
                 {{ 'scenarios.edit' | t }}
               </button>
+              <button
+                type="button"
+                class="ob-btn ob-btn--secondary ob-btn--sm"
+                [disabled]="duplicating()"
+                (click)="duplicate(scenario)"
+              >
+                {{ 'scenarios.duplicate' | t }}
+              </button>
               <button type="button" class="ob-btn ob-btn--secondary ob-btn--sm" (click)="toggleArchive(scenario)">
                 {{ (scenario.status === 'archived' ? 'scenarios.unarchive' : 'scenarios.archive') | t }}
               </button>

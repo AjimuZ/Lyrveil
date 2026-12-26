@@ -332,6 +332,16 @@ def put_book(book_id: str, body: BookIn, request: Request, service: LoreService 
     return _book_out(book)
 
 
+@router.post("/lore/books/{book_id}/duplicate", response_model=BookOut, status_code=201)
+def duplicate_world(book_id: str, request: Request, service: LoreService = Service) -> BookOut:
+    """Creates an active copy of a world with all its entries and no link, "(copia)" after its name: 404 for an unknown
+    book, 409 `CONFLICT` for an own book, which follows its character, and 422 for a stored text that the content policy
+    now refuses."""
+    book = service.duplicate_world(book_id)
+    _changed(request, book.id)
+    return _book_out(book)
+
+
 @router.post("/lore/books/{book_id}/archive", response_model=BookOut)
 def archive_world(book_id: str, request: Request, service: LoreService = Service) -> BookOut:
     """Moves a world to the archived list: no reply reads it, and its entries and links stay for the day it is restored.

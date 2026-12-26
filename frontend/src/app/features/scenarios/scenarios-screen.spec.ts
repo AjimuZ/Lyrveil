@@ -1,9 +1,11 @@
-// The form of a scenario: its persona, which a save never loses, and the worlds that a new one is created with.
+// The form of a scenario: its persona, which a save never loses, and the worlds that a new one is created with. And the
+// copy of a scenario.
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideApi } from '../../core/api/providers';
+import { Announcer } from '../../core/shell/announcer';
 import { LoreBook } from '../lore/lore.model';
 import { Persona } from '../personas/persona.model';
 import { Scenario, ScenarioFields } from './scenario.model';
@@ -62,7 +64,7 @@ function world(id: string, name: string): LoreBook {
 
 const isList = (request: { url: string }): boolean => request.url === '/api/v1/scenarios';
 
-describe('ScenariosScreen, the form of a scenario', () => {
+describe('ScenariosScreen, the form and the copy of a scenario', () => {
   let backend: HttpTestingController;
   let fixture: ComponentFixture<ScenariosScreen>;
   let root: HTMLElement;
@@ -236,6 +238,39 @@ describe('ScenariosScreen, the form of a scenario', () => {
     expect(worldChips()).toHaveLength(0);
     expect(root.querySelector('lyr-world-links')).not.toBeNull();
     expect(await save('PUT', '/api/v1/scenarios/s1')).not.toHaveProperty('world_ids');
+  });
+
+  it('copies a scenario once, puts the copy first and says its title (T-LOR-13)', async () => {
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    await open(scenario('s1'), []);
+    button('Duplica').click();
+    fixture.detectChanges();
+    expect(button('Duplica').disabled).toBe(true);
+    button('Duplica').click();
+    const copy = scenario('s2', { title: 'Scenario s1 (copia)' });
+    backend.expectOne('/api/v1/scenarios/s1/duplicate').flush(copy);
+    await vi.waitFor(() => backend.expectOne(isList).flush({ items: [copy, scenario('s1')] }));
+    await settle();
+
+    const titles = [...root.querySelectorAll('.card-title')].map((title) => title.textContent);
+    expect(titles).toEqual(['Scenario s1 (copia)', 'Scenario s1']);
+    expect(announce).toHaveBeenCalledExactlyOnceWith('Scenario duplicato: «Scenario s1 (copia)».');
+    expect(button('Duplica').disabled).toBe(false);
+  });
+
+  it('shows why a scenario was not copied (T-LOR-13)', async () => {
+    const announce = vi.spyOn(TestBed.inject(Announcer), 'announce');
+    await open(scenario('s1'), []);
+    button('Duplica').click();
+    backend
+      .expectOne('/api/v1/scenarios/s1/duplicate')
+      .flush({ code: 'NOT_FOUND', detail: 'Scenario non trovato.' }, { status: 404, statusText: 'Not Found' });
+    await vi.waitFor(async () => {
+      await settle();
+      expect(root.querySelector('.error[role="alert"]')?.textContent).toBe('Scenario non trovato.');
+      expect(button('Duplica').disabled).toBe(false);
+    });
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it('offers no worlds when they cannot be read, and creates the scenario all the same (T-LOR-11)', async () => {

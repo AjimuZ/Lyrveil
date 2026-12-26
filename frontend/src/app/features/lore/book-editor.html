@@ -122,6 +122,15 @@
         @if (!archived()) {
           <a class="ob-btn ob-btn--secondary" [routerLink]="['/chats']" [queryParams]="{ world: book.id }">{{ 'newChat.start' | t }}</a>
         }
+        <button
+          type="button"
+          class="ob-btn ob-btn--secondary"
+          aria-describedby="book-duplicate-hint"
+          [disabled]="duplicating()"
+          (click)="duplicate()"
+        >
+          {{ 'worlds.duplicate' | t }}
+        </button>
         <button type="button" class="ob-btn ob-btn--secondary" (click)="toggleArchive()">
           {{ (archived() ? 'worlds.unarchive' : 'worlds.archive') | t }}
         </button>
@@ -136,6 +145,9 @@
         }
       }
     </div>
+    @if (isWorld()) {
+      <p class="hint" id="book-duplicate-hint">{{ 'worlds.duplicateHint' | t }}</p>
+    }
   </section>
 
   <section class="panel" aria-labelledby="book-entries-title">

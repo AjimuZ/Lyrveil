@@ -1269,6 +1269,10 @@ Since P31.4 the form of a new scenario ends with **Mondi**, the same chips as in
 that exists has **Mondi collegati** under it instead, whose controls act at once. Tests: T-LOR-11 in
 `scenarios-screen.spec.ts`, `scenarios-store.spec.ts` and `scenarios.spec.mjs`.
 
+Since P31.6 a card has **Duplica** after **Modifica**: "<title> (copia)", with the same worlds, comes first under
+**Attivi**, also when the original is in **Archiviati**, and its title is announced. A refused copy shows the server's
+reason above the list. Tests: T-LOR-13 in the same three files.
+
 ### 8. General settings
 
 Display name, **Come rivolgersi a te** (**Al femminile**, **Al maschile** or **Non indicato**), time zone view, interface language (`it` in 1.0), default language for new characters, first-start notice, global proactive switch, image auto-detect, contextual images, diagnostic mode, and links to the other sections.
@@ -1575,6 +1579,14 @@ Written in P31.4 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)):
   unless it starts from a scenario.
 - Tests: T-LOR-11 in `new-chat-dialog.spec.ts`, `chats-store.spec.ts`, `worlds-screen.spec.ts`, `book-editor.spec.ts`
   and `lore.spec.mjs`; `responsive.spec.mjs` holds a long name in the picker at every width.
+
+Written in P31.6 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)):
+
+- **Duplica** stands in the actions of the editor of a world, not on its card, with a line that says what the copy has:
+  the same entries and no link. It copies the world as the server holds it, without settings typed and not yet saved,
+  and opens `/worlds/<copy>`. The route reuses `world-screen.ts`, which builds a new editor for each id, because an
+  editor reads its book once.
+- Tests: T-LOR-13 in `book-editor.spec.ts`, `world-screen.spec.ts` and `lore.spec.mjs`.
 
 ### 12. Personas
 

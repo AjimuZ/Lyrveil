@@ -456,7 +456,8 @@ JSON or as a character picture, goes to `POST /characters/import` ([Characters](
 
 ### Scenarios
 
-`GET`, `POST /scenarios`. `GET`, `PUT /scenarios/{id}`. `POST /scenarios/{id}/archive`.
+`GET`, `POST /scenarios`. `GET`, `PUT /scenarios/{id}`. `POST /scenarios/{id}/archive`. `POST
+/scenarios/{id}/duplicate` (P31.6).
 
 Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the list above: `POST
 /scenarios/{id}/unarchive` and `DELETE /scenarios/{id}`.
@@ -479,6 +480,10 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
   ignored). Newest change first.
 - `archive` and `unarchive` answer the scenario. `DELETE` answers `204` and removes it; the conversations that started
   from it keep their copy and lose only the link. Every route answers `404` for an unknown scenario.
+- Since P31.6 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) `POST /scenarios/{id}/duplicate` answers
+  `201` with a new active scenario, also from an archived one: the same texts, character, language, persona and worlds,
+  archived worlds included. Its title is the original one followed by ` (copia)`, cut to stay within 200 characters. A
+  stored text that the content policy now refuses is `422 CONTENT_POLICY_BLOCKED`, and nothing is copied.
 
 ### Conversations
 
@@ -1189,6 +1194,7 @@ the list of worlds linked to one target (P12.5b).
 | `GET`, `POST /lore/worlds` | List (`status`, `q`) and create worlds. |
 | `GET`, `PUT`, `DELETE /lore/books/{id}` | A world or an own book, with its settings. `DELETE` is for worlds only. |
 | `POST /lore/books/{id}/archive`, `/unarchive` | Moves a world out of or back into the active list (P12.5a). No reply reads an archived world; its entries and links stay (P31.1). An own book is `409`. |
+| `POST /lore/books/{id}/duplicate` | Copies a world with its entries and without its links (P31.6, see below). An own book is `409`. |
 | `GET /characters/{id}/lore` | The character's own book, created empty on first use. |
 | `GET`, `POST /lore/books/{id}/entries` | List (`q`, `enabled`) and create entries. |
 | `GET`, `PUT`, `DELETE /lore/entries/{id}` | Read, replace, delete an entry. |
@@ -1220,6 +1226,14 @@ the list of worlds linked to one target (P12.5b).
     next reply does not read the world.
   - `q` keeps the worlds whose name or description, or the entries whose title, content, keys or note, contain every
     word of it, ignoring case and accents.
+- `POST /lore/books/{id}/duplicate` (P31.6, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) answers `201`
+  with a new active world, also from an archived one: the same description, scan depth, budget and entries, in the same
+  order, disabled ones included, with whatever an import kept. Its name is the original one followed by ` (copia)`, cut
+  to stay within 120 characters.
+  - The links are not copied: two worlds with the same entries on one character would write each line twice in the
+    prompt.
+  - The entries are copied as they are stored. A key that today's rules refuse is copied too, but a name, title or
+    content that the content policy now refuses is `422 CONTENT_POLICY_BLOCKED`, and nothing is copied.
 - `GET /conversations/{id}/lore` (P31.5, [ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) answers
   `{"items": [{"book_id", "kind", "name", "status", "entry_count", "read", "reasons"}]}`: the worlds linked to the chat
   or to one of its characters, by name, then the own books of its characters, in their order. A book is there once,
@@ -1522,7 +1536,7 @@ reconnects after 1, 2, 5 and then every 10 seconds.
 | `image.proposal_closed` | `proposal_id`, `conversation_id`, `status` | The user answered the offer, `accepted` or `rejected`, maybe on another device. Since P30. |
 | `memory.updated` | `memory_id`, `action` | Memory changed. |
 | `memory.conflict` | `memory_id`, `conversation_id` | Needs review. Since P04.2b, published after an extraction run that stored an uncertain memory of importance at least 3, with the new memory's id. |
-| `lore.updated` | `book_id` | A world was created, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat or a new scenario is created with. Since P31.3. |
+| `lore.updated` | `book_id` | A world was created, copied, imported, changed, archived, restored, deleted, linked or unlinked, or an own book was changed; not for an entry, and not for the links that a new chat or a new scenario, copied ones included, is created with. Since P31.3. |
 | `notification.created` | `notification` | In-app notification. Since P07.5, published for a delivered proactive message and for the `missed_events` notice of the startup step. |
 | `model.download` | `download` | A model download changed. Since P27.3, see [the routes](#jobs-scheduling-notifications-settings-data). |
 | `resync.required` | None | Reload through REST. |

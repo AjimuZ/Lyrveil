@@ -987,7 +987,11 @@ finish these before you touch the phones ([P24.1](roadmap.md#p24-voice-messages)
   ([P31.4](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-11](testing.md#lore)).
 - [ ] **Mondi di questa chat**, in the **Chat** tab of the details, for a chat and for a group. The names, **Scollega**
   and **Cambia nel profilo di ‹nome›** can be tapped, and a long name wraps on a phone 320 px wide. Write down a
-  reason that you do not understand ([P31.5](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-12](testing.md#lore)).
+  reason that you do not understand
+  ([P31.5](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-12](testing.md#lore)).
+- [ ] **Duplica**, on a phone 320 px wide, on the card of a scenario and in the editor of a world with many entries. The
+  buttons of the card wrap and none is cut. The copy of the world opens from its top, with "(copia)" in **Nome**
+  ([P31.6](roadmap.md#p31-worlds-and-scenarios-together), [T-LOR-13](testing.md#lore)).
 - [ ] Nothing is cut and all can be tapped in **Mondi**, **Dati**, **Modelli AI**, **Conflitti**, **Proposte**, the
   rules of the spontaneous messages, the avatars and **Memoria condivisa**, also on a phone 320 px wide
   ([P14.4](roadmap.md#p14-english-interface-and-showcase-screenshots)).

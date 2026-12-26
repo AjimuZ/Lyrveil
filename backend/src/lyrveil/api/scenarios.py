@@ -1,4 +1,4 @@
-"""Scenario routes of docs/api.md (Scenarios): create, list, read, edit, archive, restore and delete.
+"""Scenario routes of docs/api.md (Scenarios): create, copy, list, read, edit, archive, restore and delete.
 
 Not in the committed OpenAPI document yet, like the conversation routes: `include_in_schema` is off until
 `backend/openapi.json` is regenerated with Docker.
@@ -120,6 +120,13 @@ def put_scenario(scenario_id: str, body: ScenarioIn, service: ScenarioService = 
     """Replaces the editable fields; running conversations keep their copy. 404 for an unknown scenario, character or
     persona."""
     return _out(service.update(scenario_id, body.model_dump()))
+
+
+@router.post("/{scenario_id}/duplicate", response_model=ScenarioOut, status_code=201)
+def duplicate_scenario(scenario_id: str, service: ScenarioService = Service) -> ScenarioOut:
+    """Creates an active copy of a scenario with the same worlds, "(copia)" after its title: 404 when it does not exist,
+    422 for a stored text that the content policy now refuses."""
+    return _out(service.duplicate(scenario_id))
 
 
 @router.post("/{scenario_id}/archive", response_model=ScenarioOut)

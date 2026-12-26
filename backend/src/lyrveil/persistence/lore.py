@@ -229,6 +229,21 @@ def insert_entry(
     )
 
 
+def copy_entry(connection: Connection, source_id: str, entry_id: str, book_id: str, now: str) -> None:
+    """Adds to `book_id` an entry with every column of the entry `source_id` as it is stored, except its id, its book
+    and its times."""
+    connection.execute(
+        text(
+            "INSERT INTO lore_entries (id, book_id, title, content, keys_json, secondary_keys_json, exclude_keys_json, "
+            "keys_stem_json, case_sensitive, constant, enabled, priority, insertion_order, note, source_json, "
+            "created_at, updated_at) SELECT :id, :book_id, title, content, keys_json, secondary_keys_json, "
+            "exclude_keys_json, keys_stem_json, case_sensitive, constant, enabled, priority, insertion_order, note, "
+            "source_json, :now, :now FROM lore_entries WHERE id = :source_id"
+        ),
+        {"id": entry_id, "book_id": book_id, "source_id": source_id, "now": now},
+    )
+
+
 def get_entry(connection: Connection, entry_id: str) -> LoreEntry | None:
     """Returns the entry, or None when no row has that id."""
     row = (

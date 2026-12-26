@@ -264,6 +264,35 @@ describe('BookEditor', () => {
     expect(removed).toBe(1);
   });
 
+  it('copies a world once and reports the copy, or shows why it was refused (T-LOR-13)', async () => {
+    await open(book(), []);
+    const copies: string[] = [];
+    fixture.componentInstance.duplicated.subscribe((id) => copies.push(id));
+
+    const hint = button('Duplica').getAttribute('aria-describedby') ?? '';
+    expect(text(`#${hint}`)).toBe('La copia ha le stesse voci e nessun collegamento.');
+    button('Duplica').click();
+    fixture.detectChanges();
+    expect(button('Duplica').disabled).toBe(true);
+    backend
+      .expectOne('/api/v1/lore/books/w1/duplicate')
+      .flush({ code: 'CONTENT_POLICY_BLOCKED', detail: 'Il campo «contenuto» descrive un minore.' }, unprocessable);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(text('.error[role="alert"]')).toBe('Il campo «contenuto» descrive un minore.');
+      expect(button('Duplica').disabled).toBe(false);
+    });
+    expect(copies).toEqual([]);
+
+    button('Duplica').click();
+    const request = backend.expectOne('/api/v1/lore/books/w1/duplicate');
+    expect(request.request.method).toBe('POST');
+    request.flush(book({ id: 'w2', name: 'Aldara (copia)' }));
+    await vi.waitFor(() => expect(copies).toEqual(['w2']));
+    await settle();
+    expect(root.querySelector('.error')).toBeNull();
+  });
+
   it('edits only the scan depth and the budget of a character\'s own book', async () => {
     await open(book({ id: 'o1', kind: 'character', character_id: 'c1', name: 'Alba', entry_count: 0 }), []);
 
@@ -271,6 +300,8 @@ describe('BookEditor', () => {
     expect(root.querySelector('#book-scan-depth')).not.toBeNull();
     expect(root.textContent).not.toContain('Archivia');
     expect(root.textContent).not.toContain('Elimina mondo');
+    expect(root.textContent).not.toContain('Duplica');
+    expect(root.textContent).not.toContain('La copia ha');
   });
 
   it('exports an own book too, under the name the server gives, and shows why an export failed', async () => {

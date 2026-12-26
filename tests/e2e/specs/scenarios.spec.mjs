@@ -1,6 +1,6 @@
 // P03.7a: several conversations per character, and the scenario screen (create, edit, search, archive, delete) with a
 // new chat started from a scenario, through nginx and the real backend with the fake runtimes behind it. T-LOR-11: the
-// scenario is created with a world, which the chat then reads.
+// scenario is created with a world, which the chat then reads. T-LOR-13: a copy of the scenario has the same world.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them.
 import { expect, test } from '@playwright/test';
@@ -81,6 +81,21 @@ test('scenarios are created, edited, searched, archived and deleted, and start a
   await page.getByLabel('Cerca negli scenari').fill('parolainesistentexyz');
   await expect(page.getByText('Nessuno scenario corrisponde alla ricerca.')).toBeVisible();
   await page.getByLabel('Cerca negli scenari').fill('');
+
+  // A copy comes first, has the same world and is deleted alone.
+  await card(page, title).getByRole('button', { name: 'Duplica' }).click();
+  const copy = card(page, `${title} (copia)`);
+  await expect(copy).toContainText('Una mattina di vento.');
+  await expect(card(page, title)).toHaveCount(2);
+  await expect(card(page, title).first()).toContainText(`${title} (copia)`);
+  const stored = await (await page.request.get('/api/v1/scenarios')).json();
+  const copied = stored.items.find((item) => item.title === `${title} (copia)`);
+  const copiedLinks = await (await page.request.get(`/api/v1/lore/links?scenario_id=${copied.id}`)).json();
+  expect(copiedLinks.items.map((item) => item.book_id)).toEqual([worldId]);
+  await copy.getByRole('button', { name: 'Elimina' }).click();
+  await copy.getByRole('button', { name: 'Elimina scenario' }).click();
+  await expect(copy).toHaveCount(0);
+  await expect(card(page, title)).toBeVisible();
 
   // A new chat starts from the scenario: its opening message is the first message.
   await card(page, title).getByRole('link', { name: 'Inizia conversazione' }).click();

@@ -124,6 +124,20 @@ export class BookEditorStore {
     });
   }
 
+  /** Copies the world as the server holds it. Returns the copy, or null after setting `actionError`. */
+  async duplicateBook(): Promise<LoreBook | null> {
+    this.actionErrorState.set(null);
+    if (this.bookId === null) {
+      return null;
+    }
+    try {
+      return await firstValueFrom(this.api.post<LoreBook>(`/lore/books/${this.bookId}/duplicate`));
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return null;
+    }
+  }
+
   /** Reads the book as the server holds it, as a `lorebook_v3` file, or returns null after setting `actionError`. */
   async exportBook(): Promise<DownloadedFile | null> {
     this.actionErrorState.set(null);

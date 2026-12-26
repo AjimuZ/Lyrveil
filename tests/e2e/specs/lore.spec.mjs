@@ -2,6 +2,7 @@
 // entry under **Voci di lore** of a reply; then remove one link and see that the next reply no longer reads the world.
 // T-LOR-09: export a world, import the file as a new one, read the report, and see the reason of a refused file.
 // T-LOR-11: start a chat from a world, with the world and a character linked to it already chosen.
+// T-LOR-13: copy a world, which opens the copy with its entries and with no link.
 // Through nginx and the real backend with the fake runtimes behind it.
 //
 // All tests share one database, so each test uses names unique to the run and looks only at them. The characters and
@@ -182,6 +183,42 @@ test('a world is exported, its file imports as a new world with a report, and a 
   await page.getByRole('button', { name: 'Importa mondo' }).click();
   await (await second).setFiles({ name: 'altro.json', mimeType: 'application/json', buffer: Buffer.from('{"spec":"altro"}') });
   await expect(page.getByRole('alert').filter({ hasText: 'lorebook' })).toBeVisible();
+});
+
+test('a world is copied with its entries and without its links, and the copy opens (T-LOR-13)', async ({ page }) => {
+  const world = uniqueName('Ondara');
+  const created = await page.request.post('/api/v1/lore/worlds', { data: { name: world, scan_depth: 6 } });
+  expect(created.status()).toBe(201);
+  const worldId = (await created.json()).id;
+  for (const entry of [
+    { title: 'Il porto', content: 'Il porto di Ondara chiude al tramonto.', keys: ['porto'] },
+    { title: 'La torre', content: 'La torre suona a mezzogiorno.', keys: ['torre'], enabled: false },
+  ]) {
+    expect((await page.request.post(`/api/v1/lore/books/${worldId}/entries`, { data: entry })).status()).toBe(201);
+  }
+  const characterId = await makeCharacter(page, uniqueName('Marta'));
+  const link = await page.request.post(`/api/v1/lore/books/${worldId}/links`, { data: { character_id: characterId } });
+  expect(link.status()).toBe(201);
+
+  await page.goto(`/worlds/${worldId}`);
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(world);
+  await expect(page.getByTestId('world-target')).toHaveCount(1);
+  const duplicate = page.getByRole('button', { name: 'Duplica', exact: true });
+  await expect(duplicate).toHaveAccessibleDescription('La copia ha le stesse voci e nessun collegamento.');
+  await duplicate.press('Enter');
+
+  // The screen is the same one, with the data of the copy and the focus on its heading.
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue(`${world} (copia)`);
+  await expect(page).not.toHaveURL(new RegExp(worldId));
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  await expect(page.getByLabel('Messaggi da leggere')).toHaveValue('6');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Il porto di Ondara' })).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'La torre suona' })).toContainText('Disattivata');
+  await expect(page.getByText('Questo mondo non è collegato a nulla: nessuna risposta lo legge.')).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  const links = await (await page.request.get(`/api/v1/lore/books/${worldId}/links`)).json();
+  expect(links.items.map((item) => item.character_id)).toEqual([characterId]);
 });
 
 test('a chat starts from a world, with a character linked to it and one more world (T-LOR-11)', async ({ page }) => {

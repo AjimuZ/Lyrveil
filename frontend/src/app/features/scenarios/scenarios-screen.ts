@@ -3,12 +3,13 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 
 import { TranslatePipe } from '../../core/i18n/translate-pipe';
+import { Announcer } from '../../core/shell/announcer';
 import { StoriesSwitch } from '../../core/shell/stories-switch';
 import { ObAvatar } from '../../shared/ui/avatar';
 import { ObEmptyState } from '../../shared/ui/empty-state';
 import { ObIcon } from '../../shared/ui/icon';
 import { ObSkeleton } from '../../shared/ui/skeleton';
-import { TextKey } from '../../core/i18n/translator';
+import { TextKey, Translator } from '../../core/i18n/translator';
 import { Character, LANGUAGE_CODES } from '../chats/chats.model';
 import { LoreLinks } from '../lore/lore-links';
 import { LoreBook } from '../lore/lore.model';
@@ -35,14 +36,14 @@ const LANGUAGE_LABELS = {
 /**
  * The scenarios, as cards in a grid (ADR 0057). A card shows the character's avatar (or a neutral tile for "any"), the
  * title, the character and language, the setting and the description, and has **Inizia conversazione** (a link to the
- * chat list that opens the new-chat picker with this scenario chosen), edit, archive or restore, and delete with an
- * inline confirmation. The form (title, description, setting, opening message, optional character, persona, language)
- * creates a scenario or replaces the fields of the one being edited; a refusal of the server stays on screen with its
- * reason. The form offers the active personas, and a scenario that names an archived one keeps it until another is
- * chosen. A note says that conversations already started keep their own copy. A new scenario is created with the active
- * worlds pressed in **Mondi**; the ones of an existing scenario are listed under the form, with the controls to link and
- * unlink one, which act at once. The h1 is **Scenari** at every width; on phones `lyr-stories-switch` sits under it and
- * leads to the worlds, and **Nuovo scenario** is a floating button.
+ * chat list that opens the new-chat picker with this scenario chosen), edit, a copy that keeps its worlds, archive or
+ * restore, and delete with an inline confirmation. The form (title, description, setting, opening message, optional
+ * character, persona, language) creates a scenario or replaces the fields of the one being edited; a refusal of the
+ * server stays on screen with its reason. The form offers the active personas, and a scenario that names an archived
+ * one keeps it until another is chosen. A note says that conversations already started keep their own copy. A new
+ * scenario is created with the active worlds pressed in **Mondi**; the ones of an existing scenario are listed under
+ * the form, with the controls to link and unlink one, which act at once. The h1 is **Scenari** at every width; on
+ * phones `lyr-stories-switch` sits under it and leads to the worlds, and **Nuovo scenario** is a floating button.
  */
 @Component({
   selector: 'lyr-scenarios-screen',
@@ -55,6 +56,8 @@ export class ScenariosScreen implements OnInit {
   protected readonly store = inject(ScenariosStore);
   private readonly personaStore = inject(PersonasStore);
   private readonly loreLinks = inject(LoreLinks);
+  private readonly translator = inject(Translator);
+  private readonly announcer = inject(Announcer);
 
   protected readonly tabs: readonly Tab[] = [
     { status: 'active', label: 'scenarios.tab.active' },
@@ -73,6 +76,8 @@ export class ScenariosScreen implements OnInit {
   /** The id of the scenario whose delete is waiting for a confirmation, or null. */
   protected readonly confirmingDelete = signal<string | null>(null);
   protected readonly busy = signal(false);
+  /** Whether a copy is being made. */
+  protected readonly duplicating = signal(false);
   protected readonly attempted = signal(false);
 
   protected readonly title = signal('');
@@ -153,6 +158,23 @@ export class ScenariosScreen implements OnInit {
       }
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /** **Duplica**: copies the scenario, once at a time, and announces the title of the copy, now first in the list. */
+  protected async duplicate(scenario: Scenario): Promise<void> {
+    if (this.duplicating()) {
+      return;
+    }
+    this.confirmingDelete.set(null);
+    this.duplicating.set(true);
+    try {
+      const copy = await this.store.duplicate(scenario);
+      if (copy !== null) {
+        this.announcer.announce(this.translator.t('scenarios.duplicated', { title: copy.title }));
+      }
+    } finally {
+      this.duplicating.set(false);
     }
   }
 

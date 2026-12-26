@@ -1,4 +1,4 @@
-"""ScenarioService: creates, lists, edits, archives and deletes scenarios (docs/data-model.md, `scenarios`).
+"""ScenarioService: creates, copies, lists, edits, archives and deletes scenarios (docs/data-model.md, `scenarios`).
 
 A scenario is only a template: a conversation copies it when it starts (Scenario.snapshot), so nothing done here
 changes a running story.
@@ -6,12 +6,14 @@ changes a running story.
 
 import unicodedata
 from collections.abc import Callable, Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Engine
 
 from lyrveil.consistency.content_guard import find_violation
+from lyrveil.domain.copies import copy_name
 from lyrveil.domain.errors import ContentPolicyBlockedError, NotFoundError, ValidationFailedError
 from lyrveil.domain.identifiers import new_id, to_utc_text
 from lyrveil.domain.scenarios import (
@@ -23,6 +25,7 @@ from lyrveil.domain.scenarios import (
     ScenarioStatus,
 )
 from lyrveil.jobs.scheduler import read, write
+from lyrveil.persistence import lore as lore_repository
 from lyrveil.persistence import scenarios as repository
 from lyrveil.services.world_links import link_worlds
 
@@ -97,6 +100,31 @@ class ScenarioService:
             repository.insert(connection, scenario_id, clean, now)
             link_worlds(connection, world_ids, "scenario_id", scenario_id, now)
             created = repository.get(connection, scenario_id)
+            assert created is not None
+            return created
+
+        return write(self._engine, work)
+
+    def duplicate(self, scenario_id: str) -> Scenario:
+        """Returns a new active scenario with the texts, the character, the language and the persona of `scenario_id`,
+        linked to the same worlds, archived ones included. " (copia)" follows its title, which is cut to stay within
+        its limit.
+
+        Raises NotFoundError for an unknown scenario; an archived one can be copied. The texts pass `_checked` again, so
+        one that the content policy now refuses (its lists grow) raises ContentPolicyBlockedError, and nothing is
+        stored."""
+        now = to_utc_text(self._clock())
+
+        def work(connection: Any) -> Scenario:
+            source = repository.get(connection, scenario_id)
+            if source is None:
+                raise NotFoundError(_NO_SCENARIO)
+            clean = _checked({**asdict(source), "title": copy_name(source.title, MAX_TITLE_CHARS)})
+            copy_id = new_id()
+            repository.insert(connection, copy_id, clean, now)
+            for link in lore_repository.list_target_links(connection, "scenario_id", scenario_id):
+                lore_repository.insert_link(connection, new_id(), link.book_id, "scenario_id", copy_id, now)
+            created = repository.get(connection, copy_id)
             assert created is not None
             return created
 

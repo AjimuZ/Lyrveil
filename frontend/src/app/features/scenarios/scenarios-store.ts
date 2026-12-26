@@ -94,6 +94,23 @@ export class ScenariosStore {
     }
   }
 
+  /**
+   * Copies the scenario with its links to the worlds, and lists the active ones, because the copy is one of them.
+   * Returns the copy, or null after setting `actionError`.
+   */
+  async duplicate(scenario: Scenario): Promise<Scenario | null> {
+    this.actionErrorState.set(null);
+    try {
+      const copy = await firstValueFrom(this.api.post<Scenario>(`/scenarios/${scenario.id}/duplicate`));
+      this.tabState.set('active');
+      await this.reload();
+      return copy;
+    } catch (failure) {
+      this.actionErrorState.set(toApiError(failure));
+      return null;
+    }
+  }
+
   /** Archives an active scenario or makes an archived one active. */
   async toggleArchive(scenario: Scenario): Promise<boolean> {
     const action = scenario.status === 'archived' ? 'unarchive' : 'archive';

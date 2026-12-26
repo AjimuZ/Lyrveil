@@ -966,9 +966,11 @@ Delivered in P12.1b: the routes, `LoreService` links (`add_link`, `list_links`, 
 scenario's links. `ConversationService.create` copies each `lore_links` row of the scenario into a row of the new
 conversation, in the same transaction, with a new id; the copies are independent of the scenario's rows. Since P31.4 a
 conversation and a scenario can be created with worlds (`world_ids`): `services/world_links.py` links them in the
-transaction that creates the row, skips the ones that the row already has, and accepts only active worlds. Any other
-link needs an existing target (a conversation in the trash does not count) and an active or archived world. A reply
-reads only the active ones: the links of an archived world stay, and work again once it is restored
+transaction that creates the row, skips the ones that the row already has, and accepts only active worlds. Since P31.6
+a copy of a scenario takes its links, those to archived worlds included, and a copy of a world takes none: only the
+book's columns and its entries, copied column by column with new ids, `keys_stem_json` and `source_json` as stored. Any
+other link needs an existing target (a conversation in the trash does not count) and an active or archived world. A
+reply reads only the active ones: the links of an archived world stay, and work again once it is restored
 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)).
 
 `prompt_assemblies` gains `lore_refs_json` (migration 0022, P12.3): a JSON array, `[]` by default, with one object for

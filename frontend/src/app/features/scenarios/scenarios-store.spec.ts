@@ -103,6 +103,42 @@ describe('ScenariosStore', () => {
     expect(store.actionError()?.detail).toBe('Il campo «descrizione» descrive un minore.');
   });
 
+  it('copies through its route and lists the active scenarios, where the copy is (T-LOR-13)', async () => {
+    const archived = scenario('a', { status: 'archived' });
+    const loaded = store.showTab('archived');
+    backend.expectOne(isList).flush({ items: [archived] });
+    await loaded;
+
+    const copying = store.duplicate(archived);
+    const request = backend.expectOne('/api/v1/scenarios/a/duplicate');
+    expect(request.request.method).toBe('POST');
+    request.flush(scenario('b', { title: 'Scenario a (copia)' }));
+    await vi.advanceTimersByTimeAsync(0);
+    const list = backend.expectOne(isList);
+    expect(list.request.params.get('status')).toBe('active');
+    list.flush({ items: [scenario('b', { title: 'Scenario a (copia)' })] });
+    expect((await copying)?.id).toBe('b');
+    expect(store.tab()).toBe('active');
+    expect(store.items().map((item) => item.id)).toEqual(['b']);
+  });
+
+  it('keeps the tab and the reason when the server refuses a copy (T-LOR-13)', async () => {
+    const loaded = store.showTab('archived');
+    backend.expectOne(isList).flush({ items: [scenario('a', { status: 'archived' })] });
+    await loaded;
+
+    const refused = store.duplicate(scenario('a', { status: 'archived' }));
+    backend
+      .expectOne('/api/v1/scenarios/a/duplicate')
+      .flush(
+        { code: 'CONTENT_POLICY_BLOCKED', detail: 'Il campo «ambientazione» descrive un minore.' },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+    expect(await refused).toBeNull();
+    expect(store.actionError()?.detail).toBe('Il campo «ambientazione» descrive un minore.');
+    expect(store.tab()).toBe('archived');
+  });
+
   it('archives, restores and deletes through their routes', async () => {
     const archive = store.toggleArchive(scenario('a'));
     backend.expectOne('/api/v1/scenarios/a/archive').flush(scenario('a', { status: 'archived' }));

@@ -2,8 +2,8 @@
 
 Covers the API half of T-LOR-04 (an invalid entry is refused with its field and limit) and the link part of T-LOR-02: a
 link has exactly one target, and a conversation that starts from a scenario keeps its own copy of the scenario's links.
-It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once; and T-LOR-12:
-the books of a chat with the reasons, which are the books that a reply reads.
+It also holds the `lore.updated` half of T-MSG-24: every change of a world or of a link is announced once; T-LOR-12: the
+books of a chat with the reasons, which are the books that a reply reads; and the route of a copy (T-LOR-13).
 """
 
 import json
@@ -461,6 +461,29 @@ def test_deleting_a_scenario_keeps_the_links_its_conversations_copied(client: Te
     assert [link["conversation_id"] for link in links_of(client, world["id"])] == [conversation["id"]]
 
 
+def test_the_copy_of_a_world_is_a_new_active_world_and_an_own_book_has_none(client: TestClient, engine: Engine) -> None:
+    """T-LOR-13 (ADR 0118): the route; `test_lore.py` compares the entries."""
+    world = make_world(client, "Aldara", description="Un regno di mare.", scan_depth=6, token_budget=300)
+    book = f"{API}/lore/books/{world['id']}"
+    assert client.post(f"{book}/entries", json={"content": "Un faro.", "keys": ["faro"]}).status_code == 201
+    assert client.post(f"{book}/links", json={"character_id": add_character(engine)}).status_code == 201
+
+    response = client.post(f"{book}/duplicate")
+    assert response.status_code == 201, response.text
+    copy = response.json()
+    changed = {name: copy[name] for name in ("id", "created_at", "updated_at")}
+    assert copy == {**world, **changed, "name": "Aldara (copia)", "entry_count": 1}
+    assert copy["id"] != world["id"]
+    assert [item["id"] for item in client.get(f"{API}/lore/worlds").json()["items"]] == [world["id"], copy["id"]]
+    assert (len(links_of(client, world["id"])), links_of(client, copy["id"])) == (1, [])
+
+    own = client.get(f"{API}/characters/{add_character(engine)}/lore").json()["id"]
+    refused = client.post(f"{API}/lore/books/{own}/duplicate")
+    assert (refused.status_code, refused.json()["code"]) == (409, "CONFLICT")
+    missing = client.post(f"{API}/lore/books/{new_id()}/duplicate")
+    assert (missing.status_code, missing.json()["code"]) == (404, "NOT_FOUND")
+
+
 def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_never(
     settings: Settings, engine: Engine
 ) -> None:
@@ -488,11 +511,13 @@ def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_n
     assert client.delete(f"{API}/lore/links/{link.json()['id']}").status_code == 204
     assert client.post(f"{book}/archive").status_code == 200
     assert client.post(f"{book}/unarchive").status_code == 200
+    copied = client.post(f"{book}/duplicate")
+    assert copied.status_code == 201, copied.text
     # An entry changes neither the list of the worlds nor which chats read one.
     assert client.post(f"{book}/entries", json={"content": "Il faro di Aldara."}).status_code == 201
     assert client.delete(book).status_code == 204
 
-    ids = [world["id"], imported.json()["book"]["id"], *[world["id"]] * 6]
+    ids = [world["id"], imported.json()["book"]["id"], *[world["id"]] * 5, copied.json()["id"], world["id"]]
     assert announced() == [("lore.updated", {"book_id": book_id}) for book_id in ids]
 
     refused = [
@@ -501,11 +526,12 @@ def test_every_change_of_a_world_or_a_link_is_announced_once_and_a_refused_one_n
         client.put(book, json={"name": "Aldara"}),
         client.post(f"{book}/archive"),
         client.post(f"{book}/unarchive"),
+        client.post(f"{book}/duplicate"),
         client.post(f"{book}/links", json={"character_id": character_id}),
         client.delete(book),
         client.delete(f"{API}/lore/links/{link.json()['id']}"),
     ]
-    assert [response.status_code for response in refused] == [422, 422, 404, 404, 404, 404, 404, 404]
+    assert [response.status_code for response in refused] == [422, 422, *[404] * 7]
     assert len(announced()) == len(ids)
 
 

@@ -22,6 +22,10 @@ still not run.
   sound, also while the page is hidden on a computer. In a group a round of replies is one sound. None is heard over a
   voice message, while you record, or for what you have already seen. **Effetti sonori** in **Impostazioni** switches
   them off and sets their volume, for each browser, and **Prova i suoni** plays two of them. Written, not yet run.
+- Copy a scenario or a world with **Duplica** (P31.6, [ADR
+  0118](docs/decisions/0118-worlds-and-scenarios-together.md)). The copy of a scenario keeps its persona and its worlds.
+  The copy of a world has all its entries and no link, so that no chat reads both, and it opens for you to change it.
+  Written, not yet run.
 - The details of a chat say which worlds it reads and why (P31.5, [ADR
   0118](docs/decisions/0118-worlds-and-scenarios-together.md)): **Mondi di questa chat**, in the **Chat** tab, lists
   those linked to the chat, those that come from the profile of a character and its own book, and marks an archived
