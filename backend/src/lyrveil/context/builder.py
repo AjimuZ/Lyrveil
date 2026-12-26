@@ -189,7 +189,8 @@ class ContextRequest:
 
     A proactive message has no `current`: it is None, `instruction` closes the frame in place of block 8 (formatter
     `proactive`, with no message marker) and `hint`, the reason of the message, joins the retrieval query. The history
-    then holds every readable message of the chat.
+    then holds every readable message of the chat. The caption of a photo that the character offered is built the same
+    way, with image_caption_line as its `instruction` and what the photo shows as its `hint` (ADR 0117).
 
     `time` holds the time lines of block 4 (lyrveil.context.time_context.time_lines), never reduced; empty leaves
     them out. `zone` is the zone in which block 5 dates the memories whose text counts from the day they were said (ADR
@@ -201,7 +202,8 @@ class ContextRequest:
     tells its day.
 
     `photo` holds the photo lines of block 4 (lyrveil.context.photo_context.photo_lines), already rendered and never
-    reduced: the place and the clothes of the last photo of the character (ADR 0083); empty leaves them out.
+    reduced: the place and the clothes of the last photo of the character (ADR 0083), then the line about a photo it
+    has offered and that waits for an answer (proposal_line, ADR 0117); empty leaves them out.
 
     `card` and `scenario` are the stored texts, `{{char}}` and `{{user}}` included; the build renders them (ADR 0047).
     `persona` is the conversation's own persona with its note (ADR 0048): every block, the frame and the placeholders

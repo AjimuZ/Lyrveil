@@ -411,7 +411,8 @@ somebody. The user answers for the pictures.
 - **In a photograph** a tag of the card or of the scene that names a person is left out: an ordinary first name of
   `FIRST_NAMES`, somebody famous, `celebrity`. The name of a place stays. An anime prompt does not change.
 - **The name of the character.** Lyrveil writes it neither in the image prompt nor in the prompt that writes the scene.
-  Only the user's own words can hold it.
+  Only the user's own words can hold it. The scene of a photo that the character offers names the character, and the
+  prompt that writes what is drawn reads *il personaggio* in its place.
 - **A card saved before the rule** opens, draws and can be restored; its next save asks to remove the name.
 - **Known limits.** A private name in small letters, a famous person outside the list, a name with a spelling mistake and
   a description without a name pass. The namesake of a famous person is refused. A name goes in `FAMOUS_PEOPLE` of

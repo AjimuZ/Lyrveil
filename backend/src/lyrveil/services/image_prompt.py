@@ -92,7 +92,8 @@ class GeneratedScene:
 class ImagePromptRequest:
     """What one image asks for: the character's card, the user's request as written, the image profile's prompt
     preset, the quality preset, the aspect (`auto` by default), the outfit the user picked in the form, if any, and the
-    chat's previous photo, if any (ADR 0070)."""
+    chat's previous photo, if any (ADR 0070). `offered` tells that the request is the scene of a photo that the
+    character offered (ADR 0117), which names the character where it is in the photo."""
 
     card: CharacterCard
     request: str
@@ -101,6 +102,7 @@ class ImagePromptRequest:
     aspect: RequestedAspect = "auto"
     outfit: str | None = None
     previous: PreviousPhoto | None = None
+    offered: bool = False
 
 
 @dataclass(frozen=True)
@@ -163,14 +165,16 @@ class ImagePromptStage:
     async def run(self, image: ImagePromptRequest, chat: ContextRequest | None, genkey: str) -> PreparedImage:
         """Returns the caption, the scene, the final prompt and the size of `image`.
 
-        `chat` is the reply context of the image's message (load_context_request at its seq), or None for an image
-        outside a chat or a chat with no user message, which then gets no caption. The caption is generated first
-        (write_caption), the scene second (generate_scene), with the caption and `image.previous` so the photo shows
-        what the caption says and keeps the previous photo's place and clothes (ADR 0070), then
-        VisualConsistencyService.build gives the prompts,
-        and the aspect `auto` follows the scene's framing. Raises ValueError when `image.outfit` is not one the card
-        offers, before any generation; ContentPolicyBlockedError when the scene holds a tag that no picture draws; and
-        lets a TextRuntimeError through for the scheduler to retry the stage.
+        `chat` is the reply context of the image's message (load_context_request at its seq), without a current message
+        for an image that the character offered, or None for an image outside a chat or a chat with no user message to
+        answer, which then gets no caption. The caption is generated first (write_caption), the scene second
+        (generate_scene), with the caption and `image.previous` so the photo shows what the caption says and keeps the
+        previous photo's place and clothes (ADR 0070), then VisualConsistencyService.build gives the prompts, and the
+        aspect `auto` follows the scene's framing. The scene of an offer reaches the scene prompt without the
+        character's name (image_scene.unnamed); the caption's prompt has it, since it says who the character is. Raises
+        ValueError when `image.outfit` is not one the card offers, before any generation; ContentPolicyBlockedError when
+        the scene holds a tag that no picture draws; and lets a TextRuntimeError through for the scheduler to retry the
+        stage.
         """
         outfits = outfit_choices(image.card.visual, image.outfit)
         if chat is None:
@@ -179,8 +183,12 @@ class ImagePromptStage:
             caption = await self.write_caption(chat, image.request, genkey)
         language = chat.language if chat is not None else image.card.identity.primary_language
         moment = chat.time[0] if chat is not None and chat.time else ""
+        drawn = image
+        if image.offered:
+            first_name = image.card.identity.first_name
+            drawn = replace(image, request=image_scene.unnamed(image.request, first_name, language))
         scene = await self.generate_scene(
-            image,
+            drawn,
             _recent(chat),
             language,
             outfits,
@@ -199,17 +207,21 @@ class ImagePromptStage:
 
         The prompt is the chat's reply prompt, with image_caption_line after the anchor and the card's length band
         capped at CAPTION_MAX_LENGTH (and by `llm.max_length`), and without the photo lines of block 4: they would
-        hold the character in the previous photo's place when the request asks for another (ADR 0083). One generation
-        streams through the V2 and V3 cut and the normalizer, and its sentences pass the reply checks: a hit of V4,
-        V6, V10 or V11 aborts it and fails the caption, and so does an empty text or a generation someone else
-        aborted. There is no corrective generation, since the image does not need a caption. The other checks are
-        recorded, as for a reply. Raises RuntimeStreamDroppedError when the stream ends without its final chunk, and
-        lets other runtime errors through.
+        hold the character in the previous photo's place when the request asks for another (ADR 0083). An image that
+        the character offered has no message to answer, so the line takes the place of the current message, as the
+        instruction of a proactive message does (ADR 0117). One generation streams through the V2 and V3 cut and the
+        normalizer, and its sentences pass the reply checks: a hit of V4, V6, V10 or V11 aborts it and fails the
+        caption, and so does an empty text or a generation someone else aborted. There is no corrective generation,
+        since the image does not need a caption. The other checks are recorded, as for a reply. Raises
+        RuntimeStreamDroppedError when the stream ends without its final chunk, and lets other runtime errors through.
         """
         settings = self._settings
         formatter = formatter_for(settings.template)
         others = [other.card for other in chat.company]
-        asked = replace(chat, extra_line=image_caption_line(chat.persona, request, others), photo=())
+        line = image_caption_line(chat.persona, request, others)
+        # A reply of a group has no current message either, but it knows which messages it answers.
+        answers = chat.current is not None or chat.answered_from is not None
+        asked = replace(chat, extra_line=line, photo=()) if answers else replace(chat, instruction=line, photo=())
         assembly = await self._builder.build(asked, formatter, min(settings.max_length, CAPTION_MAX_LENGTH))
         text_request = reply_request(assembly, formatter, settings, genkey, chat.stop_names)
         rules = CheckRules.for_chat(chat.card, chat.persona, chat.language)

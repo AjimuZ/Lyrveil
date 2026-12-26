@@ -199,6 +199,36 @@ def fallback_scene(
     )
 
 
+# How the scene of an offer calls the character, by language, in the words of the rules below; the others read Italian.
+CHARACTER_WORDS = {"it": "il personaggio", "en": "the character"}
+# The Italian words that join the article after them.
+_JOINED = {"di": "del", "a": "al", "da": "dal", "in": "nel", "su": "sul"}
+# An article, alone or joined, right before a name makes it a thing: "la Luna sul mare".
+_ARTICLE = r"(?P<article>\b(?:il|lo|la|(?:de|a|da|ne|su)(?:l|llo|lla)|the)\s+|\b(?:(?:de|a|da|ne|su)l)?l['\u2019])?"
+
+
+def unnamed(request: str, first_name: str, language: str) -> str:
+    """Returns `request`, the scene of a photo that the character offered (ADR 0117), with CHARACTER_WORDS of
+    `language` where it names the character: a name would be somebody else for the rules, and one that is also a word,
+    such as Luna, a thing to draw. `first_name` counts whole or by its first word, in its own letters, and in German
+    also with the "s" of the genitive. After an article it is a thing and stays, as "la luna" does."""
+    word = CHARACTER_WORDS.get(language, CHARACTER_WORDS["it"])
+    names = sorted({first_name.strip(), *re.split(r"[\s-]+", first_name.strip())[:1]} - {""}, key=len, reverse=True)
+    if not names:
+        return request
+    called = "|".join(re.sub("['\u2019]", "['\u2019]", re.escape(name)) for name in names)
+    genitive = "s?" if language == "de" else ""
+    joined = rf"(?:\b(?P<joined>{'|'.join(_JOINED)})\s+)?" if word.startswith("il ") else "(?P<joined>)"
+    pattern = re.compile(rf"{_ARTICLE}{joined}(?<!\w)(?:{called}){genitive}(?!\w)")
+
+    def put(found: re.Match[str]) -> str:
+        if found["article"]:
+            return found[0]
+        return f"{_JOINED[found['joined']]}{word.removeprefix('il')}" if found["joined"] else word
+
+    return pattern.sub(put, request)
+
+
 _RULES = """Descrivi in tag inglesi la scena di un'immagine che un personaggio di finzione manda in chat.
 
 Regole:

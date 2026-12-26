@@ -27,6 +27,7 @@ from lyrveil.prompts.image_scene import (
     render_prompt,
     request_tags,
     scene_grammar,
+    unnamed,
 )
 from lyrveil.services.card_rules import validate_card
 from lyrveil.services.image_prompt import ImagePromptRequest, ImagePromptStage
@@ -291,6 +292,55 @@ def test_only_the_scene_prompt_of_a_group_tells_who_is_in_the_image() -> None:
     lines = "Messaggi recenti:\nIlario: Io al mare.\nPersonaggio: Sono al lavoro.\nUtente: Dove sei?\n"
     assert f"{line}\n\n{lines}" in prompt
     assert prompt.replace(f"{line}\n\n", "").replace("Ilario: Io al mare.\n", "") == scene_prompt(recent=told)
+
+
+@pytest.mark.parametrize(
+    ("scene", "name", "language", "read"),
+    [
+        ("un selfie di Luna sul divano", "Luna", "it", "un selfie del personaggio sul divano"),
+        ("Luna che impasta la pizza", "Luna", "it", "il personaggio che impasta la pizza"),
+        ("la luna sopra le mani di Luna", "Luna", "it", "la luna sopra le mani del personaggio"),
+        ("la Luna piena sul mare", "Luna", "it", "la Luna piena sul mare"),
+        ("il riflesso della Luna sull'acqua", "Luna", "it", "il riflesso della Luna sull'acqua"),
+        ("il Sole che cala dietro le barche", "Sole", "it", "il Sole che cala dietro le barche"),
+        ("lo zaino rosso di Stella", "Stella", "it", "lo zaino rosso del personaggio"),
+        ("il cane accanto a Luna", "Luna", "it", "il cane accanto al personaggio"),
+        ("il cane con Luna", "Luna", "it", "il cane con il personaggio"),
+        ("un selfie di Anna Maria", "Anna Maria", "it", "un selfie del personaggio"),
+        ("un selfie di Anna", "Anna Maria", "it", "un selfie del personaggio"),
+        ("il cappotto di Jean-Luc", "Jean-Luc", "it", "il cappotto del personaggio"),
+        ("il lago di Lunaria", "Luna", "it", "il lago di Lunaria"),
+        ("Luna's hands on the piano", "Luna", "en", "the character's hands on the piano"),
+        ("a selfie of Luna on the sofa", "Luna", "en", "a selfie of the character on the sofa"),
+        ("un selfie de Luna", "Luna", "fr", "un selfie de il personaggio"),
+        ("Lunas Hände auf dem Klavier", "Luna", "de", "il personaggio Hände auf dem Klavier"),
+        ("un selfie di D'Angelo", "D\u2019Angelo", "it", "un selfie del personaggio"),
+        ("un selfie di Luna", "", "it", "un selfie di Luna"),
+        ("la mappa aperta sul tavolo", "Luna", "it", "la mappa aperta sul tavolo"),
+    ],
+)
+def test_the_scene_of_an_offer_calls_the_character_as_the_rules_do(
+    scene: str, name: str, language: str, read: str
+) -> None:
+    """T-IMG-29: by name it would be somebody else, or, for a Luna, the moon."""
+    assert unnamed(scene, name, language) == read
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("offered", "read"), [(True, "un selfie del personaggio, seduto"), (False, "un selfie di Nerea, seduto")]
+)
+async def test_the_name_in_the_scene_of_an_offer_stays_out_of_the_scene_prompt(offered: bool, read: str) -> None:
+    """T-IMG-29: a name that the user wrote stays, because it may be anybody's."""
+    runtime = ScriptedRuntime(compact(result()))
+    image = ImagePromptRequest(
+        card=card(), request="un selfie di Nerea, seduto", preset="noobai", quality="alta", offered=offered
+    )
+    prepared = await ImagePromptStage(runtime, NoMemories()).run(image, None, "job-7")
+    assert not prepared.scene.fallback
+    [asked] = runtime.requests
+    assert f"Richiesta: {read}" in asked.prompt
+    assert ("Nerea" in asked.prompt) is not offered
 
 
 def test_the_fallback_scene_keeps_a_recent_previous_photo_place_time_and_its_own_clothes() -> None:
