@@ -1161,7 +1161,8 @@ The owner asked on 2026-12-26 for a better handling of worlds and scenarios, and
   offered photo and a message sent first. Written; waiting on its tests.
 - [ ] P31.2 The opening message of a scenario shows names, and a scenario keeps its persona. The form offers the
   personas, and an archived one is kept. Written; waiting on its tests.
-- [ ] P31.3 The chat list can show only the chats of one world, in the API and in the app.
+- [ ] P31.3 The chat list can show only the chats of one world, in the API and in the app. The API is written, waiting
+  on its tests.
 - [ ] P31.4 The worlds of a chat are chosen when it starts, also in the form of a scenario, and a world can start a chat.
 - [ ] P31.5 The details of a chat say which worlds it reads and why.
 - [ ] P31.6 A scenario and a world can be copied.

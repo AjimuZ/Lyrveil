@@ -282,13 +282,16 @@ def list_conversations(
     status: ConversationStatus = ConversationStatus.ACTIVE,
     character_id: str | None = Query(default=None),
     q: str | None = Query(default=None, max_length=200),
+    world_id: str | None = Query(default=None),
     service: ConversationService = Service,
 ) -> ConversationList:
     """Lists the conversations in `status` (default active), pinned first and then by latest activity. A delete
     removes a chat for good, so `status=deleted` lists nothing once the start has purged the chats of the old soft
     delete. `q` keeps the chats whose title or messages contain every word of it; it is plain text, never search
-    syntax."""
-    return ConversationList(items=[_out(item) for item in service.list_conversations(status, character_id, q)])
+    syntax. `world_id` keeps the chats of one world: it is linked to the chat or to one of its characters. The filters
+    add up."""
+    found = service.list_conversations(status, character_id, q, world_id)
+    return ConversationList(items=[_out(item) for item in found])
 
 
 @router.post("", response_model=ConversationOut, status_code=201)

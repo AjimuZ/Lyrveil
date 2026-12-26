@@ -264,7 +264,11 @@ def get(connection: Connection, conversation_id: str) -> Conversation | None:
 
 
 def list_all(
-    connection: Connection, status: ConversationStatus, character_id: str | None, match: str | None = None
+    connection: Connection,
+    status: ConversationStatus,
+    character_id: str | None,
+    match: str | None = None,
+    world_id: str | None = None,
 ) -> list[Conversation]:
     """Returns the conversations in `status`, optionally those with one character among their members, in list order:
     pinned first, then by activity. Without a `character_id` the conversations with an archived member are left out,
@@ -272,7 +276,8 @@ def list_all(
     them whatever its status.
 
     A `match` (from lyrveil.persistence.search.match_query) keeps the conversations whose title matches or that hold a
-    message, not deleted, that matches.
+    message, not deleted, that matches. A `world_id` keeps those of one world (ADR 0118): it is linked to the
+    conversation or to one of its members, whatever the status of the world.
     """
     clause = "WHERE c.status = :status" + (
         " AND NOT EXISTS (SELECT 1 FROM conversation_members AS cm JOIN characters AS mc ON mc.id = cm.character_id"
@@ -286,7 +291,15 @@ def list_all(
             " OR c.id IN (SELECT m.conversation_id FROM messages AS m WHERE m.deleted_at IS NULL AND m.id IN"
             " (SELECT message_id FROM message_fts WHERE message_fts MATCH :match)))"
         )
-    params = {"status": status.value, "character_id": character_id, "match": match}
+    if world_id is not None:
+        # The links that persistence.lore.reply_books reads for a reply, of any member of a group.
+        clause += (
+            " AND (c.id IN (SELECT conversation_id FROM lore_links"
+            " WHERE book_id = :world_id AND conversation_id IS NOT NULL)"
+            " OR c.id IN (SELECT wm.conversation_id FROM lore_links AS wl"
+            " JOIN conversation_members AS wm ON wm.character_id = wl.character_id WHERE wl.book_id = :world_id))"
+        )
+    params = {"status": status.value, "character_id": character_id, "match": match, "world_id": world_id}
     rows = connection.execute(text(f"{_SELECT} {clause} {_ORDER}"), params).mappings().all()
     return [_conversation(row) for row in rows]
 

@@ -1,4 +1,5 @@
-"""Checks conversations through the API on a real database: T-MSG-01, T-MSG-11 without search (P02.5d) and T-CON-15."""
+"""Checks conversations through the API on a real database: T-MSG-01, T-MSG-11 without search (P02.5d), T-MSG-23 and
+T-CON-15."""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +8,10 @@ from sqlalchemy import Connection, Engine, text
 from lyrveil.domain.identifiers import new_id
 from lyrveil.jobs.scheduler import write
 from lyrveil.main import create_app
+from lyrveil.persistence.lore import reply_books
 from lyrveil.persistence.migrations import upgrade_to_head
+from lyrveil.services.lore import LoreService
+from lyrveil.services.scenarios import ScenarioService
 from lyrveil.settings import Settings
 
 NOW = "2026-11-07T10:00:00.000Z"
@@ -142,3 +146,58 @@ def test_an_open_chat_tells_the_language_the_user_writes_and_changes_it_only_on_
 
     changed = client.patch(path, json={"language": "it"}).json()
     assert (changed["written_language"], changed["effective_language"]) == ("it", "it")
+
+
+def chats_that_read(engine: Engine, world_id: str) -> set[str]:
+    """Returns the chats in which a reply of some member reads the world, by the function that a reply uses."""
+    with engine.connect() as connection:
+        members = connection.execute(text("SELECT conversation_id, character_id FROM conversation_members")).all()
+        return {
+            conversation_id
+            for conversation_id, character_id in members
+            if any(book.id == world_id for book in reply_books(connection, character_id, conversation_id))
+        }
+
+
+def test_the_list_keeps_the_chats_of_one_world(client: TestClient, engine: Engine) -> None:
+    """T-MSG-23 (ADR 0118): linked to the chat, by hand or through its scenario, or to a character of it."""
+    lore = LoreService(engine)
+    world, other = (lore.create_world({"name": name}).id for name in ("Aldara", "Brume"))
+    alba, bruno, carla = (add_character(engine, name) for name in ("Alba", "Bruno", "Carla"))
+    scenario = ScenarioService(engine).create({"title": "Sera al porto"}).id
+    lore.add_link(world, scenario_id=scenario)
+    lore.add_link(world, character_id=bruno)
+
+    def start(character_id: str, **body: object) -> str:
+        return str(create(client, character_id, **body)["id"])
+
+    by_hand = start(alba)
+    of_bruno = start(bruno)
+    group = start(alba, other_character_ids=[bruno])
+    from_scenario = start(carla, scenario_id=scenario, title="Il porto di notte")
+    elsewhere = start(alba, title="Il porto di giorno")
+    link = lore.add_link(world, conversation_id=by_hand)
+    lore.add_link(world, conversation_id=of_bruno)  # Also through its character: it is in the list once.
+    lore.add_link(other, conversation_id=elsewhere)
+
+    mine = {by_hand, of_bruno, group, from_scenario}
+    assert listed(client, world_id=world) == [chat for chat in listed(client) if chat in mine]
+    assert chats_that_read(engine, world) == mine, "the filter and the replies follow the same links"
+    assert listed(client, world_id=other) == [elsewhere]
+    assert listed(client, world_id=new_id()) == []
+
+    # The filters add up.
+    assert set(listed(client, q="porto")) == {from_scenario, elsewhere}
+    assert listed(client, q="porto", world_id=world) == [from_scenario]
+    assert set(listed(client, character_id=alba, world_id=world)) == {by_hand, group}
+    client.patch(f"/api/v1/conversations/{by_hand}", json={"archived": True})
+    assert listed(client, status="archived", world_id=world) == [by_hand]
+    assert set(listed(client, world_id=world)) == {of_bruno, group, from_scenario}
+
+    # An archived world is read by nobody, and still names its chats.
+    lore.set_archived(world, True)
+    assert chats_that_read(engine, world) == set()
+    assert set(listed(client, world_id=world)) == {of_bruno, group, from_scenario}
+
+    lore.delete_link(link.id)
+    assert listed(client, status="archived", world_id=world) == []

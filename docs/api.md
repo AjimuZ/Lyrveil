@@ -480,7 +480,7 @@ Delivered in P03.7a, not in `backend/openapi.json`, with two routes added to the
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /conversations?q=&status=&character_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. |
+| `GET /conversations?q=&status=&character_id=&world_id=` | Chat list, pinned first, then by activity. Each row holds avatar, name, last message, time, unread count, typing and status. With `world_id` only the chats of one world (see below). |
 | `POST /conversations` | Body `{"character_id": "...", "other_character_ids": [], "scenario_id": null, "title": null, "language": null, "shares_memory": false}`. With `shares_memory` true the chat and the others of the same character and persona that have it true read each other's memories ([Shared memory](memory-engine.md#shared-memory)). |
 | `GET /conversations/{id}` | Details and current state summary. |
 | `PATCH /conversations/{id}` | Title, pinned, archived, language, `shares_memory`, `persona_note`, `debug_mode`, `voice_replies`. |
@@ -503,6 +503,12 @@ scenario is deleted) and `scenario_title` (from the copy). A character can have 
 /conversations?character_id=` lists them all. A row holds `avatar_url`, the thumbnail route of the character's primary
 avatar (null while it has none), and lacked the last message and the activity flag until P07.6. These routes are not in
 `backend/openapi.json` ([The OpenAPI document](#the-openapi-document)).
+
+Since P31.3 ([ADR 0118](decisions/0118-worlds-and-scenarios-together.md)) `GET /conversations?world_id=` returns the
+chats of one world: the world is linked to the chat, by hand or because its scenario had it, or to one of its
+characters, any of a group. These are the links that decide which worlds a reply reads. A world that is linked only to a
+scenario has no chat yet, and an unknown world answers an empty list, as an unknown `character_id` does. An archived
+world still answers its chats, although no reply reads it. The filters add up, and the order does not change.
 
 Delivered in P16.1 ([ADR 0063](decisions/0063-definitive-deletion-and-debug-mode.md)): definitive deletion and the
 debug mode.
